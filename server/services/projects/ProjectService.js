@@ -803,117 +803,30 @@ export class ProjectService {
       }
       const current = await this.repository.get(projectId);
       if (!current) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
-      const memberIds = documentIdsIn(current);
       const skipped = new Map();
-      const byProfile = new Map();
-      for (const [documentId, ref] of wanted) {
-        if (memberIds.has(documentId)) continue;
-        const profile = ref.searchProfile || '';
-        if (!byProfile.has(profile)) byProfile.set(profile, []);
-        byProfile.get(profile).push(ref);
-      }
 
       // 4 and 5. Each profile once, then its documents, as the adder.
-      const { default: iFinderService } = await import('../integrations/iFinderService.js');
-      const found = new Map();
-      for (const [profile, refs] of byProfile) {
-        const skipAll = code => refs.forEach(ref => skipped.set(ref.documentId, code));
-        let resolved = profile || undefined;
-        if (profile) {
-          try {
-            const prepared = await kind.prepare({ ...refs[0] }, { user, projectId });
-            resolved = prepared?.ref?.searchProfile || profile;
-          } catch (error) {
-            if (error?.code !== 'SOURCE_FORBIDDEN') throw error;
-            skipAll('INTEGRATION_SCOPE_NOT_ALLOWED');
-            continue;
-          }
-        }
-        let documents;
-        try {
-          documents = await findDocuments({
-            iFinderService,
-            user,
-            documentIds: refs.map(ref => ref.documentId),
-            searchProfile: resolved,
-            signal
-          });
-        } catch (error) {
-          if (signal?.aborted || !isIFinderFailure(error)) throw error;
-          const mapped = toServiceError(error, { target: 'profile' });
-          if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') throw mapped;
-          skipAll('INTEGRATION_SCOPE_NOT_ALLOWED');
-          continue;
-        }
-        for (const ref of refs) {
-          const document = documents.get(ref.documentId);
-          if (!document) {
-            skipped.set(ref.documentId, 'NOT_FOUND');
-            continue;
-          }
-          const stored = { ...ref };
-          delete stored.searchProfile;
-          if (resolved) stored.searchProfile = resolved;
-          found.set(ref.documentId, { ref: stored, ...document });
-        }
-      }
+      const found = await findBatchDocuments({
+        kind,
+        byProfile: groupNewByProfile(wanted, documentIdsIn(current)),
+        skipped,
+        user,
+        projectId,
+        signal
+      });
 
       // 6. One write, against what the project holds now.
-      const { limits } = this.settings();
-      let added = [];
-      let alreadyMember = [];
+      const { maxFiles } = this.settings().limits;
+      let plan = null;
       let stored = null;
       try {
         stored = await this.repository.mutate(
           projectId,
           project => {
             // From scratch on every call: storage may run this more than once.
-            added = [];
-            alreadyMember = [];
-            for (const [documentId, code] of skipped) {
-              if (code === 'QUOTA_FILES') skipped.delete(documentId);
-            }
-            const members = documentIdsIn(project);
-            let weighed = quotaWeightOf(project.items);
-            const fresh = [];
-            for (const documentId of wanted.keys()) {
-              if (members.has(documentId)) {
-                alreadyMember.push(documentId);
-                skipped.delete(documentId);
-                continue;
-              }
-              const document = found.get(documentId);
-              if (!document) continue;
-              const item = buildItem(
-                kind,
-                document.ref,
-                { name: document.name },
-                {
-                  user,
-                  origin: 'linked',
-                  prepared: document.title ? { info: { title: document.title } } : null
-                }
-              );
-              const weight = itemQuotaWeight(item);
-              if (weighed + weight > limits.maxFiles) {
-                skipped.set(documentId, 'QUOTA_FILES');
-                continue;
-              }
-              weighed += weight;
-              fresh.push(item);
-              added.push(documentId);
-            }
-            if (fresh.length === 0) {
-              if ([...skipped.values()].includes('QUOTA_FILES')) {
-                throw new ProjectError(
-                  'QUOTA_FILES',
-                  `A project holds at most ${limits.maxFiles} items`,
-                  { limit: limits.maxFiles, used: quotaWeightOf(project.items) }
-                );
-              }
-              return null;
-            }
-            project.items = [...(project.items || []), ...fresh];
+            plan = planBatchWrite(project, { kind, wanted, found, skipped, user, maxFiles });
+            if (plan.fresh.length === 0) return null;
+            project.items = [...(project.items || []), ...plan.fresh];
             return project;
           },
           { actor: actorOf(user), authorize }
@@ -922,27 +835,11 @@ export class ProjectService {
         throw translateError(error);
       }
       // `mutate` answers the project as it is when there was nothing to write.
-      const project = stored;
-      if (!project) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
-      const itemOf = new Map();
-      for (const item of project.items || []) {
-        if (item.kind === BATCH_ITEM_KIND && !itemOf.has(item.ref?.documentId)) {
-          itemOf.set(item.ref?.documentId, item);
-        }
-      }
-      const result = {
-        project,
-        items: [...added, ...alreadyMember].map(id => itemOf.get(id)).filter(Boolean),
-        added,
-        alreadyMember,
-        // In the order the batch sent them.
-        skipped: [...wanted.keys()]
-          .filter(documentId => skipped.has(documentId))
-          .map(documentId => ({ documentId, code: skipped.get(documentId) }))
-      };
+      if (!stored) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
+      const result = batchResult(stored, { wanted, skipped, ...plan });
       span.setAttributes({
-        'ihub.item.added': added.length,
-        'ihub.item.already_member': alreadyMember.length,
+        'ihub.item.added': result.added.length,
+        'ihub.item.already_member': result.alreadyMember.length,
         'ihub.item.skipped': result.skipped.length
       });
       return result;
@@ -2119,6 +2016,180 @@ export function isItemTextEditable(item) {
     Boolean(item.text?.blobKey) &&
     EDITABLE_TEXT_ORIGINS.includes(item.provenance?.origin)
   );
+}
+
+/**
+ * The batch entries a project does not hold yet, by the search profile they
+ * were sent with (`''` for none), for {@link ProjectService#addItems}.
+ *
+ * @param {Map<string, Object>} wanted - One ref per document id
+ * @param {Set<string>} memberIds - The iFinder document ids the project holds
+ * @returns {Map<string, Object[]>}
+ */
+function groupNewByProfile(wanted, memberIds) {
+  const byProfile = new Map();
+  for (const [documentId, ref] of wanted) {
+    if (memberIds.has(documentId)) continue;
+    const profile = ref.searchProfile || '';
+    if (!byProfile.has(profile)) byProfile.set(profile, []);
+    byProfile.get(profile).push(ref);
+  }
+  return byProfile;
+}
+
+/**
+ * The search profile a batch's documents are asked in: the one sent, or the
+ * app's pinned one that replaces it, checked as for a single add.
+ *
+ * @returns {Promise<{searchProfile: string|undefined}|null>} `null` when the
+ *   adder may not use the profile
+ */
+async function resolveBatchProfile(kind, profile, firstRef, { user, projectId }) {
+  if (!profile) return { searchProfile: undefined };
+  try {
+    const prepared = await kind.prepare({ ...firstRef }, { user, projectId });
+    return { searchProfile: prepared?.ref?.searchProfile || profile };
+  } catch (error) {
+    if (error?.code !== 'SOURCE_FORBIDDEN') throw error;
+    return null;
+  }
+}
+
+/**
+ * The documents of one profile that iFinder returns for the adder.
+ *
+ * @returns {Promise<Map<string, Object>|null>} `null` when iFinder refuses the
+ *   profile; any other failure is thrown
+ */
+async function findProfileDocuments(iFinderService, { user, refs, searchProfile, signal }) {
+  try {
+    return await findDocuments({
+      iFinderService,
+      user,
+      documentIds: refs.map(ref => ref.documentId),
+      searchProfile,
+      signal
+    });
+  } catch (error) {
+    if (signal?.aborted || !isIFinderFailure(error)) throw error;
+    const mapped = toServiceError(error, { target: 'profile' });
+    if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') throw mapped;
+    return null;
+  }
+}
+
+/**
+ * Steps 4 and 5 of {@link ProjectService#addItems}: each profile once, then
+ * its documents, as the adder. Entries of a profile the adder may not use are
+ * skipped with `INTEGRATION_SCOPE_NOT_ALLOWED`, ids iFinder does not return
+ * with `NOT_FOUND` (both written into `skipped`).
+ *
+ * @returns {Promise<Map<string, {ref: Object, name: string, title?: string}>>}
+ *   The documents found, by id, each with the ref it is stored under
+ */
+async function findBatchDocuments({ kind, byProfile, skipped, user, projectId, signal }) {
+  const { default: iFinderService } = await import('../integrations/iFinderService.js');
+  const found = new Map();
+  // One profile after the other: a batch from the browser has one, rarely two.
+  for (const [profile, refs] of byProfile) {
+    const resolved = await resolveBatchProfile(kind, profile, refs[0], { user, projectId });
+    const documents =
+      resolved &&
+      (await findProfileDocuments(iFinderService, {
+        user,
+        refs,
+        searchProfile: resolved.searchProfile,
+        signal
+      }));
+    for (const ref of refs) {
+      const document = documents?.get(ref.documentId);
+      if (!document) {
+        skipped.set(ref.documentId, documents ? 'NOT_FOUND' : 'INTEGRATION_SCOPE_NOT_ALLOWED');
+        continue;
+      }
+      const stored = { ...ref };
+      delete stored.searchProfile;
+      if (resolved.searchProfile) stored.searchProfile = resolved.searchProfile;
+      found.set(ref.documentId, { ref: stored, ...document });
+    }
+  }
+  return found;
+}
+
+/**
+ * Step 6 of {@link ProjectService#addItems}, inside the project's write: what
+ * the project holds already is `alreadyMember`, what is new is added while the
+ * project has room by {@link itemQuotaWeight}, the rest is skipped with
+ * `QUOTA_FILES`. Starts from scratch on every call (storage may retry it) and
+ * updates `skipped` to match.
+ *
+ * @returns {{fresh: Object[], added: string[], alreadyMember: string[]}}
+ * @throws {ProjectError} `QUOTA_FILES` when nothing is new and some had no room
+ */
+function planBatchWrite(project, { kind, wanted, found, skipped, user, maxFiles }) {
+  for (const [documentId, code] of skipped) {
+    if (code === 'QUOTA_FILES') skipped.delete(documentId);
+  }
+  const members = documentIdsIn(project);
+  let weighed = quotaWeightOf(project.items);
+  const plan = { fresh: [], added: [], alreadyMember: [] };
+  for (const documentId of wanted.keys()) {
+    if (members.has(documentId)) {
+      plan.alreadyMember.push(documentId);
+      skipped.delete(documentId);
+      continue;
+    }
+    const document = found.get(documentId);
+    if (!document) continue;
+    const item = buildItem(
+      kind,
+      document.ref,
+      { name: document.name },
+      {
+        user,
+        origin: 'linked',
+        prepared: document.title ? { info: { title: document.title } } : null
+      }
+    );
+    const weight = itemQuotaWeight(item);
+    if (weighed + weight > maxFiles) {
+      skipped.set(documentId, 'QUOTA_FILES');
+      continue;
+    }
+    weighed += weight;
+    plan.fresh.push(item);
+    plan.added.push(documentId);
+  }
+  if (plan.fresh.length === 0 && [...skipped.values()].includes('QUOTA_FILES')) {
+    throw new ProjectError('QUOTA_FILES', `A project holds at most ${maxFiles} items`, {
+      limit: maxFiles,
+      used: quotaWeightOf(project.items)
+    });
+  }
+  return plan;
+}
+
+/**
+ * The answer of {@link ProjectService#addItems}: the stored items of `added`
+ * and `alreadyMember`, in that order, and `skipped` in the order the batch
+ * sent them.
+ */
+function batchResult(project, { wanted, skipped, added, alreadyMember }) {
+  const itemOf = new Map();
+  for (const item of project.items || []) {
+    if (item.kind === BATCH_ITEM_KIND && !itemOf.has(item.ref?.documentId)) {
+      itemOf.set(item.ref?.documentId, item);
+    }
+  }
+  return {
+    project,
+    items: [...added, ...alreadyMember].map(id => itemOf.get(id)).filter(Boolean),
+    added,
+    alreadyMember,
+    skipped: [...wanted.keys()]
+      .filter(documentId => skipped.has(documentId))
+      .map(documentId => ({ documentId, code: skipped.get(documentId) }))
+  };
 }
 
 /**
