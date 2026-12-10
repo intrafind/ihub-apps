@@ -25,6 +25,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [11 S3b test traceability](2026-12-03%2011%20S3b%20test%20traceability.md) | Slice S3b: the document search E3 (cursor, facets on page 1, hit view, `inProject`, timeout, abort, metrics); which test proves which acceptance line, what the iFinder source says, the decisions taken, open points |
 | [11 S5 test traceability](2026-12-03%2011%20S5%20test%20traceability.md) | Slice S5: batch add (E5, E6), the shared `Origin` check, D-4 quota weight at every site; which test proves which acceptance line, what the iFinder source says, the decisions taken, how to continue |
 | [12 S6c test traceability](2026-12-03%2012%20S6c%20test%20traceability.md) | Slice S6c (client): the review step, the add with outcome and Retry failed, Undo and "New", the one iFinder tab, the removal of the old pickers; which test proves which acceptance line, the decisions taken, what is left open |
+| [13 S6c real-server e2e](2026-12-10%2013%20S6c%20real-server%20e2e.md) | The real-server tier of S6c: the browser against the real server and an iFinder stand-in over HTTP (`npm run test:e2e:ifinder`); the stack, scenario → test, the decisions taken, how to continue |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they

@@ -26,6 +26,9 @@
  *   build   client, server, docs or browser-extension/: what the production build packs
  *   code    client or server: the full unit and server test suite (otherwise only
  *           the jest suite runs, which holds the checks of docs/ and of file names)
+ *   ifinder the iFinder project browser and what it adds to: its client, projects,
+ *           the iFinder integration, and what the real-server suite starts
+ *           (IFINDER_BROWSER_PATHS); its harness under tests/ counts as `all`
  *
  * Usage (stdin: one changed file per line; a rename as `new<TAB>old`):
  *   gh api "repos/$REPO/pulls/$PR/files?per_page=100" --paginate \
@@ -39,7 +42,16 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-export const AREAS = Object.freeze(['client', 'server', 'ui', 'app', 'docs', 'build', 'code']);
+export const AREAS = Object.freeze([
+  'client',
+  'server',
+  'ui',
+  'app',
+  'docs',
+  'build',
+  'code',
+  'ifinder'
+]);
 
 /**
  * GitHub lists at most 3000 files of a pull request. A list that long may be cut
@@ -58,6 +70,52 @@ const TEXT_FILES = new Set([
   'skills-lock.json',
   'REUSE.toml'
 ]);
+
+/**
+ * What the real-server iFinder browser suite (`npm run test:e2e:ifinder`) runs
+ * through, besides the paths that count for every area: the browser and the
+ * project pages it adds from, the projects service and routes, the iFinder
+ * integration (routes, services, token, grant, origin check), the server's
+ * startup, defaults and migrations it seeds its contents with, the stand-in it
+ * talks to, and the client's base path and build. Matched by prefix, without
+ * regard to case (`iFinderService.js` and `ifinderConfig.js` alike).
+ */
+export const IFINDER_BROWSER_PATHS = Object.freeze([
+  'client/src/features/ifinder-browser/',
+  'client/src/features/projects/',
+  'client/src/features/admin/pages/AdminProject',
+  'client/src/utils/runtimeBasePath.js',
+  'client/index.html',
+  'client/package',
+  'client/vite.config',
+  'server/routes/integrations/ifinder',
+  'server/routes/project',
+  'server/routes/admin/projects',
+  'server/services/projects/',
+  'server/services/integrations/ifinder',
+  'server/services/integrations/integrationAccess.js',
+  'server/utils/ifinder',
+  'server/middleware/requestOrigin.js',
+  'server/validators/ifinderBrowserSchema.js',
+  'server/validators/projectSchema.js',
+  'server/startup/',
+  'server/defaults/config/',
+  'server/migrations/',
+  'server/tests/golden/surfaces/ifinderStandIn.js',
+  'server/tests/helpers/ifinder',
+  'shared/i18n/'
+]);
+
+/**
+ * Whether a path is one the real-server iFinder browser suite runs through.
+ *
+ * @param {string} file - Relative to the repository root, with forward slashes.
+ * @returns {boolean}
+ */
+export function isIFinderBrowserPath(file) {
+  const lower = file.toLowerCase();
+  return IFINDER_BROWSER_PATHS.some(prefix => lower.startsWith(prefix.toLowerCase()));
+}
 
 /**
  * The raw areas of one path, before they are combined. First match wins.
@@ -96,6 +154,7 @@ export function classify(files, { truncated = false } = {}) {
   for (const file of files) {
     if (!file) continue;
     for (const area of rawAreas(file)) raw.add(area);
+    if (isIFinderBrowserPath(file)) raw.add('ifinder');
   }
   const all = raw.has('all');
   const client = all || raw.has('client');
@@ -109,7 +168,8 @@ export function classify(files, { truncated = false } = {}) {
     app: client || server,
     docs,
     build: client || server || docs || raw.has('build'),
-    code: client || server
+    code: client || server,
+    ifinder: all || raw.has('ifinder')
   };
 }
 

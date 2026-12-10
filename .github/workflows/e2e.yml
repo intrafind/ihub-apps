@@ -16,6 +16,15 @@
 #   suite, then the tests tagged @matrix once per overlay of the spec map, each on
 #   a server started with that overlay (platform settings are read once at
 #   startup).
+# - ifinder-browser (a pull request that changes the iFinder browser, projects or
+#   the iFinder integration, or the harness under tests/; "Run workflow"; not in
+#   the nightly's call of this workflow, whose report would file a red run under
+#   the agents suite):
+#   the iFinder project browser against the real server (tests/e2e-ifinder/,
+#   `npm run test:e2e:ifinder`). The server serves the production build, which
+#   the job builds first, at `/` and under `/ihub`, and talks over HTTP to the
+#   iFinder stand-in of the golden tests; nothing in the browser is mocked. The
+#   paths are IFINDER_BROWSER_PATHS in scripts/ci-changed-areas.js.
 # - faults-smoke (every pull request): the fault tests that are tagged smoke by
 #   their file name, `*.smoke.fault.test.js` under server/tests/faults
 #   (`npm run test:faults:smoke`). They kill and restart a real server, so only
@@ -143,6 +152,65 @@ jobs:
             tests/e2e-agents/playwright-report/
             tests/e2e-agents/test-results/
             playwright-report/
+          retention-days: 14
+
+  ifinder-browser:
+    name: iFinder browser (real server)
+    needs: changes
+    # On a pull request only when the iFinder browser, projects or the iFinder
+    # integration changed (the harness under tests/ counts for every area);
+    # always when started by hand; not when the nightly calls for the full suite.
+    if: >-
+      ${{ !cancelled() && inputs.suite != 'full' && needs.changes.outputs.ifinder != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      CI: 'true'
+      # Required by the server to boot in CI.
+      JWT_SECRET: ci-e2e-ifinder-test-secret
+      NODE_ENV: development
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm run install:all
+
+      - name: Install Playwright browsers
+        # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Build the client
+        # The suite's server serves the production build (tests/config/ifinder-e2e-server.mjs).
+        # With the job's NODE_ENV=development Vite would build with `import.meta.env.DEV`,
+        # and the client would ask for assets at the root instead of under `/ihub`.
+        env:
+          NODE_ENV: production
+        run: npm run build
+        working-directory: client
+
+      - name: iFinder browser against the real server, at / and under /ihub
+        # The Playwright config starts the stack on its own contents directory first.
+        run: npm run test:e2e:ifinder
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-ifinder-playwright-report
+          path: |
+            tests/e2e-ifinder/playwright-report/
+            tests/e2e-ifinder/test-results/
           retention-days: 14
 
   faults-smoke:
