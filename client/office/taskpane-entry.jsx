@@ -1,4 +1,6 @@
 /* global Office, document */
+// First import: in Bundled mode it defines `Office` before the modules below run.
+import './officeJsBundled.js';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import './office.css';
