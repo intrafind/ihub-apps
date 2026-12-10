@@ -137,6 +137,7 @@ function AdminPagesPage() {
             columns={columns}
             data={pages}
             getRowId={page => page.id}
+            persistKey="admin.pages"
             actions={actions}
             loading={loading}
             empty={{
