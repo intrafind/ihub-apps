@@ -70,10 +70,55 @@ import {
 } from './taskPolicy.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { effectiveRetention, parseRetention, selectRunsToPrune } from './runRetention.js';
-import { SCHEDULING_TOOLS } from './toolGate.js';
 import { validateTaskScopes } from './taskScopes.js';
 import { copyTaskFiles, deleteTaskFiles, taskFileScope } from '../../chatFiles/taskFiles.js';
 import { requiresApproval } from './runSeams.js';
+import {
+  loadToolSelector,
+  offeredToolsOf,
+  proposedTaskSelection,
+  resolveTaskToolRefs,
+  taskToolOptions,
+  taskToolSummary,
+  webSearchToolIds
+} from './taskTools.js';
+
+export {
+  proposedTaskSelection,
+  resolveTaskToolRefs,
+  taskToolOptions,
+  taskToolSummary,
+  webSearchToolIds
+};
+
+/**
+ * What an audit entry adds when an edit changed a task's tools or web search:
+ * how many tools were added and removed, and the web search setting. Empty
+ * when neither changed. Names no tool: the entry says that it changed, the
+ * task says what it is now.
+ *
+ * @param {Object|null} before - The task before the edit
+ * @param {Object} after - The task after it
+ * @returns {string}
+ */
+export function toolChangeNote(before, after) {
+  const notes = [];
+  const was = Array.isArray(before?.enabledTools) ? before.enabledTools : null;
+  const now = Array.isArray(after?.enabledTools) ? after.enabledTools : null;
+  if (was === null && now !== null) {
+    notes.push(`tools saved (${now.length})`);
+  } else if (was !== null && now !== null) {
+    const added = now.filter(id => !was.includes(id)).length;
+    const removed = was.filter(id => !now.includes(id)).length;
+    if (added || removed) notes.push(`tools +${added} -${removed}`);
+  }
+  const webBefore = before?.websearchEnabled ?? null;
+  const webAfter = after?.websearchEnabled ?? null;
+  if (webBefore !== webAfter && webAfter !== null) {
+    notes.push(`web search ${webAfter ? 'on' : 'off'}`);
+  }
+  return notes.length > 0 ? `; ${notes.join(', ')}` : '';
+}
 import { ServiceError } from '../../../utils/ServiceError.js';
 
 const COMPONENT = 'ScheduledTaskService';
@@ -171,59 +216,6 @@ function localizedName(value, language) {
 }
 
 /**
- * The tools an app offers a user, as a run loads them (with their `_mcp`,
- * `_integration`, … internals), without the scheduling tools: those are not
- * something a task picks for its own runs.
- *
- * @param {Object} app
- * @param {Object} user
- * @param {string} language
- * @returns {Promise<Object[]>}
- */
-async function offeredToolsOf(app, user, language) {
-  const { getToolsForApp } = await import('../../tools/appTools.js');
-  const tools = await getToolsForApp(app, language, { user, language });
-  const seen = new Set();
-  const out = [];
-  for (const tool of Array.isArray(tools) ? tools : []) {
-    if (!tool?.id || seen.has(tool.id) || SCHEDULING_TOOLS.has(tool.id)) continue;
-    seen.add(tool.id);
-    out.push(tool);
-  }
-  return out;
-}
-
-/**
- * Resolve tool references to the ids of the offered tools they select. A
- * chat's `enabledTools` holds references, not tool ids: an installation id or
- * app binding key (`ifinder` selects `iFinder_search`, `iFinder_getContent`,
- * …), an MCP server id, a base id (`jira`). A task stores the tool ids, which
- * is what its form toggles and what a run checks. A tool id selects itself, so
- * resolving a task's own ids returns them unchanged.
- *
- * @param {Object} app
- * @param {Object[]} tools - From {@link offeredToolsOf}
- * @param {string[]} refs
- * @param {(app: Object, tool: Object, refs: string[]) => boolean} isSelected -
- *   `isBoundToolEnabled` (integrationTools.js)
- * @returns {{ids: string[], unknown: string[]}} `ids` in the app's tool order;
- *   `unknown`: the references that select none of the tools
- */
-export function resolveTaskToolRefs(app, tools, refs, isSelected) {
-  const list = [
-    ...new Set((Array.isArray(refs) ? refs : []).filter(ref => typeof ref === 'string' && ref))
-  ];
-  const ids = tools.filter(tool => isSelected(app, tool, list)).map(tool => tool.id);
-  const unknown = list.filter(ref => !tools.some(tool => isSelected(app, tool, [ref])));
-  return { ids, unknown };
-}
-
-async function loadToolSelector() {
-  const { isBoundToolEnabled } = await import('../../integrations/integrationTools.js');
-  return isBoundToolEnabled;
-}
-
-/**
  * The tool ids an app offers a user — what a task may narrow its tools to.
  * `selectedByApp` tells the tools the app binds itself (which a task can
  * switch off) from the ones it gets injected. With `select` (a chat's
@@ -237,6 +229,22 @@ async function loadToolSelector() {
  * @param {string[]} [options.select] - Tool references to resolve
  * @returns {Promise<Array<{id: string, name: string, selectedByApp: boolean, selected?: boolean}>>}
  */
+/**
+ * The ids of the tools of an app that tool ids or references select, in the
+ * app's tool order (web search excluded). A reference that selects nothing is
+ * dropped.
+ *
+ * @param {Object} app
+ * @param {Object} user
+ * @param {string} language
+ * @param {string[]} refs
+ * @returns {Promise<string[]>}
+ */
+export async function resolveToolIds(app, user, language, refs) {
+  const tools = await offeredToolsOf(app, user, language);
+  return resolveTaskToolRefs(app, tools, refs, await loadToolSelector()).ids;
+}
+
 export async function toolsOfferedByApp(app, user, language = 'en', { select } = {}) {
   const tools = await offeredToolsOf(app, user, language);
   const selected = Array.isArray(select)
@@ -389,15 +397,21 @@ export async function validateTaskFields(
 
   // Tool subset
   const rawTools = has('enabledTools') ? body.enabledTools : previous?.enabledTools;
+  // Web search is `websearchEnabled`, never a tool of the task. A list from
+  // before it was (the engine's search, the page reader) switches it on.
+  let listedWebSearch = false;
   if (rawTools === null || rawTools === undefined) {
     out.enabledTools = null;
   } else if (!Array.isArray(rawTools) || rawTools.length > MAX_TOOLS) {
     errors.push(fieldError('enabledTools', 'INVALID', 'Tools must be a list of tool ids'));
     out.enabledTools = null;
   } else {
-    const ids = [...new Set(rawTools.filter(id => typeof id === 'string' && id))];
+    let ids = [...new Set(rawTools.filter(id => typeof id === 'string' && id))];
     out.enabledTools = ids;
     if (app) {
+      const webIds = await webSearchToolIds(app, user, language);
+      listedWebSearch = ids.some(id => webIds.has(id));
+      ids = ids.filter(id => !webIds.has(id));
       // References (a chat's `enabledTools`: `ifinder`, an MCP server id)
       // become the tool ids they select; a task stores tool ids.
       const resolved = resolveTaskToolRefs(
@@ -435,7 +449,9 @@ export async function validateTaskFields(
     ? typeof body.websearchEnabled === 'boolean'
       ? body.websearchEnabled
       : null
-    : (previous?.websearchEnabled ?? null);
+    : listedWebSearch
+      ? true
+      : (previous?.websearchEnabled ?? null);
 
   // Memory between runs: a boolean or `{ enabled }`. An edit that does not
   // name it keeps what the task has.

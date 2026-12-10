@@ -92,19 +92,19 @@ function appName(appId, language) {
 /**
  * The part of a task (or draft) a card and the model show: what runs, when.
  */
-async function summarize(fields, { language, user, taskId, runCount = 0 }) {
+async function summarize(fields, { language, user, taskId, runCount = 0, before }) {
   const { settings } = tasks.currentPolicy();
   const stagger = taskId ? staggerOffsetMs(taskId, settings.staggerMinutes) : 0;
   const zone = fields.schedule?.timezone || 'UTC';
   const upcoming = nextSlots(fields.schedule, { count: 5, runCount });
+  const app = appOf(fields.appId);
   let toolNames = null;
   if (Array.isArray(fields.enabledTools)) {
-    const { data: apps = [] } = configCache.getApps() || {};
-    const app = findByIdCaseInsensitive(apps, fields.appId);
     const offered = app ? await tasks.toolsOfferedByApp(app, user, language) : [];
     toolNames = fields.enabledTools.map(id => offered.find(tool => tool.id === id)?.name || id);
   }
   return {
+    ...(await toolSummaryOf(app, fields, { language, user, before })),
     name: fields.name,
     description: fields.description || '',
     instructions: fields.instructions,
@@ -123,6 +123,26 @@ async function summarize(fields, { language, user, taskId, runCount = 0 }) {
   };
 }
 
+function appOf(appId) {
+  if (typeof appId !== 'string' || !appId) return null;
+  const { data: apps = [] } = configCache.getApps() || {};
+  return findByIdCaseInsensitive(apps, appId) || null;
+}
+
+/**
+ * The card's view of a task's tools (web search, the integrations on, and for
+ * a change what it adds or removes). A card without it still shows the tool
+ * names, so a failure here only leaves it out.
+ */
+async function toolSummaryOf(app, fields, { language, user, before }) {
+  if (!app) return { webSearch: null, integrations: [] };
+  try {
+    return await tasks.taskToolSummary({ app, user, language, task: fields, before });
+  } catch {
+    return { webSearch: null, integrations: [] };
+  }
+}
+
 function withinScheduledRun(user) {
   return Boolean(user?.scheduledRun?.taskId);
 }
@@ -135,7 +155,7 @@ function withinScheduledRun(user) {
  * @returns {Promise<Object>}
  */
 export async function scheduleTask(params = {}) {
-  const { user, appConfig, chatId, clientTimezone, integrationScopes } = params;
+  const { user, appConfig, chatId, clientTimezone, integrationScopes, chatToolSelection } = params;
   const language = languageOf(params.language);
   if (withinScheduledRun(user)) {
     return refuse('NOT_AVAILABLE', 'A scheduled run cannot create further scheduled tasks');
@@ -155,13 +175,29 @@ export async function scheduleTask(params = {}) {
       sameApp && integrationScopes && Object.keys(integrationScopes).length > 0
         ? { integrationScopes }
         : {};
+    // The task starts with what the chat has switched on (another app: the
+    // user's default for it, else the app's), tools and web search alike. Set
+    // by iHub (`chatToolSelection` is reserved); the model's `tools` may only
+    // leave some of them out, never add one.
+    const app = appOf(appId);
+    const selection = app
+      ? await tasks.proposedTaskSelection({
+          app,
+          user,
+          language,
+          chat: chatToolSelection,
+          fromChat: sameApp,
+          narrowTo: Array.isArray(params.tools) ? params.tools : undefined
+        })
+      : null;
     const draft = {
       name: params.name,
       description: params.description,
       instructions: params.instructions,
       appId,
       modelId: params.modelId || null,
-      enabledTools: Array.isArray(params.tools) ? params.tools : null,
+      enabledTools: selection ? selection.enabledTools : null,
+      ...(selection ? { websearchEnabled: selection.websearchEnabled } : {}),
       ...chatScopes,
       notify: params.notify || 'always',
       ...(typeof params.memory === 'boolean' ? { memory: params.memory } : {}),
@@ -182,13 +218,19 @@ export async function scheduleTask(params = {}) {
       );
     }
     const summary = await summarize(fields, { language, user });
+    const leftOut = selection?.leftOut || [];
     return {
       status: 'proposed',
       saved: false,
       message:
         'Not saved yet. The user sees this task on a confirmation card with Save, Edit and Cancel; ' +
         'it is created only when they click Save. Summarize it in one or two sentences and ask ' +
-        'them to review the card.',
+        'them to review the card.' +
+        (leftOut.length > 0
+          ? ` Left out because they are not switched on ${sameApp ? 'in this chat' : 'for that app'}: ` +
+            `${leftOut.join(', ')}. A task can only use what is on; the user can switch it on in the ` +
+            'chat or in the task form. Tell them.'
+          : ''),
       summary,
       scheduledTaskProposal: {
         proposalId: crypto.randomUUID(),
@@ -243,13 +285,67 @@ export async function listScheduledTasks(params = {}) {
 }
 
 /**
+ * Check a proposed change to a task's tools. The change may remove tools, and
+ * add only what the user has switched on in the chat it comes from, and only
+ * for a task of that chat's app: content the model read must not switch an
+ * integration on for a task that runs unattended. Web search is not switched
+ * by the list: a web search tool in it is dropped.
+ *
+ * @returns {Promise<{refusal?: Object, enabledTools?: string[]}>} The list to
+ *   propose, or why the change is refused
+ */
+async function checkToolChange(
+  changes,
+  previous,
+  { user, language, appConfig, chatToolSelection }
+) {
+  const app = appOf(changes.appId || previous?.appId);
+  if (!app) return { enabledTools: changes.enabledTools };
+  const webIds = await tasks.webSearchToolIds(app, user, language);
+  const listed = changes.enabledTools.filter(id => !webIds.has(id));
+  const offered = await tasks.toolsOfferedByApp(app, user, language);
+  // A reference that selects nothing stays, so validation names it.
+  const unknown = listed.filter(ref => !offered.some(tool => tool.id === ref) && !webIds.has(ref));
+  const ids = [...(await tasks.resolveToolIds(app, user, language, listed)), ...unknown];
+  const current = Array.isArray(previous?.enabledTools)
+    ? previous.enabledTools
+    : (await tasks.taskToolOptions({ app, user, language })).appDefaults.enabledTools;
+  const added = ids.filter(id => !current.includes(id) && !unknown.includes(id));
+  if (added.length === 0) return { enabledTools: ids };
+  const sameApp =
+    typeof appConfig?.id === 'string' && appConfig.id.toLowerCase() === app.id.toLowerCase();
+  const chatOn = sameApp
+    ? (
+        await tasks.proposedTaskSelection({
+          app,
+          user,
+          language,
+          chat: chatToolSelection,
+          fromChat: true
+        })
+      ).enabledTools
+    : [];
+  const notOn = added.filter(id => !chatOn.includes(id));
+  if (notOn.length === 0) return { enabledTools: ids };
+  const names = notOn.map(id => offered.find(tool => tool.id === id)?.name || id);
+  return {
+    refusal: refuse(
+      'TOOL_NOT_ON',
+      `Not switched on ${sameApp ? 'in this chat' : `in a chat of ${appName(app.id, language)}`}: ` +
+        `${names.join(', ')}. A change may add only tools the user has switched on in the chat. ` +
+        'Tell the user to switch them on in the chat and ask again, or to add them in the task form.'
+    )
+  };
+}
+
+/**
  * Change a task: pause or resume it at once, propose anything else.
  *
  * @param {Object} params
  * @returns {Promise<Object>}
  */
 export async function updateScheduledTask(params = {}) {
-  const { user, clientTimezone } = params;
+  const { user, clientTimezone, appConfig, chatToolSelection } = params;
   const language = languageOf(params.language);
   const taskId = typeof params.taskId === 'string' ? params.taskId.trim() : '';
   const inRun = withinScheduledRun(user);
@@ -329,14 +425,31 @@ export async function updateScheduledTask(params = {}) {
 
     // A change to what the task does, when, or with which tools: proposed.
     tasks.assertPrincipal(user);
+    const previous = await getScheduledTaskRepository().getTask(taskId);
+    if (changes.enabledTools) {
+      const checked = await checkToolChange(changes, previous, {
+        user,
+        language,
+        appConfig,
+        chatToolSelection
+      });
+      if (checked.refusal) return checked.refusal;
+      changes.enabledTools = checked.enabledTools;
+    }
     const fields = await tasks.validateTaskFields(changes, {
       user,
       settings,
-      previous: await getScheduledTaskRepository().getTask(taskId),
+      previous,
       language,
       timezone: clientTimezone
     });
-    const summary = await summarize(fields, { language, user, taskId });
+    const toolsTouched = 'enabledTools' in changes || 'appId' in changes;
+    const summary = await summarize(fields, {
+      language,
+      user,
+      taskId,
+      ...(toolsTouched ? { before: previous } : {})
+    });
     return {
       status: 'proposed',
       saved: false,

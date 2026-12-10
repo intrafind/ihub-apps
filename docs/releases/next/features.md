@@ -1,1 +1,18 @@
 # Features — Unreleased
+
+## Scheduled tasks: choose integrations and web search for each task
+
+**For:** users · **Available:** on by default
+
+A scheduled task can now use web search and every integration the app offers, also those that are
+not on by default. Previously a task could not search the web unless the app had web search on by
+default. The **Tools** section of the task form now shows one row per integration with a switch,
+what it can do and whether you are connected, and a **Web search** switch.
+
+- A new task starts with your own default for the app (**Use as default for new chats**), else
+  with the app's defaults.
+- **Schedule this…** and the assistant's task card keep the integrations and web search of the chat.
+- The assistant can leave tools out, but it can never switch one on.
+- A run that needs an integration you are not connected to stops and says which one.
+
+**Learn more:** [Scheduled tasks](../../scheduled-tasks.md#tools-and-web-search)

@@ -323,17 +323,13 @@ export default function registerScheduledTaskRoutes(app) {
         : (Array.isArray(rawSelect) ? rawSelect : [rawSelect])
             .filter(ref => typeof ref === 'string')
             .slice(0, 200);
-    // `requiresApproval` is the resolved policy of the tool as this app
-    // offers it (platform default, tool or installation, action, app; #2945).
-    const offered = await tasks.toolsOfferedByApp(appConfig, req.user, language, { select });
-    res.json({
-      items: offered.map(({ selectedByApp, ...tool }) => ({
-        ...tool,
-        // Tools the app lists itself can be toggled; injected ones
-        // (web search, sources, workflows, skills) always come along.
-        toggleable: selectedByApp
-      }))
-    });
+    // One row per integration (the chat picker's rows) with its tools, web
+    // search, and what a new task starts with: the user's own default for the
+    // app, else the app's. `requiresApproval` is the resolved policy of the
+    // tool as this app offers it (platform default, tool or installation,
+    // action, app; #2945).
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(await tasks.taskToolOptions({ app: appConfig, user: req.user, language, select }));
   });
 
   app.get(`${base}/:taskId`, ...guard, async (req, res) => {
@@ -343,11 +339,19 @@ export default function registerScheduledTaskRoutes(app) {
 
   const update = async (req, res) => {
     assertValidId(req.params.taskId, 'task');
+    const before = await tasks.getTask(req.user, req.params.taskId, {
+      language: requestLanguage(req)
+    });
     const task = await tasks.updateTask(req.user, req.params.taskId, req.body || {}, {
       language: requestLanguage(req),
       timezone: requestTimezone(req)
     });
-    audit(req, 'update', task.id, `Updated scheduled task "${task.name}"`);
+    audit(
+      req,
+      'update',
+      task.id,
+      `Updated scheduled task "${task.name}"${tasks.toolChangeNote(before, task)}`
+    );
     res.json(tasks.toPublicTask(task, { language: requestLanguage(req) }));
   };
   app.put(`${base}/:taskId`, ...guard, update);

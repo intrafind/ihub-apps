@@ -90,14 +90,16 @@ There are three ways in, and all of them end on the same form:
   default unless the app allows choosing), the app's variables, instructions,
   schedule, tools and when to notify.
 - **Schedule this…** on a message you sent in a chat. The form opens
-  prefilled with that message, the chat's app, the tools that were on and
-  where the chat searches (its [integration scopes](#where-a-task-searches)).
+  prefilled with that message, the chat's app, the integrations and web search
+  that were on, and where the chat searches (its
+  [integration scopes](#where-a-task-searches)).
 - **Ask the app.** An app that offers the [scheduling tools](#scheduling-tools-in-apps)
   can draft a task from "every weekday at 8, summarize my open Jira tickets".
   The assistant only **proposes**: a confirmation card in the chat shows the
   name, schedule, next runs and instructions, and nothing is saved until the
   user presses **Save** (or **Edit in form**). A card that was saved stays
-  saved — reloading the chat does not offer to save it twice.
+  saved — reloading the chat does not offer to save it twice. The card also
+  shows the integrations the task will use and whether it searches the web.
 
 The instructions are sent on every run as a complete prompt. To have a run
 follow a [skill](skills.md), write `/skill-name` in the instructions, as in a
@@ -122,6 +124,36 @@ against):
 
 App variables (the app's own `variables`) are filled in once on the form and
 sent with every run.
+
+### Tools and web search
+
+The **Tools** section of the form lists one row per integration the app
+offers, with a switch, what it can do (read, change, delete) and whether you
+are connected. **Web search** has its own switch when the app offers it. A
+task can use an integration or web search that the app only makes available,
+not only what is on by default: switch it on.
+
+- **New task**: starts with your own default for the app (**Use as default for
+  new chats** in a chat of that app), else with the app's defaults. The form
+  says which.
+- **Schedule this…** and the assistant's card: start with what was on in the
+  chat. The assistant may leave tools out, but it can never switch one on.
+  When it asks to change a task's tools, it can add only what you have on in
+  the chat, in a chat of the task's own app.
+- A task saves its own selection. It does not change when an admin later
+  changes the app's defaults, and an action an integration adds later is not
+  added to it.
+- A task saved before tasks kept their own selection runs with the app's
+  defaults. The form says so, and saving it keeps the selection it shows.
+
+A run that needs an integration you are not connected to stops and says
+which one; connect it on the task page and run the task again. A tool the app
+no longer offers pauses the task until you edit it.
+
+Admins: `enabledTools` holds the task's tool ids and `websearchEnabled` its web
+search switch. `null` in either means "the app's defaults", as for tasks saved
+before this change. Web search tools are no longer listed in `enabledTools`;
+an older task that lists them runs with web search on.
 
 ### Where a task searches
 
@@ -450,9 +482,9 @@ to users who may use scheduled tasks.
 
 | Tool                      | What it does                                                                     |
 | ------------------------- | -------------------------------------------------------------------------------- |
-| `schedule_task`           | Proposes a new task. Nothing is saved; the user confirms on a card.              |
+| `schedule_task`           | Proposes a new task with the chat's tools and web search. Nothing is saved; the user confirms on a card. |
 | `list_scheduled_tasks`    | Lists the user's tasks with their schedules and next runs.                       |
-| `update_scheduled_task`   | Pausing and resuming apply directly; any other change is proposed on a card.     |
+| `update_scheduled_task`   | Pausing and resuming apply directly; any other change is proposed on a card. It adds only tools that are on in the chat. |
 | `delete_scheduled_task`   | Proposes deleting a task; the user confirms on a card.                           |
 | `run_scheduled_task_now`  | Starts a run of one of the user's tasks.                                         |
 
@@ -511,7 +543,7 @@ tasks — an id that is not theirs is a 404.
 | `POST /_preview`                               | Validate a schedule, describe it, list next runs   |
 | `GET /_notifications`                          | Runs the caller has not seen                       |
 | `POST /_notifications/_mark-seen`              | Mark them seen                                     |
-| `GET /_apps/:appId/tools`                      | The tools a task of this app may use               |
+| `GET /_apps/:appId/tools`                      | The tools of a task of this app, by integration, web search, and what a new task starts with |
 | `GET` · `PUT` · `PATCH` · `DELETE /:taskId`    | Read, edit, delete (`?deleteChats=1` removes the run chats too) |
 | `POST /:taskId/_run` · `/_pause` · `/_resume` · `/_duplicate` | Run now, pause, resume, copy (with the task's files) |
 | `GET` · `POST /:taskId/files`, `GET` · `DELETE /:taskId/files/:fileId` | The task's attached files, see [Chat files](chat-files.md#http-api) |
@@ -563,6 +595,7 @@ at `/api/docs`.
 | `server/services/scheduler/tasks/taskRunner.js`      | The run queue with global and per-owner limits            |
 | `server/services/scheduler/tasks/taskExecution.js`   | One run: owner principal, checks, the headless chat turn  |
 | `server/services/scheduler/tasks/taskService.js`     | Everything the routes and tools do to tasks               |
+| `server/services/scheduler/tasks/taskTools.js`       | A task's tools and web search: the form's rows, the start selection, what a chat passes on |
 | `server/services/scheduler/tasks/taskScopes.js`      | The integration scope snapshot: checked on save and per run |
 | `server/services/scheduler/tasks/runSeams.js`        | The approval gate and the integration check               |
 | `server/services/memory/memoryService.js`            | Memory shared by agents and tasks: scope, read, write     |
