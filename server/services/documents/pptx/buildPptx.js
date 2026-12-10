@@ -45,6 +45,7 @@ import {
   cardGrid,
   cardShapes,
   naturalHeight,
+  kickerShape,
   sourceShape,
   splitShapes,
   stepShapes,
@@ -394,6 +395,7 @@ export function sanitizeSlides(slides, ctx) {
       `Only the first ${DECK_LIMITS.maxSlides} slides were kept. Split the presentation.`
     );
   }
+  let previous = null;
   return slides.slice(0, DECK_LIMITS.maxSlides).map((slide, index) => {
     const number = index + 1;
     const source = slide && typeof slide === 'object' ? slide : { text: String(slide ?? '') };
@@ -423,7 +425,7 @@ export function sanitizeSlides(slides, ctx) {
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`
       );
     }
-    return {
+    const sanitized = {
       kind,
       title: text(source.title, DECK_LIMITS.maxTitleChars),
       slots: sanitizeSlots(source.slots),
@@ -434,10 +436,39 @@ export function sanitizeSlides(slides, ctx) {
       right,
       notes: text(source.notes, DECK_LIMITS.maxTextChars)
     };
+    if (kind !== 'blank' && !sanitized.title) ctx.warnings.push(untitled(number, previous));
+    previous = sanitized;
+    return sanitized;
   });
 }
 
+/**
+ * The warning for a slide without a title. After a section slide that has only a title, that
+ * title is often the label above this slide's heading, split off into a slide of its own.
+ */
+function untitled(number, previous) {
+  const bareSection =
+    previous?.kind === 'section' && !previous.subtitle && !hasContent(previous) && previous.title;
+  return `Slide ${number}: the slide has no title. Give it the heading of its page or its takeaway as "title".${
+    bareSection
+      ? ` If "${previous.title.slice(0, 40)}" on slide ${number - 1} is the label above this heading, delete slide ${number - 1} and put it into "slots": {"kicker": "…"} of this slide.`
+      : ''
+  }`;
+}
+
 // --- Geometry ------------------------------------------------------------------
+
+/** The smallest rectangle around all of the given ones. */
+function spanOf(rects) {
+  const x = Math.min(...rects.map(r => r.x));
+  const y = Math.min(...rects.map(r => r.y));
+  return {
+    x,
+    y,
+    cx: Math.max(...rects.map(r => r.x + r.cx)) - x,
+    cy: Math.max(...rects.map(r => r.y + r.cy)) - y
+  };
+}
 
 function splitHorizontally(rect, share, gap) {
   const leftWidth = Math.round((rect.cx - gap) * share);
@@ -766,6 +797,20 @@ class SlideBuilder {
       );
   }
 
+  /** A label across the top of a rectangle (a kicker); returns the room below it. */
+  kickerLine(text, rect) {
+    const height = Math.round(0.3 * EMU_PER_INCH);
+    this.shapes.push(
+      kickerShape({
+        text,
+        rect: { x: rect.x, y: rect.y, cx: rect.cx, cy: height },
+        ctx: this.shapeContext()
+      })
+    );
+    const below = height + Math.round(0.1 * EMU_PER_INCH);
+    return { ...rect, y: rect.y + below, cy: Math.max(1, rect.cy - below) };
+  }
+
   /** A source line across the bottom of a rectangle; returns the room above it. */
   sourceLine(text, rect) {
     const height = Math.round(0.3 * EMU_PER_INCH);
@@ -1036,6 +1081,7 @@ function buildSlide(source, number, ctx, spec) {
   // Slots the layout has go into their placeholders; the others follow the slot's rule.
   const filled = [];
   const fallback = [];
+  const labels = [];
   for (const [id, value] of Object.entries(source.slots)) {
     if (!ctx.slotIds.has(id)) {
       ctx.warnings.push(
@@ -1046,6 +1092,7 @@ function buildSlide(source, number, ctx, spec) {
     const ph = slotPlaceholder(layout, id);
     if (ph) filled.push({ id, ph, value });
     else if (ctx.slotRules[id] === 'text') fallback.push(value);
+    else if (ctx.slotRules[id] === 'label') labels.push(value);
     else if (ctx.layoutSlotIds.has(id)) {
       // Another layout has this slot but the one serving the slide does not: the model can combine differently.
       ctx.warnings.push(
@@ -1114,6 +1161,15 @@ function buildSlide(source, number, ctx, spec) {
     );
   }
 
+  // A kicker without a placeholder is a label at the top of the content area. A title or
+  // section slide has none, and its background can be dark: there it is left out.
+  const kicker = labels.join(' · ');
+  if (kicker && (headline || (slide.kind === 'blank' && !hasContent(slide) && !slide.source))) {
+    ctx.warnings.push(
+      `Slide ${number}: a ${slide.kind} slide has no place for a kicker; "${kicker.slice(0, 40)}" was left out.${headline ? ' Put it into the subtitle, or leave it out.' : ''}`
+    );
+  }
+
   if (headline) {
     // A title or section slide shows its title and subtitle only.
     const dropped = droppedFields(slide, subtitle === slide.text ? ['text'] : []);
@@ -1160,16 +1216,13 @@ function buildSlide(source, number, ctx, spec) {
         0.4 * EMU_PER_INCH
       );
     }
+    // A kicker runs across the top of both columns, a slide-level source under both.
+    if (kicker) {
+      const { y: top } = builder.kickerLine(kicker, spanOf(rects));
+      rects = rects.map(r => (r.y < top ? { ...r, y: top, cy: Math.max(1, r.y + r.cy - top) } : r));
+    }
     if (slide.source) {
-      const x = Math.min(rects[0].x, rects[1].x);
-      const y = Math.min(rects[0].y, rects[1].y);
-      const across = {
-        x,
-        y,
-        cx: Math.max(...rects.map(r => r.x + r.cx)) - x,
-        cy: Math.max(...rects.map(r => r.y + r.cy)) - y
-      };
-      const above = builder.sourceLine(slide.source, across);
+      const above = builder.sourceLine(slide.source, spanOf(rects));
       const limit = above.y + above.cy;
       rects = rects.map(r => ({ ...r, cy: Math.max(1, Math.min(r.cy, limit - r.y)) }));
     }
@@ -1178,7 +1231,7 @@ function buildSlide(source, number, ctx, spec) {
   } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
-    builder.block(slide, area, { ph });
+    builder.block(slide, kicker ? builder.kickerLine(kicker, area) : area, { ph });
   }
 
   if (slide.kind === 'title') builder.titleStrip(slide.footer);

@@ -62,7 +62,7 @@ const readableOn = (fill, preferred, fallback) =>
  * The fills and text colours of the three tones in a template.
  *
  * @param {Object<string, string>} [colors] - The theme's colours by role.
- * @returns {{ light: Object, dark: Object, accent: Object, rule: string, muted: string }}
+ * @returns {{ light: Object, dark: Object, accent: Object, rule: string, kicker: string, muted: string }}
  *   Each tone: `fill`, `text`, `label` (hex, no `#`).
  */
 export function toneStyles(colors = {}) {
@@ -93,6 +93,8 @@ export function toneStyles(colors = {}) {
     dark: { fill: darkFill, text: onColour(darkFill), label: onColour(darkFill) },
     accent: { fill: highlight, text: onColour(highlight), label: onColour(highlight) },
     rule: highlight,
+    // A label on the slide itself (a kicker without a placeholder): the highlight, if readable on white.
+    kicker: readableOn('FFFFFF', highlight, readableOn('FFFFFF', dk2, TEXT_FALLBACK)),
     muted: readableOn('FFFFFF', dk2, TEXT_FALLBACK)
   };
 }
@@ -443,6 +445,21 @@ export function splitShapes({ parts, rect, ctx }) {
     x += width + gap;
     return shape;
   });
+}
+
+/** A short label above the content (a kicker the layout has no placeholder for). */
+export function kickerShape({ text, rect, ctx }) {
+  const body = paragraphsXml([{ runs: [{ text, bold: true }] }], {
+    lang: ctx.lang,
+    bullets: false,
+    rPr: { sz: 1200, fill: solid(ctx.styles.kicker) }
+  });
+  return rectXml({ id: ctx.nextId(), name: 'Kicker', rect, body, bodyPr: '<a:normAutofit/>' })
+    .replace(
+      `lIns="${INSET}" tIns="${INSET}" rIns="${INSET}" bIns="${INSET}"`,
+      'lIns="0" tIns="0" rIns="0" bIns="0"'
+    )
+    .replace('anchor="t"', 'anchor="b"');
 }
 
 /** A source or footnote line, small and muted. */

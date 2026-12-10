@@ -40,6 +40,10 @@ const TEXT = {
       `Fits ${lines === 1 ? 'one line' : `${lines} lines`}, about ${chars} characters.`,
     drop: 'Left out when the slide type has no such slot.',
     text: 'Becomes the first paragraph of the text when the slide type has no such slot.',
+    label:
+      'Becomes a small label at the top of the content area when the slide type has no such slot (left out on title and section slides).',
+    kicker:
+      'A short label above the heading, such as the chapter or topic ("SCHWERPUNKT 01"), goes into the slide field "slots": {"kicker": "…"}. The template has no placeholder for it: it becomes a small label at the top of the content area (left out on title and section slides). Never make it a slide of its own.',
     kinds: 'Slide types ("layout") and what each has:',
     title: 'title',
     subtitle: 'subtitle',
@@ -70,6 +74,10 @@ const TEXT = {
       `Passt ${lines === 1 ? 'eine Zeile' : `${lines} Zeilen`}, etwa ${chars} Zeichen.`,
     drop: 'Entfällt, wenn der Folientyp kein solches Feld hat.',
     text: 'Wird zum ersten Absatz des Textes, wenn der Folientyp kein solches Feld hat.',
+    label:
+      'Wird zu einem kleinen Label oben im Inhaltsbereich, wenn der Folientyp kein solches Feld hat (entfällt auf Titel- und Kapitelfolien).',
+    kicker:
+      'Ein kurzes Label über der Überschrift, etwa Kapitel oder Thema ("SCHWERPUNKT 01"), gehört in das Folienfeld "slots": {"kicker": "…"}. Die Vorlage hat dafür keinen Platzhalter: Es wird zu einem kleinen Label oben im Inhaltsbereich (entfällt auf Titel- und Kapitelfolien). Nie eine eigene Folie daraus machen.',
     kinds: 'Folientypen ("layout") und was sie haben:',
     title: 'Titel',
     subtitle: 'Untertitel',
@@ -116,7 +124,7 @@ function slotLine(slot, elements, t, language) {
     parts.push(sentenceWhere(element.position, t));
     if (element.capacity) parts.push(t.fits(element.capacity.lines, element.capacity.chars));
   }
-  parts.push(slot.ifMissing === 'text' ? t.text : t.drop);
+  parts.push({ text: t.text, label: t.label }[slot.ifMissing] || t.drop);
   return parts.join(' ');
 }
 
@@ -200,6 +208,9 @@ export function buildSlideGuide(
     const elements = analysis.layouts.flatMap(layout => layout.elements);
     for (const slot of slots) lines.push(slotLine(slot, elements, t, lang));
   }
+  // A kicker works without a placeholder too; without this the model has no place for the
+  // label above a heading and makes it a section slide.
+  if (!slots.some(slot => slot.id === 'kicker')) lines.push(t.kicker);
   const kinds = KIND_ORDER.map(kind => kindLine(kind, analysis, t)).filter(Boolean);
   if (kinds.length) {
     lines.push(t.kinds, ...kinds);

@@ -218,7 +218,7 @@ describe('the layout of a slide with text slots', () => {
 // --- Fallbacks ------------------------------------------------------------------
 
 describe("slots a slide's layout does not have", () => {
-  it('are left out, or become the first paragraph of the text, as the slot says', async () => {
+  it('become a label above the content, or the first paragraph of the text, as the slot says', async () => {
     const { slideXml, warnings } = await render([
       {
         title: 'T',
@@ -236,10 +236,18 @@ describe("slots a slide's layout does not have", () => {
       { layout: 'title', title: 'Deck', slots: { lead: 'Becomes the subtitle' } }
     ]);
     assert.deepEqual(warnings, []);
-    assert.doesNotMatch(slideXml[0], /Vision 2027/);
+    // A kicker is a small label at the top of the content area; the content starts below it.
+    const kicker =
+      /name="Kicker"[^]*?<a:off x="\d+" y="(\d+)"\/><a:ext cx="\d+" cy="(\d+)"\/>[^]*?<a:t>Vision 2027<\/a:t>/.exec(
+        slideXml[0]
+      );
+    assert.ok(kicker, 'the kicker is drawn');
+    const content = /name="Content \d+"[^]*?<a:off x="\d+" y="(\d+)"\/>/.exec(slideXml[0]);
+    assert.ok(Number(content[1]) >= Number(kicker[1]) + Number(kicker[2]));
     const texts = textsOf(slideXml[0]);
-    assert.deepEqual(texts.slice(texts.indexOf('T'), texts.indexOf('T') + 4), [
+    assert.deepEqual(texts.slice(texts.indexOf('T'), texts.indexOf('T') + 5), [
       'T',
+      'Vision 2027',
       'The lead sentence.',
       'One',
       'Two'
@@ -260,8 +268,11 @@ describe("slots a slide's layout does not have", () => {
     );
     assert.equal(warnings.length, 2);
     assert.match(warnings[0], /Slide 1: the template has no slot "chapter".*kicker, lead/);
-    // A blank slide's layout has no kicker, though another layout does: the model is told.
-    assert.match(warnings[1], /Slide 2: the text of slot "kicker" was left out/);
+    // A blank slide without content has no place for a kicker: the model is told.
+    assert.equal(
+      warnings[1],
+      'Slide 2: a blank slide has no place for a kicker; "not on a blank slide" was left out.'
+    );
   });
 });
 
@@ -285,11 +296,10 @@ describe('slots that do not go together in one layout', () => {
     assert.equal(layoutOf[1], parts[0]);
     assert.equal(layoutOf[2], parts[1]);
     // The slide that fills both gets one of the layouts. A lead that finds no placeholder
-    // becomes a paragraph (no warning); a kicker without one is left out, and the model is told.
+    // becomes a paragraph, a kicker a label above the content: nothing is lost.
     const text = textsOf(slideXml[0]);
-    assert.ok(text.includes('Second') || warnings.length === 1);
-    if (layoutOf[0] === parts[0]) assert.deepEqual(warnings, []);
-    else assert.match(warnings[0], /Slide 1: the text of slot "kicker" was left out/);
+    assert.ok(text.includes('First') && text.includes('Second'));
+    assert.deepEqual(warnings, []);
     assert.equal(textsOf(slideXml[1]).includes('First'), true);
   });
 
@@ -433,7 +443,7 @@ describe('the slide guide for the model', () => {
     assert.match(guide, /"slots"/);
     assert.match(
       guide,
-      /- "kicker": [^\n]*Above the title\. Fits one line, about \d+ characters\. Left out/
+      /- "kicker": [^\n]*Above the title\. Fits one line, about \d+ characters\. Becomes a small label at the top of the content area/
     );
     assert.match(guide, /- "lead": [^\n]*Below the title\. Fits 2 lines[^\n]*first paragraph/);
     assert.match(
@@ -494,8 +504,13 @@ describe('the slide guide for the model', () => {
   it('describes the slide types even when the template has no slots, and nothing without layouts', async () => {
     const { buffer } = await templateWith();
     const guide = buildSlideGuide(await analyzePowerpointTemplate(buffer), {});
-    assert.doesNotMatch(guide, /"slots"/);
-    assert.match(guide, /^Slide types \("layout"\) and what each has:\n- title: title; subtitle/);
+    // No slot list, but a kicker still has a place: the model must not make it a slide.
+    assert.doesNotMatch(guide, /use only these ids/);
+    assert.match(
+      guide,
+      /^A short label above the heading[^\n]*"slots": \{"kicker": "…"\}[^\n]*Never make it a slide of its own\.\n/
+    );
+    assert.match(guide, /\nSlide types \("layout"\) and what each has:\n- title: title; subtitle/);
     assert.match(guide, /- two-column: title; 2 content areas side by side/);
     assert.match(guide, /- section: title; subtitle\n/);
     assert.equal(buildSlideGuide({ layouts: [] }), '');
