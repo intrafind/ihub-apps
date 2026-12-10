@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V275 — links in answers that no source backs
+ * Migration V276 — links in answers that no source backs
  *
  * Writes `answers.unverifiedLinks: "confirm"` into `platform.json`, so the admin
  * sees the setting (Admin → Security → Links in answers). A value the admin
@@ -12,7 +12,7 @@
  * chat now asks before it opens. See `concepts/planted-links/`.
  */
 
-export const version = '275';
+export const version = '276';
 export const description = 'answers_unverified_links';
 
 export async function precondition(ctx) {

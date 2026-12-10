@@ -68,7 +68,7 @@ Further decisions:
 Each slice is one commit.
 
 1. **Shared rule** — `shared/sources/answerLinks.js`: `verifiedLinkMap(messages)` and `classifyAnswerLink(href, options)`. Unit tests in `server/tests/answer-links.test.js` with the security note's attack strings.
-2. **Setting** — Zod schema `answers.unverifiedLinks`, migration `V275__answers_unverified_links.js` with `setDefault`, the same default in `server/defaults/config/platform.json`, `answers` in the public platform config (`server/routes/chat/dataRoutes.js`) and in the sections an admin save may change (`server/routes/admin/configs.js`).
+2. **Setting** — Zod schema `answers.unverifiedLinks`, migration `V276__answers_unverified_links.js` with `setDefault`, the same default in `server/defaults/config/platform.json`, `answers` in the public platform config (`server/routes/chat/dataRoutes.js`) and in the sections an admin save may change (`server/routes/admin/configs.js`).
 3. **Renderer** — `client/src/utils/answerLinks.js`, a pass over the sanitized HTML: verified links open the stored address, local links stay, every other link becomes an element that asks first (`confirm`), text with its address (`text`), or stays (`allow`). `renderMarkdown` gets a `links` option. The pinned target covers `area` and SVG `a`. Badges open the stored address.
 4. **Chat** — the chat-wide safe set in `MessageLog`, passed through `ChatMessage` to `StreamingMarkdown`; the dialog `UnverifiedLinkDialog` on `ConfirmDialog`; click and key handling; focus returns to the link. i18n en and de. Underlined answer links.
 5. **Exits** — chat HTML export, PDF export (client and server), Outlook mail actions, **Copy as HTML**, canvas editor.
