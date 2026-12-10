@@ -596,8 +596,8 @@ test.describe('Accessibility — a user project page', () => {
 // iFinder and the batch add are mocked from the shared fixtures
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
-// a filter, the preview, the review, a partial failure, "iFinder unavailable"
-// and the filter sheet on a phone.
+// a filter, the preview, the review, the search review (S7), a partial failure,
+// "iFinder unavailable" and the filter sheet on a phone.
 test.describe('Accessibility — the iFinder browser', () => {
   test.beforeEach(async ({ page }) => {
     await signInAsAdmin(page);
@@ -662,6 +662,19 @@ test.describe('Accessibility — the iFinder browser', () => {
       await dialog.getByRole('button', { name: 'Review and add (2)' }).click();
       await expect(dialog.getByRole('heading', { name: '2 documents selected' })).toBeFocused();
       await expectNoBlockingViolations(page, 'iFinder browser — review');
+    });
+  });
+
+  test('the search review (S7)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      await dialog.getByRole('button', { name: 'Keep this search' }).click();
+      await expect(
+        dialog.getByRole('heading', { name: 'This search, kept up to date' })
+      ).toBeFocused();
+      // Scanned once the count and the top 5 are in.
+      await expect(dialog.getByText(/documents? match(es)? now\./)).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — search review');
     });
   });
 
