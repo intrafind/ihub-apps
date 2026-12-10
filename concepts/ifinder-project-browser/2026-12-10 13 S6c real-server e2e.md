@@ -67,8 +67,12 @@ harness or a new client build.
 4. The server in production mode, serving `client/dist` from a temporary app root (as
    `subpath-server.mjs` does). `IFINDER_API_URL` is set to the stand-in, so a developer's `.env`
    cannot point the suite elsewhere; every other `IFINDER_*` variable is removed.
-5. One public port (5601) serves two deployments of that server: `/…` as it is, and `/ihub/…` with
-   the prefix stripped and `X-Forwarded-Prefix: /ihub` set, as a reverse proxy does.
+5. Two public ports serve two deployments of that server. Port 5601 (`E2E_IFINDER_PUBLIC_PORT`)
+   passes `/…` on as it is: the project `root`. Port 5602 (`E2E_IFINDER_SUBPATH_PORT`) serves
+   `/ihub/…` with the prefix stripped and `X-Forwarded-Prefix: /ihub` set, as a reverse proxy does,
+   and answers every other path with 404: the project `subpath`, whose `baseURL` it is. A port of
+   its own matters because the session cookie has path `/`: on a shared port, a request from the
+   `/ihub` page that drops the prefix would reach the root deployment and still succeed.
 6. A control port (8997): `GET /__ifinder/requests`, `POST /__ifinder/documents`
    (`{ documentId, title?, readers? }`), `POST /__ifinder/reset`.
 
@@ -96,8 +100,11 @@ All tests are in `tests/e2e-ifinder/ifinder-browser-real.spec.js` and run in bot
 
 ## Decisions taken
 
-1. **One production server for both deployments.** The proxy serves `/` and `/ihub` from one
-   server, and the Playwright projects `root` and `subpath` share it. This is cheaper than two
+1. **One production server for both deployments, one port per deployment.** The proxies serve `/`
+   and `/ihub` from one server, and the Playwright projects `root` and `subpath` share it. The
+   subpath deployment has a port of its own that 404s everything outside `/ihub`, so a request that
+   drops the prefix fails there (a shared port let it through to the root deployment, review of
+   #4199). This is cheaper than two
    stacks and needs the client build that the subpath suite needs anyway. The price: the root is
    tested on the production build, not the dev server. The mocked spec still runs on the dev server.
 2. **The golden stand-in is reused unchanged.** It already serves real HTTP, checks the signature

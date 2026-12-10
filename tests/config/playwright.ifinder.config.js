@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { defineConfig, devices } from '@playwright/test';
-import { PUBLIC_URL, SUBPATH } from './ifinder-e2e-scenario.mjs';
+import { PUBLIC_URL, SUBPATH, SUBPATH_URL } from './ifinder-e2e-scenario.mjs';
 
 /**
  * The real-server iFinder browser suite (`tests/e2e-ifinder/`): a project page
@@ -15,9 +15,11 @@ import { PUBLIC_URL, SUBPATH } from './ifinder-e2e-scenario.mjs';
  * (`cd client && NODE_ENV=production npm run build`). Run with
  * `npm run test:e2e:ifinder`.
  *
- * Two projects, one server: `root` at `/` and `subpath` under `/ihub` (the
- * proxy of the stack plays the reverse proxy for the second). A spec reads the
- * prefix from `testInfo.project.metadata.basePath`.
+ * Two projects, one server: `root` at `/` on {@link PUBLIC_URL}, and `subpath`
+ * under `/ihub` on a port of its own ({@link SUBPATH_URL}), where the stack's
+ * proxy plays the reverse proxy and answers nothing outside the prefix, so a
+ * request that drops it fails. A spec reads the prefix from
+ * `testInfo.project.metadata.basePath`.
  *
  * One worker and no retries: the specs share one server and one stand-in
  * (whose index some of them change for a moment), and a retry would hide the
@@ -55,7 +57,11 @@ export default defineConfig({
   },
   projects: [
     { name: 'root', use: chromium, metadata: { basePath: '' } },
-    { name: 'subpath', use: chromium, metadata: { basePath: SUBPATH } }
+    {
+      name: 'subpath',
+      use: { ...chromium, baseURL: SUBPATH_URL },
+      metadata: { basePath: SUBPATH }
+    }
   ],
   webServer: {
     command: 'node tests/config/ifinder-e2e-server.mjs',

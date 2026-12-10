@@ -20,8 +20,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 /** The iHub server (production mode, serving `client/dist`). */
 export const SERVER_PORT = Number(process.env.E2E_IFINDER_SERVER_PORT) || 3601;
-/** The public port: a proxy that serves the root deployment and the one under {@link SUBPATH}. */
+/** The public port of the root deployment: a proxy that passes every path on as it is. */
 export const PUBLIC_PORT = Number(process.env.E2E_IFINDER_PUBLIC_PORT) || 5601;
+/**
+ * The public port of the deployment under {@link SUBPATH}: a proxy that
+ * answers only under the prefix and 404s everything else, so a request that
+ * drops the prefix fails here as it would behind a real reverse proxy (the
+ * session cookie has path `/`, so on the root's port it would still succeed).
+ */
+export const SUBPATH_PORT = Number(process.env.E2E_IFINDER_SUBPATH_PORT) || 5602;
 /** The model stub every e2e contents directory points its models at (unused by the specs). */
 export const LLM_PORT = Number(process.env.E2E_IFINDER_LLM_PORT) || 8996;
 /** The control endpoint of the stand-in, for the specs (see ifinder-e2e-server.mjs). */
@@ -32,6 +39,8 @@ export const CONTENTS_DIR = 'contents-e2e-ifinder';
 export const SUBPATH = '/ihub';
 
 export const PUBLIC_URL = `http://127.0.0.1:${PUBLIC_PORT}`;
+/** The origin of the subpath deployment; its pages live under `${SUBPATH_URL}${SUBPATH}/`. */
+export const SUBPATH_URL = `http://127.0.0.1:${SUBPATH_PORT}`;
 export const CONTROL_URL = `http://127.0.0.1:${CONTROL_PORT}`;
 
 /**

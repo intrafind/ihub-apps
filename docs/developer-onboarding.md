@@ -981,7 +981,7 @@ Two rules are checked by `server/tests/e2e-agents-suite.test.js`: every test has
 
 The specs in `tests/e2e-ifinder/` add iFinder documents to a project in a real browser against the real server: search, select, review, add, the outcome and Undo, on a user project page and in the admin project editor. Nothing in the browser is mocked. The only stand-in is iFinder: the stand-in of the golden tests (`server/tests/golden/surfaces/ifinderStandIn.js`), served over HTTP. It checks the token iHub signs and answers each user with the documents that user may read. The mocked spec `tests/e2e/ifinder-browser.spec.js` stays for layout and keyboard; this suite covers what only the server can show.
 
-The suite starts its own stack on its own ports and contents directory (`contents-e2e-ifinder/`, deleted and seeded again on every start), so it needs no iFinder, no model key and no network. The server serves the production build of the client, at `/` and under `/ihub` (Playwright projects `root` and `subpath`), so build the client first.
+The suite starts its own stack on its own ports and contents directory (`contents-e2e-ifinder/`, deleted and seeded again on every start), so it needs no iFinder, no model key and no network. The server serves the production build of the client, at `/` on port 5601 and under `/ihub` on port 5602 (Playwright projects `root` and `subpath`; `E2E_IFINDER_PUBLIC_PORT`, `E2E_IFINDER_SUBPATH_PORT`), so build the client first. The `/ihub` port answers nothing outside the prefix, as a reverse proxy would not, so a request that drops the base path fails there.
 
 ```bash
 # Node 24 is required (see .nvmrc)

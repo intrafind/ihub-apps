@@ -24,11 +24,12 @@
  * 3. the iHub server in production mode, serving the production build of the
  *    client (`client/dist`, build it first: `cd client && npm run build`), on
  *    {@link SERVER_PORT};
- * 4. a proxy on {@link PUBLIC_PORT} that serves two deployments of the same
- *    server: the root (`/…` passed on as it is) and one under {@link SUBPATH}
- *    (`/ihub/…`: the prefix stripped and `X-Forwarded-Prefix` set, as
- *    docs/production-reverse-proxy-guide.md describes and `subpath-server.mjs`
- *    does);
+ * 4. two proxies, one port per deployment of the same server: the root on
+ *    {@link PUBLIC_PORT} (`/…` passed on as it is), and the one under
+ *    {@link SUBPATH} on {@link SUBPATH_PORT} (`/ihub/…`: the prefix stripped
+ *    and `X-Forwarded-Prefix` set, as docs/production-reverse-proxy-guide.md
+ *    describes; every other path 404s, as `subpath-server.mjs` does, so a
+ *    request that drops the prefix fails);
  * 5. a control endpoint on {@link CONTROL_PORT}, for the specs:
  *    - `GET /__ifinder/requests` answers the requests the stand-in got since the
  *      last reset: `[{ method, path, query, body, bearer, answered }]`, `bearer`
@@ -69,7 +70,8 @@ import {
   PROFILE,
   PUBLIC_PORT,
   SERVER_PORT,
-  SUBPATH
+  SUBPATH,
+  SUBPATH_PORT
 } from './ifinder-e2e-scenario.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -217,20 +219,31 @@ const server = spawn(process.execPath, ['server/server.js'], {
   }
 });
 
-// --- The public proxy: the root deployment and the one under SUBPATH.
-const proxy = http.createServer((req, res) => {
-  const url = req.url || '/';
-  const underPrefix =
-    url === SUBPATH || url.startsWith(`${SUBPATH}/`) || url.startsWith(`${SUBPATH}?`);
+// --- The public proxies, one port per deployment of the same server: the root
+// on PUBLIC_PORT (every path passed on as it is), and the one under SUBPATH on
+// SUBPATH_PORT. That one answers only under the prefix (stripped, with
+// `X-Forwarded-Prefix` set) and 404s everything else, as subpath-server.mjs
+// does: the session cookie has path `/`, so on a shared port a request that
+// drops the prefix would reach the root deployment and still succeed.
+
+/**
+ * Pass a request on to the iHub server.
+ *
+ * @param {http.IncomingMessage} req
+ * @param {http.ServerResponse} res
+ * @param {{path: string, prefix: string|null}} target - The path upstream, and
+ *   the `X-Forwarded-Prefix` to set (`null`: none).
+ */
+function forward(req, res, target) {
   const headers = { ...req.headers };
-  if (underPrefix) headers['x-forwarded-prefix'] = SUBPATH;
+  if (target.prefix) headers['x-forwarded-prefix'] = target.prefix;
   else delete headers['x-forwarded-prefix'];
   const upstream = http.request(
     {
       host: '127.0.0.1',
       port: SERVER_PORT,
       method: req.method,
-      path: underPrefix ? url.slice(SUBPATH.length) || '/' : url,
+      path: target.path,
       headers
     },
     upstreamRes => {
@@ -244,10 +257,29 @@ const proxy = http.createServer((req, res) => {
     return res.end('upstream not ready');
   });
   req.pipe(upstream);
+}
+
+const rootProxy = http.createServer((req, res) =>
+  forward(req, res, { path: req.url || '/', prefix: null })
+);
+const subpathProxy = http.createServer((req, res) => {
+  const url = req.url || '/';
+  const underPrefix =
+    url === SUBPATH || url.startsWith(`${SUBPATH}/`) || url.startsWith(`${SUBPATH}?`);
+  if (!underPrefix) {
+    // Drain the body first, so the client reads the 404 rather than a reset.
+    req.resume();
+    res.writeHead(404, { 'content-type': 'text/plain' });
+    res.end(`Not found: only ${SUBPATH}/ is served on this port`);
+    return;
+  }
+  forward(req, res, { path: url.slice(SUBPATH.length) || '/', prefix: SUBPATH });
 });
-proxy.listen(PUBLIC_PORT, '127.0.0.1', () => {
+const proxies = [rootProxy, subpathProxy];
+rootProxy.listen(PUBLIC_PORT, '127.0.0.1');
+subpathProxy.listen(SUBPATH_PORT, '127.0.0.1', () => {
   console.log(
-    `[ifinder-e2e] http://127.0.0.1:${PUBLIC_PORT}/ and ${SUBPATH}/ -> :${SERVER_PORT}; iFinder stand-in ${standIn.baseUrl}`
+    `[ifinder-e2e] http://127.0.0.1:${PUBLIC_PORT}/ and http://127.0.0.1:${SUBPATH_PORT}${SUBPATH}/ -> :${SERVER_PORT}; iFinder stand-in ${standIn.baseUrl}`
   );
 });
 
@@ -312,7 +344,7 @@ function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
   process.exitCode = code;
-  proxy.close();
+  for (const proxy of proxies) proxy.close();
   control.close();
   void standIn.close();
   if (!serverRunning) process.exit(code);
