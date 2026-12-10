@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
@@ -125,6 +125,8 @@ function AdminProjectEditPageContent({ id }) {
   const [previewItem, setPreviewItem] = useState(null);
   const [scheduleTarget, setScheduleTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
+  // "Edit search": the saved iFinder search the browser edits (S7).
+  const [searchTarget, setSearchTarget] = useState(null);
   const documentActions = useProjectItemDocumentActions(id);
   const [busyItemId, setBusyItemId] = useState(null);
   // Why the last "Download original" failed.
@@ -275,6 +277,36 @@ function AdminProjectEditPageContent({ id }) {
       setBusyItemId(null);
     }
   };
+
+  // "Edit search" saves through the same PATCH as the edit dialog; the object
+  // stays the same while the search is edited, so the browser keeps its state.
+  const editSearch = useMemo(
+    () =>
+      searchTarget
+        ? {
+            item: searchTarget,
+            save: async changes => {
+              clearEstimate();
+              const updated = await updateAdminProjectItem(id, searchTarget.id, changes);
+              if (updated) {
+                setProject(prev =>
+                  prev
+                    ? {
+                        ...prev,
+                        items: (prev.items || []).map(entry =>
+                          entry.id === updated.id ? updated : entry
+                        )
+                      }
+                    : prev
+                );
+              }
+              await reload();
+              return updated;
+            }
+          }
+        : null,
+    [searchTarget, id, clearEstimate, setProject, reload]
+  );
 
   const handleRefresh = item =>
     runItemAction(item, async () => {
@@ -491,6 +523,7 @@ function AdminProjectEditPageContent({ id }) {
         onRefresh={handleRefresh}
         onSchedule={setScheduleTarget}
         onEdit={setEditTarget}
+        onEditSearch={setSearchTarget}
         onTransfer={item => setTransfer({ mode: 'move', items: [item] })}
         onRemove={setRemoveItem}
         onDocumentAction={documentActions.onDocumentAction}
@@ -605,6 +638,22 @@ function AdminProjectEditPageContent({ id }) {
               project={project}
               onAdded={() => {
                 // The items changed: an estimate of the old set no longer holds.
+                clearEstimate();
+                void reload();
+              }}
+            />
+          )}
+          {searchTarget && kinds.length > 0 && (
+            <AddProjectItemDialog
+              isOpen
+              onClose={() => setSearchTarget(null)}
+              projectId={id}
+              kinds={kinds}
+              config={config}
+              api={ADMIN_ITEM_API}
+              project={project}
+              editSearch={editSearch}
+              onAdded={() => {
                 clearEstimate();
                 void reload();
               }}

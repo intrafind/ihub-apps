@@ -12,7 +12,7 @@ import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '../buttonClasses';
  * @param {{tone: 'warning'|'info', children: import('react').ReactNode, testId?: string}} props
  * @returns {JSX.Element}
  */
-function CheckLine({ tone, children, testId }) {
+export function CheckLine({ tone, children, testId }) {
   const box =
     tone === 'warning'
       ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100'

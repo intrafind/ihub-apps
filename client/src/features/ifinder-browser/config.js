@@ -61,8 +61,8 @@ export const FAST_PATH_MAX = 3;
 /**
  * How the review offers "Keep this search" (product owner, O2, 2026-12-02):
  * `'link'` (release 1) shows the documents as the one card and a text button
- * below it; `'cards'` would show two equal radio cards (mockup s5). The search
- * mode itself (`SearchReview`) arrives with S7: until a caller passes the
- * search mode, the review shows neither the link nor the cards.
+ * below it; `'cards'` would show two equal radio cards (mockup s5, not built).
+ * Either is offered only when the destination keeps searches (its `modes`
+ * include `'search'`); "Keep this search instead" opens `SearchReview` (S7).
  */
 export const REVIEW_SEARCH_CHOICE = 'link';

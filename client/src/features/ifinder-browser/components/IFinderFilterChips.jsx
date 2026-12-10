@@ -28,17 +28,50 @@ export function datePresetLabel(t, preset) {
 }
 
 /**
- * The text of a chip: "Dateityp: PDF", "Geändert: Last 30 days".
+ * The value text of a date range without a preset (a saved search stores the
+ * range only): "since 2025-01-01", "until 2025-12-31", "2025-01-01 – 2025-12-31".
  *
  * @param {(key: string, options?: Object) => string} t
- * @param {{facet: string, label: string, preset?: string}} chip
+ * @param {{from?: string, to?: string}} range
+ * @returns {string}
+ */
+export function rangeLabelOf(t, { from, to } = {}) {
+  if (from && to) return t('ifinderBrowser.chips.between', { from, to });
+  if (from) return t('ifinderBrowser.chips.since', { from });
+  if (to) return t('ifinderBrowser.chips.until', { to });
+  return '';
+}
+
+/**
+ * The value text of a chip: the preset's label, a range, a folder path
+ * ("In: A › B"), a value, or an excluded value ("not PDF").
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {{label: string, preset?: string, range?: Object, node?: string[], exclude?: boolean}} chip
+ * @returns {string}
+ */
+export function chipValueOf(t, chip) {
+  if (chip.preset) return datePresetLabel(t, chip.preset);
+  if (chip.range) return rangeLabelOf(t, chip.range);
+  if (chip.node) return t('ifinderBrowser.chips.inFolder', { path: chip.label });
+  if (chip.exclude) return t('ifinderBrowser.chips.excluded', { value: chip.label });
+  return chip.label;
+}
+
+/**
+ * The text of a chip: "Dateityp: PDF", "Geändert: Last 30 days",
+ * "Geändert: since 2025-01-01".
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {{facet: string, label: string, preset?: string, range?: Object, node?: string[],
+ *   exclude?: boolean}} chip
  * @param {(facetId: string) => string} facetLabelOf
  * @returns {string}
  */
 export function chipLabelOf(t, chip, facetLabelOf) {
   return t('ifinderBrowser.chips.label', {
     facet: facetLabelOf(chip.facet),
-    value: chip.preset ? datePresetLabel(t, chip.preset) : chip.label
+    value: chipValueOf(t, chip)
   });
 }
 
@@ -108,7 +141,7 @@ export default function IFinderFilterChips({
           {chips.map((chip, index) => {
             const label = chipLabelOf(t, chip, facetLabelOf);
             return (
-              <li key={`${chip.facet}\u0000${chip.value ?? chip.preset}`}>
+              <li key={`${chip.facet}\u0000${chip.value ?? chip.preset ?? chip.label}`}>
                 <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pr-1 pl-3 text-sm text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-100 dark:ring-indigo-800">
                   {label}
                   <button

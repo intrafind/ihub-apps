@@ -48,8 +48,7 @@ export function defaultSortOf(sortOptions, browsing) {
 /**
  * The line above the results (frontend.md 1.2): the count (also the name of
  * the result list, `headingId`), the sort, "Select all shown", and "Keep this
- * search" when the destination keeps searches (`onKeepSearch`, wired in
- * S6c/S7). Sort labels are the profile's own and render as text.
+ * search" when the destination keeps searches (`onKeepSearch`, S7). Sort labels are the profile's own and render as text.
  *
  * @param {Object} props
  * @param {string} props.headingId
@@ -61,6 +60,8 @@ export function defaultSortOf(sortOptions, browsing) {
  * @param {() => void} props.onSelectPage - Selects every hit loaded so far.
  * @param {boolean} props.canSelectPage
  * @param {() => void} [props.onKeepSearch]
+ * @param {import('react').Ref<HTMLButtonElement>} [props.keepSearchButtonRef] - Focus returns
+ *   here from the search review.
  * @param {import('react').ReactNode} [props.filtersButton] - "Filters (n)" where the rail is folded.
  * @returns {JSX.Element}
  */
@@ -74,6 +75,7 @@ export default function IFinderResultsHeader({
   onSelectPage,
   canSelectPage,
   onKeepSearch,
+  keepSearchButtonRef,
   filtersButton
 }) {
   const { t } = useTranslation();
@@ -114,7 +116,7 @@ export default function IFinderResultsHeader({
         {t('ifinderBrowser.results.selectPage')}
       </button>
       {onKeepSearch && (
-        <button type="button" onClick={onKeepSearch} className={button}>
+        <button type="button" ref={keepSearchButtonRef} onClick={onKeepSearch} className={button}>
           {t('ifinderBrowser.results.keepSearch')}
         </button>
       )}

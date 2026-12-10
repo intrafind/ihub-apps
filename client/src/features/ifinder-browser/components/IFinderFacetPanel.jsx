@@ -187,8 +187,10 @@ export default function IFinderFacetPanel({
   const headingRef = titleRef ?? ownHeadingRef;
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
+  // The ticked values: an excluding filter (a saved search's) shows as its chip only.
   const valuesOf = facetId =>
-    filters.find(filter => filter.facet === facetId && filter.values)?.values ?? [];
+    filters.find(filter => filter.facet === facetId && filter.values && !filter.exclude)?.values ??
+    [];
   const presetOf = facetId =>
     filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
 

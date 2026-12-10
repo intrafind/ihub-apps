@@ -39,7 +39,6 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 }));
 
 const {
-  IFinderQueryPicker,
   LinkKindPicker,
   UrlPicker
 } = require('../../../client/src/features/projects/components/item-dialog/ItemPickers');
@@ -417,113 +416,20 @@ describe('UrlPicker — preview and site crawl', () => {
   });
 });
 
-describe('IFinderQueryPicker: editing a saved search with the E1 profile listing (S6c)', () => {
-  /** E1's answer, as `fetchIFinderProfiles` normalises it. */
-  const LISTING = {
-    items: [
-      { id: 'standard', name: 'All documents', isDefault: false },
-      { id: 'legal', name: 'Legal', isDefault: true }
-    ],
-    defaultProfile: 'legal',
-    fixed: false,
-    hint: null,
-    capabilities: { tree: true },
-    source: 'ifinder'
-  };
-
-  async function renderSavedSearch({ fetchProfiles, initial }) {
-    const view = render(
-      <WithDraft picker={IFinderQueryPicker} initial={initial} fetchProfiles={fetchProfiles} />
-    );
-    await act(async () => {});
-    return view;
-  }
-
-  test('Given a saved search in "standard", then its profile is shown and stays; changing profile and query edits the draft', async () => {
-    const fetchProfiles = jest.fn(() => Promise.resolve(LISTING));
-    await renderSavedSearch({
-      fetchProfiles,
-      initial: { query: 'lease', searchProfile: 'standard', name: 'Leases' }
-    });
-    expect(fetchProfiles).toHaveBeenCalledWith(
-      expect.objectContaining({ lang: 'en', signal: expect.any(AbortSignal) })
-    );
-    const select = screen.getByLabelText('Search in');
-    expect(select).toHaveValue('standard');
-    expect(Array.from(select.options).map(option => option.textContent)).toEqual([
-      'All documents',
-      'Legal'
-    ]);
-    // The stored profile is not replaced by the user's default.
-    expect(draftOf()).toMatchObject({ searchProfile: 'standard', query: 'lease' });
-
-    fireEvent.change(select, { target: { value: 'legal' } });
-    fireEvent.change(screen.getByLabelText('Search query'), { target: { value: 'lease 2025' } });
-    expect(draftOf()).toMatchObject({ searchProfile: 'legal', query: 'lease 2025' });
-  });
-
-  test('Given a saved search without a profile, then the E1 default fills it', async () => {
-    await renderSavedSearch({
-      fetchProfiles: () => Promise.resolve(LISTING),
-      initial: { query: 'lease', searchProfile: '' }
-    });
-    expect(screen.getByLabelText('Search in')).toHaveValue('legal');
-    expect(draftOf().searchProfile).toBe('legal');
-  });
-
-  test('Given a fixed profile, one profile, a failed listing or no loader, then no choice is offered', async () => {
-    for (const fetchProfiles of [
-      () => Promise.resolve({ ...LISTING, fixed: true }),
-      () => Promise.resolve({ ...LISTING, items: [LISTING.items[0]], defaultProfile: 'standard' }),
-      () => Promise.reject(new Error('down')),
-      undefined
+describe('LinkKindPicker: no iFinder pickers (S6c, S7)', () => {
+  test('Given an iFinder document or a saved iFinder search, then no picker is shown and nothing is loaded', () => {
+    // Documents are added and saved searches kept and edited in the iFinder
+    // browser ("Edit search"); the edit dialog keeps their name and For the AI.
+    const api = { fetchPages: jest.fn(), checkUrl: jest.fn() };
+    for (const [kind, draft] of [
+      ['ifinder-document', { documentId: 'd1' }],
+      ['ifinder-query', { query: 'lease', searchProfile: 'standard' }]
     ]) {
-      const view = await renderSavedSearch({
-        fetchProfiles,
-        initial: { query: 'lease', searchProfile: 'standard' }
-      });
-      expect(screen.queryByLabelText('Search in')).toBeNull();
-      expect(draftOf().searchProfile).toBe('standard');
+      const view = render(<LinkKindPicker kind={kind} draft={draft} update={() => {}} api={api} />);
+      expect(view.container).toBeEmptyDOMElement();
       view.unmount();
     }
-  });
-
-  test('Given the listing is still loading, when the picker closes, then its request is cancelled (CR1)', async () => {
-    let signal;
-    const fetchProfiles = jest.fn(options => {
-      signal = options.signal;
-      return new Promise(() => {});
-    });
-    const view = await renderSavedSearch({
-      fetchProfiles,
-      initial: { query: 'lease', searchProfile: '' }
-    });
-    expect(signal.aborted).toBe(false);
-    view.unmount();
-    expect(signal.aborted).toBe(true);
-  });
-
-  test('Given LinkKindPicker, then a saved search reads its profiles from the item API, and an iFinder document has no picker', async () => {
-    const api = { fetchIFinderProfiles: jest.fn(() => Promise.resolve(LISTING)) };
-    render(
-      <WithDraft
-        picker={LinkKindPicker}
-        kind="ifinder-query"
-        api={api}
-        initial={{ query: 'lease', searchProfile: 'standard' }}
-      />
-    );
-    await act(async () => {});
-    expect(api.fetchIFinderProfiles).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('Search in')).toHaveValue('standard');
-    const document = render(
-      <LinkKindPicker
-        kind="ifinder-document"
-        draft={{ documentId: 'd1' }}
-        update={() => {}}
-        api={api}
-      />
-    );
-    expect(document.container).toBeEmptyDOMElement();
+    expect(api.fetchPages).not.toHaveBeenCalled();
+    expect(api.checkUrl).not.toHaveBeenCalled();
   });
 });

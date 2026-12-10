@@ -16,6 +16,7 @@ import IFinderSelectionBar from './IFinderSelectionBar';
 import IFinderStateNotice from './IFinderStateNotice';
 import IFinderFilterSheet from './IFinderFilterSheet';
 import IFinderReview from './review/IFinderReview';
+import SearchReview from './review/SearchReview';
 import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
@@ -32,6 +33,7 @@ import {
   noticeTitleOf
 } from '../errorStates';
 import { chipsOf } from '../filters';
+import { effectiveSortOf, keepsOpenQuery } from '../review/savedSearch';
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
@@ -120,6 +122,12 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @property {(entries: Object[], options: {signal: AbortSignal}) => Promise<Object>} [add] -
  *   The batch add (S6c). With it the browser shows its own review step and adds; see
  *   `destinations/projectDestination.js`.
+ * @property {string[]} [modes] - With `'search'` and `saveSearch`, "Keep this search" opens
+ *   the search review (S7).
+ * @property {(search: {ref: Object, name: string}) => Promise<Object>} [saveSearch] - Keeps
+ *   the search on screen (S7).
+ * @property {{itemId: string, name: string, ref: Object}|null} [editing] - The saved search
+ *   being edited: the search review saves into it.
  */
 
 /**
@@ -138,7 +146,8 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @param {Object} props
  * @param {BrowserDestination} props.destination
  * @param {string} props.userId - The signed-in user's id (selection storage key).
- * @param {{profile?: string, query?: string, filters?: Array, sort?: string}} [props.start]
+ * @param {{profile?: string, query?: string, filters?: Array, sort?: string, autoRun?: boolean}} [props.start] -
+ *   What the browser opens with; `autoRun` searches it at once (editing a saved search, S7).
  * @param {(entries: import('../hooks/useSelection').SelectionEntry[]) => void} [props.onReview]
  *   "Review and add (n)" for a caller with a review step of its own. Ignored when the
  *   destination has `add`: the browser then shows its own review step.
@@ -157,7 +166,11 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  *   while documents are selected, with the discard question "Discard 12 selected documents?".
  * @param {(compact: boolean) => void} [props.onCompactChange] - The dialog header collapses.
  * @param {(pending: number) => import('react').ReactNode} [props.renderUsage] - The usage meter.
- * @param {() => void} [props.onKeepSearch] - "Keep this search" (S6c/S7).
+ * @param {() => void} [props.onKeepSearch] - "Keep this search" for a caller with a step of
+ *   its own. Ignored when the destination keeps searches (`modes` has `'search'`): the
+ *   browser then shows its own search review (S7).
+ * @param {(saved: import('../destinations/projectDestination').SearchSaved) => void} [props.onSearchKept] -
+ *   The search was kept (or saved, or left unchanged): the add dialog closes.
  * @returns {JSX.Element}
  *
  * @example
@@ -197,7 +210,8 @@ function IFinderBrowserForUser({
   onDirtyChange,
   onCompactChange,
   renderUsage,
-  onKeepSearch
+  onKeepSearch,
+  onSearchKept
 }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
@@ -240,6 +254,22 @@ function IFinderBrowserForUser({
   const filtersButtonRef = useRef(null);
   /** Set when the phone's filter sheet closes: "Filters" takes focus once the sheet is gone. */
   const returnToFiltersRef = useRef(false);
+  /**
+   * The search review (S7): the definition kept, and where "Back" returns to
+   * (`'select'`, the results, or `'documents'`, the documents review).
+   */
+  const [searchReview, setSearchReview] = useState(null);
+  const keepSearchButtonRef = useRef(null);
+  /** Counts returns from the search review to the results; focus goes to "Keep this search". */
+  const [searchBackCount, setSearchBackCount] = useState(0);
+  useLayoutEffect(() => {
+    if (searchBackCount > 0) keepSearchButtonRef.current?.focus();
+  }, [searchBackCount]);
+  /** Counts Change search presses; focus goes to the query field after each. */
+  const [changeSearchCount, setChangeSearchCount] = useState(0);
+  useLayoutEffect(() => {
+    if (changeSearchCount > 0) queryRef.current?.focus();
+  }, [changeSearchCount]);
   /** Counts returns from the review; focus goes to "Review and add" after each. */
   const [backCount, setBackCount] = useState(0);
   useLayoutEffect(() => {
@@ -279,6 +309,16 @@ function IFinderBrowserForUser({
     facetId => config.config?.facets.find(facet => facet.id === facetId)?.label ?? facetId,
     [config.config]
   );
+  /**
+   * The label of the order a kept search reads in, from the profile's sort
+   * options; none for an open query without one (the chat's question is read
+   * by relevance) or an order the profile does not list.
+   */
+  const sortLabelOf = definition => {
+    if (!definition.sort && keepsOpenQuery(definition, destination.editing?.ref)) return null;
+    const id = effectiveSortOf(definition);
+    return config.config?.sortOptions?.find(option => option.id === id)?.label ?? null;
+  };
 
   announceSettledRef.current = settled => {
     if (settled.kind === 'page') switchBackRef.current = null;
@@ -326,6 +366,16 @@ function IFinderBrowserForUser({
     const usable = listing.items.some(item => item.id === start.profile);
     initProfile(usable ? start.profile : initialProfileOf(listing));
   }, [listing, start.profile, initProfile]);
+
+  // Editing a saved search (S7): its search runs once a profile is chosen, so
+  // the user edits from its results. Nothing else searches on open.
+  const autoRanRef = useRef(false);
+  const { submit: submitSearch } = search;
+  useEffect(() => {
+    if (!start.autoRun || autoRanRef.current || !search.profileId) return;
+    autoRanRef.current = true;
+    submitSearch();
+  }, [start.autoRun, search.profileId, submitSearch]);
 
   // The query field takes focus once, when it first appears (frontend.md 1.9).
   const queryFocusedRef = useRef(false);
@@ -434,6 +484,58 @@ function IFinderBrowserForUser({
     adding.leave();
     setStep('select');
     setBackCount(count => count + 1);
+  };
+
+  // ── keeping the search (S7): the search review and its way back ──
+  const canKeepSearch =
+    Boolean(destination.modes?.includes('search')) && typeof destination.saveSearch === 'function';
+  /**
+   * "Keep this search" (results header) and "Keep this search instead"
+   * (documents review): the search review with the search on screen, the one
+   * whose results the user sees, not a half-typed query or a filter change
+   * still waiting.
+   */
+  const keepSearch = () => {
+    const shown = search.shown;
+    if (!shown) return;
+    setSearchReview({
+      definition: {
+        profileId: shown.profileId ?? null,
+        query: shown.query ?? '',
+        filters: shown.filters ?? [],
+        sort: shown.sort ?? null
+      },
+      from: step === 'review' ? 'documents' : 'select'
+    });
+    setPreviewIndex(null);
+    setFiltersOpen(false);
+    setStep('search');
+  };
+  const leaveSearchReview = () => {
+    if (searchReview?.from === 'documents') {
+      setStep('review');
+      return;
+    }
+    setStep('select');
+    setSearchBackCount(count => count + 1);
+  };
+  const changeSearch = () => {
+    setStep('select');
+    setChangeSearchCount(count => count + 1);
+  };
+  const handleSearchKept = saved => {
+    setStep('select');
+    setSearchReview(null);
+    // Said here whoever opened the browser: the page shows no banner for a
+    // kept search (its banner offers Undo for documents only).
+    const key =
+      saved.kind === 'added'
+        ? 'ifinderBrowser.outcome.searchKept'
+        : saved.kind === 'updated'
+          ? 'ifinderBrowser.outcome.searchSaved'
+          : 'ifinderBrowser.outcome.searchUnchanged';
+    announce(t(key));
+    onSearchKept?.(saved);
   };
 
   /**
@@ -804,6 +906,9 @@ function IFinderBrowserForUser({
   const offerAddNow = canAdd && selection.count > 0 && selection.count <= FAST_PATH_MAX;
   const profileNameOf = id => nameOf(id) ?? id ?? '';
   const inReview = canAdd && step === 'review';
+  const inSearchReview = canKeepSearch && step === 'search' && searchReview !== null;
+  /** A review step covers the results: the documents review or the search review. */
+  const inStep = inReview || inSearchReview;
   // The restore offer waits until the browser can be searched in.
   const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
@@ -902,11 +1007,33 @@ function IFinderBrowserForUser({
           onRetryFailed={() => void adding.retryFailed()}
           onRemoveFailed={() => adding.finish({ dropFailed: true })}
           onDone={() => adding.finish()}
+          onKeepSearchInstead={canKeepSearch && search.shown ? keepSearch : undefined}
+        />
+      )}
+      {inSearchReview && (
+        <SearchReview
+          destination={destination}
+          definition={searchReview.definition}
+          profileName={nameOf(searchReview.definition.profileId)}
+          defaultProfileId={listing ? initialProfileOf(listing) : null}
+          facetLabelOf={facetLabelOf}
+          sortLabel={sortLabelOf(searchReview.definition)}
+          lang={lang}
+          renderUsage={renderUsage}
+          backLabel={
+            searchReview.from === 'documents'
+              ? t('ifinderBrowser.review.backToDocuments', { count: selection.count })
+              : t('ifinderBrowser.review.backToSearch')
+          }
+          onBack={leaveSearchReview}
+          onChangeSearch={changeSearch}
+          onSaved={handleSearchKept}
+          onBusyChange={onBusyChange}
         />
       )}
       <div
         inert={previewLayer || filterSheet || undefined}
-        hidden={inReview || undefined}
+        hidden={inStep || undefined}
         className="flex min-h-0 flex-1 flex-col"
       >
         {listingKind ? (
@@ -960,7 +1087,8 @@ function IFinderBrowserForUser({
                     onSortChange={search.setSort}
                     onSelectPage={onSelectPage}
                     canSelectPage={search.hits.some(canSelectHit) && selection.remaining > 0}
-                    onKeepSearch={onKeepSearch}
+                    onKeepSearch={canKeepSearch ? keepSearch : onKeepSearch}
+                    keepSearchButtonRef={keepSearchButtonRef}
                     filtersButton={filtersButton}
                   />
                 )}
@@ -1059,8 +1187,8 @@ function IFinderBrowserForUser({
           adding={adding.busy}
         />
       </div>
-      {previewLayer && !inReview && <div className="absolute inset-0 z-30 flex">{preview}</div>}
-      {filterSheet && facetPanel && !inReview && (
+      {previewLayer && !inStep && <div className="absolute inset-0 z-30 flex">{preview}</div>}
+      {filterSheet && facetPanel && !inStep && (
         <IFinderFilterSheet total={search.total} onClose={closeFilterSheet}>
           {renderFacetPanel}
         </IFinderFilterSheet>

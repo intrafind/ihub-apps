@@ -21,7 +21,6 @@ import {
   fetchProjects,
   previewPickerUrl,
   fetchProjectItemOriginal,
-  fetchIFinderProfiles,
   importProjectItems,
   uploadProjectItem
 } from '../../../api';
@@ -71,8 +70,6 @@ function userItemApi(errorMessage) {
     fetchPages: () => fetchPickerPages(),
     // The iFinder browser's batch add (E5); a smart collection takes the same call.
     addIFinderDocuments: (projectId, items, options) => addProjectItems(projectId, items, options),
-    // The profile choice of a saved search in the edit dialog (E1).
-    fetchIFinderProfiles: options => fetchIFinderProfiles(options),
     checkUrl: url => checkPickerUrl(url),
     previewUrl: url => previewPickerUrl(url),
     crawlUrl: (url, options) => crawlPickerUrl(url, options),
@@ -217,6 +214,8 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   const [previewItem, setPreviewItem] = useState(null);
   const [scheduling, setScheduling] = useState(null);
   const [editing, setEditing] = useState(null);
+  // "Edit search": the saved iFinder search the browser edits (S7).
+  const [editingSearch, setEditingSearch] = useState(null);
   const [removing, setRemoving] = useState(null);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   // The ticked items a removal waits to be confirmed for (none: no dialog), and whether it runs.
@@ -251,6 +250,20 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
     run: runEstimate,
     clear: clearEstimate
   } = useProjectEstimate(estimateCall, messageOf);
+  const updateItem = actions.update;
+  const editSearch = useMemo(
+    () =>
+      editingSearch
+        ? {
+            item: editingSearch,
+            save: changes => {
+              clearEstimate();
+              return updateItem(editingSearch, changes);
+            }
+          }
+        : null,
+    [editingSearch, updateItem, clearEstimate]
+  );
 
   // The selection as it is now: an item removed since it was ticked (here, by
   // someone else, or found gone by the poll) is not selected any more. The table
@@ -505,6 +518,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           }
           onSchedule={isIFinder ? undefined : setScheduling}
           onEdit={isIFinder ? undefined : setEditing}
+          onEditSearch={!isIFinder && canSearchIFinder ? setEditingSearch : undefined}
           onRemove={setRemoving}
           // A copy of the document goes into a new chat of another app; a smart collection
           // from iFinder keeps no documents of its own to copy.
@@ -553,6 +567,23 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
             void reload();
           }}
           onIFinderAdded={handleIFinderAdded}
+        />
+      )}
+      {editingSearch && (
+        <AddProjectItemDialog
+          isOpen
+          onClose={() => setEditingSearch(null)}
+          projectId={project.id}
+          kinds={config?.kinds || []}
+          config={config}
+          api={itemApi}
+          hideUnavailable
+          project={project}
+          editSearch={editSearch}
+          onAdded={() => {
+            clearEstimate();
+            void reload();
+          }}
         />
       )}
       {documentActions.dialogs}

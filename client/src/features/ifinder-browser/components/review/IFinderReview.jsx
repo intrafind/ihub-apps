@@ -18,8 +18,9 @@ import DocumentsReview from './DocumentsReview';
  * 1.14): what is selected, grouped by profile, the checks (room, documents
  * the destination holds already, the sharing notice) and the add. A smart
  * collection gets `CollectionReview` ("Add to this collection" only); every
- * other destination `DocumentsReview`. The search mode (`SearchReview`) joins
- * with S7.
+ * other destination `DocumentsReview`, with "Keep this search instead" when the
+ * destination keeps searches (`onKeepSearchInstead`): the browser then shows
+ * the search review (`SearchReview`, S7) in this step's place.
  *
  * After an add that added only some documents the step shows `AddOutcome`
  * instead; after one that failed as a whole, the failure with "Try again"
@@ -48,6 +49,7 @@ import DocumentsReview from './DocumentsReview';
  * @param {() => void} props.onRetryFailed
  * @param {() => void} props.onRemoveFailed
  * @param {() => void} props.onDone
+ * @param {() => void} [props.onKeepSearchInstead] - "Keep this search instead" (S7).
  * @returns {JSX.Element}
  */
 export default function IFinderReview({
@@ -63,7 +65,8 @@ export default function IFinderReview({
   onRemoveMany,
   onRetryFailed,
   onRemoveFailed,
-  onDone
+  onDone,
+  onKeepSearchInstead
 }) {
   const { t } = useTranslation();
   const headingId = useId();
@@ -117,6 +120,7 @@ export default function IFinderReview({
       onSubmit={submit}
       onRemove={onRemove}
       onRemoveMany={onRemoveMany}
+      onKeepSearchInstead={busy ? undefined : onKeepSearchInstead}
       fallbackFocusRef={headingRef}
     />
   );

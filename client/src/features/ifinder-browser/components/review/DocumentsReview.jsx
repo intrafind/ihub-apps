@@ -14,8 +14,8 @@ import { ReviewChecks, ReviewSubmit } from './ReviewChecks';
  * documents".
  *
  * "Keep this search instead" (O2: a link in release 1, `REVIEW_SEARCH_CHOICE`)
- * is shown only when the caller passes `onKeepSearchInstead`; the search mode
- * arrives with S7 and nothing passes it before.
+ * is shown when the caller passes `onKeepSearchInstead`: the destination keeps
+ * searches and a search is on screen. It opens the search review (S7).
  *
  * @param {Object} props
  * @param {import('../../hooks/useSelection').SelectionEntry[]} props.entries
@@ -26,7 +26,7 @@ import { ReviewChecks, ReviewSubmit } from './ReviewChecks';
  * @param {(entries: Object[]) => void} props.onSubmit
  * @param {(documentId: string) => void} props.onRemove
  * @param {(documentIds: string[]) => void} props.onRemoveMany
- * @param {() => void} [props.onKeepSearchInstead] - S7.
+ * @param {() => void} [props.onKeepSearchInstead] - Opens the search review (S7).
  * @param {import('react').RefObject<HTMLElement>} [props.fallbackFocusRef]
  * @returns {JSX.Element}
  */

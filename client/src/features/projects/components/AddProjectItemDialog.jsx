@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import {
   CLOUD_ITEM_KINDS,
   PROJECT_ITEM_KIND,
+  SAVED_SEARCH_KIND,
   buildItemDialogTabs,
   kindIcon,
   localizedText,
@@ -34,6 +35,9 @@ const IFinderItemTab = lazy(() => import('./item-dialog/IFinderItemTab'));
 
 /** Id of the iFinder browser's tab (`ITEM_DIALOG_TABS`). */
 const IFINDER_TAB_ID = 'ifinder';
+
+/** The kinds whose tabs "Edit search" offers: the iFinder browser's. */
+const EDIT_SEARCH_KINDS = Object.freeze(['ifinder-document']);
 
 /** Id of the heading that names the dialog. */
 const TITLE_ID = 'add-project-item-title';
@@ -63,9 +67,6 @@ const TAB_FOCUS_RING =
  *   (`addProjectItems`) on the project page, E6 (`addAdminProjectItems`) in the admin editor.
  * @property {'project'|'adminProject'} [selectionScope='project'] - Where the iFinder
  *   browser stores its selection: the admin editor keeps it apart from the project page.
- * @property {(options: {lang?: string, signal?: AbortSignal}) => Promise<Object>}
- *   [fetchIFinderProfiles] - The profiles of a saved search in the edit dialog (E1,
- *   `{ items, defaultProfile, fixed }`).
  * @property {(url: string) => Promise<{ok: boolean, error?: string}>} checkUrl
  * @property {(url: string) => Promise<Object>} [previewUrl] - The text a URL would
  *   give the model (`POST …/pickers/url/_preview`).
@@ -160,6 +161,10 @@ const TAB_FOCUS_RING =
  *   kinds (a smart collection from iFinder takes `ifinder-document` and nothing
  *   else), without the name and pinned options. A tab list that ends up empty
  *   stays empty: the dialog says there is nothing to add.
+ * @param {{item: Object, save: (changes: Object) => Promise<Object|undefined>}|null} [props.editSearch] -
+ *   "Edit search" of a saved iFinder search (S7): the dialog shows only the iFinder
+ *   browser, opened with the search's profile, query, filters and order, and its search
+ *   review saves into this item through `save` (the caller's `PATCH`).
  * @param {string|null} [props.initialTab=null] - Id of the tab to open on (e.g.
  *   `'url'`); that tab is selected and has focus. The choice is read once, at
  *   mount, and kept: when the kinds are still loading and the tab is not
@@ -183,18 +188,26 @@ function AddProjectItemDialog({
   project = null,
   allowedKinds = null,
   initialTab = null,
-  onIFinderAdded
+  onIFinderAdded,
+  editSearch = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
+  // Editing a saved search offers the iFinder browser only.
+  const onlyKinds = editSearch ? EDIT_SEARCH_KINDS : allowedKinds;
   const tabs = useMemo(() => {
     const all = buildItemDialogTabs(kinds, config, { cloud, projectLinks });
-    if (allowedKinds) {
-      return visibleItemDialogTabs(all).filter(candidate => allowedKinds.includes(candidate.kind));
+    if (onlyKinds) {
+      return visibleItemDialogTabs(all).filter(candidate => onlyKinds.includes(candidate.kind));
     }
     const shown = hideUnavailable ? visibleItemDialogTabs(all) : all;
     return shown.length > 0 ? shown : all;
-  }, [kinds, config, cloud, projectLinks, hideUnavailable, allowedKinds]);
+  }, [kinds, config, cloud, projectLinks, hideUnavailable, onlyKinds]);
+  // "Keep this search" is offered where the project takes saved searches; a
+  // smart collection holds documents only.
+  const keepSearches =
+    !allowedKinds &&
+    (kinds || []).some(kind => kind?.id === SAVED_SEARCH_KIND && kind.enabled !== false);
   const existingUrls = useMemo(() => projectUrls(project), [project]);
   // While a form adds items, Escape, the backdrop and Cancel do not close the
   // dialog, and no discard question is asked.
@@ -206,7 +219,7 @@ function AddProjectItemDialog({
   // `null` until a tab is picked: follows the first usable one, which may
   // change while the kinds are still loading. `initialTab` counts as picked;
   // while it is not (yet) among the tabs, the first usable one shows.
-  const [chosenTab, setChosenTab] = useState(initialTab);
+  const [chosenTab, setChosenTab] = useState(editSearch ? IFINDER_TAB_ID : initialTab);
   /** Select a tab, unless an add runs: the busy tab stays (its request must settle). */
   const selectTab = tabId => {
     if (!busy) setChosenTab(tabId);
@@ -292,7 +305,9 @@ function AddProjectItemDialog({
             onAdded={onAdded}
             onIFinderAdded={onIFinderAdded}
             onClose={onClose}
-            onRequestTab={uploadUsable ? selectTab : undefined}
+            onRequestTab={uploadUsable && !editSearch ? selectTab : undefined}
+            keepSearches={keepSearches}
+            editSearch={editSearch}
             {...layoutProps}
           />
         </Suspense>
@@ -376,7 +391,17 @@ function AddProjectItemDialog({
                   : 'text-lg font-medium text-gray-900 dark:text-gray-100'
               }
             >
-              {isIFinderTab ? (
+              {isIFinderTab && editSearch ? (
+                // "Edit search in Contracts": the browser saves into the saved search.
+                <>
+                  {t('projects.addItem.titleEditSearch', 'Edit search')}{' '}
+                  <span className="font-normal text-gray-600 dark:text-gray-400">
+                    {t('projects.addItem.inProject', 'in {{name}}', {
+                      name: localizedText(project?.name, language) || projectId
+                    })}
+                  </span>
+                </>
+              ) : isIFinderTab ? (
                 // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
                 <>
                   {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
