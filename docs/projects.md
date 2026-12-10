@@ -606,7 +606,8 @@ affected.
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
   (*Normal*, *Pinned* or *Not for AI*) in the item's **Edit** dialog, which also changes its name
-  (and, for a link item, what it points at). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
+  (and, for a web page, an iHub page or a saved iFinder search, what it points at; an iFinder
+  document keeps its document: remove it and add the other one instead). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
   the project, and the settings are rows beside the items, each changed in a dialog.
 - `GET /api/admin/projects/_tokens` reports each admin project's size in tokens, items and bytes,
   together with the load-all budget (`loadAllBudgetTokens`) and the tool result budget. The app
