@@ -167,14 +167,80 @@ got into the collection meanwhile come back as `alreadyMember`, which the outcom
 success. The new error fixtures: `collection-busy.json`, `document-not-readable.json`,
 `ifinder-write-failed.json`.
 
+### Round 2: the old picker routes are removed from the server
+
+`GET /api/projects/pickers/ifinder/profiles`, `/search` and `/metadata` are gone. The browser's
+routes (E1 to E3 under `/api/integrations/ifinder/`) and the batch add (E5) replace them. What went
+with them:
+
+- `server/routes/projectItemRoutes.js`: the three routes, their gate (`ifinderPickerGate`) and
+  `pickerSearchProfile`. The pages, URL and cloud pickers stay.
+- `server/validators/projectSchema.js`: `ifinderPickerSchema`.
+- `server/telemetry/metrics.js`: the operation `metadata` of `ihub.ifinder.browser.*`; no other
+  label, scope or helper was picker-only. `ALLOWED_METRIC_LABELS` is unchanged: every label is
+  still used by the browser's routes.
+- `server/sources/IFinderHandler.js`: `searchDocuments` and `validateSearchConfig`, which only the
+  picker search called.
+- `tests/contract/response-shapes.json`, `tests/security/authz/resources.js` and the authz spec's
+  picker test; the rows in `docs/projects.md` and the picker mentions in `docs/telemetry.md`.
+- The unreleased entries in `docs/releases/next/` said "the project's iFinder pickers"; they now
+  name the browser. No breaking-changes entry: only iHub's own client called these routes, and no
+  admin has anything to do.
+
+The new test `server/tests/projects-old-ifinder-pickers-gone.test.js` checks that the four URLs
+answer 404 without a call to iFinder, and that the pages picker still answers.
+
+The server tests that used the pickers:
+
+| Test file | Moved or deleted | Why |
+| --- | --- | --- |
+| `ifinder-picker-abort` | deleted | `ifinderBrowserRoutes.search` already tests the abort and the duration of E3 |
+| `s1b-qa-picker-abort` | deleted | The metadata abort went with the route (E5's abort: `projects-batch-add`); the profiles abort is in `ifinderBrowserRoutes.profiles`; the deadline assertion moved into the 504 test of `ifinderBrowserRoutes.search` |
+| `s1b-qa-picker-abort-profile-read` | moved to E3 and E1 | Same behaviour: a hung-up search must not break the next profile read |
+| `ifinder-picker-review-fixes` | moved to E1, E2, E3 | Same review fixes, now on the browser's routes |
+| `telemetry-ifinder-browser` | moved to E3 and E1; metadata test deleted | The operation `metadata` no longer exists |
+| `projects-ifinder-grant` | moved to E1, E2, E3; one test deleted | "The picker refusal comes before the configured check" is the opposite of the browser's order (configured first), which `ifinderBrowserRoutes.profiles` tests |
+| `projects-ifinder-grant-reads` | moved to the browser router | Same grant check |
+| `projects-ifinder-stubs` | moved to E1 and E3 | Same profile list and refusal |
+| `ifinder-pinned-profile` | moved to E3 and E2 | Same pinned-profile rule; the chat input's rule is now tested on `validateScope` directly |
+| `ifinder-privacy-logs`, `ifinder-privacy-sweep` | moved to E3 (search and restore) | Same log privacy |
+| `ifinderErrorMapping`, `s1b-qa-error-mapping` | moved to E3; the metadata describe deleted | The document call's mapping stays covered by the `CALL_SHAPES` table |
+| `s1b-qa-telemetry` | moved to E2 | Same span attributes (`url.path` without the profile id) |
+| `ifinder-browser-input-checks` | moved to E5 | The 200-character profile limit is checked on `ref.searchProfile` |
+| `ifinder-document-id-routes` | moved to E5 and the E3 restore | Same hostile-id rule |
+| `iFinderSourceHandler` | `searchDocuments` describe deleted | The method is gone |
+
+Results of the round-2 run (2026-12-10):
+
+- `npm run test:unit` (`--maxWorkers=2`): 726 suites, 11,710 tests, all passed.
+- Server jest, the touched suites: 15 suites, 606 tests, all passed;
+  `projects-item-read-classification`: 16 of 16.
+- Server node:test, the touched files and every `projects-*.test.js`: 666 tests, 663 passed. The
+  three failures (`projects-batch-add`, "searches of at most 50 ids each, out of its query log";
+  `projects-ifinder-tier`, "opening a collection", two tests) expect `query_logging=disable`.
+  Commit `cdb5b04b3` changed only these tests; the matching `iFinderService.search` change comes
+  with #4135, which is not on this branch: no server code here sends `disable`. Nothing in this
+  slice touches that parameter.
+- `tests/e2e/ifinder-browser.spec.js`: 7 of 7 at `/` and 7 of 7 under `/ihub`. Axe, "the iFinder
+  browser": 6 of 6; "a user project page": 3 of 3.
+- The server starts (`node server/server.js`).
+
 ## Left open
 
-- **Server route removal** (`/api/projects/pickers/ifinder/*`: `server/routes/projectItemRoutes.js`,
-  `server/validators/projectSchema.js`, the contract entries, and the three API rows in
-  `docs/projects.md` → API) and the acceptance line "the routes answer 404". This slice does not
-  touch `server/`.
 - **A real end-to-end run against the S5 server.** The e2e spec answers E5 by request
-  interception (`ifinderBrowserProject.js`); the project, the sign-in and the page are real.
+  interception (`ifinderBrowserProject.js`); the project, the sign-in and the page are real. A run
+  with the real E5 needs an iFinder on the server's side: Playwright's `page.route` cannot answer
+  the server's own calls. Switching iFinder on during the shared e2e run is not safe: its setup
+  also switches on the iAssistant model in `contents-e2e`, which the other specs (run in parallel)
+  see. It needs its own harness, like `playwright.agents.config.js` + `agents-server.mjs`: a server
+  script that starts a stand-in iFinder (`startBrowserStandIn` in
+  `server/tests/helpers/ifinderBrowserApp.js` is a start; it must also answer the `_id:"…"` lookup
+  of E5 and the title lookups), sets `IFINDER_PRIVATE_KEY`, writes the iFinder installation with
+  the grant into its own `contents-e2e-ifinder`, and a CI job that runs it.
+- **The authz Playwright suite** (`tests/security/authz/cross-user-authz.spec.js`) was edited (the
+  picker test removed) but not run here.
+- **E3 reads the profile list before it rejects a bad body** (a hostile `documentIds` costs one
+  configuration read of iFinder, never a search). Validating the body first would save that call.
 - **The review's limits panel**: the "Project documents" meter as its own row, the token estimate
   (`review.estimate*`, OQ-1) and the count of restricted documents (`review.restricted`). The
   review shows the project's usage bar ("14 + 12 of 50") instead. The keys are excluded in

@@ -109,7 +109,7 @@ Advanced fields are folded away in the wizard.
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
-| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. A project's iFinder picker waits at most 10 seconds whatever the value (advanced) |
+| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
 | Search, Document, Fields, Facets endpoint path | `searchEndpoint`, `documentEndpoint`, `fieldsEndpoint`, `facetsEndpoint` | the iFinder public API paths | Advanced; change only for a non-standard deployment |
 

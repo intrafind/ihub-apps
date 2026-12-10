@@ -11,7 +11,7 @@ iFinder documents and saved iFinder searches in projects now need the iFinder gr
 tools in a chat already did. The **Integrations** permission must hold `*`, `ifinder` or
 `com.intrafind/ifinder`.
 
-- Without the grant, a project's iFinder pickers, adding or changing an iFinder item, and creating
+- Without the grant, a project's iFinder browser, adding or changing an iFinder item, and creating
   a smart collection return 403 `INTEGRATION_NOT_GRANTED`. Such a user sees no smart collections,
   so changing one answers 404, as for any project the user cannot see.
 - A member without the grant can open a shared project, but its iFinder items are unavailable and
@@ -20,7 +20,7 @@ tools in a chat already did. The **Integrations** permission must hold `*`, `ifi
 - A document linked from another project is named after its original. Such a member does not see
   that name in a chat or in the link's details when the original is an iFinder item, or when iHub
   cannot check it for them because its project was deleted or is not theirs.
-- A refused picker request or change counts as the security event `integration_not_granted`;
+- A refused browser request or change counts as the security event `integration_not_granted`;
   reading a shared project's iFinder items without the grant is not refused and is not counted.
 
 **What to do:** in **Admin → Groups**, add `ifinder` to the **Integrations** permission of each
@@ -74,8 +74,8 @@ request open as long as it took. Every iFinder request now ends after that time,
 default. Reading a document's text gets 30 seconds more, 60 seconds by default.
 
 - A request that runs out fails with *iFinder request timed out* in a chat, and with
-  `504 TIMEOUT` in a project's iFinder picker.
-- A project's iFinder picker still waits at most 10 seconds, whatever the setting.
+  `504 TIMEOUT` in a project's iFinder browser.
+- A project's iFinder browser still waits at most 10 seconds, whatever the setting.
 
 **What to do:** in **Admin → Integrations**, open the iFinder installation and raise
 **Request timeout (ms)** if your iFinder is slow.

@@ -28,12 +28,12 @@ for the request, so an admin finds what happened.
 
 **Learn more:** [Error Responses](../../error-responses.md)
 
-## Telemetry: see how projects and the iFinder pickers are used and where they fail
+## Telemetry: see how projects and the iFinder browser are used and where they fail
 
 **For:** admins · **Available:** when metrics export is on
 
 Projects count the items added and the reads that failed, with the reason
-(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder pickers count their
+(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder browser counts its
 requests by outcome (`ihub.ifinder.browser.requests`) and their duration
 (`ihub.ifinder.browser.duration`). An admin sees whether
 users add iFinder content to projects, and whether a failed read comes from a missing grant, from
@@ -54,5 +54,8 @@ write.
   the ones `skipped`, each with its reason: not found, a search profile the caller may not use, or
   no room left.
 - One invalid entry refuses the whole batch with `400`, and nothing is written.
+- The iFinder routes of the old project pickers (`GET /api/projects/pickers/ifinder/profiles`,
+  `/search` and `/metadata`) are gone and answer `404`. The iFinder browser's routes under
+  `/api/integrations/ifinder/` and this batch add replace them.
 
 **Learn more:** [Projects → API](../../projects.md#adding-ifinder-documents-in-one-request)

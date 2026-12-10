@@ -51,11 +51,11 @@ export const IFINDER_ABORT_GRACE_MS = 250;
  *
  * @param {import('express').Response} res
  * @param {string} operation - The `ihub.ifinder.operation`: `profiles`, `profile_config`,
- *   `search`, `metadata`, …
+ *   `search`, …
  * @param {{queryPointer?: string, target?: 'profile'|'document'}} mapping - see `toServiceError`.
  * @param {(signal: AbortSignal) => Promise<{body: Object, outcome?: string}>} work
  * @param {Object} [options]
- * @param {string} [options.component='ProjectPickers'] - The log component of the caller.
+ * @param {string} [options.component='IFinderBrowser'] - The log component of the caller.
  * @param {(res: import('express').Response, body: Object) => void} [options.send] - Sends the
  *   answer; `res.json(body)` when omitted. A route with an ETag sends its own.
  * @param {'search'|'restore'} [options.searchKind] - E3's `ihub.ifinder.search_kind`;
@@ -72,7 +72,7 @@ export async function runIFinderRequest(
   operation,
   mapping,
   work,
-  { component = 'ProjectPickers', send = (response, body) => response.json(body), searchKind } = {}
+  { component = 'IFinderBrowser', send = (response, body) => response.json(body), searchKind } = {}
 ) {
   const startedAt = performance.now();
   const seconds = () => (performance.now() - startedAt) / 1000;

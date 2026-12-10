@@ -1725,9 +1725,6 @@ Picker helpers, needing the `projects` flag and a signed-in user:
 | Method | Path                                    | What it does                                                    |
 | ------ | --------------------------------------- | --------------------------------------------------------------- |
 | `GET`  | `/api/projects/pickers/pages`           | iHub pages you may read, with their languages.                  |
-| `GET`  | `/api/projects/pickers/ifinder/profiles` | Your iFinder search profiles, as the chat input offers them.   |
-| `GET`  | `/api/projects/pickers/ifinder/search`  | iFinder search with your rights; `?q=&profile=&limit=`. A profile outside the allow-list answers `403 INTEGRATION_SCOPE_NOT_ALLOWED`. |
-| `GET`  | `/api/projects/pickers/ifinder/metadata` | One iFinder document's metadata; `?documentId=&profile=`.      |
 | `POST` | `/api/projects/pickers/url/_check`       | Check a URL `{ url }` before adding it.                         |
 | `POST` | `/api/projects/pickers/url/_preview`    | The text a URL `{ url }` gives the model, before it is added.   |
 | `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). |

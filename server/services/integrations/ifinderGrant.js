@@ -3,8 +3,8 @@
 
 /**
  * Whether a user's groups grant the iFinder integration, for the places that
- * reach iFinder outside an app binding: the project pickers
- * (`/api/projects/pickers/ifinder/*`), adding or changing an `ifinder-*`
+ * reach iFinder outside an app binding: the iFinder browser
+ * (`/api/integrations/ifinder/*`), adding or changing an `ifinder-*`
  * project item, reading one (`ItemTextService`, the `ifinder` source
  * provider, the smart-collection tier) and listing one by name.
  *
@@ -83,7 +83,7 @@ export function mayReadItemOf(item, user) {
 }
 
 /**
- * Check the grant and count a refusal: the check for writes and the pickers.
+ * Check the grant and count a refusal: the check for writes and the iFinder browser.
  * Call it once per refused request; the caller throws the error that fits its
  * layer.
  *

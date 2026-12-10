@@ -39,7 +39,8 @@ describe('Given a GET that timed out', () => {
     '/apps',
     '/projects/p1/items',
     '/projects/pickers/pages',
-    // The old document picker's routes (removed from the client in S6c) are ordinary routes now.
+    // A path that names iFinder outside `/integrations/ifinder/` is an ordinary route (this one is
+    // the old document picker's, removed in S6c).
     '/projects/pickers/ifinder/search?q=lease',
     '/integrations/jira/issues'
   ])('to another route (%s), then it keeps its single retry', url => {
