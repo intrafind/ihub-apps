@@ -190,6 +190,9 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
   if (argsFrom === 'caller') set('language', toolContext.language);
   set('integrationScopes', toolContext.integrationScopes);
   set('turnSkills', toolContext.turnSkills);
+  // The tools and web search the user switched on for the chat, which a task
+  // the scheduling tools propose from it copies (`tools/scheduledTaskTools.js`).
+  set('chatToolSelection', toolContext.chatToolSelection);
   // The user's timezone, for the scheduling tools' defaults. Only when known:
   // a value the model put in `args` could only pick a default timezone.
   if (toolContext.clientTimezone) params.clientTimezone = toolContext.clientTimezone;
@@ -270,6 +273,7 @@ export class ToolRunner {
    * @param {'model'|'caller'} [request.toolContext.argsFrom='model'] - who wrote the arguments
    * @param {Object} [request.toolContext.integrationScopes]
    * @param {Object} [request.toolContext.turnSkills]
+   * @param {Object|null} [request.toolContext.chatToolSelection] - the chat's tools and web search
    * @param {string} [request.toolContext.clientTimezone]
    * @param {boolean} [request.toolContext.chatStored] - for workflow tools; anything but
    *   `true` is `false`
