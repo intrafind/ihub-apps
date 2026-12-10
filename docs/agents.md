@@ -20,7 +20,7 @@ memory file, inbox and approver groups, started from **Admin → Agents** or thr
   These paths answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`.
 - The **Agent Factory** switch in **Admin → Features**. The upgrade removes its value
-  from `contents/config/features.json` (migration V275).
+  from `contents/config/features.json` (migration V276).
 - The two shipped profiles `claude-style-agent` and `claude-style-agent-phased`. A new
   installation gets no agent profile.
 
