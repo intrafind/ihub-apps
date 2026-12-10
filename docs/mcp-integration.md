@@ -1385,8 +1385,10 @@ callers with the matching scope.
   refused with a `NO_USER_AVAILABLE` result. A caller without resolved
   permissions, or one whose groups do not grant the app, is refused before
   the model is called; the refusal is written to the audit log (action
-  `execute`, resource `app`, result `failure`). When the client cancels the
-  `tools/call`, the app's run is aborted.
+  `execute`, resource `app`, result `failure`). When the client cancels a
+  `tools/call` that waits for its answer, the app's run is aborted; a call
+  answered with a task handle is cancelled with `tasks/cancel` (see
+  [Long runs as tasks](#long-runs-as-tasks)).
 - **iHub workflow** → MCP tool with id `workflow__<workflowId>` and
   `inputSchema` derived from the start node's `inputVariables`. Dispatch
   goes through the existing `runTool('workflow_<id>', args)` path.
@@ -1529,8 +1531,9 @@ so a grant that is withdrawn keeps working until that session ends. Disabling or
 removing an installation takes effect on the next call. A refused call answers
 `access_denied: tool not permitted for this caller` and is written to the audit
 log (action `execute`, resource `tool`, result `failure`, source `mcp`). When
-the client cancels a `tools/call`, the call's abort signal reaches the
-integration, as a user's Stop does in a chat.
+the client cancels a `tools/call`, the call's abort signal reaches an MCP or A2A
+integration, as a user's Stop does in a chat. An HTTP integration or a native
+connector (iFinder, Jira, …) does not receive it and runs to completion.
 A tool whose approval policy needs a person (`always`, or `writes` for a write
 action) is asked about through the client (see
 [Approval through the client](#approval-through-the-client-elicitation)), and
