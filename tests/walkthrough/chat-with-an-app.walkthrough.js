@@ -80,16 +80,18 @@ defineWalkthrough({
         'After the sign-in the user lands on the apps page: a search field, the categories and a card per app, "Chat" first.'
     });
 
-    // 3 · Open the Chat app. It takes its models only once /api/models and
-    // /api/styles have both answered (useAppSettings.js loads them together); a
-    // message sent before is shown but never reaches the server.
+    // 3 · Open the Chat app. A message sent before the chat has picked its
+    // model is shown but never reaches the server. The chat keeps the picked
+    // model in sessionStorage (useAppSettings.js, "Save settings when they
+    // change"), which is the one sign that it is there: the model selector shows
+    // nothing when the app has a single model.
     await d.step(3, 'Open the Chat app');
-    const loaded = path =>
-      page.waitForResponse(response => response.url().includes(path) && response.ok());
-    const settings = Promise.all([loaded('/api/models'), loaded('/api/styles')]);
     await d.click(chatApp);
     await expect(page).toHaveURL(/\/apps\/chat$/);
-    await settings;
+    await page.waitForFunction(() => {
+      const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
+      return Boolean(saved && JSON.parse(saved).selectedModel);
+    });
     const input = page.getByRole('textbox', { name: t('chat.inputLabel') });
     await expect(input).toBeVisible();
     await expect(input).toBeEditable();
