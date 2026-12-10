@@ -565,6 +565,13 @@ async function preparing(
   });
 }
 
+test('the app ID of the request may differ in case from the one the chat stored', async t => {
+  // A chat stored before V275 lowercased its app's ID names it in its old case.
+  const setup = await failedTurn(t);
+  const prepared = await preparing(setup, { appId: 'APP1' });
+  assert.equal(prepared.refusal, null);
+});
+
 test('another user, an anonymous user, another app and an unknown id get the same "nothing pending"', async t => {
   const setup = await failedTurn(t);
   const cases = [
