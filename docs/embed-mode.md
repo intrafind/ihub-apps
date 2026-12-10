@@ -102,13 +102,41 @@ dark-mode toggle (`ih-dark-mode`).
 The [AI-use acknowledgement](ai-act.md#ai-use-acknowledgement) dialog appears in embed mode as everywhere
 else (not while the [EU AI Act features are switched off](ai-act.md#switching-the-features-off)). Signed-in users confirm once for the account, in any client. Two limits to know:
 
-- **Anonymous guests in a frame of another site.** A guest's confirmation is a cookie
-  (`SameSite=Lax`). A browser that blocks third-party cookies drops it in a cross-site frame, so the
-  confirmation does not stick. After **Confirm** the dialog then says so and offers **Open iHub in the
-  browser**, where the confirmation works. Authenticated embeds do not have this limit.
+- **Anonymous guests in a frame of another site.** A guest's confirmation and guest identity are
+  kept in cookies; the guest's chats are stored on the server, under that identity. Behind HTTPS they also work in a frame of another site: each cookie has a partitioned
+  twin (see [Guests in a frame of another site](#guests-in-a-frame-of-another-site)). Behind plain
+  HTTP, or in a browser that drops partitioned cookies, the confirmation does not stick. After
+  **Confirm** the dialog then says so and offers **Open iHub in the browser**, where the
+  confirmation works. Authenticated embeds do not have this limit.
 - **Evidence quality depends on the host.** The confirmation is bound to the user (or guest), not to the frame,
   but the frame is where the user reads the text. Pin `frame-ancestors` to the hosts you trust (see below)
   so the dialog cannot be shown inside an untrusted page.
+
+### Guests in a frame of another site
+
+A guest has two cookies: `ihubGuest`, the guest identity that owns its chats, and `ihubAiAck`, its
+AI-use confirmation. Both are `SameSite=Lax`, which a browser never sends while another site frames
+iHub. So behind HTTPS, iHub sets a twin of each, with the same value:
+
+```text
+ihubGuestEmbed=…; Path=/; HttpOnly; Secure; SameSite=None; Partitioned
+ihubAiAckEmbed=…; Path=/; HttpOnly; Secure; SameSite=None; Partitioned
+```
+
+- **Partitioned:** the browser keeps the twin per site that frames iHub, and sends it only while
+  that same site frames iHub. A site is the scheme plus the registrable domain, so
+  `portal.example.com` and `intranet.example.com` are one site. A guest in a frame of
+  `portal.example.com` is a different guest from one in a frame of `intranet.example.org`, or on
+  iHub opened directly, and is asked once per site.
+- **Only for the iHub page:** iHub reads and sets a twin only for requests its own page made
+  (`Sec-Fetch-Site: same-origin`, or a matching `Origin`), as for the framed session cookie below.
+  Another site cannot make the browser send a twin, or replace it.
+- **HTTPS only:** a browser refuses `SameSite=None` without `Secure`, so behind plain HTTP no twin
+  is set.
+- Where both arrive (iHub opened directly), the `Lax` cookie counts.
+
+Nothing needs to be configured. To limit which sites may frame iHub at all, set
+`embedAuth.allowedHostOrigins` (see [Set it up](#set-it-up)).
 
 ---
 

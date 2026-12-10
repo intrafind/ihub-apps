@@ -124,7 +124,7 @@ function isSameOriginUrl(url) {
  *   posts a user message (`ui/message`), `isProcessing` says a turn is running,
  *   `toolApprovals` that the chat shows the approval card for a view's call to
  *   a tool that needs approval (#2945; without it such a call is refused).
- *   Surfaces without a composer (shared chats, Office, compare mode) pass
+ *   Surfaces without a composer (shared chats, compare mode) pass
  *   nothing and the view is told the feature is unavailable.
  */
 function McpAppView({ view, appId, chatId, host = null }) {
