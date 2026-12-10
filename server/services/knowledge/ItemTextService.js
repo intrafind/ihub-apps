@@ -49,7 +49,8 @@ const IFINDER_READ_MESSAGES = Object.freeze({
   INTEGRATION_SCOPE_NOT_ALLOWED:
     'The iFinder search profile of this item is not available to this user',
   SOURCE_TIMEOUT: 'iFinder did not answer in time',
-  SOURCE_FAILED: 'iFinder could not be read right now'
+  SOURCE_FAILED: 'iFinder could not be read right now',
+  INVALID_REF: 'The filters of this iFinder search no longer fit its search profile'
 });
 
 /**
@@ -216,6 +217,10 @@ function handlerCallOf(item, ctx) {
           searchProfile: ref.searchProfile,
           maxResults: ref.maxResults,
           maxLength: ref.maxLength,
+          // Stored structured (≤ 20, the browser's schema) and compiled for the
+          // reader on every read by the handler, never sent as stored (C37).
+          filters: ref.filters,
+          sort: ref.sort,
           user: ctx.user,
           chatId: ctx.chatId || `project-${item.id}`
         }
@@ -382,7 +387,8 @@ function assertIFinderReadable(item, ctx, where) {
  *   missing from the text.
  * @throws {KnowledgeError} `ITEM_NOT_READY`, `TEXT_UNAVAILABLE`, `SOURCE_FORBIDDEN`,
  *   `SOURCE_GONE`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `SOURCE_TIMEOUT`, `SOURCE_FAILED`,
- *   `KIND_UNKNOWN`. A `SOURCE_FORBIDDEN` for a reader whose groups do not grant iFinder
+ *   `KIND_UNKNOWN`, `INVALID_REF` (an iFinder search without a query, or whose stored
+ *   filters no longer fit its search profile). A `SOURCE_FORBIDDEN` for a reader whose groups do not grant iFinder
  *   carries `unnamed: true` (the item is listed without its name) and `notGranted: true`.
  *   A link whose original cannot be loaded for such a reader is `unnamed` too: the link
  *   does not record whether its original is an iFinder item. A saved search that finds
@@ -462,7 +468,8 @@ export async function getItemText(project, item, ctx = {}) {
     // `code`), never by the message: a document titled "Forbidden" is not a
     // refusal (K6, C8). 401/403 → SOURCE_FORBIDDEN, 404 → SOURCE_GONE, a
     // profile the reader may not use → INTEGRATION_SCOPE_NOT_ALLOWED, a
-    // deadline → SOURCE_TIMEOUT, anything else → SOURCE_FAILED. Other link
+    // deadline → SOURCE_TIMEOUT, stored filters that no longer fit the
+    // profile → INVALID_REF, anything else → SOURCE_FAILED. Other link
     // items (pages) carry no such facts and keep the message rule.
     const code = call.type === 'ifinder' ? knowledgeCodeOf(error) : fetchFailureCode(message);
     countUnreadable(item, unreadableReasonOf(code), ctx);

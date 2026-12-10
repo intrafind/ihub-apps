@@ -27,6 +27,7 @@ import {
   strictObject
 } from '../../../validators/ifinderBrowserSchema.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../../integrations/ifinderGrant.js';
+import { resolveSearchFilters } from '../../integrations/ifinder/filterCompiler.js';
 
 /** The web page kind, registered with the link kinds it was one of before #3622. */
 export const urlKind = webPageKind;
@@ -119,6 +120,88 @@ async function checkSearchProfile(ref, { user } = {}) {
     : null;
 }
 
+/** What an `INVALID_REF` of filters that do not fit the profile says; it names no value. */
+const FILTERS_DO_NOT_FIT_MESSAGE = 'The filters of this search do not fit its search profile';
+
+/**
+ * The facets of the profile a saved search is read in, as the adder sees
+ * them (E2's list, fallback set included), or `null` when they cannot be
+ * told: the profile is not in the adder's list (the profile check refuses
+ * that), or iFinder could not answer (`fallbackReason: 'unavailable'`).
+ *
+ * @param {string|undefined} searchProfile
+ * @param {Object} user
+ * @returns {Promise<Array<Object>|null>}
+ */
+async function knownFacetsOf(searchProfile, user) {
+  try {
+    const [{ resolveBrowserProfile }, { getProfileConfig }] = await Promise.all([
+      import('../../integrations/ifinder/browserProfile.js'),
+      import('../../integrations/ifinder/profileConfig.js')
+    ]);
+    const { profile, listing } = await resolveBrowserProfile({
+      user,
+      requested: searchProfile || undefined
+    });
+    const config = await getProfileConfig({ user, profile, listing, countFallback: false });
+    return config.fallbackReason === 'unavailable' ? null : config.facets;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The check of a saved search before it is added or its reference changes:
+ * {@link checkSearchProfile}, then its filters against the facets of its
+ * profile as the adder sees them, the check E3 runs on a search (plan S7,
+ * backend.md slice 7). The check is soft: when the facets cannot be told
+ * ({@link knownFacetsOf}) the filters are accepted as the schema took them,
+ * since every read compiles them again for its reader and refuses what does
+ * not fit then (`IFinderHandler.resolveQueryScope`, C37).
+ *
+ * @param {Object} ref - The checked reference.
+ * @param {{user?: Object}} ctx
+ * @returns {Promise<{ref: Object}|null>}
+ * @throws {ProjectError} As {@link checkSearchProfile}; `INVALID_REF` with one issue per
+ *   filter that does not fit (`details.issues`, pointers under `/ref/filters`, no values).
+ */
+async function checkSavedSearch(ref, ctx = {}) {
+  const checked = await checkSearchProfile(ref, ctx);
+  const effective = checked?.ref ?? ref;
+  if (!Array.isArray(effective.filters) || effective.filters.length === 0) return checked;
+  const facets = await knownFacetsOf(effective.searchProfile, ctx.user);
+  if (!facets) return checked;
+  const { issues } = resolveSearchFilters(effective.filters, {
+    facets,
+    path: ['ref', 'filters']
+  });
+  if (issues.length > 0) {
+    throw new ProjectError('INVALID_REF', FILTERS_DO_NOT_FIT_MESSAGE, { issues });
+  }
+  return checked;
+}
+
+/**
+ * The name of a saved search the adder did not name: "iFinder search", with
+ * the number of its filters, never its query (K4: a shared project's members
+ * would read the query in the name).
+ *
+ * @param {{filters?: Array<Object>}} ref
+ * @param {string} [language]
+ * @returns {string}
+ *
+ * @example
+ * savedSearchName({ query: 'rahmenvertrag', filters: [{}, {}] }, 'de'); // 'iFinder-Suche, 2 Filter'
+ */
+export function savedSearchName(ref, language) {
+  const count = Array.isArray(ref?.filters) ? ref.filters.length : 0;
+  const german = typeof language === 'string' && language.startsWith('de');
+  const base = german ? 'iFinder-Suche' : 'iFinder search';
+  if (count === 0) return base;
+  if (german) return `${base}, ${count} Filter`;
+  return `${base}, ${count} ${count === 1 ? 'filter' : 'filters'}`;
+}
+
 export const ifinderDocumentKind = registerItemKind({
   id: 'ifinder-document',
   name: { en: 'iFinder document', de: 'iFinder-Dokument' },
@@ -156,14 +239,14 @@ export const ifinderQueryKind = registerItemKind({
     searchProfile: z.string().trim().max(200).optional(),
     maxResults: z.number().int().min(1).max(100).optional(),
     maxLength: z.number().int().positive().max(1_000_000).optional(),
-    // Accepted and stored, not used yet: the project browser saves a search
-    // with its filters and order in a later release. Accepting them a release
-    // earlier keeps a rollback to this release able to read such a search.
+    // The browser's filters and order (slice S7), in the structured form E3
+    // takes: compiled for the reader on every read, never stored as a string
+    // (C37). Accepted since S1a, so a rollback to that release reads them.
     filters: ifinderFiltersSchema.optional(),
     sort: ifinderSortSchema.optional()
   }),
-  prepare: checkSearchProfile,
-  describe: ref => ({ name: ref.query || 'iFinder search', site: 'iFinder' })
+  prepare: checkSavedSearch,
+  describe: (ref, language) => ({ name: savedSearchName(ref, language), site: 'iFinder' })
 });
 
 /** Every link kind, for callers that register them explicitly. */

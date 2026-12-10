@@ -362,7 +362,10 @@ describe('Given an `ifinder-query` reference with `filters` and `sort`, when it 
       'with filters and sort (stored by a newer release)',
       {
         query: 'lease terms',
-        filters: [{ facet: 'mediaType', values: ['pdf'] }],
+        // Since S7 the filters are compiled for the reader on every read
+        // (C37): a facet of the profile (here the fallback set, as this
+        // iFinder's profile has no facet configuration), not any field.
+        filters: [{ facet: 'application.keyword', values: ['PDF'] }],
         sort: 'relevance'
       }
     ]
