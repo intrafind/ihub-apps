@@ -332,6 +332,30 @@ describe('checkInstallValues', () => {
       )
     ).toEqual([]);
   });
+
+  it('needs the per-user OAuth client secret only when the definition requires it', () => {
+    const oauthDef = (oauthUser, required) => ({
+      install: [
+        { key: 'oauthClientId', type: 'string', scope: 'admin' },
+        { key: 'oauthClientSecret', type: 'secret', sensitive: true, scope: 'admin', required }
+      ],
+      auth: { modes: ['oauth-user'], oauthUser }
+    });
+    const values = { oauthClientId: 'client-1' };
+    const noSecret = { authMode: 'oauth-user', hasCredential: false };
+    // Optional by default: many servers register a public client themselves.
+    expect(checkInstallValues(oauthDef({ field: 'oauthClientSecret' }), values, noSecret)).toEqual(
+      []
+    );
+    // GitHub needs the secret of its OAuth app for the code exchange.
+    const required = oauthDef({ field: 'oauthClientSecret', required: true }, true);
+    expect(checkInstallValues(required, values, noSecret)).toEqual([
+      { key: 'oauthClientSecret', message: 'a credential is required for this sign-in mode' }
+    ]);
+    expect(
+      checkInstallValues(required, values, { authMode: 'oauth-user', hasCredential: true })
+    ).toEqual([]);
+  });
 });
 
 describe('integrationsConfigSchema', () => {
