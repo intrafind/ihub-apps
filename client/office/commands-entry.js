@@ -1,4 +1,6 @@
 /* global Office */
+// First import: in Bundled mode it defines `Office` before the modules below run.
+import './officeJsBundled.js';
 
 Office.onReady(() => {});
 
