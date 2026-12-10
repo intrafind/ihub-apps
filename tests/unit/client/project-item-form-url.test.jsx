@@ -143,7 +143,7 @@ test('only as many pages as the project takes can be picked and added', async ()
     crawlUrl: jest.fn().mockResolvedValue(CRAWL),
     errorMessage: err => err.message
   };
-  renderForm(api, { config: { limits: { maxFiles: 4 } }, usage: { items: 2 } });
+  renderForm(api, { config: { limits: { maxFiles: 4 } }, usage: { items: 2, weight: 2 } });
   await crawlAndPickAll();
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 pages' }));

@@ -206,8 +206,13 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   const addedInDialogRef = useRef([]);
   // Why the last Undo failed outright (a removal that failed per item says so itself).
   const [undoError, setUndoError] = useState(null);
-  // Focus goes to the "Documents" heading once the dialog has closed after an add.
-  const [focusHeading, setFocusHeading] = useState(0);
+  // Focus goes to the "Documents" heading once the dialog has closed after an add:
+  // set by an add, cleared when the dialog opens again, so a later close without
+  // an add leaves focus on the opener.
+  const [focusHeading, setFocusHeading] = useState(false);
+  // "Show" of the banner: the item the table turns to and the page scrolls to (a new
+  // object each time, so pressing it again shows the row again).
+  const [showItem, setShowItem] = useState(null);
   const announce = useAnnounce();
   const [previewItem, setPreviewItem] = useState(null);
   const [scheduling, setScheduling] = useState(null);
@@ -255,8 +260,17 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   // After the dialog has closed: its focus trap gives focus back to "Add
   // documents" unless focus has moved elsewhere, so the heading takes it here.
   useEffect(() => {
-    if (focusHeading > 0 && !adding) document.getElementById('project-items-title')?.focus();
+    if (focusHeading && !adding) document.getElementById('project-items-title')?.focus();
   }, [focusHeading, adding]);
+
+  // The table has turned to the page that holds the item in the same render: scroll to it.
+  useEffect(() => {
+    if (!showItem) return;
+    const row = Array.from(document.querySelectorAll('[data-item-id]')).find(
+      element => element.dataset.itemId === showItem.id
+    );
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [showItem]);
 
   /**
    * The iFinder browser added documents (S6c): "12 documents added from
@@ -279,13 +293,18 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
     addedInDialogRef.current = all;
     setUndoError(null);
     setIFinderAdded({ items: all, failed: 0 });
-    setFocusHeading(count => count + 1);
+    setFocusHeading(true);
     announce(t('projects.items.addedFromIFinder', { count: items.length }));
   };
 
-  /** Open the add dialog (on its first tab, or on `tab`): a new dialog, a new banner. */
+  /**
+   * Open the add dialog (on its first tab, or on `tab`): a new dialog, a new banner.
+   * The heading request of an earlier add is used up: only an add in this dialog
+   * moves focus to the heading when it closes.
+   */
   const openAddDialog = tab => {
     addedInDialogRef.current = [];
+    setFocusHeading(false);
     setAdding(tab);
   };
 
@@ -389,10 +408,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           onUndo={undoIFinderAdd}
           onShow={() => {
             const firstId = iFinderAdded.items[0]?.id;
-            const first = Array.from(document.querySelectorAll('[data-item-id]')).find(
-              element => element.dataset.itemId === firstId
-            );
-            first?.scrollIntoView?.({ block: 'nearest' });
+            if (firstId) setShowItem({ id: firstId });
           }}
           onDismiss={() => {
             setIFinderAdded(null);
@@ -501,6 +517,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           selectedIds={new Set(selectedItems.map(item => item.id))}
           onSelectionChange={setSelectedIds}
           newItemIds={newItemIds}
+          revealItem={showItem}
           emptyAction={
             editable && canSearchIFinder && roomForMore ? (
               <button

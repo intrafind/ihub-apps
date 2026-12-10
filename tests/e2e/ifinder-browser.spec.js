@@ -19,11 +19,11 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  * - The keyboard-only flow: the iFinder tab → query → Enter → ↓ → three rows
  *   with Space → PageDown → "Review and add" → "Add 3 documents" → Undo, at
  *   1366 × 768 and at 390 × 844. `playwright.subpath.config.js` runs the same
- *   file under `/ihub`.
+ *   file under `/ihub` (in CI: the subpath step of `app-builder-e2e.yml`).
  * - The layout: at 1366 × 768 (and at 125 % scaling) the header collapses,
  *   three result rows are fully visible and so is the footer with "Review and
  *   add"; at 390 px the dialog is a full-screen sheet without horizontal
- *   scrolling.
+ *   scrolling, and Escape in the filter sheet gives focus back to "Filters".
  * - A partial add: "2 of 3 added. 1 could not be added." with the reason and
  *   "Retry failed (1)", which sends that one document only.
  * - A document another member added meanwhile (`alreadyMember`): the banner
@@ -236,6 +236,15 @@ test.describe('iFinder browser on a project page (S6c)', () => {
         headerBox.y < filtersBox.y + filtersBox.height &&
         filtersBox.y < headerBox.y + headerBox.height;
       expect(overlaps, 'the results header overlaps "Filters"').toBe(false);
+      // The filter sheet: Escape closes it (not the dialog), and focus is back on
+      // "Filters", whose container was inert while the sheet was open.
+      await filters.click();
+      const sheet = page.getByTestId('ifinder-filter-sheet');
+      await expect(sheet).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(dialog).toBeVisible();
+      await expect(filters).toBeFocused();
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth > document.documentElement.clientWidth

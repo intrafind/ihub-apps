@@ -50,13 +50,9 @@ iFinder, or from a timeout.
 rights, that each document exists, names it after its iFinder title, and adds what fits in one
 write.
 
-- The answer lists the documents `added`, the ones the project held already (`alreadyMember`) and
+- The response lists the documents `added`, the ones the project held already (`alreadyMember`) and
   the ones `skipped`, each with its reason: not found, a search profile the caller may not use, or
   no room left.
 - One invalid entry refuses the whole batch with `400`, and nothing is written.
-- The iFinder routes of the old project pickers (`GET /api/projects/pickers/ifinder/profiles`,
-  `GET /api/projects/pickers/ifinder/search` and `GET /api/projects/pickers/ifinder/metadata`) are
-  gone and answer `404`. The iFinder browser's routes under
-  `/api/integrations/ifinder/` and this batch add replace them.
 
 **Learn more:** [Projects → API](../../projects.md#adding-ifinder-documents-in-one-request)

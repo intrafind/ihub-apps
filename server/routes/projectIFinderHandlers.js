@@ -123,7 +123,8 @@ export async function createIFinderProject(req, res, { body, serialize }) {
   const project = {
     ...stub,
     items: collection.items,
-    usage: { items: collection.items.length, bytes: 0 },
+    // Documents of a smart collection weigh one each: the weight is the count.
+    usage: { items: collection.items.length, weight: collection.items.length, bytes: 0 },
     collection: { id: collectionId, state: 'ok', name: collection.name }
   };
   sendCreated(
@@ -211,7 +212,8 @@ export async function importCollection(req, res, { serialize }) {
   const project = {
     ...stub,
     items: collection.items,
-    usage: { items: collection.items.length, bytes: 0 },
+    // Documents of a smart collection weigh one each: the weight is the count.
+    usage: { items: collection.items.length, weight: collection.items.length, bytes: 0 },
     collection: { id: collectionId, state: 'ok', name: collection.name }
   };
   sendCreated(

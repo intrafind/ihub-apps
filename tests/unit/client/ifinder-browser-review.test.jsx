@@ -294,7 +294,7 @@ describe('destinations/projectDestination', () => {
   const PROJECT = {
     id: 'prj_1',
     name: { en: 'Contracts', de: 'Verträge' },
-    usage: { items: 14 },
+    usage: { items: 14, weight: 14 },
     members: [{ id: 'u1' }, { id: 'u2' }],
     items: [
       { id: 'i1', kind: 'ifinder-document', ref: { documentId: 'doc-1' } },
@@ -349,7 +349,7 @@ describe('destinations/projectDestination', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 2 },
+      usage: { items: 2, weight: 2 },
       items: []
     };
     const destination = buildProjectDestination({
@@ -377,7 +377,7 @@ describe('destinations/projectDestination', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 0 },
+      usage: { items: 0, weight: 0 },
       items: []
     };
     const build = (addItems, project = COLLECTION) =>
@@ -455,7 +455,7 @@ describe('destinations/projectDestination', () => {
     test('Given a project (not a collection), then a 403 is not taken apart: it is thrown', async () => {
       const refusal = problemError('document-not-readable');
       const addItems = jest.fn().mockRejectedValueOnce(refusal);
-      const project = { id: 'prj_1', name: 'P', usage: { items: 0 }, items: [] };
+      const project = { id: 'prj_1', name: 'P', usage: { items: 0, weight: 0 }, items: [] };
       await expect(
         build(addItems, project).add([{ documentId: unreadable, profile: 'contracts' }])
       ).rejects.toBe(refusal);
@@ -504,7 +504,7 @@ describe('IFinderReview', () => {
     contracts: 'Verträge (SharePoint)',
     offers: 'Angebote & Ausschreibungen'
   };
-  const project = { id: 'prj_1', usage: { items: 14 }, items: [] };
+  const project = { id: 'prj_1', usage: { items: 14, weight: 14 }, items: [] };
   const config = { limits: { maxFiles: 50 } };
 
   function renderReview(props = {}) {
@@ -690,7 +690,7 @@ describe('IFinderReview', () => {
 // --- the browser with a destination that adds -----------------------------------------
 
 describe('the browser adds to its destination (S6c)', () => {
-  const PROJECT = { id: 'prj_1', name: 'Contracts', usage: { items: 14 }, items: [] };
+  const PROJECT = { id: 'prj_1', name: 'Contracts', usage: { items: 14, weight: 14 }, items: [] };
   const CONFIG = { limits: { maxFiles: 50 } };
 
   const flush = async () => {
@@ -1023,7 +1023,7 @@ describe('the browser adds to its destination (S6c)', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 0 },
+      usage: { items: 0, weight: 0 },
       items: []
     };
 
@@ -1101,7 +1101,7 @@ describe('the filters on a phone: a bottom sheet (S6c, UX 4.13)', () => {
     render(
       <IFinderBrowser
         destination={buildProjectDestination({
-          project: { id: 'prj_1', usage: { items: 0 }, items: [] },
+          project: { id: 'prj_1', usage: { items: 0, weight: 0 }, items: [] },
           config: { limits: { maxFiles: 50 } },
           addItems: api.addProjectItems
         })}
@@ -1135,5 +1135,50 @@ describe('the filters on a phone: a bottom sheet (S6c, UX 4.13)', () => {
     await flush();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('ifinder-filter-sheet')).toBeNull();
+  });
+
+  test('Given the sheet closes (Escape or "Show N results"), then "Filters" is focused only after the sheet is gone and its container is no longer inert', async () => {
+    render(
+      <IFinderBrowser
+        destination={buildProjectDestination({
+          project: { id: 'prj_1', usage: { items: 0, weight: 0 }, items: [] },
+          config: { limits: { maxFiles: 50 } },
+          addItems: api.addProjectItems
+        })}
+        userId="user-a"
+      />
+    );
+    await flush();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents in iFinder' }), {
+      target: { value: 'rahmenvertrag' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await flush();
+    const filters = screen.getByRole('button', { name: /^Filters/ });
+    // jsdom does not ignore focus() on an inert element as browsers do, so the
+    // test records what the page looked like at the moment of the focus.
+    const focusedWhile = [];
+    filters.addEventListener('focus', () =>
+      focusedWhile.push({
+        sheetOpen: screen.queryByTestId('ifinder-filter-sheet') !== null,
+        inert: filters.closest('[inert]') !== null
+      })
+    );
+
+    for (const close of [
+      () => fireEvent.keyDown(window, { key: 'Escape' }),
+      sheet => fireEvent.click(within(sheet).getByRole('button', { name: /^Show \d+ results?$/ }))
+    ]) {
+      fireEvent.click(filters);
+      await flush();
+      const sheet = screen.getByTestId('ifinder-filter-sheet');
+      expect(filters.closest('[inert]')).not.toBeNull();
+      focusedWhile.length = 0;
+      close(sheet);
+      await flush();
+      expect(screen.queryByTestId('ifinder-filter-sheet')).toBeNull();
+      expect(filters).toHaveFocus();
+      expect(focusedWhile).toEqual([{ sheetOpen: false, inert: false }]);
+    }
   });
 });

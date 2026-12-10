@@ -355,7 +355,18 @@ describe('schemas and ids', () => {
         { storage: 'link' },
         { text: { original: {} } }
       ]),
-      { items: 3, bytes: 10 }
+      { items: 3, weight: 3, bytes: 10 }
+    );
+  });
+
+  it('weighs a saved iFinder search by its maxResults (D-4) and keeps the item count', () => {
+    assert.deepEqual(
+      usageOf([
+        { kind: 'ifinder-query', ref: { query: 'a', maxResults: 20 } },
+        { kind: 'ifinder-query', ref: { query: 'b' } },
+        { kind: 'upload', text: { original: { bytes: 4 } } }
+      ]),
+      { items: 3, weight: 31, bytes: 4 }
     );
   });
 });

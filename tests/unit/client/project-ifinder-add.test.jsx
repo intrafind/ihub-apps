@@ -379,6 +379,82 @@ describe('project page: adding documents from iFinder (S6c)', () => {
     expect(screen.getByRole('heading', { name: 'Documents' })).toHaveFocus();
     expect(screen.queryByText('New')).toBeNull();
   });
+
+  test('Given 30 items and 3 added, when "Show" is pressed, then the table turns to the page with the first new row and scrolls to it', async () => {
+    const existing = Array.from({ length: 30 }, (_, index) => ({
+      ...EARLIER_ITEM,
+      id: `itm_old${String(index).padStart(2, '0')}`,
+      name: `Earlier document ${index}`,
+      ref: { url: `https://example.com/doc/${index}` }
+    }));
+    storedItems = existing;
+    const chosen = PAGE1.items.slice(1, 4);
+    const created = chosen.map(itemFor);
+    browserApi.__control.resolveNext('addProjectItems', {
+      items: created,
+      added: chosen.map(hit => hit.documentId),
+      alreadyMember: [],
+      skipped: []
+    });
+    const scrolled = [];
+    const originalScroll = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function scrollIntoView() {
+      scrolled.push(this.getAttribute('data-item-id'));
+    };
+    try {
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Add documents' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(within(dialog).getByRole('tab', { name: 'iFinder' }));
+      await searchAndSelect(dialog, 3);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Review and add (3)' }));
+      storedItems = [...existing, ...created];
+      fireEvent.click(await within(dialog).findByRole('button', { name: 'Add 3 documents' }));
+      const banner = await screen.findByTestId('ifinder-added-banner');
+      await screen.findByText('Earlier document 0');
+      // The table pages at 25 rows: the new rows (31 to 33) are on page 2.
+      expect(document.querySelector('[data-item-id="itm_new0"]')).toBeNull();
+
+      fireEvent.click(within(banner).getByRole('button', { name: 'Show' }));
+      expect(document.querySelector('[data-item-id="itm_new0"]')).not.toBeNull();
+      expect(screen.queryByText('Earlier document 0')).toBeNull();
+      expect(screen.getAllByText('New')).toHaveLength(3);
+      expect(scrolled).toEqual(['itm_new0']);
+    } finally {
+      Element.prototype.scrollIntoView = originalScroll;
+    }
+  });
+
+  test('Given one add, when the dialog is opened again and cancelled, then focus stays on the opener, not on the heading', async () => {
+    const chosen = PAGE1.items.slice(1, 2);
+    const created = chosen.map(itemFor);
+    browserApi.__control.resolveNext('addProjectItems', {
+      items: created,
+      added: chosen.map(hit => hit.documentId),
+      alreadyMember: [],
+      skipped: []
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Search iFinder' }));
+    const dialog = await screen.findByRole('dialog');
+    await searchAndSelect(dialog, 1);
+    storedItems = [...created];
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add now' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const heading = screen.getByRole('heading', { name: 'Documents' });
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    // Opened again, then closed without adding: the heading request was used up.
+    const opener = screen.getByRole('button', { name: 'Add documents' });
+    opener.focus();
+    fireEvent.click(opener);
+    await screen.findByRole('dialog');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await act(async () => {});
+    expect(heading).not.toHaveFocus();
+    expect(opener).toHaveFocus();
+  });
   test('Given a document someone else added meanwhile (alreadyMember), then the banner counts only the new one, only it says "New", and Undo leaves the other alone', async () => {
     const chosen = PAGE1.items.slice(1, 3);
     const created = itemFor(chosen[0], 0);

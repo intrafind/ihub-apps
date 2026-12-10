@@ -238,6 +238,8 @@ function IFinderBrowserForUser({
   const [step, setStep] = useState('select');
   const reviewButtonRef = useRef(null);
   const filtersButtonRef = useRef(null);
+  /** Set when the phone's filter sheet closes: "Filters" takes focus once the sheet is gone. */
+  const returnToFiltersRef = useRef(false);
   /** Counts returns from the review; focus goes to "Review and add" after each. */
   const [backCount, setBackCount] = useState(0);
   useLayoutEffect(() => {
@@ -813,6 +815,13 @@ function IFinderBrowserForUser({
   // One facet panel, mounted once: in the rail, behind "Filters (n)", or in the
   // phone's bottom sheet.
   const filterSheet = phone && filtersOpen && !railShown;
+  // Focus goes back to "Filters" once the sheet is gone: while it is open the
+  // button's container is inert, and focus() on an inert element does nothing.
+  useEffect(() => {
+    if (filterSheet || !returnToFiltersRef.current) return;
+    returnToFiltersRef.current = false;
+    filtersButtonRef.current?.focus();
+  }, [filterSheet]);
   /** The facet panel; in the phone sheet it is titled by the sheet's heading. */
   const renderFacetPanel = titleRef => (
     <IFinderFacetPanel
@@ -836,8 +845,8 @@ function IFinderBrowserForUser({
   const facetPanel = hasSearched && (railShown || filtersOpen) && renderFacetPanel();
 
   const closeFilterSheet = () => {
+    returnToFiltersRef.current = true;
     setFiltersOpen(false);
-    filtersButtonRef.current?.focus();
   };
 
   const filtersButton = !railShown && (

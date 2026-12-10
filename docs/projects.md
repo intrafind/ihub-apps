@@ -606,7 +606,8 @@ affected.
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
   (*Normal*, *Pinned* or *Not for AI*) in the item's **Edit** dialog, which also changes its name
-  (and, for a link item, what it points at). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
+  (and, for a web page, an iHub page or a saved iFinder search, what it points at; an iFinder
+  document keeps its document: remove it and add the other one instead). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
   the project, and the settings are rows beside the items, each changed in a dialog.
 - `GET /api/admin/projects/_tokens` reports each admin project's size in tokens, items and bytes,
   together with the load-all budget (`loadAllBudgetTokens`) and the tool result budget. The app
@@ -1688,6 +1689,14 @@ changing it takes a content admin.
 | `DELETE` | `/api/projects/:projectId/subscription`       | —         | Remove it from your list again.                                                                  |
 | `GET`    | `/api/projects/:projectId/chats`              | member    | The chats in the project, newest first, a page at a time: `?filter=all`, `mine` or `others`; `limit` (default 20, at most 100) and `cursor`. Answers `{ items, nextCursor, total }`. |
 | `PATCH`  | `/api/chats/:chatId`                          | chat owner | `{ attachedProjectIds }` replaces the projects attached to the chat (new ones need the right to use them; `404` otherwise). |
+
+Every project in an answer, in a list too, carries `usage`:
+
+| Field    | What it is                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| `items`  | How many items the project holds: the number the project cards show.                                         |
+| `weight` | What the items take of `limits.maxFiles`: a saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. Compare this with `maxFiles`, not `items`; the `QUOTA_FILES` checks and `details.used` use it. For a smart collection it equals `items`. |
+| `bytes`  | The original bytes of the project's documents, compared with `limits.maxProjectBytes`.                       |
 
 #### Adding iFinder documents in one request
 
