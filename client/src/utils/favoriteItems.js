@@ -8,7 +8,7 @@
  * since 5.5.2, and the V275 config migration lowercased the ones stored before;
  * a favorite saved earlier keeps its old case in the browser.
  */
-const LOWERCASE_ID_KEYS = new Set(['ihub_favorite_apps']);
+const LOWERCASE_ID_KEYS = new Set(['ihub_favorite_apps', 'office_favoriteApps']);
 
 /**
  * Factory function that creates favorite item helpers for a given storage key

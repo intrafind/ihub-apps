@@ -68,6 +68,11 @@ describe('favoriteItems', () => {
     expect(JSON.parse(localStorage.getItem(KEY))).toEqual(['chat']);
   });
 
+  test('the Office add-in app favorites are compared in lowercase too', () => {
+    localStorage.setItem('office_favoriteApps', JSON.stringify(['MyApp']));
+    expect(createFavoriteItemHelpers('office_favoriteApps').isFavorite('myapp')).toBe(true);
+  });
+
   test('other favorite lists keep the case of their IDs', () => {
     const fav = createFavoriteItemHelpers('ihub_favorite_prompts');
     fav.toggleFavorite('Prompt-A');

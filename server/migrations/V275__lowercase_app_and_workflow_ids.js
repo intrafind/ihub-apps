@@ -112,42 +112,52 @@ async function lowercaseIds(ctx, kind) {
   const canonical = new Map();
   for (const [lower, docs] of byLower) {
     if (docs.length > 1) {
-      if (docs.some(doc => doc.data.id !== lower)) {
-        ctx.warn(
-          `Left the ${kind}s in ${docs.map(doc => doc.path).join(', ')} unchanged: their IDs only differ in case. Rename or delete all but one of them.`
-        );
-      }
-      continue;
+      warnCollision(ctx, kind, lower, docs);
+    } else if (await lowercaseOne(ctx, kind, docs[0])) {
+      canonical.set(lower, docs[0].data.id);
     }
-    const [doc] = docs;
-    const oldId = doc.data.id;
-    if (oldId === lower) {
-      canonical.set(lower, oldId);
-      continue;
-    }
-    if (!lowercaseIsValid(oldId)) {
-      ctx.warn(
-        `Left the ${kind} ${oldId} in ${doc.path} unchanged: its ID is not valid in lowercase either.`
-      );
-      continue;
-    }
-
-    doc.data.id = lower;
-    await ctx.writeJson(doc.path, doc.data);
-    canonical.set(lower, lower);
-
-    let where = doc.path;
-    if (doc.file === `${oldId}.json`) {
-      const target = `${lower}.json`;
-      if (await renameEntry(ctx, dir, doc.file, target)) {
-        where = `${dir}/${target}`;
-      } else {
-        ctx.warn(`Kept the file name ${doc.path}: ${dir}/${target} already exists.`);
-      }
-    }
-    ctx.log(`Changed the ${kind} ID ${oldId} to ${lower} (${where})`);
   }
   return canonical;
+}
+
+/** Warn about items whose IDs only differ in case, unless all are already lowercase. */
+function warnCollision(ctx, kind, lower, docs) {
+  if (docs.every(doc => doc.data.id === lower)) return;
+  ctx.warn(
+    `Left the ${kind}s in ${docs.map(doc => doc.path).join(', ')} unchanged: their IDs only differ in case. Rename or delete all but one of them.`
+  );
+}
+
+/**
+ * Give one item its lowercase ID and rename its file when it is named after
+ * the old ID. Returns whether the item now has a lowercase ID.
+ */
+async function lowercaseOne(ctx, kind, doc) {
+  const { dir } = KINDS[kind];
+  const oldId = doc.data.id;
+  const lower = oldId.toLowerCase();
+  if (oldId === lower) return true;
+  if (!lowercaseIsValid(oldId)) {
+    ctx.warn(
+      `Left the ${kind} ${oldId} in ${doc.path} unchanged: its ID is not valid in lowercase either.`
+    );
+    return false;
+  }
+
+  doc.data.id = lower;
+  await ctx.writeJson(doc.path, doc.data);
+
+  let where = doc.path;
+  if (doc.file === `${oldId}.json`) {
+    const target = `${lower}.json`;
+    if (await renameEntry(ctx, dir, doc.file, target)) {
+      where = `${dir}/${target}`;
+    } else {
+      ctx.warn(`Kept the file name ${doc.path}: ${dir}/${target} already exists.`);
+    }
+  }
+  ctx.log(`Changed the ${kind} ID ${oldId} to ${lower} (${where})`);
+  return true;
 }
 
 /** The ID in the case the item has, or the value unchanged. */
