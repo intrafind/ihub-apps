@@ -170,7 +170,7 @@ describe('ScheduledTaskProposalCard: tools', () => {
       summary: {
         ...SUMMARY,
         tools: ['Search tickets', 'Search pages'],
-        webSearch: { enabled: true },
+        webSearch: { enabled: true, fromChat: true },
         integrations: [JIRA, CONFLUENCE, EXCALIDRAW]
       }
     });
@@ -202,12 +202,26 @@ describe('ScheduledTaskProposalCard: tools', () => {
   it('says how to get web search when the chat had it off', async () => {
     await renderCard({
       action: 'create',
-      summary: { ...SUMMARY, webSearch: { enabled: false }, integrations: [] }
+      summary: { ...SUMMARY, webSearch: { enabled: false, fromChat: true }, integrations: [] }
     });
     expect(rowValue('Web search')).toHaveTextContent(
       'Off, as in this chat. Switch it on in the form if runs should search the web.'
     );
     expect(rowValue('Integrations')).toHaveTextContent('None');
+  });
+
+  it('does not say "as in this chat" for a task of another app', async () => {
+    await renderCard({
+      action: 'create',
+      summary: { ...SUMMARY, webSearch: { enabled: false, fromChat: false }, integrations: [] }
+    });
+    expect(rowValue('Web search')).toHaveTextContent(/^Off$/);
+  });
+
+  it('falls back to the tool names when the server sent no tool summary', async () => {
+    await renderCard({ action: 'create', summary: { ...SUMMARY, tools: ['Search tickets'] } });
+    expect(screen.queryByText('None')).not.toBeInTheDocument();
+    expect(screen.getByText(/Search tickets/)).toBeInTheDocument();
   });
 
   it('shows what a change adds and removes, and the web search change', async () => {

@@ -132,15 +132,16 @@ function appOf(appId) {
 
 /**
  * The card's view of a task's tools (web search, the integrations on, and for
- * a change what it adds or removes). A card without it still shows the tool
- * names, so a failure here only leaves it out.
+ * a change what it adds or removes). Without it (`{}`) the card shows the tool
+ * names instead, so a failure here only leaves it out; an empty
+ * `integrations` would read as "none".
  */
 async function toolSummaryOf(app, fields, { language, user, before }) {
-  if (!app) return { webSearch: null, integrations: [] };
+  if (!app) return {};
   try {
     return await tasks.taskToolSummary({ app, user, language, task: fields, before });
   } catch {
-    return { webSearch: null, integrations: [] };
+    return {};
   }
 }
 
@@ -219,6 +220,9 @@ export async function scheduleTask(params = {}) {
       );
     }
     const summary = await summarize(fields, { language, user });
+    // Whether web search is what this chat has (a task of the chat's own app):
+    // the card says "as in this chat" only then.
+    if (summary.webSearch) summary.webSearch = { ...summary.webSearch, fromChat: sameApp };
     const leftOut = selection?.leftOut || [];
     return {
       status: 'proposed',
@@ -449,7 +453,37 @@ export async function updateScheduledTask(params = {}) {
     // A change to what the task does, when, or with which tools: proposed.
     tasks.assertPrincipal(user);
     const previous = await getScheduledTaskRepository().getTask(taskId);
-    if (changes.enabledTools) {
+    // Another app: the task's tools are of the old one, so it starts again like
+    // a new task (`schedule_task`): what this chat has on when the task moves to
+    // the chat's own app, else the user's default for that app, else the app's.
+    // The model's `tools` may only leave some out, and the card shows all of
+    // it as added.
+    const movedTo = changes.appId ? appOf(changes.appId) : null;
+    const appChanged =
+      changes.appId !== undefined &&
+      (!movedTo ||
+        String(previous?.appId || '')
+          .trim()
+          .toLowerCase() !== movedTo.id.toLowerCase());
+    let leftOut = [];
+    let movedFromChat = false;
+    if (appChanged) {
+      if (!movedTo) return refuse('APP_NOT_AVAILABLE', 'That app is not available');
+      movedFromChat =
+        typeof appConfig?.id === 'string' &&
+        appConfig.id.toLowerCase() === movedTo.id.toLowerCase();
+      const selection = await tasks.proposedTaskSelection({
+        app: movedTo,
+        user,
+        language,
+        chat: chatToolSelection,
+        fromChat: movedFromChat,
+        narrowTo: changes.enabledTools
+      });
+      changes.enabledTools = selection.enabledTools;
+      changes.websearchEnabled = selection.websearchEnabled;
+      leftOut = selection.leftOut;
+    } else if (changes.enabledTools) {
       const checked = await checkToolChange(changes, previous, {
         user,
         language,
@@ -470,18 +504,25 @@ export async function updateScheduledTask(params = {}) {
       timezone: clientTimezone
     });
     const toolsTouched = 'enabledTools' in changes || 'appId' in changes;
+    // After a move nothing was on before: every tool of the new app is new.
+    const before = appChanged ? { enabledTools: [], websearchEnabled: false } : previous;
     const summary = await summarize(fields, {
       language,
       user,
       taskId,
-      ...(toolsTouched ? { before: previous } : {})
+      ...(toolsTouched ? { before } : {})
     });
     return {
       status: 'proposed',
       saved: false,
       message:
         'Not changed yet. The user sees the change on a confirmation card and applies it with Save. ' +
-        'Tell them what changes and ask them to review the card.',
+        'Tell them what changes and ask them to review the card.' +
+        (leftOut.length > 0
+          ? ` Left out because they are not switched on ${movedFromChat ? 'in this chat' : 'for that app'}: ` +
+            `${leftOut.join(', ')}. A task can only use what is on; the user can switch it on in the ` +
+            'chat or in the task form. Tell them.'
+          : ''),
       summary,
       scheduledTaskProposal: {
         proposalId: crypto.randomUUID(),

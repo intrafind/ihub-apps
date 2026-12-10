@@ -140,9 +140,10 @@ not only what is on by default: switch it on.
   chat. The assistant may leave tools out, but it can never switch one on.
   When it asks to change a task's tools, it can add only what you have on in
   the chat, in a chat of the task's own app.
-- A task the assistant proposes for **another app** starts with your default
-  for that app, else the app's defaults. It can therefore use an integration
-  that is off in the chat you asked from. The card shows it before you save.
+- A task the assistant proposes for **another app**, or moves to another app,
+  starts with your default for that app, else the app's defaults. It can
+  therefore use an integration that is off in the chat you asked from. The card
+  shows it before you save.
 - Tools without a switch (for example the project knowledge) are always part
   of a task. One exception: a tool of an integration that was off in the chat
   a task is copied from stays off in the task.
@@ -490,7 +491,7 @@ to users who may use scheduled tasks.
 | ------------------------- | -------------------------------------------------------------------------------- |
 | `schedule_task`           | Proposes a new task with the chat's tools and web search (another app: the user's or the app's defaults). Nothing is saved; the user confirms on a card. |
 | `list_scheduled_tasks`    | Lists the user's tasks with their schedules and next runs.                       |
-| `update_scheduled_task`   | Pausing and resuming apply directly; any other change is proposed on a card. It adds only tools that are on in the chat. |
+| `update_scheduled_task`   | Pausing and resuming apply directly; any other change is proposed on a card. It adds only tools that are on in the chat. A task moved to another app starts again like a new one. |
 | `delete_scheduled_task`   | Proposes deleting a task; the user confirms on a card.                           |
 | `run_scheduled_task_now`  | Starts a run of one of the user's tasks.                                         |
 

@@ -428,7 +428,7 @@ describe('taskTools: the selection a task starts from and saves', () => {
         enabledTools: ['jira_search', 'read_url'],
         websearchEnabled: null
       })
-    ).toMatchObject({ websearchEnabled: true, legacy: true });
+    ).toMatchObject({ websearchEnabled: true, legacy: false });
     // An explicit switch decides.
     expect(
       initialToolSelection(options, {

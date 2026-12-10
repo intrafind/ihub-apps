@@ -254,7 +254,8 @@ export function savedWebSearchOf(options, enabledTools, websearchEnabled) {
  *
  * - `{ kind: 'task', enabledTools, websearchEnabled }`: a saved task. `null`
  *   in either field (a task saved before tasks kept their own selection)
- *   takes the app's defaults for that part and marks the selection `legacy`.
+ *   takes what the run uses for that part; no tool list marks the selection
+ *   `legacy` (it followed the app's defaults).
  * - `{ kind: 'draft', enabledTools, websearchEnabled }`: a draft handed over
  *   by "Schedule this…" or "Edit in form". `enabledTools` is a list of the
  *   chat's references, resolved by the server into `selected` on each item
@@ -268,10 +269,9 @@ export function savedWebSearchOf(options, enabledTools, websearchEnabled) {
  * @returns {TaskToolSelection & {legacy: boolean}}
  */
 export function initialToolSelection(options, source) {
-  const { defaults, appDefaults, webSearch, items } = options;
+  const { defaults, appDefaults, items } = options;
   if (source?.kind === 'task') {
     const toolsLegacy = !Array.isArray(source.enabledTools);
-    const webLegacy = typeof source.websearchEnabled !== 'boolean';
     return {
       // A task's own list stays as it is: one copied from a chat that left an
       // integration's tool without a switch out does not gain it on a save.
@@ -279,7 +279,10 @@ export function initialToolSelection(options, source) {
         ? withAlwaysIncluded(appDefaults.enabledTools, options)
         : [...source.enabledTools],
       websearchEnabled: savedWebSearchOf(options, source.enabledTools, source.websearchEnabled),
-      legacy: toolsLegacy || (webLegacy && webSearch.available)
+      // "The app's defaults" only when the task has no tool list: one with a
+      // list of its own but no web search setting (saved before it was one)
+      // has its own integrations, and its web search shows what it runs with.
+      legacy: toolsLegacy
     };
   }
   if (source?.kind === 'draft') {

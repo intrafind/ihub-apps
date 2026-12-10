@@ -13093,7 +13093,8 @@
         "removesActions": "Removes actions: {{names}}"
       },
       "loading": "Loading the app's tools…",
-      "loadFailed": "The app's tools could not be loaded. Try again before you create the task."
+      "loadFailed": "The app's tools could not be loaded. Try again before you create the task.",
+      "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools."
     }
   },
   "memoryEditor": {

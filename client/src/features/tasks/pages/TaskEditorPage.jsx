@@ -234,10 +234,15 @@ export default function TaskEditorPage() {
   // A new task is not created without its tools: it would save no selection
   // at all. An existing task keeps what it has when they are missing.
   const toolsBlockCreate = !editing && !currentToolOptions;
-  const toolsFailedText = t(
-    'scheduledTasks.tools.loadFailed',
-    "The app's tools could not be loaded. Try again before you create the task."
-  );
+  const toolsFailedText = editing
+    ? t(
+        'scheduledTasks.tools.loadFailedEdit',
+        "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools."
+      )
+    : t(
+        'scheduledTasks.tools.loadFailed',
+        "The app's tools could not be loaded. Try again before you create the task."
+      );
   const retryTools = () => {
     setToolsFailedFor(null);
     setToolsAttempt(attempt => attempt + 1);
@@ -438,6 +443,8 @@ export default function TaskEditorPage() {
                   // Another app: its tools start from the user's defaults for it.
                   toolSourceRef.current = { kind: 'new' };
                   toolsCollapsedRef.current = false;
+                  // A failure of an earlier load does not stand for the new one.
+                  setToolsFailedFor(null);
                   set({
                     appId: e.target.value,
                     integrationScopes: {},
@@ -583,7 +590,7 @@ export default function TaskEditorPage() {
           </div>
         </section>
 
-        {!currentToolOptions && !editing && draft.appId && (
+        {!currentToolOptions && draft.appId && (
           <div
             className={
               toolsFailed
@@ -604,6 +611,9 @@ export default function TaskEditorPage() {
               >
                 {t('common.retry', 'Retry')}
               </button>
+            )}
+            {toolsFailed && (errors.enabledTools || errors.websearchEnabled) && (
+              <p className="basis-full text-xs">{errors.enabledTools || errors.websearchEnabled}</p>
             )}
           </div>
         )}

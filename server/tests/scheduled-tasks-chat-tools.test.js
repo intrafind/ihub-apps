@@ -181,6 +181,90 @@ describe('update_scheduled_task adds only what the chat has on', () => {
   });
 });
 
+describe('update_scheduled_task moving a task to another app', () => {
+  async function plainTask() {
+    // A task without a tool list of its own: it runs with its app's defaults.
+    return tasks.createTask(ada(), {
+      name: 'Plain task',
+      instructions: 'Answer.',
+      appId: 'plain',
+      schedule: DAILY
+    });
+  }
+
+  it("starts the task with what this chat has on, for the chat's own app", async () => {
+    const task = await plainTask();
+    const result = await updateScheduledTask({
+      taskId: task.id,
+      appId: 'digest',
+      user: ada(),
+      appConfig: DIGEST,
+      chatToolSelection: { enabledTools: ['lookup'] },
+      language: 'en'
+    });
+    assert.equal(result.status, 'proposed');
+    assert.deepEqual(result.scheduledTaskProposal.draft.enabledTools, ['lookup']);
+    assert.equal(result.scheduledTaskProposal.draft.websearchEnabled, false);
+    // Nothing was on before the move: the card shows it all as added.
+    assert.deepEqual(
+      result.summary.toolChanges.added.map(row => row.id).length,
+      result.summary.integrations.length
+    );
+    assert.ok(result.summary.integrations.length > 0);
+    await tasks.deleteTask(ada(), task.id);
+  });
+
+  it('never takes a tool this chat has off, and says so', async () => {
+    const task = await plainTask();
+    const result = await updateScheduledTask({
+      taskId: task.id,
+      appId: 'digest',
+      tools: ['lookup', 'dangerous'],
+      user: ada(),
+      appConfig: DIGEST,
+      chatToolSelection: { enabledTools: ['lookup'] },
+      language: 'en'
+    });
+    assert.deepEqual(result.scheduledTaskProposal.draft.enabledTools, ['lookup']);
+    assert.match(
+      result.message,
+      /Left out because they are not switched on in this chat: dangerous/
+    );
+    await tasks.deleteTask(ada(), task.id);
+  });
+
+  it("starts from the app's defaults from a chat of another app, and shows them", async () => {
+    const task = await plainTask();
+    const result = await updateScheduledTask({
+      taskId: task.id,
+      appId: 'digest',
+      user: ada(),
+      appConfig: { id: 'notools' },
+      chatToolSelection: { enabledTools: [] },
+      language: 'en'
+    });
+    assert.equal(result.status, 'proposed');
+    // DIGEST makes `dangerous` available only: it is not on by default.
+    assert.deepEqual(result.scheduledTaskProposal.draft.enabledTools, ['lookup']);
+    assert.equal(result.summary.toolChanges.added.length, 1);
+    await tasks.deleteTask(ada(), task.id);
+  });
+
+  it('refuses an app that is not available', async () => {
+    const task = await plainTask();
+    const result = await updateScheduledTask({
+      taskId: task.id,
+      appId: 'no-such-app',
+      user: ada(),
+      appConfig: DIGEST,
+      chatToolSelection: null,
+      language: 'en'
+    });
+    assert.equal(result.code, 'APP_NOT_AVAILABLE');
+    await tasks.deleteTask(ada(), task.id);
+  });
+});
+
 describe('an app id with spaces is checked like the app', () => {
   it('copies the chat’s tools for a padded app id of the same app', async () => {
     const result = await propose({

@@ -213,7 +213,9 @@ function ProposalToolRows({ summary, action }) {
   }
 
   const integrations = Array.isArray(summary.integrations) ? summary.integrations : [];
-  const fromChat = action === 'create';
+  // The server says whether web search is the chat's (a task of the chat's
+  // own app) or the app's or the user's default (another app).
+  const fromChat = action === 'create' && summary.webSearch?.fromChat === true;
   let webText = null;
   if (summary.webSearch) {
     if (summary.webSearch.enabled) {
