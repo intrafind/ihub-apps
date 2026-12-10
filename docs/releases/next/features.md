@@ -78,5 +78,7 @@ documents match now and the top 5, lets you choose how many of the best document
   with that reason; it reads nothing until it is edited.
 - A date filter is kept as the dates it covered when the search was kept: "Last 30 days" does not
   move along.
+- A saved search with filters needs this release to be read: after a downgrade to an older
+  release, such an item can no longer be read.
 
 **Learn more:** [Projects → Saved iFinder searches](../../projects.md#saved-ifinder-searches)
