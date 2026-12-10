@@ -44,7 +44,8 @@ const CONTENT_TYPES = new Set(['obj', 'body', 'tbl', 'chart', 'pic', 'dgm', 'med
 export const CONVENTIONAL_SLOTS = Object.freeze({
   kicker: {
     pattern: /kicker|eyebrow/i,
-    ifMissing: 'drop',
+    // Without a placeholder: a small label at the top of the content area.
+    ifMissing: 'label',
     description: {
       en: 'A short label above the slide title, for example the chapter or topic.',
       de: 'Ein kurzes Label über dem Folientitel, zum Beispiel Kapitel oder Thema.'

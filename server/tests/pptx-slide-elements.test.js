@@ -339,6 +339,120 @@ describe('slide fields the slide kind has no place for', () => {
   });
 });
 
+describe('a slide without a title', () => {
+  it('is reported, with a hint when the slide before is a section slide with only a title', () => {
+    const warnings = [];
+    sanitizeSlides(
+      [
+        { layout: 'title', title: 'Deck' },
+        { layout: 'section', title: 'Schwerpunkt 01' },
+        { text: '- a' },
+        { text: '- b' },
+        { layout: 'blank' }
+      ],
+      { warnings, imageBytes: 0 }
+    );
+    assert.deepEqual(warnings, [
+      'Slide 3: the slide has no title. Give it the heading of its page or its takeaway as "title". If "Schwerpunkt 01" on slide 2 is the label above this heading, delete slide 2 and put it into "slots": {"kicker": "…"} of this slide.',
+      'Slide 4: the slide has no title. Give it the heading of its page or its takeaway as "title".'
+    ]);
+  });
+});
+
+describe('a kicker the layout has no placeholder for', () => {
+  it('runs across the top of both columns of a two-column slide', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      {
+        title: 'Compare',
+        slots: { kicker: 'Schwerpunkt 01' },
+        left: { text: '- a' },
+        right: { text: '- b' }
+      }
+    ]);
+    assert.deepEqual(warnings, []);
+    const rects = slideXml[1]
+      .split('<p:sp>')
+      .map(part =>
+        /name="([^"]*)"[^]*?<a:off x="(\d+)" y="(\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/.exec(part)
+      )
+      .filter(Boolean)
+      .map(([, name, ...numbers]) => [name, ...numbers.map(Number)]);
+    const [, , kickerY, kickerWidth, kickerHeight] = rects.find(([name]) => name === 'Kicker');
+    assert.ok(kickerWidth > 8 * INCH, 'the kicker spans both columns');
+    const columns = rects.filter(([name]) => name.startsWith('Content'));
+    assert.equal(columns.length, 2);
+    for (const [, , y] of columns)
+      assert.ok(y >= kickerY + kickerHeight, 'a column starts below it');
+  });
+
+  it('is left out on title and section slides, and the model is told', async () => {
+    const { slideXml, warnings } = await render([
+      { layout: 'title', title: 'Deck', slots: { kicker: 'Produktperspektive' } },
+      { layout: 'section', title: 'Part', slots: { kicker: 'Kapitel 1' } }
+    ]);
+    assert.ok(!slideXml.some(xml => xml.includes('name="Kicker"')));
+    assert.deepEqual(warnings, [
+      'Slide 1: a title slide has no place for a kicker; "Produktperspektive" was left out. Put it into the subtitle, or leave it out.',
+      'Slide 2: a section slide has no place for a kicker; "Kapitel 1" was left out. Put it into the subtitle, or leave it out.'
+    ]);
+  });
+
+  it('is left out of a content area too small for it, and the model is told', async () => {
+    const { buffer } = await templateWith();
+    const layout = (await loadPresentationTemplate(buffer)).layouts.find(
+      l => l.name === 'Title and Content'
+    );
+    const { x, y, cx } = layout.placeholders.find(p => p.idx === '1').rect;
+    // The content placeholder, one inch high: too low for a kicker band and text below it.
+    const short = `<p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${INCH}"/></a:xfrm></p:spPr>`;
+    const zip = await JSZip.loadAsync(buffer);
+    const xml = await zip.file(layout.path).async('string');
+    const placeholder = '<p:ph idx="1"/></p:nvPr></p:nvSpPr>';
+    assert.ok(xml.includes(`${placeholder}<p:spPr></p:spPr>`));
+    zip.file(layout.path, xml.replace(`${placeholder}<p:spPr></p:spPr>`, placeholder + short));
+    const { slideXml, warnings } = await render(
+      [{ title: 'Intro' }, { title: 'A', slots: { kicker: 'Schwerpunkt 01' }, text: '- a' }],
+      await zip.generateAsync({ type: 'nodebuffer' })
+    );
+    assert.ok(!slideXml[1].includes('name="Kicker"'));
+    assert.deepEqual(warnings, [
+      'Slide 2: the content area is too small for a kicker; "Schwerpunkt 01" was left out.'
+    ]);
+  });
+
+  it('shows inline Markdown as formatting, not as characters', async () => {
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { title: 'A', slots: { kicker: 'Schwerpunkt **01**' }, text: '- a' }
+    ]);
+    assert.deepEqual(warnings, []);
+    const kicker = slideXml[1].split('<p:sp>').find(part => part.includes('name="Kicker"'));
+    assert.ok(!kicker.includes('**'));
+    assert.match(kicker, /b="1"[^>]*>[^]*?<a:t>01<\/a:t>/);
+  });
+
+  it('is left out when it is longer than one line, and the model is told', async () => {
+    const kicker = 'Ein sehr langer Kicker, '.repeat(8);
+    const { slideXml, warnings } = await render([
+      { title: 'Intro' },
+      { title: 'A', slots: { kicker }, text: '- a' }
+    ]);
+    assert.ok(!slideXml[1].includes('name="Kicker"'));
+    assert.equal(warnings.length, 1);
+    assert.match(
+      warnings[0],
+      /^Slide 2: the kicker "Ein sehr langer Kicker, Ein sehr langer " is longer than one line and was left out; keep it to about \d+ characters\.$/
+    );
+  });
+
+  it('is in an accent colour that is readable on white', () => {
+    const styles = toneStyles({ ...COLOURS, accent2: 'FFD54F' });
+    assert.ok(contrast(styles.kicker, 'FFFFFF') >= 4.5, styles.kicker);
+    assert.equal(toneStyles(COLOURS).kicker, 'AB0D19');
+  });
+});
+
 // --- Slide titles ------------------------------------------------------------------
 
 describe('a slide title', () => {

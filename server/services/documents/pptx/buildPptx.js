@@ -45,6 +45,8 @@ import {
   cardGrid,
   cardShapes,
   naturalHeight,
+  kickerCapacity,
+  kickerShape,
   sourceShape,
   splitShapes,
   stepShapes,
@@ -394,6 +396,7 @@ export function sanitizeSlides(slides, ctx) {
       `Only the first ${DECK_LIMITS.maxSlides} slides were kept. Split the presentation.`
     );
   }
+  let previous = null;
   return slides.slice(0, DECK_LIMITS.maxSlides).map((slide, index) => {
     const number = index + 1;
     const source = slide && typeof slide === 'object' ? slide : { text: String(slide ?? '') };
@@ -406,24 +409,13 @@ export function sanitizeSlides(slides, ctx) {
         `Slide ${number}: "${String(source.layout).slice(0, 40)}" is not a layout; the slide was built as ${left || right ? 'two-column' : 'content'}. Layouts: title, section, content, two-column, title-only, blank.`
       );
     }
-    const hasBody = hasContent(content);
-    let kind = requested;
-    if (!kind) {
-      if (left || right) kind = 'twoColumn';
-      else if (index === 0 && !hasBody && !content.source) kind = 'title';
-      else kind = 'content';
-    }
-    // A source line alone still shows something.
-    const empty =
-      !content.source &&
-      ((kind === 'content' && !hasBody) ||
-        (kind === 'twoColumn' && !hasContent(left) && !hasContent(right) && !hasBody));
-    if (empty) {
+    const kind = requested || defaultKind(content, left || right, index);
+    if (showsOnlyTitle(kind, content, left, right)) {
       ctx.warnings.push(
         `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`
       );
     }
-    return {
+    const sanitized = {
       kind,
       title: text(source.title, DECK_LIMITS.maxTitleChars),
       slots: sanitizeSlots(source.slots),
@@ -434,10 +426,55 @@ export function sanitizeSlides(slides, ctx) {
       right,
       notes: text(source.notes, DECK_LIMITS.maxTextChars)
     };
+    if (kind !== 'blank' && !sanitized.title) ctx.warnings.push(untitled(number, previous));
+    previous = sanitized;
+    return sanitized;
   });
 }
 
+/** The kind of a slide that names no layout: two-column with columns, a title slide first. */
+function defaultKind(content, hasColumns, index) {
+  if (hasColumns) return 'twoColumn';
+  return index === 0 && !hasContent(content) && !content.source ? 'title' : 'content';
+}
+
+/** Whether a content or two-column slide shows nothing but its title (a source line counts). */
+function showsOnlyTitle(kind, content, left, right) {
+  if (content.source || hasContent(content)) return false;
+  if (kind === 'content') return true;
+  return kind === 'twoColumn' && !hasContent(left) && !hasContent(right);
+}
+
+/**
+ * The warning for a slide without a title. After a section slide that has only a title, that
+ * title is often the label above this slide's heading, split off into a slide of its own.
+ */
+function untitled(number, previous) {
+  const bareSection =
+    previous?.kind === 'section' && !previous.subtitle && !hasContent(previous) && previous.title;
+  return `Slide ${number}: the slide has no title. Give it the heading of its page or its takeaway as "title".${
+    bareSection
+      ? ` If "${previous.title.slice(0, 40)}" on slide ${number - 1} is the label above this heading, delete slide ${number - 1} and put it into "slots": {"kicker": "…"} of this slide.`
+      : ''
+  }`;
+}
+
 // --- Geometry ------------------------------------------------------------------
+
+/** The height a kicker label takes at the top of the content area, with its gap. */
+const KICKER_BAND = Math.round(0.4 * EMU_PER_INCH);
+
+/** The smallest rectangle around all of the given ones. */
+function spanOf(rects) {
+  const x = Math.min(...rects.map(r => r.x));
+  const y = Math.min(...rects.map(r => r.y));
+  return {
+    x,
+    y,
+    cx: Math.max(...rects.map(r => r.x + r.cx)) - x,
+    cy: Math.max(...rects.map(r => r.y + r.cy)) - y
+  };
+}
 
 function splitHorizontally(rect, share, gap) {
   const leftWidth = Math.round((rect.cx - gap) * share);
@@ -766,6 +803,44 @@ class SlideBuilder {
       );
   }
 
+  /**
+   * Whether the content rectangles have room for a kicker band at their top; if not, the
+   * kicker is left out and the model is told.
+   */
+  roomForKicker(kicker, rects) {
+    const quoted = `"${kicker.slice(0, 40)}"`;
+    if (!rects.every(rect => rect.cy >= 3 * KICKER_BAND)) {
+      this.ctx.warnings.push(
+        `Slide ${this.number}: the content area is too small for a kicker; ${quoted} was left out.`
+      );
+      return false;
+    }
+    const capacity = kickerCapacity(spanOf(rects).cx);
+    const shown = slotParagraphs(kicker)[0]
+      .runs.map(run => run.text || '')
+      .join('');
+    if (shown.length > capacity) {
+      this.ctx.warnings.push(
+        `Slide ${this.number}: the kicker ${quoted} is longer than one line and was left out; keep it to about ${capacity} characters.`
+      );
+      return false;
+    }
+    return true;
+  }
+
+  /** A label across the top of a rectangle (a kicker); returns the room below it. */
+  kickerLine(text, rect) {
+    const height = KICKER_BAND - Math.round(0.1 * EMU_PER_INCH);
+    this.shapes.push(
+      kickerShape({
+        runs: slotParagraphs(text)[0].runs,
+        rect: { x: rect.x, y: rect.y, cx: rect.cx, cy: height },
+        ctx: this.shapeContext()
+      })
+    );
+    return { ...rect, y: rect.y + KICKER_BAND, cy: Math.max(1, rect.cy - KICKER_BAND) };
+  }
+
   /** A source line across the bottom of a rectangle; returns the room above it. */
   sourceLine(text, rect) {
     const height = Math.round(0.3 * EMU_PER_INCH);
@@ -1036,6 +1111,7 @@ function buildSlide(source, number, ctx, spec) {
   // Slots the layout has go into their placeholders; the others follow the slot's rule.
   const filled = [];
   const fallback = [];
+  const labels = [];
   for (const [id, value] of Object.entries(source.slots)) {
     if (!ctx.slotIds.has(id)) {
       ctx.warnings.push(
@@ -1046,6 +1122,7 @@ function buildSlide(source, number, ctx, spec) {
     const ph = slotPlaceholder(layout, id);
     if (ph) filled.push({ id, ph, value });
     else if (ctx.slotRules[id] === 'text') fallback.push(value);
+    else if (ctx.slotRules[id] === 'label') labels.push(value);
     else if (ctx.layoutSlotIds.has(id)) {
       // Another layout has this slot but the one serving the slide does not: the model can combine differently.
       ctx.warnings.push(
@@ -1114,6 +1191,15 @@ function buildSlide(source, number, ctx, spec) {
     );
   }
 
+  // A kicker without a placeholder is a label at the top of the content area. A title or
+  // section slide has none, and its background can be dark: there it is left out.
+  const kicker = labels.join(' · ');
+  if (kicker && (headline || (slide.kind === 'blank' && !hasContent(slide) && !slide.source))) {
+    ctx.warnings.push(
+      `Slide ${number}: a ${slide.kind} slide has no place for a kicker; "${kicker.slice(0, 40)}" was left out.${headline ? ' Put it into the subtitle, or leave it out.' : ''}`
+    );
+  }
+
   if (headline) {
     // A title or section slide shows its title and subtitle only.
     const dropped = droppedFields(slide, subtitle === slide.text ? ['text'] : []);
@@ -1160,16 +1246,13 @@ function buildSlide(source, number, ctx, spec) {
         0.4 * EMU_PER_INCH
       );
     }
+    // A kicker runs across the top of both columns, a slide-level source under both.
+    if (kicker && builder.roomForKicker(kicker, rects)) {
+      const { y: top } = builder.kickerLine(kicker, spanOf(rects));
+      rects = rects.map(r => (r.y < top ? { ...r, y: top, cy: Math.max(1, r.y + r.cy - top) } : r));
+    }
     if (slide.source) {
-      const x = Math.min(rects[0].x, rects[1].x);
-      const y = Math.min(rects[0].y, rects[1].y);
-      const across = {
-        x,
-        y,
-        cx: Math.max(...rects.map(r => r.x + r.cx)) - x,
-        cy: Math.max(...rects.map(r => r.y + r.cy)) - y
-      };
-      const above = builder.sourceLine(slide.source, across);
+      const above = builder.sourceLine(slide.source, spanOf(rects));
       const limit = above.y + above.cy;
       rects = rects.map(r => ({ ...r, cy: Math.max(1, Math.min(r.cy, limit - r.y)) }));
     }
@@ -1178,7 +1261,8 @@ function buildSlide(source, number, ctx, spec) {
   } else if (slide.kind !== 'blank' || hasContent(slide) || slide.source) {
     const area = contentArea(layout, ctx.layouts, ctx.slideSize);
     const ph = textPlaceholders.find(p => p.rect === area) || null;
-    builder.block(slide, area, { ph });
+    const withKicker = kicker && builder.roomForKicker(kicker, [area]);
+    builder.block(slide, withKicker ? builder.kickerLine(kicker, area) : area, { ph });
   }
 
   if (slide.kind === 'title') builder.titleStrip(slide.footer);
