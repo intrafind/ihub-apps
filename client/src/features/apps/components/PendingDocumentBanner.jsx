@@ -7,14 +7,18 @@ import Icon from '../../../shared/components/Icon';
 const ERROR_STATUSES = new Set(['unavailable', 'noAccess', 'notFound', 'noApp']);
 
 /**
- * Banner above the app picker while a document waits to be attached (`/apps?documentId=…`).
- * Says which document it is, offers to leave it out, and — while it is still going to be attached
- * — can narrow the picker to the apps that take documents.
+ * Banner above the app picker while documents wait to be attached (`/apps?documentId=…`).
+ * Says which document it is (or how many), offers to leave them out, and — while they are still
+ * going to be attached — can narrow the picker to the apps that take documents.
  *
  * @param {Object} props
  * @param {string} props.status - `usePendingDocumentCheck().status`, or `noApp` when the
  *   integration is available but no app binds it
  * @param {string} props.title - the document's name: its title, else the link's `prefill`, else ''
+ *   (one document only)
+ * @param {number} [props.count] - how many documents the link names (the title counts those
+ *   handed on: `count - leftOut`)
+ * @param {number} [props.leftOut] - how many of them are not handed on (not found, no access)
  * @param {() => void} props.onDismiss - drop the pending document and stay on the picker
  * @param {boolean} props.canRestrict - at least one app takes documents (else no toggle)
  * @param {boolean} props.restrict - the picker shows only those apps
@@ -23,6 +27,8 @@ const ERROR_STATUSES = new Set(['unavailable', 'noAccess', 'notFound', 'noApp'])
 function PendingDocumentBanner({
   status,
   title,
+  count = 1,
+  leftOut = 0,
   onDismiss,
   canRestrict,
   restrict,
@@ -31,21 +37,34 @@ function PendingDocumentBanner({
   const { t } = useTranslation();
   const isError = ERROR_STATUSES.has(status);
   const name = title || t('pages.appsList.pendingDocument.untitled', 'the document');
+  const multiple = count > 1;
 
   if (isError) {
     const errorText = {
-      unavailable: t(
-        'pages.appsList.pendingDocument.unavailable',
-        'The system this document comes from is not available to you.'
-      ),
-      noAccess: t(
-        'pages.appsList.pendingDocument.noAccess',
-        'You do not have access to this document.'
-      ),
-      notFound: t(
-        'pages.appsList.pendingDocument.notFound',
-        'This document could not be found. It may have been moved or deleted.'
-      ),
+      unavailable: multiple
+        ? t(
+            'pages.appsList.pendingDocument.unavailableMultiple',
+            'The system these documents come from is not available to you.'
+          )
+        : t(
+            'pages.appsList.pendingDocument.unavailable',
+            'The system this document comes from is not available to you.'
+          ),
+      noAccess: multiple
+        ? t(
+            'pages.appsList.pendingDocument.noAccessMultiple',
+            'You do not have access to these documents.'
+          )
+        : t('pages.appsList.pendingDocument.noAccess', 'You do not have access to this document.'),
+      notFound: multiple
+        ? t(
+            'pages.appsList.pendingDocument.notFoundMultiple',
+            'These documents could not be found. They may have been moved or deleted.'
+          )
+        : t(
+            'pages.appsList.pendingDocument.notFound',
+            'This document could not be found. It may have been moved or deleted.'
+          ),
       noApp: t(
         'pages.appsList.pendingDocument.noApp',
         'No app can use documents from this system. Ask an administrator to add the integration to an app.'
@@ -60,10 +79,15 @@ function PendingDocumentBanner({
         <div className="flex-1 min-w-0">
           <p className="font-medium">{errorText}</p>
           <p className="mt-0.5 opacity-80">
-            {t(
-              'pages.appsList.pendingDocument.continueWithout',
-              'You can still pick an app and start without the document.'
-            )}
+            {multiple
+              ? t(
+                  'pages.appsList.pendingDocument.continueWithoutMultiple',
+                  'You can still pick an app and start without the documents.'
+                )
+              : t(
+                  'pages.appsList.pendingDocument.continueWithout',
+                  'You can still pick an app and start without the document.'
+                )}
           </p>
         </div>
         <button
@@ -85,17 +109,36 @@ function PendingDocumentBanner({
       <Icon name="info" className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className="font-medium break-words">
-          {t('pages.appsList.pendingDocument.title', {
-            defaultValue: 'Choose an app to open “{{name}}” in',
-            name
-          })}
+          {multiple
+            ? t('pages.appsList.pendingDocument.titleMultiple', {
+                defaultValue: 'Choose an app to open {{count}} documents in',
+                count: count - leftOut
+              })
+            : t('pages.appsList.pendingDocument.title', {
+                defaultValue: 'Choose an app to open “{{name}}” in',
+                name
+              })}
         </p>
         <p className="mt-0.5 opacity-80">
-          {t(
-            'pages.appsList.pendingDocument.description',
-            'The document is attached to the chat as soon as the app opens.'
-          )}
+          {multiple
+            ? t(
+                'pages.appsList.pendingDocument.descriptionMultiple',
+                'The documents are attached to the chat as soon as the app opens.'
+              )
+            : t(
+                'pages.appsList.pendingDocument.description',
+                'The document is attached to the chat as soon as the app opens.'
+              )}
         </p>
+        {leftOut > 0 && (
+          <p className="mt-0.5 opacity-80">
+            {t('pages.appsList.pendingDocument.leftOut', {
+              defaultValue:
+                '{{count}} other documents are left out: they were not found or you do not have access to them.',
+              count: leftOut
+            })}
+          </p>
+        )}
         {canRestrict && (
           <label className="mt-2 flex items-center gap-2">
             <input
@@ -105,10 +148,15 @@ function PendingDocumentBanner({
               className="h-4 w-4 rounded-sm border-indigo-300 text-indigo-600 focus:ring-indigo-500"
             />
             <span>
-              {t(
-                'pages.appsList.pendingDocument.onlyDocumentApps',
-                'Only show apps that can use this document'
-              )}
+              {multiple
+                ? t(
+                    'pages.appsList.pendingDocument.onlyDocumentAppsMultiple',
+                    'Only show apps that can use these documents'
+                  )
+                : t(
+                    'pages.appsList.pendingDocument.onlyDocumentApps',
+                    'Only show apps that can use this document'
+                  )}
             </span>
           </label>
         )}

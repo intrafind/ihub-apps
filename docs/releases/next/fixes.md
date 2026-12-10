@@ -67,20 +67,9 @@ restart, was never run again: the audit log named the failed step, but nothing r
 - Kept as before: the audit log, usage analytics and admins' decisions (an approved or refused
   website, a hidden catalog integration). [PII Data Handling](../../pii-data-handling.md#what-deleting-a-user-removes) lists
   every store.
-## Outlook add-in: tools that need approval now ask you in the pane
+
+## Presentations: a deck recreated from a PDF keeps one slide per page
 
 **For:** users
 
-In the Outlook add-in and the browser extension, tools that need your approval, such as the GitHub
-tools, never ran. The assistant said the tool needs a person's approval and nobody can approve it
-there. The chat now shows the approval card, as in the web app. Choose **Approve** or **Reject**,
-and the assistant continues.
-
-## Integrations: GitHub per-user sign-in asks for the client secret
-
-**For:** admins, operators
-
-You could save the GitHub integration with per-user sign-in but without the **OAuth client
-secret**. Every user's sign-in then failed. The secret is now required for this mode, and the form
-shows the error at the field. The server log also names GitHub's reason for a failed sign-in, for
-example `incorrect_client_credentials`.
+A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
