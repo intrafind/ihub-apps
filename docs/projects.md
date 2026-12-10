@@ -1690,6 +1690,14 @@ changing it takes a content admin.
 | `GET`    | `/api/projects/:projectId/chats`              | member    | The chats in the project, newest first, a page at a time: `?filter=all`, `mine` or `others`; `limit` (default 20, at most 100) and `cursor`. Answers `{ items, nextCursor, total }`. |
 | `PATCH`  | `/api/chats/:chatId`                          | chat owner | `{ attachedProjectIds }` replaces the projects attached to the chat (new ones need the right to use them; `404` otherwise). |
 
+Every project in an answer, in a list too, carries `usage`:
+
+| Field    | What it is                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| `items`  | How many items the project holds: the number the project cards show.                                         |
+| `weight` | What the items take of `limits.maxFiles`: a saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. Compare this with `maxFiles`, not `items`; the `QUOTA_FILES` checks and `details.used` use it. For a smart collection it equals `items`. |
+| `bytes`  | The original bytes of the project's documents, compared with `limits.maxProjectBytes`.                       |
+
 #### Adding iFinder documents in one request
 
 `POST /api/projects/:projectId/items` and `POST /api/admin/projects/:id/items` take a JSON body

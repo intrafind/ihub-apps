@@ -22,7 +22,7 @@
 
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isKnowledgeMode } from '../../../../../shared/knowledgeModes.js';
-import { localizedText } from './projectItems';
+import { localizedText, usedItemWeight } from './projectItems';
 
 /** Prefix of user project ids (`prj_` + 22 url-safe characters). */
 export const USER_PROJECT_ID_PREFIX = 'prj_';
@@ -430,24 +430,35 @@ export function quotaSegmentWidths(state, pending = null) {
 /**
  * The project's usage against the installation's limits (spec 1 §9.4).
  *
- * @param {{usage?: {items?: number, bytes?: number}, items?: Array}} project
+ * A user or admin project is measured by `usage.weight`, the share of
+ * `limits.maxFiles` the server's quota checks count: a saved iFinder search
+ * weighs its `maxResults` hits, every other item one. `usage.items` is the
+ * plain count the cards show and is not compared with the limit, so a project
+ * of five saved searches of 20 hits reads 100 of 100, as the server sees it.
+ * A smart collection counts its documents against iFinder's cap.
+ *
+ * @param {{usage?: {items?: number, weight?: number, bytes?: number}, items?: Array}} project
  * @param {{limits?: {maxFiles?: number, maxProjectBytes?: number},
  *   ifinder?: {maxDocuments?: number}}|null} config
  * @returns {{items: ReturnType<typeof quotaState>, bytes: ReturnType<typeof quotaState>}}
+ *
+ * @example
+ * projectUsage({ usage: { items: 5, weight: 100, bytes: 0 } }, { limits: { maxFiles: 100 } })
+ *   .items; // { used: 100, limit: 100, ratio: 1, level: 'full' }
  */
 export function projectUsage(project, config) {
   const usage = project?.usage || {};
-  const items = Number.isFinite(usage.items) ? usage.items : (project?.items || []).length;
   // A smart collection is bounded by iFinder's cap, not by the local limits, and
   // holds no bytes in iHub.
   if (isIFinderProject(project)) {
+    const documents = Number.isFinite(usage.items) ? usage.items : (project?.items || []).length;
     return {
-      items: quotaState(items, config?.ifinder?.maxDocuments),
+      items: quotaState(documents, config?.ifinder?.maxDocuments),
       bytes: quotaState(0, null)
     };
   }
   return {
-    items: quotaState(items, config?.limits?.maxFiles),
+    items: quotaState(usedItemWeight(usage), config?.limits?.maxFiles),
     bytes: quotaState(usage.bytes || 0, config?.limits?.maxProjectBytes)
   };
 }
