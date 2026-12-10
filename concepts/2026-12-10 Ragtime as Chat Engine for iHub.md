@@ -209,8 +209,13 @@ server decides what a tool call is and how it is labelled (`server/utils/toolDis
 | `REFERENCES`, `RESULT_ITEMS` | `sources/added` |
 | `INTERACTION_RAISED` (new) | `interaction/raised` |
 | `TASK_CREATED` | `meta` (as today) |
-| `GENERATION_STOPPED`, `RESPONSE_MESSAGE_ID`, `DONE` | `run/ended` |
-| `ERROR` | `stream/error` or `run/ended` with an error |
+| `RESPONSE_MESSAGE_ID` | `meta` with the stored message id; the run goes on |
+| `GENERATION_STOPPED`, `ERROR` | recorded as the outcome of the run |
+| `DONE` | `run/ended`, with the recorded outcome |
+
+Only `DONE` ends the run. Ragtime documents that `GENERATION_STOPPED` may still follow
+`RESPONSE_MESSAGE_ID`, and the browser closes the stream on `run/ended`
+(`client/src/shared/hooks/useEventSource.js`).
 
 ### Storage
 
@@ -219,8 +224,19 @@ own purposes:
 
 - `chats/<chatId>` keeps the metadata it has today (owner, app, model, variables, settings, title,
   sharing) and adds the Ragtime conversation id.
-- `chat-messages/<chatId>` is no longer written. The chat view reads messages from Ragtime through
-  iHub, which maps them into the shape the client expects.
+- `chat-messages/<chatId>` is no longer written for Ragtime-backed chats. The chat view reads
+  messages from Ragtime through iHub, which maps them into the shape the client expects.
+
+Deleting or expiring a chat must also delete its Ragtime conversation. Today the cascade in
+`server/services/chat/chatDeletion.js` removes runs, workflow state and shares. It gets one more
+step: delete the Ragtime conversation by its stored id. A failed remote delete must be retried, so
+iHub keeps the conversation id until Ragtime confirms the deletion. The same applies to
+`chatRetention.js` and to the deletion of a user's data.
+
+Existing chats keep the engine they were created with. The read path decides per chat: a chat
+with a Ragtime conversation id reads from Ragtime, a chat without one reads `chat-messages` as
+today. Switching an app's engine therefore does not hide old history. Whether old transcripts are
+ever imported into Ragtime is open; we do not plan it for the first phases.
 
 How the evidence record moves is open. Options are listed under [Decisions needed](#decisions-needed).
 
@@ -233,8 +249,9 @@ The following components are new or change:
   calls Ragtime and feeds the translated events into the existing `chatChannel`.
 - **Tool host** (new route plus a scoped variant of `McpServerService`).
 - **Chat read path.** `ChatRepository` reads messages of Ragtime-backed chats from Ragtime.
-- **The iAssistant model adapter** (`server/adapters/iassistant-conversation.js`) and
-  `ConversationStateManager` are deleted once the iAssistant app runs on the new engine.
+- **The iAssistant model adapter** (`server/adapters/iassistant-conversation.js`), its registration
+  in `server/adapters/index.js`, its model file and `ConversationStateManager` are deleted once the
+  iAssistant app runs on the new engine and no chat uses the model any more.
 - **App configuration.** A per-app field selects the engine during the migration, for example
   `engine: "ragtime"`. This needs a config migration (`server/migrations/`) and the same change in
   `server/defaults/`. If iHub later uses Ragtime for every app, the field goes away again.
