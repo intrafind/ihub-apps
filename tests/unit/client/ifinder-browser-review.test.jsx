@@ -294,7 +294,7 @@ describe('destinations/projectDestination', () => {
   const PROJECT = {
     id: 'prj_1',
     name: { en: 'Contracts', de: 'Verträge' },
-    usage: { items: 14 },
+    usage: { items: 14, weight: 14 },
     members: [{ id: 'u1' }, { id: 'u2' }],
     items: [
       { id: 'i1', kind: 'ifinder-document', ref: { documentId: 'doc-1' } },
@@ -349,7 +349,7 @@ describe('destinations/projectDestination', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 2 },
+      usage: { items: 2, weight: 2 },
       items: []
     };
     const destination = buildProjectDestination({
@@ -377,7 +377,7 @@ describe('destinations/projectDestination', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 0 },
+      usage: { items: 0, weight: 0 },
       items: []
     };
     const build = (addItems, project = COLLECTION) =>
@@ -455,7 +455,7 @@ describe('destinations/projectDestination', () => {
     test('Given a project (not a collection), then a 403 is not taken apart: it is thrown', async () => {
       const refusal = problemError('document-not-readable');
       const addItems = jest.fn().mockRejectedValueOnce(refusal);
-      const project = { id: 'prj_1', name: 'P', usage: { items: 0 }, items: [] };
+      const project = { id: 'prj_1', name: 'P', usage: { items: 0, weight: 0 }, items: [] };
       await expect(
         build(addItems, project).add([{ documentId: unreadable, profile: 'contracts' }])
       ).rejects.toBe(refusal);
@@ -504,7 +504,7 @@ describe('IFinderReview', () => {
     contracts: 'Verträge (SharePoint)',
     offers: 'Angebote & Ausschreibungen'
   };
-  const project = { id: 'prj_1', usage: { items: 14 }, items: [] };
+  const project = { id: 'prj_1', usage: { items: 14, weight: 14 }, items: [] };
   const config = { limits: { maxFiles: 50 } };
 
   function renderReview(props = {}) {
@@ -690,7 +690,7 @@ describe('IFinderReview', () => {
 // --- the browser with a destination that adds -----------------------------------------
 
 describe('the browser adds to its destination (S6c)', () => {
-  const PROJECT = { id: 'prj_1', name: 'Contracts', usage: { items: 14 }, items: [] };
+  const PROJECT = { id: 'prj_1', name: 'Contracts', usage: { items: 14, weight: 14 }, items: [] };
   const CONFIG = { limits: { maxFiles: 50 } };
 
   const flush = async () => {
@@ -1023,7 +1023,7 @@ describe('the browser adds to its destination (S6c)', () => {
       tier: 'ifinder',
       source: { type: 'smart-collection' },
       name: 'Leases',
-      usage: { items: 0 },
+      usage: { items: 0, weight: 0 },
       items: []
     };
 
@@ -1101,7 +1101,7 @@ describe('the filters on a phone: a bottom sheet (S6c, UX 4.13)', () => {
     render(
       <IFinderBrowser
         destination={buildProjectDestination({
-          project: { id: 'prj_1', usage: { items: 0 }, items: [] },
+          project: { id: 'prj_1', usage: { items: 0, weight: 0 }, items: [] },
           config: { limits: { maxFiles: 50 } },
           addItems: api.addProjectItems
         })}
@@ -1141,7 +1141,7 @@ describe('the filters on a phone: a bottom sheet (S6c, UX 4.13)', () => {
     render(
       <IFinderBrowser
         destination={buildProjectDestination({
-          project: { id: 'prj_1', usage: { items: 0 }, items: [] },
+          project: { id: 'prj_1', usage: { items: 0, weight: 0 }, items: [] },
           config: { limits: { maxFiles: 50 } },
           addItems: api.addProjectItems
         })}
