@@ -75,7 +75,8 @@ const TEXT_FILES = new Set([
  * What the real-server iFinder browser suite (`npm run test:e2e:ifinder`) runs
  * through, besides the paths that count for every area: the browser and the
  * project pages it adds from, the projects service and routes, the iFinder
- * integration (routes, services, token, grant, origin check), the server's
+ * integration (routes, services, token, grant, origin check, its definition,
+ * and `httpConfig.js`, through which the server reaches iFinder), the server's
  * startup, defaults and migrations it seeds its contents with, the stand-in it
  * talks to, and the client's base path and build. Matched by prefix, without
  * regard to case (`iFinderService.js` and `ifinderConfig.js` alike).
@@ -95,6 +96,8 @@ export const IFINDER_BROWSER_PATHS = Object.freeze([
   'server/services/integrations/ifinder',
   'server/services/integrations/integrationAccess.js',
   'server/utils/ifinder',
+  'server/utils/httpConfig.js',
+  'server/defaults/integration-definitions/com.intrafind__ifinder/',
   'server/middleware/requestOrigin.js',
   'server/validators/ifinderBrowserSchema.js',
   'server/validators/projectSchema.js',

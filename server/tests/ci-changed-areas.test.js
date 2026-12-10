@@ -97,6 +97,9 @@ test('the iFinder browser, projects and the iFinder integration start the real-s
     'server/services/integrations/iFinderService.js',
     'server/services/integrations/ifinderConfig.js',
     'server/utils/iFinderJwt.js',
+    'server/utils/httpConfig.js',
+    'server/defaults/integration-definitions/com.intrafind__ifinder/integration.json',
+    'server/defaults/integration-definitions/com.intrafind__ifinder/releases/1.2.0/features.md',
     'server/middleware/requestOrigin.js',
     'server/tests/golden/surfaces/ifinderStandIn.js',
     'shared/i18n/en.json'
@@ -127,6 +130,8 @@ test('the iFinder suite is not started by an unrelated change', () => {
     'client/src/features/chat/components/ChatInput.jsx',
     'server/routes/auth.js',
     'server/services/integrations/jiraConfig.js',
+    'server/utils/httpConfigValidation.js',
+    'server/defaults/integration-definitions/com.intrafind__ifinder-ocr/integration.json',
     'shared/apiErrors.js',
     'docs/projects.md',
     'concepts/ifinder-project-browser/README.md'
