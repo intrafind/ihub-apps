@@ -12,7 +12,8 @@ import { CREATE_PDF_TOOL, PREVIEW_PDF_TOOL } from './documents/pdf/pdfToolDefini
 import {
   CREATE_PPTX_TOOL,
   EDIT_PPTX_TOOL,
-  RESTYLE_PPTX_TOOL
+  RESTYLE_PPTX_TOOL,
+  VIEW_PDF_PAGES_TOOL
 } from './documents/pptx/pptxToolDefinitions.js';
 import {
   CREATE_WEB_ARTIFACT_TOOL,
@@ -72,6 +73,13 @@ const REGISTRY = new Map([
   [
     EDIT_PPTX_TOOL.id,
     { definition: EDIT_PPTX_TOOL, run: async params => (await pptxTools()).runEditPptx(params) }
+  ],
+  [
+    VIEW_PDF_PAGES_TOOL.id,
+    {
+      definition: VIEW_PDF_PAGES_TOOL,
+      run: async params => (await pptxTools()).runViewPdfPages(params)
+    }
   ],
   [
     CREATE_XLSX_TOOL.id,
