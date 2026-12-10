@@ -967,6 +967,12 @@ class RequestBuilder {
           llmOptions,
           userFileData,
           integrationScopes: integrationScopes || {},
+          // What the user switched on for this chat, as sent: the scheduling
+          // tools copy it to a task proposed here (null: the app's defaults).
+          toolSelection: {
+            enabledTools: Array.isArray(enabledTools) ? enabledTools : null,
+            websearchEnabled: typeof websearchEnabled === 'boolean' ? websearchEnabled : null
+          },
           historyFilesOmitted
         }
       };

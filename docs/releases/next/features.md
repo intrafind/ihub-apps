@@ -1,20 +1,21 @@
 # Features — Unreleased
 
-## Localization: the short product name reaches every text and the header
+## Scheduled tasks: choose integrations and web search for each task
 
-**For:** admins · **Available:** on by default
+**For:** users · **Available:** on by default
 
-You can now rename "iHub" and "Apps" with two translation keys, and every text follows. The more
-than 200 texts that said "iHub", such as "iHub is busy" or "the iHub server", now use the short
-name. The header brand shows the short name and the second part.
+A scheduled task can now use web search and every integration the app offers, also those that are
+not on by default. Previously a task could not search the web unless the app had web search on by
+default. The **Tools and integrations** section of the task form now shows one row per integration
+with a switch, what it can do and whether you are connected, and a **Web search** switch.
 
-- `product.nameShort` is "iHub", and `product.nameAdditive` is "Apps".
-- `product.name` is built from the two. Override it as well to give the full name its own wording.
-- The names of the Outlook add-in, the browser extension, the Nextcloud embed and the Copilot agent,
-  and the default PDF watermark, follow the product name too.
-- In the admin pages, these fields offer **Use the product name** or your own text.
-- The upgrade switches the shipped texts in `ui.json` and `platform.json` to the keys. Texts you
-  wrote stay.
+![The Tools and integrations section of a task form with web search, Jira and iFinder switched on and Jira not connected](../../assets/screenshots/releases/scheduled-tasks-tools.png)
 
-**Where:** **Admin → Localization** (**Admin → Lokalisierung**).
-**Learn more:** [Localization → The product name and tagline](../../localization.md#the-product-name-and-tagline)
+- A new task starts with your own default for the app (**Use as default for new chats**), else
+  with the app's defaults.
+- **Schedule this…** and the assistant's task card keep the integrations and web search of the chat.
+- The assistant can add a tool to a task only if it is on in your chat. It never switches on a tool
+  that is off.
+- A run that needs an integration you are not connected to stops and says which one.
+
+**Learn more:** [Scheduled tasks](../../scheduled-tasks.md#tools-and-web-search)

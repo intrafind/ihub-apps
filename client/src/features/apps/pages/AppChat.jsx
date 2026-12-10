@@ -135,6 +135,7 @@ import {
 } from '../../projects/hooks/useChatAttachedProjects';
 import { ATTACH_PROJECT_QUERY_PARAM, PROJECT_QUERY_PARAM } from '../../projects/utils/projectView';
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 
 /**
@@ -359,7 +360,7 @@ function AppChat({
   const featureFlags = useFeatureFlags();
   const prefillMessage = searchParams.get('prefill') || '';
   const pendingDocument = useMemo(() => readPendingDocument(searchParams), [searchParams]);
-  const documentId = pendingDocument?.documentId ?? null;
+  const documentIds = pendingDocument?.documentIds ?? null;
   // A chat started from a project page (`?project=<id>`, #1036 spec 1 §6.3):
   // the project rides on the chat request as `projectId`.
   const projectParam = searchParams.get(PROJECT_QUERY_PARAM);
@@ -2759,7 +2760,7 @@ function AppChat({
       ...(app?.websearch?.enabled ? { websearchEnabled } : {}),
       ...(imageAspectRatio ? { imageAspectRatio } : {}),
       ...(imageQuality ? { imageQuality } : {}),
-      ...(documentId ? { documentIds: [documentId] } : {}),
+      ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
       // The container project: accepted on the first turn and fixed for the
@@ -3191,16 +3192,9 @@ function AppChat({
       onCancel: effectiveCancel,
       // Dictation into the input field — nothing to type into while a
       // transcription model is selected.
-      onVoiceInput:
-        !transcriptionModel &&
-        (app?.inputMode?.microphone?.enabled ?? app?.microphone?.enabled) !== false
-          ? handleVoiceInput
-          : undefined,
+      onVoiceInput: !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceInput : undefined,
       onVoiceCommand:
-        !transcriptionModel &&
-        (app?.inputMode?.microphone?.enabled ?? app?.microphone?.enabled) !== false
-          ? handleVoiceCommand
-          : undefined,
+        !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceCommand : undefined,
       audioOnly: !compareModeActive && Boolean(transcriptionModel),
       // Voice mode: the waveform button next to Send.
       onVoiceMode: voiceModeAllowed ? voiceMode.toggle : undefined,
@@ -3624,6 +3618,9 @@ function AppChat({
                             <ChatMessageList
                               scheduleEnabledTools={effectiveEnabledTools}
                               scheduleIntegrationScopes={integrationScopes}
+                              scheduleWebsearchEnabled={
+                                app?.websearch?.enabled ? websearchEnabled : null
+                              }
                               messages={messages}
                               mcpAppHost={mcpAppHost}
                               outputFormat={selectedOutputFormat}
@@ -3679,6 +3676,9 @@ function AppChat({
                             <ChatMessageList
                               scheduleEnabledTools={effectiveEnabledTools}
                               scheduleIntegrationScopes={integrationScopes}
+                              scheduleWebsearchEnabled={
+                                app?.websearch?.enabled ? websearchEnabled : null
+                              }
                               messages={messages}
                               mcpAppHost={mcpAppHost}
                               outputFormat={selectedOutputFormat}
@@ -3729,6 +3729,9 @@ function AppChat({
                         <ChatMessageList
                           scheduleEnabledTools={effectiveEnabledTools}
                           scheduleIntegrationScopes={integrationScopes}
+                          scheduleWebsearchEnabled={
+                            app?.websearch?.enabled ? websearchEnabled : null
+                          }
                           messages={messages}
                           mcpAppHost={mcpAppHost}
                           outputFormat={selectedOutputFormat}
@@ -3766,6 +3769,7 @@ function AppChat({
                       <ChatMessageList
                         scheduleEnabledTools={effectiveEnabledTools}
                         scheduleIntegrationScopes={integrationScopes}
+                        scheduleWebsearchEnabled={app?.websearch?.enabled ? websearchEnabled : null}
                         messages={messages}
                         mcpAppHost={mcpAppHost}
                         outputFormat={selectedOutputFormat}
