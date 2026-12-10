@@ -14945,7 +14945,11 @@
       "signedOutBody_one": "Melden Sie sich erneut an. Ihr ausgewähltes Dokument bleibt in diesem Tab erhalten.",
       "signedOutBody_other": "Melden Sie sich erneut an. Ihre {{count}} ausgewählten Dokumente bleiben in diesem Tab erhalten.",
       "noResultsBrowse": "Keine Dokumente in {{profile}}",
-      "rateLimitedNow": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut."
+      "rateLimitedNow": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut.",
+      "collectionBusy": "Gerade läuft eine andere Änderung an dieser Collection. Versuchen Sie es gleich noch einmal.",
+      "notReadable": "Sie können einige dieser Dokumente in iFinder nicht lesen, daher wurde keines hinzugefügt. Entfernen Sie diese und versuchen Sie es erneut.",
+      "collectionForbidden": "iFinder erlaubt Ihrem Konto nicht, Smart Collections zu ändern.",
+      "collectionWritesOff": "Das Ändern von Smart Collections ist in dieser Installation ausgeschaltet. Ändern Sie sie in iFinder."
     },
     "announce": {
       "results_one": "{{count, number}} Treffer für {{query}} in {{profile}}.",

@@ -44,7 +44,7 @@ jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
 );
 
 const api = require('../../../client/src/api/endpoints/ifinderBrowser');
-const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
+const { loadFixture, problemError } = require('./helpers/ifinderBrowserApiMock');
 const IFinderBrowser =
   require('../../../client/src/features/ifinder-browser/components/IFinderBrowser').default;
 const IFinderReview =
@@ -64,6 +64,7 @@ const {
   reviewChecksOf
 } = require('../../../client/src/features/ifinder-browser/review/checks');
 const {
+  addSkippingUnreadable,
   buildProjectDestination
 } = require('../../../client/src/features/ifinder-browser/destinations/projectDestination');
 const { noticeKindOf } = require('../../../client/src/features/ifinder-browser/errorStates');
@@ -123,8 +124,41 @@ describe('review/outcome: the batch answer as the outcome the review shows', () 
       { documentId: answer.skipped[0].documentId, reason: 'QUOTA' },
       { documentId: answer.skipped[1].documentId, reason: 'NOT_FOUND' }
     ]);
-    // Undo removes the items of `added` only.
-    expect(outcome.items.map(item => item.id)).toEqual(answer.items.map(item => item.id));
+    // The answer lists the stored item of the member too (ProjectService.addItems);
+    // the outcome keeps the items of `added` only, which are what Undo removes.
+    expect(answer.items.map(item => item.ref.documentId)).toContain(answer.alreadyMember[0]);
+    expect(outcome.items.map(item => item.ref.documentId)).toEqual(answer.added);
+  });
+
+  test('Given an answer whose items include a document the project held before, then that item is not in the outcome (Undo leaves it alone)', () => {
+    const outcome = outcomeOf(
+      {
+        items: [
+          { id: 'itm_new', ref: { documentId: 'a' } },
+          { id: 'itm_old', ref: { documentId: 'b' } }
+        ],
+        added: ['a'],
+        alreadyMember: ['b'],
+        skipped: []
+      },
+      [{ documentId: 'a' }, { documentId: 'b' }]
+    );
+    expect(outcome.items).toEqual([{ id: 'itm_new', ref: { documentId: 'a' } }]);
+    expect(outcome.succeeded).toEqual(['a', 'b']);
+  });
+
+  test('Given only documents the project held before, then nothing was created: no items, nothing to undo', () => {
+    const outcome = outcomeOf(
+      {
+        items: [{ id: 'itm_old', ref: { documentId: 'b' } }],
+        added: [],
+        alreadyMember: ['b'],
+        skipped: []
+      },
+      [{ documentId: 'b' }]
+    );
+    expect(outcome.items).toEqual([]);
+    expect(outcome.failed).toEqual([]);
   });
 
   test('Given a sent document the answer names nowhere, then it failed for "other"', () => {
@@ -138,7 +172,7 @@ describe('review/outcome: the batch answer as the outcome the review shows', () 
   test('Given a retry, then the total stays the first one, successes add up and the failures are the latest', () => {
     const first = outcomeOf(
       {
-        items: [{ id: 'i1' }],
+        items: [{ id: 'i1', ref: { documentId: 'a' } }],
         added: ['a'],
         alreadyMember: [],
         skipped: [
@@ -150,7 +184,7 @@ describe('review/outcome: the batch answer as the outcome the review shows', () 
     );
     const second = outcomeOf(
       {
-        items: [{ id: 'i2' }],
+        items: [{ id: 'i2', ref: { documentId: 'b' } }],
         added: ['b'],
         alreadyMember: [],
         skipped: [{ documentId: 'c', code: 'NOT_FOUND' }]
@@ -335,6 +369,122 @@ describe('destinations/projectDestination', () => {
     ]);
   });
 
+  describe('a smart collection refuses a batch with a document the user cannot read (403 DOCUMENT_NOT_READABLE)', () => {
+    const unreadable = 'sharepoint-vertrieb:ae3677d2-dbd9-20b1-92f8-6748906172be';
+    const readable = 'sharepoint-einkauf:8798f082-5bac-dd3c-d061-14840e95b866';
+    const COLLECTION = {
+      id: 'ifc_00000000-0000-4000-8000-000000000001',
+      tier: 'ifinder',
+      source: { type: 'smart-collection' },
+      name: 'Leases',
+      usage: { items: 0 },
+      items: []
+    };
+    const build = (addItems, project = COLLECTION) =>
+      buildProjectDestination({ project, config: { ifinder: { maxDocuments: 200 } }, addItems });
+
+    test('Given 2 sent and 1 unreadable, then the other is sent again and the answer skips the unreadable one with that code', async () => {
+      const item = { id: 'itm_ok', ref: { documentId: readable } };
+      const addItems = jest
+        .fn()
+        .mockRejectedValueOnce(problemError('document-not-readable'))
+        .mockResolvedValueOnce({
+          items: [item],
+          added: [readable],
+          alreadyMember: [],
+          skipped: []
+        });
+      const answer = await build(addItems).add([
+        { documentId: readable },
+        { documentId: unreadable }
+      ]);
+      expect(addItems).toHaveBeenCalledTimes(2);
+      expect(addItems.mock.calls[1][1]).toEqual([
+        { kind: 'ifinder-document', ref: { documentId: readable } }
+      ]);
+      expect(answer).toEqual({
+        items: [item],
+        added: [readable],
+        alreadyMember: [],
+        skipped: [{ documentId: unreadable, code: 'DOCUMENT_NOT_READABLE' }]
+      });
+      const outcome = outcomeOf(answer, [{ documentId: readable }, { documentId: unreadable }]);
+      expect(outcome.failed).toEqual([{ documentId: unreadable, reason: 'FORBIDDEN' }]);
+    });
+
+    test('Given only unreadable documents, then nothing is sent again and every one is skipped', async () => {
+      const addItems = jest.fn().mockRejectedValueOnce(problemError('document-not-readable'));
+      const answer = await build(addItems).add([{ documentId: unreadable }]);
+      expect(addItems).toHaveBeenCalledTimes(1);
+      expect(answer).toEqual({
+        items: [],
+        added: [],
+        alreadyMember: [],
+        skipped: [{ documentId: unreadable, code: 'DOCUMENT_NOT_READABLE' }]
+      });
+    });
+
+    test('Given a refusal that names none of the documents sent, then it is thrown as it came', async () => {
+      const refusal = problemError('document-not-readable');
+      const addItems = jest.fn().mockRejectedValueOnce(refusal);
+      await expect(build(addItems).add([{ documentId: readable }])).rejects.toBe(refusal);
+      expect(addItems).toHaveBeenCalledTimes(1);
+    });
+
+    test('Given a refusal on every round, then it stops after a few rounds and throws', async () => {
+      const send = jest.fn(list =>
+        Promise.reject({
+          response: {
+            status: 403,
+            data: {
+              type: 'urn:ihub:problem:DOCUMENT_NOT_READABLE',
+              title: 'The document cannot be read.',
+              status: 403,
+              detail: 'x',
+              code: 'DOCUMENT_NOT_READABLE',
+              details: { documentIds: [list[0].documentId] }
+            }
+          }
+        })
+      );
+      const entries = Array.from({ length: 10 }, (_, index) => ({ documentId: `doc-${index}` }));
+      await expect(addSkippingUnreadable(send, entries)).rejects.toBeDefined();
+      expect(send).toHaveBeenCalledTimes(4);
+    });
+
+    test('Given a project (not a collection), then a 403 is not taken apart: it is thrown', async () => {
+      const refusal = problemError('document-not-readable');
+      const addItems = jest.fn().mockRejectedValueOnce(refusal);
+      const project = { id: 'prj_1', name: 'P', usage: { items: 0 }, items: [] };
+      await expect(
+        build(addItems, project).add([{ documentId: unreadable, profile: 'contracts' }])
+      ).rejects.toBe(refusal);
+      expect(addItems).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+      ['collection-busy', 'collectionBusy', true],
+      ['document-not-readable', 'notReadable', false],
+      ['ifinder-write-failed', 'unavailable', true]
+    ])(
+      'Given %s as a whole-batch failure, then the notice is %s (Try again: %s)',
+      (name, kind, retry) => {
+        const { NOTICES } = require('../../../client/src/features/ifinder-browser/errorStates');
+        const { browserErrorOf } = require('../../../client/src/features/ifinder-browser/contract');
+        const error = browserErrorOf(problemError(name));
+        expect(noticeKindOf(error)).toBe(kind);
+        expect(Boolean(NOTICES[kind].retry)).toBe(retry);
+      }
+    );
+
+    test('Given the refusal, then browserErrorOf keeps its documentIds', () => {
+      const { browserErrorOf } = require('../../../client/src/features/ifinder-browser/contract');
+      expect(browserErrorOf(problemError('document-not-readable')).details).toEqual({
+        documentIds: [unreadable]
+      });
+    });
+  });
+
   test('Given no limit, then the room is unbounded; given no batch call, then it refuses to build', () => {
     const destination = buildProjectDestination({
       project: { ...PROJECT, members: [] },
@@ -488,6 +638,40 @@ describe('IFinderReview', () => {
     expect(screen.getByRole('button', { name: 'Add 12 documents' })).toBeEnabled();
   });
 
+  test('Given a selected document the project holds already, when the add is pressed, then it leaves the selection and only the others are sent', () => {
+    const entries = SELECTABLE.slice(0, 3).map(hit => entryOf(hit));
+    const { handlers } = renderReview({
+      entries,
+      destination: { existingDocumentIds: new Set([entries[1].documentId]) }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 documents' }));
+    expect(handlers.onRemoveMany).toHaveBeenCalledWith([entries[1].documentId]);
+    expect(handlers.onSubmit).toHaveBeenCalledWith([entries[0], entries[2]]);
+  });
+
+  test('Given "Retry failed" failed as a whole, then its notice shows above the outcome and Try again is offered', () => {
+    const failed = SELECTABLE.slice(9, 12).map(hit => entryOf(hit));
+    const { handlers } = renderReview({
+      entries: failed,
+      adding: {
+        error: { code: 'SERVICE_UNAVAILABLE', status: 503 },
+        outcome: {
+          total: 12,
+          added: ids(SELECTABLE.slice(0, 9)),
+          succeeded: ids(SELECTABLE.slice(0, 9)),
+          items: [],
+          failed: failed.map(entry => ({ documentId: entry.documentId, reason: 'UPSTREAM' }))
+        }
+      }
+    });
+    expect(screen.getByText("iFinder can't be reached right now")).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '9 of 12 added. 3 could not be added.' })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(handlers.onRetry).toHaveBeenCalledTimes(1);
+  });
+
   test('Given Escape, then the review goes back to the search', () => {
     const { handlers } = renderReview();
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -527,11 +711,12 @@ describe('the browser adds to its destination (S6c)', () => {
       config: CONFIG,
       addItems: api.addProjectItems
     });
-    render(
+    const { unmount } = render(
       <IFinderBrowser
         destination={destination}
         userId="user-a"
         onAdded={onAdded}
+        announceAdded={props.announceAdded}
         onBusyChange={onBusyChange}
         renderUsage={pending => (
           <ProjectUsageBar project={props.project ?? PROJECT} config={CONFIG} pending={pending} />
@@ -544,7 +729,7 @@ describe('the browser adds to its destination (S6c)', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
     await flush();
-    return { onAdded, onBusyChange };
+    return { onAdded, onBusyChange, unmount };
   }
 
   /**
@@ -736,6 +921,152 @@ describe('the browser adds to its destination (S6c)', () => {
       screen.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
     ).toHaveFocus();
     expect(screen.getByText('You can no longer open this document.')).toBeInTheDocument();
+  });
+  /** A partial add of hits 1 and 2: the first is added, the second failed (NOT_FOUND). */
+  async function partialAddOfTwo() {
+    const [ok, failed] = ids(SELECTABLE.slice(0, 2));
+    api.__control.resolveNext('addProjectItems', {
+      items: [{ id: 'itm_ok', ref: { documentId: ok } }],
+      added: [ok],
+      alreadyMember: [],
+      skipped: [{ documentId: failed, code: 'NOT_FOUND' }]
+    });
+    select(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Review and add (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 documents' }));
+    await flush();
+    expect(
+      screen.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
+    ).toBeInTheDocument();
+    return { ok, failed };
+  }
+
+  test('Given a partial add, when "Back to search" is pressed without "Done", then what was added is reported (leaving) and the failed one stays selected', async () => {
+    const { onAdded } = await renderAdding();
+    const { ok } = await partialAddOfTwo();
+    expect(onAdded).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }));
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    const [outcome, details] = onAdded.mock.calls[0];
+    expect(details).toEqual({ leaving: true });
+    expect(outcome.items).toEqual([{ id: 'itm_ok', ref: { documentId: ok } }]);
+    expect(screen.queryByTestId('ifinder-review')).toBeNull();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    // Reported once: the review opened again starts without the old outcome.
+    fireEvent.click(screen.getByRole('button', { name: 'Review and add (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }));
+    expect(onAdded).toHaveBeenCalledTimes(1);
+  });
+
+  test('Given a partial add, when Escape leaves the review, then what was added is reported (leaving)', async () => {
+    const { onAdded } = await renderAdding();
+    await partialAddOfTwo();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    expect(onAdded.mock.calls[0][1]).toEqual({ leaving: true });
+  });
+
+  test('Given a partial add, when the browser closes (another tab, the dialog), then what was added is reported (leaving)', async () => {
+    const { onAdded, unmount } = await renderAdding();
+    await partialAddOfTwo();
+    unmount();
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    expect(onAdded.mock.calls[0][1]).toEqual({ leaving: true });
+    expect(onAdded.mock.calls[0][0].added).toHaveLength(1);
+  });
+
+  test('Given a whole add that failed, when the review is left, then nothing is reported', async () => {
+    const { onAdded, unmount } = await renderAdding();
+    select(2);
+    api.__control.rejectNext('addProjectItems', 'service-unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Review and add (2)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 documents' }));
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }));
+    unmount();
+    expect(onAdded).not.toHaveBeenCalled();
+  });
+
+  test('Given "Retry failed" fails as a whole, then its notice shows above the outcome, and Try again sends the failed ones again and ends the add', async () => {
+    const { onAdded } = await renderAdding();
+    const { failed } = await partialAddOfTwo();
+    api.__control.rejectNext('addProjectItems', 'service-unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry failed (1)' }));
+    await flush();
+    expect(screen.getByText("iFinder can't be reached right now")).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
+    ).toBeInTheDocument();
+    allAddedNext([failed]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await flush();
+    expect(api.addProjectItems.mock.calls[2][1].map(item => item.ref.documentId)).toEqual([failed]);
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    expect(onAdded.mock.calls[0]).toHaveLength(1);
+    expect(onAdded.mock.calls[0][0]).toMatchObject({ total: 2, failed: [] });
+    expect(onAdded.mock.calls[0][0].items).toHaveLength(2);
+  });
+
+  test('Given announceAdded is false (the page announces the add), then the browser says nothing about it', async () => {
+    const { onAdded } = await renderAdding({ announceAdded: false });
+    select(2);
+    allAddedNext(ids(SELECTABLE.slice(0, 2)));
+    fireEvent.click(screen.getByRole('button', { name: 'Add now' }));
+    await flush();
+    expect(onAdded).toHaveBeenCalledTimes(1);
+    expect(spoken()).not.toContain('2 documents added.');
+  });
+
+  describe('a smart collection', () => {
+    const COLLECTION = {
+      id: 'ifc_00000000-0000-4000-8000-000000000001',
+      tier: 'ifinder',
+      source: { type: 'smart-collection' },
+      name: 'Leases',
+      usage: { items: 0 },
+      items: []
+    };
+
+    test('Given one document the user cannot read (403), then the other is added and the row says why', async () => {
+      const { onAdded } = await renderAdding({ project: COLLECTION });
+      select(2);
+      const [ok, unreadable] = ids(SELECTABLE.slice(0, 2));
+      api.__control.rejectNext('addProjectItems', 'document-not-readable');
+      allAddedNext([ok]);
+      fireEvent.click(screen.getByRole('button', { name: 'Review and add (2)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add to this collection (2)' }));
+      await flush();
+      expect(api.addProjectItems).toHaveBeenCalledTimes(2);
+      expect(api.addProjectItems.mock.calls[1][1]).toEqual([
+        { kind: 'ifinder-document', ref: { documentId: ok } }
+      ]);
+      expect(
+        screen.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
+      ).toHaveFocus();
+      const rows = within(screen.getByTestId('ifinder-add-outcome')).getAllByRole('listitem');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toHaveTextContent(SELECTABLE[1].title);
+      expect(rows[0]).toHaveTextContent('You can no longer open this document.');
+      expect(onAdded).not.toHaveBeenCalled();
+      expect(unreadable).toBe(SELECTABLE[1].documentId);
+    });
+
+    test('Given the collection is busy (409), then the notice says so and Try again sends the same documents', async () => {
+      const { onAdded } = await renderAdding({ project: COLLECTION });
+      select(2);
+      api.__control.rejectNext('addProjectItems', 'collection-busy');
+      fireEvent.click(screen.getByRole('button', { name: 'Review and add (2)' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add to this collection (2)' }));
+      await flush();
+      expect(
+        screen.getByText('Another change to this collection is running. Try again in a moment.')
+      ).toBeInTheDocument();
+      allAddedNext(ids(SELECTABLE.slice(0, 2)));
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await flush();
+      expect(api.addProjectItems.mock.calls[1][1]).toEqual(api.addProjectItems.mock.calls[0][1]);
+      expect(onAdded).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

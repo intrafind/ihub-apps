@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
@@ -201,6 +201,11 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
   const [adding, setAdding] = useState(false);
   // What the iFinder browser just added: the banner with Undo, and "New" on those rows.
   const [iFinderAdded, setIFinderAdded] = useState(null);
+  // What the iFinder browser added since the add dialog opened: a partial add left
+  // without "Done" and a later add in the same dialog make one banner, one Undo.
+  const addedInDialogRef = useRef([]);
+  // Why the last Undo failed outright (a removal that failed per item says so itself).
+  const [undoError, setUndoError] = useState(null);
   // Focus goes to the "Documents" heading once the dialog has closed after an add.
   const [focusHeading, setFocusHeading] = useState(0);
   const announce = useAnnounce();
@@ -258,15 +263,53 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
    * iFinder · Undo · Show" stays until dismissed (no timeout), the rows show
    * "New", and focus goes to the heading once the dialog is gone.
    *
+   * The page is the one that announces it (K15: the browser does not, see
+   * `IFinderItemTab`). A report with `leaving` (a partial add left without
+   * "Done") comes while the dialog stays open: the banner is there once it
+   * closes, and a later add in the same dialog joins it.
+   *
    * @param {{items: Object[]}} outcome
    */
   const handleIFinderAdded = outcome => {
     clearEstimate();
     const items = outcome?.items ?? [];
     if (items.length === 0) return;
-    setIFinderAdded({ items, failed: 0 });
+    const known = new Set(addedInDialogRef.current.map(item => item.id));
+    const all = [...addedInDialogRef.current, ...items.filter(item => !known.has(item.id))];
+    addedInDialogRef.current = all;
+    setUndoError(null);
+    setIFinderAdded({ items: all, failed: 0 });
     setFocusHeading(count => count + 1);
     announce(t('projects.items.addedFromIFinder', { count: items.length }));
+  };
+
+  /** Open the add dialog (on its first tab, or on `tab`): a new dialog, a new banner. */
+  const openAddDialog = tab => {
+    addedInDialogRef.current = [];
+    setAdding(tab);
+  };
+
+  /**
+   * Undo of the banner: remove exactly the items the add created. Those that
+   * could not be removed stay in the banner with Undo for them again; a
+   * failure of the whole removal shows its reason above the list.
+   */
+  const undoIFinderAdd = async () => {
+    const items = iFinderAdded.items;
+    clearEstimate();
+    setUndoError(null);
+    setBulkRemoving(true);
+    try {
+      const removed = await actions.removeMany(items);
+      const left = items.filter(item => !removed.has(item.id));
+      announce(t('projects.items.addUndone', { count: removed.size }));
+      setIFinderAdded(left.length > 0 ? { items: left, failed: left.length } : null);
+      if (left.length === 0) document.getElementById('project-items-title')?.focus();
+    } catch (err) {
+      setUndoError(messageOf(err));
+    } finally {
+      setBulkRemoving(false);
+    }
   };
 
   const downloadOriginal = async item => {
@@ -318,7 +361,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
           {editable && canAddDocuments && (
             <button
               type="button"
-              onClick={() => setAdding(true)}
+              onClick={() => openAddDialog(true)}
               disabled={!roomForMore}
               title={
                 roomForMore
@@ -343,20 +386,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
         <IFinderAddedBanner
           added={iFinderAdded}
           busy={bulkRemoving}
-          onUndo={async () => {
-            const items = iFinderAdded.items;
-            clearEstimate();
-            setBulkRemoving(true);
-            try {
-              const removed = await actions.removeMany(items);
-              const left = items.filter(item => !removed.has(item.id));
-              announce(t('projects.items.addUndone', { count: removed.size }));
-              setIFinderAdded(left.length > 0 ? { items: left, failed: left.length } : null);
-              if (left.length === 0) document.getElementById('project-items-title')?.focus();
-            } finally {
-              setBulkRemoving(false);
-            }
-          }}
+          onUndo={undoIFinderAdd}
           onShow={() => {
             const firstId = iFinderAdded.items[0]?.id;
             const first = Array.from(document.querySelectorAll('[data-item-id]')).find(
@@ -388,15 +418,18 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
         <ProjectUsageBar project={project} config={config} className="mb-4" />
       )}
 
-      {actions.error && (
+      {(actions.error || undoError) && (
         <div
           role="alert"
           className="mb-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-3 py-2 text-sm text-red-700 dark:text-red-300"
         >
-          <span className="flex-1">{actions.error}</span>
+          <span className="flex-1">{actions.error || undoError}</span>
           <button
             type="button"
-            onClick={actions.clearError}
+            onClick={() => {
+              actions.clearError();
+              setUndoError(null);
+            }}
             aria-label={t('common.close', 'Close')}
             className="text-red-700 hover:text-red-700"
           >
@@ -472,7 +505,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
             editable && canSearchIFinder && roomForMore ? (
               <button
                 type="button"
-                onClick={() => setAdding(IFINDER_TAB_ID)}
+                onClick={() => openAddDialog(IFINDER_TAB_ID)}
                 className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
               >
                 <Icon name="magnifying-glass" size="sm" aria-hidden="true" />

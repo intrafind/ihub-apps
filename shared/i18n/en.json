@@ -14946,7 +14946,11 @@
       "signedOutBody_one": "Sign in again. Your selected document is kept in this tab.",
       "signedOutBody_other": "Sign in again. Your {{count}} selected documents are kept in this tab.",
       "noResultsBrowse": "No documents in {{profile}}",
-      "rateLimitedNow": "Too many searches in a short time. Try again now."
+      "rateLimitedNow": "Too many searches in a short time. Try again now.",
+      "collectionBusy": "Another change to this collection is running. Try again in a moment.",
+      "notReadable": "You cannot read some of these documents in iFinder, so none was added. Remove them and try again.",
+      "collectionForbidden": "iFinder does not allow your account to change smart collections.",
+      "collectionWritesOff": "Changing smart collections is switched off on this installation. Change them in iFinder."
     },
     "announce": {
       "results_one": "{{count, number}} result for {{query}} in {{profile}}.",

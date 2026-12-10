@@ -65,6 +65,39 @@
       },
       "hasOriginal": false,
       "text": null
+    },
+    {
+      "id": "itm_V7mQ2xK9pLr4tZc8NwYb3A",
+      "kind": "ifinder-document",
+      "name": "Rahmenvertrag Hosting 2025",
+      "ref": {
+        "documentId": "sharepoint-einkauf:5be038bf-510b-f2df-e33e-7e3afebaa7ee",
+        "searchProfile": "contracts"
+      },
+      "storage": "link",
+      "pinned": false,
+      "status": "ready",
+      "error": null,
+      "provenance": {
+        "origin": "linked",
+        "by": {
+          "id": "fixture-user",
+          "name": "Fixture User"
+        },
+        "at": "2026-11-28T14:02:00.000Z",
+        "run": null,
+        "source": {
+          "site": "iFinder"
+        }
+      },
+      "snapshotAt": null,
+      "createdAt": "2026-11-28T14:02:00.000Z",
+      "updatedAt": "2026-11-28T14:02:00.000Z",
+      "cache": {
+        "ttlSeconds": 7200
+      },
+      "hasOriginal": false,
+      "text": null
     }
   ],
   "added": [

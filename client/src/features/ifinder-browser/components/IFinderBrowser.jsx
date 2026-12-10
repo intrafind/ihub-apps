@@ -142,9 +142,14 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @param {(entries: import('../hooks/useSelection').SelectionEntry[]) => void} [props.onReview]
  *   "Review and add (n)" for a caller with a review step of its own. Ignored when the
  *   destination has `add`: the browser then shows its own review step.
- * @param {(outcome: import('../review/outcome').AddOutcome) => void} [props.onAdded] - The add
- *   is over: every document is in (or the user pressed "Done" after a partial add). The
- *   add dialog closes, and the project page shows the Undo banner for `outcome.items`.
+ * @param {(outcome: import('../review/outcome').AddOutcome, details?: {leaving?: boolean}) => void} [props.onAdded] -
+ *   The add is over: every document is in (or the user pressed "Done" after a partial add).
+ *   The add dialog closes, and the project page shows the Undo banner for `outcome.items`.
+ *   `leaving: true`: the review was left after a partial add without "Done" (or the browser
+ *   closed): the page reloads and offers Undo, the dialog stays as it is.
+ * @param {boolean} [props.announceAdded=true] - The browser says "12 documents added." itself.
+ *   `false` when the caller announces the add (the project page's banner, K15: one announcement
+ *   for one add).
  * @param {(busy: boolean) => void} [props.onBusyChange] - `true` while an add runs: the
  *   dialog does not close then.
  * @param {(tabId: string) => void} [props.onRequestTab] - "Upload files instead" asks for `upload`.
@@ -186,6 +191,7 @@ function IFinderBrowserForUser({
   start = {},
   onReview,
   onAdded,
+  announceAdded = true,
   onBusyChange,
   onRequestTab,
   onDirtyChange,
@@ -396,14 +402,17 @@ function IFinderBrowserForUser({
   // ── the add (S6c): the review step, the fast path and the outcome ──
   const canAdd = typeof destination.add === 'function';
   const handleAdded = useCallback(
-    outcome => {
-      setStep('select');
-      if (outcome.items.length > 0) {
+    (outcome, details) => {
+      const leaving = details?.leaving === true;
+      // Leaving the review (or closing the browser) sets the step itself.
+      if (!leaving) setStep('select');
+      if (announceAdded && outcome.items.length > 0) {
         announce(t('ifinderBrowser.outcome.added', { count: outcome.items.length }));
       }
-      onAdded?.(outcome);
+      if (leaving) onAdded?.(outcome, { leaving });
+      else onAdded?.(outcome);
     },
-    [announce, onAdded, t]
+    [announce, announceAdded, onAdded, t]
   );
   const adding = useDestinationAdd({
     destination,
@@ -418,8 +427,9 @@ function IFinderBrowserForUser({
     setFiltersOpen(false);
     setStep('review');
   };
+  // What a partial add added is reported on the way out, "Done" or not.
   const backToSearch = () => {
-    adding.clear();
+    adding.leave();
     setStep('select');
     setBackCount(count => count + 1);
   };

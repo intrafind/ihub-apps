@@ -143,6 +143,30 @@ Do not run `playwright install`.
     of `.github/workflows/e2e.yml`. The axe scans join `accessibility.spec.js`, which
     `accessibility.yml` already runs.
 
+## Round 2: review findings (2026-12-10)
+
+The branch was moved onto the S5 server (merge `8e7027e19`); the round-1 commit is `507501a9b`.
+Each finding, what changed, and the test that fails when the fix is reverted (each was checked by
+reverting the fix):
+
+| Finding | Fix | Test |
+| --- | --- | --- |
+| 1. Undo deleted documents the user did not add: S5 answers `items` for `added` and `alreadyMember` | `outcomeOfAdd` (`review/outcome.js`) keeps only the items whose `ref.documentId` is in `added`; JSDoc of `addIFinderDocuments` (user and admin API) says what `items` holds | `ifinder-browser-review` → "an alreadyMember outcome …"; `project-ifinder-add` → "a document that was already in the project: the banner counts 1 …"; e2e "a document someone else added meanwhile …" (`addedMeanwhile` option of `ifinderBrowserProject.js`); fixture `batch-partial.json` now has the member's item |
+| 2. A partial add left without "Done" lost its outcome | `useDestinationAdd.leave()` reports an unreported outcome with `{ leaving: true }`, so does the hook's unmount; "Back to search" calls `leave()`; the item tab keeps the dialog open on a leaving report; `ProjectItemsSection` merges a leaving report and a later add of the same dialog into one banner | `ifinder-browser-review` → "back to search reports the partial add", "Escape …", "unmount …", "a whole failure is not reported"; `project-ifinder-add` → "a partial add, Back to search, Discard: the banner …" |
+| 3. A failed "Retry failed" showed no error | `IFinderReview` shows the error notice above `AddOutcome` too | `ifinder-browser-review` → "retry error above the outcome", "retryFailed fails, then Try again ends" |
+| 4. A tab switch while busy aborted the add | **Blocked**: `AddProjectItemDialog` ignores tab clicks and arrow keys while `busy`; other tabs are `aria-disabled` | `project-ifinder-add` → "tabs are blocked while an add runs" |
+| 5. Smart-collection whole-batch errors | 403 `DOCUMENT_NOT_READABLE` with `details.documentIds`: `addSkippingUnreadable` (`projectDestination.js`) resends the rest and reports the named ones as skipped (at most 3 rounds); 409 `COLLECTION_BUSY`: notice `collectionBusy` with "Try again"; `IFINDER_FORBIDDEN` and `IFINDER_WRITES_DISABLED` get notices of their own; 502 `IFINDER_WRITE_FAILED` stays "unavailable" with "Try again" | `ifinder-browser-review` → describe of `addSkippingUnreadable` (resend, only unreadable, names none, rounds cap, project not split), the browser tests "collection 403 partial" and "collection 409 busy + Try again"; `ifinder-browser-states` rows for the three new fixtures |
+| (a) Duplicates stayed selected | The review's submit calls `onRemoveMany` with the duplicates first | `ifinder-browser-review` → "duplicates leave the selection on submit" |
+| (b) Two announcements per add | `IFinderBrowser` prop `announceAdded`; the item tab passes `false` when the page announces the banner | `ifinder-browser-review` → "`announceAdded` false is silent"; `project-ifinder-add` asserts no "2 documents added." |
+| (c) A failing Undo threw | `ProjectItemsSection.undoIFinderAdd` catches and shows the error in the page's alert | `project-ifinder-add` → "Undo fails outright" |
+| (d) Admin editor banner (E6) | Not wired, on purpose: frontend.md C18 asks only that the admin editor adds through E6; it reloads its items (decision 6) | – |
+
+Why the 502 has no partial reading: the server's `details.outcome` (`none`, `partial`, `unknown`)
+is not read (`problemDetailsOf` drops it). "Try again" sends the batch again, and documents that
+got into the collection meanwhile come back as `alreadyMember`, which the outcome counts as
+success. The new error fixtures: `collection-busy.json`, `document-not-readable.json`,
+`ifinder-write-failed.json`.
+
 ## Left open
 
 - **Server route removal** (`/api/projects/pickers/ifinder/*`: `server/routes/projectItemRoutes.js`,

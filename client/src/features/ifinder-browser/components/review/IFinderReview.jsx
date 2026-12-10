@@ -23,7 +23,8 @@ import DocumentsReview from './DocumentsReview';
  *
  * After an add that added only some documents the step shows `AddOutcome`
  * instead; after one that failed as a whole, the failure with "Try again"
- * above the list.
+ * above the list, or above the outcome when it was "Retry failed" that failed
+ * (its "Try again" sends the same documents once more and merges the answer).
  *
  * Focus: the heading when the step opens (frontend.md 1.9), or the outcome's
  * heading when it opens with one (a fast add that only partly succeeded); Escape and "Back
@@ -39,7 +40,8 @@ import DocumentsReview from './DocumentsReview';
  *   `useDestinationAdd`.
  * @param {(pending: number) => import('react').ReactNode} [props.renderUsage]
  * @param {() => void} props.onBack
- * @param {(entries: Object[]) => void} props.onSubmit - Adds the entries that fit.
+ * @param {(entries: Object[]) => void} props.onSubmit - Adds the entries that fit (the
+ *   documents the destination holds already have left the selection by then, `onRemoveMany`).
  * @param {() => void} props.onRetry - "Try again" after a whole-batch failure.
  * @param {(documentId: string) => void} props.onRemove
  * @param {(documentIds: string[]) => void} props.onRemoveMany
@@ -82,6 +84,16 @@ export default function IFinderReview({
   const profiles = [...new Set(entries.map(entry => entry.profile ?? null))];
   const errorKind = noticeKindOf(error);
 
+  // The documents the destination holds already are not sent, and they leave
+  // the selection with the add: after a partial add and "Done" they would
+  // otherwise stay selected, dimmed, for nothing.
+  const submit = toAdd => {
+    if (checks.duplicates.length > 0) {
+      onRemoveMany(checks.duplicates.map(entry => entry.documentId));
+    }
+    onSubmit(toAdd);
+  };
+
   const body = collection ? (
     <CollectionReview
       destination={destination}
@@ -90,7 +102,7 @@ export default function IFinderReview({
       busy={busy}
       profileNameOf={profileNameOf}
       renderUsage={renderUsage}
-      onSubmit={onSubmit}
+      onSubmit={submit}
       onRemove={onRemove}
       onRemoveMany={onRemoveMany}
       fallbackFocusRef={headingRef}
@@ -102,7 +114,7 @@ export default function IFinderReview({
       busy={busy}
       profileNameOf={profileNameOf}
       renderUsage={renderUsage}
-      onSubmit={onSubmit}
+      onSubmit={submit}
       onRemove={onRemove}
       onRemoveMany={onRemoveMany}
       fallbackFocusRef={headingRef}
@@ -145,7 +157,7 @@ export default function IFinderReview({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {errorKind && !outcome && (
+        {errorKind && (
           <div className="mb-3">
             <IFinderStateNotice
               key={error?.code ?? error?.status ?? 'error'}

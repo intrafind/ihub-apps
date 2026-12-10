@@ -26,6 +26,8 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  *   scrolling.
  * - A partial add: "2 of 3 added. 1 could not be added." with the reason and
  *   "Retry failed (1)", which sends that one document only.
+ * - A document another member added meanwhile (`alreadyMember`): the banner
+ *   counts only the new ones, and Undo leaves the other one in the project.
  */
 
 const PAGE1 = loadFixture('search-page1');
@@ -281,6 +283,41 @@ test.describe('iFinder browser on a project page (S6c)', () => {
       await expect(page.getByTestId('ifinder-added-banner')).toContainText(
         '3 documents added from iFinder'
       );
+    } finally {
+      await project.dispose();
+    }
+  });
+  test('a document someone else added meanwhile: the banner counts only the new ones and Undo leaves it', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const theirs = PAGE1.items[2];
+    const project = await openProjectWithIFinder(page, { addedMeanwhile: [theirs.documentId] });
+    try {
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      const options = dialog
+        .locator('[role="listbox"][aria-multiselectable="true"]')
+        .getByRole('option');
+      for (const row of [1, 2, 3]) await options.nth(row).click();
+      await dialog.getByRole('button', { name: 'Review and add (3)' }).click();
+      await dialog.getByRole('button', { name: 'Add 3 documents' }).click();
+
+      await expect(page.getByRole('dialog')).toBeHidden();
+      const banner = page.getByTestId('ifinder-added-banner');
+      await expect(banner).toContainText('2 documents added from iFinder');
+      await expect(page.locator('[data-item-id^="itm_theirs"]')).toContainText(theirs.title);
+      await expect(page.getByText('New', { exact: true })).toHaveCount(2);
+
+      await banner.getByRole('button', { name: 'Undo' }).click();
+      await expect(banner).toBeHidden();
+      expect(project.deleted).toHaveLength(2);
+      expect(project.deleted.some(id => id.startsWith('itm_theirs'))).toBe(false);
+      await expect(page.locator('[data-item-id^="itm_theirs"]')).toContainText(theirs.title);
     } finally {
       await project.dispose();
     }

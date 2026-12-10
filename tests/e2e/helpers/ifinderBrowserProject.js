@@ -11,7 +11,10 @@
  * (E5) is answered here and remembered: the project's `GET` then lists the
  * added items, and their `DELETE` (Undo) removes them again, so the page
  * behaves as it does against the S5 server. Which documents fail can be set
- * per test (`failing`), for the partial outcome.
+ * per test (`failing`), for the partial outcome, and which ones another member
+ * adds while the dialog is open (`addedMeanwhile`): the answer lists those in
+ * `alreadyMember`, and their items in `items` after the new ones, as
+ * `ProjectService.addItems` answers.
  *
  * Works at `/` and under a subpath: every request goes through `basePath`
  * (`CRAWL_BASE_PATH` of `playwright.subpath.config.js`).
@@ -73,12 +76,17 @@ export async function signInAsAdmin(page) {
  * @param {Object} [options]
  * @param {Object<string, string>} [options.failing] - documentId → skipped code: the batch
  *   skips these (once each), so the review shows a partial outcome and "Retry failed" adds them.
+ * @param {string[]} [options.addedMeanwhile] - Document ids someone else adds to the project
+ *   just before the first batch that names them: the batch answers them as `alreadyMember`.
  * @param {Object} [options.errors] - Passed to `mockIFinderBrowser` (e.g. `{ search: 'service-unavailable' }`).
  * @returns {Promise<{projectId: string, path: string, added: Object[], requests: Object,
  *   deleted: string[], openBrowser: () => Promise<import('@playwright/test').Locator>,
  *   dispose: () => Promise<void>}>}
  */
-export async function openProjectWithIFinder(page, { failing = {}, errors = {} } = {}) {
+export async function openProjectWithIFinder(
+  page,
+  { failing = {}, addedMeanwhile = [], errors = {} } = {}
+) {
   await page.addInitScript(() => {
     window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
   });
@@ -96,43 +104,58 @@ export async function openProjectWithIFinder(page, { failing = {}, errors = {} }
   const added = [];
   const deleted = [];
   const stillFailing = { ...failing };
+  const meanwhile = new Set(addedMeanwhile);
   let sequence = 0;
+
+  /** A stored project item for a document, as E5 creates one. */
+  const itemOf = (ref, idPrefix = 'itm_e2e') => {
+    sequence += 1;
+    return {
+      id: `${idPrefix}${String(sequence).padStart(4, '0')}`,
+      kind: 'ifinder-document',
+      name: HITS.get(ref.documentId)?.title ?? ref.documentId,
+      ref,
+      storage: 'link',
+      pinned: false,
+      status: 'ready',
+      error: null,
+      provenance: { origin: 'linked', source: { site: 'iFinder' } },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+  };
 
   const { requests } = await mockIFinderBrowser(page, {
     errors,
     answers: {
       addItems: body => {
         const items = [];
+        const members = [];
         const skipped = [];
         for (const item of body.items) {
           const { documentId } = item.ref;
+          if (meanwhile.has(documentId)) {
+            // Someone else's item: in the project before this batch, so not added by it.
+            meanwhile.delete(documentId);
+            const theirs = itemOf(item.ref, 'itm_theirs');
+            added.push(theirs);
+            members.push(theirs);
+            continue;
+          }
           if (stillFailing[documentId]) {
             skipped.push({ documentId, code: stillFailing[documentId] });
             delete stillFailing[documentId];
             continue;
           }
-          sequence += 1;
-          items.push({
-            id: `itm_e2e${String(sequence).padStart(4, '0')}`,
-            kind: 'ifinder-document',
-            name: HITS.get(documentId)?.title ?? documentId,
-            ref: item.ref,
-            storage: 'link',
-            pinned: false,
-            status: 'ready',
-            error: null,
-            provenance: { origin: 'linked', source: { site: 'iFinder' } },
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
-          });
+          items.push(itemOf(item.ref));
         }
         added.push(...items);
         return {
           status: items.length > 0 ? 201 : 200,
           json: {
-            items,
+            items: [...items, ...members],
             added: items.map(item => item.ref.documentId),
-            alreadyMember: [],
+            alreadyMember: members.map(item => item.ref.documentId),
             skipped
           }
         };

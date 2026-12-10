@@ -805,8 +805,8 @@ export const addAdminProjectItem = async (projectId, item) => {
  * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
  *   then rejects with axios' cancellation, which `isAbort(error)` recognises.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
- *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
- *   `added` only.
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the stored project items
+ *   of `added` and `alreadyMember`, in that order (only those of `added` are new).
  */
 export const addAdminProjectItems = async (projectId, items, { signal } = {}) => {
   const path = `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`;

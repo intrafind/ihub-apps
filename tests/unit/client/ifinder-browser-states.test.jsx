@@ -45,11 +45,34 @@ const { enT } = require('./helpers/i18nMock');
  */
 const CASES = [
   ['auth-required', 'AUTH_REQUIRED', 'signedOut', 'Your session has ended.'],
+  // The batch add of a smart collection (S5): another add holds the collection.
+  [
+    'collection-busy',
+    'COLLECTION_BUSY',
+    'collectionBusy',
+    enT('ifinderBrowser.states.collectionBusy')
+  ],
+  // A smart collection's add refused as a whole: the review resends the readable rest first
+  // (`addSkippingUnreadable`), so this notice shows only when that cannot help.
+  [
+    'document-not-readable',
+    'DOCUMENT_NOT_READABLE',
+    'notReadable',
+    enT('ifinderBrowser.states.notReadable')
+  ],
   // iFinder's own 401 passed on: iHub's sign-in to iFinder was refused (decision 9).
   ['forbidden-upstream', 'FORBIDDEN', 'integrationAuth', 'Connect your iFinder account first.'],
   [
     'ifinder-facet-unavailable',
     'IFINDER_FACET_UNAVAILABLE',
+    'unavailable',
+    "iFinder can't be reached right now"
+  ],
+  // iFinder failed while writing a smart collection: nothing or not everything was written. A retry
+  // sends the batch again; what is in by then comes back as `alreadyMember`.
+  [
+    'ifinder-write-failed',
+    'IFINDER_WRITE_FAILED',
     'unavailable',
     "iFinder can't be reached right now"
   ],

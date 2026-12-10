@@ -7,10 +7,14 @@
  * reason. Pure functions, so the mapping is tested without React.
  *
  * The server answers `{ items, added, alreadyMember, skipped }`: `items` are
- * the project items of `added` only (what Undo removes), the other three name
- * document ids, and each `skipped` entry carries a code. A document the answer
- * names nowhere is counted as failed (reason `other`): the client never
- * assumes an add it was not told about.
+ * the stored project items of `added` AND `alreadyMember` (E5/E6 and the
+ * smart-collection writer alike), the other three name document ids, and each
+ * `skipped` entry carries a code. The outcome keeps only the items whose
+ * document is in `added`: those are what this add created, what the banner
+ * counts, what "New" marks and what Undo removes. An item of a document the
+ * project held before is never removed by Undo. A document the answer names
+ * nowhere is counted as failed (reason `other`): the client never assumes an
+ * add it was not told about.
  *
  * @module features/ifinder-browser/review/outcome
  */
@@ -85,7 +89,8 @@ const idsOf = value => new Set(listOf(value).filter(id => typeof id === 'string'
  * @property {string[]} added - Document ids added by these attempts.
  * @property {Array<{documentId: string, reason: string}>} failed - Not added, with the
  *   reason group ({@link REASON_KEYS}).
- * @property {Object[]} items - The project items the attempts created (what Undo removes).
+ * @property {Object[]} items - The project items the attempts created, of `added` documents
+ *   only (what Undo removes); items of `alreadyMember` documents are left out.
  */
 
 /**
@@ -102,6 +107,7 @@ const idsOf = value => new Set(listOf(value).filter(id => typeof id === 'string'
  *   [{ documentId: 'a' }, { documentId: 'b' }, { documentId: 'c' }]
  * );
  * // { total: 3, succeeded: ['a', 'b'], added: ['a'], failed: [{ documentId: 'c', reason: 'NOT_FOUND' }], items: [item] }
+ * // `items` holds only the item of 'a'; the server's item of 'b' (already a member) is left out.
  */
 export function outcomeOf(response, sent) {
   const added = idsOf(response?.added);
@@ -129,7 +135,10 @@ export function outcomeOf(response, sent) {
     succeeded,
     added: addedIds,
     failed,
-    items: listOf(response?.items).filter(item => item && typeof item.id === 'string')
+    // Only what this add created: the server lists the items of `alreadyMember` too.
+    items: listOf(response?.items).filter(
+      item => item && typeof item.id === 'string' && addedIds.includes(item.ref?.documentId)
+    )
   };
 }
 

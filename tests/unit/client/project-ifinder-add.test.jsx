@@ -11,7 +11,12 @@
  * - A full add closes the dialog, gives focus to the "Documents" heading,
  *   announces "N documents added from iFinder", shows that banner (no timeout)
  *   and marks the added rows "New".
- * - Undo removes exactly the items the add created, and nothing else.
+ * - Undo removes exactly the items the add created, and nothing else: not a
+ *   document the project held already (`alreadyMember`).
+ * - A partial add left without "Done" (Back to search, then closing the
+ *   dialog) still reloads the page and offers Undo for what was added.
+ * - One announcement for one add: the page's, not also the browser's (K15).
+ * - While an add runs the other tabs cannot be selected.
  *
  * The browser talks to the shared API mock, which answers from the S6a
  * fixtures; the batch add is E5 (`addProjectItems`).
@@ -275,6 +280,8 @@ describe('project page: adding documents from iFinder (S6c)', () => {
     const heading = screen.getByRole('heading', { name: 'Documents' });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(mockAnnounce).toHaveBeenCalledWith('2 documents added from iFinder');
+    // One announcement for one add: the browser's own "2 documents added." is not said too.
+    expect(mockAnnounce).not.toHaveBeenCalledWith('2 documents added.');
     const banner = screen.getByTestId('ifinder-added-banner');
     expect(banner).toHaveTextContent('2 documents added from iFinder');
     // Not a live region: the announcer said it once (K15).
@@ -371,5 +378,148 @@ describe('project page: adding documents from iFinder (S6c)', () => {
     expect(screen.queryByTestId('ifinder-added-banner')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Documents' })).toHaveFocus();
     expect(screen.queryByText('New')).toBeNull();
+  });
+  test('Given a document someone else added meanwhile (alreadyMember), then the banner counts only the new one, only it says "New", and Undo leaves the other alone', async () => {
+    const chosen = PAGE1.items.slice(1, 3);
+    const created = itemFor(chosen[0], 0);
+    // Added by another member after this page loaded: the server answers it as a member.
+    const theirs = { ...itemFor(chosen[1], 9), id: 'itm_theirs' };
+    browserApi.__control.resolveNext('addProjectItems', {
+      items: [created, theirs],
+      added: [chosen[0].documentId],
+      alreadyMember: [chosen[1].documentId],
+      skipped: []
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Search iFinder' }));
+    const dialog = await screen.findByRole('dialog');
+    await searchAndSelect(dialog, 2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review and add (2)' }));
+    storedItems = [theirs, created];
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add 2 documents' }));
+
+    const banner = await screen.findByTestId('ifinder-added-banner');
+    expect(banner).toHaveTextContent('1 document added from iFinder');
+    expect(mockAnnounce).toHaveBeenCalledWith('1 document added from iFinder');
+    await screen.findByText(chosen[1].title);
+    const badges = screen.getAllByText('New');
+    expect(badges).toHaveLength(1);
+    expect(badges[0].closest('[data-item-id]').getAttribute('data-item-id')).toBe('itm_new0');
+
+    fireEvent.click(within(banner).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByTestId('ifinder-added-banner')).toBeNull());
+    expect(mockApi.deleteProjectItem.mock.calls).toEqual([[PROJECT_ID, 'itm_new0']]);
+    expect(screen.getByText(chosen[1].title)).toBeInTheDocument();
+  });
+
+  test('Given a partial add, when the review is left with "Back to search" and the dialog closed, then the page reloads and the banner offers Undo for what was added', async () => {
+    const chosen = PAGE1.items.slice(1, 3);
+    const created = itemFor(chosen[0], 0);
+    browserApi.__control.resolveNext('addProjectItems', {
+      items: [created],
+      added: [chosen[0].documentId],
+      alreadyMember: [],
+      skipped: [{ documentId: chosen[1].documentId, code: 'NOT_FOUND' }]
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Search iFinder' }));
+    const dialog = await screen.findByRole('dialog');
+    await searchAndSelect(dialog, 2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review and add (2)' }));
+    storedItems = [created];
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add 2 documents' }));
+    await within(dialog).findByRole('heading', { name: '1 of 2 added. 1 could not be added.' });
+    const loadsBefore = mockApi.fetchProject.mock.calls.length;
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to search' }));
+    // Reported on the way out: the page reads the project again, the dialog stays open.
+    await waitFor(() =>
+      expect(mockApi.fetchProject.mock.calls.length).toBeGreaterThan(loadsBefore)
+    );
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(mockAnnounce).toHaveBeenCalledWith('1 document added from iFinder');
+
+    // The failed document is still selected: closing asks, then the banner is there.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const question = await screen.findByRole('alertdialog');
+    fireEvent.click(within(question).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const banner = await screen.findByTestId('ifinder-added-banner');
+    expect(banner).toHaveTextContent('1 document added from iFinder');
+    await screen.findByText(chosen[0].title);
+    fireEvent.click(within(banner).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(mockApi.deleteProjectItem).toHaveBeenCalledTimes(1));
+    expect(mockApi.deleteProjectItem).toHaveBeenCalledWith(PROJECT_ID, 'itm_new0');
+  });
+
+  test('Given Undo fails outright, then the reason shows and the banner keeps Undo', async () => {
+    const actionsModule = require('../../../client/src/features/projects/hooks/useProjectItemActions');
+    const real = actionsModule.useProjectItemActions;
+    const spy = jest.spyOn(actionsModule, 'useProjectItemActions').mockImplementation(options => ({
+      ...real(options),
+      removeMany: () => Promise.reject(new Error('The server went away'))
+    }));
+    try {
+      const chosen = PAGE1.items.slice(1, 2);
+      const created = chosen.map(itemFor);
+      browserApi.__control.resolveNext('addProjectItems', {
+        items: created,
+        added: chosen.map(hit => hit.documentId),
+        alreadyMember: [],
+        skipped: []
+      });
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Search iFinder' }));
+      const dialog = await screen.findByRole('dialog');
+      await searchAndSelect(dialog, 1);
+      storedItems = [...created];
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add now' }));
+      const banner = await screen.findByTestId('ifinder-added-banner');
+      fireEvent.click(within(banner).getByRole('button', { name: 'Undo' }));
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent.length).toBeGreaterThan(0);
+      expect(screen.getByTestId('ifinder-added-banner')).toBeInTheDocument();
+      expect(
+        within(screen.getByTestId('ifinder-added-banner')).getByRole('button', { name: 'Undo' })
+      ).toBeEnabled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  test('Given an add that runs, then the other tabs cannot be selected (by click or arrow key) until it has settled', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Search iFinder' }));
+    const dialog = await screen.findByRole('dialog');
+    await searchAndSelect(dialog, 2);
+    const pending = browserApi.__control.deferNext('addProjectItems');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Review and add (2)' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Add 2 documents' }));
+    await act(async () => {});
+
+    const ifinderTab = within(dialog).getByRole('tab', { name: 'iFinder' });
+    const urlTab = within(dialog).getByRole('tab', { name: /Web page/ });
+    expect(urlTab).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(urlTab);
+    fireEvent.keyDown(ifinderTab, { key: 'ArrowLeft' });
+    fireEvent.keyDown(ifinderTab, { key: 'ArrowRight' });
+    expect(ifinderTab).toHaveAttribute('aria-selected', 'true');
+    expect(within(dialog).getByTestId('ifinder-item-tab')).toBeInTheDocument();
+
+    const chosen = PAGE1.items.slice(1, 3);
+    storedItems = chosen.map(itemFor);
+    await act(async () => {
+      pending.resolve({
+        items: storedItems,
+        added: chosen.map(hit => hit.documentId),
+        alreadyMember: [],
+        skipped: []
+      });
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The request was not aborted: the page shows what it added.
+    expect(await screen.findByTestId('ifinder-added-banner')).toHaveTextContent(
+      '2 documents added from iFinder'
+    );
   });
 });

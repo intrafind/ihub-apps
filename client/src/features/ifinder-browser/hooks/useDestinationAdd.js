@@ -26,19 +26,25 @@ import { mergeOutcomes, outcomeOf } from '../review/outcome';
  *   `retryFailed()` sends exactly those again; the outcome of the retry is
  *   merged ("11 of 12 added").
  * - When the whole request failed, `error` holds it and the selection stays.
+ * - When the review is left after a partial add without "Done" (Escape, "Back
+ *   to search", another tab of the dialog), `leave()` or the unmount reports
+ *   what was added with `onAdded(outcome, { leaving: true })`: the page then
+ *   reloads and offers Undo, but the dialog stays open. Nothing added, nothing
+ *   reported.
  *
  * While a request runs, `onBusyChange(true)` keeps the dialog from closing.
  *
  * @param {Object} options
  * @param {{add: (entries: Object[], options: {signal: AbortSignal}) => Promise<Object>}} options.destination
  * @param {{entries: Object[], removeMany: (ids: string[]) => number, reset: () => void}} options.selection
- * @param {(outcome: import('../review/outcome').AddOutcome) => void} [options.onAdded]
+ * @param {(outcome: import('../review/outcome').AddOutcome, details?: {leaving?: boolean}) => void} [options.onAdded] -
+ *   `leaving: true` when the review was left after a partial add: report it, do not close.
  * @param {(busy: boolean) => void} [options.onBusyChange]
  * @returns {{busy: boolean, outcome: import('../review/outcome').AddOutcome|null,
  *   error: import('../contract').IFinderBrowserError|null,
  *   add: (entries: Object[]) => Promise<AddResult>, retryFailed: () => Promise<AddResult>,
  *   retry: () => Promise<AddResult>, finish: (options?: {dropFailed?: boolean}) => void,
- *   clear: () => void}}
+ *   leave: () => void, clear: () => void}}
  */
 export function useDestinationAdd({ destination, selection, onAdded, onBusyChange }) {
   const [busy, setBusy] = useState(false);
@@ -60,6 +66,12 @@ export function useDestinationAdd({ destination, selection, onAdded, onBusyChang
       controllerRef.current?.abort();
       // A closing browser must not leave the dialog locked.
       if (busyRef.current) callbacksRef.current.onBusyChange?.(false);
+      // A partial add that was never finished still added documents: report them.
+      const unreported = outcomeRef.current;
+      outcomeRef.current = null;
+      if (unreported?.added.length > 0) {
+        callbacksRef.current.onAdded?.(unreported, { leaving: true });
+      }
     },
     []
   );
@@ -157,6 +169,19 @@ export function useDestinationAdd({ destination, selection, onAdded, onBusyChang
     callbacksRef.current.onAdded?.(current);
   }, []);
 
+  /**
+   * The review is left after a partial add without "Done": report what was
+   * added (`leaving: true`, the dialog stays open) and forget the outcome. The
+   * failed documents stay selected.
+   */
+  const leave = useCallback(() => {
+    const current = outcomeRef.current;
+    outcomeRef.current = null;
+    setOutcome(null);
+    setError(null);
+    if (current?.added.length > 0) callbacksRef.current.onAdded?.(current, { leaving: true });
+  }, []);
+
   /** Forget the outcome and the error (the review was left). */
   const clear = useCallback(() => {
     outcomeRef.current = null;
@@ -164,7 +189,7 @@ export function useDestinationAdd({ destination, selection, onAdded, onBusyChang
     setError(null);
   }, []);
 
-  return { busy, outcome, error, add, retryFailed, retry, finish, clear };
+  return { busy, outcome, error, add, retryFailed, retry, finish, leave, clear };
 }
 
 export default useDestinationAdd;

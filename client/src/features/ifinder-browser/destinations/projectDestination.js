@@ -3,7 +3,15 @@
 
 import { isIFinderProject, projectUsage } from '../../projects/utils/projectView';
 import { localizedText } from '../../projects/utils/projectItems';
+import { browserErrorOf } from '../contract';
 import { batchItemsOf } from '../review/outcome';
+
+/**
+ * How often a smart collection's add is sent again without the documents the
+ * user cannot read. Each round drops at least one document, so it ends anyway;
+ * the cap keeps a collection whose rights change under the add from looping.
+ */
+const MAX_UNREADABLE_ROUNDS = 3;
 
 /**
  * Where the iFinder browser adds documents to: a project (frontend.md 1.7).
@@ -34,8 +42,65 @@ import { batchItemsOf } from '../review/outcome';
  *   selected one is left out of the add and said so.
  * @property {(entries: Array<{documentId: string, profile?: string|null}>,
  *   options?: {signal?: AbortSignal}) => Promise<Object>} add - Sends one batch (E5 or E6)
- *   and resolves with the server's answer `{ items, added, alreadyMember, skipped }`.
+ *   and resolves with the server's answer `{ items, added, alreadyMember, skipped }`. For a
+ *   smart collection see {@link addSkippingUnreadable}.
  */
+
+/**
+ * The documents of `entries` a `DOCUMENT_NOT_READABLE` refusal names; `null`
+ * for any other error, or one that names none of them.
+ *
+ * @param {unknown} error
+ * @param {Array<{documentId: string}>} entries
+ * @returns {Set<string>|null}
+ */
+function unreadableOf(error, entries) {
+  const problem = browserErrorOf(error);
+  if (problem?.code !== 'DOCUMENT_NOT_READABLE') return null;
+  const named = new Set(problem.details?.documentIds ?? []);
+  const unreadable = new Set(entries.map(entry => entry.documentId).filter(id => named.has(id)));
+  return unreadable.size > 0 ? unreadable : null;
+}
+
+/**
+ * A smart collection's add, made to answer like a project's (frontend.md 1.11).
+ *
+ * The collection writer refuses a whole batch when the user cannot read one of
+ * its documents (`403 DOCUMENT_NOT_READABLE` with `details.documentIds`) and
+ * adds nothing; a project skips such a document and adds the rest. So the rest
+ * is sent again, and the answer lists the unreadable documents in `skipped`
+ * with that code: the review shows "11 of 12 added" and "You can no longer
+ * open this document." on the row. Any other failure, or a refusal that names
+ * none of the documents sent, is thrown as it came.
+ *
+ * @param {(entries: Object[]) => Promise<Object>} send - One request.
+ * @param {Array<{documentId: string}>} entries
+ * @returns {Promise<Object>} `{ items, added, alreadyMember, skipped }`.
+ *
+ * @example
+ * // 12 sent, 1 unreadable: the 11 others are sent again.
+ * await addSkippingUnreadable(send, entries);
+ * // { items: [...11], added: [...11], alreadyMember: [],
+ * //   skipped: [{ documentId: 'doc-7', code: 'DOCUMENT_NOT_READABLE' }] }
+ */
+export async function addSkippingUnreadable(send, entries) {
+  const skipped = [];
+  let rest = entries;
+  for (let round = 0; ; round += 1) {
+    try {
+      const answer = await send(rest);
+      return { ...answer, skipped: [...(answer?.skipped ?? []), ...skipped] };
+    } catch (error) {
+      const unreadable = round < MAX_UNREADABLE_ROUNDS ? unreadableOf(error, rest) : null;
+      if (!unreadable) throw error;
+      for (const documentId of unreadable) {
+        skipped.push({ documentId, code: 'DOCUMENT_NOT_READABLE' });
+      }
+      rest = rest.filter(entry => !unreadable.has(entry.documentId));
+      if (rest.length === 0) return { items: [], added: [], alreadyMember: [], skipped };
+    }
+  }
+}
 
 /**
  * The project's members as a count for the sharing notice; `null` when it is
@@ -113,8 +178,11 @@ export function buildProjectDestination({
     sharing: sharingOf(project),
     existingDocumentIds: linkedDocumentIdsOf(project),
     // A smart collection holds document ids only: no profile goes with them.
-    add: (entries, { signal } = {}) =>
-      addItems(projectId, batchItemsOf(entries, { withProfile: !collection }), { signal })
+    add: (entries, { signal } = {}) => {
+      const send = list =>
+        addItems(projectId, batchItemsOf(list, { withProfile: !collection }), { signal });
+      return collection ? addSkippingUnreadable(send, entries) : send(entries);
+    }
   };
 }
 

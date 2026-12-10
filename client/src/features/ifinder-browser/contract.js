@@ -453,6 +453,8 @@ export function assertBatchItems(items) {
  * @property {string[]} [available] - `INTEGRATION_SCOPE_NOT_ALLOWED`: profile ids.
  * @property {number} [limit] - `QUOTA_FILES`.
  * @property {number} [used] - `QUOTA_FILES`.
+ * @property {string[]} [documentIds] - `DOCUMENT_NOT_READABLE` (a smart collection's add,
+ *   refused as a whole): the documents the user cannot read.
  */
 
 // ─────────────────────────── normalisers ───────────────────────────
@@ -854,7 +856,8 @@ function problemDetailsOf(details) {
     ...(isNonEmptyString(details.reason) ? { reason: details.reason } : {}),
     ...(Array.isArray(details.available) ? { available: stringsOf(details.available) } : {}),
     ...(Number.isInteger(details.limit) && details.limit >= 0 ? { limit: details.limit } : {}),
-    ...(Number.isInteger(details.used) && details.used >= 0 ? { used: details.used } : {})
+    ...(Number.isInteger(details.used) && details.used >= 0 ? { used: details.used } : {}),
+    ...(Array.isArray(details.documentIds) ? { documentIds: stringsOf(details.documentIds) } : {})
   };
   return Object.keys(known).length > 0 ? known : null;
 }

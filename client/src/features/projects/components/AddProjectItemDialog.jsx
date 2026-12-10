@@ -122,7 +122,9 @@ const TAB_FOCUS_RING =
  * first / last one. Disabled tabs are stops too (`aria-disabled`): their panel
  * says why the kind cannot be used, and the panel takes focus itself while it
  * holds nothing else to focus. The content sits in one `tabpanel` labelled by
- * the selected tab.
+ * the selected tab. While a tab adds items (`busy`) the other tabs are
+ * `aria-disabled` and cannot be selected: switching would unmount the tab and
+ * abort a request the server may already have carried out.
  *
  * A tab with `wide: true` (from `buildItemDialogTabs`) turns the dialog into
  * the wide sheet (`itemDialogModalSizing`: 1152 px, 88 vh, full screen below
@@ -205,6 +207,10 @@ function AddProjectItemDialog({
   // change while the kinds are still loading. `initialTab` counts as picked;
   // while it is not (yet) among the tabs, the first usable one shows.
   const [chosenTab, setChosenTab] = useState(initialTab);
+  /** Select a tab, unless an add runs: the busy tab stays (its request must settle). */
+  const selectTab = tabId => {
+    if (!busy) setChosenTab(tabId);
+  };
   const tab =
     tabs.find(candidate => candidate.id === (chosenTab ?? firstEnabled)) ||
     tabs.find(candidate => candidate.id === firstEnabled) ||
@@ -239,6 +245,7 @@ function AddProjectItemDialog({
     const nextId = nextItemDialogTab(tabs, event.currentTarget.dataset.tabId, event.key);
     if (nextId === null) return;
     event.preventDefault();
+    if (busy) return;
     setChosenTab(nextId);
     const buttons = tablistRef.current?.querySelectorAll('[role="tab"]') || [];
     Array.from(buttons)
@@ -285,7 +292,7 @@ function AddProjectItemDialog({
             onAdded={onAdded}
             onIFinderAdded={onIFinderAdded}
             onClose={onClose}
-            onRequestTab={uploadUsable ? setChosenTab : undefined}
+            onRequestTab={uploadUsable ? selectTab : undefined}
             {...layoutProps}
           />
         </Suspense>
@@ -398,6 +405,7 @@ function AddProjectItemDialog({
             >
               {tabs.map(candidate => {
                 const selected = candidate.id === tab?.id;
+                const unusable = !candidate.enabled || (busy && !selected);
                 return (
                   <button
                     key={candidate.id}
@@ -408,9 +416,9 @@ function AddProjectItemDialog({
                     role="tab"
                     aria-selected={selected}
                     aria-controls={selected ? TABPANEL_ID : undefined}
-                    aria-disabled={!candidate.enabled || undefined}
+                    aria-disabled={unusable || undefined}
                     tabIndex={selected ? 0 : -1}
-                    onClick={() => setChosenTab(candidate.id)}
+                    onClick={() => selectTab(candidate.id)}
                     onKeyDown={handleTabKeyDown}
                     className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
                       layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
@@ -418,7 +426,7 @@ function AddProjectItemDialog({
                       selected
                         ? 'bg-indigo-600 text-white'
                         : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    } ${candidate.enabled ? '' : 'opacity-50'}`}
+                    } ${unusable ? 'opacity-50' : ''}`}
                   >
                     <Icon name={kindIcon(candidate.id)} size="xs" />
                     {tabLabel(candidate)}

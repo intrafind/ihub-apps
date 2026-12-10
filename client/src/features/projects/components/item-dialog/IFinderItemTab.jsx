@@ -23,6 +23,10 @@ import ProjectUsageBar from '../ProjectUsageBar';
  *   as the pending part, "14 + 12 of 50"); the tab declares `ownsUsage`.
  * - Once the add is over the dialog closes (`onClose`), after the dialog's
  *   `onAdded` (the page reloads) and `onIFinderAdded` (the page's Undo banner).
+ *   A partial add left without "Done" (`leaving`) reloads and reports too, but
+ *   the dialog stays open.
+ * - One announcement for one add (K15): with `onIFinderAdded` the page
+ *   announces the add with its banner, so the browser does not.
  *
  * @param {Object} props
  * @param {string} props.projectId
@@ -30,7 +34,7 @@ import ProjectUsageBar from '../ProjectUsageBar';
  * @param {Object|null} props.config
  * @param {import('../AddProjectItemDialog').ProjectItemApi} props.api
  * @param {() => void} props.onAdded
- * @param {(outcome: import('../../../ifinder-browser/review/outcome').AddOutcome) => void} [props.onIFinderAdded]
+ * @param {(outcome: import('../../../ifinder-browser/review/outcome').AddOutcome, details?: {leaving?: boolean}) => void} [props.onIFinderAdded]
  * @param {() => void} props.onClose
  * @param {(tabId: string) => void} [props.onRequestTab] - "Upload files instead".
  * @param {(compact: boolean) => void} props.onCompactChange
@@ -76,10 +80,10 @@ export default function IFinderItemTab({
   );
 
   const handleAdded = useCallback(
-    outcome => {
+    (outcome, { leaving = false } = {}) => {
       onAdded?.();
-      onIFinderAdded?.(outcome);
-      onClose();
+      onIFinderAdded?.(outcome, { leaving });
+      if (!leaving) onClose();
     },
     [onAdded, onIFinderAdded, onClose]
   );
@@ -92,6 +96,7 @@ export default function IFinderItemTab({
         destination={destination}
         renderUsage={project && (config?.limits || config?.ifinder) ? renderUsage : undefined}
         onAdded={handleAdded}
+        announceAdded={!onIFinderAdded}
         onBusyChange={onBusyChange}
         onRequestTab={onRequestTab}
         onDirtyChange={onDirtyChange}

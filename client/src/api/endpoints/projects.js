@@ -150,8 +150,9 @@ export const addProjectItem = async (projectId, item) => {
  * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
  *   then rejects so that `isAbort(error)` is true.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
- *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
- *   `added` only (what Undo removes); `added`, `alreadyMember` and `skipped` name document ids.
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the stored project items
+ *   of `added` and `alreadyMember`, in that order (only those of `added` are new); `added`,
+ *   `alreadyMember` and `skipped` name document ids.
  */
 export const addProjectItems = async (projectId, items, { signal } = {}) => {
   const path = `${PROJECTS_PATH}/${pathSegment(projectId)}/items`;
