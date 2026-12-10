@@ -55,7 +55,8 @@ write.
   no room left.
 - One invalid entry refuses the whole batch with `400`, and nothing is written.
 - The iFinder routes of the old project pickers (`GET /api/projects/pickers/ifinder/profiles`,
-  `/search` and `/metadata`) are gone and answer `404`. The iFinder browser's routes under
+  `GET /api/projects/pickers/ifinder/search` and `GET /api/projects/pickers/ifinder/metadata`) are
+  gone and answer `404`. The iFinder browser's routes under
   `/api/integrations/ifinder/` and this batch add replace them.
 
 **Learn more:** [Projects → API](../../projects.md#adding-ifinder-documents-in-one-request)
