@@ -490,7 +490,7 @@ the source under *Admin → Office Integration → Office.js Source*:
 | **Microsoft CDN** (default) | yes | no | yes |
 | **Proxy through this server** | no | yes | yes |
 | **Custom CDN or mirror** | no | no | depends on the mirror |
-| **Bundled copy** | no | no | **no** |
+| **Bundled copy** | no | no | with each iHub release |
 
 Before changing the mode, two things are worth trying:
 
@@ -553,11 +553,11 @@ the deployment needs access to Microsoft. The URL **must end in `/office.js`**:
 Office.js uses that filename to recognize its own script tag, and cannot locate
 the rest of the library without it. The admin UI rejects URLs that do not.
 
-**Bundled copy** serves the snapshot shipped with the release and needs no
-network at all. Use it only where the server has no outbound access either: it
-comes from the `@microsoft/office-js` npm package, which Microsoft no longer
-maintains, so it never updates — including for security fixes — and it adds
-roughly 86 MB to the build.
+**Bundled copy** loads the Office JavaScript library built into the add-in
+and needs no network at all. It is the Outlook build of Microsoft's
+`@microsoft/office-js` package, and it is updated with iHub releases only, so
+Microsoft's fixes reach you later than through the CDN. Use it only where the
+server has no outbound access either.
 
 For a fully air-gapped install, prefer **Proxy** with a pre-populated cache.
 The cache is partitioned per upstream, so the files go in a subdirectory of

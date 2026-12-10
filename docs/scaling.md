@@ -210,9 +210,9 @@ At startup the server reads the container's memory limit from the cgroup
   its limit instead of being killed by it. A single process keeps Node's own
   default, which already follows the container limit.
 - **Young generation**: Node's own. Node sizes it from the container's
-  memory limit, not from `--max-old-space-size`: 3 × 16 MB semi-space up to
-  1 GiB, 3 × 32 MB up to 2 GiB and 3 × 64 MB = 192 MB above (measured with
-  Node 24 in containers), and that is what the heap formula deducts. The
+  memory limit, not from `--max-old-space-size`: 3 × 8 MB semi-space up to
+  1 GiB, 3 × 16 MB up to 2 GiB and 3 × 32 MB = 96 MB above (measured with
+  Node 26 in containers), and that is what the heap formula deducts. The
   server passes no `--max-semi-space-size` of its own; one you give in
   `NODE_OPTIONS` reaches the workers and is deducted instead (3 × its value).
 
@@ -220,7 +220,7 @@ Worker threads inside a worker (file extraction, project search, document
 rendering) keep their own heap limits: V8's heap flags are process-wide and
 would otherwise override them, so the server resets the flags after its own
 heap is set up. Each thread also gets a 32 MB young generation (otherwise it
-would take Node's container default, 192 MB above 2 GiB). The threads' memory
+would take Node's container default, 96 MB above 2 GiB). The threads' memory
 counts toward the 850 MB outside the heap.
 
 When an explicit `WORKERS` leaves a worker less than 1,700 MB — or a heap flag
@@ -236,20 +236,20 @@ into the limit and how much memory the requested count needs, for example:
 An explicit setting always wins. The decision is logged once at startup:
 
 ```
-Worker sizing: 2 worker(s) (memory limit), heap per worker 926 MB (memory limit) { shareMb: 1968, youngGenerationMb: 192, memoryLimitMb: 4096, cpus: 4 }
+Worker sizing: 2 worker(s) (memory limit), heap per worker 1022 MB (memory limit) { shareMb: 1968, youngGenerationMb: 96, memoryLimitMb: 4096, cpus: 4 }
 ```
 
 | Container memory limit | CPUs | Workers | Heap per worker | Young generation (Node's) | Fits |
 | ---------------------- | ---- | ------- | --------------- | ------------------------- | ---- |
 | none                   | any  | 4       | Node default    | Node default              | yes  |
 | 1 GiB – 3 GiB          | any  | 1       | Node default    | Node default              | yes  |
-| 4 GiB                  | 2+   | 2       | 926 MB          | 192 MB                    | yes  |
-| 8 GiB                  | 4+   | 4       | 966 MB          | 192 MB                    | yes  |
-| 8 GiB (`WORKERS=6`)    | 8    | 6       | 296 MB          | 192 MB                    | no (at most 4) |
-| 12 GiB (`WORKERS=6`)   | 8    | 6       | 979 MB          | 192 MB                    | yes  |
-| 16 GiB                 | 4+   | 4       | 3014 MB         | 192 MB                    | yes  |
-| 18 GiB (`WORKERS=14`)  | 15   | 14      | 263 MB          | 192 MB                    | no (at most 10) |
-| 24 GiB (`WORKERS=14`)  | 15   | 14      | 702 MB          | 192 MB                    | yes  |
+| 4 GiB                  | 2+   | 2       | 1022 MB         | 96 MB                     | yes  |
+| 8 GiB                  | 4+   | 4       | 1062 MB         | 96 MB                     | yes  |
+| 8 GiB (`WORKERS=6`)    | 8    | 6       | 392 MB          | 96 MB                     | no (at most 4) |
+| 12 GiB (`WORKERS=6`)   | 8    | 6       | 1075 MB         | 96 MB                     | yes  |
+| 16 GiB                 | 4+   | 4       | 3110 MB         | 96 MB                     | yes  |
+| 18 GiB (`WORKERS=14`)  | 15   | 14      | 359 MB          | 96 MB                     | no (at most 10) |
+| 24 GiB (`WORKERS=14`)  | 15   | 14      | 798 MB          | 96 MB                     | yes  |
 
 Measured on Kubernetes without swap (14 workers, 2,000–2,500 users): a worker
 uses 1.5–1.7 GB RSS under load, and that barely depends on its heap limit —
