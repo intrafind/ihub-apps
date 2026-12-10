@@ -606,6 +606,8 @@ export class RunService {
                 // A caller over MCP or A2A picks no integration scopes.
                 integrationScopes: {},
                 turnSkills,
+                // No chat whose tool selection a proposed scheduled task could copy.
+                chatToolSelection: null,
                 pageReads
               }
             })
