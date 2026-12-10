@@ -246,14 +246,20 @@ function AppsList() {
   const recentAppIds = useMemo(() => getRecentAppIds(), []);
   const [sortMethod, setSortMethod] = useState(sortConfig.default || 'relevance');
 
-  // A document waiting for an app (`/apps?documentId=…&source=…`, e.g. "Open in iHub" from
-  // iFinder). It stays in the URL while the user browses and travels on to the app they pick,
-  // where AppChat attaches it and strips it. One the user cannot read is not handed on: the
-  // banner says why, and the app opens without it.
+  // Documents waiting for an app (`/apps?documentId=…&integration=…`, e.g. "Open in iHub" from
+  // iFinder; `documentId` may repeat). They stay in the URL while the user browses and travel on
+  // to the app they pick, where AppChat attaches them and strips them. A document the user cannot
+  // read is not handed on: the banner says so, and the app opens with the others or without any.
   const pendingDocument = useMemo(() => readPendingDocument(searchParams), [searchParams]);
   const documentCheck = usePendingDocumentCheck(pendingDocument);
   const documentUnusable = ['unavailable', 'noAccess', 'notFound'].includes(documentCheck.status);
-  const readableDocument = pendingDocument && !documentUnusable ? pendingDocument : null;
+  const readableDocument = useMemo(
+    () =>
+      pendingDocument && !documentUnusable && documentCheck.readableIds.length > 0
+        ? { ...pendingDocument, documentIds: documentCheck.readableIds }
+        : null,
+    [pendingDocument, documentUnusable, documentCheck.readableIds]
+  );
   // Which apps can take it needs the integration's answer (its id, definition and type are what an
   // app's bindings name); without one (the check failed) every app is offered.
   const documentApps = useMemo(
@@ -688,6 +694,8 @@ function AppsList() {
           <PendingDocumentBanner
             status={noAppForDocument ? 'noApp' : documentCheck.status}
             title={documentCheck.title || pendingDocument.prefill}
+            count={pendingDocument.documentIds.length}
+            leftOut={documentCheck.leftOut}
             onDismiss={dismissPendingDocument}
             canRestrict={canRestrictToDocumentApps}
             restrict={restrictToDocumentApps}

@@ -234,8 +234,10 @@ less:
 - the message (already redacted by the logger) and the severity,
 - the `component` and a short list of fields that carry no content or identity (codes, statuses,
   model and app ids, counts, durations), and `error.type` for an error,
-- the user only pseudonymised (`user.hash`, following `spans.userIdMode`; with `off` no user),
-  never the IP address,
+- the user as `spans.userIdMode` says: `user.hash` with `pseudonymised` (the default), no user
+  attribute with `off`, the clear-text login as `user.id` with `clear`; never the IP address. These
+  are the exported attributes; the field in the local log line is `userId` (see
+  [Logging](logging.md)),
 - the trace and span id of the active span.
 
 ### Health and readiness

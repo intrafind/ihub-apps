@@ -331,18 +331,8 @@ export function isAllowedOrigin(req, platform = configCache.getPlatform() || {})
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser caller — not a CSWSH vector
 
+  if (isOwnOrigin(req, origin)) return true;
   const normalized = normalizeOrigin(origin);
-  // Same-origin: the browser tab was served by this iHub instance. Check both
-  // the direct Host and the forwarded host, so this works behind a reverse
-  // proxy (production nginx) and the Vite dev proxy, where `Host` is the
-  // internal target but `X-Forwarded-Host` carries the browser-facing host.
-  const forwardedHost = (req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-  const hosts = [req.headers.host, forwardedHost].filter(Boolean).map(h => h.toLowerCase());
-  for (const host of hosts) {
-    if (normalized === `http://${host}` || normalized === `https://${host}`) {
-      return true;
-    }
-  }
 
   // Unlike HTTP CORS, a `*` wildcard is deliberately NOT honored here: this
   // socket is cookie-authenticated, and a wildcard would let any website drive
@@ -352,6 +342,40 @@ export function isAllowedOrigin(req, platform = configCache.getPlatform() || {})
     .filter(o => o !== '*')
     .map(normalizeOrigin);
   return configured.includes(normalized);
+}
+
+/**
+ * Whether `origin` is this iHub instance: the browser tab was served by it.
+ * Checks both the direct Host and the forwarded host, so this works behind a
+ * reverse proxy (production nginx) and the Vite dev proxy, where `Host` is the
+ * internal target but `X-Forwarded-Host` carries the browser-facing host.
+ */
+function isOwnOrigin(req, origin) {
+  const normalized = normalizeOrigin(origin);
+  const forwardedHost = (req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const hosts = [req.headers.host, forwardedHost].filter(Boolean).map(h => h.toLowerCase());
+  return hosts.some(host => normalized === `http://${host}` || normalized === `https://${host}`);
+}
+
+/**
+ * Whether the iHub page itself made this upgrade, so a `SameSite=None` cookie of
+ * a framed iHub (`authTokenEmbed`, `ihubGuestEmbed`) counts for it.
+ *
+ * `Sec-Fetch-Site` decides where the browser sends it. Chromium leaves it off a
+ * WebSocket handshake, so without it a browser `Origin` that is this iHub
+ * counts, as in `isSameOriginRequest` (utils/embedAuth.js). The cors.origin
+ * allowlist that `isAllowedOrigin` honors is not enough: another site on it is
+ * still another site. A handshake without either header (not a browser) gets no
+ * framed cookie.
+ *
+ * @param {import('http').IncomingMessage} req - The upgrade request.
+ * @returns {boolean}
+ */
+export function isSameOriginHandshake(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site === 'same-origin';
+  const origin = req.headers.origin;
+  return Boolean(origin) && isOwnOrigin(req, origin);
 }
 
 /** The value of one cookie of a raw `Cookie` header, url-decoded; null when it is not there. */
@@ -375,9 +399,8 @@ function cookieValue(cookieHeader, name) {
  * The upgrade request never went through Express, so cookies aren't parsed.
  *
  * The session cookie of a framed iHub (`authTokenEmbed`, see utils/embedAuth.js) is
- * `SameSite=None`, so it counts only for a handshake the iHub page itself made. The
- * cors.origin allowlist that `isAllowedOrigin` honors is not enough for it: the browser
- * says `Sec-Fetch-Site: same-origin` only for the iHub page.
+ * `SameSite=None`, so it counts only for a handshake the iHub page itself made
+ * ({@link isSameOriginHandshake}).
  */
 export function extractToken(req) {
   const authHeader = req.headers.authorization;
@@ -386,10 +409,9 @@ export function extractToken(req) {
   }
   const cookieHeader = req.headers.cookie;
   if (!cookieHeader) return null;
-  const framed =
-    req.headers['sec-fetch-site'] === 'same-origin'
-      ? cookieValue(cookieHeader, EMBED_SESSION_COOKIE)
-      : null;
+  const framed = isSameOriginHandshake(req)
+    ? cookieValue(cookieHeader, EMBED_SESSION_COOKIE)
+    : null;
   return framed ?? cookieValue(cookieHeader, 'authToken');
 }
 
@@ -2243,7 +2265,12 @@ export function attachRealtimeTranscription(httpServer) {
       user = enhanceUserWithPermissions(user, platform.auth || {}, platform);
       // An anonymous visitor's transcription lands in its chat like any turn:
       // its guest cookie says which chats are its own.
-      if (user?.id === 'anonymous') setGuestId(user, guestIdFromCookieHeader(req.headers.cookie));
+      if (user?.id === 'anonymous') {
+        const guestId = guestIdFromCookieHeader(req.headers.cookie, {
+          sameOrigin: isSameOriginHandshake(req)
+        });
+        setGuestId(user, guestId);
+      }
     } catch (err) {
       logger.warn('Realtime STT: failed to enhance user permissions', {
         component: 'RealtimeSTT',
