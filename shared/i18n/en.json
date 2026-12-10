@@ -440,7 +440,17 @@
         "noAccess": "You do not have access to this document.",
         "notFound": "This document could not be found. It may have been moved or deleted.",
         "noApp": "No app can use documents from this system. Ask an administrator to add the integration to an app.",
-        "continueWithout": "You can still pick an app and start without the document."
+        "continueWithout": "You can still pick an app and start without the document.",
+        "titleMultiple_one": "Choose an app to open {{count}} document in",
+        "titleMultiple_other": "Choose an app to open {{count}} documents in",
+        "descriptionMultiple": "The documents are attached to the chat as soon as the app opens.",
+        "onlyDocumentAppsMultiple": "Only show apps that can use these documents",
+        "unavailableMultiple": "The system these documents come from is not available to you.",
+        "noAccessMultiple": "You do not have access to these documents.",
+        "notFoundMultiple": "These documents could not be found. They may have been moved or deleted.",
+        "continueWithoutMultiple": "You can still pick an app and start without the documents.",
+        "leftOut_one": "{{count}} other document is left out: it was not found or you do not have access to it.",
+        "leftOut_other": "{{count}} other documents are left out: they were not found or you do not have access to them."
       },
       "nextcloudSelection": {
         "description": "Pick an app below to start a chat — your selected files will be attached automatically.",

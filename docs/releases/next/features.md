@@ -18,19 +18,6 @@ surface it ran on, so the calls of scheduled tasks can be told apart from what p
 - In `anonymous` tracking mode the scheduled task is a one-way fingerprint (`task_…`), never read
   as a user's `usr_…`. In the default `pseudonymous` mode it is kept as it is.
 
-## Admin: find users without a group and keep your place in the user list
-
-**For:** admins · **Available:** on by default
-
-You can now list the users who have no group yet, for example new single sign-on users who still
-need the **users** group. Choose **Group → No groups** in **Admin → Users**.
-
-- After you view or edit a user, the list comes back with the same filters, sort and page.
-- The admin lists remember your **Rows per page** in this browser, also after a reload.
-
-**Where:** **Admin → Users** (**Admin → Benutzer**).
-**Learn more:** [Admin UI](../../admin-ui.md#managing-users)
-
 ## A Run Stopped During a Write Asks Before Anything Is Repeated
 
 When the server stops while an answer or a scheduled run is in the middle of an action that may
