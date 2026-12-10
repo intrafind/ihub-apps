@@ -977,7 +977,7 @@ export function approvalRefusalPayload(outcome, toolName) {
  *
  * @param {Object} options
  * @param {import('../run/ToolRunner.js').ToolRunner} options.toolRunner
- * @param {'chat'|'subagent'} [options.origin='chat'] - the run kind, for the runner's log
+ * @param {'chat'|'subagent'|'mcp'|'a2a'} [options.origin='chat'] - the run kind, for the runner's log
  * @param {Readonly<Object>} [options.run] - the run context of a run on the run service: the
  *   runner then checks the call against its grant (`services/run/RunContext.js`)
  */
