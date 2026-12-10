@@ -504,6 +504,25 @@ describe('the picker rows', () => {
     assert.ok(!rows.some(row => row.id.includes('workflow')));
   });
 
+  it('builds the rows from the tools its caller loaded, without loading them again', async () => {
+    let loads = 0;
+    const rows = await pickerRowsForApp({
+      app: APPS[0],
+      user: USERS.ada,
+      tools: tools.filter(t => t._integration?.instanceId !== 'jira'),
+      deps: {
+        ...deps,
+        getToolsForApp: async () => {
+          loads += 1;
+          return tools;
+        }
+      }
+    });
+    assert.equal(loads, 0);
+    assert.ok(!rows.some(row => row.integration === 'jira'));
+    assert.ok(rows.some(row => row.integration === 'ifinder'));
+  });
+
   it('cannot be connected by a guest', async () => {
     const rows = await pickerRowsForApp({ app: APPS[0], user: USERS.anonymous, deps });
     assert.equal(rows.find(row => row.integration === 'jira').connection.connectable, false);
