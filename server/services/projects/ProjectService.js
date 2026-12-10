@@ -57,9 +57,15 @@ import {
   MAX_ITEM_TEXT_CHARS,
   MAX_MEMBERS,
   SMART_COLLECTION_SOURCE,
-  isCollectionStub
+  isCollectionStub,
+  itemQuotaWeight,
+  quotaWeightOf
 } from './projectConstants.js';
 import { memberTargetKey } from './projectAccess.js';
+import { BATCH_ITEM_KIND, findDocuments, parseBatch } from './batchAdd.js';
+import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../integrations/ifinderGrant.js';
+import { isIFinderFailure, toServiceError } from '../integrations/ifinder/IFinderError.js';
+import { withBatchAddSpan } from '../../telemetry/traces.js';
 
 const COMPONENT = 'ProjectService';
 
@@ -300,7 +306,8 @@ export class ProjectService {
    */
   async createAdminProject(project, { actor }) {
     const { limits } = this.settings();
-    if ((project.items || []).length > limits.maxFiles) {
+    // A saved search counts as its hits (D-4), whatever kind check follows.
+    if (quotaWeightOf(project.items) > limits.maxFiles) {
       throw new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
         limit: limits.maxFiles
       });
@@ -534,13 +541,26 @@ export class ProjectService {
     return { kind, ref: parsed.data };
   }
 
-  _checkItemQuota(project, { bytes = 0 } = {}) {
+  /**
+   * Refuse an item the project has no room for: its {@link itemQuotaWeight}
+   * on top of what the project's items weigh exceeds `limits.maxFiles` (D-4:
+   * a saved search counts as its hits), or its bytes exceed the file or
+   * project limit.
+   *
+   * @param {Object} project - The project as it is stored now (under its lock
+   *   for the binding check).
+   * @param {{bytes?: number, weight?: number}} [options] - `weight`: the item's
+   *   {@link itemQuotaWeight}, 1 for anything but a saved search.
+   * @throws {ProjectError} `QUOTA_FILES` (`details: { limit, used }`),
+   *   `QUOTA_FILE_BYTES`, `QUOTA_PROJECT_BYTES`
+   */
+  _checkItemQuota(project, { bytes = 0, weight = 1 } = {}) {
     const { limits } = this.settings();
-    const items = project.items || [];
-    if (items.length >= limits.maxFiles) {
+    const weighed = quotaWeightOf(project.items);
+    if (weighed + weight > limits.maxFiles) {
       throw new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
         limit: limits.maxFiles,
-        used: items.length
+        used: weighed
       });
     }
     if (bytes > limits.maxFileBytes) {
@@ -659,7 +679,7 @@ export class ProjectService {
       stored = await this.repository.mutate(
         projectId,
         project => {
-          this._checkItemQuota(project, { bytes: declaredBytes });
+          this._checkItemQuota(project, { bytes: declaredBytes, weight: itemQuotaWeight(item) });
           project.items = [...(project.items || []), item];
           return project;
         },
@@ -720,6 +740,213 @@ export class ProjectService {
       }
     }
     return { project: stored, item: storedItem };
+  }
+
+  /**
+   * Add up to 200 iFinder documents at once (E5 and E6, slice S5 of the
+   * iFinder project browser). In order:
+   *
+   * 1. the adder's groups grant iFinder, else 403 `INTEGRATION_NOT_GRANTED`
+   *    (counted as a security event) before any iFinder call;
+   * 2. the body, all or nothing ({@link parseBatch}): one invalid entry is a
+   *    400 `VALIDATION_FAILED` with every issue, and nothing is written;
+   * 3. duplicates within the batch collapse; documents the project holds
+   *    already (`ifinder-document` with that id, whatever its profile) are
+   *    `alreadyMember` and not asked for again;
+   * 4. each distinct search profile is checked once, as for a single add (a
+   *    pinned profile replaces the one sent); entries of a profile the adder
+   *    may not use are skipped with `INTEGRATION_SCOPE_NOT_ALLOWED`;
+   * 5. the existence check as the adder ({@link findDocuments}), before the
+   *    lock: the item's name is iFinder's title (a client-sent name is
+   *    ignored), an id iFinder does not return is skipped with `NOT_FOUND`;
+   * 6. one write: what is new is added while the project has room by
+   *    {@link itemQuotaWeight}, the rest is skipped with `QUOTA_FILES`. With
+   *    no room for any, 413 `QUOTA_FILES` (`details: { limit, used }`) and
+   *    nothing is written.
+   *
+   * Runs in the span `projects.items.add_batch` (counts only).
+   *
+   * @param {string} projectId
+   * @param {unknown} body - The request body, `{ items: [{ kind, ref }] }`
+   * @param {Object} options
+   * @param {Object} options.user - The adder; iFinder is asked with their rights
+   * @param {Function} [options.authorize] - The project's write check (user projects)
+   * @param {'batch'|'admin'} [options.origin='batch'] - The route, for the span
+   * @param {AbortSignal} [options.signal] - Fires when the client went away
+   * @returns {Promise<{project: Object, items: Object[], added: string[],
+   *   alreadyMember: string[], skipped: Array<{documentId: string, code: string}>}>}
+   *   `items`: the stored items of `added` and `alreadyMember`, in that order;
+   *   `project`: the project after the write (or as it is, when nothing was new)
+   * @throws {ProjectError|ServiceError} `INTEGRATION_NOT_GRANTED`, `KIND_DISABLED`,
+   *   `VALIDATION_FAILED`, `QUOTA_FILES`, `PROJECT_NOT_FOUND`, a mapped iFinder failure
+   *
+   * @example
+   * const result = await service.addItems(project.id, req.body, { user, origin: 'batch' });
+   * // { added: ['doc-1'], alreadyMember: [], skipped: [{ documentId: 'doc-9', code: 'NOT_FOUND' }], ... }
+   */
+  async addItems(projectId, body, { user, authorize, origin = 'batch', signal } = {}) {
+    const count = Array.isArray(body?.items) ? body.items.length : 0;
+    return withBatchAddSpan({ origin, count }, async span => {
+      if (!checkIFinderGrant(user)) {
+        throw new ProjectError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+      }
+      const kind = getItemKind(BATCH_ITEM_KIND);
+      if (!kind || !isItemKindEnabled(BATCH_ITEM_KIND, this.kindContext())) {
+        throw new ProjectError('KIND_DISABLED', `Item kind "${BATCH_ITEM_KIND}" is not available`);
+      }
+      const entries = parseBatch(body, kind);
+
+      // 3. One entry per document, the first one sent wins.
+      const wanted = new Map();
+      for (const ref of entries) {
+        if (!wanted.has(ref.documentId)) wanted.set(ref.documentId, ref);
+      }
+      const current = await this.repository.get(projectId);
+      if (!current) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
+      const memberIds = documentIdsIn(current);
+      const skipped = new Map();
+      const byProfile = new Map();
+      for (const [documentId, ref] of wanted) {
+        if (memberIds.has(documentId)) continue;
+        const profile = ref.searchProfile || '';
+        if (!byProfile.has(profile)) byProfile.set(profile, []);
+        byProfile.get(profile).push(ref);
+      }
+
+      // 4 and 5. Each profile once, then its documents, as the adder.
+      const { default: iFinderService } = await import('../integrations/iFinderService.js');
+      const found = new Map();
+      for (const [profile, refs] of byProfile) {
+        const skipAll = code => refs.forEach(ref => skipped.set(ref.documentId, code));
+        let resolved = profile || undefined;
+        if (profile) {
+          try {
+            const prepared = await kind.prepare({ ...refs[0] }, { user, projectId });
+            resolved = prepared?.ref?.searchProfile || profile;
+          } catch (error) {
+            if (error?.code !== 'SOURCE_FORBIDDEN') throw error;
+            skipAll('INTEGRATION_SCOPE_NOT_ALLOWED');
+            continue;
+          }
+        }
+        let documents;
+        try {
+          documents = await findDocuments({
+            iFinderService,
+            user,
+            documentIds: refs.map(ref => ref.documentId),
+            searchProfile: resolved,
+            signal
+          });
+        } catch (error) {
+          if (signal?.aborted || !isIFinderFailure(error)) throw error;
+          const mapped = toServiceError(error, { target: 'profile' });
+          if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') throw mapped;
+          skipAll('INTEGRATION_SCOPE_NOT_ALLOWED');
+          continue;
+        }
+        for (const ref of refs) {
+          const document = documents.get(ref.documentId);
+          if (!document) {
+            skipped.set(ref.documentId, 'NOT_FOUND');
+            continue;
+          }
+          const stored = { ...ref };
+          delete stored.searchProfile;
+          if (resolved) stored.searchProfile = resolved;
+          found.set(ref.documentId, { ref: stored, ...document });
+        }
+      }
+
+      // 6. One write, against what the project holds now.
+      const { limits } = this.settings();
+      let added = [];
+      let alreadyMember = [];
+      let stored = null;
+      try {
+        stored = await this.repository.mutate(
+          projectId,
+          project => {
+            // From scratch on every call: storage may run this more than once.
+            added = [];
+            alreadyMember = [];
+            for (const [documentId, code] of skipped) {
+              if (code === 'QUOTA_FILES') skipped.delete(documentId);
+            }
+            const members = documentIdsIn(project);
+            let weighed = quotaWeightOf(project.items);
+            const fresh = [];
+            for (const documentId of wanted.keys()) {
+              if (members.has(documentId)) {
+                alreadyMember.push(documentId);
+                skipped.delete(documentId);
+                continue;
+              }
+              const document = found.get(documentId);
+              if (!document) continue;
+              const item = buildItem(
+                kind,
+                document.ref,
+                { name: document.name },
+                {
+                  user,
+                  origin: 'linked',
+                  prepared: document.title ? { info: { title: document.title } } : null
+                }
+              );
+              const weight = itemQuotaWeight(item);
+              if (weighed + weight > limits.maxFiles) {
+                skipped.set(documentId, 'QUOTA_FILES');
+                continue;
+              }
+              weighed += weight;
+              fresh.push(item);
+              added.push(documentId);
+            }
+            if (fresh.length === 0) {
+              if ([...skipped.values()].includes('QUOTA_FILES')) {
+                throw new ProjectError(
+                  'QUOTA_FILES',
+                  `A project holds at most ${limits.maxFiles} items`,
+                  { limit: limits.maxFiles, used: quotaWeightOf(project.items) }
+                );
+              }
+              return null;
+            }
+            project.items = [...(project.items || []), ...fresh];
+            return project;
+          },
+          { actor: actorOf(user), authorize }
+        );
+      } catch (error) {
+        throw translateError(error);
+      }
+      // `mutate` answers the project as it is when there was nothing to write.
+      const project = stored;
+      if (!project) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
+      const itemOf = new Map();
+      for (const item of project.items || []) {
+        if (item.kind === BATCH_ITEM_KIND && !itemOf.has(item.ref?.documentId)) {
+          itemOf.set(item.ref?.documentId, item);
+        }
+      }
+      const result = {
+        project,
+        items: [...added, ...alreadyMember].map(id => itemOf.get(id)).filter(Boolean),
+        added,
+        alreadyMember,
+        // In the order the batch sent them.
+        skipped: [...wanted.keys()]
+          .filter(documentId => skipped.has(documentId))
+          .map(documentId => ({ documentId, code: skipped.get(documentId) }))
+      };
+      span.setAttributes({
+        'ihub.item.added': added.length,
+        'ihub.item.already_member': alreadyMember.length,
+        'ihub.item.skipped': result.skipped.length
+      });
+      return result;
+    });
   }
 
   /**
@@ -1032,6 +1259,16 @@ export class ProjectService {
               throw new ProjectError(
                 'INGEST_UNAVAILABLE',
                 'Changing the address of a stored page is not available on this installation'
+              );
+            }
+            // A saved search pointed at more hits takes more of the limit
+            // (D-4): checked when it grows only, so a project over the limit
+            // since the rule came in can still edit what it holds.
+            const weight = itemQuotaWeight({ kind: item.kind, ref: checkedRef.ref });
+            if (weight > itemQuotaWeight(item)) {
+              this._checkItemQuota(
+                { items: project.items.filter(entry => entry.id !== item.id) },
+                { weight }
               );
             }
             // A name the old page's title gave follows the new page's title.
@@ -1375,7 +1612,10 @@ export class ProjectService {
     // Refuse before the text is decrypted and encrypted again: a full target
     // would otherwise cost every item a round trip through the blob store.
     // The binding check runs again under the target's lock below.
-    this._checkItemQuota(target, { bytes: Number(item.text?.original?.bytes) || 0 });
+    this._checkItemQuota(target, {
+      bytes: Number(item.text?.original?.bytes) || 0,
+      weight: itemQuotaWeight(item)
+    });
     const now = nowIso();
 
     let block = null;
@@ -1464,7 +1704,10 @@ export class ProjectService {
           if ((project.items || []).some(entry => entry.id === newId)) {
             throw new ProjectError('PROJECT_MISMATCH', 'The target project changed; try again');
           }
-          this._checkItemQuota(project, { bytes: Number(item.text?.original?.bytes) || 0 });
+          this._checkItemQuota(project, {
+            bytes: Number(item.text?.original?.bytes) || 0,
+            weight: itemQuotaWeight(item)
+          });
           project.items = [...(project.items || []), copy];
           return project;
         },
@@ -1876,6 +2119,23 @@ export function isItemTextEditable(item) {
     Boolean(item.text?.blobKey) &&
     EDITABLE_TEXT_ORIGINS.includes(item.provenance?.origin)
   );
+}
+
+/**
+ * The iFinder document ids a project links (`ifinder-document` items), whatever
+ * profile each is read in: what a batch add counts as `alreadyMember`.
+ *
+ * @param {{items?: Object[]}} project
+ * @returns {Set<string>}
+ */
+function documentIdsIn(project) {
+  const ids = new Set();
+  for (const item of project?.items || []) {
+    if (item?.kind === BATCH_ITEM_KIND && typeof item.ref?.documentId === 'string') {
+      ids.add(item.ref.documentId);
+    }
+  }
+  return ids;
 }
 
 /**

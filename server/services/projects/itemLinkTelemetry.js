@@ -63,3 +63,51 @@ export async function countedAdd({ kind, origin }, add) {
     throw error;
   }
 }
+
+/** The link outcome of a skipped batch entry, by its `skipped[].code`. */
+const SKIPPED_OUTCOME_BY_CODE = Object.freeze({
+  QUOTA_FILES: 'skipped_quota',
+  NOT_FOUND: 'skipped_not_found',
+  INTEGRATION_SCOPE_NOT_ALLOWED: 'skipped_scope'
+});
+
+/**
+ * Run one batch add (E5 / E6, slice S5) and count what became of its entries
+ * on `ihub.projects.items.linked`: one count per outcome with the number of
+ * items it holds, each with the bucket of the batch's size
+ * (`ihub.item.count_bucket`). A refused batch counts every entry under the
+ * refusal's outcome (`invalid` for a body that does not validate,
+ * `skipped_quota` for a project without room); a refusal that says nothing
+ * about the entries (no grant, iFinder down, a lock timeout) is not counted.
+ *
+ * @template T
+ * @param {{origin: 'batch'|'admin', count: number}} batch - `count`: the entries sent
+ * @param {() => Promise<T>} add - The batch add; resolves to an object with
+ *   `added`, `alreadyMember` (arrays) and `skipped` (`[{ code }]`).
+ * @returns {Promise<T>} what `add` returned
+ *
+ * @example
+ * const result = await countedBatchAdd({ origin: 'batch', count: 40 }, () => service.addItems(...));
+ */
+export async function countedBatchAdd({ origin, count }, add) {
+  const kind = 'ifinder-document';
+  const record = (outcome, items) =>
+    recordProjectItemLinked({ kind, origin, outcome, count, items });
+  let result;
+  try {
+    result = await add();
+  } catch (error) {
+    const outcome = linkOutcomeOf(error);
+    if (outcome) record(outcome, count);
+    throw error;
+  }
+  record('added', result.added.length);
+  record('already_member', result.alreadyMember.length);
+  const skipped = new Map();
+  for (const entry of result.skipped) {
+    const outcome = SKIPPED_OUTCOME_BY_CODE[entry.code] || 'invalid';
+    skipped.set(outcome, (skipped.get(outcome) || 0) + 1);
+  }
+  for (const [outcome, items] of skipped) record(outcome, items);
+  return result;
+}

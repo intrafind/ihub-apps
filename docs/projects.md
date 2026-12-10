@@ -1430,7 +1430,7 @@ would go past it.
 
 | Key                         | Default             | Meaning                                                                                                  |
 | --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `limits.maxFiles`           | `100`               | Items per project, every kind counted. At most 200 (the document cap of an iFinder smart collection).    |
+| `limits.maxFiles`           | `100`               | Items per project, every kind counted. A saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. At most 200 (the document cap of an iFinder smart collection). |
 | `limits.maxFileBytes`       | `20971520` (20 MB)  | Size of one uploaded or picked file.                                                                     |
 | `limits.maxProjectBytes`    | `524288000` (500 MB) | Sum of the original file sizes in one project.                                                          |
 | `limits.maxProjectsPerUser` | `20`                | User projects one person may own; 0 or less means no limit. Admin projects do not count.                 |
@@ -1636,7 +1636,7 @@ changing it takes a content admin.
 | `POST`   | `/api/projects/:projectId/estimate`           | member    | Tokens of every document and the recommendation (prompt or search).                              |
 | `DELETE` | `/api/projects/:projectId`                    | owner     | Delete the project and its documents. For a smart collection, `?deleteCollection=true` deletes the collection in iFinder too. |
 | `GET`    | `/api/projects/:projectId/items`              | member    | The items.                                                                                       |
-| `POST`   | `/api/projects/:projectId/items`              | editor    | Add an item: multipart field `file` (plus `name`, `pinned`), or JSON `{ kind, ref, name?, pinned? }`, or `{ kind: "upload", text, name }`. Text kinds answer `202` while extracting, link kinds `201`. A smart collection takes `ifinder-document` only (also `{ items: [...] }`). |
+| `POST`   | `/api/projects/:projectId/items`              | editor    | Add an item: multipart field `file` (plus `name`, `pinned`), or JSON `{ kind, ref, name?, pinned? }`, or `{ kind: "upload", text, name }`. Text kinds answer `202` while extracting, link kinds `201`. A smart collection takes `ifinder-document` only. `{ items: [...] }` adds iFinder documents in one request (see below). |
 | `GET`    | `/api/projects/:projectId/items/:itemId`      | member    | One item; poll it while it extracts.                                                             |
 | `PATCH`  | `/api/projects/:projectId/items/:itemId`      | editor    | Change `name`, `pinned`, `excludedFromAi` ("Not for AI"; excludes `pinned`), and for a file from a website or a web page `refreshTtl` (seconds or `"never"`, `null` for the project's). Item answers carry `refresh`: the TTL that applies, where it comes from, and for a file `checkedAt` and `nextAt`. |
 | `DELETE` | `/api/projects/:projectId/items/:itemId`      | editor    | Remove the item. From a smart collection: the membership only.                                   |
@@ -1653,6 +1653,33 @@ changing it takes a content admin.
 | `DELETE` | `/api/projects/:projectId/subscription`       | —         | Remove it from your list again.                                                                  |
 | `GET`    | `/api/projects/:projectId/chats`              | member    | The chats in the project, newest first, a page at a time: `?filter=all`, `mine` or `others`; `limit` (default 20, at most 100) and `cursor`. Answers `{ items, nextCursor, total }`. |
 | `PATCH`  | `/api/chats/:chatId`                          | chat owner | `{ attachedProjectIds }` replaces the projects attached to the chat (new ones need the right to use them; `404` otherwise). |
+
+#### Adding iFinder documents in one request
+
+`POST /api/projects/:projectId/items` and `POST /api/admin/projects/:id/items` take a JSON body
+`{ "items": [{ "kind": "ifinder-document", "ref": { "documentId", "searchProfile"? } }] }` with 1 to
+200 entries. The caller needs the iFinder grant.
+
+- The batch is checked as a whole: one invalid entry, another kind or more than 200 entries answer
+  `400 VALIDATION_FAILED` with one `errors[]` entry per field (`pointer` such as
+  `/items/3/ref/documentId`), and nothing is written. A `name` sent with an entry is ignored.
+- iHub asks iFinder, with the caller's rights, which of the documents exist: one search per 50 ids,
+  kept out of iFinder's search log. The item is named after the title iFinder returns, else its file
+  name, else its id. A document iFinder does not return is skipped with `NOT_FOUND`; the entries of a
+  search profile the caller may not use are skipped with `INTEGRATION_SCOPE_NOT_ALLOWED`.
+- A document the project holds already, or that the batch names twice, is listed in
+  `alreadyMember` and added once.
+- The free room of the project is filled in the order of the batch; the rest is skipped with
+  `QUOTA_FILES`. With no room at all the answer is `413 QUOTA_FILES` (`details.limit`,
+  `details.used`) and nothing is written.
+- The answer is `201` with `Location: …/items` when something was added, otherwise `200`:
+  `{ items, added, alreadyMember, skipped }`, where `added` and `alreadyMember` hold document ids and
+  `skipped` holds `{ documentId, code }`.
+- The body must be JSON (`415 JSON_REQUIRED` otherwise), and a request from another site is refused
+  with `403 FORBIDDEN` unless its origin is on the CORS allow-list, as for the iFinder browser.
+
+On a smart collection the same body adds the documents to the collection in iFinder; a batch that
+would pass its 200-document cap is refused as a whole (`413 QUOTA_COLLECTION_DOCUMENTS`).
 
 The chat request (`POST /api/apps/:appId/chat/:chatId`) accepts `projectId`, the project the chat
 runs in (first turn; a different one later answers `PROJECT_MISMATCH`), and `projects`, projects
@@ -1693,7 +1720,7 @@ Content admins, behind the `projects` flag. User projects are reachable by full 
 | `PUT`    | `/api/admin/projects/:id`                   | Replace the settings; items change through the item routes. Without `refreshTtl` the stored one stays. |
 | `PATCH`  | `/api/admin/projects/:id`                   | Change some settings, `refreshTtl` among them (`null` for the installation's).               |
 | `DELETE` | `/api/admin/projects/:id`                   | Delete; `PROJECT_IN_USE` with the dependencies while something links it.                    |
-| `POST`   | `/api/admin/projects/:id/items`             | Add an item, as in the user API.                                                            |
+| `POST`   | `/api/admin/projects/:id/items`             | Add an item, as in the user API; `{ items: [...] }` adds iFinder documents in one request, as the user API does, with the admin's iFinder rights. |
 | `PATCH`  | `/api/admin/projects/:id/items/:itemId`     | Change `name`, `pinned`, `excludedFromAi`, `refreshTtl` (a file from a website or a web page).                |
 | `DELETE` | `/api/admin/projects/:id/items/:itemId`     | Remove an item.                                                                             |
 | `POST`   | `/api/admin/projects/_move`                 | Move items into another admin project `{ sourceId, targetId, itemIds }`. Answers `{ transferred, failed, source, target }`; an item that cannot go is in `failed` with its code. |
