@@ -380,8 +380,10 @@ describe('A2A message/send to an app skill', () => {
     assert.equal(response.result.status.state, 'completed');
     assert.equal(toolRuns.lookup.length, 0);
     const [entry] = await auditEntries('tool', since);
-    assert.deepEqual([entry.resourceId, entry.actor.id], ['lookup', 'u-caller']);
-    assert.equal(entry.details.origin, 'subagent');
+    assert.deepEqual(
+      [entry.resourceId, entry.actor.id, entry.source, entry.details.origin],
+      ['lookup', 'u-caller', 'api', 'a2a']
+    );
     const [start] = eventsOf(RUN_LOG_EVENTS.RUN_START);
     assert.equal(start.data.principal.id, 'u-caller');
   });
