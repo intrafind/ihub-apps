@@ -64,8 +64,69 @@ describe('parseColor', () => {
     assert.deepEqual([grad.r, grad.g, grad.b].map(Math.round), [0, 255, 255]);
   });
 
+  it('parses oklch(), oklab(), lab(), lch() and hwb() (CSS Color 4)', () => {
+    // sRGB red in each notation.
+    for (const red of [
+      'oklch(62.8% 0.2577 29.23)',
+      'oklch(0.628 0.2577 29.23deg)',
+      'oklab(0.628 0.2249 0.1258)',
+      'oklab(62.8% 56.2% 31.4%)',
+      'lab(54.29% 80.82 69.91)',
+      'lch(54.29% 106.84 40.85)',
+      'lch(54.29 71.2% 0.11347turn)',
+      'hwb(0 0% 0%)',
+      'hwb(0grad 0 0)'
+    ]) {
+      assert.ok(
+        distance(toHex(parseColor(red)), '#ff0000') < 3,
+        `${red} → ${toHex(parseColor(red))}`
+      );
+    }
+    // The D65 Lab values of red read as D50 (CSS lab()) give a near red.
+    assert.ok(distance(toHex(parseColor('lab(53.24% 80.09 67.2)')), '#ff0000') < 10);
+    assert.equal(toHex(parseColor('hwb(120 0% 0%)')), '#00ff00');
+    assert.equal(toHex(parseColor(`hwb(${Math.PI}rad 0% 0%)`)), '#00ffff');
+    // Whiteness + blackness ≥ 100 %: a grey.
+    assert.equal(toHex(parseColor('hwb(200 60% 60%)')), '#808080');
+    assert.equal(toHex(parseColor('lab(100% 0 0)')), '#ffffff');
+    assert.equal(toHex(parseColor('oklch(0% 0 0)')), '#000000');
+    // `none` is 0; an achromatic oklch() has no hue.
+    assert.equal(toHex(parseColor('oklch(100% 0 none)')), '#ffffff');
+    assert.equal(toHex(parseColor('lch(none none none)')), '#000000');
+    // The Classic gray-900 token.
+    assert.ok(distance(toHex(parseColor('oklch(21% 0.034 264.665)')), '#101828') < 3);
+  });
+
+  it('reads the alpha of the CSS Color 4 functions', () => {
+    assert.equal(parseColor('oklch(62.8% 0.2577 29.23 / 0.5)').a, 0.5);
+    assert.equal(parseColor('lab(50% 20 30 / 25%)').a, 0.25);
+    assert.equal(parseColor('hwb(120 10% 20% / none)').a, 0);
+    assert.equal(parseColor('lch(50% 30 120 / 2)').a, 1);
+  });
+
+  it('clips colours outside sRGB to the gamut', () => {
+    // A display-p3 green far outside sRGB: every channel stays in 0–255.
+    const green = parseColor('oklch(87% 0.37 142)');
+    for (const channel of [green.r, green.g, green.b]) assert.ok(channel >= 0 && channel <= 255);
+    assert.equal(toHex(green), '#00ff00');
+  });
+
   it('returns null for what it does not understand', () => {
-    for (const value of ['oklch(50% 0.1 20)', 'currentcolor', '#12', 'rgb(1,2)', '', null, 42]) {
+    for (const value of [
+      'color(display-p3 1 0 0)',
+      'color-mix(in oklab, red, blue)',
+      'oklch(50%, 0.1, 20)',
+      'oklch(50% 0.1)',
+      'lch(50% 30 20%)',
+      'hwb(10% 0 0)',
+      'lab(50 1 2 3)',
+      'currentcolor',
+      '#12',
+      'rgb(1,2)',
+      '',
+      null,
+      42
+    ]) {
       assert.equal(parseColor(value), null, String(value));
     }
   });
@@ -202,8 +263,23 @@ describe('getThemeContrastChecks', () => {
     assert.equal(checks.find(c => c.mode === 'dark' && c.id === 'textOnSurface').passes, true);
   });
 
+  it('measures oklch(), lab() and hwb() colours', () => {
+    const checks = getThemeContrastChecks({
+      primaryColor: 'oklch(51.1% 0.262 276.97)',
+      surfaceColor: 'lab(100% 0 0)',
+      textColor: 'hwb(0 0% 100%)',
+      darkMode: { backgroundColor: 'lch(15% 5 260)' }
+    });
+    assert.ok(
+      checks.every(check => typeof check.ratio === 'number' && check.passes !== null),
+      JSON.stringify(checks)
+    );
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    near(surface.ratio, 21, 0.01);
+  });
+
   it('reports pairs it cannot parse as not checked', () => {
-    const checks = getThemeContrastChecks({ surfaceColor: 'oklch(100% 0 0)' });
+    const checks = getThemeContrastChecks({ surfaceColor: 'color(srgb 1 1 1)' });
     assert.equal(checks.length, 6);
     const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
     assert.equal(surface.ratio, null);
@@ -246,6 +322,8 @@ describe('isSafeCssColor and theme validation', () => {
       'rgb(none 2 3)',
       'hsl(0.75turn 100% 50%)',
       'hwb(120 10% 20%)',
+      'hwb(none 10 20 / none)',
+      'lch(52.2% 72.2 0.5turn / 50%)',
       'color(display-p3 1 0 0)',
       'color(srgb 0.1 0.2 0.3 / 50%)'
     ]) {
@@ -271,6 +349,9 @@ describe('isSafeCssColor and theme validation', () => {
       'hsl(10, 50, 50)',
       'oklch(50px 0.1 120)',
       'lab(1deg 2 3)',
+      'lch(50% 30 20%)',
+      'hwb(10% 0 0)',
+      'oklab(0.5, 0.1, 0.1)',
       'color(display-p3 1px 0 0)',
       'color(unknown 1 0 0)',
       'notacolour',
