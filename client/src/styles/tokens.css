@@ -235,7 +235,12 @@
   --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-300));
   --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-400));
   --if-fg-muted: var(--ih-text-muted, var(--if-gray-400));
-  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-300));
+  /* Between gray-400 (4.06:1 on a gray-700 field) and gray-300 (looks like typed text):
+     4.7:1 on gray-700, 6.7:1 on gray-800, still clearly dimmer than the input text. */
+  --if-fg-placeholder: var(
+    --ih-text-muted,
+    color-mix(in oklab, var(--if-gray-400) 65%, var(--if-gray-300))
+  );
   /* gray-400: 5.64:1 on gray-800, 6.82:1 on gray-900. */
   --if-fg-subtle: var(--if-gray-400);
   --if-fg-disabled: var(--if-gray-500);
