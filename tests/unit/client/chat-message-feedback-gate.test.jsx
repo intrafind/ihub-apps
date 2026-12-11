@@ -103,10 +103,12 @@ describe('ChatMessage feedback gate', () => {
 
   it('applies the same gate to the thumbs, the default style', () => {
     const { unmount } = renderMessage({ features: {}, app: { id: 'chat' } });
-    expect(screen.getByTestId('feedback-thumbs')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Helpful' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not helpful' })).toBeInTheDocument();
     expect(screen.queryByTestId('star-rating')).not.toBeInTheDocument();
     unmount();
     renderMessage({ features: { feedback: false }, app: { id: 'chat' } });
-    expect(screen.queryByTestId('feedback-thumbs')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Helpful' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Not helpful' })).not.toBeInTheDocument();
   });
 });
