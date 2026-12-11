@@ -34,12 +34,15 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  /** Handles selecting a menu item via keyboard (Enter/Space) */
-  const handleMenuSelect = useCallback(index => {
-    const items = menuRef.current?.querySelectorAll(
-      '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
-    );
-    items?.[index]?.click();
+  /**
+   * Handles selecting a menu item via keyboard (Enter/Space): activates the
+   * element that has the focus. The index the navigation hook passes counts
+   * every focusable element (the "+N more" groups button too), so looking it up
+   * in the list of menu items could press a different item, such as Sign Out.
+   */
+  const handleMenuSelect = useCallback(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && menuRef.current?.contains(focused)) focused.click();
   }, []);
 
   /** Handles closing the dropdown via Escape key */
@@ -363,12 +366,12 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     aria-checked={enhancedContrast}
                     tabIndex={-1}
                     onClick={toggleEnhancedContrast}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left"
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                   >
                     <Icon
                       name="eye"
                       size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none"
+                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                     />
                     <span className="flex-1">
                       {t('auth.menu.enhancedContrast', 'Enhanced contrast')}

@@ -7,7 +7,12 @@ import LookPicker, { LookPreview } from './LookPicker';
 import IfinderThemeImport from './IfinderThemeImport';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
-import { draftLook, lookColourFor, withLook } from '../utils/lookPreview';
+import {
+  draftLook,
+  inheritedColourFor,
+  isClassicDefaultIgnored,
+  withLook
+} from '../utils/lookPreview';
 import { isValidThemeColor } from '../../../../../shared/theme/themeValidation.js';
 import { getEffectiveThemeColors } from '../../../../../shared/theme/themeContrast.js';
 import { generateThemeCSS } from '../../../../../shared/theme/themeCss.js';
@@ -28,12 +33,23 @@ function StyleEditor({ config, onUpdate, t }) {
   const look = draftLook(config.theme);
   // The look the editor reflects: the draft one while the switch is on, else Classic.
   const activeLook = lookPickerEnabled ? look : 'classic';
+  // Colour fields the admin changed in this session: they show what was typed,
+  // not the colour of the look (utils/lookPreview.js, inheritedColourFor).
+  const [editedFields, setEditedFields] = useState(() => new Set());
+  const markEdited = field =>
+    setEditedFields(prev => (prev.has(field) ? prev : new Set(prev).add(field)));
+  /** The hint under a colour field: why it shows a colour the admin did not type. */
+  const inheritedHint = source =>
+    source === 'light'
+      ? t('admin.ui.styles.look.fromLight', 'From the light mode colour')
+      : t('admin.ui.styles.look.fromLook', 'From the IntraFind look');
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
   const [newVariableError, setNewVariableError] = useState(null);
 
   // Handle theme color changes at the root theme level
   const handleThemeColorChange = (colorKey, color, isDarkMode = false) => {
+    markEdited(isDarkMode ? `dark-${colorKey}` : colorKey);
     // Copy, never mutate: `config.theme` is shared with the saved baseline,
     // and an in-place change would hide the edit from the unsaved-changes check.
     const theme = { ...(config.theme || {}) };
@@ -293,7 +309,7 @@ function StyleEditor({ config, onUpdate, t }) {
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
             {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
-              <p className="-mt-2 mb-4 text-xs text-gray-600 dark:text-gray-400">
+              <p className="-mt-2 mb-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                 {t(
                   'admin.ui.styles.ifinderImport.coloursHint',
                   'Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.'
@@ -304,8 +320,18 @@ function StyleEditor({ config, onUpdate, t }) {
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
                 // In the IntraFind look an unchanged colour shows the look's own
                 // colour, not the shipped Classic value the file holds.
-                const fromLook = lookColourFor(activeLook, 'light', key, config.theme?.[key]);
+                const inherited = inheritedColourFor({
+                  look: activeLook,
+                  mode: 'light',
+                  key,
+                  theme: config.theme,
+                  edited: editedFields.has(key)
+                });
+                const fromLook = inherited?.colour;
                 const currentColor = fromLook ? '' : config.theme?.[key] || defaultColor;
+                const ignored =
+                  editedFields.has(key) &&
+                  isClassicDefaultIgnored(activeLook, 'light', key, config.theme?.[key]);
 
                 return (
                   <div key={key} className="space-y-2">
@@ -339,15 +365,22 @@ function StyleEditor({ config, onUpdate, t }) {
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={fromLook || defaultColor}
-                        aria-describedby={fromLook ? `theme-color-${key}-look` : undefined}
+                        aria-describedby={
+                          fromLook || ignored ? `theme-color-${key}-look` : undefined
+                        }
                       />
                     </div>
-                    {fromLook && (
+                    {(fromLook || ignored) && (
                       <p
                         id={`theme-color-${key}-look`}
-                        className="text-xs text-gray-500 dark:text-gray-400"
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
-                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                        {fromLook
+                          ? inheritedHint(inherited.source)
+                          : t(
+                              'admin.ui.styles.look.classicDefaultIgnored',
+                              'This is the Classic default colour. The IntraFind look shows its own colour instead.'
+                            )}
                       </p>
                     )}
                     {!isValidThemeColor(config.theme?.[key]) && (
@@ -389,13 +422,18 @@ function StyleEditor({ config, onUpdate, t }) {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {darkModeColors.map(({ key, label, default: defaultColor }) => {
-                const fromLook = lookColourFor(
-                  activeLook,
-                  'dark',
+                const inherited = inheritedColourFor({
+                  look: activeLook,
+                  mode: 'dark',
                   key,
-                  config.theme?.darkMode?.[key]
-                );
+                  theme: config.theme,
+                  edited: editedFields.has(`dark-${key}`)
+                });
+                const fromLook = inherited?.colour;
                 const currentColor = fromLook ? '' : config.theme?.darkMode?.[key] || '';
+                const ignored =
+                  editedFields.has(`dark-${key}`) &&
+                  isClassicDefaultIgnored(activeLook, 'dark', key, config.theme?.darkMode?.[key]);
 
                 return (
                   <div key={`dark-${key}`} className="space-y-2">
@@ -428,15 +466,22 @@ function StyleEditor({ config, onUpdate, t }) {
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={fromLook || defaultColor}
-                        aria-describedby={fromLook ? `theme-color-dark-${key}-look` : undefined}
+                        aria-describedby={
+                          fromLook || ignored ? `theme-color-dark-${key}-look` : undefined
+                        }
                       />
                     </div>
-                    {fromLook && (
+                    {(fromLook || ignored) && (
                       <p
                         id={`theme-color-dark-${key}-look`}
-                        className="text-xs text-gray-500 dark:text-gray-400"
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
-                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                        {fromLook
+                          ? inheritedHint(inherited.source)
+                          : t(
+                              'admin.ui.styles.look.classicDefaultIgnored',
+                              'This is the Classic default colour. The IntraFind look shows its own colour instead.'
+                            )}
                       </p>
                     )}
                     {!isValidThemeColor(config.theme?.darkMode?.[key]) && (

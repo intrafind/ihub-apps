@@ -123,10 +123,15 @@ describe('uiThemeState', () => {
 
   test('imported and synced themes are told apart; synced wins', () => {
     const imported = { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } };
-    expect(uiThemeState({ theme: { imported } }).source).toBe('imported');
-    expect(uiThemeState({ theme: { imported, primaryColor: '#e30613' } }).source).toBe('imported');
-    expect(uiThemeState({ theme: { imported: { tokens: {} } } }).source).toBe('default');
-    expect(uiThemeState({ theme: { imported, syncedFrom: 'y' } }).source).toBe('synced');
+    const on = { intrafindLook: true };
+    expect(uiThemeState({ theme: { imported } }, on).source).toBe('imported');
+    expect(uiThemeState({ theme: { imported, primaryColor: '#e30613' } }, on).source).toBe(
+      'imported'
+    );
+    expect(uiThemeState({ theme: { imported: { tokens: {} } } }, on).source).toBe('default');
+    expect(uiThemeState({ theme: { imported, syncedFrom: 'y' } }, on).source).toBe('synced');
+    // With the switch off the import does not apply, so it is not reported.
+    expect(uiThemeState({ theme: { imported } }).source).toBe('default');
   });
 
   test('no colour value reaches a label', () => {

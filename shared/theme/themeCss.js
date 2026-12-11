@@ -33,10 +33,21 @@
  */
 
 import { DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
-import { isAppliedThemeValue, isThemeColorVariable } from './themeValidation.js';
+import {
+  isAppliedThemeValue,
+  isThemeColorVariable,
+  isValidThemeColorOverride
+} from './themeValidation.js';
 import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
-import { isSafeCssColor } from './contrast.js';
 import { importedThemeLayers } from './importedTheme.js';
+import {
+  CONTROL_BORDER_START_PERCENT,
+  controlBorderSurfacePercent,
+  derivesMutedText,
+  getEffectiveThemeColors,
+  mutedTextPercent
+} from './themeContrast.js';
+import { LOOKS } from '../looks.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
 export const THEME_SELECTORS = Object.freeze({
@@ -99,14 +110,28 @@ export function sanitizeCSSValue(value) {
  *   they count as customised
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
  */
-function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
+export function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
   const declarations = [];
   const own = mode === 'light' ? importedValues : {};
   const customised = key => own[key] !== undefined || isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key =>
     importedValues[key] !== undefined || isAppliedThemeValue('light', key, lightValues?.[key]);
+  // The colours this mode shows, to size the derived mixes for their contrast.
+  // The CSS mixes read `var(--if-fg)` and `var(--if-surface)`, whose stock
+  // values depend on the look: size each mix for every look.
+  const colors = LOOKS.map(look => getEffectiveThemeColors(lightValues, look)[mode]);
+  const derivesMuted = derivesMutedText(customised);
 
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
+    const mutedPercent =
+      key === 'textMutedColor' && derivesMuted
+        ? strongest(
+            colors.map(own =>
+              mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor)
+            ),
+            Math.max
+          )
+        : null;
     if (customised(key)) {
       // The admin's applied value wins over the imported one.
       const value = sanitizeCSSValue(
@@ -117,6 +142,19 @@ function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) 
       // A new primary without its own hover colour: derive the hover from it,
       // or hover would stay Classic indigo next to the customer's colour.
       declarations.push([variable, derivedHoverExpression('--ih-primary')]);
+    } else if (mutedPercent !== null) {
+      // A new text, surface or page colour without its own muted colour: mix
+      // the muted text (and the secondary text tokens that read it) from the
+      // text colour and the surface, aiming at 4.5:1, instead of Classic grey.
+      declarations.push([variable, towardSurface('--if-fg', mutedPercent)]);
+    } else if (
+      key === 'textMutedColor' &&
+      mode === 'dark' &&
+      !derivesMuted &&
+      derivesMutedText(lightCustomised)
+    ) {
+      // The muted text derived for light mode must not reach dark mode.
+      declarations.push([variable, 'initial']);
     } else if (mode === 'dark' && !DARK_INHERITS_LIGHT.includes(key) && lightCustomised(key)) {
       // Page and text colours are per mode: a light page colour must not
       // reach dark mode. `initial` lets the token fall back to Classic dark.
@@ -135,7 +173,9 @@ function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) 
   // value does not reach dark mode: `initial` gives back the Classic dark fill.
   for (const [key, derived] of Object.entries(DERIVED_FILL_VARIABLES)) {
     if (customised(key)) {
-      for (const [name, value] of Object.entries(derived)) declarations.push([name, value]);
+      for (const [name, value] of Object.entries(derived)) {
+        declarations.push([name, name === '--ih-border-control' ? controlBorder(colors) : value]);
+      }
     } else if (mode === 'dark' && lightCustomised(key)) {
       for (const name of Object.keys(derived)) declarations.push([name, 'initial']);
     }
@@ -149,7 +189,45 @@ function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) 
  * @param {number} percent - Share of the base colour
  * @returns {string}
  */
-const towardText = (base, percent) => `color-mix(in oklab, var(${base}) ${percent}%, var(--if-fg))`;
+const towardText = (base, percent) =>
+  percent <= 0 ? 'var(--if-fg)' : `color-mix(in oklab, var(${base}) ${percent}%, var(--if-fg))`;
+
+/**
+ * `color-mix()` of a text colour token and the surface.
+ * @param {string} base - e.g. `--if-fg`
+ * @param {number} percent - Share of the text colour
+ * @returns {string}
+ */
+const towardSurface = (base, percent) =>
+  percent >= 100
+    ? `var(${base})`
+    : `color-mix(in oklab, var(${base}) ${percent}%, var(--if-surface))`;
+
+/**
+ * The control border on a customised surface: mixed from the surface and the
+ * text colour so it reaches 3:1 against the surface and the control fill
+ * (`controlBorderSurfacePercent`); the text colour when no mix does.
+ * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function controlBorder(colors) {
+  const percent = strongest(
+    colors.map(own => controlBorderSurfacePercent(own.surfaceColor, own.textColor)),
+    Math.min
+  );
+  return towardText('--if-surface', percent ?? CONTROL_BORDER_START_PERCENT);
+}
+
+/**
+ * The share that satisfies every look: the strongest of the computed ones.
+ * @param {Array<number|null>} percents - null where a colour cannot be parsed
+ * @param {Math.min|Math.max} pick - Which end is the stronger one
+ * @returns {number|null} null when no share could be computed
+ */
+function strongest(percents, pick) {
+  const known = percents.filter(percent => percent !== null);
+  return known.length > 0 ? pick(...known) : null;
+}
 
 /**
  * The `--ih-*` fills derived from a customised page or surface colour
@@ -185,8 +263,9 @@ export function buildCssVariableDeclarations(cssVariables) {
   const declarations = [];
   for (const [name, value] of Object.entries(cssVariables)) {
     if (typeof value !== 'string') continue;
-    // An override of a theme colour (`ih-primary` …) must be a colour, as the key is.
-    if (isThemeColorVariable(name) && !isSafeCssColor(value)) continue;
+    // An override of a theme colour (`ih-primary` …) must be a colour, as the
+    // key is, or a `var()` reference to one.
+    if (isThemeColorVariable(name) && !isValidThemeColorOverride(value)) continue;
     const sanitizedName = sanitizeCSSName(name.replace(/^--/, ''));
     const sanitizedValue = sanitizeCSSValue(value);
     if (sanitizedName && sanitizedValue) declarations.push([`--${sanitizedName}`, sanitizedValue]);
@@ -219,17 +298,21 @@ function renderRule(selector, declarations) {
  * Generate CSS from theme configuration.
  *
  * @param {Object} theme - `ui.json` `theme`
+ * @param {Object} [options]
+ * @param {boolean} [options.importEnabled=true] - Whether `theme.imported` applies. The
+ *   server passes `features.intrafindLook`: while the switch is off, the import
+ *   UI is hidden, so an import must not change the page either.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme) {
+export function generateThemeCSS(theme, { importEnabled = true } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
-  const imported = importedThemeLayers(theme);
+  const imported = importedThemeLayers(importEnabled ? theme : { ...theme, imported: undefined });
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 

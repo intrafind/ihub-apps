@@ -7100,7 +7100,8 @@
           "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
           "pass": "Lesbar",
-          "fail": "Zu gering"
+          "fail": "Zu gering",
+          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen"
         },
         "look": {
           "title": "Erscheinungsbild",
@@ -7108,7 +7109,9 @@
           "intrafindHint": "Farben, Schrift und Formen von iFinder",
           "classic": "Klassisch",
           "classicHint": "Das Aussehen früherer Versionen",
-          "fromLook": "Aus dem IntraFind-Erscheinungsbild"
+          "fromLook": "Aus dem IntraFind-Erscheinungsbild",
+          "fromLight": "Aus der Farbe des hellen Modus",
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
         },
         "ifinderImport": {
           "title": "iFinder-Theme importieren",
@@ -7149,15 +7152,39 @@
             "invalid-colour": "Keine gültige Farbe",
             "invalid-length": "Keine gültige Länge",
             "font-not-allowed": "Eine Schrift, die iHub nicht erlaubt",
-            "unresolved": "Verweist auf einen Wert, den die Datei nicht definiert"
+            "unresolved": "Verweist auf einen Wert, den die Datei nicht definiert",
+            "unmeasurable": "Keine Farbe, deren Kontrast iHub prüfen kann (Hex, rgb() oder hsl(), voll deckend)",
+            "read-failed": "Die Datei konnte nicht gelesen werden",
+            "contrast": "Zu wenig Kontrast"
           },
           "pair": {
             "text-on-bg": "Fließtext auf der Seite",
+            "text-on-surface": "Fließtext auf Karten und Panels",
+            "text-on-subtle": "Fließtext auf grauen Panels",
+            "strong-on-bg": "Überschriften auf der Seite",
+            "muted-on-bg": "Sekundärtext auf der Seite",
+            "placeholder-on-bg": "Platzhaltertext auf der Seite",
             "on-primary": "Weiße Schrift auf der Primärfarbe",
+            "on-primary-hover": "Weiße Schrift auf der Hover-Farbe",
+            "on-primary-pressed": "Weiße Schrift auf der Farbe beim Drücken",
+            "primary-fg-on-bg": "Text in der Primärfarbe auf der Seite",
             "primary-fg-on-subtle": "Text in der Primärfarbe auf der hellen Tönung",
-            "focus-on-bg": "Fokusrahmen auf der Seite"
+            "text-on-primary-subtle": "Fließtext auf der hellen Tönung",
+            "link-on-bg": "Links auf der Seite",
+            "link-visited-on-bg": "Besuchte Links auf der Seite",
+            "success-on-bg": "Erfolgstext auf der Seite",
+            "success-on-tint": "Erfolgstext auf seiner Tönung",
+            "info-on-bg": "Infotext auf der Seite",
+            "info-on-tint": "Infotext auf seiner Tönung",
+            "warning-on-bg": "Warntext auf der Seite",
+            "warning-on-tint": "Warntext auf seiner Tönung",
+            "danger-on-bg": "Fehlertext auf der Seite",
+            "danger-on-tint": "Fehlertext auf seiner Tönung",
+            "focus-on-bg": "Fokusrahmen auf der Seite",
+            "control-border-on-bg": "Feldrahmen auf der Seite"
           },
-          "coloursHint": "Farben, die ihren ausgelieferten Wert behalten, verwenden Ihre importierten iFinder-Farben. Eine Farbe, die Sie hier ändern, hat Vorrang vor dem Import."
+          "coloursHint": "Farben, die ihren ausgelieferten Wert behalten, verwenden Ihre importierten iFinder-Farben. Eine Farbe, die Sie hier ändern, hat Vorrang vor dem Import.",
+          "droppedForContrast": "Nicht übernommen: zu wenig Kontrast, iHub behält seinen eigenen Wert"
         }
       },
       "resource": "UI-Einstellungen",

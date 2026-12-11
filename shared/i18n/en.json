@@ -6584,7 +6584,8 @@
           "warningTitle": "Some text may be hard to read",
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
           "pass": "Readable",
-          "fail": "Too low"
+          "fail": "Too low",
+          "unchecked": "Not checked: this colour format cannot be measured"
         },
         "look": {
           "title": "Look",
@@ -6592,7 +6593,9 @@
           "intrafindHint": "Colours, font and shapes of iFinder",
           "classic": "Classic",
           "classicHint": "The look of earlier versions",
-          "fromLook": "From the IntraFind look"
+          "fromLook": "From the IntraFind look",
+          "fromLight": "From the light mode colour",
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead."
         },
         "ifinderImport": {
           "title": "Import iFinder theme",
@@ -6633,15 +6636,39 @@
             "invalid-colour": "Not a valid colour",
             "invalid-length": "Not a valid length",
             "font-not-allowed": "A font iHub does not allow",
-            "unresolved": "Refers to a value the file does not define"
+            "unresolved": "Refers to a value the file does not define",
+            "unmeasurable": "Not a colour iHub can check for contrast (use hex, rgb() or hsl(), fully opaque)",
+            "read-failed": "The file could not be read",
+            "contrast": "Too little contrast"
           },
           "pair": {
             "text-on-bg": "Body text on the page",
+            "text-on-surface": "Body text on cards and panels",
+            "text-on-subtle": "Body text on grey panels",
+            "strong-on-bg": "Headings on the page",
+            "muted-on-bg": "Secondary text on the page",
+            "placeholder-on-bg": "Placeholder text on the page",
             "on-primary": "White text on the primary colour",
+            "on-primary-hover": "White text on the hover colour",
+            "on-primary-pressed": "White text on the pressed colour",
+            "primary-fg-on-bg": "Primary-coloured text on the page",
             "primary-fg-on-subtle": "Primary-coloured text on the light tint",
-            "focus-on-bg": "Focus ring on the page"
+            "text-on-primary-subtle": "Body text on the light tint",
+            "link-on-bg": "Links on the page",
+            "link-visited-on-bg": "Visited links on the page",
+            "success-on-bg": "Success text on the page",
+            "success-on-tint": "Success text on its tint",
+            "info-on-bg": "Information text on the page",
+            "info-on-tint": "Information text on its tint",
+            "warning-on-bg": "Warning text on the page",
+            "warning-on-tint": "Warning text on its tint",
+            "danger-on-bg": "Error text on the page",
+            "danger-on-tint": "Error text on its tint",
+            "focus-on-bg": "Focus ring on the page",
+            "control-border-on-bg": "Field borders on the page"
           },
-          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import."
+          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.",
+          "droppedForContrast": "Not imported: too little contrast, iHub keeps its own value"
         }
       },
       "resource": "UI settings",

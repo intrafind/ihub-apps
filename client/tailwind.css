@@ -160,6 +160,18 @@
      indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
   --color-admin-accent-fg-dark: var(--if-primary-400);
 
+  /* Text utilities of the primary ramp read the text tokens (tokens.css), so a
+     look can keep its fills and still give text 4.5:1. */
+  --text-color-primary: var(--if-primary-text);
+  --text-color-admin-accent: var(--if-primary-text);
+  --text-color-admin-accent-fg-dark: var(--if-primary-text-400);
+  --text-color-indigo-300: var(--if-primary-text-300);
+  --text-color-indigo-400: var(--if-primary-text-400);
+  --text-color-indigo-500: var(--if-primary-text-500);
+  --text-color-indigo-600: var(--if-primary-text-600);
+  --text-color-indigo-700: var(--if-primary-text-700);
+  --text-color-indigo-800: var(--if-primary-text-800);
+
   --color-indigo-50: var(--if-primary-50);
   --color-indigo-100: var(--if-primary-100);
   --color-indigo-200: var(--if-primary-200);
@@ -238,6 +250,27 @@
 @theme inline {
   --color-admin-control-border: var(--color-gray-500);
   --color-admin-control-border-dark: var(--color-gray-400);
+
+  /* Text and hover fills on the fixed admin surfaces (white, gray-800): the
+     gray pairs the admin pages use, as named roles. They follow the look's
+     gray ramp, not the customer's text colour, because the surfaces are fixed. */
+  --color-admin-fg: var(--color-gray-900);
+  --color-admin-fg-dark: var(--color-gray-100);
+  --color-admin-fg-secondary: var(--color-gray-600);
+  --color-admin-fg-secondary-dark: var(--color-gray-400);
+  --color-admin-fg-muted: var(--color-gray-500);
+  --color-admin-fg-muted-dark: var(--color-gray-400);
+  --color-admin-hover: var(--color-gray-50);
+  --color-admin-hover-dark: var(--color-gray-800);
+  --color-admin-fg-body: var(--color-gray-700);
+  --color-admin-fg-body-dark: var(--color-gray-300);
+  --color-admin-hover-strong: var(--color-gray-100);
+  --color-admin-hover-strong-dark: var(--color-gray-700);
+  --color-admin-inset: var(--color-gray-50);
+  --color-admin-inset-dark: var(--color-gray-800);
+  --color-admin-field-dark: var(--color-gray-700);
+  --color-admin-divider: var(--color-gray-100);
+  --color-admin-divider-dark: var(--color-gray-800);
 }
 
 /*
