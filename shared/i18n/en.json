@@ -6577,7 +6577,8 @@
           "warningTitle": "Some text may be hard to read",
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
           "pass": "Readable",
-          "fail": "Too low"
+          "fail": "Too low",
+          "unchecked": "Not checked: this colour format cannot be measured"
         }
       },
       "resource": "UI settings",

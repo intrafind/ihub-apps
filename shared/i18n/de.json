@@ -7084,7 +7084,8 @@
           "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
           "pass": "Lesbar",
-          "fail": "Zu gering"
+          "fail": "Zu gering",
+          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen"
         }
       },
       "resource": "UI-Einstellungen",

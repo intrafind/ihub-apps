@@ -96,7 +96,9 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
           {title}
         </h2>
         {description && <div className="mt-2 text-sm text-fg-muted-strong">{description}</div>}
-        <p className="mt-3 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900 dark:text-amber-200">
+        {/* Dark banners: the Classic tint laid over a fixed gray-800 (the
+            Classic surface), so the pale text stays readable on any surface. */}
+        <p className="mt-3 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 dark:bg-linear-to-r dark:from-amber-900/30 dark:to-amber-900/30 p-3 text-sm text-amber-900 dark:text-amber-200">
           {t(
             'common.secretReveal.onlyOnce',
             'This is the only time the secret is shown. Store it now.'
@@ -115,7 +117,9 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
             autoComplete="off"
             spellCheck={false}
             onFocus={event => event.target.select()}
-            className="w-full min-w-0 rounded-md border border-line-control bg-sunken text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
+            // Fill derived from a customised surface (--ih-surface-inset), else
+            // the Classic gray-50 / gray-900.
+            className="w-full min-w-0 rounded-md border border-line-control bg-[var(--ih-surface-inset,var(--color-gray-50))] dark:bg-[var(--ih-surface-inset,var(--color-gray-900))] text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
           />
           <button
             type="button"
@@ -134,7 +138,7 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
         {warned && !copied && (
           <div
             role="alert"
-            className="mt-2 rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200"
+            className="mt-2 rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-gray-800 dark:bg-linear-to-r dark:from-red-900/30 dark:to-red-900/30 p-3 text-sm text-red-800 dark:text-red-200"
           >
             {t(
               'common.secretReveal.notCopiedWarning',

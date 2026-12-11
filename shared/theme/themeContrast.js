@@ -40,8 +40,8 @@ import { isAppliedThemeValue } from './themeValidation.js';
  * @property {'light'|'dark'} mode
  * @property {string} foreground - Text colour, hex
  * @property {string} background - Background colour, hex
- * @property {number} ratio - WCAG contrast ratio
- * @property {boolean} passes - Whether the ratio meets `MIN_TEXT_CONTRAST`
+ * @property {number|null} ratio - WCAG contrast ratio; null when a colour cannot be parsed
+ * @property {boolean|null} passes - Whether the ratio meets `MIN_TEXT_CONTRAST`; null when not checked
  */
 
 /**
@@ -113,10 +113,13 @@ export function controlBorderSurfacePercent(surface, text) {
 
 /**
  * The share of the text colour (in percent) for the muted text derived from a
- * customised text colour: `color-mix(in oklab, text P%, surface)`. It starts
- * at {@link MUTED_TEXT_START_PERCENT} and moves towards the text colour until
- * the muted text reaches 4.5:1 on the surface, the page and the sunken fill.
- * When no mix does, it is 100: the text colour itself.
+ * customised text, surface or page colour: `color-mix(in oklab, text P%,
+ * surface)`. It starts at {@link MUTED_TEXT_START_PERCENT} and moves towards
+ * the text colour until the muted text reaches 4.5:1 on the surface, the page
+ * and the sunken fill, each as the screen shows it (a translucent colour over
+ * what is behind it, mixed with premultiplied alpha as `color-mix()` does).
+ * When no mix does, it is 100: the text colour itself, which can still be
+ * below 4.5:1.
  *
  * @param {string} text - The text colour of the mode
  * @param {string} surface - The surface colour of the mode
@@ -128,18 +131,34 @@ export function controlBorderSurfacePercent(surface, text) {
 export function mutedTextPercent(text, surface, background) {
   const sunken = toHex(mixOklab(background, text, SUNKEN_FILL_PERCENT / 100));
   if (!sunken || !parseColor(surface)) return null;
+  const page = shownOver(background, '#ffffff');
+  const backdrops = [shownOver(surface, page), page, shownOver(sunken, page)];
   for (let percent = MUTED_TEXT_START_PERCENT; percent < 100; percent += 1) {
     const muted = toHex(mixOklab(text, surface, percent / 100));
-    if (lowestContrast(muted, [surface, background, sunken]) >= MIN_TEXT_CONTRAST) return percent;
+    if (lowestContrast(muted, backdrops) >= MIN_TEXT_CONTRAST) return percent;
   }
   return 100;
+}
+
+/** The colours whose change derives the muted text, unless it is set itself. */
+export const MUTED_TEXT_SOURCES = Object.freeze(['textColor', 'surfaceColor', 'backgroundColor']);
+
+/**
+ * Whether a mode derives its muted text: the admin changed the text, surface
+ * or page colour of the mode but not its muted text colour.
+ * @param {(key: string) => boolean} customised - Whether a key of the mode is applied
+ * @returns {boolean}
+ */
+export function derivesMutedText(customised) {
+  return !customised('textMutedColor') && MUTED_TEXT_SOURCES.some(key => customised(key));
 }
 
 /**
  * The colours the screen shows for a theme, per mode, by the rules of
  * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
- * the light value, else the Classic colour. A customised text colour without
- * its own muted colour gives a derived muted colour ({@link mutedTextPercent}).
+ * the light value, else the Classic colour. A customised text, surface or page
+ * colour without its own muted colour gives a derived muted colour
+ * ({@link mutedTextPercent}).
  *
  * @param {Object} [theme] - `ui.json` `theme`
  * @returns {{light: Record<string,string>, dark: Record<string,string>}} keyed like `theme`
@@ -165,10 +184,7 @@ export function getEffectiveThemeColors(theme = {}) {
     ['dark', dark]
   ]) {
     const own = colors[mode];
-    if (
-      isAppliedThemeValue(mode, 'textColor', values.textColor) &&
-      !isAppliedThemeValue(mode, 'textMutedColor', values.textMutedColor)
-    ) {
+    if (derivesMutedText(key => isAppliedThemeValue(mode, key, values[key]))) {
       const percent = mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor);
       if (percent !== null) {
         own.textMutedColor = toHex(mixOklab(own.textColor, own.surfaceColor, percent / 100));
@@ -205,12 +221,16 @@ function shownOver(fill, page) {
 }
 
 /**
- * Builds one check, or null when a colour cannot be parsed.
- * @returns {ContrastCheck|null}
+ * Builds one check. A colour the calculator cannot parse (such as `oklch()`)
+ * gives a check with `ratio` and `passes` null, so the editor can say the
+ * pair was not checked.
+ * @returns {ContrastCheck}
  */
 function check(id, mode, foreground, background) {
   const ratio = contrastRatio(foreground, background);
-  if (ratio === null) return null;
+  if (ratio === null) {
+    return { id, mode, foreground, background, ratio: null, passes: null };
+  }
   return {
     id,
     mode,
@@ -225,10 +245,10 @@ function check(id, mode, foreground, background) {
  * Computes the contrast checks for a `ui.json` theme.
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
- * @returns {ContrastCheck[]} up to six checks; colours that cannot be parsed are skipped
+ * @returns {ContrastCheck[]} six checks; a pair that cannot be parsed has `ratio` null
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
- *   .filter(c => !c.passes); // the pairs to warn about
+ *   .filter(c => c.passes === false); // the pairs to warn about
  */
 export function getThemeContrastChecks(theme = {}) {
   const colors = getEffectiveThemeColors(theme);
@@ -236,16 +256,28 @@ export function getThemeContrastChecks(theme = {}) {
   const lightBackground = colors.light.backgroundColor;
   const darkPrimary = colors.dark.primaryColor;
   const darkBackground = colors.dark.backgroundColor;
-  const darkPrimaryText = estimateRampStep(darkPrimary, 400);
+  // Unparsable primary: keep the primary itself, so the check reports "not checked".
+  const darkPrimaryText = estimateRampStep(darkPrimary, 400) ?? darkPrimary;
 
   return [
     // A translucent primary shows the page through it: check white text on what is shown.
     check('onPrimary', 'light', '#ffffff', shownOver(lightPrimary, lightBackground)),
     check('primaryOnBackground', 'light', lightPrimary, lightBackground),
     check('onPrimary', 'dark', '#ffffff', shownOver(darkPrimary, darkBackground)),
-    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null,
-    // Cards, menus and dialogs: a dark surface needs a light text colour, and the reverse.
-    check('textOnSurface', 'light', colors.light.textColor, colors.light.surfaceColor),
-    check('textOnSurface', 'dark', colors.dark.textColor, colors.dark.surfaceColor)
-  ].filter(Boolean);
+    check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground),
+    // Cards, menus and dialogs: a dark surface needs a light text colour, and
+    // the reverse. A translucent surface shows the page through it.
+    check(
+      'textOnSurface',
+      'light',
+      colors.light.textColor,
+      shownOver(colors.light.surfaceColor, lightBackground)
+    ),
+    check(
+      'textOnSurface',
+      'dark',
+      colors.dark.textColor,
+      shownOver(colors.dark.surfaceColor, darkBackground)
+    )
+  ];
 }
