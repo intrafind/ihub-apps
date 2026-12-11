@@ -7091,7 +7091,8 @@
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
           "pass": "Lesbar",
           "fail": "Zu gering",
-          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen"
+          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen",
+          "uncheckedReference": "Nicht geprüft: Diese Farbe ist ein Verweis auf eine CSS-Variable"
         },
         "look": {
           "title": "Erscheinungsbild",

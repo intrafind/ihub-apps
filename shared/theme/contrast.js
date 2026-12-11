@@ -35,8 +35,12 @@ export const MIN_TEXT_CONTRAST = 4.5;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
-/** A CSS `<number>`: `12`, `-1.5`, `.5`, `1e3`. */
-const NUMBER = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
+/**
+ * A CSS `<number>`: `12`, `-1.5`, `100.0`, `.5`, `1e3`. A decimal point needs a
+ * digit after it: CSS reads `100.` as `100` and a stray `.`, so the colour
+ * would not render.
+ */
+const NUMBER = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[-+]?\d+)?`;
 const NUMBER_RE = new RegExp(`^${NUMBER}$`);
 const PERCENT_RE = new RegExp(`^${NUMBER}%$`);
 const HUE_RE = new RegExp(`^(${NUMBER})(deg|rad|grad|turn)?$`);
@@ -151,8 +155,8 @@ function hslToRgb(hue, saturation, lightness) {
  * and blackness. When they add up to 100 % or more, the colour is the grey
  * `whiteness / (whiteness + blackness)`.
  * @param {number} hue - Degrees
- * @param {number} whiteness - 0–1
- * @param {number} blackness - 0–1
+ * @param {number} whiteness - 0 or more (1 is 100 %)
+ * @param {number} blackness - 0 or more (1 is 100 %)
  * @returns {{r:number,g:number,b:number}} channels 0–255
  */
 function hwbToRgb(hue, whiteness, blackness) {
@@ -262,11 +266,13 @@ const SPACE_SYNTAX_PARSERS = Object.freeze({
     const L = clamp(parseScalar(l, 1), 0, 1);
     return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
   },
+  // Only negatives are clamped: above 100 %, the ratio of whiteness to
+  // blackness still sets the grey (`hwbToRgb` normalises their sum).
   hwb: ([h, w, b]) =>
     hwbToRgb(
       parseHue(h, true),
-      clamp(parseScalar(w, 100) / 100, 0, 1),
-      clamp(parseScalar(b, 100) / 100, 0, 1)
+      Math.max(0, parseScalar(w, 100) / 100),
+      Math.max(0, parseScalar(b, 100) / 100)
     )
 });
 
