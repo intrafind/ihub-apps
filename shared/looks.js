@@ -171,7 +171,16 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-gray-500': '#636b74',
     '--if-gray-600': '#5c6570',
     '--if-gray-700': '#3e444c',
-    '--if-gray-900': '#14171a'
+    '--if-gray-900': '#14171a',
+    '--if-gray-50': '#f9fafa',
+    '--if-primary-100': mix(PRIMARY, '#ffffff', 0.15),
+    // Primary-coloured text (text-indigo-*, text-primary): darker than the fills
+    '--if-primary-text': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-400': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-500': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-600': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-700': mix(PRIMARY, '#000000', 0.8),
+    '--if-primary-text-800': mix(PRIMARY, '#000000', 0.75)
   }),
   dark: Object.freeze({
     '--if-bg': '#14171a',
@@ -229,7 +238,14 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-gray-400': '#979ea5',
     '--if-gray-300': '#cdd1d5',
     '--if-gray-800': '#292e33',
-    '--if-gray-900': '#14171a'
+    '--if-gray-900': '#14171a',
+    '--if-gray-700': '#3e444c',
+    '--if-primary-text': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-400': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-500': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-800': mix(PRIMARY, '#ffffff', 0.4)
   }),
   enhancedLight: Object.freeze({
     '--if-fg': '#14171a',
@@ -260,6 +276,9 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-warning': '#8f2a08',
     // --if-primary-600 is var(--if-primary) (tokens.css)
     '--if-primary-600': mix(PRIMARY, '#000000', 0.78),
+    '--if-primary-text': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
+    '--if-primary-text-600': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
+    '--if-primary-text-700': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.8),
     '--if-gray-400': '#5c6570',
     '--if-gray-500': '#4b525a',
     '--if-gray-600': '#3e444c'
@@ -296,7 +315,12 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-info': '#8fd6ee',
     '--if-warning': '#ffb07a',
     '--if-gray-400': '#b5bbbf',
-    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45)
+    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-400': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-500': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.4)
   })
 });
 
@@ -393,5 +417,16 @@ export const LOOK_CONTRAST_PAIRS = Object.freeze([
   ['--if-gray-600', '--if-gray-100', 'text', ['light', 'enhancedLight']],
   ['--if-primary-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
   ['--if-gray-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
-  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']]
+  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  // Primary-coloured text (text-indigo-600/700, text-primary, text-admin-accent)
+  // on the pages, the greys and the primary tints it sits on.
+  ...['--if-bg', '--if-gray-50', '--if-gray-100', '--if-primary-subtle', '--if-primary-100'].map(
+    bg => ['--if-primary-text-600', bg, 'text', ['light', 'enhancedLight']]
+  ),
+  ['--if-primary-text', '--if-gray-50', 'text', ['light', 'enhancedLight']],
+  ['--if-primary-text-700', '--if-primary-subtle-strong', 'text', ['light', 'enhancedLight']],
+  ['--if-primary-text-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-text-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-text-400', '--if-gray-700', 'text', ['dark']],
+  ['--if-primary-text-600', '--if-surface', 'text', ['dark', 'enhancedDark']]
 ]);

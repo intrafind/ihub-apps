@@ -220,6 +220,43 @@
   box-shadow: 0 0 0 0.25rem rgba(250, 204, 21, 0.12);
 }
 
+/*
+ * iAssistant patterns (features.intrafindLook): square-cornered citation chips
+ * in the primary tint, 12px text. Hover and the active chip take the stronger
+ * tint with the body colour (the muted colour fails on it). Dark mode uses the
+ * same tokens.
+ */
+[data-patterns='family'] .streaming-markdown a.source-citation,
+[data-patterns='family'][data-theme='dark'] .streaming-markdown a.source-citation {
+  border-radius: 4px;
+  background-color: var(--if-primary-subtle);
+  color: var(--if-primary-fg) !important;
+  font-size: 0.75rem;
+  height: 1.25rem;
+  min-width: 1.25rem;
+}
+
+[data-patterns='family'] .streaming-markdown a.source-citation:hover,
+[data-patterns='family'] .streaming-markdown a.source-citation.source-citation-active,
+[data-patterns='family'][data-theme='dark'] .streaming-markdown a.source-citation:hover,
+[data-patterns='family'][data-theme='dark']
+  .streaming-markdown
+  a.source-citation.source-citation-active {
+  background-color: var(--if-primary-subtle-strong);
+  color: var(--if-fg) !important;
+}
+
+[data-patterns='family'] .streaming-markdown a.source-citation:focus-visible {
+  outline: 2px solid var(--if-focus);
+  outline-offset: 2px;
+}
+
+[data-patterns='family'] .streaming-markdown .source-citation-passage,
+[data-patterns='family'][data-theme='dark'] .streaming-markdown .source-citation-passage {
+  background-color: var(--if-highlight);
+  box-shadow: 0 0 0 0.25rem var(--if-highlight);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .streaming-markdown a.source-citation,
   .streaming-markdown .source-citation-passage {

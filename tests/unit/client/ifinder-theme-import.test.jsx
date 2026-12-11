@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import IfinderThemeImport from '../../../client/src/features/admin/components/IfinderThemeImport';
 import StyleEditor from '../../../client/src/features/admin/components/StyleEditor';
@@ -44,7 +45,59 @@ const SAMPLE = `:root {
   --ifs-tab-color: var(--ifs-primary-color);
 }`;
 
+/** The component with its draft held in state, as the Style Editor holds it. */
+function Harness({ initial = { theme: {} } }) {
+  const [config, setConfig] = useState(initial);
+  return <IfinderThemeImport config={config} onUpdate={setConfig} look="intrafind" t={t} />;
+}
+
+const openAndCheck = text => {
+  fireEvent.click(screen.getByRole('button', { name: /Import (another )?iFinder theme/ }));
+  fireEvent.change(screen.getByLabelText('Theme file content'), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: 'Check values' }));
+};
+
 describe('IfinderThemeImport', () => {
+  it('marks the values the contrast guard keeps out and names them', () => {
+    render(<Harness />);
+    openAndCheck(':root { --ifs-primary-color: #ffe066; --ifs-source-title: #0052cc; }');
+    expect(screen.getByRole('list', { name: 'Values iHub takes (1)' })).toBeInTheDocument();
+    expect(screen.getByText(/Not imported: too little contrast/)).toBeInTheDocument();
+    const warning = screen.getByTestId('ifinder-import-contrast');
+    expect(warning).toHaveTextContent('White text on the primary colour');
+    expect(warning).toHaveTextContent('--if-primary');
+  });
+
+  it('moves focus to the status after Apply and to the open button after Remove', async () => {
+    render(<Harness />);
+    openAndCheck(SAMPLE);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(screen.getByTestId('ifinder-import-status')).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove import' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Import iFinder theme' })).toHaveFocus()
+    );
+  });
+
+  it('ties a file error to the upload field and survives a file that cannot be read', async () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Import iFinder theme' }));
+    const input = document.querySelector('input[type="file"]');
+    const broken = { name: 'custom.css', size: 10, text: () => Promise.reject(new Error('io')) };
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [broken] } });
+    });
+    const error = await screen.findByText('The file could not be read');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input.getAttribute('aria-describedby')).toContain(error.id);
+
+    const big = { name: 'custom.css', size: 600 * 1024, text: async () => '' };
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [big] } });
+    });
+    expect(screen.getByText('The file is larger than 512 KB.')).toBeInTheDocument();
+  });
+
   it('lists taken and skipped values, previews them and applies them to the draft', () => {
     const onUpdate = jest.fn();
     render(

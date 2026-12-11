@@ -33,13 +33,17 @@
  */
 
 import { DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
-import { isAppliedThemeValue, isThemeColorVariable } from './themeValidation.js';
+import {
+  isAppliedThemeValue,
+  isThemeColorVariable,
+  isValidThemeColorOverride
+} from './themeValidation.js';
 import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
-import { isSafeCssColor } from './contrast.js';
 import { importedThemeLayers } from './importedTheme.js';
 import {
   CONTROL_BORDER_START_PERCENT,
   controlBorderSurfacePercent,
+  derivesMutedText,
   getEffectiveThemeColors,
   mutedTextPercent
 } from './themeContrast.js';
@@ -125,7 +129,7 @@ export function buildThemeVariables(theme, mode = 'light') {
  *   they count as customised
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
  */
-function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
+export function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
   const declarations = [];
   const own = mode === 'light' ? importedValues : {};
   const customised = key => own[key] !== undefined || isAppliedThemeValue(mode, key, values?.[key]);
@@ -135,10 +139,11 @@ function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) 
   // The CSS mixes read `var(--if-fg)` and `var(--if-surface)`, whose stock
   // values depend on the look: size each mix for every look.
   const colors = LOOKS.map(look => getEffectiveThemeColors(lightValues, look)[mode]);
+  const derivesMuted = derivesMutedText(customised);
 
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
     const mutedPercent =
-      key === 'textMutedColor' && !customised(key) && customised('textColor')
+      key === 'textMutedColor' && derivesMuted
         ? strongest(
             colors.map(own =>
               mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor)
@@ -157,15 +162,15 @@ function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) 
       // or hover would stay Classic indigo next to the customer's colour.
       declarations.push([variable, derivedHoverExpression('--ih-primary')]);
     } else if (mutedPercent !== null) {
-      // A new text colour without its own muted colour: mix the muted text
-      // (and the secondary text tokens that read it) from the text colour and
-      // the surface, strong enough for 4.5:1, instead of Classic grey.
+      // A new text, surface or page colour without its own muted colour: mix
+      // the muted text (and the secondary text tokens that read it) from the
+      // text colour and the surface, aiming at 4.5:1, instead of Classic grey.
       declarations.push([variable, towardSurface('--if-fg', mutedPercent)]);
     } else if (
       key === 'textMutedColor' &&
       mode === 'dark' &&
-      !customised('textColor') &&
-      lightCustomised('textColor')
+      !derivesMuted &&
+      derivesMutedText(lightCustomised)
     ) {
       // The muted text derived for light mode must not reach dark mode.
       declarations.push([variable, 'initial']);
@@ -277,8 +282,9 @@ export function buildCssVariableDeclarations(cssVariables) {
   const declarations = [];
   for (const [name, value] of Object.entries(cssVariables)) {
     if (typeof value !== 'string') continue;
-    // An override of a theme colour (`ih-primary` …) must be a colour, as the key is.
-    if (isThemeColorVariable(name) && !isSafeCssColor(value)) continue;
+    // An override of a theme colour (`ih-primary` …) must be a colour, as the
+    // key is, or a `var()` reference to one.
+    if (isThemeColorVariable(name) && !isValidThemeColorOverride(value)) continue;
     const sanitizedName = sanitizeCSSName(name.replace(/^--/, ''));
     const sanitizedValue = sanitizeCSSValue(value);
     if (sanitizedName && sanitizedValue) declarations.push([`--${sanitizedName}`, sanitizedValue]);
@@ -311,17 +317,21 @@ function renderRule(selector, declarations) {
  * Generate CSS from theme configuration.
  *
  * @param {Object} theme - `ui.json` `theme`
+ * @param {Object} [options]
+ * @param {boolean} [options.importEnabled=true] - Whether `theme.imported` applies. The
+ *   server passes `features.intrafindLook`: while the switch is off, the import
+ *   UI is hidden, so an import must not change the page either.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme) {
+export function generateThemeCSS(theme, { importEnabled = true } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
-  const imported = importedThemeLayers(theme);
+  const imported = importedThemeLayers(importEnabled ? theme : { ...theme, imported: undefined });
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 

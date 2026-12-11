@@ -36,6 +36,8 @@ import crypto from 'node:crypto';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
+import { isFeatureEnabled } from '../featureRegistry.js';
+import { LOOK_FEATURE_ID } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
 import {
   CSS_VARIABLE_SELECTORS,
@@ -85,7 +87,10 @@ export default function registerThemeRoutes(app) {
       // page through one channel, a <style> the client appends last in <head>
       // (client/src/shared/theme/useThemeStyles.js), where its own @import
       // rules work and it wins over the app CSS.
-      const fullCSS = generateThemeCSS(theme);
+      // An imported iFinder theme applies only while the IntraFind look switch
+      // is on, like the import UI that shows and removes it.
+      const importEnabled = isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {});
+      const fullCSS = generateThemeCSS(theme, { importEnabled });
 
       // Generate ETag for caching
       const etag = generateETag(fullCSS);

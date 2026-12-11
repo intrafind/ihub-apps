@@ -351,6 +351,10 @@ const featuresSchema = z
     // enabled: only an explicit `false` opts the app out, and the platform-wide
     // `feedback` feature flag still has to be on for it to show at all.
     feedback: z.boolean().optional(),
+    // How answers are rated: thumbs up and down, or five stars. Absent means
+    // thumbs while the internal switch `features.intrafindLook` is on, stars
+    // while it is off (where stars are the only style).
+    feedbackStyle: z.enum(['thumbs', 'stars']).optional(),
     // Projects in this app (#1036). Absent means on: only an explicit `false`
     // switches off its linked projects, chats inside a project and attached
     // projects. `userProjects: false` keeps the admin projects but takes no

@@ -386,7 +386,6 @@
     }
   },
   "theme": {
-    "look": "intrafind",
     "primaryColor": "#4f46e5",
     "primaryDark": "#4338ca",
     "accentColor": "#10b981",

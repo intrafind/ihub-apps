@@ -111,6 +111,25 @@ describe('POST /api/admin/ui/config: theme.imported', () => {
     expect(state.stored).toBeNull();
   });
 
+  test('refuses tokens below AA, as the editor would have dropped them', async () => {
+    const res = await save({
+      source: 'ifinder-file',
+      tokens: { '--if-primary': '#ffe066', '--if-fg': '#bbbbbb', '--if-link': '#0052cc' }
+    }).expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map(error => [error.pointer, error.code])).toEqual([
+      ['/theme/imported/tokens/--if-fg', 'contrast'],
+      ['/theme/imported/tokens/--if-primary', 'contrast']
+    ]);
+    expect(state.stored).toBeNull();
+  });
+
+  test('refuses unknown keys in theme.imported', async () => {
+    const res = await save({ source: 'ifinder-file', tokens: {}, css: 'body{}' }).expect(400);
+    expect(res.body.code).toBe('BAD_REQUEST');
+    expect(res.body.detail).toContain('css');
+  });
+
   test('refuses missing tokens', async () => {
     const res = await save({ source: 'ifinder-file' }).expect(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');

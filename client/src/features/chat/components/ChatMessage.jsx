@@ -80,6 +80,19 @@ import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
+import AnswerHeader from './AnswerHeader';
+import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
+import ActionMenu from '../../../shared/components/ActionMenu';
+import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
+import useMediaQuery from '../../../shared/hooks/useMediaQuery';
+import useRovingToolbar from '../../../shared/hooks/useRovingToolbar';
+import {
+  recalledThumb,
+  rememberThumb,
+  resolveFeedbackStyle,
+  thumbOfRating
+} from '../utils/feedbackStyle';
+import { isAnswerToolbarPinned } from '../utils/answerToolbar';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
 import { useChatDiagnostics } from '../contexts/ChatDiagnosticsContext';
@@ -92,6 +105,9 @@ import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** How an answer ends when it stopped before it was complete. */
+/** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
+const COPY_OPTIONS_BUTTON_CLASS = TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-6');
+
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
 
 /**
@@ -168,6 +184,15 @@ function ChatMessage({
   // `features.feedback` says so. One check for every surface: ChatMessage is
   // what main chat, compare mode, canvas and the Office add-in all render.
   const feedbackEnabled = featureFlags.isBothEnabled(app, 'feedback', true);
+  // The iAssistant patterns (features.intrafindLook): answer header, toolbar,
+  // thumbs. With the switch off the message renders as before.
+  const family = useFamilyPatterns();
+  const feedbackStyle = resolveFeedbackStyle(app, family);
+  // A touch screen has no hover to reveal the toolbar: it stays visible there.
+  const coarsePointer = useMediaQuery('(hover: none)');
+  const answerToolbar = useRovingToolbar();
+  const answerHeaderId = useId();
+  const copyOptionsRef = useRef(null);
 
   // Debug loading state changes
   // useEffect(() => {
@@ -247,7 +272,9 @@ function ChatMessage({
     (basisEntries(message.answerBasis, message.workflowResult).length > 0 ||
       splitScope(message.knowledgeScope).unavailable.length > 0);
   const showSourcesBlock = !isUser && finished && (hasList || hasResults);
-  const showFooterRow = !isUser && finished && (hasResults || showAnswerBasis);
+  // With the iAssistant patterns the basis chip sits in the answer header.
+  const basisInFooter = showAnswerBasis && !family;
+  const showFooterRow = !isUser && finished && (hasResults || basisInFooter);
   // `@container`: the basis chip drops its nouns when the row is narrow (the Office taskpane).
   // A size container adds no width to the bubble around it, so a one-word answer ("OK")
   // would squeeze the chip down to its icon; the intrinsic width stands in for the row's
@@ -928,9 +955,88 @@ function ChatMessage({
     else onInsert(message.content);
   };
 
+  // iAssistant patterns: the "<App> · AI-generated" line names the answer, so the
+  // answer is a group labelled by it (and needs no hidden sender label).
+  // Not while the answer has no words yet: the placeholder is not an answer.
+  const showAnswerHeader =
+    family && !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
+  // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
+  const showAnswerToolbar = family && !isUser;
+  const toolbarPinned = isAnswerToolbarPinned({
+    family,
+    isUser,
+    isLatestAssistantMessage,
+    coarsePointer
+  });
+  const actionsVisible = toolbarPinned || showActions || readAloudPlayback.state !== 'idle';
+  const showFeedback = feedbackEnabled && !readOnly && !isUser && !isError && !message.loading;
+
+  // Thumbs: up records 5, down records 1 with the comment (FeedbackThumbs). Rejects
+  // when the feedback could not be sent, so the thumbs show the error.
+  const submitThumbs = async ({ rating, comment }) => {
+    await sendMessageFeedback({
+      messageId: message.messageId || message.id,
+      appId,
+      chatId,
+      modelId,
+      rating,
+      feedback: comment,
+      scale: 'thumbs',
+      messageContent: answerText.substring(0, 300),
+      ...(message.runId ? { runId: message.runId } : {})
+    });
+    setActiveFeedback(rating);
+    rememberThumb(message.messageId || message.id, thumbOfRating(rating));
+  };
+
+  // The answer toolbar's "More actions" menu: what is not one of its buttons.
+  const moreAnswerActions = showAnswerToolbar
+    ? [
+        {
+          id: 'download',
+          label: t('chatMessage.downloadMessage', 'Download message'),
+          icon: 'download',
+          onSelect: handleDownload
+        },
+        ...(!isError && canvasEnabled && onOpenInCanvas
+          ? [
+              {
+                id: 'canvas',
+                label: t('chatMessage.openInCanvas', 'Open in Canvas'),
+                icon: 'document-text',
+                onSelect: () => onOpenInCanvas(message.content)
+              }
+            ]
+          : []),
+        ...(!isError && onInsert && insertAction?.variant !== 'primary'
+          ? [
+              {
+                id: 'insert',
+                label: t('canvas.insertIntoDocument', 'Insert into document'),
+                icon: 'arrow-right',
+                onSelect: () => onInsert(message.content)
+              }
+            ]
+          : []),
+        ...(!readOnly
+          ? [
+              {
+                id: 'delete',
+                label: t('chatMessage.deleteMessage', 'Delete message'),
+                icon: 'trash',
+                danger: true,
+                onSelect: handleDelete
+              }
+            ]
+          : [])
+      ]
+    : [];
+
   return (
     <div
       ref={messageRef}
+      role={showAnswerHeader ? 'group' : undefined}
+      aria-labelledby={showAnswerHeader ? answerHeaderId : undefined}
       className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} chat-widget-message ${isUser ? 'user' : 'assistant'}`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
@@ -947,7 +1053,8 @@ function ChatMessage({
           error notice, the placeholder before the first words of an answer
           and a question the assistant waits on are not an answer, so they get
           no label. */}
-      {(isUser || (!isError && !hasPendingClarification && !awaitingFirstWords)) && (
+      {(isUser ||
+        (!showAnswerHeader && !isError && !hasPendingClarification && !awaitingFirstWords)) && (
         <span className="sr-only" data-testid="message-sender-label">
           {isUser
             ? t('chatMessage.senderLabel.user', 'You said:')
@@ -963,14 +1070,35 @@ function ChatMessage({
         />
       )}
       <div
-        className={
+        className={`${
           showBubble
             ? `chat-widget-message-content whitespace-normal ${isError ? 'error' : ''}`
             : 'w-full'
-        }
+        }${showAnswerHeader ? ' leading-prose' : ''}`}
         // Inline, not a utility class: the bubble's own `display` is unlayered CSS and would win
         style={attachmentsOnly ? { display: 'none' } : undefined}
       >
+        {showAnswerHeader && (
+          <AnswerHeader
+            id={answerHeaderId}
+            app={app}
+            basisChip={
+              showAnswerBasis ? (
+                <AnswerBasis
+                  variant="header"
+                  answerBasis={message.answerBasis}
+                  workflowResult={message.workflowResult}
+                  knowledgeScope={message.knowledgeScope}
+                  provenance={message.provenance}
+                  images={message.images}
+                  chatId={chatId}
+                  models={models}
+                  newest={isLatestAssistantMessage}
+                />
+              ) : null
+            }
+          />
+        )}
         {/* A turn the user spoke in voice mode: live turns carry `inputMode`,
             hydrated ones `metadata.inputMode`. */}
         {isUser && (message.inputMode === 'voice' || message.metadata?.inputMode === 'voice') && (
@@ -1189,7 +1317,7 @@ function ChatMessage({
                   entryHidden={!finished}
                 />
               )}
-              {showAnswerBasis && (
+              {basisInFooter && (
                 <AnswerBasis
                   className="ms-auto"
                   answerBasis={message.answerBasis}
@@ -1361,198 +1489,311 @@ function ChatMessage({
       {/* Combined action icons and feedback buttons in a single row. A little
           further down under the answer's footer row, which starts at the same
           edge, so the two do not read as one toolbar. */}
-      <div className={`${showFooterRow ? 'mt-2' : 'mt-1'} px-1`}>
-        <div
-          className={`flex items-center ${compact ? 'gap-1 flex-wrap' : 'gap-3'} text-xs transition-opacity duration-200 ${
-            showActions || readAloudPlayback.state !== 'idle' ? 'opacity-100' : 'opacity-0'
-          } text-gray-500`}
-        >
-          {/* Standard actions first */}
-          <div className="relative inline-flex items-center" ref={copyMenuRef}>
-            <button
-              onClick={() => handleCopy('text')}
-              className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-              title={t('pages.appChat.copyToClipboard')}
-              aria-label={t('pages.appChat.copyToClipboard')}
-            >
-              {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
-            </button>
-            <button
-              onClick={() => setShowCopyMenu(!showCopyMenu)}
-              className="ml-1 hover:text-gray-700"
-              title={t('canvas.export.copyOptions', 'Copy Options')}
-              aria-label={t('canvas.export.copyOptions', 'Copy Options')}
-              aria-expanded={showCopyMenu}
-            >
-              <Icon name="chevron-down" size="sm" />
-            </button>
-            {showCopyMenu && (
-              /*
-                Anchor the menu on the side that has room. Assistant rows are
-                left-aligned, so the copy button sits at the pane's left edge and a
-                right-anchored menu would grow leftward out of the pane (clipped in
-                the narrow Outlook task pane, issue #2592). User rows are
-                right-aligned, so there the menu must open leftward instead.
-              */
-              <div
-                className={`absolute ${isUser ? 'right-0' : 'left-0'} mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
-              >
-                <button
-                  onClick={() => handleCopy('text')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyText', 'as Text')}
-                </button>
-                <button
-                  onClick={() => handleCopy('markdown')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyMarkdown', 'as Markdown')}
-                </button>
-                <button
-                  onClick={() => handleCopy('html')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyHTML', 'as HTML')}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Download button - opens export dialog */}
-          <button
-            onClick={handleDownload}
-            className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-            title={t('chatMessage.downloadMessage', 'Download message')}
-            aria-label={t('chatMessage.downloadMessage', 'Download message')}
+      {showAnswerToolbar ? (
+        <div className={`${showFooterRow ? 'mt-2' : 'mt-1'}`}>
+          {/* iAssistant patterns: one Tab stop, ←/→ between the buttons. Always
+              visible on the newest answer and on touch screens. */}
+          <div
+            role="toolbar"
+            aria-label={t('chatMessage.toolbar.label', 'Answer actions')}
+            ref={answerToolbar.ref}
+            onKeyDown={answerToolbar.onKeyDown}
+            onFocus={answerToolbar.onFocus}
+            data-testid="answer-toolbar"
+            data-pinned={toolbarPinned ? 'true' : undefined}
+            className={`flex flex-wrap items-center gap-0.5 text-xs transition-opacity duration-200 ${
+              actionsVisible ? 'opacity-100' : 'opacity-0'
+            }`}
           >
-            <Icon name="download" size="sm" />
-          </button>
-
-          {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
-            <ReadAloudButton
-              messageId={messageKey}
-              text={speechText}
-              playback={readAloudPlayback}
-            />
-          )}
-
-          {/* Open in Canvas button for assistant messages */}
-          {!isUser && !isError && canvasEnabled && onOpenInCanvas && (
-            <button
-              onClick={() => onOpenInCanvas(message.content)}
-              className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-              title={t('chatMessage.openInCanvas', 'Open in Canvas')}
-              aria-label={t('chatMessage.openInCanvas', 'Open in Canvas')}
-            >
-              <Icon name="document-text" size="sm" />
-            </button>
-          )}
-
-          {!isUser && !isError && onInsert && insertAction?.variant !== 'primary' && (
-            <button
-              onClick={() => onInsert(message.content)}
-              className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-              title={t('canvas.insertIntoDocument', 'Insert into document')}
-              aria-label={t('canvas.insertIntoDocument', 'Insert into document')}
-            >
-              <Icon name="arrow-right" size="sm" />
-            </button>
-          )}
-
-          {isUser && editable && (
-            <>
-              {/* A transcription turn's audio is not kept: nothing to edit, resend or
-                  link to (a link would send its name, not the recording). */}
-              {!message.transcription && (
-                <button
-                  onClick={handleEdit}
-                  className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-                  title={t('chatMessage.editMessage', 'Edit message')}
-                  aria-label={t('chatMessage.editMessage', 'Edit message')}
-                >
-                  <Icon name="edit" size="sm" />
-                </button>
-              )}
-
-              {!message.transcription && (
-                <button
-                  onClick={handleResend}
-                  className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-                  title={t('chatMessage.resendMessage', 'Resend message')}
-                  aria-label={t('chatMessage.resendMessage', 'Resend message')}
-                >
-                  <Icon name="refresh" size="sm" />
-                </button>
-              )}
-
-              {/* A link restores the text of a turn; a turn that is only files has none */}
-              {!message.transcription && !attachmentsOnly && (
-                <button
-                  onClick={handleCopyLink}
-                  className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                  title={t('chatMessage.copyLink', 'Copy link')}
-                  aria-label={t('chatMessage.copyLink', 'Copy link')}
-                >
-                  {linkCopied ? <Icon name="check" size="sm" /> : <Icon name="link" size="sm" />}
-                </button>
-              )}
-
-              <ScheduleThisAction
-                content={
-                  typeof message.rawContent === 'string' ? message.rawContent : message.content
+            <div
+              className="relative inline-flex items-center"
+              ref={copyMenuRef}
+              onKeyDown={event => {
+                // The copy options are a disclosure: Escape closes them, back on the chevron.
+                if (event.key === 'Escape' && showCopyMenu) {
+                  event.stopPropagation();
+                  setShowCopyMenu(false);
+                  copyOptionsRef.current?.focus();
                 }
-                appId={appId}
-                enabledTools={scheduleEnabledTools}
-                integrationScopes={scheduleIntegrationScopes}
-                websearchEnabled={scheduleWebsearchEnabled}
+              }}
+            >
+              <button
+                type="button"
+                data-toolbar-item
+                onClick={() => handleCopy('text')}
+                className={TOOLBAR_BUTTON_CLASS}
+                title={t('chatMessage.copyAnswer', 'Copy answer')}
+                aria-label={t('chatMessage.copyAnswer', 'Copy answer')}
+              >
+                {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
+              </button>
+              <button
+                type="button"
+                data-toolbar-item
+                onClick={() => setShowCopyMenu(!showCopyMenu)}
+                ref={copyOptionsRef}
+                className={COPY_OPTIONS_BUTTON_CLASS}
+                title={t('chatMessage.copyOptions', 'More copy options')}
+                aria-label={t('chatMessage.copyOptions', 'More copy options')}
+                aria-expanded={showCopyMenu}
+              >
+                <Icon name="chevron-down" size="sm" />
+              </button>
+              {showCopyMenu && (
+                <div className="absolute start-0 top-full z-50 mt-1 w-40 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised py-1 text-fg shadow-lg">
+                  {['text', 'markdown', 'html'].map(format => (
+                    <button
+                      key={format}
+                      type="button"
+                      onClick={() => handleCopy(format)}
+                      className="block w-full whitespace-nowrap px-3 py-1 text-start text-sm hover:bg-subtle"
+                    >
+                      {format === 'text'
+                        ? t('canvas.export.copyText', 'as Text')
+                        : format === 'markdown'
+                          ? t('canvas.export.copyMarkdown', 'as Markdown')
+                          : t('canvas.export.copyHTML', 'as HTML')}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {showFeedback && feedbackStyle === 'thumbs' && (
+              <FeedbackThumbs
+                onSubmit={submitThumbs}
+                initial={recalledThumb(message.messageId || message.id)}
               />
-            </>
-          )}
-
-          {isUser && !readOnly && onSaveAsPrompt && (
-            <button
-              onClick={() => onSaveAsPrompt(getEditableContent())}
-              className="flex items-center gap-1 hover:text-indigo-600 transition-colors duration-150"
-              title={t('chatMessage.saveAsPrompt', 'Save as prompt')}
-              aria-label={t('chatMessage.saveAsPrompt', 'Save as prompt')}
-            >
-              <Icon name="document-plus" size="sm" />
-            </button>
-          )}
-
-          {!readOnly && (
-            <button
-              onClick={handleDelete}
-              className="flex items-center gap-1 hover:text-red-500 transition-colors duration-150"
-              title={t('chatMessage.deleteMessage', 'Delete message')}
-              aria-label={t('chatMessage.deleteMessage', 'Delete message')}
-            >
-              <Icon name="trash" size="sm" />
-            </button>
-          )}
-
-          {/* Add star rating for AI responses only */}
-          {feedbackEnabled && !readOnly && !isUser && !isError && !message.loading && (
-            <>
-              {!compact && <div className="mx-2 h-4 border-l border-gray-300"></div>}
-              <div className="flex items-center gap-2">
+            )}
+            {showFeedback && feedbackStyle === 'stars' && (
+              // Its stars are items of the toolbar: one Tab stop, arrows between them.
+              <span data-toolbar-group className="inline-flex">
                 <StarRating
                   rating={activeFeedback}
                   onRatingChange={handleStarRatingClick}
                   allowHalfStars
                   size="w-4 h-4"
                   showTooltip
-                  className="shrink-0"
+                  className="mx-1 shrink-0"
                 />
-              </div>
-            </>
-          )}
+              </span>
+            )}
+
+            {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
+              <span data-toolbar-group className="inline-flex">
+                <ReadAloudButton
+                  messageId={messageKey}
+                  text={speechText}
+                  playback={readAloudPlayback}
+                />
+              </span>
+            )}
+
+            <ActionMenu
+              label={t('chatMessage.moreActions', 'More actions')}
+              items={moreAnswerActions}
+              buttonClassName={TOOLBAR_BUTTON_CLASS}
+              buttonProps={{ 'data-toolbar-item': true }}
+              align="start"
+              placement="top"
+              testId="answer-more"
+            />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className={`${showFooterRow ? 'mt-2' : 'mt-1'} px-1`}>
+          <div
+            className={`flex items-center ${compact ? 'gap-1 flex-wrap' : 'gap-3'} text-xs transition-opacity duration-200 ${
+              actionsVisible ? 'opacity-100' : 'opacity-0'
+            } text-gray-500`}
+          >
+            {/* Standard actions first */}
+            <div className="relative inline-flex items-center" ref={copyMenuRef}>
+              <button
+                onClick={() => handleCopy('text')}
+                className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                title={t('pages.appChat.copyToClipboard')}
+                aria-label={t('pages.appChat.copyToClipboard')}
+              >
+                {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
+              </button>
+              <button
+                onClick={() => setShowCopyMenu(!showCopyMenu)}
+                className="ml-1 hover:text-gray-700"
+                title={t('canvas.export.copyOptions', 'Copy Options')}
+                aria-label={t('canvas.export.copyOptions', 'Copy Options')}
+                aria-expanded={showCopyMenu}
+              >
+                <Icon name="chevron-down" size="sm" />
+              </button>
+              {showCopyMenu && (
+                /*
+                Anchor the menu on the side that has room. Assistant rows are
+                left-aligned, so the copy button sits at the pane's left edge and a
+                right-anchored menu would grow leftward out of the pane (clipped in
+                the narrow Outlook task pane, issue #2592). User rows are
+                right-aligned, so there the menu must open leftward instead.
+              */
+                <div
+                  className={`absolute ${isUser ? 'right-0' : 'left-0'} mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
+                >
+                  <button
+                    onClick={() => handleCopy('text')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
+                  >
+                    {t('canvas.export.copyText', 'as Text')}
+                  </button>
+                  <button
+                    onClick={() => handleCopy('markdown')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
+                  >
+                    {t('canvas.export.copyMarkdown', 'as Markdown')}
+                  </button>
+                  <button
+                    onClick={() => handleCopy('html')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
+                  >
+                    {t('canvas.export.copyHTML', 'as HTML')}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Download button - opens export dialog */}
+            <button
+              onClick={handleDownload}
+              className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+              title={t('chatMessage.downloadMessage', 'Download message')}
+              aria-label={t('chatMessage.downloadMessage', 'Download message')}
+            >
+              <Icon name="download" size="sm" />
+            </button>
+
+            {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
+              <ReadAloudButton
+                messageId={messageKey}
+                text={speechText}
+                playback={readAloudPlayback}
+              />
+            )}
+
+            {/* Open in Canvas button for assistant messages */}
+            {!isUser && !isError && canvasEnabled && onOpenInCanvas && (
+              <button
+                onClick={() => onOpenInCanvas(message.content)}
+                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
+                title={t('chatMessage.openInCanvas', 'Open in Canvas')}
+                aria-label={t('chatMessage.openInCanvas', 'Open in Canvas')}
+              >
+                <Icon name="document-text" size="sm" />
+              </button>
+            )}
+
+            {!isUser && !isError && onInsert && insertAction?.variant !== 'primary' && (
+              <button
+                onClick={() => onInsert(message.content)}
+                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
+                title={t('canvas.insertIntoDocument', 'Insert into document')}
+                aria-label={t('canvas.insertIntoDocument', 'Insert into document')}
+              >
+                <Icon name="arrow-right" size="sm" />
+              </button>
+            )}
+
+            {isUser && editable && (
+              <>
+                {/* A transcription turn's audio is not kept: nothing to edit, resend or
+                  link to (a link would send its name, not the recording). */}
+                {!message.transcription && (
+                  <button
+                    onClick={handleEdit}
+                    className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                    title={t('chatMessage.editMessage', 'Edit message')}
+                    aria-label={t('chatMessage.editMessage', 'Edit message')}
+                  >
+                    <Icon name="edit" size="sm" />
+                  </button>
+                )}
+
+                {!message.transcription && (
+                  <button
+                    onClick={handleResend}
+                    className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                    title={t('chatMessage.resendMessage', 'Resend message')}
+                    aria-label={t('chatMessage.resendMessage', 'Resend message')}
+                  >
+                    <Icon name="refresh" size="sm" />
+                  </button>
+                )}
+
+                {/* A link restores the text of a turn; a turn that is only files has none */}
+                {!message.transcription && !attachmentsOnly && (
+                  <button
+                    onClick={handleCopyLink}
+                    className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
+                    title={t('chatMessage.copyLink', 'Copy link')}
+                    aria-label={t('chatMessage.copyLink', 'Copy link')}
+                  >
+                    {linkCopied ? <Icon name="check" size="sm" /> : <Icon name="link" size="sm" />}
+                  </button>
+                )}
+
+                <ScheduleThisAction
+                  content={
+                    typeof message.rawContent === 'string' ? message.rawContent : message.content
+                  }
+                  appId={appId}
+                  enabledTools={scheduleEnabledTools}
+                  integrationScopes={scheduleIntegrationScopes}
+                  websearchEnabled={scheduleWebsearchEnabled}
+                />
+              </>
+            )}
+
+            {isUser && !readOnly && onSaveAsPrompt && (
+              <button
+                onClick={() => onSaveAsPrompt(getEditableContent())}
+                className="flex items-center gap-1 hover:text-indigo-600 transition-colors duration-150"
+                title={t('chatMessage.saveAsPrompt', 'Save as prompt')}
+                aria-label={t('chatMessage.saveAsPrompt', 'Save as prompt')}
+              >
+                <Icon name="document-plus" size="sm" />
+              </button>
+            )}
+
+            {!readOnly && (
+              <button
+                onClick={handleDelete}
+                className="flex items-center gap-1 hover:text-red-500 transition-colors duration-150"
+                title={t('chatMessage.deleteMessage', 'Delete message')}
+                aria-label={t('chatMessage.deleteMessage', 'Delete message')}
+              >
+                <Icon name="trash" size="sm" />
+              </button>
+            )}
+
+            {/* Add star rating for AI responses only */}
+            {feedbackEnabled && !readOnly && !isUser && !isError && !message.loading && (
+              <>
+                {!compact && <div className="mx-2 h-4 border-l border-gray-300"></div>}
+                <div className="flex items-center gap-2">
+                  <StarRating
+                    rating={activeFeedback}
+                    onRatingChange={handleStarRatingClick}
+                    allowHalfStars
+                    size="w-4 h-4"
+                    showTooltip
+                    className="shrink-0"
+                  />
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Feedback form modal */}
-      {feedbackEnabled && (
+      {feedbackEnabled && feedbackStyle === 'stars' && (
         <MessageFeedbackDialog
           isOpen={showFeedbackForm}
           rating={feedbackRating}

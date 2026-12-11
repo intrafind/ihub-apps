@@ -64,7 +64,7 @@ function DarkModeToggle({ className = '', variant = 'header' }) {
   // on a white/dark surface next to the compact language selector.
   const variantClasses =
     variant === 'sidebar'
-      ? 'p-1.5 rounded-lg border border-line text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
+      ? 'p-1.5 rounded-lg border border-line text-fg-muted-strong hover:bg-sunken-hover focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
       : 'px-2 py-1.5 rounded-sm border border-white/50 hover:bg-white/10 focus:outline-hidden focus:ring-1 focus:ring-white text-sm';
 
   return (
