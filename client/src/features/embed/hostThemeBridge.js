@@ -119,8 +119,8 @@ const COLOR_SPACES = {
   'xyz-d65': channels => times(XYZ_D65_TO_SRGB, channels)
 };
 
-const COLOR_FUNCTION_RE =
-  /^color\(([a-z0-9-]+) ([\d.e+-]+|none) ([\d.e+-]+|none) ([\d.e+-]+|none)(?: \/ ([\d.e+-]+|none))?\)$/;
+/** A `color()` argument as a number: `none` is 0; anything else not a finite number is NaN. */
+const colorArgument = token => (token === 'none' ? 0 : Number(token));
 
 /**
  * A computed `color()` value as `rgb()`, which the contrast guard can measure: how a browser
@@ -132,13 +132,16 @@ const COLOR_FUNCTION_RE =
  * @returns {string}
  */
 export function colorFunctionAsRgb(value) {
-  const match = COLOR_FUNCTION_RE.exec(value);
-  if (!match || !Object.hasOwn(COLOR_SPACES, match[1])) return value;
-  const numbers = [match[2], match[3], match[4]].map(n => (n === 'none' ? 0 : Number(n)));
-  if (numbers.some(n => !Number.isFinite(n))) return value;
+  if (!value.startsWith('color(') || !value.endsWith(')')) return value;
+  const [channelPart, alphaPart, ...rest] = value.slice(6, -1).split(' / ');
+  const [space, ...channels] = channelPart.split(' ');
+  if (rest.length > 0 || channels.length !== 3 || !Object.hasOwn(COLOR_SPACES, space)) return value;
+  const numbers = channels.map(colorArgument);
+  const alphaValue = alphaPart === undefined ? 1 : colorArgument(alphaPart);
+  if (![...numbers, alphaValue].every(Number.isFinite)) return value;
   const channel = linear => Math.round(Math.min(1, Math.max(0, encodeSrgb(linear))) * 255);
-  const [r, g, b] = COLOR_SPACES[match[1]](numbers).map(channel);
-  const alpha = match[5] === undefined ? '' : ` / ${match[5] === 'none' ? 0 : match[5]}`;
+  const [r, g, b] = COLOR_SPACES[space](numbers).map(channel);
+  const alpha = alphaPart === undefined ? '' : ` / ${alphaValue}`;
   return `rgb(${r} ${g} ${b}${alpha})`;
 }
 
