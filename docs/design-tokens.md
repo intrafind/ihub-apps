@@ -180,7 +180,7 @@ Every layer uses a higher selector specificity than the one before, so the order
 | --- | --- | --- | --- |
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
-| Imported iFinder theme, light only | `html:root:not(:where([data-theme="dark"], [data-contrast="more"]))` | 0,1,1 | `ui.json` `theme.imported`, `/api/theme.css` |
+| Imported iFinder theme, light only | `html:root:not(:where([data-theme="dark"]))` | 0,1,1 | `ui.json` `theme.imported`, `/api/theme.css` |
 | Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
 | CSS variables | `html:root:root:not([data-theme="dark"])`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables` (light mode only), `theme.darkMode.cssVariables` |
 
@@ -206,7 +206,7 @@ How `/api/theme.css` writes the tokens:
 | --- | --- | --- |
 | `--if-primary`, `--if-primary-hover`, `--if-secondary`, `--if-bg`, `--if-surface`, `--if-fg`, `--if-fg-muted` | the matching `--ih-*` input, as if the admin had set `primaryColor`, `primaryDark`, `accentColor`, … | like those colours: the primary (with the derived ramp) and the secondary in both modes, page and text colours in light mode only |
 | `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
-| all others | themselves, under the light-only selector | light, and not with enhanced contrast |
+| all others | themselves, under the light-only selector | light |
 
 A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies only while `features.intrafindLook` is on (`generateThemeCSS(theme, { importEnabled })`), like the editor that shows it.
 
