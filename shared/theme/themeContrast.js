@@ -33,6 +33,7 @@ import {
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
 import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
 import {
+  emittedCssVariableName,
   isAppliedThemeValue,
   isValidThemeColorOverride,
   isVarReference
@@ -372,7 +373,8 @@ function cssVariableOverrides(cssVariables) {
   const overrides = {};
   if (!cssVariables || typeof cssVariables !== 'object') return overrides;
   for (const [name, value] of Object.entries(cssVariables)) {
-    const key = KEY_OF_VARIABLE.get(`--${String(name).replace(/^--/, '')}`);
+    // The name as emitted (`ih-primary;` → `--ih-primary`); case-sensitive, as in CSS.
+    const key = KEY_OF_VARIABLE.get(emittedCssVariableName(name));
     if (!key || typeof value !== 'string' || !isValidThemeColorOverride(value)) continue;
     const trimmed = value.trim();
     if (!trimmed) continue;
