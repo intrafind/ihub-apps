@@ -225,6 +225,107 @@ describe('AdminUICustomization', () => {
   });
 });
 
+/**
+ * Theme & styles with the iFinder theme sync (#4233): removing synced colours
+ * is sent as `theme.imported: null`, every other save leaves the import to the
+ * server (review P2); the switch hint compares with the saved switch (P3).
+ */
+describe('AdminUICustomization: iFinder theme sync', () => {
+  const SYNCED = {
+    source: 'ifinder-sync',
+    importedAt: '2026-12-11T08:00:00.000Z',
+    tokens: { '--if-primary': '#005c99' }
+  };
+  const SYNC_STATE = {
+    available: true,
+    enabled: true,
+    lastSyncedAt: SYNCED.importedAt,
+    lastAttemptAt: SYNCED.importedAt,
+    lastStatus: 'synced',
+    lastReason: null,
+    nextSyncAt: null,
+    runAsName: 'Ada Admin'
+  };
+
+  beforeEach(() => {
+    makeAdminApiCall.mockReset();
+    mockRefreshUIConfig.mockClear();
+  });
+
+  async function renderStyles(theme) {
+    makeAdminApiCall.mockImplementation(async (url, options = {}) => {
+      if (url === '/admin/ui/config' && !options.method) {
+        return { data: JSON.parse(JSON.stringify({ ...STORED, theme })) };
+      }
+      if (url === '/admin/ui/theme/ifinder-sync') return { data: SYNC_STATE };
+      return { data: {} };
+    });
+    render(
+      <MemoryRouter initialEntries={['/admin/ui?tab=styles']}>
+        <AdminUICustomization />
+      </MemoryRouter>
+    );
+    await flush();
+    await flush();
+  }
+
+  const saveChanges = async () => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    });
+    await flush();
+  };
+  const sentConfigs = () =>
+    makeAdminApiCall.mock.calls
+      .filter(([url, options]) => url === '/admin/ui/config' && options?.method === 'POST')
+      .map(([, options]) => options.body.config);
+
+  it('removing synced colours sends theme.imported null once', async () => {
+    await renderStyles({ sync: { enabled: false, lastStatus: 'synced' }, imported: SYNCED });
+    fireEvent.click(await screen.findByTestId('ifinder-sync-remove'));
+    await saveChanges();
+    expect(sentConfigs()[0].theme.imported).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Save changes' })).toBeNull();
+
+    // The next save no longer asks to remove: colours synced meanwhile stay.
+    fireEvent.click(screen.getByTestId('ifinder-sync-enabled'));
+    await saveChanges();
+    expect(Object.hasOwn(sentConfigs()[1].theme, 'imported')).toBe(false);
+  });
+
+  it('a save that does not touch the import does not remove it', async () => {
+    await renderStyles({ sync: { enabled: false, lastStatus: 'synced' }, imported: SYNCED });
+    fireEvent.click(await screen.findByTestId('ifinder-sync-enabled'));
+    fireEvent.click(screen.getByTestId('ifinder-sync-enabled'));
+    fireEvent.click(screen.getByTestId('ifinder-sync-enabled'));
+    await saveChanges();
+    expect(sentConfigs()[0].theme.imported).toEqual(SYNCED);
+  });
+
+  it('the switch hint follows the saved switch, not the state read on load (P3)', async () => {
+    await renderStyles({ sync: { enabled: true, lastStatus: 'synced' }, imported: SYNCED });
+    const saveHint = 'Save to apply. With the sync on, iHub syncs right after saving.';
+    const enableHint = 'iHub signs in to iFinder as the admin who last synced.';
+    expect(await screen.findByText(enableHint)).toBeInTheDocument();
+    expect(screen.getByText(/The daily sync signs in to iFinder as/)).toBeInTheDocument();
+
+    // Switch off and save: saved, so no "Save to apply".
+    fireEvent.click(screen.getByTestId('ifinder-sync-enabled'));
+    expect(screen.getByText(saveHint)).toBeInTheDocument();
+    await saveChanges();
+    expect(sentConfigs()[0].theme.sync.enabled).toBe(false);
+    expect(screen.getByText(enableHint)).toBeInTheDocument();
+    expect(screen.queryByText(saveHint)).toBeNull();
+
+    // Switch on again without saving: the save forgot the identity, so it
+    // asks to save and names nobody.
+    fireEvent.click(screen.getByTestId('ifinder-sync-enabled'));
+    expect(screen.getByText(saveHint)).toBeInTheDocument();
+    expect(screen.queryByText(enableHint)).toBeNull();
+    expect(screen.queryByText(/The daily sync signs in to iFinder as/)).toBeNull();
+  });
+});
+
 /** Queries inside the "Site title" field of the Branding tab. */
 function siteTitle() {
   return within(screen.getByRole('group', { name: 'Site title' }));

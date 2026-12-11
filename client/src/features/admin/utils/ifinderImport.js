@@ -84,12 +84,30 @@ export function withImportedTheme(config, tokens, now = new Date()) {
 }
 
 /**
- * The draft configuration without an imported theme.
+ * The draft configuration without an imported theme, from a file or synced.
+ *
+ * Sets `theme.imported` to `null`: the save sends it, and the server removes
+ * the stored import. A save without `theme.imported` keeps colours synced from
+ * iFinder, so a form opened before a sync does not delete them.
+ *
  * @param {Object} config - The draft `ui.json`
  * @returns {Object} a new configuration
  */
 export function withoutImportedTheme(config) {
-  const theme = { ...(config?.theme || {}) };
+  return { ...config, theme: { ...(config?.theme || {}), imported: null } };
+}
+
+/**
+ * The configuration as stored after a save: without the `theme.imported: null`
+ * that asked to remove the import. Kept in the draft, it would remove colours
+ * synced later with the next save.
+ *
+ * @param {Object|null} config - A saved or draft `ui.json`
+ * @returns {Object|null} `config` itself when it has no such marker, else a new configuration
+ */
+export function withoutImportRemoval(config) {
+  if (config?.theme?.imported !== null) return config;
+  const theme = { ...config.theme };
   delete theme.imported;
   return { ...config, theme };
 }

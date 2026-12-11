@@ -256,6 +256,66 @@ describe('POST /api/admin/ui/config with the sync', () => {
     expect(forgetThemeSyncIdentity).not.toHaveBeenCalled();
   });
 
+  test('a stale form without an import keeps colours synced after it loaded (review P2)', async () => {
+    // Sync off, no import stored; admin A opens UI Customization.
+    state.stored.theme = { sync: { enabled: false } };
+    const loaded = await request(app)
+      .get('/api/admin/ui/config')
+      .set('x-test-user', 'admin')
+      .expect(200);
+    expect(loaded.body.theme.imported).toBeUndefined();
+
+    // Admin B clicks "Sync now" meanwhile.
+    state.stored.theme = {
+      sync: { enabled: false, lastStatus: 'synced', lastSyncedAt: synced.importedAt },
+      imported: synced
+    };
+
+    // A changes the title and saves the form as loaded: no import in it.
+    const form = structuredClone(loaded.body);
+    form.title = { en: 'Renamed' };
+    await save(form, loaded.headers.etag).expect(204);
+
+    expect(state.stored.title).toEqual({ en: 'Renamed' });
+    expect(state.stored.theme.imported).toEqual(synced);
+  });
+
+  test('"Remove synced colours" sends theme.imported null: the synced import goes', async () => {
+    state.stored.theme = { sync: { enabled: false, lastStatus: 'synced' }, imported: synced };
+    const loaded = await request(app)
+      .get('/api/admin/ui/config')
+      .set('x-test-user', 'admin')
+      .expect(200);
+    const form = structuredClone(loaded.body);
+    form.theme.imported = null;
+    await save(form, loaded.headers.etag).expect(204);
+    expect(state.stored.theme).toEqual({ sync: { enabled: false, lastStatus: 'synced' } });
+    expect(Object.hasOwn(state.stored.theme, 'imported')).toBe(false);
+  });
+
+  test('theme.imported null removes a file import, and a stale form still gets 412', async () => {
+    const file = { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } };
+    const loaded = await request(app)
+      .get('/api/admin/ui/config')
+      .set('x-test-user', 'admin')
+      .expect(200);
+    // Another admin imports a file meanwhile: the form is stale.
+    state.stored.theme = { imported: file };
+    const form = structuredClone(loaded.body);
+    form.theme = { imported: null };
+    const res = await save(form, loaded.headers.etag).expect(412);
+    expect(res.body.code).toBe('PRECONDITION_FAILED');
+    expect(state.stored.theme.imported).toEqual(file);
+
+    // A form that loaded the file import removes it.
+    const fresh = await request(app)
+      .get('/api/admin/ui/config')
+      .set('x-test-user', 'admin')
+      .expect(200);
+    await save({ ...fresh.body, theme: { imported: null } }, fresh.headers.etag).expect(204);
+    expect(Object.hasOwn(state.stored.theme, 'imported')).toBe(false);
+  });
+
   test('a synced import the file does not have is not created by a form', async () => {
     await save({ ...state.stored, theme: { imported: synced } }).expect(204);
     expect(state.stored.theme.imported).toBeUndefined();

@@ -26,6 +26,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { syncThemeNow, syncsOnSave, withServerSync } from '../utils/ifinderSync';
+import { withoutImportRemoval } from '../utils/ifinderImport';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { PRODUCT_NAME_REF } from '../../../../../shared/translationRefs.js';
 import { findInvalidThemeColors } from '../../../../../shared/theme/themeValidation.js';
@@ -195,10 +196,13 @@ function AdminUICustomization() {
       // The save keeps the stored page registry, whatever the form sent, so
       // pages created elsewhere since this page loaded are read back for the
       // start page picker. If that read fails, the form keeps its list.
-      let saved = toSave;
+      // A removed iFinder import (`theme.imported: null`) is gone now: the
+      // marker leaves the baseline and the draft, or the next save would remove
+      // colours synced meanwhile.
+      let saved = withoutImportRemoval(toSave);
       try {
         const pagesResponse = await makeAdminApiCall('/admin/pages');
-        saved = { ...toSave, pages: pagesRegistryFromList(pagesResponse.data?.items) };
+        saved = { ...saved, pages: pagesRegistryFromList(pagesResponse.data?.items) };
       } catch (pagesError) {
         console.warn('Could not refresh the page list after saving:', pagesError);
       }
@@ -207,7 +211,9 @@ function AdminUICustomization() {
       const editedMeanwhile = latestConfigRef.current !== config;
       if (!editedMeanwhile) markSaved();
       setSavedConfig(saved);
-      setConfig(current => (current === config ? saved : { ...current, pages: saved.pages }));
+      setConfig(current =>
+        current === config ? saved : { ...withoutImportRemoval(current), pages: saved.pages }
+      );
       setSuccessMessage(t('admin.ui.saved', 'UI configuration saved successfully'));
       // With the iFinder sync on, a save syncs (#4233). Its outcome shows in
       // Theme & styles; a failed sync does not fail the save.
@@ -443,6 +449,7 @@ function AdminUICustomization() {
                 config={config}
                 onUpdate={setConfig}
                 onServerSync={applyServerSync}
+                savedSyncEnabled={savedConfig?.theme?.sync?.enabled === true}
                 t={t}
               />
             )}

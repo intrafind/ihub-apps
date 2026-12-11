@@ -24,7 +24,7 @@ const toColorInputValue = color => {
   return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : '#000000';
 };
 
-function StyleEditor({ config, onUpdate, onServerSync, t }) {
+function StyleEditor({ config, onUpdate, onServerSync, savedSyncEnabled, t }) {
   const [activeSection, setActiveSection] = useState('theme');
   // The draft look (IntraFind unless the admin picks Classic); the editor and
   // its preview reflect it.
@@ -295,7 +295,13 @@ function StyleEditor({ config, onUpdate, onServerSync, t }) {
           <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
 
           {/* Sync the colours from iFinder (only with an iFinder integration) */}
-          <IfinderThemeSync config={config} onUpdate={onUpdate} onServerSync={onServerSync} t={t} />
+          <IfinderThemeSync
+            config={config}
+            onUpdate={onUpdate}
+            onServerSync={onServerSync}
+            savedEnabled={savedSyncEnabled}
+            t={t}
+          />
 
           {/* Light Mode Colors */}
           <div>

@@ -290,6 +290,9 @@ export default function registerAdminUIRoutes(app) {
    * Optional `If-Match` (the `ETag` of GET /api/admin/ui/config): a stale one
    * is refused with 412 `PRECONDITION_FAILED` and nothing is written. The 204
    * carries the new `ETag`.
+   *
+   * `theme.imported: null` removes the stored iFinder import; a missing
+   * `theme.imported` keeps colours synced from iFinder (`keepServerOwnedSync`).
    */
   app.post(buildServerPath('/api/admin/ui/config'), authRequired, adminAuth, async (req, res) => {
     const { config } = req.body;
@@ -319,7 +322,13 @@ export default function registerAdminUIRoutes(app) {
             component: 'AdminUI'
           });
           assertIfMatch(req, null, 'ui', uiRevisionOf);
-          return { ...config };
+          const repaired = { ...config };
+          // `theme.imported: null` asks to remove the import; it is not stored.
+          if (repaired.theme?.imported === null) {
+            repaired.theme = { ...repaired.theme };
+            delete repaired.theme.imported;
+          }
+          return repaired;
         }
         assertIfMatch(req, current, 'ui', uiRevisionOf);
         const next = { ...config };
@@ -530,11 +539,14 @@ export default function registerAdminUIRoutes(app) {
    * shared/theme/ifinderTokens.js), which the editor applied already; a refused token
    * is answered as one entry of `errors`, pointing at the token.
    *
+   * `null` is accepted: it removes the stored import (`keepServerOwnedSync`).
+   *
    * @param {unknown} imported
    * @throws {ServiceError} BAD_REQUEST for a wrong shape, VALIDATION_FAILED for refused tokens
    */
   function validateImportedTheme(imported) {
-    if (imported === null || typeof imported !== 'object' || Array.isArray(imported)) {
+    if (imported === null) return;
+    if (typeof imported !== 'object' || Array.isArray(imported)) {
       throw new ServiceError('BAD_REQUEST', 'theme.imported must be an object');
     }
     const unknown = Object.keys(imported).filter(

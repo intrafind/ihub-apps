@@ -10,7 +10,8 @@ import {
   checkThemeFile,
   themeColoursOverridingImport,
   withImportedTheme,
-  withoutImportedTheme
+  withoutImportedTheme,
+  withoutImportRemoval
 } from '../../../client/src/features/admin/utils/ifinderImport';
 import { previewThemeVariables } from '../../../client/src/features/admin/utils/lookPreview';
 
@@ -135,7 +136,7 @@ describe('IfinderThemeImport', () => {
     render(<IfinderThemeImport config={config} onUpdate={onUpdate} look="intrafind" t={t} />);
     expect(screen.getByTestId('ifinder-import-status')).toHaveTextContent('1 values imported');
     fireEvent.click(screen.getByRole('button', { name: 'Remove import' }));
-    expect(onUpdate.mock.calls[0][0].theme).toEqual({ look: 'intrafind' });
+    expect(onUpdate.mock.calls[0][0].theme).toEqual({ look: 'intrafind', imported: null });
   });
 
   it('appears in the Style Editor, in both looks', () => {
@@ -171,7 +172,23 @@ describe('ifinderImport helpers', () => {
     const withImport = withImportedTheme(config, { '--if-link': '#0052cc' }, new Date(0));
     expect(config.theme.imported).toBeUndefined();
     expect(withImport.theme.imported.importedAt).toBe('1970-01-01T00:00:00.000Z');
-    expect(withoutImportedTheme(withImport)).toEqual(config);
+    // Removal is sent as `null`, so the server tells it from a form without an import.
+    expect(withoutImportedTheme(withImport)).toEqual({
+      theme: { ...config.theme, imported: null }
+    });
+    expect(withImport.theme.imported).not.toBeNull();
+  });
+
+  it('withoutImportRemoval drops only the removal marker', () => {
+    const removed = { title: 'x', theme: { primaryColor: '#e30613', imported: null } };
+    expect(withoutImportRemoval(removed)).toEqual({
+      title: 'x',
+      theme: { primaryColor: '#e30613' }
+    });
+    expect(removed.theme.imported).toBeNull();
+    const kept = { theme: { imported: { source: 'ifinder-sync', tokens: {} } } };
+    expect(withoutImportRemoval(kept)).toBe(kept);
+    expect(withoutImportRemoval(null)).toBeNull();
   });
 
   it('puts imported tokens into the preview box like the server does', () => {

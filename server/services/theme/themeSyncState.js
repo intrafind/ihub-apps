@@ -58,9 +58,16 @@ export function withoutServerOwnedSync(ui) {
  * from the stored file:
  *
  * - `theme.sync`: `enabled` from the form, the status fields from the file;
- * - `theme.imported`: a synced import the form sends is replaced by the stored
- *   one (or dropped when the file has none). A file import the form sends, or
- *   no import at all (the admin removed it), is taken as sent.
+ * - `theme.imported`:
+ *   - `null` removes the stored import, synced or from a file ("Remove synced
+ *     colours", "Remove import"); the key is not stored;
+ *   - missing keeps a stored synced import. A form that loaded before a sync
+ *     has none, and the synced import is not part of the revision, so reading
+ *     "missing" as "removed" would let a stale form delete it unnoticed;
+ *   - a synced import the form sends is replaced by the stored one (or dropped
+ *     when the file has none);
+ *   - a file import the form sends is taken as sent. A file import is part of
+ *     the revision, so a stale form is refused with 412 before this runs.
  *
  * @param {Object} next - The configuration the form sent (already copied)
  * @param {Object|null} current - The stored `ui.json`
@@ -80,7 +87,12 @@ export function keepServerOwnedSync(next, current) {
     next.theme = { ...theme, sync };
   }
 
-  if (isSyncedTheme(next.theme)) {
+  const sentImported = next.theme.imported;
+  if (sentImported === null) {
+    const nextTheme = { ...next.theme };
+    delete nextTheme.imported;
+    next.theme = nextTheme;
+  } else if (sentImported === undefined || isSyncedTheme(next.theme)) {
     const nextTheme = { ...next.theme };
     if (isSyncedTheme(storedTheme)) nextTheme.imported = storedTheme.imported;
     else delete nextTheme.imported;

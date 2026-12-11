@@ -50,10 +50,13 @@ const formatDate = value => (value ? new Date(value).toLocaleString() : '–');
  * @param {(config: Object) => void} props.onUpdate - Replaces the draft
  * @param {(server: { imported?: Object|null, sync?: Object|null }) => void} [props.onServerSync]
  *   - Puts what the server stored after a sync into the saved and the draft configuration
+ * @param {boolean} [props.savedEnabled] - `theme.sync.enabled` of the saved configuration. The
+ *   switch hint compares the draft with it, since the state read from the server is not read
+ *   again after every save. Without it, the state's `enabled` is used.
  * @param {Function} props.t - i18n translate
  * @returns {JSX.Element|null}
  */
-export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) {
+export default function IfinderThemeSync({ config, onUpdate, onServerSync, savedEnabled, t }) {
   const baseId = useId();
   const announce = useAnnounce();
   const prefix = 'admin.ui.styles.ifinderSync';
@@ -70,9 +73,11 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
     }
   }, []);
 
+  // Read on mount, and again when a save switched the sync on or off: a save
+  // with the sync off forgets the admin the daily sync signs in as.
   useEffect(() => {
     loadState();
-  }, [loadState]);
+  }, [loadState, savedEnabled]);
 
   // A sync after the page's Save changes `theme.sync`: read the state again,
   // so the name of the admin the daily sync signs in as stays current.
@@ -85,6 +90,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
 
   const sync = config.theme?.sync || {};
   const enabled = sync.enabled === true;
+  const storedEnabled = typeof savedEnabled === 'boolean' ? savedEnabled : state.enabled === true;
   const synced = isSyncedTheme(config.theme) ? config.theme.imported : null;
   const syncedCount = Object.keys(synced?.tokens || {}).length;
   const failed = sync.lastStatus === 'failed' || sync.lastStatus === 'invalid';
@@ -165,7 +171,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
             id={`${baseId}-switch-hint`}
             className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark"
           >
-            {enabled !== state.enabled
+            {enabled !== storedEnabled
               ? t(
                   `${prefix}.saveHint`,
                   'Save to apply. With the sync on, iHub syncs right after saving.'
@@ -205,7 +211,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
               </span>
             </p>
           )}
-          {enabled && state.enabled && state.runAsName && (
+          {enabled && storedEnabled && state.enabled && state.runAsName && (
             <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(`${prefix}.runAs`, 'The daily sync signs in to iFinder as {{name}}.', {
                 name: state.runAsName
@@ -239,6 +245,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
           <button
             type="button"
             onClick={() => onUpdate(withoutImportedTheme(config))}
+            data-testid="ifinder-sync-remove"
             className="px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md text-sm text-admin-fg-body dark:text-admin-fg-body-dark hover:bg-admin-hover-strong dark:hover:bg-admin-hover-strong-dark"
           >
             {t(`${prefix}.remove`, 'Remove synced colours')}

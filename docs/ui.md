@@ -816,9 +816,9 @@ Good to know:
 - iHub checks and maps the values exactly like an [imported theme file](#import-your-ifinder-theme). Your own `theme.*` colours still win.
 - iFinder only gives its colours to a signed-in user. With the sync on, iHub signs in as the last admin whose **Sync now** or save worked, the same way as for iFinder search. A sync that iFinder refuses does not change who that is. The box names that admin. If that account is deleted, deactivated or no longer an admin, the daily sync stops until another admin syncs. Turning the sync off and saving removes the stored admin.
 - The sync uses the SSL and proxy settings (**Admin → System → SSL**). For an iFinder with its own certificate authority, add its host to the SSL whitelist.
-- Importing a theme file switches the sync off, so the sync does not replace the file's colours. To remove synced colours, turn the sync off and select **Remove synced colours**.
+- Importing a theme file switches the sync off, so the sync does not replace the file's colours. To remove synced colours, turn the sync off, select **Remove synced colours** and save. Saving the page for any other change keeps the synced colours, even when another admin synced after you opened the page.
 
-iHub stores the result as `theme.imported` with `"source": "ifinder-sync"` and the status in `theme.sync` (`enabled`, `lastSyncedAt`, `lastAttemptAt`, `lastStatus`, `lastReason`). Only `enabled` is yours to set; the server writes the rest. The API is `GET /api/admin/ui/theme/ifinder-sync` and `POST /api/admin/ui/theme/_sync-from-ifinder`.
+iHub stores the result as `theme.imported` with `"source": "ifinder-sync"` and the status in `theme.sync` (`enabled`, `lastSyncedAt`, `lastAttemptAt`, `lastStatus`, `lastReason`). Only `enabled` is yours to set; the server writes the rest. The API is `GET /api/admin/ui/theme/ifinder-sync` and `POST /api/admin/ui/theme/_sync-from-ifinder`. A full save (`POST /api/admin/ui/config`) removes a stored import only when it sends `"imported": null` in `theme`; a save without `theme.imported` keeps synced colours.
 
 ### Check the contrast
 
