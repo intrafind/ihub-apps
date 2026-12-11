@@ -122,8 +122,11 @@ describe('uiThemeState', () => {
   });
 
   test('imported and synced themes are told apart; synced wins', () => {
-    expect(uiThemeState({ theme: { importedFrom: 'ifinder' } }).source).toBe('imported');
-    expect(uiThemeState({ theme: { importedFrom: 'x', syncedFrom: 'y' } }).source).toBe('synced');
+    const imported = { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } };
+    expect(uiThemeState({ theme: { imported } }).source).toBe('imported');
+    expect(uiThemeState({ theme: { imported, primaryColor: '#e30613' } }).source).toBe('imported');
+    expect(uiThemeState({ theme: { imported: { tokens: {} } } }).source).toBe('default');
+    expect(uiThemeState({ theme: { imported, syncedFrom: 'y' } }).source).toBe('synced');
   });
 
   test('no colour value reaches a label', () => {

@@ -96,10 +96,33 @@ Every layer uses a higher selector specificity than the one before, so the order
 | --- | --- | --- | --- |
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
+| Imported iFinder theme, light only | `html:root:not(:where([data-theme="dark"], [data-contrast="more"]))` | 0,1,1 | `ui.json` `theme.imported`, `/api/theme.css` |
 | Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
 | CSS variables | `html:root:root:root`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables`, `theme.darkMode.cssVariables` |
 
 The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+
+## Imported iFinder theme
+
+**Admin → UI Customization → Theme & styles → Import iFinder theme** reads an iFinder theme file and stores its values as `--if-*` tokens in `ui.json` `theme.imported.tokens` ([how admins use it](ui.md#import-your-ifinder-theme)). The same mapping and validator serve the host theme bridge and the iFinder sync later:
+
+- `shared/theme/ifinderTokens.js`: the 28 iFinder keys (`IFINDER_TOKEN_KEYS`, identical to iFinder's `HOST_THEME_TOKEN_KEYS` in `searchbar/app/js/services/ihub/hostTheme.ts`), the map onto `--if-*` tokens, `validateIfinderTokens()`, `validateImportedTokens()` and the contrast guard `guardContrast()`.
+- `shared/theme/ifinderThemeImport.js`: `parseIfinderTheme()` (only `--ifs-*` declarations directly in a `:root` or `html` rule; last one wins; whole-value `var(--ifs-…)` references resolved) and `importIfinderTheme()`.
+- `shared/theme/importedTheme.js`: how the stored tokens join the admin layer, used by `/api/theme.css` and the Style Editor's preview.
+
+The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one.
+
+The contrast guard checks body text on the page, white on the primary, primary text on the primary tint (4.5:1 each) and the focus ring on the page (3:1), in light mode. For a failing pair it drops the imported role, so the look's value applies. iFinder's own green text on its light tint (4.17:1) is such a pair.
+
+How `/api/theme.css` writes the tokens:
+
+| Imported tokens | Written as | Modes |
+| --- | --- | --- |
+| `--if-primary`, `--if-primary-hover`, `--if-secondary`, `--if-bg`, `--if-surface`, `--if-fg`, `--if-fg-muted` | the matching `--ih-*` input, as if the admin had set `primaryColor`, `primaryDark`, `accentColor`, … | like those colours: the primary (with the derived ramp) and the secondary in both modes, page and text colours in light mode only |
+| `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
+| all others | themselves, under the light-only selector | light, and not with enhanced contrast |
+
+A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the imported hover and pressed colours are dropped too.
 
 ## Component tokens
 

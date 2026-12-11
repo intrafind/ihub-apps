@@ -10,7 +10,9 @@
  * the token values of that look apply inside it (client/src/styles/tokens.css,
  * looks/intrafind.css). The draft's own colours go in as `--ih-*` variables on
  * the box, exactly as `/api/theme.css` sets them for the page: a value an admin
- * changed, or `initial` so the look's default shows.
+ * changed, or `initial` so the look's default shows. An imported iFinder theme
+ * (`theme.imported`) joins in the same way as on the page
+ * (`shared/theme/importedTheme.js`).
  *
  * @module features/admin/utils/lookPreview
  */
@@ -20,6 +22,7 @@ import {
   THEME_KEY_VARIABLES,
   isCustomisedThemeValue
 } from '../../../../../shared/theme/themeDefaults.js';
+import { importedThemeLayers } from '../../../../../shared/theme/importedTheme.js';
 
 export { LOOKS };
 
@@ -59,13 +62,19 @@ const DARK_INHERITS_LIGHT = new Set(['primaryColor', 'primaryDark', 'accentColor
  */
 export function previewThemeVariables(theme, mode) {
   const values = mode === 'dark' ? theme?.darkMode || {} : theme || {};
+  const imported = importedThemeLayers(theme);
   const style = {};
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
     let value = isCustomisedThemeValue(mode, key, values[key]) ? values[key] : null;
+    if (!value && mode === 'light') value = imported.themeValues[key] || null;
     if (!value && mode === 'dark' && DARK_INHERITS_LIGHT.has(key)) {
-      value = isCustomisedThemeValue('light', key, theme?.[key]) ? theme[key] : null;
+      value = isCustomisedThemeValue('light', key, theme?.[key])
+        ? theme[key]
+        : imported.themeValues[key] || null;
     }
     style[variable] = value || 'initial';
   }
+  Object.assign(style, imported.allModes);
+  if (mode === 'light') Object.assign(style, imported.light);
   return style;
 }

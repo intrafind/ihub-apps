@@ -734,6 +734,41 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 With the IntraFind look, every user also finds **Enhanced contrast** in the account menu. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
 
+### Import your iFinder theme
+
+> Preview: **Import iFinder theme** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`).
+
+If you changed iFinder's colours, you can take them into iHub, so both products look the same. You need your iFinder theme file: `custom-overrides.scss` from the theme project, or the compiled `custom.css`.
+
+1. Open **Admin → UI Customization → Theme & styles** and select **Import iFinder theme**.
+2. Paste the content of the file, or select **Upload file** (`.scss` or `.css`, at most 512 KB). Select **Check values**.
+3. Check the result:
+   - **Values iHub takes** lists each colour with a swatch, the iHub token it sets and the iFinder token it comes from.
+   - **Skipped values** lists the iFinder values iHub refuses, with the reason. iHub refuses `url()`, braces, semicolons and anything that is not a colour, a length or an allowed font.
+   - A warning lists colours that would make text hard to read. iHub keeps its own value for them.
+   - The **Preview** shows the result in light mode.
+4. Select **Apply**, then **Save** the page.
+
+iHub reads only the `--ifs-*` values in the `:root` block of the file and ignores everything else. A value such as `var(--ifs-grey-700)` is resolved from the file. iFinder has no dark mode, so dark mode keeps iHub's dark colours, derived from your primary colour.
+
+Fonts: iHub accepts Lato, Inter, Arial, Helvetica and the generic families (`sans-serif`, …). iFinder's `LatoLatinWeb` counts as Lato.
+
+To undo the import, select **Remove import** and save. To import a newer file, select **Import another iFinder theme**; it replaces the earlier import.
+
+iHub stores the import as `theme.imported`:
+
+```json
+"theme": {
+  "imported": {
+    "source": "ifinder-file",
+    "importedAt": "2026-12-11T10:00:00.000Z",
+    "tokens": { "--if-primary": "hsla(205, 100%, 30%, 1)", "--if-fg": "hsla(214, 10%, 27%, 1)" }
+  }
+}
+```
+
+The server checks every token again when you save. A refused token makes the save fail with an error that names it. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
+
 ### Check the contrast
 
 Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.
@@ -747,8 +782,9 @@ Under the colours, **Theme & styles** shows the text contrast of your primary co
 Which value wins, from weakest to strongest:
 
 1. iHub's standard look.
-2. The `theme.*` colours.
-3. `theme.cssVariables` and `theme.darkMode.cssVariables`.
+2. An imported iFinder theme (`theme.imported`).
+3. The `theme.*` colours you changed. If you set your own primary colour, the imported primary colour and its hover and pressed colours do not apply.
+4. `theme.cssVariables` and `theme.darkMode.cssVariables`.
 
 ## Diagram Colors
 

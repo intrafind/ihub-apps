@@ -83,6 +83,24 @@ A fresh install runs no migration. `server/defaults` is kept in the state every 
 - **Not fresh**: a `contents/` that already held files, such as apps copied over from an older installation or a data volume with documents in it. Its migrations run as before, starting above the baseline.
 - **Environment variables**: some migrations turned variables into configuration on a fresh install (the provider API keys → setup done, `IHUB_PLATFORM__I_FINDER__*` / `__I_ASSISTANT__*`, `AZURE_*`, `BRAVE_SEARCH_API_KEY`, `STAAN_API_KEY`, `MCP_SERVER_URL`). A new installation gets the same from `server/utils/firstStartEnvironment.js`, which runs once, right after the seeding. **A new migration that reads the environment must add the same to that module**, writing the current shape of the configuration.
 
+## The IntraFind look migration (prepared, not yet numbered)
+
+The rules that move an install to the IntraFind look are ready in `server/migrations/support/intrafindLookMigration.js` (`migrateUiToIntrafindLook(ui)`, tests in `server/tests/intrafind-look-migration.test.js`). No numbered migration calls it yet, and `server/defaults/config/ui.json` is unchanged: the IntraFind look stays behind `features.intrafindLook`, which is off in releases, so nothing may change a release install before then.
+
+The "iHub 6" release, which turns the switch on for everyone, adds `V{NNN}__intrafind_look.js`. It reads `config/ui.json`, calls the function, writes the result when an action other than `kept-custom` is reported, and logs the actions. It makes the same change in `server/defaults/config/ui.json`: remove the stock theme values.
+
+What the function does with a `ui.json`:
+
+| The install has… | Result |
+| --- | --- |
+| Stock theme values (`theme.*`, `theme.darkMode.*`) | Removed, so the look supplies its own |
+| Theme colours an admin changed | Kept |
+| A changed `header.defaultColor` | Copied into `theme.primaryColor`, if that is still stock |
+| Non-empty `customStyles.css` | Kept; `theme.look` becomes `classic` |
+| Nothing of the above | `theme.look` stays unset, which means IntraFind |
+
+It is idempotent and does not change its input. `theme.look: "intrafind"` counts as unset, because it is the shipped value and no admin can pick a look while the switch is off.
+
 ## Baseline (squashed migrations)
 
 Migrations up to the **baseline** have been deleted from the repository: the baseline is **V030**, the last migration of release **5.3.0**. `V031` and everything above stays, numbered as it was shipped. The runner (`server/migrations/runner.js`, `BASELINE_VERSION` / `BASELINE_RELEASE`) treats the baseline like this:

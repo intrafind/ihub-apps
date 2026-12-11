@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import ThemeContrastChecks from './ThemeContrastChecks';
 import LookPicker, { LookPreview } from './LookPicker';
+import IfinderThemeImport from './IfinderThemeImport';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
 import { draftLook, withLook } from '../utils/lookPreview';
@@ -280,11 +281,24 @@ function StyleEditor({ config, onUpdate, t }) {
             />
           )}
 
+          {/* Import an iFinder theme (behind the same switch as the look picker) */}
+          {lookPickerEnabled && (
+            <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
+          )}
+
           {/* Light Mode Colors */}
           <div>
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
+            {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
+              <p className="-mt-2 mb-4 text-xs text-gray-600 dark:text-gray-400">
+                {t(
+                  'admin.ui.styles.ifinderImport.coloursHint',
+                  'Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.'
+                )}
+              </p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
                 const currentColor = config.theme?.[key] || defaultColor;

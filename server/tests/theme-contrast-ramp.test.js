@@ -168,3 +168,22 @@ describe('getThemeContrastChecks', () => {
     assert.ok(checks.every(check => check.background !== 'oklch(50% 0.1 20)'));
   });
 });
+
+describe('getThemeContrastChecks with an imported iFinder theme', () => {
+  const imported = { tokens: { '--if-primary': '#ffe066', '--if-bg': '#ffffff' } };
+
+  it('checks the imported primary when the admin kept the stock primary', () => {
+    const onPrimary = getThemeContrastChecks({ imported }, 'intrafind').find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#ffe066');
+    assert.equal(onPrimary.passes, false);
+  });
+
+  it('checks the admin’s own primary, which wins over the import', () => {
+    const onPrimary = getThemeContrastChecks({ primaryColor: '#e30613', imported }).find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#e30613');
+  });
+});

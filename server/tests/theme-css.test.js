@@ -14,6 +14,7 @@ import request from 'supertest';
 import configCache from '../configCache.js';
 import registerThemeRoutes, {
   STOCK_THEME_VALUES,
+  IMPORTED_LIGHT_SELECTOR,
   generateThemeCSS,
   getDefaultThemeCSS
 } from '../routes/themeRoutes.js';
@@ -106,6 +107,99 @@ describe('generateThemeCSS', () => {
     assert.doesNotMatch(css, /<|>|\\/);
     // Only the rules' own braces remain.
     assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+  });
+});
+
+describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
+  const imported = tokens => ({
+    source: 'ifinder-file',
+    importedAt: '2026-12-11T10:00:00Z',
+    tokens
+  });
+
+  it('feeds the imported primary into --ih-primary, the ramp and dark mode', () => {
+    const css = generateThemeCSS({
+      ...stockTheme(),
+      imported: imported({ '--if-primary': 'hsla(205, 100%, 30%, 1)' })
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: hsla\(205, 100%, 30%, 1\);/);
+    assert.match(
+      light,
+      /--ih-primary-dark: color-mix\(in oklab, var\(--ih-primary\) 90%, black\);/
+    );
+    assert.match(light, /--if-primary-50: color-mix/);
+    // html:root also matches dark mode, and dark inherits the light primary.
+    assert.equal(ruleBody(css, 'html[data-theme="dark"]'), null);
+  });
+
+  it('keeps an explicit imported hover over the derived one', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-primary': '#0060a0', '--if-primary-hover': '#004a7c' })
+    });
+    assert.match(ruleBody(css, 'html:root'), /--ih-primary-dark: #004a7c;/);
+  });
+
+  it('writes page colours as theme colours, reset to the look in dark mode', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-bg': '#fafafa', '--if-fg': '#222222' })
+    });
+    assert.match(ruleBody(css, 'html:root'), /--ih-bg: #fafafa;/);
+    assert.match(ruleBody(css, 'html:root'), /--ih-text: #222222;/);
+    const dark = ruleBody(css, 'html[data-theme="dark"]');
+    assert.match(dark, /--ih-bg: initial;/);
+    assert.match(dark, /--ih-text: initial;/);
+  });
+
+  it('writes other tokens in light mode only, and font and radius in every mode', () => {
+    const css = generateThemeCSS({
+      imported: imported({
+        '--if-border': 'hsla(210, 7%, 89%, 1)',
+        '--if-focus': 'hsl(198, 70%, 35%)',
+        '--if-font-sans': 'Lato, sans-serif',
+        '--if-radius-control': '4px'
+      })
+    });
+    const lightOnly = ruleBody(css, IMPORTED_LIGHT_SELECTOR);
+    assert.match(lightOnly, /--if-border: hsla\(210, 7%, 89%, 1\);/);
+    assert.match(lightOnly, /--if-focus: hsl\(198, 70%, 35%\);/);
+    assert.doesNotMatch(lightOnly, /font|radius/);
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--if-font-sans: Lato, sans-serif;/);
+    assert.match(light, /--if-radius-control: 4px;/);
+    assert.equal(
+      IMPORTED_LIGHT_SELECTOR,
+      'html:root:not(:where([data-theme="dark"], [data-contrast="more"]))'
+    );
+  });
+
+  it('lets a theme colour the admin changed win over the import', () => {
+    const css = generateThemeCSS({
+      primaryColor: '#e30613',
+      textColor: '#000000',
+      imported: imported({
+        '--if-primary': '#0060a0',
+        '--if-primary-hover': '#004a7c',
+        '--if-primary-pressed': '#003a60',
+        '--if-fg': '#222222',
+        '--if-secondary': '#32808f'
+      })
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: #e30613;/);
+    assert.match(light, /--ih-text: #000000;/);
+    assert.match(light, /--ih-accent: #32808f;/);
+    assert.doesNotMatch(css, /#0060a0|#004a7c|#003a60|#222222/);
+  });
+
+  it('drops invalid stored tokens and keeps cssVariables on top', () => {
+    const css = generateThemeCSS({
+      cssVariables: { 'if-border': 'red' },
+      imported: imported({ '--if-border': 'url(x)', '--if-link': '#0052cc', '--if-evil': 'red' })
+    });
+    assert.doesNotMatch(css, /url\(|--if-evil/);
+    assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
+    assert.match(ruleBody(css, 'html:root:root:root'), /--if-border: red;/);
   });
 });
 

@@ -26,6 +26,7 @@ import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
 import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
 import { INTRAFIND_SURFACES } from '../looks.js';
+import { importedThemeLayers } from './importedTheme.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -92,18 +93,20 @@ export function getThemeContrastChecks(theme = {}, look = 'classic') {
   const dark = theme?.darkMode || {};
   const intrafind = look === 'intrafind';
   const surfaces = intrafind ? INTRAFIND_SURFACES : CLASSIC_SURFACES;
+  // An imported iFinder theme stands in for the colours the admin did not change.
+  const imported = importedThemeLayers(theme).themeValues;
 
   const lightPrimary = effective(
     'light',
     'primaryColor',
     theme?.primaryColor,
-    surfaces.light.primary
+    imported.primaryColor || surfaces.light.primary
   );
   const lightBackground = effective(
     'light',
     'backgroundColor',
     theme?.backgroundColor,
-    surfaces.light.background
+    imported.backgroundColor || surfaces.light.background
   );
   const darkPrimary = effective('dark', 'primaryColor', dark.primaryColor, lightPrimary);
   const darkBackground = effective(

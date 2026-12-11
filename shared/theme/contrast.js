@@ -277,3 +277,68 @@ export function toHex(rgb) {
       .padStart(2, '0');
   return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
 }
+
+/**
+ * The CSS named colours (CSS Color 4), plus `transparent` and `currentcolor`.
+ * Used only to recognise a safe colour, not to parse one.
+ */
+const NAMED_COLORS = new Set(
+  (
+    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue ' +
+    'blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk ' +
+    'crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki ' +
+    'darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen ' +
+    'darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue ' +
+    'dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite ' +
+    'gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
+    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan ' +
+    'lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen ' +
+    'lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen ' +
+    'magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen ' +
+    'mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream ' +
+    'mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid ' +
+    'palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
+    'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown ' +
+    'seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen ' +
+    'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow ' +
+    'yellowgreen transparent currentcolor'
+  ).split(' ')
+);
+
+/** Colour functions a safe colour may use; their arguments hold no nested function. */
+const SAFE_COLOR_FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(([^()]*)\)$/;
+
+/** Words allowed inside the arguments of a colour function (units and `none`). */
+const SAFE_COLOR_WORDS = new Set(['deg', 'rad', 'grad', 'turn', 'none', 'e']);
+
+/**
+ * Whether a value is a plain CSS colour that is safe to write into a custom
+ * property: a hex colour, a named colour, or one colour function (`rgb()`,
+ * `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, with their `a`
+ * forms) whose arguments are numbers, units, commas, slashes and spaces.
+ *
+ * This is a structural check that runs anywhere (server and browser): nothing
+ * else (no `var()`, `url()`, nested function, `;`, braces or backslash) can
+ * pass. `rgb()` and `hsl()` must also parse ({@link parseColor}). The browser
+ * additionally checks `CSS.supports('color', value)` where it can.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ * @example
+ * isSafeCssColor('hsla(130, 48%, 35%, 1)'); // true
+ * isSafeCssColor('red;background:url(x)');  // false
+ */
+export function isSafeCssColor(value) {
+  if (typeof value !== 'string') return false;
+  const color = value.trim().toLowerCase();
+  if (color === '' || color.length > 128) return false;
+  if (/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(color)) return true;
+  if (NAMED_COLORS.has(color)) return true;
+  const fn = SAFE_COLOR_FUNCTION.exec(color);
+  if (!fn) return false;
+  if (!/^[-+0-9.,%\s/a-z]*$/.test(fn[2])) return false;
+  const words = fn[2].match(/[a-z]+/g) || [];
+  if (!words.every(word => SAFE_COLOR_WORDS.has(word))) return false;
+  if (/^(rgb|hsl)/.test(fn[1])) return parseColor(color) !== null;
+  return fn[2].trim() !== '';
+}
