@@ -99,10 +99,9 @@ describe('ChatMessage sender label', () => {
     expect(label.parentElement.firstElementChild).toBe(label);
   });
 
-  it('names an answer by its header ("AI-generated") instead of a hidden label', () => {
+  it('starts an answer with a hidden "AI-generated answer:"', () => {
     renderMessage();
-    expect(screen.getByRole('group', { name: /AI-generated/ })).toBeInTheDocument();
-    expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
+    expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
   });
 
   it('gives the placeholder of an answer without words yet no sender label', () => {
@@ -110,9 +109,9 @@ describe('ChatMessage sender label', () => {
     expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
   });
 
-  it('names an answer that is still streaming in', () => {
+  it('labels an answer that is still streaming in', () => {
     renderMessage({ ...assistantMessage, loading: true });
-    expect(screen.getByRole('group', { name: /AI-generated/ })).toBeInTheDocument();
+    expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
   });
 
   it('gives a question the assistant waits on no sender label', () => {

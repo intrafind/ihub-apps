@@ -130,7 +130,6 @@ defineWalkthrough({
       .filter({ visible: true })
       .last();
     const up = toolbar.getByRole('button', { name: t('feedback.helpful'), exact: true });
-    await expect(page.getByTestId('answer-header').filter({ visible: true }).last()).toBeVisible();
     await expect(up).toBeVisible();
     await expect(
       toolbar.getByRole('button', { name: t('feedback.notHelpful'), exact: true })
@@ -142,7 +141,7 @@ defineWalkthrough({
       slug: '02-chat',
       title: 'A chat with an answer',
       description:
-        'Above the answer: the app and "AI-generated". Under it the toolbar with copy, thumbs up and thumbs down; no star rating.'
+        'Under the answer: the toolbar with copy, thumbs up and thumbs down; no star rating.'
     });
 
     // 3 · Theme & styles: IntraFind is chosen, nothing to switch.
