@@ -20,7 +20,7 @@
 import http from 'node:http';
 import crypto from 'node:crypto';
 
-const ENTRYPOINT = String.raw`
+const ENTRYPOINT = `
 (function () {
   var script = document.currentScript;
   var css = document.createElement('link');

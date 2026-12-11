@@ -154,7 +154,9 @@ export function isIFinderSearchUiEnabled(cfg = getIFinderConfig()) {
  * @returns {string}
  */
 export function getIFinderSearchUiUrl(cfg = getIFinderConfig()) {
-  return (cfg.searchUi?.url || cfg.baseUrl || '').trim().replace(/\/+$/, '');
+  let url = (cfg.searchUi?.url || cfg.baseUrl || '').trim();
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  return url;
 }
 
 /**

@@ -125,6 +125,21 @@ describe('search page settings', () => {
     );
     expect(settings.scriptUrl).toBe('https://search.example.com/ifinder/js/entrypoint.js');
   });
+
+  test('drop every trailing slash, and only those', () => {
+    const settings = getSearchUiSettings(
+      configWith({ searchUiEnabled: true, searchUiUrl: 'https://search.example.com//a/b///' })
+    );
+    expect(settings.url).toBe('https://search.example.com//a/b');
+  });
+
+  test('strip a long run of slashes in linear time', () => {
+    const url = 'https://search.example.com' + '/'.repeat(50000) + 'x';
+    const started = Date.now();
+    const settings = getSearchUiSettings(configWith({ searchUiEnabled: true, searchUiUrl: url }));
+    expect(settings.url).toBe(url);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
 });
 
 describe('search page token', () => {
