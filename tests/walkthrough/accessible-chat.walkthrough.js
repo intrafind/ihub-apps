@@ -7,8 +7,8 @@ import { defineWalkthrough } from './kit.js';
 /**
  * The accessibility fixes of the chat (#4218): the message box with its
  * darker border and placeholder, and rating an answer, which works for every
- * user. In the IntraFind look (on in the walkthrough stack) an answer is rated
- * with thumbs: thumbs down opens a small named dialog that takes the focus,
+ * user. Since iHub 6 an answer is rated with thumbs (unless the app chooses
+ * stars): thumbs down opens a small named dialog that takes the focus,
  * shows an error inline instead of a browser alert, and closes on Escape with
  * the focus back on the thumb.
  *
