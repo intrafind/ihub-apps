@@ -144,7 +144,9 @@
         "strictness": "string"
       },
       "serviceAccount": {
-        "groups": ["string"]
+        "groups": [
+          "string"
+        ]
       },
       "skills": [],
       "synthesizer": {
@@ -290,7 +292,9 @@
       "skillSettings": {
         "enabled": "boolean"
       },
-      "skills": ["string"],
+      "skills": [
+        "string"
+      ],
       "system": {
         "de": "string",
         "en": "string"
@@ -349,7 +353,9 @@
         "skillSettings": {
           "enabled": "boolean"
         },
-        "skills": ["string"],
+        "skills": [
+          "string"
+        ],
         "system": {
           "de": "string",
           "en": "string"
@@ -454,7 +460,9 @@
       "maxPerBatch": "number",
       "maxZipBytes": "number",
       "maxZipFiles": "number",
-      "scriptHosts": ["string"]
+      "scriptHosts": [
+        "string"
+      ]
     }
   },
   "GET /api/admin/audit-log": {
@@ -501,7 +509,9 @@
   "GET /api/admin/auth/demo-accounts": {
     "status": 200,
     "shape": {
-      "accounts": ["string"],
+      "accounts": [
+        "string"
+      ],
       "showDemoAccounts": "boolean",
       "warn": "boolean"
     }
@@ -559,7 +569,9 @@
   "GET /api/admin/browser-extension/status": {
     "status": 200,
     "shape": {
-      "allowedGroups": ["string"],
+      "allowedGroups": [
+        "string"
+      ],
       "configUrl": "string",
       "description": {
         "de": "string",
@@ -885,7 +897,9 @@
         }
       },
       "anonymousAuth": {
-        "defaultGroups": ["string"],
+        "defaultGroups": [
+          "string"
+        ],
         "enabled": "boolean"
       },
       "artifacts": {
@@ -897,7 +911,9 @@
         "maxPerBatch": "number",
         "maxZipBytes": "number",
         "maxZipFiles": "number",
-        "scriptHosts": ["string"]
+        "scriptHosts": [
+          "string"
+        ]
       },
       "audit": {
         "anonymizeIp": "string",
@@ -930,7 +946,9 @@
         },
         "enabled": "boolean",
         "oauthClientId": "string",
-        "starterPrompts": ["object"]
+        "starterPrompts": [
+          "object"
+        ]
       },
       "chats": {
         "compaction": {
@@ -976,10 +994,14 @@
         "oauthReferenceId": "string"
       },
       "cors": {
-        "allowedHeaders": ["string"],
+        "allowedHeaders": [
+          "string"
+        ],
         "credentials": "boolean",
         "maxAge": "number",
-        "methods": ["string"],
+        "methods": [
+          "string"
+        ],
         "origin": []
       },
       "defaultLanguage": "string",
@@ -1018,7 +1040,9 @@
         "a2a": {
           "enabled": "boolean"
         },
-        "defaultScopes": ["string"],
+        "defaultScopes": [
+          "string"
+        ],
         "enabled": "boolean",
         "expose": {
           "apps": "boolean",
@@ -1044,7 +1068,9 @@
         },
         "enabled": "boolean",
         "oauthClientId": "string",
-        "starterPrompts": ["object"]
+        "starterPrompts": [
+          "object"
+        ]
       },
       "oauth": {
         "enabled": {
@@ -1059,7 +1085,9 @@
         "pages": "string"
       },
       "officeIntegration": {
-        "calendarStarterPrompts": ["object"],
+        "calendarStarterPrompts": [
+          "object"
+        ],
         "defaultMailAction": "string",
         "description": {
           "de": "string",
@@ -1078,7 +1106,9 @@
           "defaultPage": "string",
           "featuredAppIds": []
         },
-        "starterPrompts": ["object"]
+        "starterPrompts": [
+          "object"
+        ]
       },
       "pdfExport": {
         "defaultTemplate": "string",
@@ -1131,7 +1161,9 @@
       "proxyAuth": {
         "enabled": "boolean",
         "sharedSecretHeader": "string",
-        "trustedProxies": ["string"]
+        "trustedProxies": [
+          "string"
+        ]
       },
       "rateLimit": {
         "adminApi": {
@@ -1443,10 +1475,14 @@
   "GET /api/admin/cors/config": {
     "status": 200,
     "shape": {
-      "allowedHeaders": ["string"],
+      "allowedHeaders": [
+        "string"
+      ],
       "credentials": "boolean",
       "maxAge": "number",
-      "methods": ["string"],
+      "methods": [
+        "string"
+      ],
       "origin": []
     }
   },
@@ -1567,7 +1603,9 @@
     "shape": {
       "active": "boolean",
       "allowedHostOrigins": [],
-      "enabled": "boolean"
+      "enabled": "boolean",
+      "hostTheme": "string",
+      "hostThemeFonts": []
     }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
@@ -1876,7 +1914,9 @@
         "registries": []
       },
       "serverVersion": "string",
-      "supportedProtocols": ["string"]
+      "supportedProtocols": [
+        "string"
+      ]
     }
   },
   "GET /api/admin/integrations/catalog/:definitionId": {
@@ -1888,7 +1928,9 @@
       "approvalPreset": "string",
       "auth": {
         "default": "string",
-        "modes": ["string"],
+        "modes": [
+          "string"
+        ],
         "oauthClient": {
           "field": "string"
         },
@@ -1897,10 +1939,16 @@
           "kind": "string"
         }
       },
-      "authModes": ["string"],
+      "authModes": [
+        "string"
+      ],
       "builtIn": "boolean",
-      "capabilities": ["string"],
-      "categories": ["string"],
+      "capabilities": [
+        "string"
+      ],
+      "categories": [
+        "string"
+      ],
       "compatibility": {
         "ihub": "string",
         "schema": "number"
@@ -1968,7 +2016,9 @@
       "status": "string",
       "statusReason": "null",
       "supported": "boolean",
-      "supportedAuthModes": ["string"],
+      "supportedAuthModes": [
+        "string"
+      ],
       "test": "null",
       "type": "null",
       "update": "null",
@@ -2055,10 +2105,16 @@
           "default": "string",
           "modes": "array"
         },
-        "authModes": ["string"],
+        "authModes": [
+          "string"
+        ],
         "builtIn": "boolean",
-        "capabilities": ["string"],
-        "categories": ["string"],
+        "capabilities": [
+          "string"
+        ],
+        "categories": [
+          "string"
+        ],
         "compatibility": {
           "ihub": "string",
           "schema": "number"
@@ -2076,8 +2132,12 @@
         "exampleAppCount": "number",
         "health": "null",
         "id": "string",
-        "install": ["object"],
-        "installedInstances": ["string"],
+        "install": [
+          "object"
+        ],
+        "installedInstances": [
+          "string"
+        ],
         "instructions": "string",
         "license": "null",
         "migrations": [],
@@ -2101,7 +2161,9 @@
         "status": "string",
         "statusReason": "null",
         "supported": "boolean",
-        "supportedAuthModes": ["string"],
+        "supportedAuthModes": [
+          "string"
+        ],
         "test": "null",
         "type": "null",
         "update": "null",
@@ -2243,7 +2305,9 @@
           "variable": "string"
         }
       },
-      "fields": ["string"],
+      "fields": [
+        "string"
+      ],
       "ldapProviders": [],
       "limits": {
         "concurrency": "number",
@@ -2350,7 +2414,9 @@
         "a2a": {
           "enabled": "boolean"
         },
-        "defaultScopes": ["string"],
+        "defaultScopes": [
+          "string"
+        ],
         "enabled": "boolean",
         "expose": {
           "apps": "boolean",
@@ -2536,7 +2602,9 @@
       "createdAt": "string",
       "createdBy": "string",
       "description": "string",
-      "grantTypes": ["string"],
+      "grantTypes": [
+        "string"
+      ],
       "id": "string",
       "lastRotated": "string",
       "lastUsed": "null",
@@ -2549,8 +2617,12 @@
       "ownerUsername": "null",
       "personal": "boolean",
       "postLogoutRedirectUris": [],
-      "redirectUris": ["string"],
-      "scopes": ["string"],
+      "redirectUris": [
+        "string"
+      ],
+      "scopes": [
+        "string"
+      ],
       "tokenExpirationMinutes": "number",
       "trusted": "boolean"
     }
@@ -2820,9 +2892,13 @@
         "provider": "string"
       },
       "upload": {
-        "accept": ["string"],
+        "accept": [
+          "string"
+        ],
         "available": "boolean",
-        "mimeTypes": ["string"],
+        "mimeTypes": [
+          "string"
+        ],
         "summary": "string"
       }
     }
@@ -2862,7 +2938,9 @@
       "ingest": {
         "fetchConcurrency": "number"
       },
-      "knowledgeModes": ["string"],
+      "knowledgeModes": [
+        "string"
+      ],
       "limits": {
         "maxFileBytes": "number",
         "maxFiles": "number",
@@ -3285,7 +3363,9 @@
       "owner": {
         "authMode": "string",
         "email": "string",
-        "groups": ["string"],
+        "groups": [
+          "string"
+        ],
         "name": "string",
         "userId": "string",
         "username": "string"
@@ -3335,7 +3415,9 @@
         "$schema": "string",
         "additionalProperties": "boolean",
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "aiDisclosure": "object",
           "allowEmptyContent": "object",
@@ -3397,7 +3479,9 @@
           "websearch": "object",
           "workflows": "object"
         },
-        "required": ["string"],
+        "required": [
+          "string"
+        ],
         "title": "string",
         "type": "string"
       },
@@ -3405,7 +3489,9 @@
         "$schema": "string",
         "additionalProperties": {},
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "description": "object",
           "enabled": "object",
@@ -3416,7 +3502,9 @@
           "permissions": "object",
           "usageLimits": "object"
         },
-        "required": ["string"],
+        "required": [
+          "string"
+        ],
         "title": "string",
         "type": "string"
       },
@@ -3424,7 +3512,9 @@
         "$schema": "string",
         "additionalProperties": "boolean",
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "apiKey": "object",
           "autoDiscovery": "object",
@@ -3464,7 +3554,9 @@
           "url": "object",
           "usageLimits": "object"
         },
-        "required": ["string"],
+        "required": [
+          "string"
+        ],
         "title": "string",
         "type": "string"
       },
@@ -3472,7 +3564,9 @@
         "$schema": "string",
         "additionalProperties": {},
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
@@ -3523,7 +3617,9 @@
         "$schema": "string",
         "additionalProperties": "boolean",
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "actions": "object",
           "appId": "object",
@@ -3543,7 +3639,9 @@
           "updatedBy": "object",
           "variables": "object"
         },
-        "required": ["string"],
+        "required": [
+          "string"
+        ],
         "title": "string",
         "type": "string"
       },
@@ -3551,7 +3649,9 @@
         "$schema": "string",
         "additionalProperties": {},
         "description": "string",
-        "examples": ["object"],
+        "examples": [
+          "object"
+        ],
         "properties": {
           "createdAt": "object",
           "email": "object",
@@ -3568,7 +3668,9 @@
           "usageLimits": "object",
           "username": "object"
         },
-        "required": ["string"],
+        "required": [
+          "string"
+        ],
         "title": "string",
         "type": "string"
       }
@@ -3616,13 +3718,17 @@
     "status": 200,
     "shape": {
       "allowedTools": "string",
-      "assets": ["string"],
+      "assets": [
+        "string"
+      ],
       "body": "string",
       "compatibility": "null",
       "description": "string",
       "displayName": "string",
       "enabled": "boolean",
-      "files": ["string"],
+      "files": [
+        "string"
+      ],
       "frontmatter": {
         "allowed-tools": "string",
         "description": "string",
@@ -3641,8 +3747,12 @@
       "modelInvocable": "boolean",
       "name": "string",
       "path": "string",
-      "providedTools": ["string"],
-      "references": ["string"],
+      "providedTools": [
+        "string"
+      ],
+      "references": [
+        "string"
+      ],
       "scripts": []
     }
   },
@@ -3730,7 +3840,9 @@
           "criticalPercent": "number",
           "warningPercent": "number"
         },
-        "volumes": ["object"]
+        "volumes": [
+          "object"
+        ]
       },
       "telemetry": {
         "enabled": "boolean",
@@ -3742,7 +3854,9 @@
         }
       },
       "workingSet": {
-        "windows": ["object"]
+        "windows": [
+          "object"
+        ]
       }
     }
   },
@@ -3834,7 +3948,9 @@
         }
       },
       "footer": {
-        "links": ["object"],
+        "links": [
+          "object"
+        ],
         "text": {
           "de": "string",
           "en": "string"
@@ -3843,7 +3959,9 @@
       "header": {
         "defaultColor": "string",
         "favicon": "string",
-        "links": ["object"],
+        "links": [
+          "object"
+        ],
         "logo": {
           "alt": "object",
           "url": "string"
@@ -4453,7 +4571,9 @@
     "status": 200,
     "shape": [
       {
-        "allowedGroups?": ["string"],
+        "allowedGroups?": [
+          "string"
+        ],
         "canvas?": {
           "offsetX": "number",
           "offsetY": "number",
@@ -4478,15 +4598,21 @@
           "de?": "string",
           "en": "string"
         },
-        "edges": ["object"],
+        "edges": [
+          "object"
+        ],
         "enabled": "boolean",
         "id": "string",
         "name": {
           "de?": "string",
           "en": "string"
         },
-        "nodes": ["object"],
-        "projects?": ["object"],
+        "nodes": [
+          "object"
+        ],
+        "projects?": [
+          "object"
+        ],
         "status?": "string",
         "version": "string"
       }
@@ -4620,7 +4746,9 @@
       "skillSettings": {
         "enabled": "boolean"
       },
-      "skills": ["string"],
+      "skills": [
+        "string"
+      ],
       "system": {
         "de": "string",
         "en": "string"
@@ -4718,7 +4846,9 @@
     "status": 200,
     "shape": {
       "anonymousAuth": {
-        "defaultGroups": ["string"],
+        "defaultGroups": [
+          "string"
+        ],
         "enabled": "boolean"
       },
       "authMethods": {
@@ -4764,7 +4894,9 @@
       },
       "user": {
         "email": "string",
-        "groups": ["string"],
+        "groups": [
+          "string"
+        ],
         "id": "string",
         "isAdmin": "boolean",
         "name": "string",
@@ -4798,7 +4930,9 @@
     "shape": {
       "user": {
         "email": "string",
-        "groups": ["string"],
+        "groups": [
+          "string"
+        ],
         "id": "string",
         "isAdmin": "boolean",
         "name": "string",
@@ -4864,7 +4998,9 @@
           "createdVia": "string"
         },
         "ownerId": "string",
-        "runIds": ["string"],
+        "runIds": [
+          "string"
+        ],
         "settings": "null",
         "status": "string",
         "title": "string",
@@ -5194,7 +5330,9 @@
         "libraryKit": {
           "enabled": "boolean"
         },
-        "scriptHosts": ["string"]
+        "scriptHosts": [
+          "string"
+        ]
       },
       "chats": {
         "persistence": "boolean",
@@ -5212,7 +5350,9 @@
       },
       "cors": {
         "credentials": "boolean",
-        "methods": ["string"]
+        "methods": [
+          "string"
+        ]
       },
       "defaultLanguage": "string",
       "euAiAct": {
@@ -5233,6 +5373,11 @@
         "context": "string",
         "variables": {}
       },
+      "hostTheme": {
+        "allowedOrigins": [],
+        "follow": "boolean",
+        "fontAllowlist": []
+      },
       "pdfExport": {
         "defaultTemplate": "string",
         "templates": {
@@ -5250,7 +5395,9 @@
       "projects": {
         "defaultAppId": "string",
         "enabled": "boolean",
-        "knowledgeModes": ["string"],
+        "knowledgeModes": [
+          "string"
+        ],
         "limits": {
           "maxFileBytes": "number",
           "maxFiles": "number",
@@ -5267,7 +5414,9 @@
           "allowUsers": "boolean"
         },
         "tierPolicy": "string",
-        "tiers": ["string"],
+        "tiers": [
+          "string"
+        ],
         "userProjects": "boolean"
       },
       "rateLimit": {
@@ -5492,7 +5641,9 @@
         }
       },
       "footer": {
-        "links": ["object"],
+        "links": [
+          "object"
+        ],
         "text": {
           "de": "string",
           "en": "string"
@@ -5501,7 +5652,9 @@
       "header": {
         "defaultColor": "string",
         "favicon": "string",
-        "links": ["object"],
+        "links": [
+          "object"
+        ],
         "logo": {
           "alt": "object",
           "url": "string"
@@ -5735,8 +5888,12 @@
           "name": "string"
         }
       ],
-      "capabilities": ["string"],
-      "categories": ["string"],
+      "capabilities": [
+        "string"
+      ],
+      "categories": [
+        "string"
+      ],
       "connection": {
         "account": "null",
         "connectable": "boolean",
@@ -5753,7 +5910,9 @@
       },
       "definition": "string",
       "description": "string",
-      "effects": ["string"],
+      "effects": [
+        "string"
+      ],
       "icon": "null",
       "id": "string",
       "name": "string",
@@ -6220,7 +6379,9 @@
       "refreshMode": "null",
       "refreshTtl": "null",
       "role": "string",
-      "tags": ["string"],
+      "tags": [
+        "string"
+      ],
       "tier": "string",
       "updatedAt": "string",
       "updatedBy": "string",
@@ -6357,7 +6518,9 @@
           "storage": "string"
         }
       ],
-      "knowledgeModes": ["string"],
+      "knowledgeModes": [
+        "string"
+      ],
       "limits": {
         "maxFileBytes": "number",
         "maxFiles": "number",
@@ -6375,15 +6538,23 @@
       },
       "textRecognition": {
         "enabled": "boolean",
-        "imageTypes": ["string"],
+        "imageTypes": [
+          "string"
+        ],
         "maxPages": "number"
       },
       "tierPolicy": "string",
-      "tiers": ["string"],
+      "tiers": [
+        "string"
+      ],
       "upload": {
-        "accept": ["string"],
+        "accept": [
+          "string"
+        ],
         "available": "boolean",
-        "mimeTypes": ["string"],
+        "mimeTypes": [
+          "string"
+        ],
         "summary": "string"
       },
       "userProjects": {
@@ -6564,7 +6735,9 @@
   "GET /api/prompts/variables": {
     "status": 200,
     "shape": {
-      "autoNames": ["string"],
+      "autoNames": [
+        "string"
+      ],
       "values": {
         "date": "string",
         "date_iso": "string",
