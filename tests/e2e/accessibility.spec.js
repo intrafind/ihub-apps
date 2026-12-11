@@ -1098,6 +1098,50 @@ test.describe('Accessibility — personal apps', () => {
   });
 });
 
+// The answer patterns (#4224, #4225): an answer with its header and toolbar,
+// the thumbs-down popover open, and the command menu open from "/" and from "+".
+// The model is the stack's stub, so a turn runs without a key.
+test.describe('Accessibility — the answer patterns', () => {
+  test('has no critical or serious violations: answer, thumbs popover, command menu', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await signInAsAdmin(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
+    await gotoSettled(page, '/apps/chat');
+    await page.waitForFunction(() => {
+      const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
+      return Boolean(saved && JSON.parse(saved).selectedModel);
+    });
+    const input = page.getByRole('textbox', { name: 'Type your message' }).first();
+    await input.fill('Accessibility check');
+    await input.press('Enter');
+    const toolbar = page
+      .getByRole('toolbar', { name: 'Answer actions' })
+      .filter({ visible: true })
+      .last();
+    await expect(toolbar).toBeVisible({ timeout: 30_000 });
+    await expectNoBlockingViolations(page, 'Answer patterns — answer and toolbar');
+
+    await toolbar.getByRole('button', { name: 'Not helpful', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'What went wrong?' })).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — thumbs-down popover');
+    await page.keyboard.press('Escape');
+
+    await input.click();
+    await page.keyboard.press('/');
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "/"');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Commands' }).click();
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "+"');
+  });
+});
+
 // axe's WCAG tag set does not include the landmark rules (they are best
 // practices), so they are run explicitly: a screen-reader user navigates by
 // landmark, and a second <main> (or an unlabelled duplicate) makes that list

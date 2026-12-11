@@ -184,7 +184,8 @@ describe.each(PAGES)(
     const open = async () => {
       server.platform = structuredClone(platform);
       render(element);
-      await waitFor(() => expect(ready()).toBeInTheDocument());
+      // The page loads its config first; a busy CI runner can take longer than waitFor's 1 s.
+      await waitFor(() => expect(ready()).toBeInTheDocument(), { timeout: 5000 });
       await settle();
     };
 

@@ -84,7 +84,7 @@ import { useConnectResume } from '../../integrations/connect/useConnectResume';
 import useNextcloudEmbedAttachments from '../../nextcloud-embed/hooks/useNextcloudEmbedAttachments';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
-import {
+import useChats, {
   invalidateChatsCache,
   useChatPersistence,
   useChatPersistenceResolving
@@ -489,6 +489,8 @@ function AppChat({
   // How the open chat came about (`origin` on the stored chat). A scheduled
   // run's chat shows the run header — task, time, status, approval.
   const [chatOrigin, setChatOrigin] = useState(null);
+  // The stored chat's title (`title` on the stored chat), as its document had it.
+  const [hydratedChatTitle, setHydratedChatTitle] = useState(null);
   // The project the open chat runs in (`projectId` on the stored chat), or
   // the one this visit started it in; null for a chat outside any project.
   const [chatProjectId, setChatProjectId] = useState(null);
@@ -1087,6 +1089,9 @@ function AppChat({
   // The workspace pane of this chat (ArtifactViewerHost): the message cards and
   // the header's Files button open things in it.
   const workspaceRef = useRef(null);
+  // Whether the workspace pane shows: the chat header's Sources button
+  // (iAssistant patterns) carries it as aria-expanded.
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   // A passage quoted from the pane ("Ask about" / "Edit with AI"), shown above
   // the composer and sent with the next message.
   const [workspaceQuote, setWorkspaceQuote] = useState(null);
@@ -1201,6 +1206,11 @@ function AppChat({
   // that another tab removed). Only a chat that is not stored yet carries its
   // picks on the message.
   const chatStoredServerSide = Boolean(routeChatId) || chatStarted;
+  // The open chat's stored title for the header: the history list (the sidebar's
+  // Recents) has renames and generated titles first, the chat's document the rest.
+  const { chats: storedChats } = useChats();
+  const storedChatTitle =
+    (storedChats || []).find(chat => chat.id === chatId)?.title || hydratedChatTitle || null;
   // One controller for the projects attached to the chat, shared by the chips
   // and the project picker: their changes cannot race, and a failure is still shown
   // after the menu has closed.
@@ -1237,6 +1247,7 @@ function AppChat({
     // previous one's tools.
     setChatSettings(null);
     setChatOrigin(null);
+    setHydratedChatTitle(null);
     setChatProjectId(null);
     setStoredTemporary(null);
     setPendingConnect(null);
@@ -1365,6 +1376,7 @@ function AppChat({
         // panel shows them again, and a start form's chat continues with them.
         if (result?.chat?.variables) setVariables(v => ({ ...v, ...result.chat.variables }));
         setChatOrigin(result?.chat?.origin || null);
+        setHydratedChatTitle(result?.chat?.title || null);
         setChatProjectId(result?.chat?.projectId || null);
         setStoredTemporary(result?.chat?.temporary === true);
         setPendingConnect(result?.chat?.pendingConnect || null);
@@ -2178,6 +2190,19 @@ function AppChat({
     currentAppId: appId,
     onUseInCurrentApp: useFileInThisApp
   });
+
+  // The chat header deleted the chat on screen (iAssistant patterns): leave it
+  // like the sidebar does — a new chat id, the app's URL (replace), no messages.
+  // The deleted chat is gone already, so it is not deleted again on the way out.
+  const leaveDeletedChat = () => {
+    setWorkspaceQuote(null);
+    cancelGeneration('clear-chat');
+    clearMessages();
+    resetConversationState();
+    startNewChat({ keepTemporary: true });
+    if (!embedded) clearConversationId(appId);
+    setInput('');
+  };
 
   const clearChat = () => {
     if (
@@ -3425,6 +3450,7 @@ function AppChat({
         // The admin test panel is far narrower than the viewport: never split there.
         forceSheet={embedded}
         controllerRef={workspaceRef}
+        onOpenChange={setWorkspaceOpen}
         files={workspaceFiles}
         onQuote={quoteIntoComposer}
         // An HTML artifact's `sendPrompt` posts like an MCP App view's follow-up message.
@@ -3485,7 +3511,12 @@ function AppChat({
             showShareButton={shareEnabled || chatShareReady}
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
-            conversationTitle={conversationTitle}
+            chatStored={chatStoredServerSide && !embedded}
+            onChatDeleted={leaveDeletedChat}
+            showSourcesButton={filesDrawerAvailable}
+            sourcesOpen={workspaceOpen}
+            onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
+            conversationTitle={conversationTitle || storedChatTitle}
             showCompareModeToggle={compareModeFeatureEnabled && chatModels.length >= 2}
             compareModeActive={compareModeActive}
             onCompareModeChange={changeCompareMode}
@@ -3540,7 +3571,7 @@ function AppChat({
                   </button>
                   <button
                     onClick={handleParametersOk}
-                    className="flex-1 px-4 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700 font-medium"
+                    className="flex-1 px-4 py-2 text-white bg-action rounded-lg hover:bg-action-hover font-medium"
                   >
                     {t('common.ok', 'OK')}
                   </button>

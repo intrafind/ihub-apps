@@ -26,23 +26,39 @@ export const startSessionSchema = {
 // have. The iFinder conversation and message id are not part of the body — the
 // server resolves them from `chatId` and `runId`.
 export const feedbackSchema = {
-  body: z.object({
-    messageId: z.string().min(1),
-    appId: z.string().min(1),
-    chatId: z.string().min(1),
-    messageContent: z.string().nullish(),
-    rating: z
-      .number()
-      .min(0.5, 'Rating must be at least 0.5')
-      .max(5, 'Rating must be at most 5')
-      .refine(val => val % 0.5 === 0, {
-        message: 'Rating must be in 0.5 increments (0.5, 1.0, 1.5, ..., 5.0)'
-      }),
-    feedback: z.string().nullish(),
-    modelId: z.string().nullish(),
-    /** Run the rated message belongs to — records a `human/event` on its ledger. */
-    runId: z.string().nullish()
-  })
+  body: z
+    .object({
+      messageId: z.string().min(1),
+      appId: z.string().min(1),
+      chatId: z.string().min(1),
+      messageContent: z.string().nullish(),
+      rating: z
+        .number()
+        .min(0.5, 'Rating must be at least 0.5')
+        .max(5, 'Rating must be at most 5')
+        .refine(val => val % 0.5 === 0, {
+          message: 'Rating must be in 0.5 increments (0.5, 1.0, 1.5, ..., 5.0)'
+        }),
+      feedback: z.string().nullish(),
+      modelId: z.string().nullish(),
+      /** Run the rated message belongs to — records a `human/event` on its ledger. */
+      runId: z.string().nullish(),
+      /**
+       * How the user rated: thumbs (up = 5, down = 1) or stars. Only changes the
+       * rating an iAssistant answer reaches iFinder with (thumbs: ±100).
+       */
+      scale: z.enum(['thumbs', 'stars']).nullish()
+    })
+    .superRefine((body, ctx) => {
+      // Thumbs are up (5) or down (1); nothing in between.
+      if (body.scale === 'thumbs' && body.rating !== 1 && body.rating !== 5) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['rating'],
+          message: 'A thumbs rating is 1 (down) or 5 (up)'
+        });
+      }
+    })
 };
 
 export const magicPromptSchema = {
