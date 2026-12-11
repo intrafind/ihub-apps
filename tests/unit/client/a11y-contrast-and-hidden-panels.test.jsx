@@ -6,7 +6,7 @@ import path from 'path';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
-import { contrastRatio } from '../../../shared/theme/contrast.js';
+import { contrastRatio, mixOklab } from '../../../shared/theme/contrast.js';
 import WorkspacePane from '../../../client/src/features/workspace/components/WorkspacePane';
 import WorkspaceLayout from '../../../client/src/features/workspace/components/WorkspaceLayout';
 import WorkspaceLayoutContext from '../../../client/src/features/workspace/contexts/WorkspaceLayoutContext';
@@ -103,30 +103,42 @@ describe('contrast tokens', () => {
   const gray = step =>
     oklchToRgb(new RegExp(`--if-gray-${step}: (oklch\\([^)]*\\))`).exec(rootBlock)[1]);
   /**
-   * The Classic gray step a token points at in a block (`var(--if-gray-500)` or
-   * `var(--ih-border-control, var(--if-gray-500))` → 500).
+   * The Classic colour a token resolves to in a block: a gray step (`var(--if-gray-500)` or
+   * `var(--ih-border-control, var(--if-gray-500))`) or an oklab mix of two steps
+   * (`color-mix(in oklab, var(--if-gray-400) 65%, var(--if-gray-300))`).
    */
-  const grayOf = (blockText, token) =>
-    new RegExp(`--if-${token}: var\\((?:--ih-[\\w-]+, var\\()?--if-gray-(\\d+)\\)`).exec(
-      blockText
-    )[1];
+  const colorOf = (blockText, token) => {
+    const decl = new RegExp(`--if-${token}:([^;]*);`).exec(blockText)[1].replace(/\s+/g, ' ');
+    const mix = /color-mix\(in oklab, var\(--if-gray-(\d+)\) (\d+)%, var\(--if-gray-(\d+)\)\)/.exec(
+      decl
+    );
+    if (mix) return mixOklab(gray(mix[1]), gray(mix[3]), Number(mix[2]) / 100);
+    return gray(/var\(--if-gray-(\d+)\)/.exec(decl)[1]);
+  };
 
   const white = { r: 255, g: 255, b: 255, a: 1 };
 
   it.each(['fg-placeholder', 'fg-subtle'])(
     '%s reaches 4.5:1 on white, gray-50 and the dark composer (gray-800)',
     token => {
-      const light = gray(grayOf(rootBlock, token));
-      const dark = gray(grayOf(darkBlock, token));
+      const light = colorOf(rootBlock, token);
+      const dark = colorOf(darkBlock, token);
       expect(contrastRatio(light, white)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(light, gray(50))).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(dark, gray(800))).toBeGreaterThanOrEqual(4.5);
     }
   );
 
+  it('dark placeholders stay clearly dimmer than the text in a dark field', () => {
+    // gray-300 placeholders on a gray-700 field read like typed gray-100 text.
+    const placeholder = colorOf(darkBlock, 'fg-placeholder');
+    expect(contrastRatio(placeholder, gray(700))).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(gray(100), placeholder)).toBeGreaterThanOrEqual(1.8);
+  });
+
   it('control borders reach 3:1 on white and on gray-800', () => {
-    const light = gray(grayOf(rootBlock, 'border-control'));
-    const dark = gray(grayOf(darkBlock, 'border-control'));
+    const light = colorOf(rootBlock, 'border-control');
+    const dark = colorOf(darkBlock, 'border-control');
     expect(contrastRatio(light, white)).toBeGreaterThanOrEqual(3);
     expect(contrastRatio(dark, gray(800))).toBeGreaterThanOrEqual(3);
   });
