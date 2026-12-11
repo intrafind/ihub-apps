@@ -34,9 +34,11 @@ import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
 import {
   CONTROL_BORDER_START_PERCENT,
   controlBorderSurfacePercent,
+  NAV_ACTIVE_PRIMARY_PERCENT,
   derivesMutedText,
   getEffectiveThemeColors,
-  mutedTextPercent
+  mutedTextPercent,
+  navActiveColors
 } from './themeContrast.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
@@ -141,7 +143,7 @@ function buildThemeDeclarations(mode, values, lightValues) {
   for (const [key, derived] of Object.entries(DERIVED_FILL_VARIABLES)) {
     if (customised(key)) {
       for (const [name, value] of Object.entries(derived)) {
-        declarations.push([name, name === '--ih-border-control' ? controlBorder(colors) : value]);
+        declarations.push([name, DERIVED_FROM_COLORS[name]?.(colors) ?? value]);
       }
     } else if (mode === 'dark' && lightCustomised(key)) {
       for (const name of Object.keys(derived)) declarations.push([name, 'initial']);
@@ -183,13 +185,37 @@ function controlBorder(colors) {
 }
 
 /**
+ * The active sidebar row's text on a customised page colour: the text colour
+ * when it reaches 4.5:1 on the derived fill (`--ih-nav-active`), else Classic
+ * gray-900 or white, whichever stands out more (`navActiveColors`).
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function navActiveText(colors) {
+  const { text } = navActiveColors(colors);
+  if (text === 'dark') return 'var(--if-gray-900)';
+  if (text === 'light') return '#ffffff';
+  return 'var(--if-fg)';
+}
+
+/** Derived declarations whose value depends on the mode's colours. */
+const DERIVED_FROM_COLORS = Object.freeze({
+  '--ih-border-control': controlBorder,
+  '--ih-nav-active-text': navActiveText
+});
+
+/**
  * The `--ih-*` fills derived from a customised page or surface colour
  * (client/src/styles/tokens.css reads them, with the Classic shades as fallback).
  */
 export const DERIVED_FILL_VARIABLES = Object.freeze({
   backgroundColor: Object.freeze({
     '--ih-sunken': towardText('--if-bg', 96),
-    '--ih-sunken-hover': towardText('--if-bg', 90)
+    '--ih-sunken-hover': towardText('--if-bg', 90),
+    // The active sidebar row: the primary tinted into the sidebar fill, and a
+    // text colour paired with it (the value here is replaced by navActiveText).
+    '--ih-nav-active': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_PRIMARY_PERCENT}%, var(--if-sunken))`,
+    '--ih-nav-active-text': 'var(--if-fg)'
   }),
   surfaceColor: Object.freeze({
     '--ih-surface-muted': towardText('--if-surface', 94),

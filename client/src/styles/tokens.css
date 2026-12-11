@@ -99,6 +99,11 @@
   --if-on-primary: #ffffff;
   --if-primary-subtle: var(--if-primary-50);
   --if-primary-subtle-strong: var(--if-primary-100);
+  /* The active navigation row (sidebar): fill and text as a pair. A customised
+     page colour derives both (`--ih-nav-active*`, shared/theme/themeCss.js),
+     so the text stays readable on the tint whatever the page colour is. */
+  --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
+  --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-700));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */
@@ -181,6 +186,8 @@
   --if-on-primary: #ffffff;
   --if-primary-subtle: color-mix(in oklab, var(--if-primary-900) 30%, transparent);
   --if-primary-subtle-strong: color-mix(in oklab, var(--if-primary-900) 50%, transparent);
+  --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
+  --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-300));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */

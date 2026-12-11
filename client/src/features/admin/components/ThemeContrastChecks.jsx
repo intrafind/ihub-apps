@@ -16,7 +16,7 @@ import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
  *
  * A pair below 4.5:1 gets an amber warning with text (not only colour); the
  * others are listed with their ratio. A pair whose colour format the
- * calculator cannot read (such as `oklch()`) is listed as "Not checked". The colours and ratios come from
+ * calculator cannot read (such as `color()`) is listed as "Not checked". The colours and ratios come from
  * `shared/theme/themeContrast.js`, which follows the same "stock value means
  * not customised" rules as `/api/theme.css`.
  *

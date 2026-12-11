@@ -140,6 +140,49 @@ export function mutedTextPercent(text, surface, background) {
   return 100;
 }
 
+/** Share of the primary colour in the derived active navigation row fill (`--ih-nav-active`). */
+export const NAV_ACTIVE_PRIMARY_PERCENT = 12;
+
+/** Dark text for the active row when the text colour does not stand out (Classic gray-900). */
+export const NAV_ACTIVE_DARK_TEXT = '#101828';
+
+/**
+ * The active navigation row (sidebar) on a customised page colour: its fill
+ * is the primary tinted into the sidebar fill, `color-mix(in oklab, primary
+ * 12%, sunken)`, and its text is picked here so the pair reaches 4.5:1:
+ *
+ * - `text`: the text colour of the mode, when it reaches 4.5:1 on the fill;
+ * - `dark` ({@link NAV_ACTIVE_DARK_TEXT}) or `light` (white): otherwise,
+ *   whichever stands out more.
+ *
+ * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors -
+ *   The colours of the mode ({@link getEffectiveThemeColors})
+ * @returns {{text: 'text'|'dark'|'light', fill: string|null}} the text choice
+ *   and the estimated fill (hex; null when a colour cannot be parsed, and the
+ *   text colour is kept)
+ * @example
+ * // Dark mode with a white page and the Classic light text:
+ * navActiveColors({ primaryColor: '#4f46e5', backgroundColor: '#ffffff', textColor: '#f3f4f6' });
+ * // { text: 'dark', fill: '#…' }
+ */
+export function navActiveColors({ primaryColor, backgroundColor, textColor }) {
+  const page = shownOver(backgroundColor, '#ffffff');
+  const sunken = shownOver(
+    toHex(mixOklab(backgroundColor, textColor, SUNKEN_FILL_PERCENT / 100)),
+    page
+  );
+  const fill = shownOver(
+    toHex(mixOklab(primaryColor, sunken, NAV_ACTIVE_PRIMARY_PERCENT / 100)),
+    page
+  );
+  if (!fill || !parseColor(fill)) return { text: 'text', fill: null };
+  const ratio = contrastRatio(textColor, fill);
+  if (ratio === null || ratio >= MIN_TEXT_CONTRAST) return { text: 'text', fill };
+  const dark = contrastRatio(NAV_ACTIVE_DARK_TEXT, fill);
+  const light = contrastRatio('#ffffff', fill);
+  return { text: dark >= light ? 'dark' : 'light', fill };
+}
+
 /** The colours whose change derives the muted text, unless it is set itself. */
 export const MUTED_TEXT_SOURCES = Object.freeze(['textColor', 'surfaceColor', 'backgroundColor']);
 
@@ -221,7 +264,7 @@ function shownOver(fill, page) {
 }
 
 /**
- * Builds one check. A colour the calculator cannot parse (such as `oklch()`)
+ * Builds one check. A colour the calculator cannot parse (such as `color()`)
  * gives a check with `ratio` and `passes` null, so the editor can say the
  * pair was not checked.
  * @returns {ContrastCheck}

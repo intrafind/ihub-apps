@@ -953,7 +953,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                 <div
                   key={app.id}
                   className={`flex items-center rounded-lg transition-colors ${
-                    isActive ? 'bg-primary-subtle' : 'hover:bg-sunken-hover'
+                    isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
                   }`}
                 >
                   <Link
@@ -961,10 +961,10 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     onClick={onMobileClose}
                     title={name}
                     aria-current={isActive && !isOnStoredChatRoute ? 'page' : undefined}
-                    // The active fill is the primary tint, not a token surface:
-                    // keep the fixed text pair on it (docs/design-tokens.md).
+                    // The active fill and its text are a token pair, derived
+                    // together from a customised page colour (docs/design-tokens.md).
                     className={`flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-left min-w-0 ${
-                      isActive ? 'text-gray-700 dark:text-gray-300' : 'text-fg-secondary'
+                      isActive ? 'text-fg-nav-active' : 'text-fg-secondary'
                     }`}
                   >
                     <span
@@ -1042,7 +1042,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     <div
                       key={chat.id}
                       className={`group flex items-center rounded-lg transition-colors ${
-                        isActive ? 'bg-primary-subtle' : 'hover:bg-sunken-hover'
+                        isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
                       }`}
                     >
                       {renamingChatId === chat.id ? (
@@ -1065,9 +1065,9 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                             onClick={onMobileClose}
                             title={title}
                             aria-current={isActive ? 'page' : undefined}
-                            // Fixed text pair on the primary tint of the active row.
+                            // Paired fill and text of the active row (bg-nav-active).
                             className={`flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-left min-w-0 ${
-                              isActive ? 'text-gray-700 dark:text-gray-300' : 'text-fg-secondary'
+                              isActive ? 'text-fg-nav-active' : 'text-fg-secondary'
                             }`}
                           >
                             <span
