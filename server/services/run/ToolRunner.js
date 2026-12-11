@@ -428,11 +428,13 @@ export class ToolRunner {
       }
     }
     if (!reason) return;
+    // `principalId`, not `userId`: the logger writes it by
+    // `spans.userIdMode` (pseudonymised by default), never in clear text.
     logger.warn('Refused a tool call outside the grant of its run', {
       component: COMPONENT,
       toolId,
       origin: origin || null,
-      userId: principal?.id || null,
+      principalId: principal?.id || null,
       reason
     });
     const { auditRefusal } = await import('./runAudit.js');
