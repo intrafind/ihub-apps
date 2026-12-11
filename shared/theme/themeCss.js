@@ -96,6 +96,25 @@ export function sanitizeCSSValue(value) {
 }
 
 /**
+ * The `--ih-*` declarations of one mode for a theme, with everything derived
+ * from them (hover, primary ramp, fills, control border, muted text): the
+ * admin-layer rules of `/api/theme.css` as `[name, value]` pairs, for a
+ * caller that sets them elsewhere (the host theme bridge).
+ *
+ * @param {Object} theme - `ui.json`-shaped `theme`
+ * @param {'light'|'dark'} [mode='light']
+ * @returns {Array<[string, string]>}
+ * @example
+ * buildThemeVariables({ surfaceColor: '#1f2937', textColor: '#f9fafb' });
+ * // [['--ih-surface', '#1f2937'], ['--ih-text', '#f9fafb'], ['--ih-text-muted', 'color-mix(…)'], …]
+ */
+export function buildThemeVariables(theme, mode = 'light') {
+  if (!theme || typeof theme !== 'object') return [];
+  const values = mode === 'dark' ? theme.darkMode || {} : theme;
+  return buildThemeDeclarations(mode, values, theme);
+}
+
+/**
  * Collects the customised `--ih-*` declarations of one mode.
  *
  * @param {'light'|'dark'} mode

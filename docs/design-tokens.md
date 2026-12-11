@@ -255,8 +255,12 @@ add keys first. A key is never renamed or removed without a new protocol version
 
 **How it is applied.** The accepted values go with `style.setProperty()` into the one rule
 `:root[data-host-theme]` of `<style id="ihub-host-theme">`; iHub never builds CSS text from them.
-With a primary colour, iHub also sets the derived ramp (`buildPrimaryRamp('--if-primary')`) and,
-unless sent, the hover colour. In dark mode only the font and the radius apply; with enhanced
+In light mode the host's colours also feed the customer-theme inputs (`--ih-primary`, `--ih-bg`,
+`--ih-surface`, `--ih-text`, …) and everything `/api/theme.css` derives from them
+(`buildThemeVariables()` in `shared/theme/themeCss.js`): the fills on the host surface, a control
+border with 3:1, and muted and secondary text with 4.5:1. A value the host sends itself, such as
+its muted text colour, wins over the derived one. With a primary colour, iHub also sets the
+derived ramp (`buildPrimaryRamp('--if-primary')`) and, unless sent, the hover colour. In dark mode only the font and the radius apply; with enhanced
 contrast the font, the radius and a darker primary (`--if-host-primary`). A later message replaces
 the rule. `colorScheme: 'light'` forces light; `enhancedAccessibility` sets the contrast preference
 to `more` or `auto`. Until the first message, `data-host-theme-pending` shows neutral greys, for at

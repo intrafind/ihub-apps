@@ -52,6 +52,8 @@ import {
   setContrastPreference
 } from '../../../client/src/utils/contrastPreference';
 
+import { contrastRatio, mixOklab, toHex } from '../../../shared/theme/contrast';
+
 const HOST = 'https://ifinder.example.com';
 const NAVY = '#003557';
 const PALE_YELLOW = '#fff3b0';
@@ -292,10 +294,47 @@ describe('buildHostThemeDeclarations', () => {
       'color-mix(in oklab, var(--if-primary) 8%, white)'
     );
     expect(declarations['--if-primary-600']).toBeUndefined();
-    // No host value inside an expression.
-    for (const [name, value] of Object.entries(declarations)) {
-      if (name !== '--if-primary' && name !== '--if-fg') expect(value).not.toContain(NAVY);
+    // No host value inside an expression: a value is the host's, whole, or a var() expression.
+    for (const value of Object.values(declarations)) {
+      if (value !== NAVY) expect(value).not.toContain(NAVY);
     }
+    // The customer-theme inputs follow the host too.
+    expect(declarations['--ih-primary']).toBe(NAVY);
+    expect(declarations['--ih-text']).toBe('#222');
+  });
+
+  test('a dark host surface keeps secondary and muted text readable', () => {
+    const surface = '#1f2937';
+    const text = '#f9fafb';
+    const declarations = buildHostThemeDeclarations({
+      '--if-bg': '#111827',
+      '--if-surface': surface,
+      '--if-fg': text
+    });
+    // Secondary text tokens read --ih-text (tokens.css), so they follow the host's light text.
+    expect(declarations['--ih-text']).toBe(text);
+    expect(declarations['--ih-surface']).toBe(surface);
+    // Muted text is mixed from the text and the surface, with 4.5:1.
+    const muted = /^color-mix\(in oklab, var\(--if-fg\) (\d+)%, var\(--if-surface\)\)$/.exec(
+      declarations['--ih-text-muted']
+    );
+    expect(muted).not.toBeNull();
+    const mutedHex = toHex(mixOklab(text, surface, Number(muted[1]) / 100));
+    expect(contrastRatio(mutedHex, surface)).toBeGreaterThanOrEqual(4.5);
+    // Fills and the control border on the host surface are derived as well.
+    expect(declarations['--ih-control']).toMatch(/var\(--if-surface\)/);
+    const border = /var\(--if-surface\) (\d+)%/.exec(declarations['--ih-border-control']);
+    const borderHex = border ? toHex(mixOklab(surface, text, Number(border[1]) / 100)) : text;
+    expect(contrastRatio(borderHex, surface)).toBeGreaterThanOrEqual(3);
+  });
+
+  test('an explicit host muted colour wins over the derived one', () => {
+    const declarations = buildHostThemeDeclarations({
+      '--if-fg': '#222222',
+      '--if-fg-muted': '#555555'
+    });
+    expect(declarations['--if-fg-muted']).toBe('#555555');
+    expect(declarations['--ih-text-muted']).toBe('#555555');
   });
 
   test('an explicit hover colour wins over the derived one', () => {
