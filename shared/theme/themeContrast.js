@@ -57,11 +57,92 @@ function effective(mode, key, value, fallback) {
   return isAppliedThemeValue(mode, key, value) ? String(value).trim() : fallback;
 }
 
+/** WCAG 1.4.11: a control's boundary needs 3:1 against what it sits on. */
+export const MIN_UI_CONTRAST = 3;
+
+/** Share of the surface in the derived control border before it is darkened. */
+export const CONTROL_BORDER_START_PERCENT = 75;
+
+/** Share of the text colour in the derived muted text before it is strengthened. */
+export const MUTED_TEXT_START_PERCENT = 60;
+
+/** Share of the surface in the derived control fill (`--ih-control`, themeCss.js). */
+const CONTROL_FILL_PERCENT = 96;
+
+/** Share of the page colour in the derived sunken fill (`--ih-sunken`, themeCss.js). */
+const SUNKEN_FILL_PERCENT = 96;
+
+/**
+ * The smallest contrast of a colour against several backgrounds.
+ * @param {string} colour
+ * @param {string[]} backgrounds
+ * @returns {number|null} null when a colour cannot be parsed
+ */
+function lowestContrast(colour, backgrounds) {
+  let lowest = Infinity;
+  for (const background of backgrounds) {
+    const ratio = contrastRatio(colour, background);
+    if (ratio === null) return null;
+    lowest = Math.min(lowest, ratio);
+  }
+  return lowest;
+}
+
+/**
+ * The share of the surface (in percent) for the control border derived from a
+ * customer surface colour: `color-mix(in oklab, surface P%, text)`. It starts
+ * at {@link CONTROL_BORDER_START_PERCENT} and moves towards the text colour,
+ * one percent at a time, until the border reaches 3:1 (WCAG 1.4.11) against
+ * the surface and against the control fill on it. When no mix does, it is 0:
+ * the text colour itself.
+ *
+ * @param {string} surface - The surface colour of the mode
+ * @param {string} text - The text colour of the mode
+ * @returns {number|null} 0–75, or null when a colour cannot be parsed
+ * @example
+ * controlBorderSurfacePercent('#ffffff', '#101828'); // 56
+ */
+export function controlBorderSurfacePercent(surface, text) {
+  const control = toHex(mixOklab(surface, text, CONTROL_FILL_PERCENT / 100));
+  if (!control || !parseColor(surface) || !parseColor(text)) return null;
+  for (let percent = CONTROL_BORDER_START_PERCENT; percent > 0; percent -= 1) {
+    const border = toHex(mixOklab(surface, text, percent / 100));
+    if (lowestContrast(border, [surface, control]) >= MIN_UI_CONTRAST) return percent;
+  }
+  return 0;
+}
+
+/**
+ * The share of the text colour (in percent) for the muted text derived from a
+ * customised text colour: `color-mix(in oklab, text P%, surface)`. It starts
+ * at {@link MUTED_TEXT_START_PERCENT} and moves towards the text colour until
+ * the muted text reaches 4.5:1 on the surface, the page and the sunken fill.
+ * When no mix does, it is 100: the text colour itself.
+ *
+ * @param {string} text - The text colour of the mode
+ * @param {string} surface - The surface colour of the mode
+ * @param {string} background - The page colour of the mode
+ * @returns {number|null} 60–100, or null when a colour cannot be parsed
+ * @example
+ * mutedTextPercent('#003557', '#ffffff', '#ffffff'); // 60
+ */
+export function mutedTextPercent(text, surface, background) {
+  const sunken = toHex(mixOklab(background, text, SUNKEN_FILL_PERCENT / 100));
+  if (!sunken || !parseColor(surface)) return null;
+  for (let percent = MUTED_TEXT_START_PERCENT; percent < 100; percent += 1) {
+    const muted = toHex(mixOklab(text, surface, percent / 100));
+    if (lowestContrast(muted, [surface, background, sunken]) >= MIN_TEXT_CONTRAST) return percent;
+  }
+  return 100;
+}
+
 /**
  * The colours the screen shows for a theme, per mode, by the rules of
  * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
  * the applied light value, else the look's own colour (Classic:
- * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`).
+ * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`). A customised
+ * text colour without its own muted colour gives a derived muted colour
+ * ({@link mutedTextPercent}).
  *
  * @param {Object} [theme] - `ui.json` `theme`
  * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
@@ -87,7 +168,23 @@ export function getEffectiveThemeColors(theme = {}, look = 'classic') {
         : stock.dark[key];
     darkColors[key] = effective('dark', key, dark[key], fallback);
   }
-  return { light, dark: darkColors };
+  const colors = { light, dark: darkColors };
+  for (const [mode, values] of [
+    ['light', theme || {}],
+    ['dark', dark]
+  ]) {
+    const own = colors[mode];
+    if (
+      isAppliedThemeValue(mode, 'textColor', values.textColor) &&
+      !isAppliedThemeValue(mode, 'textMutedColor', values.textMutedColor)
+    ) {
+      const percent = mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor);
+      if (percent !== null) {
+        own.textMutedColor = toHex(mixOklab(own.textColor, own.surfaceColor, percent / 100));
+      }
+    }
+  }
+  return colors;
 }
 
 /**
