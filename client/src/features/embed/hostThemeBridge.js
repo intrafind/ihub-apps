@@ -148,30 +148,45 @@ export function colorFunctionAsRgb(value) {
 }
 
 /**
- * The colours the page shows for the roles the contrast guard measures, without the host rule
- * and the neutral wait: the look, the customer theme (`/api/theme.css`) and the admin's
- * `cssVariables`, as the browser computes them. Each role is resolved through `color` on a hidden
- * probe, so `var()` and `color-mix()` arrive as one colour, and `color()` values are converted
- * ({@link colorFunctionAsRgb}). A role the page leaves empty is left out, and the guard uses the
- * look's value for it; a colour iHub still cannot measure is passed on, and the guard refuses a
- * host colour paired with it.
+ * The colours the page shows for the roles the contrast guard measures, as the browser computes
+ * them: the look, the customer theme (`/api/theme.css`) and the admin's `cssVariables`. Without
+ * `declarations`, without the host rule and the neutral wait. With `declarations`, as the page
+ * looks once the host rule holds them, so a role that follows a host colour (strong text reads the
+ * host text through `--ih-text`) is measured with it. The host rule and the attributes are put
+ * back before this returns, so nothing is painted in between.
+ *
+ * Each role is resolved through `color` on a hidden probe, so `var()` and `color-mix()` arrive as
+ * one colour, and `color()` values are converted ({@link colorFunctionAsRgb}). A role the page
+ * leaves empty is left out, and the guard uses the look's value for it; a colour iHub still
+ * cannot measure is passed on, and the guard refuses a host colour paired with it.
  *
  * @param {Window} win
+ * @param {Record<string, string>|null} [declarations] - Host rule declarations to measure with,
+ *   from `buildHostThemeDeclarations()`
  * @returns {Record<string, string>|null} role → colour, or null without `getComputedStyle`
  */
-export function readPageColors(win) {
+export function readPageColors(win, declarations = null) {
   const doc = win?.document;
   if (!doc?.documentElement || typeof win.getComputedStyle !== 'function') return null;
   const root = doc.documentElement;
-  const switchedOff = [HOST_THEME_ATTRIBUTE, HOST_THEME_PENDING_ATTRIBUTE].filter(name =>
-    root.hasAttribute(name)
-  );
+  const attributes = [HOST_THEME_ATTRIBUTE, HOST_THEME_PENDING_ATTRIBUTE];
+  const before = new Map(attributes.map(name => [name, root.hasAttribute(name)]));
+  const rule = declarations ? hostRule(doc) : null;
+  const saved = rule
+    ? Array.from(rule.style).map(name => [name, rule.style.getPropertyValue(name)])
+    : null;
   const probe = doc.createElement('span');
   probe.setAttribute('aria-hidden', 'true');
   probe.style.display = 'none';
   const colors = {};
   try {
-    for (const name of switchedOff) root.removeAttribute(name);
+    root.removeAttribute(HOST_THEME_PENDING_ATTRIBUTE);
+    if (declarations) {
+      writeHostRule(doc, declarations);
+      root.setAttribute(HOST_THEME_ATTRIBUTE, '');
+    } else {
+      root.removeAttribute(HOST_THEME_ATTRIBUTE);
+    }
     (doc.body || root).appendChild(probe);
     for (const role of GUARDED_PAIR_ROLES) {
       probe.style.color = '';
@@ -182,9 +197,27 @@ export function readPageColors(win) {
     }
   } finally {
     probe.remove();
-    for (const name of switchedOff) root.setAttribute(name, '');
+    if (saved) writeHostRule(doc, Object.fromEntries(saved));
+    for (const [name, present] of before) {
+      if (present) root.setAttribute(name, '');
+      else root.removeAttribute(name);
+    }
   }
   return colors;
+}
+
+/** `id` of the `<link>` of the customer theme (`/api/theme.css`), created in `index.html`. */
+const THEME_STYLESHEET_ID = 'ih-theme-css';
+
+/**
+ * The outcome of an accepted message, from the guard that decided the colours shown.
+ * @param {{droppedCount: number}} result - From `evaluateHostThemeMessage()`
+ * @param {number} fallbackCount - Pairs the final guard refused
+ * @returns {'applied'|'partially_invalid'|'contrast_fallback'}
+ */
+function acceptedOutcome(result, fallbackCount) {
+  if (fallbackCount > 0) return 'contrast_fallback';
+  return result.droppedCount > 0 ? 'partially_invalid' : 'applied';
 }
 
 /**
@@ -209,9 +242,11 @@ function logOutcome(outcome, counts = {}) {
  * @param {string} options.hostOrigin - The allowed origin of the host, from the frame parameter
  * @param {string[]} options.allowedOrigins - From `resolveAllowedHostOrigins()`
  * @param {string[]} [options.fontAllowlist] - Extra font names the admin allows
- * @param {(outcome: string, counts: Object) => void} [options.onOutcome] - Called for each theme message
- * @param {(win: Window) => Record<string, string>|null} [options.pageColors] - The light colours the
- *   page shows without the host rule, for the contrast guard ({@link readPageColors})
+ * @param {(outcome: string, counts: Object) => void} [options.onOutcome] - Called for each theme
+ *   message, after the colours are shown: the outcome and counts of the guard that chose them
+ * @param {(win: Window, declarations: Record<string, string>|null) => Record<string, string>|null} [options.pageColors]
+ *   The light colours the page shows with the given host declarations, for the contrast guard
+ *   ({@link readPageColors})
  * @returns {() => void} Stop: removes the listener and the host rule.
  */
 export function connectHostTheme({
@@ -227,18 +262,24 @@ export function connectHostTheme({
     typeof win.CSS?.supports === 'function' ? win.CSS.supports(property, value) : true;
   const look = () =>
     doc.documentElement.getAttribute('data-look') === 'classic' ? 'classic' : 'intrafind';
-  // The page's colours count in light mode only: the host's colours apply there only.
-  const lightPageColors = () => (getThemeSnapshot().isDark ? null : pageColors(win));
+  // The page's colours count in light mode only: the host's colours apply there only. The guard
+  // measures each set of host tokens it tries with their declarations applied.
+  const lightPageColors = () =>
+    getThemeSnapshot().isDark
+      ? null
+      : tokens => pageColors(win, buildHostThemeDeclarations(tokens, { dark: false }));
   let lastAccepted = null;
 
+  /** Write the host rule; returns the number of pairs the guard refused (0 in dark mode). */
   const render = () => {
-    if (lastAccepted === null) return;
+    if (lastAccepted === null) return 0;
     const dark = getThemeSnapshot().isDark;
     // Dark mode takes the font and the radius only, which the guard never drops.
-    const tokens = dark
-      ? lastAccepted
-      : guardHostTokens(lastAccepted, { look: look(), pageColors: lightPageColors() }).tokens;
-    writeHostRule(doc, buildHostThemeDeclarations(tokens, { dark }));
+    const guarded = dark
+      ? { tokens: lastAccepted, fallbacks: [] }
+      : guardHostTokens(lastAccepted, { look: look(), pageColors: lightPageColors() });
+    writeHostRule(doc, buildHostThemeDeclarations(guarded.tokens, { dark }));
+    return guarded.fallbacks.length;
   };
 
   const onMessage = event => {
@@ -251,8 +292,10 @@ export function connectHostTheme({
       pageColors: lightPageColors()
     });
     if (result.outcome === null) return;
-    onOutcome(result.outcome, result);
-    if (result.outcome === 'rejected_origin' || result.outcome === 'rejected_shape') return;
+    if (result.outcome === 'rejected_origin' || result.outcome === 'rejected_shape') {
+      onOutcome(result.outcome, result);
+      return;
+    }
     // evaluateHostThemeMessage checked the sender already; repeated here, where the message
     // arrives, so nothing below can run for another window or origin.
     if (event.source !== win.parent || !isAllowedHostOrigin(event.origin, allowedOrigins)) return;
@@ -262,10 +305,18 @@ export function connectHostTheme({
       setThemePreference(result.colorScheme);
     }
     lastAccepted = result.accepted;
-    render();
+    const fallbackCount = render();
     doc.documentElement.setAttribute(HOST_THEME_ATTRIBUTE, '');
     clearHostThemePending(doc);
+    onOutcome(acceptedOutcome(result, fallbackCount), { ...result, fallbackCount });
   };
+
+  // The customer theme can arrive after the host's colours on a slow first load: measure again
+  // once it is there, or a host colour checked against the default colours would stay.
+  const themeStylesheet = doc.getElementById(THEME_STYLESHEET_ID);
+  const onThemeStylesheet = () => render();
+  const waitsForTheme = Boolean(themeStylesheet && !themeStylesheet.sheet);
+  if (waitsForTheme) themeStylesheet.addEventListener('load', onThemeStylesheet, { once: true });
 
   win.addEventListener('message', onMessage);
   const unsubscribeTheme = subscribeTheme(render);
@@ -276,6 +327,7 @@ export function connectHostTheme({
 
   return () => {
     win.removeEventListener('message', onMessage);
+    if (waitsForTheme) themeStylesheet.removeEventListener('load', onThemeStylesheet);
     unsubscribeTheme();
     doc.documentElement.removeAttribute(HOST_THEME_ATTRIBUTE);
     doc.getElementById(HOST_THEME_STYLE_ID)?.remove();

@@ -581,6 +581,132 @@ describe('connectHostTheme', () => {
     stop();
   });
 
+  /**
+   * A page as the cascade builds it: Classic light customised to white text on #111, where the
+   * strong text follows `--ih-text` and the subtle fill follows `--ih-subtle`, as in tokens.css.
+   * The browser resolves the host's `color-mix()` fill; here it is the light grey it gives.
+   */
+  const customerPage = (win, declarations) => {
+    const d = declarations || {};
+    const text = d['--if-fg'] || d['--ih-text'] || '#ffffff';
+    return {
+      '--if-fg': text,
+      '--if-fg-strong': d['--if-fg-strong'] || d['--ih-text'] || '#ffffff',
+      '--if-bg': d['--if-bg'] || d['--ih-bg'] || '#111111',
+      '--if-surface': d['--if-surface'] || d['--ih-surface'] || '#111111',
+      '--if-subtle': d['--if-subtle'] || (d['--ih-subtle'] ? '#e8e9eb' : '#1f1f1f')
+    };
+  };
+
+  test('host text and page colours are measured as the page shows them together', () => {
+    const parent = makeParent();
+    const win = makeWin(parent);
+    const outcomes = [];
+    const stop = connectHostTheme({
+      win,
+      hostOrigin: HOST,
+      allowedOrigins: [HOST],
+      onOutcome: outcome => outcomes.push(outcome),
+      pageColors: customerPage
+    });
+    // Standard dark text on white: the strong text follows the host text, so the pair reads.
+    win.dispatch({
+      data: themeMessage({
+        '--ifs-font-color__standard': '#101828',
+        '--ifs-page-color-background': '#ffffff'
+      }),
+      origin: HOST,
+      source: parent
+    });
+    expect(outcomes).toEqual(['applied']);
+    expect(hostRuleStyle().getPropertyValue('--if-fg')).toBe('#101828');
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('#ffffff');
+    stop();
+  });
+
+  test('the logged outcome is the one of the guard that chose the colours shown', () => {
+    setThemePreference('dark');
+    const parent = makeParent();
+    const win = makeWin(parent);
+    const logged = [];
+    const stop = connectHostTheme({
+      win,
+      hostOrigin: HOST,
+      allowedOrigins: [HOST],
+      onOutcome: (outcome, counts) => logged.push([outcome, counts.fallbackCount]),
+      pageColors: () => ({ '--if-fg': '#ffffff', '--if-bg': '#111111', '--if-surface': '#111111' })
+    });
+    // The frame is dark when the message arrives; the message switches it to light.
+    win.dispatch({
+      data: themeMessage({ '--ifs-page-color-background': '#ffffff' }),
+      origin: HOST,
+      source: parent
+    });
+    expect(logged).toEqual([['contrast_fallback', 1]]);
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('');
+    stop();
+  });
+
+  test('measures again when the customer theme stylesheet arrives after the host colours', () => {
+    const link = document.createElement('link');
+    link.id = 'ih-theme-css';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+    const parent = makeParent();
+    const win = makeWin(parent);
+    // Before /api/theme.css: the stock dark text. After: the customer's white text.
+    let page = () => ({ '--if-fg': '#101828', '--if-bg': '#ffffff', '--if-surface': '#ffffff' });
+    const stop = connectHostTheme({
+      win,
+      hostOrigin: HOST,
+      allowedOrigins: [HOST],
+      onOutcome: () => {},
+      pageColors: () => page()
+    });
+    win.dispatch({
+      data: themeMessage({ '--ifs-page-color-background': '#ffffff' }),
+      origin: HOST,
+      source: parent
+    });
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('#ffffff');
+
+    page = () => ({ '--if-fg': '#ffffff', '--if-bg': '#111111', '--if-surface': '#111111' });
+    link.dispatchEvent(new Event('load'));
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('');
+    stop();
+    link.remove();
+  });
+
+  test('readPageColors with declarations measures the page with the host rule holding them', () => {
+    const root = document.documentElement;
+    root.setAttribute(HOST_THEME_PENDING_ATTRIBUTE, '');
+    const ruleStyle = () => document.getElementById(HOST_THEME_STYLE_ID).sheet.cssRules[0].style;
+    const seen = [];
+    const win = {
+      document,
+      getComputedStyle: element => {
+        seen.push([
+          root.hasAttribute('data-host-theme'),
+          root.hasAttribute(HOST_THEME_PENDING_ATTRIBUTE),
+          ruleStyle().getPropertyValue('--ih-text')
+        ]);
+        if (element.style.color === 'var(--if-fg-strong)') return { color: 'rgb(16, 24, 40)' };
+        return { color: '' };
+      }
+    };
+    const colors = readPageColors(win, { '--if-fg': '#101828', '--ih-text': '#101828' });
+    expect(colors).toEqual({ '--if-fg-strong': 'rgb(16, 24, 40)' });
+    expect(seen.every(([host, pending, text]) => host && !pending && text === '#101828')).toBe(
+      true
+    );
+    // Put back as it was: no host rule declarations, no host attribute, the wait still on.
+    expect(ruleStyle().getPropertyValue('--ih-text')).toBe('');
+    expect(root.hasAttribute('data-host-theme')).toBe(false);
+    expect(root.hasAttribute(HOST_THEME_PENDING_ATTRIBUTE)).toBe(true);
+    root.removeAttribute(HOST_THEME_PENDING_ATTRIBUTE);
+    document.getElementById(HOST_THEME_STYLE_ID).remove();
+  });
+
   test('readPageColors reads each role without the host rule and the neutral wait', () => {
     const root = document.documentElement;
     root.setAttribute('data-host-theme', '');
