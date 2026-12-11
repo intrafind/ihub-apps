@@ -207,6 +207,24 @@ describe('check-palette-classes: the diff', () => {
     );
   });
 
+  it('does not take /* inside a string for a comment', () => {
+    const file = 'client/src/A.jsx';
+    assert.deepEqual(
+      classes(
+        diffOf(
+          file,
+          [],
+          [
+            '<input type="file" accept="image/*" />',
+            '<div className="bg-indigo-600" />',
+            "const types = ['audio/*', 'video/*']; const c = 'text-red-600';"
+          ]
+        )
+      ),
+      ['bg-indigo-600', 'text-red-600']
+    );
+  });
+
   it('needs a reason after palette-ok', () => {
     assert.deepEqual(
       classes(diffOf('client/src/A.jsx', [], ['<p className="bg-blue-600" /> {/* palette-ok */}'])),
