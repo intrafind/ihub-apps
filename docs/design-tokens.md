@@ -108,6 +108,8 @@ Convert text and its background together. The surface, fill, text and border tok
 - Use the text tokens only where the background behind the text is a token too (`bg-bg`, `bg-surface`, `bg-control`, `bg-subtle`, …), including hover and focus fills. On a fixed background, keep the fixed text pair.
 - Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
 - A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
+- The derived control border (`--ih-border-control`) moves towards the text colour until it reaches 3:1 against the surface and the control fill (WCAG 1.4.11). If no mix does, it is the text colour.
+- If the admin changes the text colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface. It reaches 4.5:1 on the surface, the page and the sunken fill, instead of falling back to Classic grey.
 
 The Style Editor warns when the text colour does not stand out from the surface colour.
 
