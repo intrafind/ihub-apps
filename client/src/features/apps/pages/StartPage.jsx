@@ -196,7 +196,7 @@ export default function StartPage() {
         {featuredApps.length > 0 && (
           <div className="mb-7">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
+              <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
                 {t('startPage.jumpIntoApp', 'Jump into an app')}
               </h2>
               <button
@@ -240,7 +240,7 @@ export default function StartPage() {
         {/* Pick up where you left off — the viewer's most recent stored chats */}
         {recentChats.length > 0 && (
           <div>
-            <h2 className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mb-3">
+            <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mb-3">
               {t('startPage.pickUpWhereYouLeftOff', 'Pick up where you left off')}
             </h2>
             <div className="flex flex-wrap gap-2">

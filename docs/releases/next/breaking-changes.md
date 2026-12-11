@@ -62,6 +62,86 @@ an error, the feature does not help: repair the connection or the iFinder servic
 works.
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
+## iHub 6: the IntraFind look is the standard for every install
+
+**For:** admins · **Action:** recommended before and after upgrading; check your custom CSS
+
+**Affects you if:** you upgrade an existing iHub. The chat page changes in both looks.
+
+![Theme & styles of an install with custom CSS: Classic is chosen, and a note explains how to switch](../../assets/screenshots/releases/ihub6-classic-custom-css.png)
+
+The upgrade moves your installation to the IntraFind look: the colours, font and shapes of
+iFinder. Colours you changed stay. An installation with custom CSS stays on **Classic**, unless an
+admin already chose a look. Answers get a toolbar and thumbs instead of stars, `+` and `/` open
+one menu, and the chat has a new header.
+
+**What to do:**
+
+1. Before upgrading, back up `contents/config/ui.json`. The upgrade rewrites it for good.
+2. After upgrading, check your colours in light and dark mode.
+3. Check custom CSS on a test installation in both looks, as [Look](../../ui.md#look) lists. Then
+   choose a look under **Admin → UI Customization → Theme & styles → Look** and save.
+4. Custom CSS only in `IHUB_UI__CUSTOM_STYLES__CSS`, or `IHUB_FEATURES__INTRAFIND_LOOK=false`? The
+   installation gets IntraFind. To keep Classic, choose **Look → Classic** and save. Then remove
+   `IHUB_FEATURES__INTRAFIND_LOOK`: it has no effect now.
+
+**If you do nothing:** an installation with custom CSS keeps Classic, but some of its rules may no
+longer apply. Every other installation shows the IntraFind look. Apps show thumbs unless set to
+stars: **Admin → Apps → (app) → Response Feedback → Rating → Five stars**.
+
+**Learn more:** [Look](../../ui.md#look) · [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
+## Theme: the colours under Theme & styles now take effect
+
+**For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
+
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
+
+Until now these colours had no visible effect outside the theme preview. iHub now applies them
+in light and dark mode to buttons, links, selected items, the page, menus, dialogs and text.
+Shipped values still mean "not customised". The editor warns when text on your colours is hard to
+read.
+
+**What to do:**
+
+1. Open iHub in light and in dark mode and check your colours.
+2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
+3. Check custom CSS that reads `--ih-*` variables, colours marked as invalid, and CSS variables
+   you use in dark mode, as **Learn more** describes.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable may get no colour, and you cannot save the UI settings while a colour is invalid.
+**Learn more:** [UI Configuration](../../ui.md#after-upgrading-from-a-version-where-the-colours-had-no-effect)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
+
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 
 **For:** admins · **Action:** recommended after upgrading

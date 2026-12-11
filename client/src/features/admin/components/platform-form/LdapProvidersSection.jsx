@@ -46,7 +46,7 @@ function peopleSearchUrl(provider) {
 }
 
 const INPUT_CLASS =
-  'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark dark:bg-gray-700 dark:text-gray-100 rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 sm:text-sm';
+  'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark dark:bg-gray-700 dark:text-gray-100 rounded-md shadow-xs focus:ring-action-ring focus:border-action-ring sm:text-sm';
 
 /** A labelled text input with help text, optionally spanning both columns. */
 function Field({ id, label, value, onChange, placeholder, help, type = 'text', wide = false }) {
@@ -166,7 +166,7 @@ function LdapProvidersSection({
         <button
           type="button"
           onClick={addLdapProvider}
-          className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 text-sm font-medium"
+          className="px-4 py-2 bg-action text-white rounded-md hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 text-sm font-medium"
         >
           <Icon name="plus" className="h-4 w-4 inline-block mr-1" />
           {t('admin.auth.ldap.add', 'Add LDAP Provider')}

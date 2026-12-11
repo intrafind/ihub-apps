@@ -62,7 +62,8 @@ function openCopyMenu(role) {
       modelId="m"
     />
   );
-  fireEvent.click(screen.getByTitle('Copy Options'));
+  // The answer toolbar names it "More copy options"; a user message keeps "Copy Options".
+  fireEvent.click(screen.getByTitle(role === 'assistant' ? 'More copy options' : 'Copy Options'));
   // The menu is the positioned container that holds the three format entries.
   return screen.getByText('as Text').parentElement;
 }
@@ -70,7 +71,8 @@ function openCopyMenu(role) {
 test('assistant copy menu opens rightward so it stays inside the pane', () => {
   const menu = openCopyMenu('assistant');
 
-  expect(menu).toHaveClass('left-0');
+  // The answer toolbar sits at the start of the answer: the menu opens towards the end.
+  expect(menu).toHaveClass('start-0');
   expect(menu).not.toHaveClass('right-0');
 });
 
