@@ -84,14 +84,14 @@ jest.mock('../../../client/src/features/voice/components', () => ({
 const SKILL = { _type: 'skill', id: 'usk_abc', name: 'weekly-report', scope: 'mine' };
 const PROMPT = { _type: 'prompt', id: 'p1', name: 'Summarize' };
 
-function Harness({ initial = '' }) {
+function Harness({ initial = '', onSubmit = () => {} }) {
   const [value, setValue] = useState(initial);
   return (
     <ChatInput
       app={{ id: 'chat' }}
       value={value}
       onChange={event => setValue(event.target.value)}
-      onSubmit={() => {}}
+      onSubmit={onSubmit}
       isProcessing={false}
       showModelSelector={false}
       skillsSlashEnabled
@@ -188,5 +188,25 @@ describe('ChatInput with the command menu', () => {
     act(() => jest.runAllTimers());
     jest.useRealTimers();
     expect(textbox()).not.toHaveFocus();
+  });
+
+  // The menu's code loads lazily; until it shows, the keys stay in the text.
+  // The mocked menu never takes the focus, like one that is still loading.
+  test('while the menu is loading, Enter sends nothing and Escape closes it', async () => {
+    const onSubmit = jest.fn();
+    render(<Harness onSubmit={onSubmit} />);
+    await menu();
+    textbox().focus();
+    fireEvent.keyDown(textbox(), { key: '/' });
+    expect(mockMenuProps.isOpen).toBe(true);
+    fireEvent.change(textbox(), { target: { value: 'summary' } });
+    fireEvent.keyDown(textbox(), { key: 'Enter' });
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(mockMenuProps.isOpen).toBe(true);
+
+    fireEvent.keyDown(textbox(), { key: 'Escape' });
+    expect(mockMenuProps.isOpen).toBe(false);
+    fireEvent.keyDown(textbox(), { key: 'Enter' });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 });
