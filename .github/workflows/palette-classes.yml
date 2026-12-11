@@ -1,0 +1,59 @@
+# Palette Colour Classes
+#
+# The client's colours come from design tokens (docs/design-tokens.md). Palette
+# classes such as `bg-indigo-600` or `text-gray-500` bypass them, so a customer
+# theme and a new look cannot reach them. The existing code has thousands; this
+# check is a ratchet: it fails only on palette classes a pull request ADDS, so
+# new code uses the semantic utilities (`bg-primary`, `text-fg-muted`, …) and old
+# code moves over as it is touched.
+#
+# check: runs scripts/check-palette-classes.mjs against the pull request's
+#   target branch and reports each new class as an inline annotation. A line
+#   with a real reason to keep one carries the comment "palette-ok: <reason>".
+#
+# No `paths:` filter, so the check can be made required: a pull request without
+# client changes passes in a few seconds. No dependencies are installed; the
+# script uses only Node and git.
+
+name: Palette Colour Classes
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: palette-classes-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Palette colour classes
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          # The merge base with the target branch is needed for the diff.
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Fetch current base branch
+        run: git fetch --no-tags origin "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+
+      - name: Check added lines for new palette colour classes
+        run: node scripts/check-palette-classes.mjs --base "origin/${BASE_REF}"
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}

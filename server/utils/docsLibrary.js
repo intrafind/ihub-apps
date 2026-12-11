@@ -222,16 +222,31 @@ async function readPage(docsDir, path) {
 }
 
 /**
+ * Whether a page's front-matter puts it in front of `audience`. No audience asked for: every page.
+ *
+ * @param {{ audience?: string }} meta
+ * @param {string} [audience]
+ */
+function forAudience(meta, audience) {
+  return !audience || meta?.audience === audience;
+}
+
+/**
  * The navigation tree from `SUMMARY.md`, plus a flat list of pages that exist on disk but are not
  * in the summary so the viewer can still reach them. Summary entries whose file is missing keep
  * their title but lose their path. A page node carries the page's front-matter `description` when
  * it has one; its `title` stays the SUMMARY label. Pages marked `hidden: true` in their
  * front-matter (redirect stubs) are left out of `unlisted`.
  *
+ * With `audience`, only pages whose front-matter `audience` is that value are kept, in SUMMARY
+ * order: an entry for another reader (or a draft chapter) gives way to its matching children, a
+ * missing page is dropped, and a part heading without matching pages after it is dropped.
+ *
  * @param {string} docsDir
+ * @param {{ audience?: string }} [options]
  * @returns {Promise<{ toc: Array, unlisted: string[] }>}
  */
-export async function loadDocsToc(docsDir) {
+export async function loadDocsToc(docsDir, { audience } = {}) {
   const pages = (await listDocPages(docsDir)).filter(page => page !== 'SUMMARY.md');
   const metas = new Map(
     await Promise.all(
@@ -254,25 +269,51 @@ export async function loadDocsToc(docsDir) {
       };
     });
   const pruned = prune(toc);
-  const unlisted = pages.filter(page => !listed.has(page) && !metas.get(page).hidden);
-  return { toc: pruned, unlisted };
+  const unlisted = pages.filter(
+    page => !listed.has(page) && !metas.get(page).hidden && forAudience(metas.get(page), audience)
+  );
+  if (!audience) return { toc: pruned, unlisted };
+  return { toc: filterTocForAudience(pruned, metas, audience), unlisted };
+}
+
+/** The pruned tree with only the pages for `audience` (see `loadDocsToc`). */
+function filterTocForAudience(tree, metas, audience) {
+  const keep = nodes =>
+    nodes.flatMap(node => {
+      if (node.part) return [node];
+      const children = keep(node.children);
+      if (node.path && forAudience(metas.get(node.path), audience)) return [{ ...node, children }];
+      return children;
+    });
+  const kept = keep(tree);
+  // A part heading stays only when a page follows it before the next part.
+  return kept.filter((node, i) => {
+    if (!node.part) return true;
+    const following = kept.slice(i + 1);
+    const nextPart = following.findIndex(next => next.part);
+    return (nextPart === -1 ? following : following.slice(0, nextPart)).length > 0;
+  });
 }
 
 /**
  * One page: its canonical title, the metadata from its front-matter and the Markdown body without
  * the front-matter. `null` when `requested` is not one of the pages the listing found.
  *
+ * With `audience`, a page for another reader is `null` too.
+ *
  * @param {string} docsDir
  * @param {string} requested POSIX path relative to docsDir
+ * @param {{ audience?: string }} [options]
  * @returns {Promise<null | { path: string, title: string, description?: string, audience?: string, type?: string, adminPage?: string, since?: string, markdown: string }>}
  */
-export async function loadDocPage(docsDir, requested) {
+export async function loadDocPage(docsDir, requested, { audience } = {}) {
   if (typeof requested !== 'string' || !requested) return null;
   const known = (await listDocPages(docsDir)).find(page => page === requested);
   if (!known) return null;
   const raw = await fs.readFile(join(docsDir, ...known.split('/')), 'utf8');
   const summaryTitle = summaryTitles(await readSummary(docsDir)).get(known);
   const { meta, body } = splitFrontMatter(raw);
+  if (!forAudience(meta, audience)) return null;
   const fields = Object.fromEntries(
     PAGE_FIELDS.filter(key => meta[key]).map(key => [key, meta[key]])
   );
@@ -356,15 +397,19 @@ export function plainText(markdown) {
  * without prose of its own (only subheadings or code) takes its snippet text from the next section
  * that has some. `lead` marks the first section of a page.
  *
+ * With `audience`, only the pages for that reader are indexed.
+ *
  * @param {string} docsDir
+ * @param {{ audience?: string }} [options]
  */
-export async function buildDocsIndex(docsDir) {
+export async function buildDocsIndex(docsDir, { audience } = {}) {
   const titles = summaryTitles(await readSummary(docsDir));
   const records = [];
   for (const path of await listDocPages(docsDir)) {
     if (path === 'SUMMARY.md') continue;
     const raw = await readPage(docsDir, path);
     const { meta, body } = splitFrontMatter(raw);
+    if (!forAudience(meta, audience)) continue;
     const title = pageTitle(raw, path, titles.get(path));
     const sections = splitSections(body).map(section => ({
       ...section,
@@ -475,4 +520,56 @@ export function searchDocsIndex(index, query, limit = 30) {
     anchor: record.anchor,
     snippet: snippet(record.plain, patterns)
   }));
+}
+
+/** Where a page refers to a file: `](target)`, `src="target"`, `[ref]: target`. */
+const REFERENCE_RE = /(?:\]\(\s*<?|\bsrc\s*=\s*["']|^\s{0,3}\[[^\]]+\]:\s*<?)([^\s)"'>]+)/gm;
+
+/**
+ * `reference` resolved against the directory of `sourcePath` (both relative to docs/), or `null`
+ * when it has a scheme, is absolute, or climbs above docs/.
+ */
+function resolveReference(reference, sourcePath) {
+  const target = reference.split('#')[0].split('?')[0];
+  if (!target || target.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(target)) return null;
+  let decoded = target;
+  try {
+    decoded = decodeURI(target);
+  } catch {
+    // keep as written
+  }
+  const parts = sourcePath.split('/').slice(0, -1);
+  for (const segment of decoded.split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (parts.length === 0) return null;
+      parts.pop();
+    } else {
+      parts.push(segment);
+    }
+  }
+  return parts.join('/');
+}
+
+/**
+ * The files under `assets/` that the pages refer to (images, and files they link to), as paths
+ * relative to `assets/` (`screenshots/chat.png`). With `audience`, only the pages for that reader
+ * count, so a viewer limited to them cannot fetch the screenshots of other pages.
+ *
+ * @param {string} docsDir
+ * @param {{ audience?: string }} [options]
+ * @returns {Promise<Set<string>>}
+ */
+export async function listDocAssets(docsDir, { audience } = {}) {
+  const assets = new Set();
+  for (const path of await listDocPages(docsDir)) {
+    if (path === 'SUMMARY.md') continue;
+    const { meta, body } = splitFrontMatter(await readPage(docsDir, path));
+    if (!forAudience(meta, audience)) continue;
+    for (const match of body.matchAll(REFERENCE_RE)) {
+      const resolved = resolveReference(match[1], path);
+      if (resolved?.startsWith('assets/')) assets.add(resolved.slice('assets/'.length));
+    }
+  }
+  return assets;
 }

@@ -8,3 +8,27 @@ Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, becau
 was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
 then answered without the skill's query syntax and retry rules. The description is shorter now and
 the skill loads again; nothing to do after the upgrade.
+
+## Chat: placeholders, the message box and the rating dialog meet WCAG AA
+
+**For:** users
+
+Some parts of the chat were hard to see or to use with a screen reader:
+
+- Placeholder text and the message box border now have enough contrast.
+- Icon buttons under a message have names, and each message says who wrote it.
+- The rating dialog works with the keyboard, has a dark style and shows errors inside it.
+- Small labels and badges are now at least 12 pixels in size.
+
+**Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: a changed rating counts once in the feedback reports
+
+**For:** admins
+
+When a user rated an answer and then changed the rating, both ratings were listed and counted. Now
+**Admin → Usage Reports** lists and counts only the latest rating of each answer. This holds for
+star ratings and thumbs alike. Ratings stored before this release that cannot be matched to an
+answer still count each.
+
+**Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
