@@ -4,7 +4,7 @@
 import { expect } from '@playwright/test';
 
 /**
- * Drives the chat input's command menu (IntraFind look, `features.intrafindLook`)
+ * Drives the chat input's command menu (in both looks since iHub 6)
  * the way a person does: "+" (named "Commands") opens a dialog with a filter
  * line and a listbox; an on/off row is an `option` with `aria-checked`; an
  * action row (such as "Connect …") is an `option` without it.

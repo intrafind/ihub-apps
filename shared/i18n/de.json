@@ -115,7 +115,6 @@
     "magicPrompt": "Magischer Prompt",
     "undo": "Rückgängig",
     "share": "Teilen",
-    "menu": "Menü",
     "shortCode": "Kurzcode",
     "includeSettings": "Einstellungen und Variablen einschließen",
     "expiresAt": "Ablaufdatum",
@@ -175,8 +174,6 @@
     "ok": "OK",
     "retry": "Erneut versuchen",
     "showLess": "Weniger anzeigen",
-    "hideParameters": "Parameter ausblenden",
-    "showParameters": "Parameter anzeigen",
     "confirm": "Bestätigen",
     "clearSelection": "Zurücksetzen",
     "refresh": "Aktualisieren",
@@ -251,7 +248,6 @@
     },
     "compareMode": {
       "toggle": "Vergleichsmodus",
-      "disable": "Vergleichsmodus deaktivieren",
       "modelA": "Modell A",
       "modelB": "Modell B",
       "tooltip": "Vergleichen Sie die Antworten von zwei verschiedenen Modellen nebeneinander"

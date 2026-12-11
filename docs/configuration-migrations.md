@@ -93,7 +93,7 @@ What the function does with a `ui.json`:
 | --- | --- |
 | Stock theme values (`theme.*`, `theme.darkMode.*`) | Removed, so the look supplies its own |
 | Theme colours an admin changed | Kept |
-| A changed `header.defaultColor` | Copied into `theme.primaryColor`, if that is still stock and the colour is a plain colour (hex, `rgb()`, `hsl()` or a name; anything else is skipped). The stock primary `#4f46e5` goes to `theme.cssVariables.ih-primary` instead, because as `primaryColor` it would mean "not customised" |
+| A changed `header.defaultColor` | Copied into `theme.primaryColor` (not when the install stays on Classic, where it only ever coloured the header), if that is still stock and the colour is a plain colour (hex, `rgb()`, `hsl()` or a name; anything else is skipped). The stock primary `#4f46e5` goes to `theme.cssVariables.ih-primary` instead, because as `primaryColor` it would mean "not customised" |
 | `customStyles.css` with more than white space and `/* … */` comments, and no `theme.look` | Kept; `theme.look` becomes `classic` and `theme.lookSetBy` becomes `migration`, so **Theme & styles** explains why. Picking a look there removes the marker |
 | Nothing of the above | `theme.look` stays unset, which means IntraFind |
 

@@ -14,7 +14,7 @@ The upgrade moves your install to the IntraFind look: the colours, font and shap
 adjusts your theme once:
 
 - Shipped colours are removed, so the IntraFind colours show. Colours you changed stay and apply.
-- A changed header colour becomes your primary colour.
+- A changed header colour becomes your primary colour, unless the install stays on Classic.
 - An install with custom CSS stays on **Classic**, the earlier colours and font, unless an admin
   already chose a look. **Theme & styles → Look** says so and offers **Show custom CSS**.
 
