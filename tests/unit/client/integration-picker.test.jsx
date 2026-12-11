@@ -5,8 +5,8 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import '@testing-library/jest-dom';
 
 /**
- * The chat's integrations picker (intrafind/ihub-apps#2923): the "+" menu
- * lists one row per integration — from the server, never derived from tool
+ * The chat's integrations picker (intrafind/ihub-apps#2923), the "Scopes and
+ * more settings" panel of the command menu ("+"): it lists one row per integration — from the server, never derived from tool
  * ids — with its effect summary, `Connect →` for a personal integration that
  * is not connected, and its scope; chips under the composer show what is on.
  * A switch changes this chat only; the default changes only when saved.
@@ -33,6 +33,18 @@ jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
 }));
 
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  useAnnounce: () => jest.fn()
+}));
+// The command menu's prompt and skill rows are tested in command-menu.test.jsx.
+jest.mock('../../../client/src/features/prompts/hooks/usePromptSearchItems', () => ({
+  __esModule: true,
+  default: () => ({
+    searchItems: [],
+    recordUsage: jest.fn()
+  })
+}));
+
 const mockApi = {
   saveIntegrationPreferences: jest.fn(() => Promise.resolve({ stored: true })),
   fetchIntegrationPicker: jest.fn(),
@@ -46,8 +58,9 @@ jest.mock('../../../client/src/features/office/contexts/EmbeddedHostContext', ()
   useEmbeddedHost: () => null
 }));
 
-const ChatInputActionsMenu =
-  require('../../../client/src/features/chat/components/ChatInputActionsMenu').default;
+const { useState } = require('react');
+const CommandMenu =
+  require('../../../client/src/features/chat/components/command-menu/CommandMenu').default;
 const IntegrationChips =
   require('../../../client/src/features/integrations/picker/IntegrationChips').default;
 const {
@@ -119,25 +132,51 @@ const SCOPE = {
   ]
 };
 
-function openMenu(props = {}) {
+/** The command menu with the chat input's integration props, as ChatInput passes them. */
+function MenuHarness({ enabledTools, onEnabledToolsChange, connect, websearchEnabled }) {
+  const [open, setOpen] = useState(false);
+  const websearch = { available: true, enabled: websearchEnabled, onChange: jest.fn() };
+  return (
+    <CommandMenu
+      isOpen={open}
+      openedVia="plus"
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+      attach={{ localUploadEnabled: true, onUpload: jest.fn(), cloudProviders: [] }}
+      tools={{ rows: ROWS, enabledTools, onEnabledToolsChange, websearch, hasMore: true }}
+      promptSource={{}}
+      onPick={jest.fn()}
+      integrations={{
+        rows: ROWS,
+        loading: false,
+        enabledTools,
+        onEnabledToolsChange,
+        websearch,
+        scopeIntegrations: [SCOPE],
+        onScopeChange: jest.fn(),
+        onConnect: connect,
+        defaultAppId: 'research'
+      }}
+    />
+  );
+}
+
+/** Open "+" and drill into "Scopes and more settings", the full picker. */
+function openMenu({ websearchEnabled = false } = {}) {
   const onEnabledToolsChange = jest.fn();
   const connect = jest.fn(() => Promise.resolve());
   const utils = render(
-    <ChatInputActionsMenu
-      app={{ id: 'research', websearch: { enabled: true } }}
+    <MenuHarness
       enabledTools={['ifinder']}
       onEnabledToolsChange={onEnabledToolsChange}
-      picker={{ rows: ROWS, loading: false, connect }}
-      uploadConfig={{ localUploadEnabled: true, cloudStorage: { providers: [] } }}
-      websearchEnabled={false}
-      onWebsearchEnabledChange={jest.fn()}
-      integrationScopes={[SCOPE]}
-      onIntegrationScopeChange={jest.fn()}
-      {...props}
+      connect={connect}
+      websearchEnabled={websearchEnabled}
     />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Actions menu' }));
-  return { ...utils, onEnabledToolsChange, connect, menu: screen.getByRole('menu') };
+  fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+  fireEvent.click(screen.getByRole('option', { name: /Scopes and more settings/ }));
+  const menu = screen.getByRole('menu', { name: 'Scopes and more settings' });
+  return { ...utils, onEnabledToolsChange, connect, menu };
 }
 
 beforeEach(() => {
@@ -177,7 +216,7 @@ describe('pickerState', () => {
   });
 });
 
-describe('the "+" menu as the integrations picker', () => {
+describe('the integrations picker of the command menu', () => {
   it('shows three rows for three integrations, with their effect summary', () => {
     const { menu } = openMenu();
     expect(within(menu).getByText('Use in this chat')).toBeInTheDocument();
@@ -205,9 +244,8 @@ describe('the "+" menu as the integrations picker', () => {
       'Connect →'
     );
     expect(within(menu).getAllByText('read · write')).toHaveLength(2);
-    // Web search and upload are rows of the same menu.
+    // Web search is a row of the same menu.
     expect(within(menu).getByRole('menuitemcheckbox', { name: /Web Search/ })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: /Upload file/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /Manage integrations/ })).toBeInTheDocument();
   });
 
@@ -240,22 +278,6 @@ describe('the "+" menu as the integrations picker', () => {
     expect(connect).toHaveBeenCalledWith(ROWS[1]);
   });
 
-  it('filters by the search', () => {
-    openMenu();
-    fireEvent.change(screen.getByPlaceholderText('Search integrations…'), {
-      target: { value: 'enaio' }
-    });
-    const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitemcheckbox', { name: /enaio/ })).toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitemcheckbox', { name: /iFinder/ })).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText('Search integrations…'), {
-      target: { value: 'nothing like it' }
-    });
-    expect(
-      within(screen.getByRole('menu')).getByText('No integrations match.')
-    ).toBeInTheDocument();
-  });
-
   it("saves this chat's set as the default for new chats only when asked", async () => {
     const { menu } = openMenu({ websearchEnabled: true });
     await act(async () => {
@@ -267,27 +289,6 @@ describe('the "+" menu as the integrations picker', () => {
       integrationScopes: { ifinder: 'contracts' }
     });
     expect(within(menu).getByText('Saved')).toBeInTheDocument();
-  });
-
-  it('closes on Escape in the search field and gives focus back to "+"', () => {
-    openMenu();
-    const search = screen.getByPlaceholderText('Search integrations…');
-    search.focus();
-    fireEvent.keyDown(search, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Actions menu' })).toHaveFocus();
-  });
-
-  it('shows no menu when the server lists nothing and nothing else is offered', () => {
-    render(
-      <ChatInputActionsMenu
-        app={{ id: 'demo', integrations: { ihub: { actions: ['ask_user'] } } }}
-        enabledTools={['ihub']}
-        picker={{ rows: [], loading: false }}
-        uploadConfig={{}}
-      />
-    );
-    expect(screen.queryByRole('button', { name: 'Actions menu' })).not.toBeInTheDocument();
   });
 });
 
