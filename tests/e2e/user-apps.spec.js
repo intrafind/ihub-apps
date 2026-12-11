@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 import { ADMIN, BUILDER, NORMAL_USER } from '../config/app-builder-seed.mjs';
 import { REVISED_INSTRUCTIONS_MARK, startLlmStub } from '../config/e2e-llm-stub.mjs';
+import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/commandMenu.js';
 
 /**
  * End-to-end: personal apps (concepts/app-builder-rework-2026-11/02-personal-apps.md,
@@ -916,16 +917,12 @@ test.describe('Personal apps: web search for someone else', () => {
         tr('userApps.notice.notForYou', { list: tr('userApps.notice.capability.webSearch') })
       );
       await expect(notice).not.toContainText(tr('userApps.notice.asksFirst'));
-      // No switch for it, in the input row or in its menu.
+      // No switch for it, in the input row or in its command menu.
       await expect(ben.page.getByRole('button', { name: /web search/i })).toHaveCount(0);
-      const menu = ben.page.getByRole('button', { name: 'Actions menu' });
-      if (await menu.count()) {
-        await menu.click();
-        await expect(ben.page.getByRole('menuitemcheckbox', { name: /web search/i })).toHaveCount(
-          0
-        );
-        await ben.page.keyboard.press('Escape');
-      }
+      const commands = await openCommandMenu(ben.page);
+      await expect(commands.getByRole('option').first()).toBeVisible();
+      await expect(commandRow(commands, /web search/i)).toHaveCount(0);
+      await closeCommandMenu(ben.page);
       // And the model is not offered the tools: it answers in words.
       await expectChatAnswer(
         ben.page.locator('main'),
@@ -959,11 +956,12 @@ test.describe('Personal apps: web search for someone else', () => {
     await expect(notice).toContainText(tr('userApps.notice.asksFirst'));
 
     // Off until Ben switches it on for this chat.
-    await ben.page.getByRole('button', { name: 'Actions menu' }).click();
-    const toggle = ben.page.getByRole('menuitemcheckbox', { name: /web search/i });
+    const commands = await openCommandMenu(ben.page);
+    const toggle = commandRow(commands, /web search/i);
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
-    await ben.page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await closeCommandMenu(ben.page);
 
     const main = ben.page.locator('main');
     const box = main.locator('textarea.chat-input-textarea:visible');
