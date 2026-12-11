@@ -6577,7 +6577,8 @@
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
           "pass": "Readable",
           "fail": "Too low",
-          "unchecked": "Not checked: this colour format cannot be measured"
+          "unchecked": "Not checked: this colour format cannot be measured",
+          "uncheckedReference": "Not checked: this colour is set by a CSS variable reference"
         },
         "look": {
           "title": "Look",
