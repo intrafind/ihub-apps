@@ -11,6 +11,7 @@ import WorkspacePane from '../../../client/src/features/workspace/components/Wor
 import WorkspaceLayout from '../../../client/src/features/workspace/components/WorkspaceLayout';
 import WorkspaceLayoutContext from '../../../client/src/features/workspace/contexts/WorkspaceLayoutContext';
 import AdminSidebar from '../../../client/src/features/admin/components/AdminSidebar';
+import AreaPanel from '../../../client/src/shared/components/shell/AreaPanel';
 
 /**
  * Accessibility fixes of #4218 that live in tokens and markup:
@@ -240,27 +241,34 @@ describe('hidden panels are inert', () => {
     expect(screen.getByTestId('workspace-chat-column')).not.toHaveAttribute('inert');
   });
 
-  it('the closed mobile admin drawer is inert, the open one is not', () => {
-    const drawerOf = () =>
-      screen
-        .getAllByRole('complementary', { hidden: true })
-        .find(aside => aside.className.includes('md:hidden'));
-
-    mockSidebar.isMobileOpen = false;
+  it('a hidden area panel of the shell is inert, a shown one is not', () => {
     const { unmount } = render(
       <MemoryRouter>
-        <AdminSidebar />
+        <AreaPanel
+          id="panel"
+          title="Administration"
+          mode="docked"
+          visible={false}
+          onHide={() => {}}
+        >
+          <AdminSidebar />
+        </AreaPanel>
       </MemoryRouter>
     );
-    expect(drawerOf()).toHaveAttribute('inert');
+    const hidden = document.getElementById('panel');
+    expect(hidden).toHaveAttribute('inert');
+    expect(hidden).toHaveAttribute('hidden');
     unmount();
 
-    mockSidebar.isMobileOpen = true;
     render(
       <MemoryRouter>
-        <AdminSidebar />
+        <AreaPanel id="panel" title="Administration" mode="docked" visible onHide={() => {}}>
+          <AdminSidebar />
+        </AreaPanel>
       </MemoryRouter>
     );
-    expect(drawerOf()).not.toHaveAttribute('inert');
+    const shown = document.getElementById('panel');
+    expect(shown).not.toHaveAttribute('inert');
+    expect(screen.getByRole('navigation', { name: 'Admin navigation' })).toBeInTheDocument();
   });
 });

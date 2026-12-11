@@ -1,9 +1,12 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 /**
- * The sidebar's Recents section.
+ * The Recents section of the shell's Chat panel (the former sidebar).
  *
  * Its rows carry the same actions as the full history page, but in a much
  * tighter target: the row is a link, the rename and delete buttons are
@@ -110,7 +113,7 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: path => `/api/${path}`
 }));
 
-const AppSidebar = require('../../../client/src/shared/components/AppSidebar').default;
+const ChatPanel = require('../../../client/src/shared/components/shell/ChatPanel').default;
 const { invalidateChatsCache } = require('../../../client/src/shared/hooks/useChats');
 
 const chatDoc = (id, title, appId = 'acme') => ({
@@ -131,7 +134,7 @@ function LocationProbe() {
 async function renderSidebar(path = '/apps/acme') {
   const view = render(
     <MemoryRouter initialEntries={[path]}>
-      <AppSidebar />
+      <ChatPanel />
       <LocationProbe />
     </MemoryRouter>
   );
@@ -181,9 +184,9 @@ describe('the row actions', () => {
     const remove = container.querySelector('[aria-label="Delete chat"]');
 
     expect(rename.className).toContain('opacity-0');
-    expect(rename.className).toContain('max-md:opacity-100');
+    expect(rename.className).toContain('[@media(hover:none)]:opacity-100');
     expect(remove.className).toContain('opacity-0');
-    expect(remove.className).toContain('max-md:opacity-100');
+    expect(remove.className).toContain('[@media(hover:none)]:opacity-100');
   });
 });
 

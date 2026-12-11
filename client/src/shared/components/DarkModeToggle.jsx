@@ -27,7 +27,8 @@ import useDarkMode from '../../hooks/useDarkMode';
 /**
  * @param {Object} props
  * @param {string} [props.className] - Extra classes for the button.
- * @param {'header'|'sidebar'} [props.variant] - Where the toggle sits (see above).
+ * @param {'header'|'sidebar'|'rail'} [props.variant] - Where the toggle sits (see above); `rail` is
+ *   the icon button of the shell's family rail.
  */
 function DarkModeToggle({ className = '', variant = 'header' }) {
   const { t } = useTranslation();
@@ -63,9 +64,11 @@ function DarkModeToggle({ className = '', variant = 'header' }) {
   // The header variant sits on the coloured top bar; the sidebar variant sits
   // on a white/dark surface next to the compact language selector.
   const variantClasses =
-    variant === 'sidebar'
-      ? 'p-1.5 rounded-lg border border-line text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
-      : 'px-2 py-1.5 rounded-sm border border-white/50 hover:bg-white/10 focus:outline-hidden focus:ring-1 focus:ring-white text-sm';
+    variant === 'rail'
+      ? 'w-10 h-10 rounded-xl text-fg-muted hover:bg-sunken-hover hover:text-fg'
+      : variant === 'sidebar'
+        ? 'p-1.5 rounded-lg border border-line text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
+        : 'px-2 py-1.5 rounded-sm border border-white/50 hover:bg-white/10 focus:outline-hidden focus:ring-1 focus:ring-white text-sm';
 
   return (
     <button
@@ -74,7 +77,12 @@ function DarkModeToggle({ className = '', variant = 'header' }) {
       aria-label={nextLabel}
       title={`${label} - ${nextLabel}`}
     >
-      <Icon name={icon} size="sm" className="text-current" aria-hidden="true" />
+      <Icon
+        name={icon}
+        size={variant === 'rail' ? 'md' : 'sm'}
+        className="text-current"
+        aria-hidden="true"
+      />
       {preference === 'auto' && (
         <span className="sr-only">
           {t('darkMode.followingSystem', 'Following system preference')}

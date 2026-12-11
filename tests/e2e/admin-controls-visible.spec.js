@@ -18,7 +18,7 @@ import { test, expect } from '@playwright/test';
  * - A dark-mode user gets `<html data-theme="dark">` before the app's bundle runs (the inline
  *   pre-paint script in client/index.html), so cold loads never flash light, including the
  *   admin's "Checking authentication…" screen and unknown admin URLs.
- * - The theme choice is shared: after picking Dark with the switch in the end-user sidebar (the
+ * - The theme choice is shared: after picking Dark with the switch in the end-user rail (the
  *   admin has none of its own), the admin opens dark and an OS switch to light leaves it dark.
  * - The admin's field styling never leaks to end-user pages: after client-side navigation from
  *   /admin to a chat, `<html>` has no `data-surface` and the composer has no `data-surface`
@@ -367,17 +367,17 @@ test.describe('Admin theme choice', () => {
     await signIn(context);
   });
 
-  test('a choice made in the end-user sidebar carries into the admin and survives an OS theme change', async ({
+  test('a choice made in the end-user rail carries into the admin and survives an OS theme change', async ({
     page
   }) => {
     // The admin has no theme switch of its own (docs: admin "Theme"): it follows the choice
-    // made with the switch in the end-user sidebar.
+    // made with the switch in the end-user rail.
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(`${BASE}/apps`, { waitUntil: 'domcontentloaded' });
     const html = page.locator('html');
     // The switch is labelled with what a click does next; "Switch to auto mode" means Dark.
     const toggle = page
-      .locator('aside:visible')
+      .getByTestId('family-rail')
       .getByRole('button', { name: /^Switch to (light|dark|auto) mode$/ })
       .first();
     await expect(toggle).toBeVisible();

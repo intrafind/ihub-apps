@@ -216,7 +216,7 @@ defineWalkthrough({
       // On a phone the panel is a drawer behind the menu button.
       await d.click(frame.getByRole('button', { name: t('sidebar.openMenu') }));
       newChat = frame
-        .getByRole('dialog', { name: t('sidebar.navigation') })
+        .getByRole('dialog', { name: t('shell.drawer.label') })
         .getByRole('link', { name: t('sidebar.newChat'), exact: true });
     } else {
       newChat = frame.getByRole('link', { name: t('sidebar.newChat'), exact: true }).first();

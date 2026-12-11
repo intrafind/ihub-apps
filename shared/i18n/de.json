@@ -11899,7 +11899,23 @@
     "appsUnavailable": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
     "noApps": "Für Ihr Konto sind noch keine Apps verfügbar.",
     "greetingWithName": "{{greeting}}, {{name}}!",
-    "greetingNoName": "{{greeting}}!"
+    "greetingNoName": "{{greeting}}!",
+    "cards": {
+      "helpLabel": "Über {{title}}",
+      "apps": {
+        "title": "Apps",
+        "help": "Ihre favorisierten und empfohlenen Apps."
+      },
+      "recent": {
+        "title": "Letzte Chats",
+        "allChats": "Alle Chats"
+      },
+      "search": {
+        "title": "Mit iFinder suchen",
+        "open": "iFinder-Suche öffnen",
+        "description": "Finden Sie Dokumente, Personen und Antworten in Ihrer ganzen Organisation."
+      }
+    }
   },
   "sidebar": {
     "navigation": "Navigation",
@@ -14910,5 +14926,27 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "shell": {
+    "rail": {
+      "label": "Produktnavigation",
+      "home": "Start",
+      "chat": "Chat",
+      "admin": "Administration",
+      "help": "Hilfe",
+      "notifications": "Benachrichtigungen",
+      "newTab": "(öffnet in neuem Tab)",
+      "brandLink": "$t(product.nameShort)-Startseite"
+    },
+    "panel": {
+      "hide": "Bereich ausblenden",
+      "show": "Bereich einblenden"
+    },
+    "drawer": {
+      "label": "Navigation"
+    }
+  },
+  "appCard": {
+    "info": "Über {{name}}"
   }
 }

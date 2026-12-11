@@ -14,6 +14,7 @@ import useFavorites from '../../../shared/hooks/useFavorites';
 import { getRecentAppIds } from '../../../utils/recentApps';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import Icon from '../../../shared/components/Icon';
+import AppCard from '../../../shared/components/AppCard';
 import NextcloudSelectionBanner from '../../nextcloud-embed/components/NextcloudSelectionBanner';
 import PendingDocumentBanner from '../components/PendingDocumentBanner';
 import UserAppBadge, { isUserApp, userAppScope } from '../components/UserAppBadge';
@@ -288,19 +289,6 @@ function AppsList() {
     const rest = withoutPendingDocument(searchParams).toString();
     navigate(rest ? `/apps?${rest}` : '/apps', { replace: true });
   }, [navigate, searchParams]);
-
-  const openApp = useCallback(
-    app => {
-      // An app offered to the caller opens where the offer is answered.
-      if (isUserApp(app) && app.permissions?.canAcceptOffer === true) {
-        navigate(`/apps/${encodeURIComponent(app.id)}/edit`);
-        return;
-      }
-      const query = pendingDocumentQuery(documentForApp);
-      navigate(query ? `/apps/${app.id}?${query}` : `/apps/${app.id}`);
-    },
-    [navigate, documentForApp]
-  );
 
   // Only display categories that contain at least one app, with smart hiding logic
   const availableCategories = useMemo(() => {
@@ -873,50 +861,37 @@ function AppsList() {
           </div>
         ) : (
           <>
-            {/* Compact app rows grid */}
-            <div
+            {/* The shared app card (AppCard): 3 columns, 1 below 640 px. */}
+            <ul
               ref={gridRef}
-              // Equal rows: a tile with a badge does not make its row taller than the others.
-              className="grid auto-rows-fr gap-3"
-              style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}
-              role="list"
+              // Equal rows: a card with a badge does not make its row taller than the others.
+              className="grid auto-rows-fr gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
               aria-label={t('apps.appsList', 'Apps list')}
             >
               {displayedApps.map(app => {
                 const name = getLocalizedContent(app.name, currentLanguage) || app.id;
-                const desc = getLocalizedContent(app.description, currentLanguage) || '';
-                const isFav = isFavorite(app.id);
                 const menuItems = isUserApp(app) ? userAppMenuItems(app) : [];
-                const favLabel = isFav
-                  ? t('pages.appsList.unfavorite', 'Remove from favorites')
-                  : t('pages.appsList.favorite', 'Add to favorites');
+                const query = pendingDocumentQuery(documentForApp);
+                const offered = isUserApp(app) && app.permissions?.canAcceptOffer === true;
                 return (
-                  // Stretched-link pattern: a single full-row nav button plus a
-                  // separate favorite button — no nested interactive elements.
-                  <div
-                    key={app.id}
-                    role="listitem"
-                    className="relative flex items-center gap-3 px-4 py-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600 hover:shadow-md transition-all group"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openApp(app)}
-                      data-tile-id={app.id}
-                      aria-label={name}
-                      className="absolute inset-0 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                    />
-                    <span
-                      className="w-11 h-11 rounded-xl flex items-center justify-center flex-none text-white pointer-events-none"
-                      style={{ backgroundColor: app.color || '#4f46e5' }}
-                    >
-                      <Icon name={app.icon} size="md" />
-                    </span>
-                    <span className="flex-1 min-w-0 pointer-events-none">
-                      <span className="flex items-center gap-1.5 font-bold text-[0.9375rem] text-gray-900 dark:text-gray-100">
-                        <span className="truncate">{name}</span>
-                        {recentAppIds.includes(app.id) && (
+                  <li key={app.id} className="flex">
+                    <AppCard
+                      app={app}
+                      language={currentLanguage}
+                      // An app offered to the caller opens where the offer is answered.
+                      to={
+                        offered
+                          ? `/apps/${encodeURIComponent(app.id)}/edit`
+                          : query
+                            ? `/apps/${app.id}?${query}`
+                            : `/apps/${app.id}`
+                      }
+                      isFavorite={isFavorite(app.id)}
+                      onToggleFavorite={handleToggleFavorite}
+                      meta={
+                        recentAppIds.includes(app.id) ? (
                           <span
-                            className="flex-none text-gray-500"
+                            className="flex-none text-fg-muted"
                             title={t('pages.appsList.recent', 'Recently used')}
                           >
                             <Icon name="clock" size="xs" aria-hidden="true" />
@@ -924,48 +899,25 @@ function AppsList() {
                               {t('pages.appsList.recent', 'Recently used')}
                             </span>
                           </span>
-                        )}
-                      </span>
-                      <span className="block text-[0.8125rem] text-gray-500 dark:text-gray-400 truncate leading-snug">
-                        {desc}
-                      </span>
-                      <UserAppBadge app={app} />
-                    </span>
-                    {menuItems.length > 0 && (
-                      // Positioned without a z-index: above the full-tile button by
-                      // order, and no stacking context that would trap the open menu
-                      // under the trigger of the next tile.
-                      <span className="relative flex-none">
-                        <MoreActionsMenu
-                          items={menuItems}
-                          label={t('userApps.list.menu.label', { name })}
-                        />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={e => handleToggleFavorite(e, app.id)}
-                      aria-pressed={isFav}
-                      aria-label={favLabel}
-                      title={favLabel}
-                      className={`relative z-10 w-8 h-8 flex-none flex items-center justify-center rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-all ${
-                        // Keep the star discoverable on touch devices, where hover never fires.
-                        isFav
-                          ? 'opacity-100'
-                          : 'opacity-50 group-hover:opacity-100 focus:opacity-100'
-                      }`}
-                    >
-                      <Icon
-                        name="star"
-                        size="sm"
-                        className={isFav ? 'text-amber-500' : 'text-gray-500 dark:text-gray-400'}
-                        solid={isFav}
-                      />
-                    </button>
-                  </div>
+                        ) : null
+                      }
+                      kindLabel={isUserApp(app) ? <UserAppBadge app={app} /> : null}
+                      actions={
+                        menuItems.length > 0 ? (
+                          // No z-index of its own: no stacking context that would trap the
+                          // open menu under the trigger of the next card.
+                          <MoreActionsMenu
+                            items={menuItems}
+                            label={t('userApps.list.menu.label', { name })}
+                          />
+                        ) : null
+                      }
+                      className="h-full"
+                    />
+                  </li>
                 );
               })}
-            </div>
+            </ul>
 
             {/* Load More */}
             {hasMoreApps && (

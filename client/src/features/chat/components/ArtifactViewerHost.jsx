@@ -19,6 +19,10 @@ import Icon from '../../../shared/components/Icon';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import SkipLink from '../../../shared/components/SkipLink';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
+import useRegionCycle, {
+  setModalSheetHandler,
+  visibleRegion
+} from '../../../shared/hooks/useRegionCycle';
 import { GHOST_BUTTON } from '../../../shared/utils/buttonTokens';
 import { openExternalUrl } from '../../../utils/externalNavigation';
 import { useEmbeddedHostKind } from '../../office/contexts/EmbeddedHostContext';
@@ -73,38 +77,6 @@ const SKIP_SLOT_ID = 'workspace-skip-link-slot';
 
 const keyOf = target => (target.kind === 'files' ? 'files' : `${target.kind}:${target.id}`);
 const tabOf = kind => (kind === 'file' ? 'uploaded' : kind === 'source' ? 'sources' : 'generated');
-
-/** The visible element of an F6 region (the chat mounts a phone and a desktop copy). */
-function visibleRegion(name) {
-  const candidates = Array.from(document.querySelectorAll(`[data-f6-region="${name}"]`)).filter(
-    element => !element.closest('[hidden], [inert]')
-  );
-  // Without layout information (no copy has a box) the first one not hidden is it.
-  return (
-    candidates.find(
-      element => element.offsetParent !== null || element.getClientRects().length > 0
-    ) ||
-    (candidates.every(element => element.getClientRects().length === 0) && candidates.length === 1
-      ? candidates[0]
-      : null)
-  );
-}
-
-function focusRegion(name, element) {
-  if (name === 'composer') {
-    (element.querySelector('textarea') || element).focus();
-    return;
-  }
-  if (name === 'pane') {
-    (document.getElementById(WORKSPACE_HEADING_ID) || element).focus();
-    return;
-  }
-  if (name === 'sidebar') {
-    element.querySelector('a[href], button:not([disabled])')?.focus();
-    return;
-  }
-  element.focus();
-}
 
 /**
  * Owns the workspace pane of a chat page (concept "Workspace Pane for
@@ -528,34 +500,23 @@ export default function ArtifactViewerHost({
         setFull(!full);
         return;
       }
-      if (event.key === 'F6') {
-        // A sheet is modal: the regions behind it are not reachable.
-        if (isOpen && !split && !sheetHidden) {
-          event.preventDefault();
-          headingRef.current?.focus();
-          return;
-        }
-        const order = ['sidebar', 'chatlog', 'composer', 'pane'];
-        const regions = order
-          .map(name => [name, visibleRegion(name)])
-          .filter(([, element]) => element);
-        if (regions.length === 0) return;
-        event.preventDefault();
-        const active = document.activeElement;
-        const index = regions.findIndex(([, element]) => element.contains(active));
-        const step = event.shiftKey ? -1 : 1;
-        const next =
-          index === -1
-            ? event.shiftKey
-              ? regions.length - 1
-              : 0
-            : (index + step + regions.length) % regions.length;
-        focusRegion(...regions[next]);
-      }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [inline, toggle, isOpen, split, full, setFull]);
+
+  // F6 is the shell's (useRegionCycle); mounted here too for hosts that render a
+  // chat without the shell. A sheet is modal: the regions behind it are not
+  // reachable, so F6 lands on the sheet's heading.
+  useRegionCycle(inline);
+  const sheetIsModal = inline && isOpen && !split && !sheetHidden;
+  useEffect(() => {
+    if (!sheetIsModal) return undefined;
+    return setModalSheetHandler(() => {
+      headingRef.current?.focus();
+      return true;
+    });
+  }, [sheetIsModal]);
 
   useImperativeHandle(controllerRef, () => ({ openArtifact, openFile, openFiles, close }), [
     openArtifact,

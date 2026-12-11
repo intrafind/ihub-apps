@@ -137,7 +137,7 @@ defineWalkthrough({
     await d.step(4, 'The apps page in the IntraFind look');
     await page.goto('/apps');
     await expect(page.locator('html')).toHaveAttribute('data-look', 'intrafind');
-    const chatApp = page.getByRole('main').getByRole('button', { name: 'Chat', exact: true });
+    const chatApp = page.getByRole('main').getByRole('link', { name: 'Chat', exact: true });
     await expect(chatApp).toBeVisible();
     const newChat = page
       .getByRole('link', { name: t('sidebar.newChat'), exact: true })

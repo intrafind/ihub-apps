@@ -141,7 +141,7 @@ defineWalkthrough({
     // 5 · The apps page in the brand colour.
     await d.step(5, 'The apps page shows the brand colour');
     await page.goto('/apps');
-    const chatApp = page.getByRole('main').getByRole('button', { name: 'Chat', exact: true });
+    const chatApp = page.getByRole('main').getByRole('link', { name: 'Chat', exact: true });
     await expect(chatApp).toBeVisible();
     const newChat = page
       .getByRole('link', { name: t('sidebar.newChat'), exact: true })

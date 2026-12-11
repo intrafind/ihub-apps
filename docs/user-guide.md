@@ -29,24 +29,38 @@ After signing in you land on the start page.
 - **Greeting and chat input** — type a question and press Enter. The message opens in the default
   app (shown above the input, here *Chat*) and is sent right away. Files you attach on the start
   page go along with it. **Open full app** opens the app without sending anything.
-- **Jump into an app** — shortcuts to your favorite apps first, then the apps your administrator
-  features. **Browse all apps** opens the full list.
-- **Pick up where you left off** — your most recent chats.
+- **Apps** — your favorite apps first, then the apps your administrator features. **Browse all
+  apps** opens the full list. The **?** button says what the card shows.
+- **Recent chats** — your latest chats. **All chats** opens the full chat history.
+- **Search with iFinder** — shown when your administrator connected iFinder. It opens iFinder
+  Search in a new tab.
 
-### The sidebar
+### Finding your way around
+
+The narrow bar on the far left takes you to the parts of iHub:
+
+- **Home** (this start page), **Chat** (back to the last app or chat you used), **Projects**,
+  **Scheduled tasks** and **Library** (prompts and skills). You see only the parts your
+  administrator switched on for you.
+- Links to other tools of your organisation, such as iFinder Search. They open in a new tab.
+- At the bottom: **Administration** and **Help** (for administrators), **Notifications** (new
+  scheduled-task results), the theme (system, light or dark), the interface language and your
+  account.
+
+Next to the bar, the **Chat** panel lists what you need while chatting:
 
 - **New chat** always brings you back to the start page. The magnifier next to it searches your
   chats and apps.
-- **Browse all apps**, **Scheduled tasks** (with the number of unread runs), **Prompts** and the
-  pages your administrator added (FAQ, documentation, …).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
   here and on the start page.
-- **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
-  example a scheduled run). **All chats** opens the full chat history with search.
-- At the bottom: your account, the interface language and the theme (system, light or dark). The
-  arrow at the top collapses the sidebar to icons.
+- **Recents** — your latest chats by day, with a dot on chats that have news you have not read yet
+  (for example a scheduled run). **All chats** opens the full chat history with search.
+- At the bottom: the pages your administrator added (FAQ, prompts, …).
 
-iHub works on phones and tablets as well — the sidebar becomes a menu behind the ☰ button — and can
+The panel button at the top of the panel hides it; **Show panel** brings it back. iHub remembers
+your choice. With the keyboard, **F6** moves between the bar, the panel and the page.
+
+iHub works on phones and tablets as well — the bar and the panel open from the ☰ button — and can
 be installed as an app from the browser (PWA).
 
 <p align="center">
@@ -197,7 +211,7 @@ See [Compare Mode](compare-mode.md) for details.
 Every conversation is stored on the server. With chat history enabled, it is kept: reopen it from
 **Recents** or **All chats**, on any device, and continue where you left off. A reopened chat still
 shows what each answer was based on — the searches it ran, the documents it read and the tools it
-used. Chats can be renamed and deleted from the sidebar.
+used. Chats can be renamed and deleted from the Chat panel.
 
 ![Your chats: the full history grouped by date, with search and a Shared with me tab](assets/screenshots/chats-list.png)
 
@@ -209,7 +223,7 @@ visitors who are not signed in, every chat is temporary. See
 
 ## Projects
 
-Where your administrator switched on user projects, **Projects** in the sidebar collects documents,
+Where your administrator switched on user projects, **Projects** in the bar on the left collects documents,
 instructions and chats on one topic, and you can share a project with colleagues. A chat started on
 a project's page answers from its documents and follows its instructions; the **Project** button in
 the chat input attaches a project to any other chat. Administrators also offer projects for
@@ -256,7 +270,7 @@ Three more voice features may be available:
 
 ## Prompt library
 
-**Prompts** in the sidebar opens the prompt library: prompts curated by your administrator
+**Library** in the bar on the left opens the prompt library: prompts curated by your administrator
 (**Global**), prompts you wrote (**My prompts**), prompts colleagues shared with you
 (**Shared with me**) and your **Favorites**.
 
@@ -308,7 +322,7 @@ From there you can **Run now**, **Pause**, **Edit**, **Duplicate** or **Delete**
 
 ![A scheduled task with its run history](assets/screenshots/scheduled-task-detail.png)
 
-New runs are marked in the sidebar and announced with a short notification. The run's chat shows a
+New runs are marked under **Notifications** in the bar on the left and announced with a short notification. The run's chat shows a
 banner with the task and the time of the run:
 
 ![The chat of a scheduled run](assets/screenshots/scheduled-task-run-chat.png)
@@ -337,7 +351,7 @@ answer.
 ## Getting help
 
 The **iHub Support Bot** app answers questions about iHub itself, including what changed in each
-release. The **Documentation** link in the sidebar opens this documentation.
+release. The **Documentation** link in the Chat panel or the bar on the left opens this documentation.
 
 ## Next steps
 

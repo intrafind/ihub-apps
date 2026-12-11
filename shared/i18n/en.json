@@ -11900,7 +11900,23 @@
     "appsUnavailable": "Apps could not be loaded. Please try again later.",
     "noApps": "No apps are available for your account yet.",
     "greetingWithName": "{{greeting}}, {{name}}!",
-    "greetingNoName": "{{greeting}}!"
+    "greetingNoName": "{{greeting}}!",
+    "cards": {
+      "helpLabel": "About {{title}}",
+      "apps": {
+        "title": "Apps",
+        "help": "Your favourite and featured apps."
+      },
+      "recent": {
+        "title": "Recent chats",
+        "allChats": "All chats"
+      },
+      "search": {
+        "title": "Search with iFinder",
+        "open": "Open iFinder Search",
+        "description": "Find documents, people and answers across your organisation."
+      }
+    }
   },
   "sidebar": {
     "navigation": "Navigation",
@@ -14911,5 +14927,27 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "shell": {
+    "rail": {
+      "label": "Product navigation",
+      "home": "Home",
+      "chat": "Chat",
+      "admin": "Administration",
+      "help": "Help",
+      "notifications": "Notifications",
+      "newTab": "(opens in a new tab)",
+      "brandLink": "$t(product.nameShort) home"
+    },
+    "panel": {
+      "hide": "Hide panel",
+      "show": "Show panel"
+    },
+    "drawer": {
+      "label": "Navigation"
+    }
+  },
+  "appCard": {
+    "info": "About {{name}}"
   }
 }

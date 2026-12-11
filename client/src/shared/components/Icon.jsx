@@ -119,7 +119,9 @@ import {
   SpeakerWaveIcon,
   PauseIcon,
   StopIcon,
-  InboxIcon as OutlineInboxIcon
+  InboxIcon as OutlineInboxIcon,
+  BellIcon as OutlineBellIcon,
+  ViewColumnsIcon as OutlineViewColumnsIcon
 } from '@heroicons/react/24/outline';
 
 import {
@@ -220,7 +222,9 @@ import {
   SpeakerWaveIcon as SolidSpeakerWaveIcon,
   PauseIcon as SolidPauseIcon,
   StopIcon as SolidStopIcon,
-  InboxIcon as SolidInboxIcon
+  InboxIcon as SolidInboxIcon,
+  BellIcon as SolidBellIcon,
+  ViewColumnsIcon as SolidViewColumnsIcon
 } from '@heroicons/react/24/solid';
 
 // Custom icons not available in Heroicons. They mirror the Heroicons component
@@ -476,6 +480,8 @@ const iconMap = {
   BoltIcon: { outline: BoltIcon, solid: SolidBoltIcon },
   robot: { outline: CpuChipIcon, solid: SolidCpuChipIcon },
   inbox: { outline: OutlineInboxIcon, solid: SolidInboxIcon },
+  bell: { outline: OutlineBellIcon, solid: SolidBellIcon },
+  'view-columns': { outline: OutlineViewColumnsIcon, solid: SolidViewColumnsIcon },
   lightbulb: { outline: OutlineLightBulbIcon, solid: SolidLightBulbIcon },
   'star-solid': { outline: SolidStarIcon, solid: SolidStarIcon },
   'alert-triangle': {
