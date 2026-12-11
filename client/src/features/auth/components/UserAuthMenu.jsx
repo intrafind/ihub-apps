@@ -363,12 +363,12 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     aria-checked={enhancedContrast}
                     tabIndex={-1}
                     onClick={toggleEnhancedContrast}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left"
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                   >
                     <Icon
                       name="eye"
                       size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none"
+                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                     />
                     <span className="flex-1">
                       {t('auth.menu.enhancedContrast', 'Enhanced contrast')}

@@ -238,6 +238,18 @@
 @theme inline {
   --color-admin-control-border: var(--color-gray-500);
   --color-admin-control-border-dark: var(--color-gray-400);
+
+  /* Text and hover fills on the fixed admin surfaces (white, gray-800): the
+     gray pairs the admin pages use, as named roles. They follow the look's
+     gray ramp, not the customer's text colour, because the surfaces are fixed. */
+  --color-admin-fg: var(--color-gray-900);
+  --color-admin-fg-dark: var(--color-gray-100);
+  --color-admin-fg-secondary: var(--color-gray-600);
+  --color-admin-fg-secondary-dark: var(--color-gray-400);
+  --color-admin-fg-muted: var(--color-gray-500);
+  --color-admin-fg-muted-dark: var(--color-gray-400);
+  --color-admin-hover: var(--color-gray-50);
+  --color-admin-hover-dark: var(--color-gray-800);
 }
 
 /*
