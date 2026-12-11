@@ -129,7 +129,7 @@ function check(id, mode, foreground, background) {
  * Computes the contrast checks for a `ui.json` theme.
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
- * @returns {ContrastCheck[]} up to four checks; colours that cannot be parsed are skipped
+ * @returns {ContrastCheck[]} up to six checks; colours that cannot be parsed are skipped
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => !c.passes); // the pairs to warn about
@@ -147,6 +147,9 @@ export function getThemeContrastChecks(theme = {}) {
     check('onPrimary', 'light', '#ffffff', shownOver(lightPrimary, lightBackground)),
     check('primaryOnBackground', 'light', lightPrimary, lightBackground),
     check('onPrimary', 'dark', '#ffffff', shownOver(darkPrimary, darkBackground)),
-    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null
+    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null,
+    // Cards, menus and dialogs: a dark surface needs a light text colour, and the reverse.
+    check('textOnSurface', 'light', colors.light.textColor, colors.light.surfaceColor),
+    check('textOnSurface', 'dark', colors.dark.textColor, colors.dark.surfaceColor)
   ].filter(Boolean);
 }

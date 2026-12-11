@@ -23,20 +23,17 @@ export function DisclaimerCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg max-w-2xl w-full p-6 mx-4">
-      <h2 id="disclaimer-title" className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">
+    <div className="bg-surface rounded-lg shadow-lg max-w-2xl w-full p-6 mx-4">
+      <h2 id="disclaimer-title" className="text-xl font-bold mb-4 text-fg">
         {getLocalizedContent(disclaimer.title, currentLanguage) ||
           t('disclaimer.title', 'Disclaimer')}
       </h2>
 
-      <div
-        id="disclaimer-content"
-        className="max-h-96 overflow-y-auto mb-4 text-gray-700 dark:text-gray-300"
-      >
+      <div id="disclaimer-content" className="max-h-96 overflow-y-auto mb-4 text-fg-secondary">
         <p>{getLocalizedContent(disclaimer.text, currentLanguage)}</p>
 
         {disclaimer.version && disclaimer.updated && (
-          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-4 text-sm text-fg-tertiary">
             {t('disclaimer.versionInfo', 'Version {{version}}, Last Updated: {{date}}', {
               version: disclaimer.version,
               date: disclaimer.updated

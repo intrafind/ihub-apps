@@ -12,7 +12,7 @@ import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outl
 import { writeClipboardText } from '../utils/clipboard';
 
 const SECONDARY_BUTTON_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-line-control text-sm font-medium rounded-md text-fg-secondary-strong bg-control hover:bg-control-hover-strong transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 const CONFIRM_BUTTON_BASE_CLASS =
   'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md text-white transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
@@ -21,7 +21,7 @@ const DANGER_CALLOUT_CLASS =
   'rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200';
 
 const TOKEN_INPUT_CLASS =
-  'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus';
+  'w-full rounded-md border border-line-control bg-control text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus';
 
 /**
  * Accessible confirmation dialog. Replaces `window.confirm()` with a styled
@@ -217,7 +217,7 @@ function ConfirmDialogPanel({
           aria-labelledby={titleId}
           aria-describedby={messageId}
           aria-busy={busy ? 'true' : undefined}
-          className="relative bg-white dark:bg-gray-800 rounded-md shadow-xl max-w-md w-full"
+          className="relative bg-surface rounded-md shadow-xl max-w-md w-full"
         >
           <div className="p-6">
             <div className="flex items-start gap-4">
@@ -230,13 +230,10 @@ function ConfirmDialogPanel({
                 </div>
               )}
               <div className="flex-1 min-w-0">
-                <h2
-                  id={titleId}
-                  className="text-lg font-semibold text-gray-900 dark:text-white break-words"
-                >
+                <h2 id={titleId} className="text-lg font-semibold text-fg-strong break-words">
                   {title}
                 </h2>
-                <div id={messageId} className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+                <div id={messageId} className="mt-2 text-sm text-fg-muted-strong">
                   {blocked ? blocked.reason : message}
                   {!blocked && hasConsequences && (
                     <ul className="mt-3 list-disc space-y-1 pl-5">
@@ -256,13 +253,13 @@ function ConfirmDialogPanel({
 
                 {requiredToken && (
                   <div className="mt-4">
-                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-fg-secondary">
                       <span id={tokenHintId} className="inline-flex flex-wrap items-center gap-1.5">
                         <label htmlFor={tokenInputId}>
                           {typedConfirmation.label ||
                             t('common.confirmDialog.typeToConfirm', 'To confirm, type')}
                         </label>
-                        <code className="rounded-sm bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 font-mono text-gray-900 dark:text-gray-100 break-all">
+                        <code className="rounded-sm bg-subtle px-1.5 py-0.5 font-mono text-fg break-all">
                           {requiredToken}
                         </code>
                       </span>
@@ -312,7 +309,7 @@ function ConfirmDialogPanel({
               </div>
             </div>
           </div>
-          <div className="flex flex-col-reverse gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30 rounded-b-md min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-end">
+          <div className="flex flex-col-reverse gap-3 px-6 py-4 border-t border-line bg-surface-inset rounded-b-md min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-end">
             <button
               ref={denyButtonRef}
               type="button"

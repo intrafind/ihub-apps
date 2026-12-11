@@ -15,6 +15,8 @@
  * - Dark values that are not customised: primary, hover and accent follow
  *   the light value; page and text colours are reset (`initial`) to the
  *   Classic dark defaults.
+ * - A customised page or surface colour also emits the fills and borders
+ *   derived from it (`DERIVED_FILL_VARIABLES`), so text tokens stay readable.
  * - `cssVariables` go into rules scoped to light and dark mode with
  *   specificity (0,3,1), above everything else. Setting `ih-primary` there
  *   derives the ramp too.
@@ -102,8 +104,51 @@ function buildThemeDeclarations(mode, values, lightValues) {
       declarations.push([name, value]);
     }
   }
+
+  // Fills and borders on a customised page or surface colour, derived from it
+  // and the text colour, so every token pair on it stays together. A light
+  // value does not reach dark mode: `initial` gives back the Classic dark fill.
+  for (const [key, derived] of Object.entries(DERIVED_FILL_VARIABLES)) {
+    if (customised(key)) {
+      for (const [name, value] of Object.entries(derived)) declarations.push([name, value]);
+    } else if (mode === 'dark' && lightCustomised(key)) {
+      for (const name of Object.keys(derived)) declarations.push([name, 'initial']);
+    }
+  }
   return declarations;
 }
+
+/**
+ * `color-mix()` of a base colour token and the text colour.
+ * @param {string} base - e.g. `--if-surface`
+ * @param {number} percent - Share of the base colour
+ * @returns {string}
+ */
+const towardText = (base, percent) => `color-mix(in oklab, var(${base}) ${percent}%, var(--if-fg))`;
+
+/**
+ * The `--ih-*` fills derived from a customised page or surface colour
+ * (client/src/styles/tokens.css reads them, with the Classic shades as fallback).
+ */
+export const DERIVED_FILL_VARIABLES = Object.freeze({
+  backgroundColor: Object.freeze({
+    '--ih-sunken': towardText('--if-bg', 96),
+    '--ih-sunken-hover': towardText('--if-bg', 90)
+  }),
+  surfaceColor: Object.freeze({
+    '--ih-surface-muted': towardText('--if-surface', 94),
+    '--ih-surface-inset': towardText('--if-surface', 96),
+    '--ih-subtle': towardText('--if-surface', 90),
+    '--ih-subtle-strong': towardText('--if-surface', 82),
+    '--ih-track': towardText('--if-surface', 85),
+    '--ih-control': towardText('--if-surface', 96),
+    '--ih-control-hover': towardText('--if-surface', 90),
+    '--ih-control-hover-strong': towardText('--if-surface', 86),
+    '--ih-border': towardText('--if-surface', 85),
+    '--ih-border-control': towardText('--if-surface', 75),
+    '--ih-border-subtle': towardText('--if-surface', 92)
+  })
+});
 
 /**
  * Collects the sanitised `cssVariables` declarations.

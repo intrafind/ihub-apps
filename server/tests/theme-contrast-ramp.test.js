@@ -49,6 +49,12 @@ describe('parseColor', () => {
     assert.equal(hsla.a, 0.5);
   });
 
+  it('parses the CSS named colours', () => {
+    assert.deepEqual(parseColor('White'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('rebeccapurple'), { r: 102, g: 51, b: 153, a: 1 });
+    assert.deepEqual(parseColor('transparent'), { r: 0, g: 0, b: 0, a: 0 });
+  });
+
   it('converts hue units to degrees', () => {
     const turn = parseColor('hsl(0.75turn 100% 50%)');
     assert.deepEqual([turn.r, turn.g, turn.b].map(Math.round), [128, 0, 255]);
@@ -59,7 +65,7 @@ describe('parseColor', () => {
   });
 
   it('returns null for what it does not understand', () => {
-    for (const value of ['red', 'oklch(50% 0.1 20)', '#12', 'rgb(1,2)', '', null, 42]) {
+    for (const value of ['oklch(50% 0.1 20)', 'currentcolor', '#12', 'rgb(1,2)', '', null, 42]) {
       assert.equal(parseColor(value), null, String(value));
     }
   });
@@ -142,7 +148,7 @@ describe('themeDefaults', () => {
 describe('getThemeContrastChecks', () => {
   it('passes everywhere for the Classic theme', () => {
     const checks = getThemeContrastChecks({ primaryColor: '#4f46e5', backgroundColor: '#f5f7f8' });
-    assert.equal(checks.length, 4);
+    assert.equal(checks.length, 6);
     assert.ok(
       checks.every(check => check.passes),
       JSON.stringify(checks)
@@ -176,6 +182,24 @@ describe('getThemeContrastChecks', () => {
     const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
     assert.equal(lightFill.background, '#ffffff');
     assert.equal(lightFill.passes, false);
+  });
+
+  it('checks a named primary colour', () => {
+    const checks = getThemeContrastChecks({ primaryColor: 'white' });
+    const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(lightFill.passes, false);
+  });
+
+  it('warns for text that does not stand out from the surface colour', () => {
+    const checks = getThemeContrastChecks({ surfaceColor: '#111827' });
+    const light = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(light.passes, false);
+    const fixed = getThemeContrastChecks({ surfaceColor: '#111827', textColor: '#ffffff' }).find(
+      c => c.mode === 'light' && c.id === 'textOnSurface'
+    );
+    assert.equal(fixed.passes, true);
+    // Dark mode keeps the Classic dark surface and text.
+    assert.equal(checks.find(c => c.mode === 'dark' && c.id === 'textOnSurface').passes, true);
   });
 
   it('skips colours it cannot parse', () => {

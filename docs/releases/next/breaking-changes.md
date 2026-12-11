@@ -9,7 +9,7 @@ placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). I
 have their shipped values, nothing changes for you.
 
 Until now these colours had no visible effect, except in the theme preview. iHub now applies them
-to buttons, links, selected items, the page and the text, in light and dark mode. Shipped values
+to buttons, links, selected items, the page, menus, dialogs and the text, in light and dark mode. Shipped values
 still mean "not customised", so iHub keeps its standard look for them. The editor now warns when
 text on your colours is hard to read.
 

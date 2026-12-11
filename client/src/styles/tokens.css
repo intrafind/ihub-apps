@@ -55,24 +55,41 @@
   --if-gray-900: oklch(21% 0.034 264.665);
   --if-gray-950: oklch(13% 0.028 261.692);
 
-  /* Surfaces */
+  /* Surfaces. A customised page or surface colour derives the fills on it
+     (`--ih-sunken`, `--ih-subtle`, `--ih-control`, …; shared/theme/themeCss.js),
+     so the text tokens on them stay readable. */
   --if-bg: var(--ih-bg, #ffffff);
   --if-surface: var(--ih-surface, #ffffff);
   --if-surface-raised: #ffffff;
-  --if-sunken: var(--if-gray-50);
-  --if-subtle: var(--if-gray-100);
-  --if-subtle-strong: var(--if-gray-200);
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-50));
+  --if-surface-inset: var(--ih-surface-inset, var(--if-gray-50));
+  --if-sunken: var(--ih-sunken, var(--if-gray-50));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-100));
+  --if-subtle: var(--ih-subtle, var(--if-gray-100));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-200));
+  --if-track: var(--ih-track, var(--if-gray-200));
+  --if-control: var(--ih-control, #ffffff);
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-50));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-100));
 
   /* Text */
   --if-fg: var(--ih-text, var(--if-gray-900));
-  --if-fg-strong: var(--if-gray-900);
+  --if-fg-strong: var(--ih-text, var(--if-gray-900));
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-800));
+  --if-fg-item: var(--ih-text, var(--if-gray-800));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-700));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-700));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-600));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-600));
   --if-fg-muted: var(--ih-text-muted, var(--if-gray-500));
+  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-500));
   --if-fg-subtle: var(--if-gray-400);
   --if-fg-disabled: var(--if-gray-400);
 
   /* Borders */
-  --if-border: var(--if-gray-200);
-  --if-border-control: var(--if-gray-300);
+  --if-border: var(--ih-border, var(--if-gray-200));
+  --if-border-control: var(--ih-border-control, var(--if-gray-300));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-100));
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #4f46e5);
@@ -118,20 +135,38 @@
   --if-bg: var(--ih-bg, var(--if-gray-900));
   --if-surface: var(--ih-surface, var(--if-gray-800));
   --if-surface-raised: var(--if-gray-800);
-  --if-sunken: var(--if-gray-900);
-  --if-subtle: var(--if-gray-700);
-  --if-subtle-strong: var(--if-gray-600);
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-700));
+  --if-surface-inset: var(
+    --ih-surface-inset,
+    color-mix(in oklab, var(--if-gray-900) 30%, transparent)
+  );
+  --if-sunken: var(--ih-sunken, var(--if-gray-900));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-800));
+  --if-subtle: var(--ih-subtle, var(--if-gray-700));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-600));
+  --if-track: var(--ih-track, var(--if-gray-700));
+  --if-control: var(--ih-control, var(--if-gray-700));
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-600));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-600));
 
   /* Text */
   --if-fg: var(--ih-text, var(--if-gray-100));
-  --if-fg-strong: #ffffff;
+  --if-fg-strong: var(--ih-text, #ffffff);
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-200));
+  --if-fg-item: var(--ih-text, var(--if-gray-100));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-300));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-200));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-300));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-400));
   --if-fg-muted: var(--ih-text-muted, var(--if-gray-400));
+  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-300));
   --if-fg-subtle: var(--if-gray-400);
   --if-fg-disabled: var(--if-gray-500);
 
   /* Borders */
-  --if-border: var(--if-gray-700);
-  --if-border-control: var(--if-gray-600);
+  --if-border: var(--ih-border, var(--if-gray-700));
+  --if-border-control: var(--ih-border-control, var(--if-gray-600));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-700));
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #4f46e5);

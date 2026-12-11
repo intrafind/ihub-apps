@@ -134,6 +134,24 @@ describe('generateThemeCSS', () => {
     assert.match(variables, /--brand: e30613;/);
   });
 
+  it('derives the fills of a customised surface and resets them in dark mode', () => {
+    const css = generateThemeCSS({ surfaceColor: '#111827', textColor: '#ffffff' });
+    const light = ruleBody(css, 'html:root');
+    assert.match(
+      light,
+      /--ih-control: color-mix\(in oklab, var\(--if-surface\) 96%, var\(--if-fg\)\);/
+    );
+    assert.match(light, /--ih-border: color-mix/);
+    assert.doesNotMatch(light, /--ih-sunken/);
+    const dark = ruleBody(css, 'html[data-theme="dark"]');
+    assert.match(dark, /--ih-control: initial;/);
+    // A customised page colour derives the sidebar fills.
+    assert.match(
+      ruleBody(generateThemeCSS({ backgroundColor: '#000000' }), 'html:root'),
+      /--ih-sunken: /
+    );
+  });
+
   it('sanitises cssVariables names and values', () => {
     const css = generateThemeCSS({
       cssVariables: {

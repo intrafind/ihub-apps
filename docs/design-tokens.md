@@ -31,18 +31,33 @@ The standard ("Classic") values equal what the shared components used before the
 | Token | Utility | Classic light | Classic dark | Customer input |
 | --- | --- | --- | --- | --- |
 | `--if-bg` | `bg-bg` | white | gray-900 | `backgroundColor` |
+| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | derived from `backgroundColor` |
+| `--if-sunken-hover` | `bg-sunken-hover` | gray-100 | gray-800 | derived from `backgroundColor` |
 | `--if-surface` | `bg-surface` | white | gray-800 | `surfaceColor` |
 | `--if-surface-raised` | `bg-surface-raised` | white | gray-800 | |
-| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | |
-| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | |
-| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | |
+| `--if-surface-muted` | `bg-surface-muted` | gray-50 | gray-700 | derived from `surfaceColor` |
+| `--if-surface-inset` | `bg-surface-inset` | gray-50 | gray-900 at 30 % | derived from `surfaceColor` |
+| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
+| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | derived from `surfaceColor` |
+| `--if-track` | `bg-track` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-control` | `bg-control` | white | gray-700 | derived from `surfaceColor` |
+| `--if-control-hover` | `bg-control-hover` | gray-50 | gray-600 | derived from `surfaceColor` |
+| `--if-control-hover-strong` | `bg-control-hover-strong` | gray-100 | gray-600 | derived from `surfaceColor` |
 | `--if-fg` | `text-fg` | gray-900 | gray-100 | `textColor` |
-| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | |
+| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | `textColor` |
+| `--if-fg-item` | `text-fg-item` | gray-800 | gray-100 | `textColor` |
+| `--if-fg-emphasis` | `text-fg-emphasis` | gray-800 | gray-200 | `textColor` |
+| `--if-fg-secondary` | `text-fg-secondary` | gray-700 | gray-300 | `textColor` |
+| `--if-fg-secondary-strong` | `text-fg-secondary-strong` | gray-700 | gray-200 | `textColor` |
+| `--if-fg-muted-strong` | `text-fg-muted-strong` | gray-600 | gray-300 | `textMutedColor` |
+| `--if-fg-tertiary` | `text-fg-tertiary` | gray-600 | gray-400 | `textMutedColor` |
 | `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
+| `--if-fg-placeholder` | `placeholder-fg-placeholder` | gray-500 | gray-300 | `textMutedColor` |
 | `--if-fg-subtle` | `text-fg-subtle` | gray-400 | gray-400 | |
 | `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
-| `--if-border` | `border-line` | gray-200 | gray-700 | |
-| `--if-border-control` | `border-line-control` | gray-300 | gray-600 | |
+| `--if-border` | `border-line` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-border-control` | `border-line-control` | gray-300 | gray-600 | derived from `surfaceColor` |
+| `--if-border-subtle` | `border-line-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
 | `--if-primary` | `bg-primary` | `#4f46e5` | `#4f46e5` | `primaryColor` |
 | `--if-primary-hover` | `bg-primary-hover` | `#4338ca` | `#4338ca` | `primaryDark` |
 | `--if-primary-pressed` | `bg-primary-pressed` | primary-800 | primary-800 | |
@@ -82,12 +97,13 @@ Replace a palette pair only when both its light and dark value equal the token's
 | `border-gray-200 dark:border-gray-700` | `border-line` |
 | `focus:ring-indigo-500` | `focus:ring-focus` |
 
-Convert text and its background together. `bg-bg`, `bg-surface`, `text-fg` and `text-fg-muted` follow the customer's colours, so a customer can make the page dark and the text white:
+Convert text and its background together. The surface, fill, text and border tokens follow the customer's colours, so a customer can make a card dark and its text white:
 
-- Use `text-fg` or `text-fg-muted` only where the background behind the text is `bg-bg` or `bg-surface`, including hover and focus fills. On a fixed background (`bg-white`, `bg-gray-50`, an input's `bg-white dark:bg-gray-700`), keep the fixed text pair.
-- Use `bg-surface` or `bg-bg` only when every text on it, including buttons and their hover fills, uses a token. A panel that holds `text-gray-700` text, or content from other components such as a dialog body, keeps `bg-white dark:bg-gray-800`.
+- Use the text tokens only where the background behind the text is a token too (`bg-bg`, `bg-surface`, `bg-control`, `bg-subtle`, …), including hover and focus fills. On a fixed background, keep the fixed text pair.
+- Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
+- A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
 
-There is no token yet for the in-between text shades (`gray-600`, `gray-700`) or for hover fills, so most panels and dialogs keep their fixed colours for now.
+The Style Editor warns when the text colour does not stand out from the surface colour.
 
 ## The ramp remap
 

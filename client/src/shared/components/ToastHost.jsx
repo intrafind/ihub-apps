@@ -77,7 +77,7 @@ function ToastItem({ toast, onDismiss }) {
   return (
     <div
       data-testid="toast"
-      className="rounded-xl border border-line bg-white dark:bg-gray-800 shadow-lg p-3 text-sm flex gap-3"
+      className="rounded-xl border border-line bg-surface shadow-lg p-3 text-sm flex gap-3"
     >
       {toast.icon && (
         <span aria-hidden="true" className="shrink-0">
@@ -91,7 +91,7 @@ function ToastItem({ toast, onDismiss }) {
         </span>
       )}
       <div className="flex-1 min-w-0">
-        <p className="break-words text-gray-900 dark:text-gray-100">{text}</p>
+        <p className="break-words text-fg">{text}</p>
         {toast.links?.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
             {toast.links.map(link => (
@@ -111,7 +111,7 @@ function ToastItem({ toast, onDismiss }) {
         type="button"
         onClick={() => onDismiss(id)}
         aria-label={t('toast.close', 'Close notification: {{text}}', { text })}
-        className="inline-flex shrink-0 items-center justify-center min-h-6 min-w-6 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-gray-100 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+        className="inline-flex shrink-0 items-center justify-center min-h-6 min-w-6 rounded-md text-fg-muted-strong hover:text-fg hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Icon name="x" size="sm" />
       </button>

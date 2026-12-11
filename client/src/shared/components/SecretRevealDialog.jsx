@@ -84,27 +84,25 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
   };
 
   return (
-    <Modal isOpen onClose={attemptClose} labelledBy={titleId} initialFocusRef={fieldRef}>
+    <Modal
+      isOpen
+      onClose={attemptClose}
+      labelledBy={titleId}
+      surfaceClassName="bg-surface"
+      initialFocusRef={fieldRef}
+    >
       <div className="p-6">
-        <h2
-          id={titleId}
-          className="text-lg font-semibold text-gray-900 dark:text-white break-words"
-        >
+        <h2 id={titleId} className="text-lg font-semibold text-fg-strong break-words">
           {title}
         </h2>
-        {description && (
-          <div className="mt-2 text-sm text-gray-600 dark:text-gray-300">{description}</div>
-        )}
+        {description && <div className="mt-2 text-sm text-fg-muted-strong">{description}</div>}
         <p className="mt-3 rounded-md border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900 dark:text-amber-200">
           {t(
             'common.secretReveal.onlyOnce',
             'This is the only time the secret is shown. Store it now.'
           )}
         </p>
-        <label
-          htmlFor={fieldId}
-          className="mt-4 block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-        >
+        <label htmlFor={fieldId} className="mt-4 block text-sm font-medium text-fg-secondary mb-1">
           {fieldLabel || t('common.secretReveal.fieldLabel', 'Secret')}
         </label>
         <div className="flex gap-2">
@@ -117,17 +115,17 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
             autoComplete="off"
             spellCheck={false}
             onFocus={event => event.target.select()}
-            className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
+            className="w-full min-w-0 rounded-md border border-line-control bg-sunken text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
           />
           <button
             type="button"
             onClick={handleCopy}
-            className={`${BUTTON_CLASS} shrink-0 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600`}
+            className={`${BUTTON_CLASS} shrink-0 border border-line-control text-fg-secondary-strong bg-control hover:bg-control-hover-strong`}
           >
             {t('common.copy', 'Copy')}
           </button>
         </div>
-        <p role="status" className="mt-1 min-h-[1.25rem] text-xs text-gray-600 dark:text-gray-400">
+        <p role="status" className="mt-1 min-h-[1.25rem] text-xs text-fg-tertiary">
           {copied ? t('common.secretReveal.copied', 'Copied') : ''}
           {copyFailed
             ? t('common.secretReveal.copyFailed', "Couldn't copy. Select the text and copy it.")
@@ -145,7 +143,7 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
           </div>
         )}
       </div>
-      <div className="flex justify-end gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30">
+      <div className="flex justify-end gap-3 px-6 py-4 border-t border-line bg-surface-inset">
         <button
           type="button"
           onClick={attemptClose}

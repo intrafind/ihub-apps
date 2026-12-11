@@ -192,7 +192,7 @@ function LayoutShell() {
                     key={index}
                     to={link.url}
                     onClick={resetHeaderColor}
-                    className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                    className="hover:text-fg-secondary-strong transition-colors"
                     target={
                       link.url.startsWith('http') || link.url.startsWith('mailto:')
                         ? '_blank'
@@ -248,12 +248,12 @@ function LayoutShell() {
           <AppSidebar mobileOpen={sidebarMobileOpen} onMobileClose={closeMobileSidebar} />
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             {/* Mobile top bar — the only way to reach navigation on small screens */}
-            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex-none">
+            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-bg flex-none">
               <button
                 type="button"
                 onClick={() => setSidebarMobileOpen(true)}
                 aria-label={t('sidebar.openMenu', 'Open navigation')}
-                className="p-1.5 -ml-1 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                className="p-1.5 -ml-1 rounded-md text-fg-muted-strong hover:bg-sunken-hover"
               >
                 <Icon name="menu" size="md" />
               </button>
