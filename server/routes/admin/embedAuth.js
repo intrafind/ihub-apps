@@ -92,8 +92,10 @@ export default function registerAdminEmbedAuthRoutes(app) {
    *       Admin only. `enabled` and `allowedHostOrigins` are required: the page sends its whole
    *       state. Origins are canonicalised and de-duplicated; each must be an `http(s)` origin
    *       without path, query, fragment or credentials, at most 50 of them. `hostTheme` and
-   *       `hostThemeFonts` are optional; left out, the stored values stay. The change is in force
-   *       at once.
+   *       `hostThemeFonts` are optional; left out, the stored values stay. The sign-in settings
+   *       are in force at once. An iHub frame that is already open reads `hostTheme` and
+   *       `hostThemeFonts` when it loads, so it picks up a change on its next load (a reload or
+   *       a new frame).
    *     tags:
    *       - Admin - Embed Auth
    *     security:

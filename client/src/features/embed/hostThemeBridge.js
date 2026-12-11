@@ -20,6 +20,11 @@
  * (docs/design-tokens.md, "Which value wins"). A later message replaces the declarations; a
  * change of light/dark recomputes them from the last accepted tokens.
  *
+ * The contrast guard measures the host's colours against the colours the page shows without
+ * them ({@link readPageColors}: the look with the customer theme), not against iHub's stock
+ * colours, so a host page colour that the customer's text cannot be read on is refused and the
+ * customer's pair stays. It runs again on every render, because the page colours differ by mode.
+ *
  * Telemetry: the outcome of each message (`HOST_THEME_OUTCOMES`) goes to `console.debug` only,
  * with the number of refused values and never a value, token name or origin. The browser sends no
  * telemetry to the server (docs/observability-guidelines.md, "Scope").
@@ -32,10 +37,16 @@ import {
   buildHostThemeDeclarations,
   buildReadyMessage,
   evaluateHostThemeMessage,
+  guardHostTokens,
   isAllowedHostOrigin,
   resolveAllowedHostOrigins
 } from './hostThemeProtocol';
-import { clearHostThemePending, getHostThemeRequest } from './hostThemeRequest';
+import {
+  HOST_THEME_PENDING_ATTRIBUTE,
+  clearHostThemePending,
+  getHostThemeRequest
+} from './hostThemeRequest';
+import { GUARDED_PAIR_ROLES } from '../../../../shared/theme/ifinderTokens.js';
 
 /** `id` of the `<style>` element that holds the host rule. */
 export const HOST_THEME_STYLE_ID = 'ihub-host-theme';
@@ -76,6 +87,59 @@ export function writeHostRule(doc, declarations) {
 }
 
 /**
+ * `color(srgb r g b)`, how a browser gives a `color-mix(in srgb, …)`, as `rgb()`, which the
+ * contrast guard can measure; every other value unchanged.
+ * @param {string} value
+ * @returns {string}
+ */
+function srgbAsRgb(value) {
+  const match = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/.exec(
+    value
+  );
+  if (!match) return value;
+  const channel = index => Math.round(Math.min(1, Math.max(0, Number(match[index]))) * 255);
+  const alpha = match[4] === undefined ? '' : ` / ${match[4]}`;
+  return `rgb(${channel(1)} ${channel(2)} ${channel(3)}${alpha})`;
+}
+
+/**
+ * The colours the page shows for the roles the contrast guard measures, without the host rule
+ * and the neutral wait: the look, the customer theme (`/api/theme.css`) and the admin's
+ * `cssVariables`, as the browser computes them. Each role is resolved through `color` on a hidden
+ * probe, so `var()` and `color-mix()` arrive as one colour. A role the browser cannot resolve
+ * into a colour iHub can measure is left out, and the guard uses the look's value for it.
+ *
+ * @param {Window} win
+ * @returns {Record<string, string>|null} role → colour, or null without `getComputedStyle`
+ */
+export function readPageColors(win) {
+  const doc = win?.document;
+  if (!doc?.documentElement || typeof win.getComputedStyle !== 'function') return null;
+  const root = doc.documentElement;
+  const switchedOff = [HOST_THEME_ATTRIBUTE, HOST_THEME_PENDING_ATTRIBUTE].filter(name =>
+    root.hasAttribute(name)
+  );
+  const probe = doc.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.display = 'none';
+  const colors = {};
+  try {
+    for (const name of switchedOff) root.removeAttribute(name);
+    (doc.body || root).appendChild(probe);
+    for (const role of GUARDED_PAIR_ROLES) {
+      probe.style.color = '';
+      probe.style.color = `var(${role})`;
+      const value = win.getComputedStyle(probe).color;
+      if (typeof value === 'string' && value.trim() !== '') colors[role] = srgbAsRgb(value.trim());
+    }
+  } finally {
+    probe.remove();
+    for (const name of switchedOff) root.setAttribute(name, '');
+  }
+  return colors;
+}
+
+/**
  * Log one outcome, without values, names or origins.
  * @param {string} outcome
  * @param {{droppedCount?: number, fallbackCount?: number}} [counts]
@@ -98,6 +162,8 @@ function logOutcome(outcome, counts = {}) {
  * @param {string[]} options.allowedOrigins - From `resolveAllowedHostOrigins()`
  * @param {string[]} [options.fontAllowlist] - Extra font names the admin allows
  * @param {(outcome: string, counts: Object) => void} [options.onOutcome] - Called for each theme message
+ * @param {(win: Window) => Record<string, string>|null} [options.pageColors] - The light colours the
+ *   page shows without the host rule, for the contrast guard ({@link readPageColors})
  * @returns {() => void} Stop: removes the listener and the host rule.
  */
 export function connectHostTheme({
@@ -105,16 +171,26 @@ export function connectHostTheme({
   hostOrigin,
   allowedOrigins,
   fontAllowlist = [],
-  onOutcome = logOutcome
+  onOutcome = logOutcome,
+  pageColors = readPageColors
 }) {
   const doc = win.document;
   const cssSupports = (property, value) =>
     typeof win.CSS?.supports === 'function' ? win.CSS.supports(property, value) : true;
-  let lastTokens = null;
+  const look = () =>
+    doc.documentElement.getAttribute('data-look') === 'classic' ? 'classic' : 'intrafind';
+  // The page's colours count in light mode only: the host's colours apply there only.
+  const lightPageColors = () => (getThemeSnapshot().isDark ? null : pageColors(win));
+  let lastAccepted = null;
 
   const render = () => {
-    if (lastTokens === null) return;
-    writeHostRule(doc, buildHostThemeDeclarations(lastTokens, { dark: getThemeSnapshot().isDark }));
+    if (lastAccepted === null) return;
+    const dark = getThemeSnapshot().isDark;
+    // Dark mode takes the font and the radius only, which the guard never drops.
+    const tokens = dark
+      ? lastAccepted
+      : guardHostTokens(lastAccepted, { look: look(), pageColors: lightPageColors() }).tokens;
+    writeHostRule(doc, buildHostThemeDeclarations(tokens, { dark }));
   };
 
   const onMessage = event => {
@@ -123,7 +199,8 @@ export function connectHostTheme({
       allowedOrigins,
       fontAllowlist,
       cssSupports,
-      look: doc.documentElement.getAttribute('data-look') === 'classic' ? 'classic' : 'intrafind'
+      look: look(),
+      pageColors: lightPageColors()
     });
     if (result.outcome === null) return;
     onOutcome(result.outcome, result);
@@ -136,7 +213,7 @@ export function connectHostTheme({
     if (result.colorScheme && getThemeSnapshot().preference !== result.colorScheme) {
       setThemePreference(result.colorScheme);
     }
-    lastTokens = result.tokens;
+    lastAccepted = result.accepted;
     render();
     doc.documentElement.setAttribute(HOST_THEME_ATTRIBUTE, '');
     clearHostThemePending(doc);
@@ -166,7 +243,8 @@ export function connectHostTheme({
 
 /**
  * Start the bridge when this embed asked for it. Safe to call on every page: it does nothing
- * outside a frame, without the request, or when the admin chose `ignore`.
+ * outside a frame, without the request, when the admin chose `ignore`, or when the settings
+ * cannot be read (a failed request). A response without `hostTheme` (an older server) follows.
  *
  * @param {Object} options
  * @param {() => Promise<HostThemeSettings|undefined>} options.loadSettings - Reads `hostTheme` of `GET /api/configs/platform`
@@ -182,9 +260,13 @@ export async function startHostThemeBridge({ loadSettings, win = window }) {
   try {
     settings = await loadSettings();
   } catch {
-    settings = undefined;
+    // Without the settings iHub cannot know whether the admin chose `ignore`: it keeps its own
+    // theme rather than follow the host against that choice.
+    console.debug('[host-theme]', { outcome: 'settings_unavailable' });
+    clearHostThemePending(win.document);
+    return null;
   }
-  // An older server sends no settings: the default is to follow.
+  // An older server answers without these settings: the default is to follow.
   if (settings && settings.follow === false) {
     clearHostThemePending(win.document);
     return null;

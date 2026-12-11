@@ -160,7 +160,11 @@ function AdminEmbedAuthPage() {
       }
       toSave = origins.includes(canonical) ? origins : [...origins, canonical];
     }
-    const { fonts, valid: fontsValid } = parseFontList(fontsText);
+    const parsedFonts = parseFontList(fontsText);
+    // While following is off the font field is disabled, so a wrong entry there cannot be
+    // corrected: keep the saved list instead of blocking the save.
+    const { fonts, valid: fontsValid } =
+      parsedFonts.valid || followHostTheme ? parsedFonts : parseFontList(baseline?.fontsText ?? '');
     if (!fontsValid) {
       setFontsError(
         t(
@@ -425,7 +429,7 @@ function AdminEmbedAuthPage() {
                 )}
                 description={t(
                   'admin.embedAuth.hostThemeHint',
-                  'iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours.'
+                  'iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours. A $t(product.nameShort) that is already open in a site picks up a change when it loads next.'
                 )}
               />
               <label

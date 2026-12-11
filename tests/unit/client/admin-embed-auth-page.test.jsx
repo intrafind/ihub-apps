@@ -281,6 +281,20 @@ describe('AdminEmbedAuthPage', () => {
     expect(mockApi.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
   });
 
+  test('switching off is saved despite a wrong font entry, which the disabled field keeps out', async () => {
+    stored = { ...stored, hostTheme: 'follow', hostThemeFonts: ['Roboto'] };
+    await renderPage();
+    fireEvent.change(fontsInput(), { target: { value: '"Open Sans"' } });
+    fireEvent.click(hostThemeSwitch());
+    expect(fontsInput()).toBeDisabled();
+
+    await save();
+
+    expect(putBody()).toMatchObject({ hostTheme: 'ignore', hostThemeFonts: ['Roboto'] });
+    expect(screen.queryByText(/without quotes/)).not.toBeInTheDocument();
+    expect(fontsInput()).toHaveValue('Roboto');
+  });
+
   test('Save takes a site that was typed but not added', async () => {
     await renderPage();
     typeOrigin('https://Typed.example.com');
