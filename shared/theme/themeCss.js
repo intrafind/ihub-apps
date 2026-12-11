@@ -28,6 +28,12 @@ import { DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
 import { isAppliedThemeValue, isThemeColorVariable } from './themeValidation.js';
 import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
 import { isSafeCssColor } from './contrast.js';
+import {
+  CONTROL_BORDER_START_PERCENT,
+  controlBorderSurfacePercent,
+  getEffectiveThemeColors,
+  mutedTextPercent
+} from './themeContrast.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
 export const THEME_SELECTORS = Object.freeze({
@@ -83,8 +89,14 @@ function buildThemeDeclarations(mode, values, lightValues) {
   const declarations = [];
   const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);
+  // The colours this mode shows, to size the derived mixes for their contrast.
+  const colors = getEffectiveThemeColors(lightValues)[mode];
 
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
+    const mutedPercent =
+      key === 'textMutedColor' && !customised(key) && customised('textColor')
+        ? mutedTextPercent(colors.textColor, colors.surfaceColor, colors.backgroundColor)
+        : null;
     if (customised(key)) {
       const value = sanitizeCSSValue(values[key]);
       if (value) declarations.push([variable, value]);
@@ -92,6 +104,19 @@ function buildThemeDeclarations(mode, values, lightValues) {
       // A new primary without its own hover colour: derive the hover from it,
       // or hover would stay Classic indigo next to the customer's colour.
       declarations.push([variable, derivedHoverExpression('--ih-primary')]);
+    } else if (mutedPercent !== null) {
+      // A new text colour without its own muted colour: mix the muted text
+      // (and the secondary text tokens that read it) from the text colour and
+      // the surface, strong enough for 4.5:1, instead of Classic grey.
+      declarations.push([variable, towardSurface('--if-fg', mutedPercent)]);
+    } else if (
+      key === 'textMutedColor' &&
+      mode === 'dark' &&
+      !customised('textColor') &&
+      lightCustomised('textColor')
+    ) {
+      // The muted text derived for light mode must not reach dark mode.
+      declarations.push([variable, 'initial']);
     } else if (mode === 'dark' && !DARK_INHERITS_LIGHT.includes(key) && lightCustomised(key)) {
       // Page and text colours are per mode: a light page colour must not
       // reach dark mode. `initial` lets the token fall back to Classic dark.
@@ -110,7 +135,9 @@ function buildThemeDeclarations(mode, values, lightValues) {
   // value does not reach dark mode: `initial` gives back the Classic dark fill.
   for (const [key, derived] of Object.entries(DERIVED_FILL_VARIABLES)) {
     if (customised(key)) {
-      for (const [name, value] of Object.entries(derived)) declarations.push([name, value]);
+      for (const [name, value] of Object.entries(derived)) {
+        declarations.push([name, name === '--ih-border-control' ? controlBorder(colors) : value]);
+      }
     } else if (mode === 'dark' && lightCustomised(key)) {
       for (const name of Object.keys(derived)) declarations.push([name, 'initial']);
     }
@@ -124,7 +151,31 @@ function buildThemeDeclarations(mode, values, lightValues) {
  * @param {number} percent - Share of the base colour
  * @returns {string}
  */
-const towardText = (base, percent) => `color-mix(in oklab, var(${base}) ${percent}%, var(--if-fg))`;
+const towardText = (base, percent) =>
+  percent <= 0 ? 'var(--if-fg)' : `color-mix(in oklab, var(${base}) ${percent}%, var(--if-fg))`;
+
+/**
+ * `color-mix()` of a text colour token and the surface.
+ * @param {string} base - e.g. `--if-fg`
+ * @param {number} percent - Share of the text colour
+ * @returns {string}
+ */
+const towardSurface = (base, percent) =>
+  percent >= 100
+    ? `var(${base})`
+    : `color-mix(in oklab, var(${base}) ${percent}%, var(--if-surface))`;
+
+/**
+ * The control border on a customised surface: mixed from the surface and the
+ * text colour so it reaches 3:1 against the surface and the control fill
+ * (`controlBorderSurfacePercent`); the text colour when no mix does.
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function controlBorder(colors) {
+  const percent = controlBorderSurfacePercent(colors.surfaceColor, colors.textColor);
+  return towardText('--if-surface', percent ?? CONTROL_BORDER_START_PERCENT);
+}
 
 /**
  * The `--ih-*` fills derived from a customised page or surface colour
