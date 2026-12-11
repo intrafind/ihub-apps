@@ -8,9 +8,12 @@
  * configured theme colour gives unreadable text, and tests use them to check
  * the derived primary ramp. They understand the colour formats an admin types
  * into **Theme & styles**: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
- * `rgb()/rgba()`, `hsl()/hsla()` (comma or space syntax) and the named
- * colours. `oklch()`, `color()` and `color-mix()` are not parsed: the parser
- * returns `null`, and callers skip the check.
+ * `rgb()/rgba()`, `hsl()/hsla()` (comma or space syntax), `hwb()`, `lab()`,
+ * `lch()`, `oklab()`, `oklch()` (space syntax, CSS Color 4) and the named
+ * colours. A colour outside the sRGB gamut is clipped to it per channel, so
+ * the estimate of a very saturated `oklch()` can differ slightly from what a
+ * wide-gamut screen shows. `color()` and `color-mix()` are not parsed: the
+ * parser returns `null`, and callers skip the check.
  *
  * `mixOklab()` reproduces CSS `color-mix(in oklab, a p%, b)` closely enough
  * to estimate the colours the token layer derives from the primary colour
@@ -144,12 +147,164 @@ function hslToRgb(hue, saturation, lightness) {
 }
 
 /**
+ * Converts HWB to sRGB (CSS Color 4): the pure hue, scaled down by whiteness
+ * and blackness. When they add up to 100 % or more, the colour is the grey
+ * `whiteness / (whiteness + blackness)`.
+ * @param {number} hue - Degrees
+ * @param {number} whiteness - 0–1
+ * @param {number} blackness - 0–1
+ * @returns {{r:number,g:number,b:number}} channels 0–255
+ */
+function hwbToRgb(hue, whiteness, blackness) {
+  if (whiteness + blackness >= 1) {
+    const grey = (whiteness / (whiteness + blackness)) * 255;
+    return { r: grey, g: grey, b: grey };
+  }
+  const pure = hslToRgb(hue, 1, 0.5);
+  const scale = channel => channel * (1 - whiteness - blackness) + whiteness * 255;
+  return { r: scale(pure.r), g: scale(pure.g), b: scale(pure.b) };
+}
+
+/** CIE constants of CSS Color 4: ε = 216/24389, κ = 24389/27. */
+const LAB_EPSILON = 216 / 24389;
+const LAB_KAPPA = 24389 / 27;
+
+/** The D50 white point (XYZ) that CSS `lab()` and `lch()` are relative to. */
+const D50_WHITE = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585];
+
+/** Bradford chromatic adaptation from D50 to D65 (CSS Color 4, sample code). */
+const D50_TO_D65 = [
+  [0.955473421488075, -0.02309845494876471, 0.06325924320057072],
+  [-0.0283697093338637, 1.0099953980813041, 0.021041441191917323],
+  [0.012314014864481998, -0.020507649298898964, 1.330365926242124]
+];
+
+/** XYZ (D65) to linear-light sRGB (CSS Color 4, sample code). */
+const XYZ_D65_TO_LINEAR_SRGB = [
+  [12831 / 3959, -329 / 214, -1974 / 3959],
+  [-851781 / 878810, 1648619 / 878810, 36519 / 878810],
+  [705 / 12673, -2585 / 12673, 705 / 667]
+];
+
+/** 3×3 matrix times a vector. */
+const multiply = (matrix, [x, y, z]) => matrix.map(row => row[0] * x + row[1] * y + row[2] * z);
+
+/**
+ * Converts CIE Lab (D50, as CSS `lab()`) to sRGB: Lab → XYZ D50 → Bradford
+ * to XYZ D65 → linear sRGB → gamma. Out-of-gamut channels are clipped.
+ * @param {number} L - Lightness 0–100
+ * @param {number} a
+ * @param {number} b
+ * @returns {{r:number,g:number,b:number}} channels 0–255
+ */
+function labToRgb(L, a, b) {
+  const fy = (L + 16) / 116;
+  const fx = a / 500 + fy;
+  const fz = fy - b / 200;
+  const xyzD50 = [
+    fx ** 3 > LAB_EPSILON ? fx ** 3 : (116 * fx - 16) / LAB_KAPPA,
+    L > LAB_KAPPA * LAB_EPSILON ? fy ** 3 : L / LAB_KAPPA,
+    fz ** 3 > LAB_EPSILON ? fz ** 3 : (116 * fz - 16) / LAB_KAPPA
+  ].map((value, i) => value * D50_WHITE[i]);
+  const [lr, lg, lb] = multiply(XYZ_D65_TO_LINEAR_SRGB, multiply(D50_TO_D65, xyzD50));
+  return { r: fromLinear(lr), g: fromLinear(lg), b: fromLinear(lb) };
+}
+
+/**
+ * Polar (lightness, chroma, hue) to rectangular (lightness, a, b), for
+ * `lch()` → `lab()` and `oklch()` → `oklab()`. A negative chroma counts as 0.
+ * @param {number} lightness
+ * @param {number} chroma
+ * @param {number} hue - Degrees
+ * @returns {[number, number, number]}
+ */
+function polarToRectangular(lightness, chroma, hue) {
+  const c = Math.max(0, chroma);
+  const radians = (hue * Math.PI) / 180;
+  return [lightness, c * Math.cos(radians), c * Math.sin(radians)];
+}
+
+/**
+ * Parses a channel of `lab()`, `lch()`, `oklab()`, `oklch()` or `hwb()`: a
+ * number, a percentage (scaled so that 100 % is `percentScale`) or `none` (0).
+ * @param {string} token
+ * @param {number} percentScale - The value of 100 %
+ * @returns {number} the value, or NaN
+ */
+function parseScalar(token, percentScale) {
+  if (token === 'none') return 0;
+  if (PERCENT_RE.test(token)) return (Number.parseFloat(token) / 100) * percentScale;
+  if (NUMBER_RE.test(token)) return Number.parseFloat(token);
+  return Number.NaN;
+}
+
+/**
+ * The colour functions of CSS Color 4 that only have the space syntax, with
+ * how to read their three channels and convert them to sRGB. Percentages
+ * follow the spec's reference ranges: `lab()` L 100 % = 100, a/b 100 % = 125;
+ * `lch()` C 100 % = 150; `oklab()`/`oklch()` L 100 % = 1, a/b/C 100 % = 0.4;
+ * `hwb()` whiteness/blackness are percentages or numbers 0–100.
+ */
+const SPACE_SYNTAX_PARSERS = {
+  lab: ([l, a, b]) => {
+    const L = clamp(parseScalar(l, 100), 0, 100);
+    return labToRgb(L, parseScalar(a, 125), parseScalar(b, 125));
+  },
+  lch: ([l, c, h]) => {
+    const L = clamp(parseScalar(l, 100), 0, 100);
+    return labToRgb(...polarToRectangular(L, parseScalar(c, 150), parseHue(h, true)));
+  },
+  oklab: ([l, a, b]) => {
+    const L = clamp(parseScalar(l, 1), 0, 1);
+    return oklabToRgb([L, parseScalar(a, 0.4), parseScalar(b, 0.4)]);
+  },
+  oklch: ([l, c, h]) => {
+    const L = clamp(parseScalar(l, 1), 0, 1);
+    return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
+  },
+  hwb: ([h, w, b]) =>
+    hwbToRgb(
+      parseHue(h, true),
+      clamp(parseScalar(w, 100) / 100, 0, 1),
+      clamp(parseScalar(b, 100) / 100, 0, 1)
+    )
+};
+
+/**
+ * Parses `lab()`, `lch()`, `oklab()`, `oklch()` or `hwb()` (space syntax only,
+ * optional `/ alpha`). Channels out of their range are clamped as the spec
+ * says; the result is clipped to sRGB.
+ * @param {string} name - The function name
+ * @param {string} args - The text between the parentheses
+ * @returns {RgbColor|null}
+ */
+function parseSpaceSyntaxColor(name, args) {
+  if (args.includes(',')) return null;
+  const split = splitFunctionArgs(args);
+  if (!split) return null;
+  const { parts } = split;
+  // Parse first: a malformed channel is NaN, and NaN must not reach the maths.
+  const channels = parts.slice(0, 3);
+  const hueIndex = name === 'hwb' ? 0 : name.endsWith('lch') ? 2 : -1;
+  const valid = channels.every((token, i) =>
+    i === hueIndex ? !Number.isNaN(parseHue(token, true)) : !Number.isNaN(parseScalar(token, 1))
+  );
+  if (!valid) return null;
+  const color = SPACE_SYNTAX_PARSERS[name](channels);
+  color.a = parseAlpha(parts[3], true);
+  if ([color.r, color.g, color.b, color.a].some(Number.isNaN)) return null;
+  return color;
+}
+
+/**
  * Parses a CSS colour string.
  *
- * @param {string} input - A colour such as `#4f46e5`, `rgb(79 70 229)` or `hsl(243 75% 59%)`
+ * @param {string} input - A colour such as `#4f46e5`, `rgb(79 70 229)`, `hsl(243 75% 59%)`
+ *   or `oklch(51% 0.23 277)`
  * @returns {RgbColor|null} the colour, or null when the format is not supported
  * @example
  * parseColor('#fff'); // { r: 255, g: 255, b: 255, a: 1 }
+ * toHex(parseColor('oklch(62.8% 0.2577 29.23)')); // '#ff0000'
  */
 export function parseColor(input) {
   if (typeof input !== 'string') return null;
@@ -169,6 +324,9 @@ export function parseColor(input) {
       a: digits.length === 8 ? channel(6) / 255 : 1
     };
   }
+
+  const spaceSyntax = /^(oklab|oklch|lab|lch|hwb)\(([^)]*)\)$/.exec(value);
+  if (spaceSyntax) return parseSpaceSyntaxColor(spaceSyntax[1], spaceSyntax[2]);
 
   const fn = /^(rgba?|hsla?)\(([^)]*)\)$/.exec(value);
   if (!fn) return null;
