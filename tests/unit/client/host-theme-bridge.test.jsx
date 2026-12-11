@@ -24,6 +24,7 @@ import {
 } from '../../../client/src/features/embed/hostThemeProtocol';
 import {
   HOST_THEME_STYLE_ID,
+  colorFunctionAsRgb,
   connectHostTheme,
   readPageColors,
   startHostThemeBridge
@@ -312,6 +313,56 @@ describe('evaluateHostThemeMessage', () => {
       expect(stock.outcome).toBe('applied');
       expect(stock.tokens).toEqual({ '--if-bg': '#ffffff', '--if-surface': '#ffffff' });
     }
+  });
+
+  test('contrast guard: a page colour it cannot measure refuses the host colour paired with it', () => {
+    const parent = makeParent();
+    const message = {
+      data: themeMessage({ '--ifs-page-color-background': '#ffffff' }),
+      origin: HOST,
+      source: parent
+    };
+    for (const look of ['intrafind', 'classic']) {
+      // White text in Display P3, read through readPageColors: converted and measured.
+      const p3 = evaluateHostThemeMessage(message, {
+        ...context(parent),
+        look,
+        pageColors: {
+          '--if-fg': colorFunctionAsRgb('color(display-p3 1 1 1)'),
+          '--if-bg': '#111111',
+          '--if-surface': '#111111'
+        }
+      });
+      expect(p3.outcome).toBe('contrast_fallback');
+      expect(p3.tokens).toEqual({});
+
+      // A colour space iHub does not convert is never replaced by the look's dark text.
+      const unknown = evaluateHostThemeMessage(message, {
+        ...context(parent),
+        look,
+        pageColors: {
+          '--if-fg': 'color(rec2020 1 1 1)',
+          '--if-bg': '#111111',
+          '--if-surface': '#111111'
+        }
+      });
+      expect(unknown.outcome).toBe('contrast_fallback');
+      expect(unknown.tokens).toEqual({});
+    }
+  });
+
+  test('colorFunctionAsRgb converts the color() spaces a browser computes', () => {
+    expect(colorFunctionAsRgb('color(srgb 0 0 0.5)')).toBe('rgb(0 0 128)');
+    expect(colorFunctionAsRgb('color(srgb 1 1 1 / 0.5)')).toBe('rgb(255 255 255 / 0.5)');
+    expect(colorFunctionAsRgb('color(display-p3 1 1 1)')).toBe('rgb(255 255 255)');
+    expect(colorFunctionAsRgb('color(display-p3 0 0 0)')).toBe('rgb(0 0 0)');
+    // Pure P3 red lies outside sRGB: clipped per channel.
+    expect(colorFunctionAsRgb('color(display-p3 1 0 0)')).toBe('rgb(255 0 0)');
+    expect(colorFunctionAsRgb('color(srgb-linear 0.2158 0.2158 0.2158)')).toBe('rgb(128 128 128)');
+    expect(colorFunctionAsRgb('color(xyz-d65 0.9505 1 1.089)')).toBe('rgb(255 255 255)');
+    expect(colorFunctionAsRgb('color(xyz 0 0 0)')).toBe('rgb(0 0 0)');
+    expect(colorFunctionAsRgb('color(rec2020 1 1 1)')).toBe('color(rec2020 1 1 1)');
+    expect(colorFunctionAsRgb('rgb(1, 2, 3)')).toBe('rgb(1, 2, 3)');
   });
 
   test('every outcome is one of the closed set', () => {
