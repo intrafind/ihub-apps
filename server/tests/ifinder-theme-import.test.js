@@ -197,10 +197,21 @@ describe('validateIfinderTokens: attacks and wrong values', () => {
   });
 
   it('takes only opaque, measurable colours for the roles the contrast guard checks', () => {
-    for (const value of ['#2e843d', 'rgb(46 132 61)', 'hsla(130, 48%, 35%, 1)', 'white']) {
+    for (const value of [
+      '#2e843d',
+      'rgb(46 132 61)',
+      'hsla(130, 48%, 35%, 1)',
+      'white',
+      'oklch(55% 0.12 145)'
+    ]) {
       assert.equal(reasonOf('--ifs-primary-color', value), undefined, value);
     }
-    for (const value of ['transparent', 'rgba(0, 0, 0, 0.5)', 'oklch(55% 0.12 145)', '#2e843d80']) {
+    for (const value of [
+      'transparent',
+      'rgba(0, 0, 0, 0.5)',
+      'color(display-p3 0.2 0.5 0.3)',
+      '#2e843d80'
+    ]) {
       assert.equal(reasonOf('--ifs-primary-color', value), 'unmeasurable', value);
       assert.equal(reasonOf('--ifs-font-color__standard', value), 'unmeasurable', value);
     }
@@ -209,9 +220,10 @@ describe('validateIfinderTokens: attacks and wrong values', () => {
       reasonOf('--ifs-modal__wrapper-background-color', 'hsla(0, 0%, 80%, 0.7)'),
       undefined
     );
-    assert.deepEqual(validateImportedTokens({ '--if-link': 'oklch(50% 0.1 250)' }).rejected, [
-      { key: '--if-link', reason: 'unmeasurable' }
-    ]);
+    assert.deepEqual(
+      validateImportedTokens({ '--if-link': 'color(display-p3 0.1 0.3 0.6)' }).rejected,
+      [{ key: '--if-link', reason: 'unmeasurable' }]
+    );
   });
 
   it('asks the browser when cssSupports is given', () => {
@@ -518,7 +530,9 @@ describe('guardContrast', () => {
   });
 
   it('treats a colour it cannot measure as failing', () => {
-    const { fallbacks, tokens } = guardContrast({ '--if-primary': 'oklch(90% 0.1 100)' });
+    const { fallbacks, tokens } = guardContrast({
+      '--if-primary': 'color(display-p3 0.9 0.9 0.5)'
+    });
     assert.equal(fallbacks[0].ratio, null);
     assert.deepEqual(tokens, {});
   });
