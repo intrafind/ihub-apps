@@ -6,7 +6,6 @@ import { Link, useLocation, Outlet, useSearchParams } from 'react-router-dom';
 import { useUIConfig } from '../contexts/UIConfigContext';
 import LanguageSelector from './LanguageSelector';
 import DarkModeToggle from './DarkModeToggle';
-import ContrastToggle from './ContrastToggle';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../utils/localizeContent';
 import { localizeUiText, resolveTranslationRefs } from '../../utils/translationRefs';
@@ -386,7 +385,6 @@ function LayoutShell() {
                   </nav>
 
                   <div className="flex items-center space-x-2">
-                    <ContrastToggle variant="header" />
                     <DarkModeToggle />
                     {uiConfig?.header?.languageSelector?.enabled !== false && <LanguageSelector />}
                     <UserAuthMenu />

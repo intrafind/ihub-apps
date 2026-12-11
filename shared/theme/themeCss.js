@@ -65,11 +65,9 @@ export const THEME_SELECTORS = Object.freeze({
 
 /**
  * Selector of the imported tokens that apply in light mode only: the admin
- * layer's (0,1,1), but not in dark mode and not with enhanced contrast, whose
- * own values are stronger. `:not(:where(…))` adds no specificity.
+ * layer's (0,1,1), but not in dark mode. `:not(:where(…))` adds no specificity.
  */
-export const IMPORTED_LIGHT_SELECTOR =
-  'html:root:not(:where([data-theme="dark"], [data-contrast="more"]))';
+export const IMPORTED_LIGHT_SELECTOR = 'html:root:not(:where([data-theme="dark"]))';
 
 /**
  * Selectors of the `cssVariables` escape hatch, (0,3,1): always wins. Each is
@@ -374,19 +372,21 @@ export function generateThemeCSS(theme, { look = FALLBACK_LOOK, importEnabled = 
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
-  const imported = importedThemeLayers(importEnabled ? theme : { ...theme, imported: undefined });
+  // Strip the import once, so neither the layers nor the derived shares see it.
+  const source = importEnabled ? theme : { ...theme, imported: undefined };
+  const imported = importedThemeLayers(source);
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 
   const lines = [
     ...renderRule(THEME_SELECTORS.light, [
-      ...buildThemeDeclarations('light', theme, theme, look, imported.themeValues),
+      ...buildThemeDeclarations('light', source, source, look, imported.themeValues),
       ...toDeclarations(imported.allModes)
     ]),
     ...renderRule(IMPORTED_LIGHT_SELECTOR, toDeclarations(imported.light)),
     ...renderRule(
       THEME_SELECTORS.dark,
-      buildThemeDeclarations('dark', darkMode, theme, look, imported.themeValues)
+      buildThemeDeclarations('dark', darkMode, source, look, imported.themeValues)
     ),
     ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
     ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))

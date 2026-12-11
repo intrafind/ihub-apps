@@ -46,16 +46,6 @@ const VARIANTS = [
     focus: 'rgb(90, 185, 226)',
     focusWidth: '2px',
     font: /^Lato/
-  },
-  {
-    name: 'IntraFind enhanced contrast',
-    look: 'intrafind',
-    contrast: true,
-    // color-mix(in oklab, #2e843d 78%, black)
-    primary: /^(rgb\(30, 93, 41\)|oklab|color\()/,
-    focus: 'rgb(15, 85, 115)',
-    focusWidth: '3px',
-    font: /^Lato/
   }
 ];
 
@@ -87,10 +77,9 @@ test.describe('Looks', () => {
 
   for (const variant of VARIANTS) {
     test(variant.name, async ({ page }) => {
-      await page.addInitScript(({ dark, contrast }) => {
+      await page.addInitScript(({ dark }) => {
         window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
         window.localStorage.setItem('ih-dark-mode', dark ? 'dark' : 'light');
-        window.localStorage.setItem('ih-contrast', contrast ? 'more' : 'standard');
       }, variant);
       const login = await page.request.post('/api/auth/local/login', { data: ADMIN });
       expect(login.ok()).toBeTruthy();
@@ -104,7 +93,6 @@ test.describe('Looks', () => {
       await page.goto('/apps');
       const html = page.locator('html');
       await expect(html).toHaveAttribute('data-look', variant.look);
-      if (variant.contrast) await expect(html).toHaveAttribute('data-contrast', 'more');
 
       // The resolved colour of a primary fill.
       const primary = await page.evaluate(() => {
@@ -115,8 +103,7 @@ test.describe('Looks', () => {
         probe.remove();
         return colour;
       });
-      if (variant.primary instanceof RegExp) expect(primary).toMatch(variant.primary);
-      else expect(primary).toBe(variant.primary);
+      expect(primary).toBe(variant.primary);
 
       // The body font, and for IntraFind a Lato face that really loads.
       const font = await page.evaluate(() => getComputedStyle(document.body).fontFamily);

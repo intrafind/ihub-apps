@@ -34,7 +34,6 @@ import ChatTitleEditor from '../../features/chat/components/ChatTitleEditor';
 import UserAuthMenu from '../../features/auth/components/UserAuthMenu';
 import LanguageSelector from './LanguageSelector';
 import DarkModeToggle from './DarkModeToggle';
-import ContrastToggle from './ContrastToggle';
 import { buildAssetUrl } from '../../utils/runtimeBasePath';
 import {
   useCanCreateScheduledTasks,
@@ -796,7 +795,6 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
       {uiConfig?.header?.languageSelector?.enabled !== false && (
         <LanguageSelector variant="sidebar" />
       )}
-      <ContrastToggle variant="sidebar" className="mb-1" />
       <DarkModeToggle variant="sidebar" className="mb-1" />
       <UserAuthMenu variant="sidebar" collapsed className="flex justify-center" />
     </aside>
@@ -1170,7 +1168,6 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
         {uiConfig?.header?.languageSelector?.enabled !== false && (
           <LanguageSelector variant="sidebar" />
         )}
-        <ContrastToggle variant="sidebar" />
         <DarkModeToggle variant="sidebar" />
       </div>
     </>

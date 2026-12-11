@@ -102,9 +102,9 @@
       })();
     </script>
     <script data-theme-prepaint>
-      // Apply the saved light/dark theme, look and contrast before the first paint, so a dark-mode
-      // user never sees a white flash (or a light "Checking authentication..." screen) on a cold
-      // load, and an IntraFind page never paints indigo first.
+      // Apply the saved light/dark theme and look before the first paint, so a dark-mode user
+      // never sees a white flash (or a light "Checking authentication..." screen) on a cold load,
+      // and an IntraFind page never paints indigo first.
       // Mirrors resolveIsDark(getStoredPreference()) in client/src/utils/themePreference.js;
       // tests/unit/client/theme-prepaint-sync.test.jsx keeps the two in step.
       // Embeds (`embed` or `mode` in the URL, or a framed tab flagged as an embed) are left to
@@ -134,13 +134,11 @@
             document.documentElement.setAttribute('data-theme', 'dark');
             document.documentElement.classList.add('dark');
           }
-          // The look of the last visit (utils/look.js getStoredLook) and the enhanced-contrast
-          // choice (utils/contrastPreference.js), so an IntraFind page never paints Classic first.
+          // The look of the last visit (utils/look.js getStoredLook), so an IntraFind page never
+          // paints Classic first.
           var look = null;
-          var contrast = null;
           try {
             look = localStorage.getItem('ih-look');
-            contrast = localStorage.getItem('ih-contrast');
           } catch (e) {
             // localStorage may be unavailable; the app applies the look once its config loads.
           }
@@ -149,13 +147,6 @@
           var served = document.documentElement.getAttribute('data-look');
           if (!served && (look === 'intrafind' || look === 'classic')) {
             document.documentElement.setAttribute('data-look', look);
-          }
-          var more =
-            contrast === 'more' ||
-            (contrast !== 'standard' &&
-              !!(window.matchMedia && window.matchMedia('(prefers-contrast: more)').matches));
-          if (more) {
-            document.documentElement.setAttribute('data-contrast', 'more');
           }
         } catch (e) {
           // Never block the page: the app applies the theme again before its first render.
