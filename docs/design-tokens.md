@@ -108,6 +108,8 @@ Convert text and its background together. The surface, fill, text and border tok
 - Use the text tokens only where the background behind the text is a token too (`bg-bg`, `bg-surface`, `bg-control`, `bg-subtle`, …), including hover and focus fills. On a fixed background, keep the fixed text pair.
 - Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
 - A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
+- The derived control border (`--ih-border-control`) moves towards the text colour until it reaches 3:1 against the surface and the control fill (WCAG 1.4.11). If no mix does, it is the text colour.
+- If the admin changes the text colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface. It reaches 4.5:1 on the surface, the page and the sunken fill, instead of falling back to Classic grey.
 
 The Style Editor warns when the text colour does not stand out from the surface colour.
 
@@ -146,6 +148,7 @@ A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-5
 
 - **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`, without their comments. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `inset-ring`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret`, `shadow`, `inset-shadow` and `text-shadow` with any Tailwind palette hue (also `mauve`, `olive`, `mist`, `taupe`) and a shade, with variants and opacity.
 - **What is not new:** a class a removed line of the same file had. Editing a line (`text-[10px]` to `text-xs`), moving a class within a file or renaming the file passes; moving a class into another file counts as new. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
+- **Admin pages:** the admin surfaces are fixed (white, gray-800), so their text keeps fixed pairs. Use the admin roles: `text-admin-fg dark:text-admin-fg-dark` (gray-900/100), `text-admin-fg-secondary dark:text-admin-fg-secondary-dark` (gray-600/400), `text-admin-fg-muted dark:text-admin-fg-muted-dark` (gray-500/400), `hover:bg-admin-hover dark:hover:bg-admin-hover-dark` (gray-50/800) and `admin-accent` for the selected state.
 - **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. A bare `palette-ok` without a reason does not count. If the role is common, propose a token instead.
 
 Run it locally before you push; it compares your working tree with the merge base:

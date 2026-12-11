@@ -19,6 +19,8 @@ import registerThemeRoutes, {
   generateThemeCSS,
   getDefaultThemeCSS
 } from '../routes/themeRoutes.js';
+import { contrastRatio, mixOklab, toHex } from '../../shared/theme/contrast.js';
+import { getEffectiveThemeColors } from '../../shared/theme/themeContrast.js';
 
 const stockTheme = () => ({
   ...STOCK_THEME_VALUES.light,
@@ -206,6 +208,8 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     });
     assert.match(ruleBody(css, 'html:root'), /--ih-bg: #fafafa;/);
     assert.match(ruleBody(css, 'html:root'), /--ih-text: #222222;/);
+    // The imported text colour also derives the muted text (no imported muted colour).
+    assert.match(ruleBody(css, 'html:root'), /--ih-text-muted: (color-mix|var\(--if-fg\))/);
     const dark = ruleBody(css, 'html[data-theme="dark"]');
     assert.match(dark, /--ih-bg: initial;/);
     assert.match(dark, /--ih-text: initial;/);
@@ -260,6 +264,91 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.doesNotMatch(css, /url\(|--if-evil/);
     assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
     assert.match(ruleBody(css, CSS_VARIABLE_SELECTORS.light), /--if-border: red;/);
+  });
+});
+
+describe('generateThemeCSS: derived colours reach their contrast targets', () => {
+  /**
+   * The share in `color-mix(in oklab, var(<first>) P%, …)` of a declaration;
+   * a bare `var(--if-fg)` is the text colour itself (`whenText`).
+   */
+  const percentOf = (rule, name, first, whenText) => {
+    const match = new RegExp(
+      `${name}: (?:var\\(--if-fg\\)|color-mix\\(in oklab, var\\(${first}\\) (\\d+)%, [^;]+\\));`
+    ).exec(rule);
+    assert.ok(match, `${name} in ${rule}`);
+    return match[1] === undefined ? whenText : Number(match[1]);
+  };
+
+  for (const [label, theme] of [
+    ['a white surface', { surfaceColor: '#fffffe' }],
+    ['a dark surface with white text', { surfaceColor: '#111827', textColor: '#ffffff' }],
+    ['a mid grey surface', { surfaceColor: '#808080' }],
+    ['a mid grey surface with white text', { surfaceColor: '#808080', textColor: '#ffffff' }]
+  ]) {
+    it(`gives the control border 3:1 on ${label}`, () => {
+      const light = ruleBody(generateThemeCSS(theme), 'html:root');
+      const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
+      const { surfaceColor, textColor } = getEffectiveThemeColors(theme).light;
+      const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
+      const control = toHex(mixOklab(surfaceColor, textColor, 0.96));
+      assert.ok(contrastRatio(border, surfaceColor) >= 3, `${border} on ${surfaceColor}`);
+      assert.ok(contrastRatio(border, control) >= 3, `${border} on ${control}`);
+      assert.ok(percent <= 75);
+    });
+  }
+
+  it('sizes the control border for the IntraFind text colour too', () => {
+    const theme = { surfaceColor: '#a0a4a8' };
+    const light = ruleBody(generateThemeCSS(theme), 'html:root');
+    const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
+    for (const look of ['classic', 'intrafind']) {
+      const { surfaceColor, textColor } = getEffectiveThemeColors(theme, look).light;
+      const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
+      assert.ok(contrastRatio(border, surfaceColor) >= 3, `${look}: ${border}`);
+    }
+  });
+
+  it('uses the text colour when no mix reaches 3:1', () => {
+    // Text and surface too close: only the text colour itself is left.
+    const light = ruleBody(
+      generateThemeCSS({ surfaceColor: '#777777', textColor: '#222222' }),
+      'html:root'
+    );
+    assert.ok(/--ih-border-control: (var\(--if-fg\)|color-mix)/.test(light));
+  });
+
+  it('derives muted text from a customised text colour and keeps 4.5:1', () => {
+    const theme = { textColor: '#003557' };
+    const css = generateThemeCSS(theme);
+    const light = ruleBody(css, 'html:root');
+    const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
+    assert.ok(percent >= 60 && percent <= 100);
+    const muted = toHex(mixOklab('#003557', '#ffffff', percent / 100));
+    assert.ok(contrastRatio(muted, '#ffffff') >= 4.5);
+    assert.ok(contrastRatio(muted, '#f9fafb') >= 4.5);
+    // Not Classic grey, and not in dark mode.
+    assert.match(ruleBody(css, 'html[data-theme="dark"]'), /--ih-text-muted: initial;/);
+    assert.equal(getEffectiveThemeColors(theme).light.textMutedColor, muted);
+  });
+
+  it('derives muted text on a dark surface too', () => {
+    const theme = { darkMode: { textColor: '#fde68a', surfaceColor: '#1f2937' } };
+    const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
+    const percent = percentOf(dark, '--ih-text-muted', '--if-fg', 100);
+    const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).dark;
+    const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
+    assert.ok(contrastRatio(muted, surfaceColor) >= 4.5);
+    assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+  });
+
+  it('keeps an own muted colour and derives nothing on a stock theme', () => {
+    const own = ruleBody(
+      generateThemeCSS({ textColor: '#003557', textMutedColor: '#445566' }),
+      'html:root'
+    );
+    assert.match(own, /--ih-text-muted: #445566;/);
+    assert.doesNotMatch(generateThemeCSS(stockTheme()), /--ih-|--if-/);
   });
 });
 

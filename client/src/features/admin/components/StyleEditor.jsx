@@ -345,7 +345,7 @@ function StyleEditor({ config, onUpdate, t }) {
                     {fromLook && (
                       <p
                         id={`theme-color-${key}-look`}
-                        className="text-xs text-gray-500 dark:text-gray-400"
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
                         {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
                       </p>
@@ -434,7 +434,7 @@ function StyleEditor({ config, onUpdate, t }) {
                     {fromLook && (
                       <p
                         id={`theme-color-dark-${key}-look`}
-                        className="text-xs text-gray-500 dark:text-gray-400"
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
                         {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
                       </p>
