@@ -8,8 +8,8 @@ import { MemoryRouter } from 'react-router-dom';
 /**
  * Enter on an item of the account menu activates that item. The navigation
  * hook counts every focusable element (the "+N more" groups button too), so
- * pressing by index once activated the item below: Enter on Enhanced contrast
- * signed the user out.
+ * pressing by index once activated the item below: Enter on an item above
+ * Sign Out could sign the user out.
  */
 
 const mockLogout = jest.fn();
@@ -30,9 +30,6 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
 }));
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => ({ isEnabled: () => false })
-}));
-jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
-  useUIConfig: () => ({ uiConfig: { look: 'intrafind' } })
 }));
 jest.mock('../../../client/src/shared/components/MyUsagePanel', () => () => null);
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
@@ -62,7 +59,7 @@ beforeEach(() => {
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 });
 
-test('Enter on Enhanced contrast switches it on and does not sign out', async () => {
+test('Enter on Admin Panel opens it and does not sign out', async () => {
   const UserAuthMenu = require('../../../client/src/features/auth/components/UserAuthMenu').default;
   render(
     <MemoryRouter>
@@ -70,10 +67,10 @@ test('Enter on Enhanced contrast switches it on and does not sign out', async ()
     </MemoryRouter>
   );
   fireEvent.click(screen.getByRole('button', { name: /User menu/ }));
-  const item = screen.getByRole('menuitemcheckbox', { name: 'Enhanced contrast' });
+  const item = screen.getByRole('menuitem', { name: /Admin Panel/ });
   act(() => item.focus());
   fireEvent.keyDown(item, { key: 'Enter' });
   expect(mockLogout).not.toHaveBeenCalled();
-  expect(item).toHaveAttribute('aria-checked', 'true');
-  expect(localStorage.getItem('ih-contrast')).toBe('more');
+  // The item's own click handler ran: it closes the menu.
+  expect(screen.queryByRole('menuitem', { name: /Admin Panel/ })).not.toBeInTheDocument();
 });
