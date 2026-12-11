@@ -86,7 +86,7 @@ export function sanitizeCSSValue(value) {
  * @param {Object} lightValues - `theme`, to know what dark inherits
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
  */
-function buildThemeDeclarations(mode, values, lightValues) {
+export function buildThemeDeclarations(mode, values, lightValues) {
   const declarations = [];
   const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);

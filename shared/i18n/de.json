@@ -7098,7 +7098,9 @@
           "intrafindHint": "Farben, Schrift und Formen von iFinder",
           "classic": "Klassisch",
           "classicHint": "Das Aussehen früherer Versionen",
-          "fromLook": "Aus dem IntraFind-Erscheinungsbild"
+          "fromLook": "Aus dem IntraFind-Erscheinungsbild",
+          "fromLight": "Aus der Farbe des hellen Modus",
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
         }
       },
       "resource": "UI-Einstellungen",

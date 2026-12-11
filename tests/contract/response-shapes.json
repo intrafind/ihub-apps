@@ -5519,6 +5519,7 @@
           "en": "string"
         }
       },
+      "look": "string",
       "pages": {
         "faq": {
           "filePath": "object",

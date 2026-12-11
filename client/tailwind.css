@@ -160,6 +160,18 @@
      indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
   --color-admin-accent-fg-dark: var(--if-primary-400);
 
+  /* Text utilities of the primary ramp read the text tokens (tokens.css), so a
+     look can keep its fills and still give text 4.5:1. */
+  --text-color-primary: var(--if-primary-text);
+  --text-color-admin-accent: var(--if-primary-text);
+  --text-color-admin-accent-fg-dark: var(--if-primary-text-400);
+  --text-color-indigo-300: var(--if-primary-text-300);
+  --text-color-indigo-400: var(--if-primary-text-400);
+  --text-color-indigo-500: var(--if-primary-text-500);
+  --text-color-indigo-600: var(--if-primary-text-600);
+  --text-color-indigo-700: var(--if-primary-text-700);
+  --text-color-indigo-800: var(--if-primary-text-800);
+
   --color-indigo-50: var(--if-primary-50);
   --color-indigo-100: var(--if-primary-100);
   --color-indigo-200: var(--if-primary-200);
