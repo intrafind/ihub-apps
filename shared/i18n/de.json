@@ -7071,7 +7071,24 @@
           "primaryButton": "Primäre Schaltfläche",
           "accentButton": "Akzent-Schaltfläche",
           "mutedText": "Dies ist gedämpfter Text."
-        }
+        },
+        "contrast": {
+          "title": "Textkontrast",
+          "description": "Text braucht einen Kontrast von mindestens {{min}}:1, damit er lesbar ist (WCAG AA). Heller Text im dunklen Modus wird aus der Primärfarbe abgeleitet; ist er zu dunkel, legen Sie für den dunklen Modus eine hellere Primärfarbe fest.",
+          "modeLight": "Heller Modus",
+          "modeDark": "Dunkler Modus",
+          "onPrimary": "weißer Text auf der Primärfarbe",
+          "primaryOnBackground": "Text in der Primärfarbe auf der Seite",
+          "textOnSurface": "Text auf Karten, Menüs und Dialogen",
+          "pair": "{{mode}}: {{pair}}",
+          "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
+          "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
+          "pass": "Lesbar",
+          "fail": "Zu gering",
+          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen",
+          "uncheckedReference": "Nicht geprüft: Diese Farbe ist ein Verweis auf eine CSS-Variable"
+        },
+        "variableInvalidColor": "--{{name}} legt eine Designfarbe fest. Der Wert muss daher eine CSS-Farbe oder ein var()-Verweis sein, z. B. #e30613 oder var(--brand)."
       },
       "resource": "UI-Einstellungen",
       "title": "UI-Anpassung",
@@ -7084,7 +7101,9 @@
       "remove": "Entfernen",
       "error": "Die Konfiguration konnte nicht geladen werden",
       "loading": "UI-Konfiguration wird geladen…",
-      "backup": "Konfiguration sichern"
+      "backup": "Konfiguration sichern",
+      "invalidThemeColors": "Korrigieren Sie vor dem Speichern die markierten Farben unter Design & Stile: {{keys}}.",
+      "invalidThemeColorsNoField": "Korrigieren Sie vor dem Speichern diese Farben: {{keys}}. Diese haben unter Design & Stile kein Feld. Korrigieren oder entfernen Sie sie daher in der ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Gruppen suchen oder Namen eingeben…",
@@ -11521,7 +11540,7 @@
     "darkModeSectionHint": "Farben für den Dunkelmodus überschreiben. Leer lassen um die Hellmodus-Werte zu verwenden.",
     "preview": "Vorschau",
     "resetToDefaults": "Auf Standardwerte zurücksetzen",
-    "colorInvalid": "Bitte geben Sie eine gültige Hex-Farbe ein (z.B. #4f46e5)"
+    "colorInvalid": "Bitte geben Sie eine gültige CSS-Farbe ein (z. B. #4f46e5)"
   },
   "thoughts": {
     "phase": {

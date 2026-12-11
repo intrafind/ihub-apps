@@ -122,12 +122,12 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
             return (
               <span
                 key={skillName}
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium bg-indigo-100 dark:bg-indigo-900/50 text-indigo-800 dark:text-indigo-300"
+                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium bg-primary-subtle-strong text-indigo-800 dark:text-indigo-300"
               >
                 {displayName}
                 <button
                   onClick={() => handleRemoveSkill(skillName)}
-                  className="ml-1 shrink-0 text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300"
+                  className="ml-1 shrink-0 text-primary-fg hover:text-indigo-800 dark:hover:text-indigo-300"
                   aria-label={`Remove ${displayName}`}
                 >
                   <Icon name="x" className="w-3 h-3" />

@@ -2,50 +2,50 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState } from 'react';
+import ThemeContrastChecks from './ThemeContrastChecks';
+import {
+  isThemeColorVariable,
+  isValidThemeColor,
+  isValidThemeColorOverride
+} from '../../../../../shared/theme/themeValidation.js';
+import { getEffectiveThemeColors } from '../../../../../shared/theme/themeContrast.js';
+import { generateThemeCSS } from '../../../../../shared/theme/themeCss.js';
 
-// Validate hex color format (#fff or #ffffff)
-const isValidHexColor = color => {
-  if (!color || typeof color !== 'string') return true; // Allow empty
-  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color);
+/**
+ * Whether a `cssVariables` entry overrides a theme colour (`ih-primary` …)
+ * with a value that is no colour; the save refuses it, as the server does.
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+const isInvalidThemeColorVariable = (name, value) =>
+  isThemeColorVariable(name) && !isValidThemeColorOverride(value);
+
+/** `<input type="color">` takes only `#rrggbb`; other valid colours show black there. */
+const toColorInputValue = color => {
+  const value = String(color || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+  return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : '#000000';
 };
 
 function StyleEditor({ config, onUpdate, t }) {
   const [activeSection, setActiveSection] = useState('theme');
-  const [colorErrors, setColorErrors] = useState({});
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
   const [newVariableError, setNewVariableError] = useState(null);
 
   // Handle theme color changes at the root theme level
   const handleThemeColorChange = (colorKey, color, isDarkMode = false) => {
-    const errorKey = isDarkMode ? `dark-${colorKey}` : colorKey;
-
-    // Validate color format
-    if (color && !isValidHexColor(color)) {
-      setColorErrors(prev => ({ ...prev, [errorKey]: true }));
-    } else {
-      setColorErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[errorKey];
-        return newErrors;
-      });
-    }
-
-    const updatedConfig = { ...config };
-    if (!updatedConfig.theme) {
-      updatedConfig.theme = {};
-    }
-
+    // Copy, never mutate: `config.theme` is shared with the saved baseline,
+    // and an in-place change would hide the edit from the unsaved-changes check.
+    const theme = { ...(config.theme || {}) };
     if (isDarkMode) {
-      if (!updatedConfig.theme.darkMode) {
-        updatedConfig.theme.darkMode = {};
-      }
-      updatedConfig.theme.darkMode[colorKey] = color;
+      theme.darkMode = { ...(theme.darkMode || {}), [colorKey]: color };
     } else {
-      updatedConfig.theme[colorKey] = color;
+      theme[colorKey] = color;
     }
-
-    onUpdate(updatedConfig);
+    onUpdate({ ...config, theme });
   };
 
   const handleCustomCssChange = css => {
@@ -69,9 +69,18 @@ function StyleEditor({ config, onUpdate, t }) {
     setNewVariableError(null);
   };
 
+  /** The inline error of a theme-colour variable whose value is no colour. */
+  const themeColorVariableError = name =>
+    t(
+      'admin.ui.styles.variableInvalidColor',
+      '--{{name}} sets a theme colour, so its value must be a CSS colour or a var() reference, such as #e30613 or var(--brand).',
+      { name }
+    );
+
   /**
    * Adds the variable from the inline form. The name is entered without the
-   * leading `--` (a typed `--` is stripped); both fields are required.
+   * leading `--` (a typed `--` is stripped); both fields are required. A
+   * variable that overrides a theme colour needs a colour value, as on save.
    */
   const addCssVariable = () => {
     const name = (newVariable?.name || '').trim().replace(/^--/, '');
@@ -80,6 +89,10 @@ function StyleEditor({ config, onUpdate, t }) {
       setNewVariableError(
         t('admin.ui.styles.addVariableRequired', 'Enter a name and a value for the variable.')
       );
+      return;
+    }
+    if (isInvalidThemeColorVariable(name, value)) {
+      setNewVariableError(themeColorVariableError(name));
       return;
     }
 
@@ -113,11 +126,10 @@ function StyleEditor({ config, onUpdate, t }) {
   };
 
   const removeCssVariable = name => {
-    const updatedConfig = { ...config };
-    if (updatedConfig.theme?.cssVariables) {
-      delete updatedConfig.theme.cssVariables[name];
-    }
-    onUpdate(updatedConfig);
+    if (!config.theme?.cssVariables) return;
+    const cssVariables = { ...config.theme.cssVariables };
+    delete cssVariables[name];
+    onUpdate({ ...config, theme: { ...config.theme, cssVariables } });
   };
 
   // Theme colors configuration with proper key mappings
@@ -218,6 +230,21 @@ function StyleEditor({ config, onUpdate, t }) {
     '#f43f5e'
   ];
 
+  // What the page shows: applied values, dark following light where the server does.
+  const preview = getEffectiveThemeColors(config.theme);
+
+  // The CSS variables exactly as /api/theme.css serves them (real selectors,
+  // sanitised names), or null when there are none.
+  const hasCssVariables =
+    Object.keys(config.theme?.cssVariables || {}).length > 0 ||
+    Object.keys(config.theme?.darkMode?.cssVariables || {}).length > 0;
+  const generatedVariablesCss = hasCssVariables
+    ? generateThemeCSS({
+        cssVariables: config.theme?.cssVariables,
+        darkMode: { cssVariables: config.theme?.darkMode?.cssVariables }
+      })
+    : null;
+
   return (
     <div className="p-6">
       <h2 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-6">
@@ -287,26 +314,27 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor}
+                        value={toColorInputValue(currentColor)}
                         onChange={e => handleThemeColorChange(key, e.target.value)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
                       <input
                         id={`theme-color-${key}`}
                         type="text"
+                        aria-invalid={!isValidThemeColor(config.theme?.[key])}
                         value={currentColor}
                         onChange={e => handleThemeColorChange(key, e.target.value)}
                         className={`flex-1 px-3 py-2 border rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
-                          colorErrors[key]
+                          !isValidThemeColor(config.theme?.[key])
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={defaultColor}
                       />
                     </div>
-                    {colorErrors[key] && (
+                    {!isValidThemeColor(config.theme?.[key]) && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
-                        {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
+                        {t('theme.colorInvalid', 'Please enter a valid CSS colour (e.g., #4f46e5)')}
                       </p>
                     )}
 
@@ -344,7 +372,6 @@ function StyleEditor({ config, onUpdate, t }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {darkModeColors.map(({ key, label, default: defaultColor }) => {
                 const currentColor = config.theme?.darkMode?.[key] || '';
-                const errorKey = `dark-${key}`;
 
                 return (
                   <div key={`dark-${key}`} className="space-y-2">
@@ -361,26 +388,27 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor || defaultColor}
+                        value={toColorInputValue(currentColor || defaultColor)}
                         onChange={e => handleThemeColorChange(key, e.target.value, true)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
                       <input
                         id={`theme-color-dark-${key}`}
                         type="text"
+                        aria-invalid={!isValidThemeColor(config.theme?.darkMode?.[key])}
                         value={currentColor}
                         onChange={e => handleThemeColorChange(key, e.target.value, true)}
                         className={`flex-1 px-3 py-2 border rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
-                          colorErrors[errorKey]
+                          !isValidThemeColor(config.theme?.darkMode?.[key])
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={defaultColor}
                       />
                     </div>
-                    {colorErrors[errorKey] && (
+                    {!isValidThemeColor(config.theme?.darkMode?.[key]) && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
-                        {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
+                        {t('theme.colorInvalid', 'Please enter a valid CSS colour (e.g., #4f46e5)')}
                       </p>
                     )}
 
@@ -404,7 +432,10 @@ function StyleEditor({ config, onUpdate, t }) {
             </div>
           </div>
 
-          {/* Theme Preview */}
+          {/* Contrast of the primary colour, light and dark */}
+          <ThemeContrastChecks theme={config.theme} t={t} />
+
+          {/* Theme Preview: the colours the screen shows, by the server's rules */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('theme.preview', 'Preview')}
@@ -414,8 +445,8 @@ function StyleEditor({ config, onUpdate, t }) {
               <div
                 className="p-4 rounded-lg shadow-xs border"
                 style={{
-                  backgroundColor: config.theme?.surfaceColor || '#ffffff',
-                  color: config.theme?.textColor || '#1a1a2e'
+                  backgroundColor: preview.light.surfaceColor,
+                  color: preview.light.textColor
                 }}
               >
                 <p className="text-xs font-medium mb-3 opacity-60">
@@ -423,17 +454,17 @@ function StyleEditor({ config, onUpdate, t }) {
                 </p>
                 <div
                   className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
-                  style={{ backgroundColor: config.theme?.primaryColor || '#4f46e5' }}
+                  style={{ backgroundColor: preview.light.primaryColor }}
                 >
                   {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
                 </div>
                 <div
                   className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                  style={{ backgroundColor: config.theme?.accentColor || '#10b981' }}
+                  style={{ backgroundColor: preview.light.accentColor }}
                 >
                   {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
                 </div>
-                <p className="text-sm" style={{ color: config.theme?.textMutedColor || '#6b7280' }}>
+                <p className="text-sm" style={{ color: preview.light.textMutedColor }}>
                   {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
                 </p>
               </div>
@@ -442,8 +473,8 @@ function StyleEditor({ config, onUpdate, t }) {
               <div
                 className="p-4 rounded-lg shadow-xs border"
                 style={{
-                  backgroundColor: config.theme?.darkMode?.surfaceColor || '#16213e',
-                  color: config.theme?.darkMode?.textColor || '#f5f5f5'
+                  backgroundColor: preview.dark.surfaceColor,
+                  color: preview.dark.textColor
                 }}
               >
                 <p className="text-xs font-medium mb-3 opacity-60">
@@ -452,10 +483,7 @@ function StyleEditor({ config, onUpdate, t }) {
                 <div
                   className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
                   style={{
-                    backgroundColor:
-                      config.theme?.darkMode?.primaryColor ||
-                      config.theme?.primaryColor ||
-                      '#4f46e5'
+                    backgroundColor: preview.dark.primaryColor
                   }}
                 >
                   {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
@@ -464,7 +492,7 @@ function StyleEditor({ config, onUpdate, t }) {
                   className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
                   style={{
                     backgroundColor:
-                      config.theme?.darkMode?.accentColor || config.theme?.accentColor || '#10b981'
+                      config.theme?.darkMode?.accentColor || preview.light.accentColor
                   }}
                 >
                   {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
@@ -472,7 +500,7 @@ function StyleEditor({ config, onUpdate, t }) {
                 <p
                   className="text-sm"
                   style={{
-                    color: config.theme?.darkMode?.textMutedColor || '#a0a0a0'
+                    color: preview.dark.textMutedColor
                   }}
                 >
                   {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
@@ -652,36 +680,56 @@ function StyleEditor({ config, onUpdate, t }) {
 
           <div className="space-y-3">
             {config.theme?.cssVariables ? (
-              Object.entries(config.theme.cssVariables).map(([name, value]) => (
-                <div
-                  key={name}
-                  className="flex items-center space-x-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-md"
-                >
-                  <code className="text-sm font-mono text-gray-900 dark:text-gray-100">
-                    --{name}:
-                  </code>
-                  <input
-                    type="text"
-                    value={value}
-                    onChange={e => updateCssVariable(name, e.target.value)}
-                    className="flex-1 px-3 py-1 border border-admin-control-border dark:border-admin-control-border-dark rounded-sm text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                  />
-                  <button
-                    onClick={() => removeCssVariable(name)}
-                    className="text-red-600 hover:text-red-800 p-1"
-                    title={t('admin.ui.remove', 'Remove')}
-                  >
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+              Object.entries(config.theme.cssVariables).map(([name, value], index) => {
+                const invalid = isInvalidThemeColorVariable(name, value);
+                const errorId = `css-variable-error-${index}`;
+                return (
+                  <div key={name} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-md">
+                    <div className="flex items-center space-x-3">
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">
+                        --{name}:
+                      </code>
+                      <input
+                        type="text"
+                        value={value}
+                        onChange={e => updateCssVariable(name, e.target.value)}
+                        aria-label={`--${name}`}
+                        aria-invalid={invalid ? 'true' : undefined}
+                        aria-describedby={invalid ? errorId : undefined}
+                        className={`flex-1 px-3 py-1 border rounded-sm text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
+                          invalid
+                            ? 'border-red-500'
+                            : 'border-admin-control-border dark:border-admin-control-border-dark'
+                        }`}
                       />
-                    </svg>
-                  </button>
-                </div>
-              ))
+                      <button
+                        onClick={() => removeCssVariable(name)}
+                        className="text-red-600 hover:text-red-800 p-1"
+                        title={t('admin.ui.remove', 'Remove')}
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                    {invalid && (
+                      <p id={errorId} className="text-xs text-red-500 dark:text-red-400 mt-1">
+                        {themeColorVariableError(name)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })
             ) : (
               <div className="text-center py-8 text-gray-500 dark:text-gray-400">
                 <p>{t('admin.ui.styles.noVariables', 'No CSS variables defined')}</p>
@@ -692,15 +740,13 @@ function StyleEditor({ config, onUpdate, t }) {
             )}
           </div>
 
-          {config.theme?.cssVariables && Object.keys(config.theme.cssVariables).length > 0 && (
+          {generatedVariablesCss && (
             <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-md">
               <h5 className="text-sm font-medium text-blue-900 mb-2">
                 {t('admin.ui.styles.generatedCss', 'Generated CSS')}
               </h5>
               <pre className="text-xs text-blue-800 whitespace-pre-wrap font-mono">
-                {`:root {\n${Object.entries(config.theme.cssVariables)
-                  .map(([name, value]) => `  --${name}: ${value};`)
-                  .join('\n')}\n}`}
+                {generatedVariablesCss}
               </pre>
             </div>
           )}

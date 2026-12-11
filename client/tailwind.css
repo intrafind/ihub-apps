@@ -18,6 +18,12 @@
  * miss `src/`) in favour of the explicit `@source` globs below.
  */
 
+/*
+ * Design tokens (`--if-*`): the semantic layer every entry point shares.
+ * Reference: docs/design-tokens.md.
+ */
+@import './src/styles/tokens.css';
+
 /* Template scan paths — the v3 `content` globs, relative to this file. */
 @source './index.html';
 @source './src/**/*.{js,ts,jsx,tsx}';
@@ -43,37 +49,126 @@
 @theme {
   --color-admin-50: #f8f9ff;
   --color-admin-100: #f0f2ff;
-  --color-admin-accent: #4f46e5;
-  --color-admin-accent-hover: #4338ca;
   --color-admin-surface: #ffffff;
   --color-admin-surface-dark: #1f2937;
   --color-admin-border: #e5e7eb;
   --color-admin-border-dark: #374151;
   --color-admin-muted: #6b7280;
   --color-admin-muted-dark: #9ca3af;
-  /* Focus rings, links and icons on the dark admin surfaces (indigo-400):
-     4.92:1 on gray-800, 5.95:1 on gray-900. */
-  --color-admin-accent-fg-dark: #818cf8;
-
-  /* Keep the Tailwind v3 (sRGB) indigo ramp — v4 ships a more saturated
-     oklch palette, which would shift every accent colour in the UI. */
-  --color-indigo-50: #eef2ff;
-  --color-indigo-100: #e0e7ff;
-  --color-indigo-200: #c7d2fe;
-  --color-indigo-300: #a5b4fc;
-  --color-indigo-400: #818cf8;
-  --color-indigo-500: #6366f1;
-  --color-indigo-600: #4f46e5;
-  --color-indigo-700: #4338ca;
-  --color-indigo-800: #3730a3;
-  --color-indigo-900: #312e81;
-
-  --font-sans:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
-    'Helvetica Neue', Arial, sans-serif;
+  --font-sans: var(--if-font-sans);
   --font-mono:
     'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
     'Courier New', monospace;
+}
+
+/*
+ * Semantic colours and the remapped ramps (docs/design-tokens.md).
+ *
+ * `inline` makes each utility read the `--if-*` token at the element, so
+ * opacity modifiers (`bg-primary/30`, `bg-indigo-600/50` → `color-mix()`) and
+ * the `[data-theme='dark']` values keep working. Use the semantic utilities
+ * (`bg-primary`, `text-fg-muted`, `border-line`) in new code.
+ *
+ * `indigo-*` and `gray-*` point at the token ramps: the Classic values are the
+ * Tailwind v3 indigo and the Tailwind v4 gray the UI used before, and a
+ * customer primary colour moves every `indigo-*` shade with it.
+ */
+@theme inline {
+  --color-primary: var(--if-primary);
+  --color-primary-hover: var(--if-primary-hover);
+  --color-primary-pressed: var(--if-primary-pressed);
+  --color-primary-fg: var(--if-primary-fg);
+  --color-primary-subtle: var(--if-primary-subtle);
+  --color-primary-subtle-strong: var(--if-primary-subtle-strong);
+  --color-nav-active: var(--if-nav-active);
+  --color-fg-nav-active: var(--if-fg-nav-active);
+  --color-nav-active-strong: var(--if-nav-active-strong);
+  --color-nav-active-primary: var(--if-nav-active-primary);
+  --color-nav-active-primary-strong: var(--if-nav-active-primary-strong);
+  --color-nav-active-primary-badge: var(--if-nav-active-primary-badge);
+  --color-on-primary: var(--if-on-primary);
+  --color-secondary: var(--if-secondary);
+
+  --color-bg: var(--if-bg);
+  --color-surface: var(--if-surface);
+  --color-surface-raised: var(--if-surface-raised);
+  --color-surface-muted: var(--if-surface-muted);
+  --color-surface-inset: var(--if-surface-inset);
+  --color-sunken: var(--if-sunken);
+  --color-sunken-hover: var(--if-sunken-hover);
+  --color-subtle: var(--if-subtle);
+  --color-subtle-strong: var(--if-subtle-strong);
+  --color-track: var(--if-track);
+  --color-control: var(--if-control);
+  --color-control-hover: var(--if-control-hover);
+  --color-control-hover-strong: var(--if-control-hover-strong);
+
+  --color-fg: var(--if-fg);
+  --color-fg-strong: var(--if-fg-strong);
+  --color-fg-emphasis: var(--if-fg-emphasis);
+  --color-fg-item: var(--if-fg-item);
+  --color-fg-secondary: var(--if-fg-secondary);
+  --color-fg-secondary-strong: var(--if-fg-secondary-strong);
+  --color-fg-muted-strong: var(--if-fg-muted-strong);
+  --color-fg-tertiary: var(--if-fg-tertiary);
+  --color-fg-muted: var(--if-fg-muted);
+  --color-fg-placeholder: var(--if-fg-placeholder);
+  --color-fg-subtle: var(--if-fg-subtle);
+  --color-fg-disabled: var(--if-fg-disabled);
+
+  --color-line: var(--if-border);
+  --color-line-control: var(--if-border-control);
+  --color-line-subtle: var(--if-border-subtle);
+
+  --color-focus: var(--if-focus);
+  --color-link: var(--if-link);
+  --color-link-visited: var(--if-link-visited);
+  --color-highlight: var(--if-highlight);
+
+  --color-success: var(--if-success);
+  --color-success-subtle: var(--if-success-subtle);
+  --color-info: var(--if-info);
+  --color-info-subtle: var(--if-info-subtle);
+  --color-warning: var(--if-warning);
+  --color-warning-subtle: var(--if-warning-subtle);
+  --color-danger: var(--if-danger);
+  --color-danger-strong: var(--if-danger-strong);
+  --color-danger-subtle: var(--if-danger-subtle);
+  --color-scrim: var(--if-scrim);
+  --color-star: var(--if-star);
+
+  --color-admin-accent: var(--if-primary);
+  --color-admin-accent-hover: var(--if-primary-hover);
+  /* Focus rings, links and icons on the dark admin surfaces (Classic
+     indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
+  --color-admin-accent-fg-dark: var(--if-primary-400);
+
+  --color-indigo-50: var(--if-primary-50);
+  --color-indigo-100: var(--if-primary-100);
+  --color-indigo-200: var(--if-primary-200);
+  --color-indigo-300: var(--if-primary-300);
+  --color-indigo-400: var(--if-primary-400);
+  --color-indigo-500: var(--if-primary-500);
+  --color-indigo-600: var(--if-primary-600);
+  --color-indigo-700: var(--if-primary-700);
+  --color-indigo-800: var(--if-primary-800);
+  --color-indigo-900: var(--if-primary-900);
+  --color-indigo-950: var(--if-primary-950);
+
+  --color-gray-50: var(--if-gray-50);
+  --color-gray-100: var(--if-gray-100);
+  --color-gray-200: var(--if-gray-200);
+  --color-gray-300: var(--if-gray-300);
+  --color-gray-400: var(--if-gray-400);
+  --color-gray-500: var(--if-gray-500);
+  --color-gray-600: var(--if-gray-600);
+  --color-gray-700: var(--if-gray-700);
+  --color-gray-800: var(--if-gray-800);
+  --color-gray-900: var(--if-gray-900);
+  --color-gray-950: var(--if-gray-950);
+
+  --leading-prose: var(--if-leading-prose);
+  --radius-control: var(--if-radius-control);
 }
 
 /*

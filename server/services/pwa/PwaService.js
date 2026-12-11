@@ -66,7 +66,7 @@ export function localizePwaConfig(resolvedConfig, language = 'en') {
 export function computePwaETag(resolvedConfig) {
   const basePath = getBasePath();
   const payload = JSON.stringify({ basePath, pwa: resolvedConfig });
-  return createHash('sha1').update(payload).digest('hex').substring(0, 16);
+  return createHash('sha256').update(payload).digest('hex').substring(0, 16);
 }
 
 /**

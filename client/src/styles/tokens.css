@@ -1,0 +1,221 @@
+/* SPDX-FileCopyrightText: IntraFind Software AG
+   SPDX-License-Identifier: LicenseRef-iHub-Apps */
+
+/*
+ * Design tokens: the semantic colour, type and shape roles of the UI.
+ *
+ * Every client entry point (web app, Office task pane, browser extension,
+ * Nextcloud embed) loads this file through `client/tailwind.css`. Tailwind's
+ * semantic utilities (`bg-primary`, `text-fg-muted`, `border-line`, …) and
+ * the legacy `indigo-*` / `gray-*` ramps resolve to these variables, so a
+ * change here, or a customer value from `/api/theme.css`, reaches every
+ * surface. Reference: docs/design-tokens.md.
+ *
+ * Values in this file are the "Classic" look: each token equals what the
+ * shared components show today, so a stock install renders pixel-identical.
+ *
+ * Layers (higher specificity wins, whatever the stylesheet order):
+ *   (0,1,0) these defaults                    :root, [data-theme='dark']
+ *   (0,1,1) admin theme, /api/theme.css        html:root, html[data-theme="dark"]
+ *   (0,2,0) host theme bridge (reserved)       :root[data-host-theme]
+ *   (0,3,1) theme.cssVariables escape hatch    html:root:root:root, …
+ *
+ * Customer hooks: `--ih-*` variables come from `ui.json` `theme.*` via
+ * /api/theme.css, only when an admin changed them. Without them the fallback
+ * after the comma applies.
+ */
+
+:root {
+  /* Primary ramp (Classic: Tailwind v3 indigo; 950 is Tailwind v4's indigo-950,
+     which `indigo-950` resolved to before the ramp existed). 600 and 700 are the
+     primary and its hover, so a customer primary moves them; /api/theme.css
+     derives the other steps (shared/theme/primaryRamp.js). */
+  --if-primary-50: #eef2ff;
+  --if-primary-100: #e0e7ff;
+  --if-primary-200: #c7d2fe;
+  --if-primary-300: #a5b4fc;
+  --if-primary-400: #818cf8;
+  --if-primary-500: #6366f1;
+  --if-primary-600: var(--if-primary);
+  --if-primary-700: var(--if-primary-hover);
+  --if-primary-800: #3730a3;
+  --if-primary-900: #312e81;
+  --if-primary-950: oklch(25.7% 0.09 281.288);
+
+  /* Gray ramp (Classic: Tailwind v4 default gray, copied verbatim). */
+  --if-gray-50: oklch(98.5% 0.002 247.839);
+  --if-gray-100: oklch(96.7% 0.003 264.542);
+  --if-gray-200: oklch(92.8% 0.006 264.531);
+  --if-gray-300: oklch(87.2% 0.01 258.338);
+  --if-gray-400: oklch(70.7% 0.022 261.325);
+  --if-gray-500: oklch(55.1% 0.027 264.364);
+  --if-gray-600: oklch(44.6% 0.03 256.802);
+  --if-gray-700: oklch(37.3% 0.034 259.733);
+  --if-gray-800: oklch(27.8% 0.033 256.848);
+  --if-gray-900: oklch(21% 0.034 264.665);
+  --if-gray-950: oklch(13% 0.028 261.692);
+
+  /* Surfaces. A customised page or surface colour derives the fills on it
+     (`--ih-sunken`, `--ih-subtle`, `--ih-control`, …; shared/theme/themeCss.js),
+     so the text tokens on them stay readable. */
+  --if-bg: var(--ih-bg, #ffffff);
+  --if-surface: var(--ih-surface, #ffffff);
+  --if-surface-raised: #ffffff;
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-50));
+  --if-surface-inset: var(--ih-surface-inset, var(--if-gray-50));
+  --if-sunken: var(--ih-sunken, var(--if-gray-50));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-100));
+  --if-subtle: var(--ih-subtle, var(--if-gray-100));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-200));
+  --if-track: var(--ih-track, var(--if-gray-200));
+  --if-control: var(--ih-control, #ffffff);
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-50));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-100));
+
+  /* Text */
+  --if-fg: var(--ih-text, var(--if-gray-900));
+  --if-fg-strong: var(--ih-text, var(--if-gray-900));
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-800));
+  --if-fg-item: var(--ih-text, var(--if-gray-800));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-700));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-700));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-600));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-600));
+  --if-fg-muted: var(--ih-text-muted, var(--if-gray-500));
+  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-500));
+  --if-fg-subtle: var(--if-gray-400);
+  --if-fg-disabled: var(--if-gray-400);
+
+  /* Borders */
+  --if-border: var(--ih-border, var(--if-gray-200));
+  --if-border-control: var(--ih-border-control, var(--if-gray-300));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-100));
+
+  /* Primary roles */
+  --if-primary: var(--ih-primary, #4f46e5);
+  --if-primary-hover: var(--ih-primary-dark, #4338ca);
+  --if-primary-pressed: var(--if-primary-800);
+  --if-primary-fg: var(--if-primary-600);
+  --if-on-primary: #ffffff;
+  --if-primary-subtle: var(--if-primary-50);
+  --if-primary-subtle-strong: var(--if-primary-100);
+  /* The active navigation row (sidebar): fill and text as a pair. A customised
+     page colour derives both (`--ih-nav-active*`, shared/theme/themeCss.js),
+     so the text stays readable on the tint whatever the page colour is. */
+  --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
+  --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-700));
+  /* Primary-coloured text on those fills (labels, icons, rail), and the
+     stronger badge fill with its own text; derived together with the fill above. */
+  --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
+  --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-700));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-700));
+  --if-secondary: var(--ih-accent, #10b981);
+
+  /* Interaction */
+  --if-focus: var(--if-primary-500);
+  --if-link: var(--if-primary-600);
+  --if-link-visited: var(--if-link);
+  --if-highlight: var(--color-amber-100);
+
+  /* Status (Classic: the Tailwind shades the components use today) */
+  --if-success: var(--color-green-700);
+  --if-success-subtle: var(--color-green-50);
+  --if-info: var(--color-blue-600);
+  --if-info-subtle: var(--color-blue-50);
+  --if-warning: var(--color-amber-700);
+  --if-warning-subtle: var(--color-amber-50);
+  --if-danger: var(--color-red-600);
+  --if-danger-strong: var(--color-red-800);
+  --if-danger-subtle: var(--color-red-50);
+  --if-star: var(--color-yellow-500);
+  --if-scrim: rgb(0 0 0 / 0.5);
+
+  /* Type and shape. Classic body text is the variable Inter ('Inter var',
+     declared in public/fonts/Inter Web/inter.css and loaded by index.html);
+     surfaces that do not load it fall through to the static Inter faces. */
+  --if-font-sans:
+    'Inter var', Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --if-radius-control: 6px;
+  --if-leading-prose: 1.75;
+}
+
+[data-theme='dark'] {
+  /* Surfaces */
+  --if-bg: var(--ih-bg, var(--if-gray-900));
+  --if-surface: var(--ih-surface, var(--if-gray-800));
+  --if-surface-raised: var(--if-gray-800);
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-700));
+  --if-surface-inset: var(
+    --ih-surface-inset,
+    color-mix(in oklab, var(--if-gray-900) 30%, transparent)
+  );
+  --if-sunken: var(--ih-sunken, var(--if-gray-900));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-800));
+  --if-subtle: var(--ih-subtle, var(--if-gray-700));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-600));
+  --if-track: var(--ih-track, var(--if-gray-700));
+  --if-control: var(--ih-control, var(--if-gray-700));
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-600));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-600));
+
+  /* Text */
+  --if-fg: var(--ih-text, var(--if-gray-100));
+  --if-fg-strong: var(--ih-text, #ffffff);
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-200));
+  --if-fg-item: var(--ih-text, var(--if-gray-100));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-300));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-200));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-300));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-400));
+  --if-fg-muted: var(--ih-text-muted, var(--if-gray-400));
+  /* Between gray-400 (4.06:1 on a gray-700 field) and gray-300 (looks like typed text):
+     4.7:1 on gray-700, 6.7:1 on gray-800, still clearly dimmer than the input text. */
+  --if-fg-placeholder: var(
+    --ih-text-muted,
+    color-mix(in oklab, var(--if-gray-400) 65%, var(--if-gray-300))
+  );
+  --if-fg-subtle: var(--if-gray-400);
+  --if-fg-disabled: var(--if-gray-500);
+
+  /* Borders */
+  --if-border: var(--ih-border, var(--if-gray-700));
+  --if-border-control: var(--ih-border-control, var(--if-gray-600));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-700));
+
+  /* Primary roles */
+  --if-primary: var(--ih-primary, #4f46e5);
+  --if-primary-hover: var(--ih-primary-dark, #4338ca);
+  --if-primary-pressed: var(--if-primary-800);
+  --if-primary-fg: var(--if-primary-400);
+  --if-on-primary: #ffffff;
+  --if-primary-subtle: color-mix(in oklab, var(--if-primary-900) 30%, transparent);
+  --if-primary-subtle-strong: color-mix(in oklab, var(--if-primary-900) 50%, transparent);
+  --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
+  --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-300));
+  --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
+  --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-300));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-300));
+  --if-secondary: var(--ih-accent, #10b981);
+
+  /* Interaction */
+  --if-focus: var(--if-primary-500);
+  --if-link: var(--if-primary-400);
+  --if-link-visited: var(--if-link);
+  --if-highlight: color-mix(in oklab, var(--color-amber-700) 40%, transparent);
+
+  /* Status */
+  --if-success: var(--color-green-400);
+  --if-success-subtle: color-mix(in oklab, var(--color-green-900) 30%, transparent);
+  --if-info: var(--color-blue-400);
+  --if-info-subtle: color-mix(in oklab, var(--color-blue-900) 20%, transparent);
+  --if-warning: var(--color-amber-400);
+  --if-warning-subtle: color-mix(in oklab, var(--color-amber-900) 20%, transparent);
+  --if-danger: var(--color-red-400);
+  --if-danger-strong: var(--color-red-300);
+  --if-danger-subtle: color-mix(in oklab, var(--color-red-900) 30%, transparent);
+  --if-star: var(--color-yellow-500);
+  --if-scrim: rgb(0 0 0 / 0.7);
+}

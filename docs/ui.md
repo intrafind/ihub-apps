@@ -672,7 +672,7 @@ The main user-facing routes are:
 
 ## Theme Configuration
 
-The `theme` section controls the color palette used throughout the UI. All color values are CSS color strings (hex, rgb, etc.).
+The `theme` section sets the colours of the whole interface: buttons, links, selected items, page and text. You edit it under **Admin → UI Customization → Theme & styles**. Changes apply on the next page load, in the web app, the Outlook add-in, the browser extension and the Nextcloud embed.
 
 ```json
 "theme": {
@@ -693,18 +693,51 @@ The `theme` section controls the color palette used throughout the UI. All color
 }
 ```
 
-| Property | Type | Description |
-| -------- | ---- | ----------- |
-| `primaryColor` | String | Main brand color used for buttons, active states, and links. |
-| `primaryDark` | String | Darker variant of the primary color used for hover states. |
-| `accentColor` | String | Secondary accent color used for highlights and badges. |
-| `backgroundColor` | String | Page background color in light mode. |
-| `surfaceColor` | String | Card and panel background color in light mode. |
-| `textColor` | String | Primary text color in light mode. |
-| `textMutedColor` | String | Secondary / muted text color in light mode. |
-| `darkMode` | Object | Color overrides applied when the user has dark mode active. Supports `primaryColor`, `backgroundColor`, `surfaceColor`, `textColor`, and `textMutedColor`. |
+The values above are the values iHub ships with. **A shipped value means "not customised"**: iHub then shows its standard look, which is not exactly these values (the standard page is white, for example). Only a value you change takes effect. To go back to the standard look, set the value back to the shipped one or remove the key.
 
-Theme colors are injected as CSS custom properties at runtime, so they affect the entire application without a page reload when changed through the admin panel.
+| Property | Changes |
+| -------- | ------- |
+| `primaryColor` | Buttons, links, selected items, focus rings and every lighter or darker shade of them. iHub derives the shades from this one colour. |
+| `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
+| `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
+| `backgroundColor` | The page background. |
+| `surfaceColor` | Menus, dialogs, search and notifications. iHub derives the fills, input fields and borders on them from this colour and `textColor`. |
+| `textColor` | Body text on the page and on the surfaces. Set it together with `backgroundColor` and `surfaceColor`, so text stays readable. |
+| `textMutedColor` | Secondary text, such as descriptions and hints. |
+| `darkMode` | The same keys for dark mode. |
+
+In dark mode, a key you do not set in `darkMode` works like this:
+
+- `primaryColor`, `primaryDark` and `accentColor` use the light value.
+- `backgroundColor`, `surfaceColor`, `textColor` and `textMutedColor` use the standard dark look, so a light page colour never appears in dark mode.
+
+Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. iHub refuses to save a value that is not a colour, such as `e30613` without `#`.
+
+### Check the contrast
+
+Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too. A pair with a `color()` value, such as `color(display-p3 1 0 0)`, is listed as **Not checked**. The check uses your `cssVariables` overrides of the theme colours, such as `ih-primary`. An override that points to another variable, such as `var(--brand)`, is listed as **Not checked**, because only the browser knows its value.
+
+### CSS variables and custom CSS
+
+**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. `theme.cssVariables` applies in light mode only and `theme.darkMode.cssVariables` in dark mode only, so set a variable in both when it should apply in both. The token names are listed in [Design tokens](design-tokens.md). To change the primary colour, use **Primary Color**: it moves every shade, in both modes.
+
+Custom CSS that reads `var(--ih-primary)` or another `--ih-*` variable gets nothing while the colour has its shipped value. Read the `--if-*` tokens instead, such as `var(--if-primary)`: they always exist.
+
+**Theme & styles → Custom CSS** (`customStyles.css`) is added as the last stylesheet of every page, including the Outlook add-in, the browser extension and the Nextcloud embed. To limit a rule to one of them, start the selector with `[data-surface='office']`, `[data-surface='extension']` or `[data-surface='nextcloud']`.
+
+Which value wins, from weakest to strongest:
+
+1. iHub's standard look.
+2. The `theme.*` colours.
+3. `theme.cssVariables` and `theme.darkMode.cssVariables`.
+
+### After upgrading from a version where the colours had no effect
+
+Older versions saved the theme colours but did not apply them. If you set colours or CSS variables there, check these points once after the upgrade:
+
+- **Custom CSS that reads `--ih-*` variables.** Change `var(--ih-primary)` and the other `--ih-*` variables to the matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only for a colour you changed.
+- **Invalid colours.** iHub does not save the UI settings while a colour is invalid, such as `e30613` without `#`, even when you change something else. **Theme & styles** marks such a colour. Dark-mode CSS variables and the dark-mode `primaryDark` and `accentColor` have no field there: the save message names them, and you correct or remove them in `ui.json`.
+- **CSS variables in dark mode.** A CSS variable now applies only in the mode you set it for. If custom CSS uses one of your variables in dark mode, add it to `theme.darkMode.cssVariables` as well. Keep the dark values you already have.
 
 ## Diagram Colors
 

@@ -4,6 +4,7 @@
 import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { fetchUIConfig, invalidateUIConfigCache } from '../../api';
 import { buildPath, buildAssetUrl } from '../../utils/runtimeBasePath';
+import useThemeStyles from '../theme/useThemeStyles';
 import { cacheErrorPagesConfig } from '../../utils/errorPagesCache';
 
 // Default header color as a fallback if config is not loaded
@@ -132,25 +133,6 @@ export function UIConfigProvider({ children }) {
     };
   }, [uiConfig?.pwa?.enabled, uiConfig?.pwa?.themeColor]);
 
-  // Inject custom CSS from admin configuration
-  useEffect(() => {
-    const customCss = uiConfig?.customStyles?.css;
-
-    // Remove existing custom styles if any
-    const existingStyle = document.getElementById('admin-custom-styles');
-    if (existingStyle) {
-      existingStyle.remove();
-    }
-
-    // Inject new custom styles if available
-    if (customCss) {
-      const styleElement = document.createElement('style');
-      styleElement.id = 'admin-custom-styles';
-      styleElement.textContent = customCss;
-      document.head.appendChild(styleElement);
-    }
-  }, [uiConfig?.customStyles?.css]);
-
   // Inject configured favicon into the document head
   useEffect(() => {
     const favicon = uiConfig?.header?.favicon;
@@ -165,32 +147,9 @@ export function UIConfigProvider({ children }) {
     link.href = buildAssetUrl(favicon);
   }, [uiConfig?.header?.favicon]);
 
-  // Inject theme CSS link for CSS custom properties
-  useEffect(() => {
-    // Create or update the theme CSS link
-    let themeLink = document.getElementById('ih-theme-css');
-    if (!themeLink) {
-      themeLink = document.createElement('link');
-      themeLink.id = 'ih-theme-css';
-      themeLink.rel = 'stylesheet';
-      // Insert at the beginning of head to ensure Tailwind can override if needed
-      const firstStylesheet = document.head.querySelector('link[rel="stylesheet"], style');
-      if (firstStylesheet) {
-        document.head.insertBefore(themeLink, firstStylesheet);
-      } else {
-        document.head.appendChild(themeLink);
-      }
-    }
-
-    // Set href with cache-busting timestamp when config changes
-    const timestamp = Date.now();
-    themeLink.href = buildPath(`/api/theme.css?v=${timestamp}`);
-
-    return () => {
-      // Cleanup on unmount
-      document.getElementById('ih-theme-css')?.remove();
-    };
-  }, [uiConfig?.theme, uiConfig?.customStyles?.css]);
+  // Customer theme: /api/theme.css, then the admin's custom CSS, both at the
+  // end of <head> so they come after the app CSS (shared/theme/useThemeStyles.js).
+  useThemeStyles(uiConfig);
 
   const resetHeaderColor = () => {
     setHeaderColor(defaultHeaderColor);

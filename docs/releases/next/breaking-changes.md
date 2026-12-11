@@ -1,5 +1,56 @@
 # Breaking Changes — Unreleased
 
+## Theme: the colours under Theme & styles now take effect
+
+**For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
+
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
+
+Until now these colours had no visible effect outside the theme preview. iHub now applies them
+in light and dark mode to buttons, links, selected items, the page, menus, dialogs and text.
+Shipped values still mean "not customised". The editor warns when text on your colours is hard to
+read.
+
+**What to do:**
+
+1. Open iHub in light and in dark mode and check your colours.
+2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
+3. Check custom CSS that reads `--ih-*` variables, colours marked as invalid, and CSS variables
+   you use in dark mode, as **Learn more** describes.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable may get no colour, and you cannot save the UI settings while a colour is invalid.
+**Learn more:** [UI Configuration](../../ui.md#after-upgrading-from-a-version-where-the-colours-had-no-effect)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
+
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 
 **For:** admins · **Action:** recommended after upgrading

@@ -134,14 +134,14 @@ function AppCard({
             </span>
           )}
         </h3>
-        <p className="text-gray-600 dark:text-gray-400 text-sm grow">{description}</p>
+        <p className="text-fg-tertiary text-sm grow">{description}</p>
       </div>
     </div>
   );
 
   return (
     <div
-      className="relative bg-white dark:bg-gray-800 rounded-lg shadow-lg hover:shadow-xl transition-shadow duration-300 w-full max-w-md"
+      className="relative bg-surface rounded-lg shadow-lg hover:shadow-xl transition-shadow duration-300 w-full max-w-md"
       role="listitem"
     >
       {onToggleFavorite && (
