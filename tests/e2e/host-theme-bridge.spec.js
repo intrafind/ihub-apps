@@ -77,6 +77,11 @@ test.describe('iHub inside iFinder: hosted mode and host theme', () => {
   const servers = [];
 
   test.beforeAll(async ({ baseURL }) => {
+    // One project only: the suite changes the server-wide embed settings and binds the two host
+    // ports, so a second project in parallel would race on both. Desktop chromium is the browser
+    // the local network access note above is about; the mobile layout is not what this checks.
+    // Skipped here, before the ports are bound, so the other projects never touch them.
+    test.skip(test.info().project.name !== 'chromium', 'Runs in the chromium project only');
     const ihubOrigin = new URL(baseURL).origin;
     for (const host of [ALLOWED_HOST, OTHER_HOST]) {
       const html = hostPage(ihubOrigin, host);
@@ -84,7 +89,14 @@ test.describe('iHub inside iFinder: hosted mode and host theme', () => {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         response.end(html);
       });
-      await new Promise(resolve => server.listen(Number(new URL(host).port), 'localhost', resolve));
+      // A port that is taken fails here, with its error, not later as a frame that never loads.
+      await new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(Number(new URL(host).port), 'localhost', () => {
+          server.off('error', reject);
+          resolve();
+        });
+      });
       servers.push(server);
     }
   });
@@ -110,20 +122,20 @@ test.describe('iHub inside iFinder: hosted mode and host theme', () => {
     });
   });
 
-  test.afterAll(async ({ browser }) => {
+  // An API request context, not a browser: a skipped project launches no browser at all.
+  test.afterAll(async ({ playwright, baseURL }) => {
     await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))));
     if (!stored) return;
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    const login = await page.request.post('/api/auth/local/login', { data: ADMIN });
+    const request = await playwright.request.newContext({ baseURL });
+    const login = await request.post('/api/auth/local/login', { data: ADMIN });
     if (login.ok()) {
-      await putEmbedAuth(page.request, {
+      await putEmbedAuth(request, {
         enabled: stored.enabled,
         allowedHostOrigins: stored.allowedHostOrigins,
         hostTheme: stored.hostTheme
       });
     }
-    await context.close();
+    await request.dispose();
   });
 
   const backgroundOf = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);

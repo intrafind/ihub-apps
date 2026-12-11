@@ -114,6 +114,8 @@ const isPlainObject = value =>
  * @typedef {Object} HostThemeEvaluation
  * @property {HostThemeOutcome|null} outcome - null: not a theme message, ignored without a count
  * @property {Record<string, string>} [tokens] - iHub tokens to apply (`--if-primary`, …), validated and contrast-guarded
+ * @property {Record<string, string>} [accepted] - The validated tokens before the contrast guard, to guard again
+ *   against the page's colours when they change ({@link guardHostTokens})
  * @property {'light'|'dark'|null} [colorScheme] - The scheme the host asks for, null when none
  * @property {number} [droppedCount] - How many values were refused (unknown keys not counted)
  * @property {number} [fallbackCount] - How many colour pairs fell back for contrast
@@ -134,6 +136,8 @@ const isPlainObject = value =>
  * @param {string[]} [context.fontAllowlist] - Extra font names the admin allows (`embedAuth.hostThemeFonts`)
  * @param {(property: string, value: string) => boolean} [context.cssSupports] - `CSS.supports`, in the browser
  * @param {'intrafind'|'classic'} [context.look='intrafind'] - The look under the host's values, for the contrast guard
+ * @param {Record<string, string>|null} [context.pageColors] - The light colours the page shows without the
+ *   host's values (customer theme included), for the contrast guard; without them the look's stock values
  * @returns {HostThemeEvaluation}
  * @example
  * evaluateHostThemeMessage(event, {
@@ -146,7 +150,14 @@ export function evaluateHostThemeMessage(event, context) {
   const data = event?.data;
   if (!isPlainObject(data) || data.type !== HOST_THEME_TYPE) return { outcome: null };
 
-  const { parentWindow, allowedOrigins, fontAllowlist = [], cssSupports, look } = context || {};
+  const {
+    parentWindow,
+    allowedOrigins,
+    fontAllowlist = [],
+    cssSupports,
+    look,
+    pageColors = null
+  } = context || {};
   if (!parentWindow || event.source !== parentWindow) return { outcome: 'rejected_origin' };
   if (!isAllowedHostOrigin(event.origin, allowedOrigins)) return { outcome: 'rejected_origin' };
 
@@ -157,10 +168,7 @@ export function evaluateHostThemeMessage(event, context) {
   if (rejected.some(entry => entry.reason === 'too-many')) return { outcome: 'rejected_shape' };
   const droppedCount = rejected.filter(entry => entry.reason !== 'unknown-key').length;
 
-  const { fallbacks, tokens } = guardContrast(
-    accepted,
-    look === 'classic' ? 'classic' : 'intrafind'
-  );
+  const { fallbacks, tokens } = guardHostTokens(accepted, { look, pageColors });
 
   let outcome = 'applied';
   if (fallbacks.length > 0) outcome = 'contrast_fallback';
@@ -169,11 +177,35 @@ export function evaluateHostThemeMessage(event, context) {
   return {
     outcome,
     tokens,
+    accepted,
     colorScheme:
       data.colorScheme === 'light' || data.colorScheme === 'dark' ? data.colorScheme : null,
     droppedCount,
     fallbackCount: fallbacks.length
   };
+}
+
+/**
+ * The contrast guard for host tokens, in light mode: each pair is measured with the host's values
+ * over the colours the page shows (`pageColors`, the customer theme included), so a host page
+ * colour is checked against the text colour that stays, not against iHub's stock text. A refused
+ * role leaves the page's own value in place. Without `pageColors`, the look's stock values.
+ *
+ * @param {Record<string, string>} accepted - Validated iHub tokens
+ * @param {Object} [options]
+ * @param {'intrafind'|'classic'} [options.look='intrafind']
+ * @param {Record<string, string>|null} [options.pageColors] - Role → colour, e.g. `{ '--if-fg': '#ffffff' }`
+ * @returns {{ fallbacks: Array<Object>, tokens: Record<string, string> }}
+ * @example
+ * // A customer theme with white text on #111: a white host page is refused.
+ * guardHostTokens({ '--if-bg': '#ffffff' }, {
+ *   pageColors: { '--if-fg': '#ffffff', '--if-bg': '#111111', '--if-surface': '#111111' }
+ * }).tokens; // {}
+ */
+export function guardHostTokens(accepted, { look, pageColors = null } = {}) {
+  return guardContrast(accepted, look === 'classic' ? 'classic' : 'intrafind', {
+    page: pageColors
+  });
 }
 
 /**

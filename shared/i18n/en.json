@@ -2958,7 +2958,7 @@
       "httpOrigin": "{{origin}} is not served over HTTPS. The session cookie of the frame needs HTTPS, so signing in from that site will not work.",
       "hostThemeTitle": "Colours of the site",
       "hostThemeLabel": "Take the colours of the site that shows $t(product.nameShort)",
-      "hostThemeHint": "iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours.",
+      "hostThemeHint": "iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours. A $t(product.nameShort) that is already open in a site picks up a change when it loads next.",
       "hostThemeFontsLabel": "Other fonts the site may use",
       "hostThemeFontsHint": "Lato, Inter, Arial and Helvetica are always allowed. Add other font names, separated by commas. The font must also load in $t(product.nameShort), for example through custom CSS.",
       "hostThemeFontsInvalid": "Enter at most 20 font names, separated by commas, without quotes, for example: Open Sans, Roboto.",
