@@ -5,7 +5,11 @@ import { useState } from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import CommandMenu from '../../../client/src/features/chat/components/command-menu/CommandMenu';
-import { buildCommandMenuSections } from '../../../client/src/features/chat/components/command-menu/useCommandMenuItems';
+import { ToastProvider } from '../../../client/src/shared/components/ToastHost';
+import {
+  buildCommandMenuSections,
+  buildPanelSections
+} from '../../../client/src/features/chat/components/command-menu/useCommandMenuItems';
 
 /**
  * The one command menu of the chat input (#4225, iAssistant patterns): "+"
@@ -89,7 +93,13 @@ const skills = [
   { _type: 'skill', id: 's1', name: 'summarize', description: 'Summaries', serverName: 'Wiki' }
 ];
 
-function Harness({ via = 'plus', onPick = jest.fn(), websearchChange = jest.fn() }) {
+function Harness({
+  via = 'plus',
+  onPick = jest.fn(),
+  websearchChange = jest.fn(),
+  toolRows = [],
+  onConnect = null
+}) {
   const [state, setState] = useState({ open: false, via });
   const [web, setWeb] = useState(false);
   return (
@@ -105,7 +115,8 @@ function Harness({ via = 'plus', onPick = jest.fn(), websearchChange = jest.fn()
         }}
         attach={{ localUploadEnabled: true, onUpload: jest.fn(), cloudProviders: [] }}
         tools={{
-          rows: [],
+          rows: toolRows,
+          onConnect,
           enabledTools: [],
           onEnabledToolsChange: jest.fn(),
           hasMore: true,
@@ -163,6 +174,29 @@ describe('buildCommandMenuSections', () => {
     expect(sections[1].rows.map(row => row.kind)).toEqual(['toggle', 'drill']);
   });
 
+  it('hints at what picking a skill writes: the id of an MCP server skill', () => {
+    const serverSkill = {
+      _type: 'skill',
+      id: 'billing:deploy',
+      name: 'deploy',
+      scope: 'server',
+      serverName: 'Billing'
+    };
+    const hints = rows => rows.map(row => row.hint);
+    const root = buildCommandMenuSections({ t, prompts: [], skills: [...skills, serverSkill] });
+    expect(hints(root.find(section => section.id === 'skills').rows)).toEqual([
+      '/summarize',
+      '/billing:deploy'
+    ]);
+    const panel = buildPanelSections({
+      t,
+      panel: 'skills',
+      prompts: [],
+      skills: [...skills, serverSkill]
+    });
+    expect(hints(panel[0].rows)).toEqual(['/summarize', '/billing:deploy']);
+  });
+
   it('filters every section and leaves the drill-ins out', () => {
     const sections = buildCommandMenuSections({
       t,
@@ -178,6 +212,27 @@ describe('buildCommandMenuSections', () => {
 });
 
 describe('CommandMenu', () => {
+  it('shows and says that a connection could not be started', async () => {
+    const onConnect = jest.fn().mockRejectedValue(new Error('popup blocked'));
+    const jira = {
+      id: 'jira',
+      name: 'Jira',
+      connection: { mode: 'personal', status: 'not_connected', connectable: true }
+    };
+    render(
+      <ToastProvider>
+        <Harness toolRows={[jira]} onConnect={onConnect} />
+      </ToastProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('option', { name: /Connect Jira/ }));
+    });
+    expect(onConnect).toHaveBeenCalledWith(jira);
+    expect(await screen.findByText('The sign-in could not be started.')).toBeInTheDocument();
+    expect(mockAnnounce).toHaveBeenCalledWith('The sign-in could not be started.');
+  });
+
   it('opens from "+" with the focus in the filter and sections as named groups', () => {
     render(<Harness />);
     const trigger = screen.getByRole('button', { name: 'Commands' });

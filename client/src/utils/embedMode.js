@@ -31,15 +31,13 @@ export const EMBED_MODE_KEY = 'ihubEmbedMode';
 /**
  * Session-scoped counterparts of the `localStorage` entries embed mode must not touch. They keep
  * the names of the `localStorage` keys they replace: `ihubIntegrationSettings`
- * (`integrationSettings.js`), `ih-dark-mode` (`themePreference.js`), `ih-contrast`
- * (`contrastPreference.js`), `ih-look` (`look.js`) and `i18nextLng` (the i18next language cache).
- * `ihubHostTheme` has no `localStorage` counterpart: the host theme request of
- * `features/embed/hostThemeRequest.js`.
+ * (`integrationSettings.js`), `ih-dark-mode` (`themePreference.js`), `ih-look` (`look.js`) and
+ * `i18nextLng` (the i18next language cache). `ihubHostTheme` has no `localStorage` counterpart:
+ * the host theme request of `features/embed/hostThemeRequest.js`.
  */
 const EMBED_SESSION_KEYS = [
   'ihubIntegrationSettings',
   'ih-dark-mode',
-  'ih-contrast',
   'ih-look',
   'i18nextLng',
   'ihubHostTheme'

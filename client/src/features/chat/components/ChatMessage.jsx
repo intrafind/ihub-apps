@@ -1047,7 +1047,10 @@ function ChatMessage({
       aria-labelledby={showAnswerHeader ? answerHeaderId : undefined}
       className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} chat-widget-message ${isUser ? 'user' : 'assistant'}`}
       onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
+      onMouseLeave={() => {
+        // Focus inside (the thumbs-down comment, a menu) keeps the actions shown.
+        if (!messageRef.current?.contains(document.activeElement)) setShowActions(false);
+      }}
       onFocus={() => setShowActions(true)}
       onBlur={e => {
         // Only hide actions if focus is leaving the entire message container
@@ -1510,7 +1513,7 @@ function ChatMessage({
             data-testid="answer-toolbar"
             data-pinned={toolbarPinned ? 'true' : undefined}
             className={`flex flex-wrap items-center gap-0.5 text-xs transition-opacity duration-200 ${
-              actionsVisible ? 'opacity-100' : 'opacity-0'
+              actionsVisible ? 'opacity-100' : 'opacity-0 focus-within:opacity-100'
             }`}
           >
             <div className="relative inline-flex items-center" ref={copyMenuRef}>

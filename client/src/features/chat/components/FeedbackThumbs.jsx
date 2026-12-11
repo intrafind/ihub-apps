@@ -128,7 +128,9 @@ export default function FeedbackThumbs({ onSubmit, initial = null, disabled = fa
         >
           <Icon name="thumbs-down" size="sm" solid={value === 'down'} />
         </button>
-        <span id={downStateId} className="sr-only">
+        {/* Only the description of the thumb: hidden from the reading order,
+            aria-describedby still reads hidden text. */}
+        <span id={downStateId} hidden>
           {t('feedback.recordedDown', 'Recorded: not helpful')}
         </span>
         {popover.open && (

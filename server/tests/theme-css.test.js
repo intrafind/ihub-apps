@@ -280,10 +280,7 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     const light = ruleBody(css, 'html:root');
     assert.match(light, /--if-font-sans: Lato, sans-serif;/);
     assert.match(light, /--if-radius-control: 4px;/);
-    assert.equal(
-      IMPORTED_LIGHT_SELECTOR,
-      'html:root:not(:where([data-theme="dark"], [data-contrast="more"]))'
-    );
+    assert.equal(IMPORTED_LIGHT_SELECTOR, 'html:root:not(:where([data-theme="dark"]))');
   });
 
   it('lets a theme colour the admin changed win over the import', () => {
@@ -332,6 +329,17 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
     assert.match(generateThemeCSS(theme), /#0060a0/);
     assert.equal(generateThemeCSS(theme, { importEnabled: false }), getDefaultThemeCSS());
+  });
+
+  it('sizes the derived shares without the import while the switch is off', () => {
+    const own = { backgroundColor: '#1a1a1a' };
+    const theme = { ...own, imported: imported({ '--if-fg': '#555555' }) };
+    for (const look of ['classic', 'intrafind']) {
+      assert.equal(
+        generateThemeCSS(theme, { look, importEnabled: false }),
+        generateThemeCSS(own, { look })
+      );
+    }
   });
 
   it('drops invalid stored tokens and keeps cssVariables on top', () => {
