@@ -172,7 +172,11 @@ describe('GET /api/help/pages/:pageName', () => {
   test('returns a user page', async () => {
     const res = await asUser(request(app).get('/api/help/pages/user-guide.md'));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ path: 'user-guide.md', title: 'User Guide', audience: 'user' });
+    expect(res.body).toMatchObject({
+      path: 'user-guide.md',
+      title: 'User Guide',
+      audience: 'user'
+    });
     expect(res.body.markdown).toContain('Chat with zebras');
   });
 

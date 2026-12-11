@@ -17,15 +17,15 @@ jest.mock('react-i18next', () => ({
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => mockPlatform
 }));
-jest.mock('../../../client/src/features/admin/components/docs/DocsViewer', () => ({
+jest.mock('../../../client/src/features/admin/pages/AdminDocsPage', () => ({
   __esModule: true,
-  default: ({ source, title }) => (
+  DocsViewer: ({ source, title }) => (
     <p>
       viewer {title} {source.routeBase} {source.homePage}
     </p>
   )
 }));
-jest.mock('../../../client/src/features/admin/components/docs/docsSource', () => ({
+jest.mock('../../../client/src/features/help/utils/helpDocsSource', () => ({
   HELP_DOCS_SOURCE: { routeBase: '/help', homePage: 'user-guide.md', scrollerId: 'help-content' }
 }));
 jest.mock('../../../client/src/pages/error/NotFound', () => ({

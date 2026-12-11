@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
-import DocsViewer from '../../admin/components/docs/DocsViewer';
-import { HELP_DOCS_SOURCE } from '../../admin/components/docs/docsSource';
+import { DocsViewer } from '../../admin/pages/AdminDocsPage';
+import { HELP_DOCS_SOURCE } from '../utils/helpDocsSource';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
