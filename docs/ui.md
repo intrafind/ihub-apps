@@ -731,6 +731,14 @@ Which value wins, from weakest to strongest:
 2. The `theme.*` colours.
 3. `theme.cssVariables` and `theme.darkMode.cssVariables`.
 
+### After upgrading from a version where the colours had no effect
+
+Older versions saved the theme colours but did not apply them. If you set colours or CSS variables there, check these points once after the upgrade:
+
+- **Custom CSS that reads `--ih-*` variables.** Change `var(--ih-primary)` and the other `--ih-*` variables to the matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only for a colour you changed.
+- **Invalid colours.** iHub does not save the UI settings while a colour is invalid, such as `e30613` without `#`, even when you change something else. **Theme & styles** marks such a colour. Dark-mode CSS variables and the dark-mode `primaryDark` and `accentColor` have no field there: the save message names them, and you correct or remove them in `ui.json`.
+- **CSS variables in dark mode.** A CSS variable now applies only in the mode you set it for. If custom CSS uses one of your variables in dark mode, add it to `theme.darkMode.cssVariables` as well. Keep the dark values you already have.
+
 ## Diagram Colors
 
 Diagrams in chat responses are drawn with [Mermaid](https://mermaid.js.org/) in its default theme. The `theme` colors above do not apply to them. There are two ways to give diagrams your own palette.
