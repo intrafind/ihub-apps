@@ -103,7 +103,7 @@ export function itemDialogTabOwnsUsage(tab) {
 export function itemDialogHeaderClassName(compact) {
   const motion =
     'motion-safe:transition-[padding] motion-safe:duration-200 motion-reduce:transition-none';
-  const border = 'border-b border-gray-200 dark:border-gray-700';
+  const border = 'border-b border-gray-200 dark:border-gray-700'; // palette-ok: moved unchanged from AddProjectItemDialog.jsx, where add-item-dialog-regression.test.jsx pins main's header classes
   return compact
     ? `h-11 px-4 flex items-center gap-3 min-w-0 ${border} ${motion}`
     : `px-6 pt-5 pb-3 ${border} ${motion}`;

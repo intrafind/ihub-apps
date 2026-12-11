@@ -193,11 +193,9 @@ const renderList = () =>
     </MemoryRouter>
   );
 
-const tile = name => screen.getByRole('button', { name }).closest('[role="listitem"]');
+const tile = name => screen.getByRole('link', { name }).closest('li');
 const tileNames = () =>
-  screen
-    .queryAllByRole('listitem')
-    .map(item => within(item).getAllByRole('button')[0].getAttribute('aria-label'));
+  screen.queryAllByRole('listitem').map(item => within(item).getAllByRole('link')[0].textContent);
 
 beforeEach(() => {
   invalidateAppsCache();
@@ -218,7 +216,7 @@ describe('with the feature off', () => {
 
   test('the page is the one it was and sends no new request', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Chat' });
+    await screen.findByRole('link', { name: 'Chat' });
 
     expect(tileNames()).toEqual(['Chat', 'Translator']);
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
@@ -232,7 +230,7 @@ describe('with the feature off', () => {
   test('a missing feature entry reads as off', async () => {
     mockState.features = {};
     renderList();
-    await screen.findByRole('button', { name: 'Chat' });
+    await screen.findByRole('link', { name: 'Chat' });
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
     expect(mockApi.fetchUserApps).not.toHaveBeenCalled();
   });
@@ -247,7 +245,7 @@ describe('with the feature off', () => {
 test('an anonymous viewer gets the old page although the feature is on', async () => {
   mockState.auth = { user: { id: 'anonymous' }, isAuthenticated: false, isLoading: false };
   renderList();
-  await screen.findByRole('button', { name: 'Chat' });
+  await screen.findByRole('link', { name: 'Chat' });
   expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument();
   expect(mockApi.fetchUserApps).not.toHaveBeenCalled();
   expect(mockApi.fetchUserAppsConfig).not.toHaveBeenCalled();
@@ -256,7 +254,7 @@ test('an anonymous viewer gets the old page although the feature is on', async (
 describe('with the feature on', () => {
   test('one list of admin and personal apps, loaded with scope "personal"', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
 
     expect(mockApi.fetchApps).toHaveBeenCalledTimes(1);
     expect(mockApi.fetchUserApps).toHaveBeenCalledTimes(1);
@@ -280,7 +278,7 @@ describe('with the feature on', () => {
     const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
     mockApi.fetchUserApps.mockRejectedValue(new Error('boom'));
     renderList();
-    await screen.findByRole('button', { name: 'Chat' });
+    await screen.findByRole('link', { name: 'Chat' });
     expect(tileNames()).toEqual(['Chat', 'Translator']);
     quiet.mockRestore();
   });
@@ -296,7 +294,7 @@ describe('with the feature on', () => {
 
   test('a personal tile says "Mine", "Offered to you" or the owner\'s name; an admin tile says nothing', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
 
     expect(within(tile('Job ad writer')).getByTestId('user-app-badge')).toHaveTextContent('Mine');
     expect(within(tile('Reply to a customer')).getByTestId('user-app-badge')).toHaveTextContent(
@@ -405,7 +403,7 @@ describe('with the feature on', () => {
     };
     mockApi.fetchApps.mockResolvedValue([ADMIN_APPS[0], { ...ADMIN_APPS[1], category: 'writing' }]);
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Utility' }));
     await waitFor(() => expect(tileNames()).toEqual(['Chat']));
@@ -418,7 +416,7 @@ describe('with the feature on', () => {
 
   test('the menu of a tile offers what the permissions allow', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
 
     fireEvent.click(
       within(tile('Job ad writer')).getByRole('button', { name: 'Actions for "Job ad writer"' })
@@ -435,7 +433,7 @@ describe('with the feature on', () => {
 
   test('a member with "Can use" gets Duplicate and Leave, and no menu on an admin tile', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Reply to a customer' });
+    await screen.findByRole('link', { name: 'Reply to a customer' });
 
     expect(within(tile('Chat')).queryByRole('button', { name: /^Actions for/ })).toBeNull();
     fireEvent.click(
@@ -452,7 +450,7 @@ describe('with the feature on', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Leave' }));
     await waitFor(() => expect(mockApi.leaveUserApp).toHaveBeenCalledWith(SHARED.id));
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Reply to a customer' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Reply to a customer' })).toBeNull()
     );
   });
 
@@ -461,7 +459,7 @@ describe('with the feature on', () => {
       { ...SHARED, permissions: permissions('user', { canLeave: false }) }
     ]);
     renderList();
-    await screen.findByRole('button', { name: 'Reply to a customer' });
+    await screen.findByRole('link', { name: 'Reply to a customer' });
     fireEvent.click(
       within(tile('Reply to a customer')).getByRole('button', {
         name: 'Actions for "Reply to a customer"'
@@ -484,7 +482,7 @@ describe('with the feature on', () => {
       }
     });
     renderList();
-    await screen.findByRole('button', { name: 'Reply to a customer' });
+    await screen.findByRole('link', { name: 'Reply to a customer' });
     fireEvent.click(
       within(tile('Reply to a customer')).getByRole('button', {
         name: 'Actions for "Reply to a customer"'
@@ -496,7 +494,7 @@ describe('with the feature on', () => {
 
   test('the receiver of an offer reaches it from the tile and from the menu', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Meeting notes' });
+    await screen.findByRole('link', { name: 'Meeting notes' });
     fireEvent.click(
       within(tile('Meeting notes')).getByRole('button', { name: 'Actions for "Meeting notes"' })
     );
@@ -507,13 +505,13 @@ describe('with the feature on', () => {
 
   test('the tile of an offered app opens the editor with the offer, not the chat', async () => {
     renderList();
-    fireEvent.click(await screen.findByRole('button', { name: 'Meeting notes' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Meeting notes' }));
     expect(await screen.findByTestId('location')).toHaveTextContent(`/apps/${OFFERED.id}/edit`);
   });
 
   test('an open menu is not covered by the trigger of the next tile', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
     const trigger = within(tile('Job ad writer')).getByRole('button', {
       name: 'Actions for "Job ad writer"'
     });
@@ -530,7 +528,7 @@ describe('with the feature on', () => {
     const COPY = personalApp(7, 'Job ad writer (copy)', 'owner');
     mockApi.duplicateUserApp.mockResolvedValue(COPY);
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
     mockApi.fetchUserApps.mockResolvedValue([...PERSONAL, COPY]);
     fireEvent.click(
       within(tile('Job ad writer')).getByRole('button', { name: 'Actions for "Job ad writer"' })
@@ -542,14 +540,14 @@ describe('with the feature on', () => {
       )
     );
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Job ad writer (copy)' })).toHaveFocus()
+      expect(screen.getByRole('link', { name: 'Job ad writer (copy)' })).toHaveFocus()
     );
   });
 
   test('Leave says what it did and moves the focus to the selected scope', async () => {
     mockApi.leaveUserApp.mockResolvedValue(undefined);
     renderList();
-    await screen.findByRole('button', { name: 'Reply to a customer' });
+    await screen.findByRole('link', { name: 'Reply to a customer' });
     mockApi.fetchUserApps.mockResolvedValue(PERSONAL.filter(app => app !== SHARED));
     fireEvent.click(
       within(tile('Reply to a customer')).getByRole('button', {
@@ -567,7 +565,7 @@ describe('with the feature on', () => {
 
   test('Delete asks first, deletes, and reloads the list', async () => {
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
     fireEvent.click(
       within(tile('Job ad writer')).getByRole('button', { name: 'Actions for "Job ad writer"' })
     );
@@ -582,7 +580,7 @@ describe('with the feature on', () => {
     mockApi.fetchUserApps.mockResolvedValue(PERSONAL.filter(app => app !== MINE));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(mockApi.deleteUserApp).toHaveBeenCalledWith(MINE.id));
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Job ad writer' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Job ad writer' })).toBeNull());
     expect(mockApi.fetchUserApps).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('user-apps-status')).toHaveTextContent('"Job ad writer" deleted.');
   });
@@ -594,7 +592,7 @@ describe('with the feature on', () => {
       }
     });
     renderList();
-    await screen.findByRole('button', { name: 'Job ad writer' });
+    await screen.findByRole('link', { name: 'Job ad writer' });
     fireEvent.click(
       within(tile('Job ad writer')).getByRole('button', { name: 'Actions for "Job ad writer"' })
     );
