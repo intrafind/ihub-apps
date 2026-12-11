@@ -133,15 +133,17 @@ const colorArgument = token => (token === 'none' ? 0 : Number(token));
  */
 export function colorFunctionAsRgb(value) {
   if (!value.startsWith('color(') || !value.endsWith(')')) return value;
-  const [channelPart, alphaPart, ...rest] = value.slice(6, -1).split(' / ');
-  const [space, ...channels] = channelPart.split(' ');
-  if (rest.length > 0 || channels.length !== 3 || !Object.hasOwn(COLOR_SPACES, space)) return value;
+  const parts = value.slice(6, -1).split(' / ');
+  const [space, ...channels] = parts[0].split(' ');
+  if (parts.length > 2 || channels.length !== 3 || !Object.hasOwn(COLOR_SPACES, space))
+    return value;
+  const hasAlpha = parts.length === 2;
   const numbers = channels.map(colorArgument);
-  const alphaValue = alphaPart === undefined ? 1 : colorArgument(alphaPart);
+  const alphaValue = hasAlpha ? colorArgument(parts[1]) : 1;
   if (![...numbers, alphaValue].every(Number.isFinite)) return value;
   const channel = linear => Math.round(Math.min(1, Math.max(0, encodeSrgb(linear))) * 255);
   const [r, g, b] = COLOR_SPACES[space](numbers).map(channel);
-  const alpha = alphaPart === undefined ? '' : ` / ${alphaValue}`;
+  const alpha = hasAlpha ? ` / ${alphaValue}` : '';
   return `rgb(${r} ${g} ${b}${alpha})`;
 }
 
