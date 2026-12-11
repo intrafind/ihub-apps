@@ -19,9 +19,10 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
  * and returns to the star that opened it, Tab stays inside, and Escape closes
  * it (after a "Discard changes?" question once a comment was typed). A failed
  * submission shows as an inline message next to the comment field (which it
- * describes), not a browser alert. The error and the thank-you note are said
- * through the page's one live region (`useAnnounce()`), not a region of their
- * own (tests/unit/client/live-region-ratchet.test.jsx).
+ * describes), not a browser alert. The error is said through the page's one
+ * live region (`useAnnounce()`), not a region of its own
+ * (tests/unit/client/live-region-ratchet.test.jsx); the thank-you note takes
+ * the focus, so it is read out as well.
  *
  * Rendered through a portal to `<body>`, so it is not part of the chat's live
  * region and no transformed ancestor clips its fixed backdrop.
@@ -62,9 +63,13 @@ export default function MessageFeedbackDialog({
     if (isOpen && error) announce(error);
   }, [isOpen, error, announce]);
 
+  // The form, which held the focus, is gone once the feedback is sent: the
+  // focus moves to the thank-you note (read out as it takes the focus) until
+  // the dialog closes and returns the focus to the star.
+  const thankYouRef = useRef(null);
   useEffect(() => {
-    if (isOpen && submitted) announce(t('feedback.thankYou', 'Thank you for your feedback!'));
-  }, [isOpen, submitted, announce, t]);
+    if (isOpen && submitted) thankYouRef.current?.focus();
+  }, [isOpen, submitted]);
 
   if (!isOpen || typeof document === 'undefined') return null;
 
@@ -96,7 +101,12 @@ export default function MessageFeedbackDialog({
           </div>
 
           {submitted ? (
-            <div className="text-center py-4" data-testid="feedback-thank-you">
+            <div
+              ref={thankYouRef}
+              tabIndex={-1}
+              className="text-center py-4 focus:outline-hidden"
+              data-testid="feedback-thank-you"
+            >
               <Icon name="check-circle" size="2xl" className="text-success mx-auto mb-2" />
               <p>{t('feedback.thankYou', 'Thank you for your feedback!')}</p>
             </div>

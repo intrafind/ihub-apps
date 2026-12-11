@@ -6,16 +6,19 @@ import { useEffect } from 'react';
 // every dialog that renders a Button (ConfirmDialog, Modal footers) would then
 // depend on.
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
+import { IS_DEV_BUILD } from '../utils/isDevBuild';
 
 /**
- * Classes every variant shares: layout, the radius token, the focus outline
- * (2px `--if-focus` with a 2px offset, so it never sits directly on a primary
- * fill) and the disabled look. `aria-disabled` gets the same look as
+ * Classes every variant shares: layout, a 1px border (transparent unless the
+ * variant colours it, so every variant has the same box), the radius token,
+ * the focus ring and the disabled look. The ring is the Classic one: 2px in
+ * `--if-focus`, offset by 2px in the surface colour, so it never sits
+ * directly on a primary fill. `aria-disabled` gets the same look as
  * `disabled`, for buttons that stay focusable while they cannot act.
  */
 export const BUTTON_BASE_CLASS =
-  'inline-flex items-center justify-center gap-1.5 rounded-control font-medium transition-colors ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ' +
+  'inline-flex items-center justify-center gap-2 border border-transparent rounded-control text-sm font-medium transition-colors ' +
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface ' +
   'disabled:opacity-50 disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 /**
@@ -23,18 +26,23 @@ export const BUTTON_BASE_CLASS =
  * customer theme or a new look reaches every button without a code change.
  */
 export const BUTTON_VARIANT_CLASSES = {
-  primary: 'bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed',
+  primary:
+    'bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed focus-visible:ring-focus',
   secondary:
-    'border border-button-secondary-border bg-button-secondary text-button-secondary-fg ' +
-    'hover:bg-button-secondary-hover active:bg-button-secondary-hover',
-  ghost: 'bg-transparent text-fg-muted hover:bg-subtle hover:text-fg active:bg-subtle-strong',
-  danger: 'bg-danger-fill text-white hover:bg-danger-fill-hover active:bg-danger-fill-hover'
+    'border-button-secondary-border bg-button-secondary text-button-secondary-fg ' +
+    'hover:bg-button-secondary-hover active:bg-button-secondary-hover focus-visible:ring-focus',
+  ghost:
+    'bg-transparent text-fg-muted hover:bg-subtle hover:text-fg active:bg-subtle-strong focus-visible:ring-focus',
+  danger:
+    'bg-danger-fill text-white hover:bg-danger-fill-hover active:bg-danger-fill-hover focus-visible:ring-danger'
 };
 
 /**
- * Sizes. `md` is 36px high; `min-h-*` instead of a fixed height lets a long
- * label wrap at large text sizes (WCAG 1.4.4) instead of being clipped.
- * `icon` is a 36px square for a button that shows only an icon.
+ * Sizes. `md` is at least 36px high; with its padding and the 1px border a
+ * one-line label makes it 38px, the height of the shared dialogs' buttons
+ * before `Button`. `min-h-*` instead of a fixed height lets a long label wrap
+ * at large text sizes (WCAG 1.4.4) instead of being clipped. `icon` is a
+ * 36px square for a button that shows only an icon.
  */
 export const BUTTON_SIZE_CLASSES = {
   sm: 'min-h-8 px-3 py-1 text-sm',
@@ -60,10 +68,6 @@ export function buttonClassName({ variant = 'primary', size = 'md', className = 
   const sizeClass = BUTTON_SIZE_CLASSES[size] || BUTTON_SIZE_CLASSES.md;
   return [BUTTON_BASE_CLASS, variantClass, sizeClass, className].filter(Boolean).join(' ');
 }
-
-/** True outside a production build, where a developer can act on a warning. */
-const isDevelopment = () =>
-  typeof process !== 'undefined' && process.env?.NODE_ENV !== 'production';
 
 /**
  * The shared button of the client. Use it for every new button instead of
@@ -119,7 +123,7 @@ function Button({
 
   const missingIconLabel = size === 'icon' && !rest['aria-label'] && !rest['aria-labelledby'];
   useEffect(() => {
-    if (missingIconLabel && isDevelopment()) {
+    if (missingIconLabel && IS_DEV_BUILD) {
       console.warn(
         'Button: an icon-only button (size="icon") needs an aria-label or aria-labelledby.'
       );

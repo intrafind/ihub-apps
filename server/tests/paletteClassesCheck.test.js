@@ -54,6 +54,17 @@ describe('check-palette-classes: the matcher', () => {
     ]);
   });
 
+  it('knows the newer hues and the inset and text-shadow utilities', () => {
+    assert.deepEqual(
+      findPaletteClasses('"bg-mauve-100 text-olive-700 border-mist-200 fill-taupe-500"'),
+      ['bg-mauve-100', 'text-olive-700', 'border-mist-200', 'fill-taupe-500']
+    );
+    assert.deepEqual(
+      findPaletteClasses('"inset-shadow-gray-200 inset-ring-red-500/20 text-shadow-sky-300"'),
+      ['inset-shadow-gray-200', 'inset-ring-red-500/20', 'text-shadow-sky-300']
+    );
+  });
+
   it('ignores black, white, arbitrary values and hues inside longer words', () => {
     assert.deepEqual(findPaletteClasses('"bg-black/50 text-white bg-[#4f46e5]"'), []);
     assert.deepEqual(findPaletteClasses('"my-text-gray-500 bg-gray-100x"'), []);
@@ -105,12 +116,53 @@ describe('check-palette-classes: the diff', () => {
       ),
       []
     );
-    // Moved to another file in the same change.
+    // Moved to another line of the same file.
+    const movedWithin = [
+      'diff --git a/client/src/A.jsx b/client/src/A.jsx',
+      '--- a/client/src/A.jsx',
+      '+++ b/client/src/A.jsx',
+      '@@ -3 +2,0 @@',
+      '-<p className="bg-red-50" />',
+      '@@ -20,0 +20 @@',
+      '+<p className="bg-red-50" />'
+    ].join('\n');
+    assert.deepEqual(classes(movedWithin), []);
+  });
+
+  it('credits a removed class only to its own file', () => {
     const moved = [
       diffOf('client/src/A.jsx', ['<p className="bg-red-50" />'], []),
       diffOf('client/src/B.jsx', [], ['<p className="bg-red-50" />'])
     ].join('\n');
-    assert.deepEqual(classes(moved), []);
+    assert.deepEqual(findNewPaletteClasses(moved), [
+      { file: 'client/src/B.jsx', line: 10, className: 'bg-red-50' }
+    ]);
+    // One removal credits one addition, not two.
+    assert.deepEqual(
+      classes(
+        diffOf(
+          'client/src/A.jsx',
+          ['<p className="bg-red-50" />'],
+          ['<p className="bg-red-50" />', '<i className="bg-red-50" />']
+        )
+      ),
+      ['bg-red-50']
+    );
+  });
+
+  it('keeps the classes of a renamed file', () => {
+    const renamed = [
+      'diff --git a/client/src/Old.jsx b/client/src/New.jsx',
+      'similarity index 90%',
+      'rename from client/src/Old.jsx',
+      'rename to client/src/New.jsx',
+      '--- a/client/src/Old.jsx',
+      '+++ b/client/src/New.jsx',
+      '@@ -4 +4 @@',
+      '-export function Old() { return <p className="text-gray-500" />; }',
+      '+export function New() { return <p className="text-gray-500" />; }'
+    ].join('\n');
+    assert.deepEqual(classes(renamed), []);
   });
 
   it('flags a class an edited line adds next to the ones it keeps', () => {
@@ -126,7 +178,43 @@ describe('check-palette-classes: the diff', () => {
     );
   });
 
-  it('skips a line marked palette-ok', () => {
+  it('ignores classes named in comments', () => {
+    const file = 'client/src/A.jsx';
+    assert.deepEqual(
+      classes(
+        diffOf(
+          file,
+          [],
+          [
+            '// was bg-indigo-600 before the tokens',
+            'const a = 1; /* text-gray-500 is gone */',
+            '{/* border-red-200 */}',
+            '/**',
+            ' * Replaces `bg-blue-500`.',
+            ' */',
+            '<a href="https://example.com/x" className="bg-blue-50" />'
+          ]
+        )
+      ),
+      ['bg-blue-50']
+    );
+    // A block comment over several added lines.
+    assert.deepEqual(
+      classes(
+        diffOf(file, [], ['/* old:', '   bg-gray-100 text-gray-700', '*/ const c = "bg-sky-50";'])
+      ),
+      ['bg-sky-50']
+    );
+  });
+
+  it('needs a reason after palette-ok', () => {
+    assert.deepEqual(
+      classes(diffOf('client/src/A.jsx', [], ['<p className="bg-blue-600" /> {/* palette-ok */}'])),
+      ['bg-blue-600']
+    );
+  });
+
+  it('skips a line marked palette-ok with a reason', () => {
     assert.deepEqual(
       classes(
         diffOf(

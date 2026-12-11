@@ -183,7 +183,7 @@ nowhere in `client/src` outside `Switch.jsx`, and there is no checkbox styled as
 | `Switch` | Any on/off setting | Native `<button role="switch" aria-checked>`: in the tab order, Space and Enter toggle it, disabled by `disabled` or an enclosing `<fieldset disabled>`. Sizes `sm` and `md`, dark mode. |
 | `Badge` | Short status or kind labels ("Preview", "Installed", "Read and write") | Tones `neutral`, `info`, `success`, `warning`, `danger`, `accent`, `highlight` in `soft` or `outline`; every light and dark pair keeps 4.5:1 text contrast. The text carries the meaning. |
 | `StatusDot` | The health of an integration, connection or server | Statuses `ok`, `warn`, `degraded`, `error`, `off`. The status is always in text as well: visually hidden by default, next to the dot with `showLabel`. `off` is a hollow ring. |
-| `Button` | Every button | Variants `primary`, `secondary`, `ghost`, `danger` and sizes `sm`, `md` (36px), `icon`, all from design tokens. A 2px focus outline with offset; `disabled` sets `disabled` and `aria-disabled`; `loading` sets `aria-busy`, shows a spinner and keeps the label. An `icon` button without `aria-label` logs a warning in development. See [Design tokens](design-tokens.md#buttons). |
+| `Button` | Every button | Variants `primary`, `secondary`, `ghost`, `danger` and sizes `sm`, `md` (at least 36px), `icon`, all from design tokens. A 2px focus ring with offset; `disabled` sets `disabled` and `aria-disabled`; `loading` sets `aria-busy`, shows a spinner and keeps the label. An `icon` button without `aria-label` logs a warning in development. See [Design tokens](design-tokens.md#buttons). |
 | `Drawer` | A panel that slides in from the right (details, history) | `role="dialog"` with `aria-modal`, named by its `title`; focus moves in on open, Tab stays inside, Escape and the backdrop close it, focus returns to the opener, the page does not scroll behind it, full width on phones. A dialog stacked on top (with its own `aria-modal`) keeps Escape and Tab. |
 
 A switch needs a name. Give it one of `label` (rendered by the switch, with an optional
@@ -341,7 +341,7 @@ Normal text needs 4.5:1 (3:1 for large text and for icons or borders that carry 
 
 Placeholders and the end-user field borders come from design tokens that pass in both modes. Placeholders use `--if-fg-subtle` (the base style, or `placeholder-fg-subtle`): gray-500 in light mode (4.84:1 on white, 4.63:1 on gray-50) and gray-400 in dark mode (5.64:1 on gray-800). Field borders use `border-line-control`: gray-500 in light mode (4.84:1 on white) and gray-400 in dark mode (5.64:1 on gray-800). The chat's message box uses it.
 
-Use `text-xs` (12px) as the smallest text size. No class or stylesheet in `client/src` sets a smaller size (`text-[11px]`, `text-[0.625rem]`, `font-size: 0.6875rem`); `tests/unit/client/a11y-contrast-and-hidden-panels.test.jsx` checks the classes.
+Use `text-xs` (12px) as the smallest text size. No arbitrary size class (`text-[11px]`, `text-[.625rem]`) and no `font-size` in a stylesheet, `<style>` block or inline style of the client sets a smaller size; `tests/unit/client/a11y-contrast-and-hidden-panels.test.jsx` checks `client/src`, `client/office`, `client/extension` and `client/nextcloud`. Sizes set from JavaScript (`style={{ fontSize }}`, SVG text in charts) are not checked.
 
 ### Admin form fields
 

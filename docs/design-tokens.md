@@ -95,13 +95,13 @@ Use `Button` from `client/src/shared/components/Button.jsx` for every new button
 | Prop | Values | Default |
 | --- | --- | --- |
 | `variant` | `primary` (`bg-primary`, `text-on-primary`), `secondary` (the `--if-button-secondary-*` tokens: in Classic white with a gray border; a look can set a fill and a transparent border), `ghost` (transparent, `text-fg-muted`), `danger` (`bg-danger-fill`, white) | `primary` |
-| `size` | `sm` (32px), `md` (36px), `icon` (36px square) | `md` |
+| `size` | `sm` (at least 32px), `md` (at least 36px), `icon` (36px square) | `md` |
 | `disabled` | sets `disabled` and `aria-disabled`; clicks do nothing | `false` |
 | `loading` | sets `aria-busy` and `aria-disabled`, shows a spinner, keeps the label | `false` |
 | `as` | another element or component, for example `'a'` or react-router's `Link` | `'button'` |
 | `type` | the type of a `<button>` | `'button'` |
 
-Every other prop (`onClick`, `aria-*`, `title`, `ref`) goes to the element. `className` is for layout (`w-full`, margins), not colours. An `icon` button needs an `aria-label`; in development a missing one logs a warning. The radius is `--if-radius-control`; the focus outline is 2px `--if-focus` with a 2px offset.
+Every other prop (`onClick`, `aria-*`, `title`, `ref`) goes to the element. `className` is for layout (`w-full`, margins), not colours. An `icon` button needs an `aria-label`; in development a missing one logs a warning. The radius is `--if-radius-control`; the focus ring is 2px `--if-focus` (`--if-danger` on `danger`) with a 2px offset. Every variant has a 1px border, transparent unless the variant colours it, so a one-line `md` button is 38px high, as the shared dialogs' buttons were.
 
 ```jsx
 import Button from '../../shared/components/Button';
@@ -115,15 +115,15 @@ import Button from '../../shared/components/Button';
 
 A button that must stay focusable while it cannot act (a dialog's Confirm that waits for typed text) passes `aria-disabled="true"` instead of `disabled`, and its handler ignores the click. `buttonClassName({ variant, size })` returns the classes for an element that cannot render `Button` itself.
 
-`ConfirmDialog`, `SecretRevealDialog`, `ModelDetailsPopup`, `ShortLinkDetailsPopup` and the chat's rating dialog use it. Other buttons move over as their code is touched.
+`ConfirmDialog`, `SecretRevealDialog` and the chat's rating dialog use it, and the primary buttons of `ModelDetailsPopup` and `ShortLinkDetailsPopup`. Their Close buttons stay as they are: their Classic look matches no variant. Other buttons move over as their code is touched.
 
 ## Colour classes in new code
 
 A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-500`, `dark:hover:border-red-300/50`, …) to the client. The **Palette Colour Classes** check (`.github/workflows/palette-classes.yml`) fails and marks each new class on the changed line. Use the semantic utilities in [Tokens and utilities](#tokens-and-utilities) instead.
 
-- **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret` and `shadow` with any Tailwind palette hue and a shade, with variants and opacity.
-- **What is not new:** a class a removed line of the same pull request had. Editing a line (`text-[10px]` to `text-xs`) or moving a class string keeps its classes and passes. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
-- **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. If the role is common, propose a token instead.
+- **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`, without their comments. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `inset-ring`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret`, `shadow`, `inset-shadow` and `text-shadow` with any Tailwind palette hue (also `mauve`, `olive`, `mist`, `taupe`) and a shade, with variants and opacity.
+- **What is not new:** a class a removed line of the same file had. Editing a line (`text-[10px]` to `text-xs`), moving a class within a file or renaming the file passes; moving a class into another file counts as new. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
+- **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. A bare `palette-ok` without a reason does not count. If the role is common, propose a token instead.
 
 Run it locally before you push; it compares your working tree with the merge base:
 

@@ -15,7 +15,10 @@ import { sendMessageFeedback } from '../../../client/src/api';
  */
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_key, fallback) => fallback || _key, i18n: { language: 'en' } })
+  useTranslation: () => ({
+    t: (key, fallback) => (typeof fallback === 'string' ? fallback : fallback?.defaultValue || key),
+    i18n: { language: 'en' }
+  })
 }));
 
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
@@ -101,6 +104,26 @@ describe('ChatMessage sender label', () => {
     expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
   });
 
+  it('gives the placeholder of an answer without words yet no sender label', () => {
+    renderMessage({ ...assistantMessage, content: '', loading: true });
+    expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
+  });
+
+  it('labels an answer that is still streaming in', () => {
+    renderMessage({ ...assistantMessage, loading: true });
+    expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
+  });
+
+  it('gives a question the assistant waits on no sender label', () => {
+    renderMessage({
+      ...assistantMessage,
+      content: '',
+      clarification: { question: 'Which year?', inputType: 'text' },
+      clarificationAnswered: false
+    });
+    expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
+  });
+
   it('gives an error notice no sender label', () => {
     renderMessage({ ...assistantMessage, error: true, content: 'Something failed' });
     expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
@@ -112,7 +135,8 @@ describe('ChatMessage action buttons', () => {
     renderMessage();
     expect(screen.getByRole('button', { name: 'pages.appChat.copyToClipboard' })).toBeVisible();
     const options = screen.getByRole('button', { name: 'Copy Options' });
-    expect(options).toHaveAttribute('aria-haspopup', 'true');
+    // A disclosure of three buttons, not a menu.
+    expect(options).not.toHaveAttribute('aria-haspopup');
     expect(options).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(options);
     expect(options).toHaveAttribute('aria-expanded', 'true');
@@ -202,6 +226,32 @@ describe('ChatMessage feedback dialog', () => {
 
     alertSpy.mockRestore();
     errorSpy.mockRestore();
+    console.log.mockRestore();
+  });
+
+  it('throws a discarded comment away', async () => {
+    openDialog();
+    const comment = screen.getByRole('textbox', { name: 'Comment' });
+    fireEvent.change(comment, { target: { value: 'Too long' } });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // A typed comment asks first.
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    expect(screen.queryByRole('dialog', { name: 'Rate this response' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rate 4 stars' }));
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('');
+  });
+
+  it('moves the focus to the thank-you note once the feedback is sent', async () => {
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    sendMessageFeedback.mockResolvedValue({});
+    openDialog();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Send Feedback' }));
+    });
+    const thanks = await screen.findByTestId('feedback-thank-you');
+    expect(thanks).toHaveAttribute('tabindex', '-1');
+    await waitFor(() => expect(thanks).toHaveFocus());
     console.log.mockRestore();
   });
 

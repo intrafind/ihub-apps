@@ -14,16 +14,18 @@
  * utilities (`bg-primary`, `text-fg-muted`, `border-line`) as it is touched.
  *
  * What counts as new: a palette class on an added line of a checked file that
- * no removed line of the same change had. Editing a line (`text-[10px]` to
- * `text-xs`) or moving a class string to another line or file keeps its
- * classes, so neither is flagged; adding a class that was not there before is.
+ * no removed line of the same file had. Editing a line (`text-[10px]` to
+ * `text-xs`) or moving a class string within a file keeps its classes, so
+ * neither is flagged; adding a class that was not there before, or moving one
+ * into another file, is. Classes in comments are ignored.
  *
  * Checked files: `client/src/**\/*.{js,jsx,ts,tsx}` and everything under
  * `client/office/`, `client/extension/` and `client/nextcloud/`.
  *
  * Escape hatch: a line that has a real reason to use a palette colour (a
  * brand colour of a third party, a chart series) carries the comment
- * `palette-ok` with a reason, for example `// palette-ok: Google brand blue`.
+ * `palette-ok:` with a reason, for example `// palette-ok: Google brand blue`.
+ * A bare `palette-ok` without a reason does not exempt the line.
  *
  * Usage:
  *   node scripts/check-palette-classes.mjs                    # against origin/main, incl. uncommitted changes
@@ -40,13 +42,17 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-/** Utilities that take a colour. `border-t-…`, `ring-offset-…` and friends included. */
+/**
+ * Utilities that take a colour. `border-t-…`, `ring-offset-…`, `inset-ring-…`,
+ * `inset-shadow-…` and `text-shadow-…` included; the longer names come first,
+ * so `text-shadow-gray-500` is one class, not `text-…`.
+ */
 const COLOUR_UTILITIES =
-  'bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|divide|placeholder|decoration|accent|caret|shadow';
+  'inset-shadow|inset-ring|text-shadow|bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|fill|stroke|from|via|to|divide|placeholder|decoration|accent|caret|shadow';
 
-/** Tailwind's default palette hues (black and white are not a palette ramp). */
+/** Tailwind's default palette hues, v4.1+ included (black and white are not a palette ramp). */
 const PALETTE_HUES =
-  'indigo|blue|gray|slate|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|violet|purple|fuchsia|pink|rose';
+  'indigo|blue|gray|slate|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|violet|purple|fuchsia|pink|rose';
 
 /**
  * One palette colour class with its variants and opacity:
@@ -64,6 +70,46 @@ export const PALETTE_CLASS = new RegExp(
 
 /** The comment that exempts a line. */
 export const ESCAPE_MARKER = 'palette-ok';
+
+/** The exemption with its reason: `palette-ok: Google brand blue`. A bare marker does not count. */
+const ESCAPE_WITH_REASON = /palette-ok:\s*\S/;
+
+/**
+ * The code of one source line without its comments, so a class named in a
+ * comment ("was bg-indigo-600") is not flagged.
+ *
+ * A heuristic without a parser: it removes `/* … *\/` blocks (also across
+ * lines, through |state|), a `//` comment that follows the start of the line,
+ * a space or one of `{;,()` (so `https://` stays), and JSDoc continuation
+ * lines (`* …`), whose opening line a zero-context diff may not show.
+ *
+ * @param {string} line - A line of source
+ * @param {{inBlock: boolean}} state - Whether a block comment is open; updated
+ * @returns {string} The line without comments
+ */
+export function stripComments(line, state) {
+  let code = '';
+  let rest = line;
+  while (rest) {
+    if (state.inBlock) {
+      const end = rest.indexOf('*/');
+      if (end === -1) return code;
+      state.inBlock = false;
+      rest = rest.slice(end + 2);
+      continue;
+    }
+    const start = rest.indexOf('/*');
+    const lineComment = /(^|[\s{;,()])\/\//.exec(rest);
+    const lineAt = lineComment ? lineComment.index + lineComment[1].length : -1;
+    if (lineAt !== -1 && (start === -1 || lineAt < start)) return code + rest.slice(0, lineAt);
+    if (start === -1) return code + rest;
+    code += rest.slice(0, start);
+    state.inBlock = true;
+    rest = rest.slice(start + 2);
+  }
+  if (/^\s*\*(?:\s|$)/.test(code) && !code.includes('*/')) return '';
+  return code;
+}
 
 /** Repository paths whose added lines are checked. */
 export const CHECKED_PATHS =
@@ -91,10 +137,12 @@ function hunkStart(header) {
 /**
  * The palette colour classes a unified diff adds, minus the ones it removes.
  *
- * Every removed line of a checked file gives back its classes; each added
- * class first uses up a removed one of exactly the same spelling (the line
- * was edited or moved), and only the rest is new. Lines with `palette-ok`
- * are skipped.
+ * Every removed line of a checked file gives back its classes to that file;
+ * each added class first uses up a removed one of exactly the same spelling
+ * in the same file (the line was edited or moved within the file), and only
+ * the rest is new. A renamed file counts as one file when the diff detects
+ * the rename. Comments are ignored, and lines with `palette-ok: <reason>` are
+ * skipped.
  *
  * @param {string} diff - Output of `git diff --unified=0 --no-color` (other context sizes work too)
  * @param {Object} [options]
@@ -106,10 +154,14 @@ function hunkStart(header) {
  */
 export function findNewPaletteClasses(diff, { checked = CHECKED_PATHS } = {}) {
   const added = [];
+  /** Removed classes per file: Map<file, Map<className, count>>. */
   const removed = new Map();
   let file = null;
   let oldFile = null;
   let lineNumber = 0;
+  // Block comments are tracked per side and reset at each hunk.
+  let addedState = { inBlock: false };
+  let removedState = { inBlock: false };
 
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('--- ')) {
@@ -123,6 +175,8 @@ export function findNewPaletteClasses(diff, { checked = CHECKED_PATHS } = {}) {
     }
     if (raw.startsWith('@@ ')) {
       lineNumber = hunkStart(raw) ?? lineNumber;
+      addedState = { inBlock: false };
+      removedState = { inBlock: false };
       continue;
     }
     if (raw.startsWith('diff --git ')) {
@@ -133,25 +187,31 @@ export function findNewPaletteClasses(diff, { checked = CHECKED_PATHS } = {}) {
 
     if (raw.startsWith('+')) {
       const current = lineNumber++;
-      if (!file || !checked.test(file) || raw.includes(ESCAPE_MARKER)) continue;
-      for (const className of findPaletteClasses(raw.slice(1))) {
+      const code = stripComments(raw.slice(1), addedState);
+      if (!file || !checked.test(file) || ESCAPE_WITH_REASON.test(raw)) continue;
+      for (const className of findPaletteClasses(code)) {
         added.push({ file, line: current, className });
       }
     } else if (raw.startsWith('-')) {
-      const source = oldFile || file;
+      // Credited to the file as it is now (the new name of a renamed file).
+      const source = file || oldFile;
+      const code = stripComments(raw.slice(1), removedState);
       if (!source || !checked.test(source)) continue;
-      for (const className of findPaletteClasses(raw.slice(1))) {
-        removed.set(className, (removed.get(className) || 0) + 1);
+      const credits = removed.get(source) || new Map();
+      for (const className of findPaletteClasses(code)) {
+        credits.set(className, (credits.get(className) || 0) + 1);
       }
+      removed.set(source, credits);
     } else if (raw.startsWith(' ')) {
       lineNumber++;
     }
   }
 
-  return added.filter(({ className }) => {
-    const left = removed.get(className) || 0;
+  return added.filter(({ file: addedFile, className }) => {
+    const credits = removed.get(addedFile);
+    const left = credits?.get(className) || 0;
     if (left === 0) return true;
-    removed.set(className, left - 1);
+    credits.set(className, left - 1);
     return false;
   });
 }
@@ -193,7 +253,8 @@ function gitDiff(base) {
       'diff',
       '--unified=0',
       '--no-color',
-      '--no-renames',
+      // Renames detected, so a renamed file keeps its classes.
+      '--find-renames',
       '--merge-base',
       base,
       '--',

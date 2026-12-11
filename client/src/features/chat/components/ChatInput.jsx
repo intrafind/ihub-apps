@@ -222,6 +222,10 @@ function ChatInput({
   pendingWork = null
 }) {
   const { t, i18n } = useTranslation();
+  // The record button's name and tooltip: what a press does now.
+  const recordLabel = isRecordingTranscription
+    ? t('transcription.stopRecording', 'Stop recording and send')
+    : t('transcription.record', 'Record audio for the selected model');
   const { uiConfig } = useUIConfig();
   const { platformConfig } = usePlatformConfig();
   // The embedded host (Outlook taskpane, browser extension) and its context toggles.
@@ -1331,13 +1335,10 @@ function ChatInput({
                 type="button"
                 onClick={onRecordTranscription}
                 disabled={isInputDisabled}
-                aria-pressed={isRecordingTranscription}
-                aria-label={t('transcription.record', 'Record audio for the selected model')}
-                title={
-                  isRecordingTranscription
-                    ? t('transcription.stopRecording', 'Stop recording and send')
-                    : t('transcription.record', 'Record audio for the selected model')
-                }
+                // The name says what a press does now, so it is not also a
+                // toggle (aria-pressed with "Stop …" would read "Stop …, pressed").
+                aria-label={recordLabel}
+                title={recordLabel}
                 className={`flex items-center gap-1.5 p-2 rounded-lg transition-colors disabled:opacity-50 ${
                   isRecordingTranscription
                     ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'

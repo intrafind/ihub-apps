@@ -638,9 +638,10 @@ function ChatMessage({
 
   // Reset feedback when modal is closed without submission
   const handleCloseModal = () => {
-    // Only reset if feedback wasn't submitted
+    // Only reset if feedback wasn't submitted: a discarded comment is gone.
     if (!feedbackSubmitted) {
       setFeedbackRating(0);
+      setFeedbackText('');
     }
     setFeedbackError(null);
     setShowFeedbackForm(false);
@@ -901,6 +902,9 @@ function ChatMessage({
 
   // Don't apply bubble styling when showing ClarificationCard (it has its own styling)
   const hasPendingClarification = message.clarification && !message.clarificationAnswered;
+  // A turn that is still loading and has no text yet shows only a placeholder.
+  const awaitingFirstWords =
+    message.loading && !(typeof message.content === 'string' && message.content.trim());
   const showBubble = !hasPendingClarification;
   // A user turn's files are a block of their own above the bubble. A turn that is only
   // files has no text to put in a bubble, so the bubble is left out.
@@ -940,8 +944,10 @@ function ChatMessage({
     >
       {/* Who speaks, for screen readers: the bubbles differ only visually. The
           trailing space keeps the label apart from the text that follows. An
-          error notice is not an answer, so it gets no label. */}
-      {(isUser || !isError) && (
+          error notice, the placeholder before the first words of an answer
+          and a question the assistant waits on are not an answer, so they get
+          no label. */}
+      {(isUser || (!isError && !hasPendingClarification && !awaitingFirstWords)) && (
         <span className="sr-only" data-testid="message-sender-label">
           {isUser
             ? t('chatMessage.senderLabel.user', 'You said:')
@@ -1376,7 +1382,6 @@ function ChatMessage({
               className="ml-1 hover:text-gray-700"
               title={t('canvas.export.copyOptions', 'Copy Options')}
               aria-label={t('canvas.export.copyOptions', 'Copy Options')}
-              aria-haspopup="true"
               aria-expanded={showCopyMenu}
             >
               <Icon name="chevron-down" size="sm" />

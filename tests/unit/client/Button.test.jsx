@@ -35,7 +35,6 @@ describe('Button', () => {
     [
       'secondary',
       [
-        'border',
         'border-button-secondary-border',
         'bg-button-secondary',
         'text-button-secondary-fg',
@@ -54,12 +53,24 @@ describe('Button', () => {
     expect(all).not.toMatch(/-(indigo|gray|red|blue|slate)-\d{2,3}/);
   });
 
-  it('shows a 2px focus outline with offset on keyboard focus', () => {
+  it('has the same box in every variant: a 1px border, transparent unless coloured', () => {
+    render(<Button>Go</Button>);
+    expect(screen.getByRole('button')).toHaveClass('border', 'border-transparent', 'gap-2');
+  });
+
+  it('rings a danger button in the danger colour', () => {
+    render(<Button variant="danger">Delete</Button>);
+    expect(screen.getByRole('button')).toHaveClass('focus-visible:ring-danger');
+    expect(screen.getByRole('button')).not.toHaveClass('focus-visible:ring-focus');
+  });
+
+  it('shows the Classic 2px focus ring with offset on keyboard focus', () => {
     render(<Button>Go</Button>);
     expect(screen.getByRole('button')).toHaveClass(
-      'focus-visible:outline-2',
-      'focus-visible:outline-offset-2',
-      'focus-visible:outline-focus'
+      'focus-visible:ring-2',
+      'focus-visible:ring-offset-2',
+      'focus-visible:ring-offset-surface',
+      'focus-visible:ring-focus'
     );
   });
 

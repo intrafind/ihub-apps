@@ -316,9 +316,13 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
           <Icon name="pencil" className="w-4 h-4" />
           {t('admin.models.details.editModel')}
         </Button>
-        <Button variant="secondary" onClick={onClose}>
+        {/* Not a Button yet: its Classic dark look (gray-600) differs from the secondary variant. */}
+        <button
+          onClick={onClose}
+          className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md hover:bg-gray-50 dark:hover:bg-gray-500 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
+        >
           {t('admin.models.details.close', 'Close')}
-        </Button>
+        </button>
       </DetailsPopupFooter>
     </Modal>
   );

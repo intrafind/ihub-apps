@@ -135,22 +135,53 @@ describe('contrast tokens', () => {
 });
 
 describe('text sizes', () => {
-  it('no client source sets text below 12px with an arbitrary size', () => {
+  /** Pixels of a CSS length in px, rem or em (1rem = 1em = 16px). */
+  const toPixels = (value, unit) => Number(value) * (unit === 'px' ? 1 : 16);
+
+  /**
+   * Text sizes below 12px in one source: arbitrary Tailwind sizes
+   * (`text-[11px]`, `text-[0.7rem]`, `text-[.625rem]`) and `font-size`
+   * declarations in stylesheets, `<style>` blocks and inline styles.
+   */
+  function smallSizes(text) {
+    const found = [];
+    for (const match of text.matchAll(/text-\[(\d*\.?\d+)(px|rem|em)\]/g)) {
+      if (toPixels(match[1], match[2]) < 12) found.push(match[0]);
+    }
+    for (const match of text.matchAll(/font-size:\s*(\d*\.?\d+)(px|rem|em)\b/g)) {
+      if (toPixels(match[1], match[2]) < 12) found.push(match[0]);
+    }
+    return found;
+  }
+
+  it('recognises every way of writing a size below 12px', () => {
+    expect(
+      smallSizes('text-[11px] text-[11.5px] text-[0.7rem] text-[.625rem] text-[0.6875em]')
+    ).toHaveLength(5);
+    expect(smallSizes('p { font-size: 11px } a { font-size: .65rem }')).toHaveLength(2);
+    expect(
+      smallSizes('text-xs text-[12px] text-[0.75rem] text-[0.8125rem] font-size: 13px')
+    ).toEqual([]);
+  });
+
+  it('no client source or stylesheet sets text below 12px', () => {
     const offenders = [];
     const walk = dir => {
+      if (!fs.existsSync(dir)) return;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (/\.(jsx?|tsx?)$/.test(entry.name)) {
-          const text = fs.readFileSync(full, 'utf8');
-          // 9–11px, or a rem/em size below 0.75 (12px).
-          if (/text-\[(?:(?:[0-9]|1[01])(?:\.\d+)?px|0\.(?:[0-6]\d*|7[0-4]\d*)r?em)\]/.test(text)) {
-            offenders.push(path.relative(repoRoot, full));
+        if (entry.isDirectory()) {
+          if (!['node_modules', 'dist'].includes(entry.name)) walk(full);
+        } else if (/\.(jsx?|tsx?|css|html)$/.test(entry.name)) {
+          for (const size of smallSizes(fs.readFileSync(full, 'utf8'))) {
+            offenders.push(`${path.relative(repoRoot, full)}: ${size}`);
           }
         }
       }
     };
-    walk(path.join(repoRoot, 'client/src'));
+    for (const root of ['client/src', 'client/office', 'client/extension', 'client/nextcloud']) {
+      walk(path.join(repoRoot, root));
+    }
     expect(offenders).toEqual([]);
   });
 });
