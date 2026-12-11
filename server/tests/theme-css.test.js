@@ -16,6 +16,7 @@ import { LOOK_FEATURE_ID } from '../../shared/looks.js';
 import registerThemeRoutes, {
   CSS_VARIABLE_SELECTORS,
   STOCK_THEME_VALUES,
+  IMPORTED_LIGHT_SELECTOR,
   generateThemeCSS,
   getDefaultThemeCSS
 } from '../routes/themeRoutes.js';
@@ -217,6 +218,138 @@ describe('generateThemeCSS', () => {
     assert.match(css, /--comment: red {3}html {2}color: red;/);
     assert.doesNotMatch(css, /<|>|\\|\/\*|\*\//);
     assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
+  });
+});
+
+describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
+  const imported = tokens => ({
+    source: 'ifinder-file',
+    importedAt: '2026-12-11T10:00:00Z',
+    tokens
+  });
+
+  it('feeds the imported primary into --ih-primary, the ramp and dark mode', () => {
+    const css = generateThemeCSS({
+      ...stockTheme(),
+      imported: imported({ '--if-primary': 'hsla(205, 100%, 30%, 1)' })
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: hsla\(205, 100%, 30%, 1\);/);
+    assert.match(
+      light,
+      /--ih-primary-dark: color-mix\(in oklab, var\(--ih-primary\) 90%, black\);/
+    );
+    assert.match(light, /--if-primary-50: color-mix/);
+    // html:root also matches dark mode, and dark inherits the light primary.
+    assert.equal(ruleBody(css, 'html[data-theme="dark"]'), null);
+  });
+
+  it('keeps an explicit imported hover over the derived one', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-primary': '#0060a0', '--if-primary-hover': '#004a7c' })
+    });
+    assert.match(ruleBody(css, 'html:root'), /--ih-primary-dark: #004a7c;/);
+  });
+
+  it('writes page colours as theme colours, reset to the look in dark mode', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-bg': '#fafafa', '--if-fg': '#222222' })
+    });
+    assert.match(ruleBody(css, 'html:root'), /--ih-bg: #fafafa;/);
+    assert.match(ruleBody(css, 'html:root'), /--ih-text: #222222;/);
+    // The imported text colour also derives the muted text (no imported muted colour).
+    assert.match(ruleBody(css, 'html:root'), /--ih-text-muted: (color-mix|var\(--if-fg\))/);
+    const dark = ruleBody(css, 'html[data-theme="dark"]');
+    assert.match(dark, /--ih-bg: initial;/);
+    assert.match(dark, /--ih-text: initial;/);
+  });
+
+  it('writes other tokens in light mode only, and font and radius in every mode', () => {
+    const css = generateThemeCSS({
+      imported: imported({
+        '--if-border': 'hsla(210, 7%, 89%, 1)',
+        '--if-focus': 'hsl(198, 70%, 35%)',
+        '--if-font-sans': 'Lato, sans-serif',
+        '--if-radius-control': '4px'
+      })
+    });
+    const lightOnly = ruleBody(css, IMPORTED_LIGHT_SELECTOR);
+    assert.match(lightOnly, /--if-border: hsla\(210, 7%, 89%, 1\);/);
+    assert.match(lightOnly, /--if-focus: hsl\(198, 70%, 35%\);/);
+    assert.doesNotMatch(lightOnly, /font|radius/);
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--if-font-sans: Lato, sans-serif;/);
+    assert.match(light, /--if-radius-control: 4px;/);
+    assert.equal(IMPORTED_LIGHT_SELECTOR, 'html:root:not(:where([data-theme="dark"]))');
+  });
+
+  it('lets a theme colour the admin changed win over the import', () => {
+    const css = generateThemeCSS({
+      primaryColor: '#e30613',
+      textColor: '#000000',
+      imported: imported({
+        '--if-primary': '#0060a0',
+        '--if-primary-hover': '#004a7c',
+        '--if-primary-pressed': '#003a60',
+        '--if-fg': '#222222',
+        '--if-secondary': '#32808f'
+      })
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: #e30613;/);
+    assert.match(light, /--ih-text: #000000;/);
+    assert.match(light, /--ih-accent: #32808f;/);
+    assert.doesNotMatch(css, /#0060a0|#004a7c|#003a60|#222222/);
+  });
+
+  it('drops the whole imported primary family when the admin set a primary', () => {
+    const css = generateThemeCSS({
+      primaryColor: '#e30613',
+      imported: imported({
+        '--if-primary': '#0060a0',
+        '--if-primary-fg': '#004a7c',
+        '--if-primary-subtle': '#eef6fc',
+        '--if-primary-subtle-strong': '#cce3f5',
+        '--if-link': '#0052cc'
+      })
+    });
+    assert.doesNotMatch(css, /#0060a0|#004a7c|#eef6fc|#cce3f5/);
+    assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
+  });
+
+  it('applies the contrast guard to stored tokens', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-primary': '#ffe066', '--if-link': '#0052cc' })
+    });
+    assert.doesNotMatch(css, /#ffe066/);
+    assert.match(css, /--if-link: #0052cc;/);
+  });
+
+  it('ignores the import while the IntraFind look switch is off', () => {
+    const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
+    assert.match(generateThemeCSS(theme), /#0060a0/);
+    assert.equal(generateThemeCSS(theme, { importEnabled: false }), getDefaultThemeCSS());
+  });
+
+  it('sizes the derived shares without the import while the switch is off', () => {
+    const own = { backgroundColor: '#1a1a1a' };
+    const theme = { ...own, imported: imported({ '--if-fg': '#555555' }) };
+    for (const look of ['classic', 'intrafind']) {
+      assert.equal(
+        generateThemeCSS(theme, { look, importEnabled: false }),
+        generateThemeCSS(own, { look })
+      );
+    }
+  });
+
+  it('drops invalid stored tokens and keeps cssVariables on top', () => {
+    const css = generateThemeCSS({
+      cssVariables: { 'if-border': 'red' },
+      imported: imported({ '--if-border': 'url(x)', '--if-link': '#0052cc', '--if-evil': 'red' })
+    });
+    assert.doesNotMatch(css, /url\(|--if-evil/);
+    assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
+    assert.match(ruleBody(css, CSS_VARIABLE_SELECTORS.light), /--if-border: red;/);
   });
 });
 
@@ -600,6 +733,16 @@ describe('GET /api/theme.css', () => {
       appWith({ theme: { primaryColor: '#e30613', textColor: '#1a1a2e' } })
     ).get('/api/theme.css');
     assert.equal(same.headers.etag, res.headers.etag);
+  });
+
+  it('serves an imported theme only while features.intrafindLook is on', async () => {
+    const theme = {
+      imported: { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } }
+    };
+    const off = await request(appWith({ theme })).get('/api/theme.css');
+    assert.doesNotMatch(off.text, /#0060a0/);
+    const on = await request(appWith({ theme }, { intrafindLook: true })).get('/api/theme.css');
+    assert.match(on.text, /--ih-primary: #0060a0;/);
   });
 
   it('serves only a comment for the stock theme', async () => {

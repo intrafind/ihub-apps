@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import ThemeContrastChecks from './ThemeContrastChecks';
 import LookPicker, { LookPreview } from './LookPicker';
+import IfinderThemeImport from './IfinderThemeImport';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
 import {
@@ -256,8 +257,12 @@ function StyleEditor({ config, onUpdate, t }) {
     '#f43f5e'
   ];
 
+  // While the switch is off the server ignores an imported iFinder theme
+  // (generateThemeCSS `importEnabled`), so the preview and checks do too.
+  const appliedTheme = lookPickerEnabled ? config.theme : { ...config.theme, imported: undefined };
+
   // What the page shows: applied values, dark following light where the server does.
-  const preview = getEffectiveThemeColors(config.theme, activeLook);
+  const preview = getEffectiveThemeColors(appliedTheme, activeLook);
 
   // The CSS variables exactly as /api/theme.css serves them (real selectors,
   // sanitised names), or null when there are none.
@@ -324,11 +329,24 @@ function StyleEditor({ config, onUpdate, t }) {
             />
           )}
 
+          {/* Import an iFinder theme (behind the same switch as the look picker) */}
+          {lookPickerEnabled && (
+            <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
+          )}
+
           {/* Light Mode Colors */}
           <div>
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
+            {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
+              <p className="-mt-2 mb-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                {t(
+                  'admin.ui.styles.ifinderImport.coloursHint',
+                  'Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.'
+                )}
+              </p>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
                 // In the IntraFind look an unchanged colour shows the look's own
@@ -524,7 +542,7 @@ function StyleEditor({ config, onUpdate, t }) {
           </div>
 
           {/* Contrast of the primary colour, light and dark */}
-          <ThemeContrastChecks theme={config.theme} look={activeLook} t={t} />
+          <ThemeContrastChecks theme={appliedTheme} look={activeLook} t={t} />
 
           {/* Theme Preview: the colours the screen shows, by the server's rules */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">

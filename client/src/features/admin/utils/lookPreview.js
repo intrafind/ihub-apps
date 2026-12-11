@@ -10,7 +10,9 @@
  * the token values of that look apply inside it (client/src/styles/tokens.css,
  * looks/intrafind.css). The draft's own colours go in as `--ih-*` variables on
  * the box, exactly as `/api/theme.css` sets them for the page: a value an admin
- * changed, or `initial` so the look's default shows.
+ * changed, or `initial` so the look's default shows. An imported iFinder theme
+ * (`theme.imported`) joins in the same way as on the page
+ * (`shared/theme/importedTheme.js`).
  *
  * @module features/admin/utils/lookPreview
  */
@@ -27,6 +29,7 @@ import {
   isCustomisedThemeValue
 } from '../../../../../shared/theme/themeDefaults.js';
 import { isAppliedThemeValue } from '../../../../../shared/theme/themeValidation.js';
+import { importedThemeLayers } from '../../../../../shared/theme/importedTheme.js';
 import {
   DERIVED_FILL_VARIABLES,
   buildThemeDeclarations
@@ -140,11 +143,16 @@ const PREVIEW_IH_VARIABLES = [
 export function previewThemeVariables(theme, mode, look) {
   const light = theme && typeof theme === 'object' ? theme : {};
   const dark = light.darkMode && typeof light.darkMode === 'object' ? light.darkMode : {};
+  const imported = importedThemeLayers(theme);
   const style = Object.fromEntries(PREVIEW_IH_VARIABLES.map(name => [name, 'initial']));
-  const rules = [buildThemeDeclarations('light', light, light, look)];
-  if (mode === 'dark') rules.push(buildThemeDeclarations('dark', dark, light, look));
+  const rules = [buildThemeDeclarations('light', light, light, look, imported.themeValues)];
+  if (mode === 'dark') {
+    rules.push(buildThemeDeclarations('dark', dark, light, look, imported.themeValues));
+  }
   for (const declarations of rules) {
     for (const [name, value] of declarations) style[name] = value;
   }
+  Object.assign(style, imported.allModes);
+  if (mode === 'light') Object.assign(style, imported.light);
   return style;
 }

@@ -17,6 +17,14 @@
  *   Classic dark defaults.
  * - A customised page or surface colour also emits the fills and borders
  *   derived from it (`DERIVED_FILL_VARIABLES`), so text tokens stay readable.
+ * - An imported iFinder theme (`theme.imported.tokens`) joins the admin layer
+ *   (`shared/theme/importedTheme.js`): tokens with a `theme.*` colour of their
+ *   own count as that colour unless the admin changed it (so an imported
+ *   primary feeds the ramp and dark mode like a customised `primaryColor`),
+ *   the font and radius apply in every mode, and the other tokens in light
+ *   mode only (`IMPORTED_LIGHT_SELECTOR`, also (0,1,1)). Order, weakest
+ *   first: look → imported tokens → `theme.*` colours an admin changed →
+ *   `cssVariables`.
  * - The derived shares (muted text, control border, active sidebar row) are
  *   sized for the look the page shows: the CSS mixes read `var(--if-fg)` and
  *   `var(--if-surface)`, whose stock values differ between the looks.
@@ -35,6 +43,7 @@ import {
   isValidThemeColorOverride
 } from './themeValidation.js';
 import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
+import { importedThemeLayers } from './importedTheme.js';
 import {
   CONTROL_BORDER_START_PERCENT,
   controlBorderSurfacePercent,
@@ -53,6 +62,12 @@ export const THEME_SELECTORS = Object.freeze({
   light: 'html:root',
   dark: 'html[data-theme="dark"]'
 });
+
+/**
+ * Selector of the imported tokens that apply in light mode only: the admin
+ * layer's (0,1,1), but not in dark mode. `:not(:where(…))` adds no specificity.
+ */
+export const IMPORTED_LIGHT_SELECTOR = 'html:root:not(:where([data-theme="dark"]))';
 
 /**
  * Selectors of the `cssVariables` escape hatch, (0,3,1): always wins. Each is
@@ -87,15 +102,26 @@ export function sanitizeCSSValue(value) {
  * @param {'intrafind'|'classic'} [look='classic'] - The look the page shows
  *   (`resolveLook` in shared/looks.js); the derived shares are sized for its
  *   stock text and surface colours. Anything unknown means Classic.
+ * @param {Record<string, string>} [importedValues={}] - Light `theme.*` values an
+ *   imported iFinder theme stands in for (`importedThemeLayers().themeValues`);
+ *   they count as customised
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
  * @example
  * buildThemeDeclarations('light', { surfaceColor: '#a0a4a8' }, { surfaceColor: '#a0a4a8' }, 'intrafind');
  * // [['--ih-surface', '#a0a4a8'], ['--ih-text-muted', 'color-mix(…)'], …]
  */
-export function buildThemeDeclarations(mode, values, lightValues, look = FALLBACK_LOOK) {
+export function buildThemeDeclarations(
+  mode,
+  values,
+  lightValues,
+  look = FALLBACK_LOOK,
+  importedValues = {}
+) {
   const declarations = [];
-  const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
-  const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);
+  const own = mode === 'light' ? importedValues : {};
+  const customised = key => own[key] !== undefined || isAppliedThemeValue(mode, key, values?.[key]);
+  const lightCustomised = key =>
+    importedValues[key] !== undefined || isAppliedThemeValue('light', key, lightValues?.[key]);
   // The colours this mode shows, to size the derived mixes for their contrast.
   const allColors = getEffectiveThemeColors(lightValues, parseLook(look) ?? FALLBACK_LOOK);
   const colors = allColors[mode];
@@ -118,7 +144,10 @@ export function buildThemeDeclarations(mode, values, lightValues, look = FALLBAC
         ? mutedTextPercent(colors.textColor, colors.surfaceColor, colors.backgroundColor)
         : null;
     if (customised(key)) {
-      const value = sanitizeCSSValue(values[key]);
+      // The admin's applied value wins over the imported one.
+      const value = sanitizeCSSValue(
+        isAppliedThemeValue(mode, key, values?.[key]) ? values[key] : own[key]
+      );
       if (value) declarations.push([variable, value]);
     } else if (key === 'primaryDark' && customised('primaryColor')) {
       // A new primary without its own hover colour: derive the hover from it,
@@ -330,20 +359,35 @@ function renderRule(selector, declarations) {
  * @param {'intrafind'|'classic'} [options.look='classic'] - The look the page
  *   shows (`resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme)`);
  *   the derived shares are sized for it. Anything unknown means Classic.
+ * @param {boolean} [options.importEnabled=true] - Whether `theme.imported` applies. The
+ *   server passes `features.intrafindLook`: while the switch is off, the import
+ *   UI is hidden, so an import must not change the page either.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' }, { look: 'intrafind' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
+export function generateThemeCSS(theme, { look = FALLBACK_LOOK, importEnabled = true } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
+  // Strip the import once, so neither the layers nor the derived shares see it.
+  const source = importEnabled ? theme : { ...theme, imported: undefined };
+  const imported = importedThemeLayers(source);
+  const toDeclarations = tokens =>
+    Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 
   const lines = [
-    ...renderRule(THEME_SELECTORS.light, buildThemeDeclarations('light', theme, theme, look)),
-    ...renderRule(THEME_SELECTORS.dark, buildThemeDeclarations('dark', darkMode, theme, look)),
+    ...renderRule(THEME_SELECTORS.light, [
+      ...buildThemeDeclarations('light', source, source, look, imported.themeValues),
+      ...toDeclarations(imported.allModes)
+    ]),
+    ...renderRule(IMPORTED_LIGHT_SELECTOR, toDeclarations(imported.light)),
+    ...renderRule(
+      THEME_SELECTORS.dark,
+      buildThemeDeclarations('dark', darkMode, source, look, imported.themeValues)
+    ),
     ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
     ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))
   ];

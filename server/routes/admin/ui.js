@@ -20,6 +20,8 @@ import { APP_ID_PATTERN, APP_ID_MAX_LENGTH } from '../../../shared/validationPat
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
 import { LOOKS, parseLook } from '../../../shared/looks.js';
+import { guardContrast, validateImportedTokens } from '../../../shared/theme/ifinderTokens.js';
+import { IMPORT_SOURCE_FILE } from '../../../shared/theme/ifinderThemeImport.js';
 import { findInvalidThemeColors } from '../../../shared/theme/themeValidation.js';
 
 /**
@@ -438,6 +440,59 @@ export default function registerAdminUIRoutes(app) {
     }
   }
 
+  /**
+   * Validates `theme.imported`, an iFinder theme imported under Theme & styles
+   * (#4222): `{ source: 'ifinder-file', importedAt, tokens }`. Every token is
+   * checked with the same rules as the import and the host theme bridge
+   * (`validateImportedTokens`) and the same contrast guard (`guardContrast`,
+   * shared/theme/ifinderTokens.js), which the editor applied already; a refused token
+   * is answered as one entry of `errors`, pointing at the token.
+   *
+   * @param {unknown} imported
+   * @throws {ServiceError} BAD_REQUEST for a wrong shape, VALIDATION_FAILED for refused tokens
+   */
+  function validateImportedTheme(imported) {
+    if (imported === null || typeof imported !== 'object' || Array.isArray(imported)) {
+      throw new ServiceError('BAD_REQUEST', 'theme.imported must be an object');
+    }
+    const unknown = Object.keys(imported).filter(
+      key => !['source', 'importedAt', 'tokens'].includes(key)
+    );
+    if (unknown.length > 0) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `theme.imported has unknown keys: ${unknown.join(', ')}`
+      );
+    }
+    if (imported.source !== IMPORT_SOURCE_FILE) {
+      throw new ServiceError('BAD_REQUEST', `theme.imported.source must be ${IMPORT_SOURCE_FILE}`);
+    }
+    if (
+      imported.importedAt !== undefined &&
+      (typeof imported.importedAt !== 'string' || Number.isNaN(Date.parse(imported.importedAt)))
+    ) {
+      throw new ServiceError('BAD_REQUEST', 'theme.imported.importedAt must be a date');
+    }
+    const { accepted, rejected } = validateImportedTokens(imported.tokens);
+    // The contrast guard, as in the editor: a crafted request must not store
+    // colours that make text unreadable (shared/theme/ifinderTokens.js).
+    if (rejected.length === 0) {
+      for (const fallback of guardContrast(accepted).fallbacks) {
+        for (const token of fallback.tokens) rejected.push({ key: token, reason: 'contrast' });
+      }
+    }
+    if (rejected.length > 0) {
+      throw new ServiceError('VALIDATION_FAILED', 'theme.imported.tokens has invalid values', {
+        details: rejected.map(({ key, reason }) => ({
+          path:
+            key === '*' ? ['theme', 'imported', 'tokens'] : ['theme', 'imported', 'tokens', key],
+          code: reason,
+          message: `${key === '*' ? 'tokens' : key}: ${reason}`
+        }))
+      });
+    }
+  }
+
   function validateUIConfig(config) {
     // Basic validation for UI configuration structure
     const requiredSections = ['title', 'header', 'footer'];
@@ -490,6 +545,7 @@ export default function registerAdminUIRoutes(app) {
       if (config.theme.look !== undefined && parseLook(config.theme.look) === null) {
         throw new ServiceError('BAD_REQUEST', `theme.look must be one of: ${LOOKS.join(', ')}`);
       }
+      if (config.theme.imported !== undefined) validateImportedTheme(config.theme.imported);
     }
 
     // Validate pwa section if present

@@ -521,3 +521,30 @@ describe('isSafeCssColor and theme validation', () => {
     assert.equal(colors.light.backgroundColor, '#fafafa');
   });
 });
+
+describe('getThemeContrastChecks with an imported iFinder theme', () => {
+  const imported = { tokens: { '--if-primary': '#0060a0', '--if-bg': '#ffffff' } };
+
+  it('checks the imported primary when the admin kept the stock primary', () => {
+    const onPrimary = getThemeContrastChecks({ imported }, 'intrafind').find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#0060a0');
+    assert.equal(onPrimary.passes, true);
+  });
+
+  it('does not check an imported primary the contrast guard drops', () => {
+    const pale = { tokens: { '--if-primary': '#ffe066' } };
+    const onPrimary = getThemeContrastChecks({ imported: pale }, 'intrafind').find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#2e843d');
+  });
+
+  it('checks the admin’s own primary, which wins over the import', () => {
+    const onPrimary = getThemeContrastChecks({ primaryColor: '#e30613', imported }).find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#e30613');
+  });
+});

@@ -21,6 +21,14 @@
  *   (0,3,1) theme.cssVariables escape hatch      `html:root:root:not([data-theme="dark"])`,
  *                                                `html:root:root[data-theme="dark"]`
  *
+ * An imported iFinder theme (`theme.imported.tokens`, #4222) joins the admin
+ * layer (`shared/theme/importedTheme.js`): tokens with a `theme.*` colour of
+ * their own count as that colour unless the admin changed it (so an imported
+ * primary feeds the ramp and dark mode like a customised `primaryColor`), the
+ * font and radius apply in every mode, and the other tokens in light mode only
+ * (`IMPORTED_LIGHT_SELECTOR`, also (0,1,1)). Order, weakest first: look →
+ * imported tokens → `theme.*` colours an admin changed → `cssVariables`.
+ *
  * The custom CSS (`customStyles.css`) is not part of this stylesheet: the
  * client injects it as the last <style> in <head> on every surface.
  */
@@ -34,6 +42,7 @@ import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
 import {
   CSS_VARIABLE_SELECTORS,
+  IMPORTED_LIGHT_SELECTOR,
   THEME_SELECTORS,
   generateThemeCSS,
   getDefaultThemeCSS
@@ -42,6 +51,7 @@ import {
 export {
   STOCK_THEME_VALUES,
   CSS_VARIABLE_SELECTORS,
+  IMPORTED_LIGHT_SELECTOR,
   THEME_SELECTORS,
   generateThemeCSS,
   getDefaultThemeCSS
@@ -78,13 +88,13 @@ export default function registerThemeRoutes(app) {
       // page through one channel, a <style> the client appends last in <head>
       // (client/src/shared/theme/useThemeStyles.js), where its own @import
       // rules work and it wins over the app CSS.
-      // Sized for the look the page shows, as index.html and /api/configs/ui
-      // resolve it (shared/looks.js); the ETag below follows the CSS.
-      const look = resolveLook(
-        isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {}),
-        theme
-      );
-      const fullCSS = generateThemeCSS(theme, { look });
+      // An imported iFinder theme applies only while the IntraFind look switch
+      // is on, like the import UI that shows and removes it. The CSS is sized
+      // for the look the page shows, as index.html and /api/configs/ui resolve
+      // it (shared/looks.js); the ETag below follows the CSS.
+      const lookSwitchOn = isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {});
+      const look = resolveLook(lookSwitchOn, theme);
+      const fullCSS = generateThemeCSS(theme, { look, importEnabled: lookSwitchOn });
 
       // Generate ETag for caching
       const etag = generateETag(fullCSS);

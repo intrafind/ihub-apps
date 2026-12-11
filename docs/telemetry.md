@@ -550,7 +550,8 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 - `ihub.ui.theme` - gauge, always 1, labelled by `ui.look` (`intrafind`, `classic`: the look the
   UI shows, from `features.intrafindLook` and `ui.json` `theme.look`) and `ui.theme_source`
   (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
-  `imported` / `synced`: an iFinder theme was imported or is kept in sync; `host` is reserved, the
+  `imported`: `ui.json` `theme.imported` holds tokens of an imported iFinder theme, even when an
+  admin also changed a colour; `synced`: an iFinder theme is kept in sync; `host` is reserved, the
   server cannot see a host page's theme). Read from the configuration at every export, so an admin
   save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
   Every worker exports its own series, so collapse the workers before you count. With Prometheus,

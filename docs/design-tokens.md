@@ -156,7 +156,7 @@ A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-5
 
 - **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`, without their comments. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `inset-ring`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret`, `shadow`, `inset-shadow` and `text-shadow` with any Tailwind palette hue (also `mauve`, `olive`, `mist`, `taupe`) and a shade, with variants and opacity.
 - **What is not new:** a class a removed line of the same file had. Editing a line (`text-[10px]` to `text-xs`), moving a class within a file or renaming the file passes; moving a class into another file counts as new. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
-- **Admin pages:** the admin surfaces are fixed (white, gray-800), so their text keeps fixed pairs. Use the admin roles: `text-admin-fg dark:text-admin-fg-dark` (gray-900/100), `text-admin-fg-secondary dark:text-admin-fg-secondary-dark` (gray-600/400), `text-admin-fg-muted dark:text-admin-fg-muted-dark` (gray-500/400), `hover:bg-admin-hover dark:hover:bg-admin-hover-dark` (gray-50/800) and `admin-accent` for the selected state.
+- **Admin pages:** the admin surfaces are fixed (white, gray-800), so their text keeps fixed pairs. Use the admin roles: `text-admin-fg dark:text-admin-fg-dark` (gray-900/100), `text-admin-fg-secondary dark:text-admin-fg-secondary-dark` (gray-600/400), `text-admin-fg-muted dark:text-admin-fg-muted-dark` (gray-500/400), `text-admin-fg-body dark:text-admin-fg-body-dark` (gray-700/300), `hover:bg-admin-hover dark:hover:bg-admin-hover-dark` (gray-50/800), `hover:bg-admin-hover-strong dark:hover:bg-admin-hover-strong-dark` (gray-100/700), `bg-admin-inset dark:bg-admin-inset-dark` (gray-50/800), `dark:bg-admin-field-dark` (gray-700), `divide-admin-divider dark:divide-admin-divider-dark` (gray-100/800) and `admin-accent` for the selected state and primary buttons.
 - **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. A bare `palette-ok` without a reason does not count. If the role is common, propose a token instead.
 
 Run it locally before you push; it compares your working tree with the merge base:
@@ -180,12 +180,35 @@ Every layer uses a higher selector specificity than the one before, so the order
 | --- | --- | --- | --- |
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
+| Imported iFinder theme, light only | `html:root:not(:where([data-theme="dark"]))` | 0,1,1 | `ui.json` `theme.imported`, `/api/theme.css` |
 | Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
 | CSS variables | `html:root:root:not([data-theme="dark"])`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables` (light mode only), `theme.darkMode.cssVariables` |
 
 The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the Style Editor also uses for its "Generated CSS" preview. Its ETag is a hash of the served CSS.
 
 `client/index.html` loads `/api/theme.css` at once with a static `<link id="ih-theme-css">`; the other surfaces add the link on start. The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link, and a `MutationObserver` keeps it last when lazy chunks add stylesheets (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+
+## Imported iFinder theme
+
+**Admin → UI Customization → Theme & styles → Import iFinder theme** reads an iFinder theme file and stores its values as `--if-*` tokens in `ui.json` `theme.imported.tokens` ([how admins use it](ui.md#import-your-ifinder-theme)). The same mapping and validator serve the host theme bridge and the iFinder sync later:
+
+- `shared/theme/ifinderTokens.js`: the 28 iFinder keys (`IFINDER_TOKEN_KEYS`, identical to iFinder's `HOST_THEME_TOKEN_KEYS` in `searchbar/app/js/services/ihub/hostTheme.ts`), the map onto `--if-*` tokens, `validateIfinderTokens()`, `validateImportedTokens()` and the contrast guard `guardContrast()`.
+- `shared/theme/ifinderThemeImport.js`: `parseIfinderTheme()` (only `--ifs-*` declarations directly in a `:root` or `html` rule; last one wins; whole-value `var(--ifs-…)` references resolved) and `importIfinderTheme()`.
+- `shared/theme/importedTheme.js`: how the stored tokens join the admin layer, used by `/api/theme.css` and the Style Editor's preview.
+
+The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one. `currentColor` is refused, and the roles the contrast guard checks take only opaque colours it can measure (hex, `rgb()`, `hsl()`, names); anything else is refused as `unmeasurable`.
+
+The contrast guard (`GUARDED_PAIRS`) checks, in light mode and in both looks: body text on the page, on cards, on grey panels and on the primary tint; headings, secondary and placeholder text, links and visited links on the page; white on the primary, its hover and pressed colours; primary text on the page and on the tint; each status colour on the page and on its tint (4.5:1 each); the focus ring and control borders on the page (3:1). For a failing pair it drops one imported role (foreground first; the primary with its hover and pressed colours, the page with the surface) when the colour left in place passes, else every imported role of the pair, and runs again until nothing changes. A ratio it cannot measure fails. Where the look's own pair is lower than the minimum (Classic's placeholder grey and control border), the import only has to match the look, and an imported background is not blamed. iFinder's own green text on its tint (4.17:1) and its warning orange on white (3.52:1) are dropped this way. The editor runs the guard before **Apply**, `/api/admin/ui/config` refuses a save with a token that fails it (`400`, code `contrast` per token), and `/api/theme.css` runs it again on what is stored.
+
+How `/api/theme.css` writes the tokens:
+
+| Imported tokens | Written as | Modes |
+| --- | --- | --- |
+| `--if-primary`, `--if-primary-hover`, `--if-secondary`, `--if-bg`, `--if-surface`, `--if-fg`, `--if-fg-muted` | the matching `--ih-*` input, as if the admin had set `primaryColor`, `primaryDark`, `accentColor`, … | like those colours: the primary (with the derived ramp) and the secondary in both modes, page and text colours in light mode only |
+| `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
+| all others | themselves, under the light-only selector | light |
+
+A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies only while `features.intrafindLook` is on (`generateThemeCSS(theme, { importEnabled })`), like the editor that shows it.
 
 ## Component tokens
 

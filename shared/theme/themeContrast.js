@@ -39,6 +39,7 @@ import {
   isVarReference
 } from './themeValidation.js';
 import { INTRAFIND_THEME_DEFAULTS } from '../looks.js';
+import { importedThemeLayers } from './importedTheme.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -281,12 +282,12 @@ export function derivesMutedText(customised) {
 
 /**
  * The colours the screen shows for a theme, per mode, by the rules of
- * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
- * the applied light value, else the look's own colour (Classic:
+ * `/api/theme.css`: an applied value, else (light) the colour an imported
+ * iFinder theme stands in for, else (dark primary, hover and accent) the
+ * applied or imported light value, else the look's own colour (Classic:
  * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`). A customised
- * text, surface or page colour without its own muted colour gives a derived
- * muted colour
- * ({@link mutedTextPercent}).
+ * (or imported) text, surface or page colour without its own muted colour
+ * gives a derived muted colour ({@link mutedTextPercent}).
  *
  * @param {Object} [theme] - `ui.json` `theme`
  * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
@@ -298,16 +299,19 @@ export function derivesMutedText(customised) {
 export function getEffectiveThemeColors(theme = {}, look = 'classic') {
   const stock = look === 'intrafind' ? INTRAFIND_THEME_DEFAULTS : CLASSIC_THEME_COLORS;
   const dark = theme?.darkMode || {};
+  // An imported iFinder theme stands in for the colours the admin did not change.
+  const imported = importedThemeLayers(theme).themeValues;
   const light = {};
   const darkColors = {};
   for (const key of Object.keys(stock.light)) {
-    light[key] = effective('light', key, theme?.[key], stock.light[key]);
+    light[key] = effective('light', key, theme?.[key], imported[key] || stock.light[key]);
   }
   for (const key of Object.keys(stock.dark)) {
     // Dark follows the light value only when an admin applied one; otherwise
     // the look's own dark colour shows (the same as light in Classic).
     const fallback =
-      DARK_INHERITS_LIGHT.includes(key) && isAppliedThemeValue('light', key, theme?.[key])
+      DARK_INHERITS_LIGHT.includes(key) &&
+      (isAppliedThemeValue('light', key, theme?.[key]) || imported[key] !== undefined)
         ? light[key]
         : stock.dark[key];
     darkColors[key] = effective('dark', key, dark[key], fallback);
@@ -318,7 +322,11 @@ export function getEffectiveThemeColors(theme = {}, look = 'classic') {
     ['dark', dark]
   ]) {
     const own = colors[mode];
-    if (derivesMutedText(key => isAppliedThemeValue(mode, key, values[key]))) {
+    // Imported colours count as customised in light mode, as in /api/theme.css.
+    const set = key =>
+      isAppliedThemeValue(mode, key, values[key]) ||
+      (mode === 'light' && imported[key] !== undefined);
+    if (derivesMutedText(set)) {
       const percent = mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor);
       if (percent !== null) {
         own.textMutedColor = toHex(mixOklab(own.textColor, own.surfaceColor, percent / 100));
