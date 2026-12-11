@@ -16,7 +16,7 @@ import { metricsMock } from './helpers/metricsMock.js';
 
 const authEvents = [];
 const generateIFinderJWT = jest.fn();
-const getAuthorizationHeader = jest.fn();
+const getExchangedAccessToken = jest.fn();
 /** The installed iFinder instance the routes read, through `configCache`. */
 let installed;
 
@@ -29,17 +29,29 @@ jest.unstable_mockModule('../utils/iFinderJwt.js', () => ({
 jest.unstable_mockModule('../services/integrations/iFinderTokenProvider.js', () => ({
   IFINDER_AUTH_MODES: { IHUB_SIGNED: 'ihubSigned', OIDC_TOKEN_EXCHANGE: 'oidcTokenExchange' },
   getAuthMode: cfg => cfg.authMode,
-  getAuthorizationHeader: (...args) => getAuthorizationHeader(...args)
+  getExchangedAccessToken: (...args) => getExchangedAccessToken(...args)
 }));
 
 const { default: configCache } = await import('../configCache.js');
 const ifinderConfig = await import('../services/integrations/ifinderConfig.js');
-const { getSearchUiSettings, issueSearchUiToken, BROWSER_TOKEN_SECONDS } =
-  await import('../services/integrations/iFinderSearchUi.js');
+const {
+  getSearchUiSettings,
+  issueSearchUiToken,
+  isSearchUiOffered,
+  mayUseSearchUi,
+  BROWSER_TOKEN_SECONDS
+} = await import('../services/integrations/iFinderSearchUi.js');
 const { default: searchUiRouter } = await import('../routes/integrations/ifinderSearchUi.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
-const USER = { id: 'user-1', email: 'user@example.com' };
+/** A user whose groups grant the iFinder installation. */
+const USER = {
+  id: 'user-1',
+  email: 'user@example.com',
+  permissions: { integrations: ['ifinder'] }
+};
+/** A signed-in user whose groups grant no integration. */
+const UNGRANTED = { id: 'user-2', email: 'other@example.com', permissions: { integrations: [] } };
 
 /** An installation as the admin saves it. */
 function instanceWith(values, { enabled = true } = {}) {
@@ -87,7 +99,7 @@ function signedToken(seconds) {
 beforeEach(() => {
   authEvents.length = 0;
   generateIFinderJWT.mockReset();
-  getAuthorizationHeader.mockReset();
+  getExchangedAccessToken.mockReset();
   install({ searchUiEnabled: true });
   jest
     .spyOn(configCache, 'getIntegrations')
@@ -133,12 +145,43 @@ describe('search page settings', () => {
     expect(settings.url).toBe('https://search.example.com//a/b');
   });
 
+  test('are off for an address with a query or a fragment, or not http(s)', () => {
+    for (const searchUiUrl of [
+      'https://finder.example.com/ifinder#app-search',
+      'https://finder.example.com/ifinder?x=1',
+      'ftp://finder.example.com',
+      'not a url'
+    ]) {
+      expect(getSearchUiSettings(configWith({ searchUiEnabled: true, searchUiUrl }))).toBeNull();
+    }
+  });
+
   test('strip a long run of slashes in linear time', () => {
     const url = 'https://search.example.com' + '/'.repeat(50000) + 'x';
     const started = Date.now();
     const settings = getSearchUiSettings(configWith({ searchUiEnabled: true, searchUiUrl: url }));
     expect(settings.url).toBe(url);
     expect(Date.now() - started).toBeLessThan(500);
+  });
+});
+
+describe('who is offered the search page', () => {
+  test('a signed-in user whose groups grant iFinder', () => {
+    expect(mayUseSearchUi(USER)).toBe(true);
+    expect(isSearchUiOffered(USER, configWith({ searchUiEnabled: true }))).toBe(true);
+  });
+
+  test('not a user whose groups do not grant iFinder', () => {
+    expect(mayUseSearchUi(UNGRANTED)).toBe(false);
+    expect(isSearchUiOffered(UNGRANTED, configWith({ searchUiEnabled: true }))).toBe(false);
+  });
+
+  test('not the anonymous user, even where anonymous may use iFinder', () => {
+    expect(mayUseSearchUi({ id: 'anonymous', permissions: { integrations: ['*'] } })).toBe(false);
+  });
+
+  test('nobody while the page is off', () => {
+    expect(isSearchUiOffered(USER, configWith({}))).toBe(false);
   });
 });
 
@@ -165,21 +208,32 @@ describe('search page token', () => {
     expect(generateIFinderJWT.mock.calls[0][1].expiresIn).toBe(60);
   });
 
-  test('comes from the OIDC token exchange in that mode', async () => {
-    getAuthorizationHeader.mockResolvedValue('Bearer opaque-token');
+  test('comes from the OIDC token exchange in that mode, with its own expiry', async () => {
+    const expiresAtMs = Date.now() + 60_000;
+    getExchangedAccessToken.mockResolvedValue({ token: 'opaque-token', expiresAtMs });
+    const result = await issueSearchUiToken(
+      USER,
+      configWith({ searchUiEnabled: true, authMode: 'oidcTokenExchange' })
+    );
+
+    expect(getExchangedAccessToken).toHaveBeenCalledWith(USER, { scope: 'fa_index_read' });
+    expect(result.token).toBe('opaque-token');
+    // The provider's `expires_in`, not a lifetime iHub makes up.
+    expect(Date.parse(result.expiresAt)).toBe(expiresAtMs);
+    expect(generateIFinderJWT).not.toHaveBeenCalled();
+  });
+
+  test('is renewed as often as a signed one when nobody states its lifetime', async () => {
+    getExchangedAccessToken.mockResolvedValue({ token: 'opaque-token', expiresAtMs: null });
     const before = Date.now();
     const result = await issueSearchUiToken(
       USER,
       configWith({ searchUiEnabled: true, authMode: 'oidcTokenExchange' })
     );
 
-    expect(getAuthorizationHeader).toHaveBeenCalledWith(USER, { scope: 'fa_index_read' });
-    expect(result.token).toBe('opaque-token');
-    // An opaque token says nothing about its lifetime: renewed as often as a signed one.
     expect(Date.parse(result.expiresAt)).toBeGreaterThanOrEqual(
       before + BROWSER_TOKEN_SECONDS * 1000
     );
-    expect(generateIFinderJWT).not.toHaveBeenCalled();
   });
 });
 
@@ -200,6 +254,12 @@ describe('GET /api/integrations/ifinder/search-ui', () => {
     install({});
     const res = await request(buildApp()).get('/api/integrations/ifinder/search-ui');
     expectProblem(res, 404, 'INTEGRATION_NOT_CONFIGURED');
+  });
+
+  test('returns 403 INTEGRATION_NOT_GRANTED when the groups do not grant iFinder', async () => {
+    const res = await request(buildApp(UNGRANTED)).get('/api/integrations/ifinder/search-ui');
+
+    expectProblem(res, 403, 'INTEGRATION_NOT_GRANTED');
   });
 
   test('returns 401 AUTH_REQUIRED to an anonymous user', async () => {
@@ -237,9 +297,19 @@ describe('POST /api/integrations/ifinder/search-ui/_token', () => {
     expect(generateIFinderJWT).not.toHaveBeenCalled();
   });
 
+  test('returns 403 INTEGRATION_NOT_GRANTED when the groups do not grant iFinder, and signs nothing', async () => {
+    const res = await request(buildApp(UNGRANTED)).post(
+      '/api/integrations/ifinder/search-ui/_token'
+    );
+
+    expectProblem(res, 403, 'INTEGRATION_NOT_GRANTED');
+    expect(generateIFinderJWT).not.toHaveBeenCalled();
+    expect(authEvents).toEqual([]);
+  });
+
   test('keeps the status of a refused exchange and counts the failure', async () => {
     install({ searchUiEnabled: true, authMode: 'oidcTokenExchange' });
-    getAuthorizationHeader.mockRejectedValue(
+    getExchangedAccessToken.mockRejectedValue(
       Object.assign(new Error('iFinder requires sign-in via Corp'), {
         status: 403,
         code: 'ifinder_sign_in_required'

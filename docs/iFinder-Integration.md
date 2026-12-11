@@ -779,6 +779,7 @@ sign-in.
 | **Admin → Integrations** → iFinder | Turn on **Search page in iHub** (`searchUiEnabled`) | Always |
 | iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com` | Always |
 | iFinder trusts iHub's tokens | As for the iFinder tools, see [Authentication](#authentication) | Always |
+| **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
 | **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
 
 How it works:
@@ -787,7 +788,7 @@ How it works:
   always matches the iFinder version you run, and iFinder's own configuration and roles apply.
 - The page asks iHub for a token for the signed-in user
   (`POST /api/integrations/ifinder/search-ui/_token`). iHub signs it like the tokens of the
-  iFinder tools, but it lives five minutes. The page asks for a new one before it expires. With
+  iFinder tools, but it lives five minutes at most. The page asks for a new one before it expires. With
   the [OIDC token exchange](ifinder-oidc-jwt.md#shared-oidc-provider-token-exchange), the provider
   sets the lifetime.
 - The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
@@ -795,13 +796,15 @@ How it works:
 - The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
   shared link opens the same search.
 
-Anonymous users do not see the page: iFinder needs a real user.
+Only signed-in users whose groups grant the iFinder installation see the page. Anonymous users
+never see it: iFinder needs a real user.
 
 ### Troubleshooting the search page
 
 | What you see | Cause | Fix |
 | --- | --- | --- |
-| "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address**; open the script's address in the browser |
+| No **Document search** in the sidebar | The page is off, or the user's groups do not grant iFinder | Turn on **Search page in iHub**; grant the installation to the user's group |
+| "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address** (a plain `https://` address, without `?` or `#`); open the script's address in the browser |
 | The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
 | iFinder answers `401` | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |
 | A content security policy blocks the script | A proxy in front of iHub sets one | Allow scripts and connections to the iFinder address |

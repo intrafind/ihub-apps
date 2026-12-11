@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 /**
  * The iFinder search page inside iHub: where the browser loads the iFinder
- * web UI from, and the token it signs in to iFinder with.
+ * web UI from, and the token it signs in to iFinder with. Only for users whose
+ * groups grant the iFinder installation.
  *
  * Mounted at `/api/integrations/ifinder/search-ui`.
  *
@@ -16,13 +17,25 @@ import logger from '../../utils/logger.js';
 import { recordAuthEvent } from '../../telemetry/metrics.js';
 import {
   getSearchUiSettings,
-  issueSearchUiToken
+  issueSearchUiToken,
+  mayUseSearchUi
 } from '../../services/integrations/iFinderSearchUi.js';
 
 const router = express.Router();
 
-function notConfigured() {
-  return new ServiceError('INTEGRATION_NOT_CONFIGURED', 'The iFinder search page is not set up.');
+/**
+ * The search page settings for this user: 404 while the page is off, 403
+ * when their groups do not grant iFinder.
+ */
+function settingsFor(user) {
+  const settings = getSearchUiSettings();
+  if (!settings) {
+    throw new ServiceError('INTEGRATION_NOT_CONFIGURED', 'The iFinder search page is not set up.');
+  }
+  if (!mayUseSearchUi(user)) {
+    throw new ServiceError('INTEGRATION_NOT_GRANTED', 'Your groups may not use iFinder.');
+  }
+  return settings;
 }
 
 /**
@@ -32,7 +45,8 @@ function notConfigured() {
  *     summary: Where the browser loads the iFinder search page from
  *     description: |
  *       Returns the address of the iFinder web UI and the script and configuration
- *       the iFinder search page in iHub loads from it. Signed-in users only.
+ *       the iFinder search page in iHub loads from it. Signed-in users whose groups
+ *       grant the iFinder installation only.
  *     tags:
  *       - Integrations - iFinder
  *     responses:
@@ -48,12 +62,13 @@ function notConfigured() {
  *                 configUrl: { type: string }
  *       401:
  *         description: Not signed in (AUTH_REQUIRED)
+ *       403:
+ *         description: The user's groups do not grant iFinder (INTEGRATION_NOT_GRANTED)
  *       404:
  *         description: The search page is off or iFinder is not set up (INTEGRATION_NOT_CONFIGURED)
  */
 router.get('/', authenticatedOnly, (req, res) => {
-  const settings = getSearchUiSettings();
-  if (!settings) throw notConfigured();
+  const settings = settingsFor(req.user);
   res.set('Cache-Control', 'no-store');
   res.json(settings);
 });
@@ -65,8 +80,8 @@ router.get('/', authenticatedOnly, (req, res) => {
  *     summary: A token the iFinder search page signs in to iFinder with
  *     description: |
  *       Returns a token for the signed-in user that iFinder accepts, and when it
- *       expires. A token iHub signs lives five minutes; the page asks for a new one
- *       before then. With the OIDC token exchange the provider sets the lifetime.
+ *       expires. A token iHub signs lives up to five minutes; the page asks for a new
+ *       one before then. With the OIDC token exchange the provider sets the lifetime.
  *     tags:
  *       - Integrations - iFinder
  *     responses:
@@ -82,12 +97,14 @@ router.get('/', authenticatedOnly, (req, res) => {
  *       401:
  *         description: Not signed in (AUTH_REQUIRED)
  *       403:
- *         description: iFinder needs a sign-in through its OIDC provider first (FORBIDDEN)
+ *         description: |
+ *           The user's groups do not grant iFinder (INTEGRATION_NOT_GRANTED), or iFinder
+ *           needs a sign-in through its OIDC provider first (FORBIDDEN)
  *       404:
  *         description: The search page is off or iFinder is not set up (INTEGRATION_NOT_CONFIGURED)
  */
 router.post('/_token', authenticatedOnly, async (req, res) => {
-  if (!getSearchUiSettings()) throw notConfigured();
+  settingsFor(req.user);
   let result;
   try {
     result = await issueSearchUiToken(req.user);

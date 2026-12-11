@@ -33,7 +33,6 @@ import { getSettings as getAcknowledgementSettings } from '../../services/aiAckn
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
 import { artifactSettings } from '../../services/artifacts/artifactPolicy.js';
 import { appGeneratorSettings } from '../../../shared/appGenerator.js';
-import { isIFinderSearchUiEnabled } from '../../services/integrations/ifinderConfig.js';
 
 /**
  * The default dictation model as the client sees it: its id, and whether it is
@@ -883,10 +882,6 @@ export default function registerDataRoutes(app) {
       projects: projectsClientConfig(configCache.getFeatures(), platform, {
         storageAvailable: getProjectRepository().isAvailable()
       }),
-      // The iFinder search page (/search): only whether it is on, for the
-      // sidebar link. Where iFinder is goes to signed-in users only, on
-      // /api/integrations/ifinder/search-ui.
-      ifinderSearch: { enabled: isIFinderSearchUiEnabled() },
       // HTML artifacts: the CDN hosts their sandboxed preview may load
       // scripts and stylesheets from. The browser needs the names to build
       // the preview's CSP, so they are sent as configured. `libraryKit`

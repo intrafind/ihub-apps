@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useSyncExternalStore, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
 import { isTeamsEnvironment } from './utils/teamsEnvironment';
@@ -32,6 +33,7 @@ const WorkflowExecutionPage = lazyWithRetry(
 // Lazy load canvas (pulls in react-quill-new/ajv — vendor-forms chunk, ~370KB)
 const AppCanvas = lazyWithRetry(() => import('./features/canvas/pages/AppCanvas'));
 import NotFound from './pages/error/NotFound';
+import LoadingSpinner from './shared/components/LoadingSpinner';
 import Unauthorized from './pages/error/Unauthorized';
 import Forbidden from './pages/error/Forbidden';
 import ServerError from './pages/error/ServerError';
@@ -290,11 +292,15 @@ function ProjectsRoute({ component: Component }) {
 // ChatHistoryRoute: `platformConfig.ifinderSearch` and the auth status only
 // resolve inside the providers.
 function IFinderSearchRoute() {
+  const { t } = useTranslation();
   const state = useIFinderSearchRouteState();
-  if (state === 'loading') return <AdminLoading />;
+  const loading = (
+    <LoadingSpinner message={t('ifinderSearch.loading', 'Loading the iFinder search…')} />
+  );
+  if (state === 'loading') return loading;
   if (state === 'unavailable') return <NotFound />;
   return (
-    <Suspense fallback={<AdminLoading />}>
+    <Suspense fallback={loading}>
       <IFinderSearchPage />
     </Suspense>
   );

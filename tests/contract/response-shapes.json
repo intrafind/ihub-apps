@@ -4755,6 +4755,9 @@
         "logoUrl": "string",
         "primaryColor": "string"
       },
+      "ifinderSearch": {
+        "enabled": "boolean"
+      },
       "jira": {
         "enabled": "boolean"
       },
@@ -5232,9 +5235,6 @@
       "globalPromptVariables": {
         "context": "string",
         "variables": {}
-      },
-      "ifinderSearch": {
-        "enabled": "boolean"
       },
       "pdfExport": {
         "defaultTemplate": "string",

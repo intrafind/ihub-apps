@@ -20,8 +20,8 @@ frozen at an old version and never received fixes.
 **For:** admins · **Available:** off by default
 
 Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
-iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users then find
-**Document search** in the sidebar. It opens iFinder's own search page, with the results and the
+iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
+groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search page, with the results and the
 iAssistant, next to the iHub sidebar.
 
 - iHub signs users in to iFinder. There is no second sign-in.

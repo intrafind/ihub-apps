@@ -9,23 +9,49 @@
  * iHub is the only sign-in; iFinder trusts the token as it trusts the tokens
  * iHub sends for its own calls (`iFinderTokenProvider.js`).
  *
- * The token the browser gets is short-lived where iHub signs it: it lives in
- * the page, so a stolen copy is worth minutes, not the hour the server-side
- * tokens live. With the OIDC token exchange the provider sets the lifetime.
+ * The token the browser gets is short-lived where iHub signs it (five minutes
+ * at most): it lives in the page, so a stolen copy is worth minutes, not the
+ * hour the server-side tokens live. With the OIDC token exchange the provider
+ * sets the lifetime.
+ *
+ * Only users whose groups grant the iFinder installation
+ * (`permissions.integrations`) get the page, its settings or a token.
  *
  * @module services/integrations/iFinderSearchUi
  */
 import jwt from 'jsonwebtoken';
 import {
+  IFINDER_DEFINITION_ID,
+  IFINDER_INSTANCE_ID,
   getIFinderConfig,
   getIFinderSearchUiUrl,
+  installedInstance,
   isIFinderSearchUiEnabled
 } from './ifinderConfig.js';
-import { IFINDER_AUTH_MODES, getAuthMode, getAuthorizationHeader } from './iFinderTokenProvider.js';
+import { mayUseIntegration } from './integrationAccess.js';
+import {
+  IFINDER_AUTH_MODES,
+  getAuthMode,
+  getExchangedAccessToken
+} from './iFinderTokenProvider.js';
 import { generateIFinderJWT } from '../../utils/iFinderJwt.js';
 
-/** Lifetime of a token iHub signs for the browser, in seconds. */
+/** Longest lifetime of a token iHub signs for the browser, in seconds. */
 export const BROWSER_TOKEN_SECONDS = 300;
+
+/**
+ * A plain http(s) address the asset paths can be appended to: no query and
+ * no fragment, which would swallow the path.
+ */
+function isPlainBaseUrl(url) {
+  if (/[?#]/.test(url)) return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Where the browser loads the iFinder web UI from, or null while the page is
@@ -36,13 +62,35 @@ export const BROWSER_TOKEN_SECONDS = 300;
 export function getSearchUiSettings(cfg = getIFinderConfig()) {
   if (!isIFinderSearchUiEnabled(cfg)) return null;
   const url = getIFinderSearchUiUrl(cfg);
-  if (!url) return null;
+  if (!url || !isPlainBaseUrl(url)) return null;
   return {
     url,
     // The paths the iFinder webapp serves its searchbar under.
     scriptUrl: `${url}/js/entrypoint.js`,
     configUrl: `${url}/configs/config.json`
   };
+}
+
+/**
+ * Whether the user's groups grant the iFinder installation. A signed-in user
+ * only: iFinder needs a real user.
+ * @param {Object|null|undefined} user
+ * @returns {boolean}
+ */
+export function mayUseSearchUi(user) {
+  if (!user?.id || user.id === 'anonymous') return false;
+  return mayUseIntegration(installedInstance(IFINDER_INSTANCE_ID, IFINDER_DEFINITION_ID), user);
+}
+
+/**
+ * Whether the search page is offered to this user: it is set up and their
+ * groups grant iFinder. For the sidebar link (`/api/auth/status`).
+ * @param {Object|null|undefined} user
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {boolean}
+ */
+export function isSearchUiOffered(user, cfg = getIFinderConfig()) {
+  return getSearchUiSettings(cfg) !== null && mayUseSearchUi(user);
 }
 
 /** When a JWT expires, as epoch milliseconds, or null for an opaque token. */
@@ -61,15 +109,17 @@ function expiryOf(token) {
 export async function issueSearchUiToken(user, cfg = getIFinderConfig()) {
   const scope = cfg.defaultScope;
   let token;
+  let expiresAtMs = null;
   if (getAuthMode(cfg) === IFINDER_AUTH_MODES.IHUB_SIGNED) {
     const expiresIn = Math.min(BROWSER_TOKEN_SECONDS, cfg.tokenExpirationSeconds || Infinity);
     token = generateIFinderJWT(user, { scope, expiresIn });
   } else {
-    const header = await getAuthorizationHeader(user, { scope });
-    token = header.replace(/^Bearer\s+/i, '');
+    // The provider's `expires_in` (or the token's own `exp`), as the token
+    // exchange recorded it.
+    ({ token, expiresAtMs } = await getExchangedAccessToken(user, { scope }));
   }
-  // An opaque token says nothing about its lifetime: ask for a new one as
-  // often as for a token iHub signs.
-  const expiresAtMs = expiryOf(token) ?? Date.now() + BROWSER_TOKEN_SECONDS * 1000;
+  // A token whose lifetime nobody stated: ask for a new one as often as for a
+  // token iHub signs.
+  expiresAtMs = expiresAtMs ?? expiryOf(token) ?? Date.now() + BROWSER_TOKEN_SECONDS * 1000;
   return { token, expiresAt: new Date(expiresAtMs).toISOString() };
 }

@@ -162,11 +162,13 @@ function base64urlJson(part) {
 }
 
 /**
- * Verify an RS256 token against iHub's JWKS. Returns its claims or throws.
+ * Verify an RS256 token against iHub's JWKS and the issuer iFinder trusts.
+ * Returns its claims or throws.
  * @param {string} token
  * @param {string} ihubUrl
+ * @param {string} issuer
  */
-async function verify(token, ihubUrl) {
+async function verify(token, ihubUrl, issuer) {
   const [head, body, signature] = String(token).split('.');
   if (!head || !body || !signature) throw new Error('not a JWT');
   const header = base64urlJson(head);
@@ -184,6 +186,7 @@ async function verify(token, ihubUrl) {
     Buffer.from(signature, 'base64url')
   );
   if (!valid) throw new Error('bad signature');
+  if (claims.iss !== issuer) throw new Error(`unexpected issuer ${claims.iss}`);
   if (!claims.exp || claims.exp * 1000 < Date.now()) throw new Error('expired');
   return claims;
 }
@@ -200,11 +203,12 @@ function cors(req, res) {
 
 /**
  * Start the stand-in.
- * @param {{port: number, ihubUrl: string}} options - `ihubUrl` is where the
- *   stand-in fetches iHub's JWKS from
+ * @param {{port: number, ihubUrl: string, issuer?: string}} options - `ihubUrl` is
+ *   where the stand-in fetches iHub's JWKS from; `issuer` the `iss` it accepts
+ *   (iHub's default issuer unless set)
  * @returns {Promise<{url: string, requests: Array<{path: string, user: string|null}>, close: () => Promise<void>}>}
  */
-export async function startIFinderStub({ port, ihubUrl }) {
+export async function startIFinderStub({ port, ihubUrl, issuer = 'ihub-apps' }) {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     cors(req, res);
@@ -228,7 +232,7 @@ export async function startIFinderStub({ port, ihubUrl }) {
     if (url.pathname === '/internal-api/v2/search') {
       const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       try {
-        const claims = await verify(token, ihubUrl);
+        const claims = await verify(token, ihubUrl, issuer);
         requests.push({ path: url.pathname, user: claims.sub });
         const term = (url.searchParams.get('query') || '').toLowerCase();
         const hits = term

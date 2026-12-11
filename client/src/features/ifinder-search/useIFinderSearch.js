@@ -6,8 +6,9 @@ import { usePlatformConfig } from '../../shared/contexts/PlatformConfigContext';
 
 /**
  * Whether the iFinder search page is offered to the viewer: the admin turned
- * it on (`platformConfig.ifinderSearch.enabled`) and the viewer is signed in,
- * since iFinder needs a real user to sign in.
+ * it on and the viewer's groups grant iFinder (`platformConfig.ifinderSearch.enabled`,
+ * from the auth status), and the viewer is signed in, since iFinder needs a
+ * real user to sign in.
  *
  * @returns {{loading: boolean, enabled: boolean}}
  */

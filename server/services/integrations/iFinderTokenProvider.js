@@ -718,8 +718,9 @@ export async function exchangeForDiagnostics(user, options = {}) {
 
 /**
  * The exchanged token for `user` and `scope`, from the cache when it is still
- * good for more than a minute.
- * @returns {Promise<string>}
+ * good for more than a minute, and when it expires (null when the provider
+ * said nothing about its lifetime).
+ * @returns {Promise<{token: string, expiresAtMs: number|null}>}
  */
 async function getExchangedToken(user, options, platform) {
   assertAuthenticated(user);
@@ -731,7 +732,7 @@ async function getExchangedToken(user, options, platform) {
   const now = Date.now();
   const cached = exchangedTokens.get(key);
   if (cached && cached.expiresAtMs - EXPIRY_SKEW_MS > now) {
-    return cached.token;
+    return { token: cached.token, expiresAtMs: cached.expiresAtMs };
   }
 
   const pending = inFlight.get(key);
@@ -748,7 +749,7 @@ async function getExchangedToken(user, options, platform) {
           userId: String(user.id)
         });
       }
-      return result.accessToken;
+      return { token: result.accessToken, expiresAtMs: result.expiresAtMs };
     })
     .finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
@@ -766,7 +767,19 @@ export async function getAuthorizationHeader(user, options = {}) {
   if (getAuthMode(getIFinderConfig()) === IFINDER_AUTH_MODES.IHUB_SIGNED) {
     return getIFinderAuthorizationHeader(user, options);
   }
-  return `Bearer ${await getExchangedToken(user, options, platform)}`;
+  return `Bearer ${(await getExchangedToken(user, options, platform)).token}`;
+}
+
+/**
+ * The token the OIDC token exchange gives `user`, and when it expires: for a
+ * caller that hands the token on and must know when to ask again (the iFinder
+ * search page in the browser). Exchange mode only.
+ * @param {Object} user - Authenticated user
+ * @param {{scope?: string}} [options] - iHub-side scope
+ * @returns {Promise<{token: string, expiresAtMs: number|null}>}
+ */
+export async function getExchangedAccessToken(user, options = {}) {
+  return getExchangedToken(user, options, configCache.getPlatform() || {});
 }
 
 export default {
