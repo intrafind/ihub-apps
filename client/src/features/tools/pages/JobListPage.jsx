@@ -81,7 +81,7 @@ export default function JobListPage() {
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Jobs</h1>
         <Link
           to="/tools/ocr-ai"
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm"
+          className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover transition-colors font-medium text-sm"
         >
           New OCR Job
         </Link>
