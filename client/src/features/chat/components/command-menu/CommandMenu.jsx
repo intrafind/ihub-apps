@@ -7,6 +7,7 @@ import Icon from '../../../../shared/components/Icon';
 import { SwitchIndicator } from '../../../../shared/components/Switch';
 import IntegrationLogo from '../../../integrations/picker/IntegrationLogo';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
+import { useToasts } from '../../../../shared/components/ToastHost';
 import { useCommandMenuItems } from './useCommandMenuItems';
 import IntegrationPicker from '../../../integrations/picker/IntegrationPicker';
 import { scopeMapOf } from '../../../integrations/picker/pickerState';
@@ -103,6 +104,7 @@ export default function CommandMenu({
   // "No matching commands" is said once when a filter empties the list, through
   // the page's one live region; again only after the list had rows in between.
   const announce = useAnnounce();
+  const { show: showToast } = useToasts();
   const listEmpty = isOpen && panel !== 'integrations' && query !== '' && flatRows.length === 0;
   const saidEmptyRef = useRef(false);
   useEffect(() => {
@@ -196,9 +198,18 @@ export default function CommandMenu({
       return;
     }
     // An action closes the menu first; what it opens (a dialog, a file picker,
-    // the text with the prompt) takes the focus.
+    // the text with the prompt) takes the focus. It still runs in the click
+    // (a file picker opens only there); a failure it reports later is a toast,
+    // which is also said to a screen reader, as the menu is gone by then.
     onClose('action');
-    row.run?.();
+    const result = row.run?.();
+    if (typeof result?.then === 'function') {
+      result.then(undefined, () => {
+        if (row.failedText) {
+          showToast({ id: `command-failed-${row.id}`, text: row.failedText, tone: 'danger' });
+        }
+      });
+    }
   };
 
   const move = to => {

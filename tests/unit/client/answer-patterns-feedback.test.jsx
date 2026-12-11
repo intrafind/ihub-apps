@@ -165,6 +165,19 @@ describe('ChatMessage with the iAssistant patterns', () => {
     expect(screen.getByRole('toolbar')).toHaveClass('opacity-0');
   });
 
+  it("keeps an older answer's toolbar shown while the thumbs-down comment is open", () => {
+    const { container } = renderAnswer({ latest: false });
+    const message = container.firstChild;
+    const toolbar = screen.getByRole('toolbar', { name: 'Answer actions' });
+    fireEvent.mouseEnter(message);
+    expect(toolbar).toHaveClass('opacity-100');
+    fireEvent.click(screen.getByRole('button', { name: 'Not helpful' }));
+    expect(screen.getByLabelText('Optional comment')).toHaveFocus();
+    fireEvent.mouseLeave(message);
+    expect(toolbar).toHaveClass('opacity-100');
+    expect(screen.getByRole('dialog', { name: 'What went wrong?' })).toBeInTheDocument();
+  });
+
   it('is one Tab stop and moves with the arrow keys', () => {
     renderAnswer();
     const copy = screen.getByRole('button', { name: 'Copy answer' });
@@ -178,6 +191,11 @@ describe('ChatMessage with the iAssistant patterns', () => {
     expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus();
     fireEvent.keyDown(document.activeElement, { key: 'Home' });
     expect(copy).toHaveFocus();
+  });
+
+  it('keeps the recorded-state text out of the reading order before a thumb is recorded', () => {
+    renderAnswer();
+    expect(screen.queryByText('Recorded: not helpful')).not.toBeVisible();
   });
 
   it('records thumbs up as 5 at once, with the thumbs scale', async () => {
@@ -209,6 +227,8 @@ describe('ChatMessage with the iAssistant patterns', () => {
     // It opens a dialog, so it is no toggle: the recorded state is its description.
     expect(down).not.toHaveAttribute('aria-pressed');
     expect(down).toHaveAccessibleDescription('Recorded: not helpful');
+    // Read only as the thumb's description, never on its own.
+    expect(screen.queryByText('Recorded: not helpful')).not.toBeVisible();
     expect(down).toHaveFocus();
     // Pressed again it sends nothing and opens nothing.
     fireEvent.click(down);
