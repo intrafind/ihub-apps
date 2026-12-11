@@ -7,8 +7,7 @@ import { defineWalkthrough } from './kit.js';
 /**
  * An admin switches iHub to the IntraFind look: Admin → UI Customization →
  * Theme & styles → Look, IntraFind, Save. The apps page, a chat with an answer
- * and the admin pages then show iFinder's green, greys, Lato and shapes, and
- * the account menu offers Enhanced contrast.
+ * and the admin pages then show iFinder's green, greys, Lato and shapes.
  *
  * The walkthrough stack runs with the internal switch on
  * (IHUB_FEATURES__INTRAFIND_LOOK=true, tests/config/e2e-server.mjs). The play
@@ -172,44 +171,5 @@ defineWalkthrough({
       description:
         'The question and the answer in Lato, the message field with 12 px corners and a green frame while it has the focus.'
     });
-
-    // 6 · Enhanced contrast in the account menu (desktop: the menu sits in the sidebar).
-    if (look.id !== 'phone') {
-      await d.step(6, 'The account menu offers Enhanced contrast');
-      const accountButton = page
-        .getByRole('button', { name: new RegExp(t('auth.userMenu')) })
-        .filter({ visible: true })
-        .first();
-      await d.click(accountButton);
-      const enhanced = page.getByRole('menuitemcheckbox', {
-        name: t('auth.menu.enhancedContrast')
-      });
-      await expect(enhanced).toBeVisible();
-      await expect(enhanced).toHaveAttribute('aria-checked', 'false');
-      await d.point(enhanced);
-      await d.pause();
-      await d.shot({
-        slug: '06-enhanced-contrast',
-        title: 'Enhanced contrast in the account menu',
-        description:
-          'The account menu has an "Enhanced contrast" entry. It makes text and borders darker, the focus ring wider and links underlined; the choice stays in this browser.'
-      });
-
-      // 7 · Switch it on: darker text and borders, wider focus ring.
-      await d.step(7, 'Switch on Enhanced contrast');
-      await d.click(enhanced);
-      await expect(enhanced).toHaveAttribute('aria-checked', 'true');
-      await expect(page.locator('html')).toHaveAttribute('data-contrast', 'more');
-      await page.keyboard.press('Escape');
-      await d.pause();
-      await d.shot({
-        slug: '07-enhanced-contrast-on',
-        title: 'The chat with enhanced contrast',
-        description:
-          'With Enhanced contrast on, text is near black (7:1 or more), the borders of the message field and other controls are darker, and the focus ring is 3 px wide.'
-      });
-      // The choice is the browser's; leave the next look on standard contrast.
-      await page.evaluate(() => window.localStorage.setItem('ih-contrast', 'standard'));
-    }
   }
 });

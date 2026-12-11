@@ -734,8 +734,6 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": every install stores them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
 
-With the IntraFind look, every user also finds **Enhanced contrast** in the account menu and next to the light/dark switch at the bottom of the sidebar. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
-
 ### Import your iFinder theme
 
 > Preview: **Import iFinder theme** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`).
