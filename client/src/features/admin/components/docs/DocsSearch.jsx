@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import { makeAdminApiCall } from '../../../../api/adminApi';
 import { docsRoute } from '../../utils/docsToc';
+import { useDocsSource } from './docsSource';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const MIN_QUERY_LENGTH = 2;
@@ -16,8 +16,9 @@ const MIN_QUERY_LENGTH = 2;
  * so the page stays where it is while the admin looks. `/` focuses it from anywhere on the page;
  * the arrow keys move through the results, Enter opens one, Escape closes the list.
  */
-export default function DocsSearch() {
+export default function DocsSearch({ label, placeholder }) {
   const { t } = useTranslation();
+  const source = useDocsSource();
   const navigate = useNavigate();
   const inputRef = useRef(null);
   const rootRef = useRef(null);
@@ -63,7 +64,8 @@ export default function DocsSearch() {
     let active = true;
     setSearch(previous => ({ ...previous, loading: true, error: '' }));
     const timer = setTimeout(() => {
-      makeAdminApiCall(`/admin/docs/search?q=${encodeURIComponent(trimmed)}`, { method: 'GET' })
+      source
+        .search(trimmed)
         .then(response => {
           if (!active) return;
           setSearch({ results: response.data?.items ?? [], loading: false, error: '' });
@@ -82,7 +84,7 @@ export default function DocsSearch() {
       active = false;
       clearTimeout(timer);
     };
-  }, [query, t]);
+  }, [query, t, source]);
 
   const results = search.results || [];
   const showPanel = open && query.trim().length >= MIN_QUERY_LENGTH;
@@ -92,7 +94,7 @@ export default function DocsSearch() {
     setOpen(false);
     setQuery('');
     inputRef.current?.blur();
-    navigate(docsRoute(result.path, result.anchor));
+    navigate(docsRoute(result.path, result.anchor, source.routeBase));
   };
 
   const onKeyDown = event => {
@@ -154,7 +156,7 @@ export default function DocsSearch() {
       }}
     >
       <label htmlFor={`${listId}-input`} className="sr-only">
-        {t('admin.docs.searchLabel', 'Search the documentation')}
+        {label || t('admin.docs.searchLabel', 'Search the documentation')}
       </label>
       <MagnifyingGlassIcon
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
@@ -179,13 +181,13 @@ export default function DocsSearch() {
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        placeholder={t('admin.docs.searchPlaceholder', 'Search the documentation...')}
+        placeholder={placeholder || t('admin.docs.searchPlaceholder', 'Search the documentation...')}
         className="w-full rounded-lg border border-admin-control-border bg-gray-50 py-1.5 pl-9 pr-9 text-sm text-gray-900 placeholder:text-gray-500 focus:border-indigo-500 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-indigo-500 dark:border-admin-control-border-dark dark:bg-gray-800 dark:text-gray-100 dark:placeholder:text-gray-400 dark:focus:bg-gray-900"
       />
       {!query && (
         <kbd
           aria-hidden="true"
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-gray-300 px-1.5 font-sans text-[11px] text-gray-500 dark:border-gray-600 dark:text-gray-400"
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-gray-300 px-1.5 font-sans text-xs text-gray-500 dark:border-gray-600 dark:text-gray-400"
         >
           /
         </kbd>

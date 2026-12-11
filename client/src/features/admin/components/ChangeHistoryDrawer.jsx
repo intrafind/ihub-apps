@@ -121,7 +121,7 @@ function JsonDiff({ before, after }) {
             </span>
             <div className="mt-1 grid grid-cols-2 gap-2">
               <div>
-                <span className="text-[0.625rem] uppercase tracking-wider text-red-500 dark:text-red-400 font-semibold">
+                <span className="text-xs uppercase tracking-wider text-red-500 dark:text-red-400 font-semibold">
                   {t('admin.changeHistory.before', 'Before')}
                 </span>
                 <pre className="text-xs font-mono text-red-700 dark:text-red-300 whitespace-pre-wrap mt-0.5 bg-red-50 dark:bg-red-900/20 rounded-sm p-1">
@@ -129,7 +129,7 @@ function JsonDiff({ before, after }) {
                 </pre>
               </div>
               <div>
-                <span className="text-[0.625rem] uppercase tracking-wider text-green-500 dark:text-green-400 font-semibold">
+                <span className="text-xs uppercase tracking-wider text-green-500 dark:text-green-400 font-semibold">
                   {t('admin.changeHistory.after', 'After')}
                 </span>
                 <pre className="text-xs font-mono text-green-700 dark:text-green-300 whitespace-pre-wrap mt-0.5 bg-green-50 dark:bg-green-900/20 rounded-sm p-1">
