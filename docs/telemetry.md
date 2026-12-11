@@ -553,7 +553,10 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
   `imported` / `synced`: an iFinder theme was imported or is kept in sync; `host` is reserved, the
   server cannot see a host page's theme). Read from the configuration at every export, so an admin
   save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
-  `count by (ui_look) (ihub_ui_theme)` shows how many installs run each look
+  Every worker exports its own series, so collapse the workers before you count. With Prometheus,
+  `count by (ui_look) (max without (cluster_worker_id) (ihub_ui_theme))` counts the pods that
+  run each look. Over OTLP, aggregate away the label your backend makes from
+  `service.instance.id` instead (see [Cluster mode](#cluster-mode))
 
 ### Cluster mode
 
