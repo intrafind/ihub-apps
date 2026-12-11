@@ -749,7 +749,7 @@ export default function AppSidebar({
             {needsYouCount > 0 ? (
               <span
                 className={
-                  'absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-[0.625rem] font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes; bg-warning turns amber-400 in dark */
+                  'absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes; bg-warning turns amber-400 in dark */
                 }
                 aria-hidden="true"
               >
