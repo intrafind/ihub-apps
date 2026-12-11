@@ -969,7 +969,11 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     onClick={onMobileClose}
                     title={name}
                     aria-current={isActive && !isOnStoredChatRoute ? 'page' : undefined}
-                    className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-fg-secondary text-left min-w-0"
+                    // The active fill is the primary tint, not a token surface:
+                    // keep the fixed text pair on it (docs/design-tokens.md).
+                    className={`flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-left min-w-0 ${
+                      isActive ? 'text-gray-700 dark:text-gray-300' : 'text-fg-secondary'
+                    }`}
                   >
                     <span
                       className="w-6 h-6 rounded-lg flex items-center justify-center flex-none text-white"
@@ -1071,7 +1075,10 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                             onClick={onMobileClose}
                             title={title}
                             aria-current={isActive ? 'page' : undefined}
-                            className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-fg-secondary text-left min-w-0"
+                            // Fixed text pair on the primary tint of the active row.
+                            className={`flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-left min-w-0 ${
+                              isActive ? 'text-gray-700 dark:text-gray-300' : 'text-fg-secondary'
+                            }`}
                           >
                             <span
                               className="w-5 h-5 rounded-md flex items-center justify-center flex-none text-white"

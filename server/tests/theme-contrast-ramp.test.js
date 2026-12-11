@@ -202,10 +202,25 @@ describe('getThemeContrastChecks', () => {
     assert.equal(checks.find(c => c.mode === 'dark' && c.id === 'textOnSurface').passes, true);
   });
 
-  it('skips colours it cannot parse', () => {
-    const checks = getThemeContrastChecks({ primaryColor: 'oklch(50% 0.1 20)' });
-    // The value is customised but not parseable: no check for it.
-    assert.ok(checks.every(check => check.background !== 'oklch(50% 0.1 20)'));
+  it('reports pairs it cannot parse as not checked', () => {
+    const checks = getThemeContrastChecks({ surfaceColor: 'oklch(100% 0 0)' });
+    assert.equal(checks.length, 6);
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(surface.ratio, null);
+    assert.equal(surface.passes, null);
+    // The other pairs are still measured.
+    assert.ok(checks.filter(c => c.passes === null).length === 1);
+  });
+
+  it('measures text on a translucent surface over the page', () => {
+    const checks = getThemeContrastChecks({
+      backgroundColor: '#000000',
+      surfaceColor: 'rgba(255 255 255 / 0)',
+      textColor: '#000000'
+    });
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(surface.background, '#000000');
+    assert.equal(surface.passes, false);
   });
 });
 
@@ -276,6 +291,21 @@ describe('isSafeCssColor and theme validation', () => {
       problems.map(problem => problem.pointer),
       ['/theme/cssVariables/ih-primary', '/theme/darkMode/cssVariables/--IH-Text']
     );
+  });
+
+  it('accepts a var() reference for a cssVariables colour override', async () => {
+    const { findInvalidThemeColors, isValidThemeColorOverride } =
+      await import('../../shared/theme/themeValidation.js');
+    assert.deepEqual(
+      findInvalidThemeColors({
+        cssVariables: { brand: '#e30613', 'ih-primary': 'var(--brand)' },
+        darkMode: { cssVariables: { 'ih-text': 'var(--fg, #ffffff)' } }
+      }),
+      []
+    );
+    assert.equal(isValidThemeColorOverride('var(--brand, nope)'), false);
+    assert.equal(isValidThemeColorOverride('var(brand)'), false);
+    assert.equal(isValidThemeColorOverride('calc(1px)'), false);
   });
 
   it('lists invalid theme colours with JSON pointers', async () => {

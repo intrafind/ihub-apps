@@ -109,7 +109,8 @@ Convert text and its background together. The surface, fill, text and border tok
 - Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
 - A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
 - The derived control border (`--ih-border-control`) moves towards the text colour until it reaches 3:1 against the surface and the control fill (WCAG 1.4.11). If no mix does, it is the text colour.
-- If the admin changes the text colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface. It reaches 4.5:1 on the surface, the page and the sunken fill, instead of falling back to Classic grey.
+- If the admin changes the text, surface or page colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface instead of falling back to Classic grey. The mix aims at 4.5:1 on the surface, the page and the sunken fill. If no mix reaches it, the muted text is the text colour itself, which can still be below 4.5:1 (for example white text on a dark surface over an unchanged white page).
+- A `cssVariables` override of a theme colour (`ih-primary`, `ih-text`, …) must be a CSS colour or a `var()` reference such as `var(--brand)`; the save rejects anything else.
 
 The Style Editor warns when the text colour does not stand out from the surface colour.
 
@@ -243,7 +244,7 @@ Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Mediu
 
 ## Contrast
 
-`shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, and primary-coloured text on the page, in light and dark mode.
+`shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, primary-coloured text on the page, and text on the surface, in light and dark mode. A pair with a colour it cannot read (such as `oklch()`) is listed as not checked.
 
 ## Browser support
 
