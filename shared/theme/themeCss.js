@@ -98,8 +98,20 @@ function buildThemeDeclarations(mode, values, lightValues) {
   const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);
   // The colours this mode shows, to size the derived mixes for their contrast.
-  const colors = getEffectiveThemeColors(lightValues)[mode];
+  const allColors = getEffectiveThemeColors(lightValues);
+  const colors = allColors[mode];
   const derivesMuted = derivesMutedText(customised);
+  // Whether light mode declares a muted text colour (its own or derived): dark
+  // mode resets it when it declares none itself, or the light value leaks in.
+  const lightMuted = allColors.light;
+  const lightDeclaresMuted =
+    lightCustomised('textMutedColor') ||
+    (derivesMutedText(lightCustomised) &&
+      mutedTextPercent(
+        lightMuted.textColor,
+        lightMuted.surfaceColor,
+        lightMuted.backgroundColor
+      ) !== null);
 
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
     const mutedPercent =
@@ -118,13 +130,10 @@ function buildThemeDeclarations(mode, values, lightValues) {
       // the muted text (and the secondary text tokens that read it) from the
       // text colour and the surface, aiming at 4.5:1, instead of Classic grey.
       declarations.push([variable, towardSurface('--if-fg', mutedPercent)]);
-    } else if (
-      key === 'textMutedColor' &&
-      mode === 'dark' &&
-      !derivesMuted &&
-      derivesMutedText(lightCustomised)
-    ) {
-      // The muted text derived for light mode must not reach dark mode.
+    } else if (key === 'textMutedColor' && mode === 'dark' && lightDeclaresMuted) {
+      // Dark mode declared no muted text (not set, or a derivation that could
+      // not be measured, such as on a `color()` surface): the light muted text
+      // must not reach dark mode.
       declarations.push([variable, 'initial']);
     } else if (mode === 'dark' && !DARK_INHERITS_LIGHT.includes(key) && lightCustomised(key)) {
       // Page and text colours are per mode: a light page colour must not
@@ -189,7 +198,8 @@ function controlBorder(colors) {
 /**
  * The active sidebar row's text on a customised page colour: the text colour
  * when it reaches 4.5:1 on the derived fill (`--ih-nav-active`), else Classic
- * gray-900 or white, whichever stands out more (`navActiveColors`).
+ * gray-900 or white, whichever stands out more, and black when neither reaches
+ * 4.5:1 (`navActiveColors`).
  * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
  * @returns {string}
  */
@@ -197,28 +207,44 @@ function navActiveText(colors) {
   const { text } = navActiveColors(colors);
   if (text === 'dark') return 'var(--if-gray-900)';
   if (text === 'light') return '#ffffff';
+  if (text === 'black') return '#000000';
   return 'var(--if-fg)';
 }
 
 /**
- * The primary-coloured text of the active sidebar items (labels, icons, badges)
- * on a customised page colour: the primary, mixed towards black or white until
- * it reaches 4.5:1 on the row and badge fills (`navActivePrimaryText`).
- * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * A primary text choice (`navActivePrimaryText`) as CSS.
+ * @param {{percent: number, partner: string}|undefined} choice
  * @returns {string}
  */
-function navActivePrimary(colors) {
-  const choice = navActivePrimaryText(colors);
+function primaryTextValue(choice) {
   if (!choice || choice.percent >= 100) return 'var(--if-primary)';
   if (choice.percent <= 0) return choice.partner;
   return `color-mix(in oklab, var(--if-primary) ${choice.percent}%, ${choice.partner})`;
 }
 
+/**
+ * The primary-coloured text of the active sidebar row (labels, icons, rail)
+ * on a customised page colour: the primary, mixed towards black or white until
+ * it reaches 4.5:1 on the row fill (`navActivePrimaryText`).
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+const navActivePrimary = colors => primaryTextValue(navActivePrimaryText(colors)?.row);
+
+/**
+ * The primary-coloured text of the sidebar badges on a customised page colour:
+ * as {@link navActivePrimary}, but on the stronger badge fill.
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+const navActivePrimaryBadge = colors => primaryTextValue(navActivePrimaryText(colors)?.badge);
+
 /** Derived declarations whose value depends on the mode's colours. */
 const DERIVED_FROM_COLORS = Object.freeze({
   '--ih-border-control': controlBorder,
   '--ih-nav-active-text': navActiveText,
-  '--ih-nav-active-primary': navActivePrimary
+  '--ih-nav-active-primary': navActivePrimary,
+  '--ih-nav-active-primary-badge': navActivePrimaryBadge
 });
 
 /**
@@ -234,9 +260,11 @@ export const DERIVED_FILL_VARIABLES = Object.freeze({
     '--ih-nav-active': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_PRIMARY_PERCENT}%, var(--if-sunken))`,
     '--ih-nav-active-text': 'var(--if-fg)',
     // Badges in the sidebar (a stronger tint) and the primary-coloured text of
-    // the active items, paired with both fills (replaced by navActivePrimary).
+    // the active items, each paired with its own fill (replaced by
+    // navActivePrimary and navActivePrimaryBadge).
     '--ih-nav-active-strong': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_STRONG_PRIMARY_PERCENT}%, var(--if-sunken))`,
-    '--ih-nav-active-primary': 'var(--if-primary)'
+    '--ih-nav-active-primary': 'var(--if-primary)',
+    '--ih-nav-active-primary-badge': 'var(--if-primary)'
   }),
   surfaceColor: Object.freeze({
     '--ih-surface-muted': towardText('--if-surface', 94),

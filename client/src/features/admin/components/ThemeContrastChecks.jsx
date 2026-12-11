@@ -6,7 +6,10 @@ import {
   CheckCircleIcon,
   QuestionMarkCircleIcon
 } from '@heroicons/react/24/outline';
-import { getThemeContrastChecks } from '../../../../../shared/theme/themeContrast.js';
+import {
+  formatContrastRatio,
+  getThemeContrastChecks
+} from '../../../../../shared/theme/themeContrast.js';
 import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
 
 /**
@@ -16,7 +19,10 @@ import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
  *
  * A pair below 4.5:1 gets an amber warning with text (not only colour); the
  * others are listed with their ratio. A pair whose colour format the
- * calculator cannot read (such as `color()`) is listed as "Not checked". The colours and ratios come from
+ * calculator cannot read (such as `color()`), or that a `cssVariables`
+ * override sets by a `var()` reference, is listed as "Not checked". Ratios are
+ * formatted by `formatContrastRatio`, so a failing ratio never rounds up to
+ * look like the minimum. The colours and ratios come from
  * `shared/theme/themeContrast.js`, which follows the same "stock value means
  * not customised" rules as `/api/theme.css`.
  *
@@ -83,7 +89,7 @@ function ThemeContrastChecks({ theme, t }) {
                   '{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.',
                   {
                     pair: describe(check),
-                    ratio: check.ratio.toFixed(2),
+                    ratio: formatContrastRatio(check),
                     min: MIN_TEXT_CONTRAST
                   }
                 )}
@@ -108,15 +114,20 @@ function ThemeContrastChecks({ theme, t }) {
             </span>
             <span className="flex-1">{describe(check)}</span>
             <span className="font-mono tabular-nums">
-              {check.ratio === null ? '–' : `${check.ratio.toFixed(2)}:1`}
+              {check.ratio === null ? '–' : `${formatContrastRatio(check)}:1`}
             </span>
             {check.passes === null ? (
               <span className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
                 <QuestionMarkCircleIcon className="h-4 w-4" aria-hidden="true" />
-                {t(
-                  'admin.ui.styles.contrast.unchecked',
-                  'Not checked: this colour format cannot be measured'
-                )}
+                {check.unchecked === 'reference'
+                  ? t(
+                      'admin.ui.styles.contrast.uncheckedReference',
+                      'Not checked: this colour is set by a CSS variable reference'
+                    )
+                  : t(
+                      'admin.ui.styles.contrast.unchecked',
+                      'Not checked: this colour format cannot be measured'
+                    )}
               </span>
             ) : check.passes ? (
               <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">

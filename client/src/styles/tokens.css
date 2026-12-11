@@ -105,10 +105,11 @@
   --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
   --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-700));
   /* Primary-coloured text on those fills (labels, icons, rail), and the
-     stronger badge fill; derived together with the fill above. */
+     stronger badge fill with its own text; derived together with the fill above. */
   --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
   --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
   --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-700));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-700));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */
@@ -196,6 +197,7 @@
   --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
   --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
   --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-300));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-300));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */

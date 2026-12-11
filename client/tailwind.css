@@ -85,6 +85,7 @@
   --color-nav-active-strong: var(--if-nav-active-strong);
   --color-nav-active-primary: var(--if-nav-active-primary);
   --color-nav-active-primary-strong: var(--if-nav-active-primary-strong);
+  --color-nav-active-primary-badge: var(--if-nav-active-primary-badge);
   --color-on-primary: var(--if-on-primary);
   --color-secondary: var(--if-secondary);
 

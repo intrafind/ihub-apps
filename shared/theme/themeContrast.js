@@ -31,8 +31,12 @@ import {
   MIN_TEXT_CONTRAST
 } from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
-import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT } from './themeDefaults.js';
-import { isAppliedThemeValue } from './themeValidation.js';
+import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
+import {
+  isAppliedThemeValue,
+  isValidThemeColorOverride,
+  isVarReference
+} from './themeValidation.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -42,6 +46,9 @@ import { isAppliedThemeValue } from './themeValidation.js';
  * @property {string} background - Background colour, hex
  * @property {number|null} ratio - WCAG contrast ratio; null when a colour cannot be parsed
  * @property {boolean|null} passes - Whether the ratio meets `MIN_TEXT_CONTRAST`; null when not checked
+ * @property {'format'|'reference'} [unchecked] - Why a check has no ratio: a colour
+ *   format the calculator cannot read, or a `cssVariables` override that is a
+ *   `var()` reference only the browser resolves
  */
 
 /**
@@ -151,17 +158,25 @@ export const NAV_ACTIVE_DARK_TEXT = '#101828';
 
 /**
  * The fills of the active navigation items on a customised page colour, as the
- * screen shows them: the primary tinted into the sidebar fill (`--if-sunken`).
+ * screen shows them. The browser mixes the primary into the sidebar fill
+ * (`--if-sunken`) as it is declared, so a translucent page colour gives a
+ * translucent fill; that fill is then shown over the sidebar, which is shown
+ * over the page. The estimate composes the colours in the same order.
  * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors
  * @returns {{row: string, strong: string}|null} hex; null when a colour cannot be parsed
  */
 function navActiveFills({ primaryColor, backgroundColor, textColor }) {
-  const page = shownOver(backgroundColor, '#ffffff');
-  const sunken = shownOver(
-    toHex(mixOklab(backgroundColor, textColor, SUNKEN_FILL_PERCENT / 100)),
-    page
-  );
-  const tint = percent => shownOver(toHex(mixOklab(primaryColor, sunken, percent / 100)), page);
+  const pageColor = parseColor(backgroundColor);
+  if (!pageColor || !parseColor(primaryColor)) return null;
+  const page = flattenOver(pageColor, { r: 255, g: 255, b: 255, a: 1 });
+  // `--ih-sunken` as declared: it keeps the page colour's alpha. Not rounded to
+  // hex: near black, OKLab magnifies a rounding step, and the browser mixes
+  // the exact value.
+  const sunken = mixOklab(backgroundColor, textColor, SUNKEN_FILL_PERCENT / 100);
+  if (!sunken) return null;
+  const sidebar = flattenOver(sunken, page);
+  const tint = percent =>
+    toHex(flattenOver(mixOklab(primaryColor, sunken, percent / 100), sidebar));
   const row = tint(NAV_ACTIVE_PRIMARY_PERCENT);
   const strong = tint(NAV_ACTIVE_STRONG_PRIMARY_PERCENT);
   if (!row || !strong || !parseColor(row) || !parseColor(strong)) return null;
@@ -175,11 +190,12 @@ function navActiveFills({ primaryColor, backgroundColor, textColor }) {
  *
  * - `text`: the text colour of the mode, when it reaches 4.5:1 on the fill;
  * - `dark` ({@link NAV_ACTIVE_DARK_TEXT}) or `light` (white): otherwise,
- *   whichever stands out more.
+ *   whichever stands out more, when it reaches 4.5:1;
+ * - `black`: when neither does (black always reaches 4.5:1 where white does not).
  *
  * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors -
  *   The colours of the mode ({@link getEffectiveThemeColors})
- * @returns {{text: 'text'|'dark'|'light', fill: string|null}} the text choice
+ * @returns {{text: 'text'|'dark'|'light'|'black', fill: string|null}} the text choice
  *   and the estimated fill (hex; null when a colour cannot be parsed, and the
  *   text colour is kept)
  * @example
@@ -195,39 +211,57 @@ export function navActiveColors(colors) {
   if (ratio === null || ratio >= MIN_TEXT_CONTRAST) return { text: 'text', fill };
   const dark = contrastRatio(NAV_ACTIVE_DARK_TEXT, fill);
   const light = contrastRatio('#ffffff', fill);
-  return { text: dark >= light ? 'dark' : 'light', fill };
+  if (Math.max(dark, light) >= MIN_TEXT_CONTRAST) {
+    return { text: dark >= light ? 'dark' : 'light', fill };
+  }
+  return { text: 'black', fill };
 }
 
 /**
- * The primary-coloured text of the active navigation items (labels, icons,
- * badges) on a customised page colour: `color-mix(in oklab, primary P%,
- * partner)`, where the partner is black or white, whichever stands out more
- * from the fills. P starts at 100 (the primary itself) and goes down until
- * the text reaches 4.5:1 on the row fill and on the stronger badge fill.
+ * Mixes the primary towards black or white, whichever stands out more from
+ * the fill, until the text reaches 4.5:1 on it.
+ * @param {string} primary
+ * @param {string} fill - Opaque hex
+ * @returns {{percent: number, partner: '#000000'|'#ffffff'}}
+ */
+function primaryTextOn(primary, fill) {
+  const partner =
+    contrastRatio('#000000', fill) >= contrastRatio('#ffffff', fill) ? '#000000' : '#ffffff';
+  for (let percent = 100; percent > 0; percent -= 1) {
+    // Rounded to hex, as the screen shows it, so the estimate does not pass by a rounding error.
+    const text = toHex(mixOklab(primary, partner, percent / 100));
+    if (contrastRatio(text, fill) >= MIN_TEXT_CONTRAST) return { percent, partner };
+  }
+  return { percent: 0, partner };
+}
+
+/**
+ * The primary-coloured text of the active navigation items on a customised
+ * page colour: `color-mix(in oklab, primary P%, partner)`, where the partner
+ * is black or white, whichever stands out more from the fill. P starts at 100
+ * (the primary itself) and goes down until the text reaches 4.5:1 on the fill.
+ * The row (labels, icons, rail) and the badges have fills of different
+ * strength, so each gets its own text: one colour cannot always reach 4.5:1
+ * on both.
  *
  * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors -
  *   The colours of the mode ({@link getEffectiveThemeColors})
- * @returns {{percent: number, partner: '#000000'|'#ffffff'}|null} null when a
- *   colour cannot be parsed
+ * @returns {{row: {percent: number, partner: '#000000'|'#ffffff'},
+ *   badge: {percent: number, partner: '#000000'|'#ffffff'}}|null} the text on
+ *   the row fill (`--ih-nav-active`) and on the badge fill
+ *   (`--ih-nav-active-strong`); null when a colour cannot be parsed
  * @example
  * // Dark mode with a white page: the indigo primary already reads well.
  * navActivePrimaryText({ primaryColor: '#4f46e5', backgroundColor: '#ffffff', textColor: '#f3f4f6' });
- * // { percent: 100, partner: '#000000' }
+ * // { row: { percent: 100, partner: '#000000' }, badge: { percent: 100, partner: '#000000' } }
  */
 export function navActivePrimaryText(colors) {
   const fills = navActiveFills(colors);
   if (!fills || !parseColor(colors.primaryColor)) return null;
-  const backdrops = [fills.row, fills.strong];
-  const partner =
-    lowestContrast('#000000', backdrops) >= lowestContrast('#ffffff', backdrops)
-      ? '#000000'
-      : '#ffffff';
-  for (let percent = 100; percent > 0; percent -= 1) {
-    // Rounded to hex, as the screen shows it, so the estimate does not pass by a rounding error.
-    const text = toHex(mixOklab(colors.primaryColor, partner, percent / 100));
-    if (lowestContrast(text, backdrops) >= MIN_TEXT_CONTRAST) return { percent, partner };
-  }
-  return { percent: 0, partner };
+  return {
+    row: primaryTextOn(colors.primaryColor, fills.row),
+    badge: primaryTextOn(colors.primaryColor, fills.strong)
+  };
 }
 
 /** The colours whose change derives the muted text, unless it is set itself. */
@@ -298,28 +332,98 @@ export function estimateRampStep(primary, step) {
 
 /**
  * The colour a translucent fill shows over the page, as hex; an opaque or
- * unparsable colour is returned as it is.
- * @param {string} fill
- * @param {string} page - The page background behind the fill
- * @returns {string}
+ * unparsable colour is returned as it is. A translucent fill over a page set
+ * by an unresolved `var()` reference is unresolved too.
+ * @param {string|symbol} fill
+ * @param {string|symbol} page - The page background behind the fill
+ * @returns {string|symbol}
  */
 function shownOver(fill, page) {
   const fillColor = parseColor(fill);
   const pageColor = parseColor(page);
+  if (fillColor && fillColor.a < 1 && page === UNRESOLVED_REFERENCE) return page;
   if (!fillColor || !pageColor || fillColor.a >= 1) return fill;
   return toHex(flattenOver(fillColor, flattenOver(pageColor, { r: 255, g: 255, b: 255 })));
+}
+
+/** The theme key of each `--ih-*` variable, e.g. `--ih-primary` → `primaryColor`. */
+const KEY_OF_VARIABLE = new Map(
+  Object.entries(THEME_KEY_VARIABLES).map(([key, variable]) => [variable, key])
+);
+
+/**
+ * Marks a colour set by a `var()` reference: the estimator cannot resolve it,
+ * so a check that uses it reports "not checked".
+ */
+const UNRESOLVED_REFERENCE = Symbol('unresolved var() reference');
+
+/**
+ * The theme colours that `cssVariables` of one mode replace, by the rules of
+ * `/api/theme.css`: the override rule wins over the theme rule, a value that
+ * is not a colour or `var()` reference is skipped, the last of two spellings
+ * of a name (`ih-primary`, `--ih-primary`) wins, and the name must match the
+ * variable exactly (custom properties are case-sensitive).
+ *
+ * @param {unknown} cssVariables - `theme.cssVariables` or `theme.darkMode.cssVariables`
+ * @returns {Record<string, string|symbol>} theme key → literal colour, or
+ *   {@link UNRESOLVED_REFERENCE} for a `var()` reference
+ */
+function cssVariableOverrides(cssVariables) {
+  const overrides = {};
+  if (!cssVariables || typeof cssVariables !== 'object') return overrides;
+  for (const [name, value] of Object.entries(cssVariables)) {
+    const key = KEY_OF_VARIABLE.get(`--${String(name).replace(/^--/, '')}`);
+    if (!key || typeof value !== 'string' || !isValidThemeColorOverride(value)) continue;
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    overrides[key] = isVarReference(trimmed) ? UNRESOLVED_REFERENCE : trimmed;
+  }
+  return overrides;
+}
+
+/**
+ * Formats a check's ratio for the editor, e.g. `4.49`. A failing ratio that
+ * would round up to the minimum shows as `<4.50`, so the number never looks
+ * like a pass next to "Too low". Pass or fail is decided on the unrounded
+ * ratio ({@link ContrastCheck}`.passes`); this only formats it.
+ *
+ * @param {Pick<ContrastCheck, 'ratio'|'passes'>} check
+ * @returns {string|null} the ratio without `:1`; null when not checked
+ * @example
+ * formatContrastRatio({ ratio: 4.4998, passes: false }); // '<4.50'
+ * formatContrastRatio({ ratio: 6.2875, passes: true }); // '6.29'
+ */
+export function formatContrastRatio({ ratio, passes }) {
+  if (typeof ratio !== 'number') return null;
+  const rounded = ratio.toFixed(2);
+  if (passes === false && Number(rounded) >= MIN_TEXT_CONTRAST) {
+    return `<${MIN_TEXT_CONTRAST.toFixed(2)}`;
+  }
+  return rounded;
 }
 
 /**
  * Builds one check. A colour the calculator cannot parse (such as `color()`)
  * gives a check with `ratio` and `passes` null, so the editor can say the
- * pair was not checked.
+ * pair was not checked; a `var()` reference gives the same with `unchecked`
+ * `'reference'`.
  * @returns {ContrastCheck}
  */
 function check(id, mode, foreground, background) {
+  if (foreground === UNRESOLVED_REFERENCE || background === UNRESOLVED_REFERENCE) {
+    return {
+      id,
+      mode,
+      foreground: null,
+      background: null,
+      ratio: null,
+      passes: null,
+      unchecked: 'reference'
+    };
+  }
   const ratio = contrastRatio(foreground, background);
   if (ratio === null) {
-    return { id, mode, foreground, background, ratio: null, passes: null };
+    return { id, mode, foreground, background, ratio: null, passes: null, unchecked: 'format' };
   }
   return {
     id,
@@ -341,13 +445,21 @@ function check(id, mode, foreground, background) {
  *   .filter(c => c.passes === false); // the pairs to warn about
  */
 export function getThemeContrastChecks(theme = {}) {
-  const colors = getEffectiveThemeColors(theme);
+  const effectiveColors = getEffectiveThemeColors(theme);
+  // `cssVariables` win over the theme keys in their own mode only.
+  const colors = {
+    light: { ...effectiveColors.light, ...cssVariableOverrides(theme?.cssVariables) },
+    dark: { ...effectiveColors.dark, ...cssVariableOverrides(theme?.darkMode?.cssVariables) }
+  };
   const lightPrimary = colors.light.primaryColor;
   const lightBackground = colors.light.backgroundColor;
   const darkPrimary = colors.dark.primaryColor;
   const darkBackground = colors.dark.backgroundColor;
   // Unparsable primary: keep the primary itself, so the check reports "not checked".
-  const darkPrimaryText = estimateRampStep(darkPrimary, 400) ?? darkPrimary;
+  const darkPrimaryText =
+    darkPrimary === UNRESOLVED_REFERENCE
+      ? darkPrimary
+      : (estimateRampStep(darkPrimary, 400) ?? darkPrimary);
 
   return [
     // A translucent primary shows the page through it: check white text on what is shown.
