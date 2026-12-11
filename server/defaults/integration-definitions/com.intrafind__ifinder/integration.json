@@ -417,6 +417,35 @@
       "default": false
     },
     {
+      "key": "searchUiColors",
+      "type": "enum",
+      "title": {
+        "en": "Colours of the search page",
+        "de": "Farben der Suchseite"
+      },
+      "description": {
+        "en": "iHub's colours give the search page the colours, font and corners of iHub's theme, and follow every change you make there. iFinder's colours keep iFinder's own theme. Light mode only.",
+        "de": "Mit den Farben von iHub übernimmt die Suchseite Farben, Schrift und Ecken des iHub-Designs und folgt jeder Änderung dort. Mit den Farben von iFinder bleibt das eigene iFinder-Design. Nur im hellen Modus."
+      },
+      "default": "ihub",
+      "choices": [
+        {
+          "value": "ihub",
+          "label": {
+            "en": "iHub's colours",
+            "de": "Farben von iHub"
+          }
+        },
+        {
+          "value": "ifinder",
+          "label": {
+            "en": "iFinder's colours",
+            "de": "Farben von iFinder"
+          }
+        }
+      ]
+    },
+    {
       "key": "searchUiUrl",
       "type": "url",
       "title": {

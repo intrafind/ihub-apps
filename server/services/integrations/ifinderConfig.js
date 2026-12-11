@@ -123,6 +123,8 @@ export function iFinderConfigFromInstance(instance) {
     // `url` is where iFinder serves its web UI; empty means `baseUrl`.
     searchUi: {
       enabled: v.searchUiEnabled === true,
+      // Whose colours the search page shows: iHub's theme unless the admin keeps iFinder's.
+      colors: v.searchUiColors === 'ifinder' ? 'ifinder' : 'ihub',
       url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : ''
     }
   };

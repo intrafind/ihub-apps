@@ -12,8 +12,10 @@ import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
  *
  * iFinder is a stand-in (`tests/config/e2e-ifinder-stub.mjs`): it serves the
  * files the iFinder web UI serves and checks iHub's token against iHub's
- * JWKS, as iFinder does in the keyless setup. The screens show iHub's side;
- * the stand-in's look is not iFinder's.
+ * JWKS, as iFinder does in the keyless setup. Like iFinder, it takes its
+ * colours from `--ifs-*` variables on `:root` (its own blue by default), so
+ * the screens show iHub's theme taking them over; otherwise its look is not
+ * iFinder's.
  */
 
 const SERVER_PORT = Number(process.env.E2E_WALKTHROUGH_SERVER_PORT) || 3087;
@@ -29,6 +31,27 @@ async function ensureStub() {
     ihubUrl: `http://localhost:${SERVER_PORT}`
   });
   return stub;
+}
+
+/**
+ * The search button's colour and iHub's primary colour, as the browser resolves
+ * them. The button uses a variable the stand-in builds from
+ * `--ifs-primary-color`, as iFinder's own stylesheet does.
+ */
+function buttonAndPrimaryColours(page) {
+  return page.evaluate(() => {
+    const button = document.querySelector('.ifs-stub-button');
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = 'var(--if-primary)';
+    document.body.append(probe);
+    const primary = getComputedStyle(probe).backgroundColor;
+    // The stand-in's own primary colour, a blue (iFinder's default green is
+    // also the IntraFind look's primary, so it could not tell the two apart).
+    probe.style.backgroundColor = '#0f4c81';
+    const standInBlue = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { button: getComputedStyle(button).backgroundColor, primary, standInBlue };
+  });
 }
 
 /** A request context signed in as the local admin, for seeding and cleanup. */
@@ -113,13 +136,18 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/search$/);
     const user = page.getByTestId('ifinder-user');
     await expect(user).toHaveText('Signed in to iFinder as user@example.com');
+    // The page shows iHub's colours (the default), not the stand-in's blue.
+    await expect(page.locator('html')).toHaveAttribute('data-ifs-colors', 'ihub');
+    const colours = await buttonAndPrimaryColours(page);
+    expect(colours.button).toBe(colours.primary);
+    expect(colours.button).not.toBe(colours.standInBlue);
     await d.step(2, 'iFinder opens beside the sidebar, already signed in');
     await d.point(user);
     await d.shot({
       slug: '02-search-page',
       title: 'The iFinder search page',
       description:
-        "iFinder's web UI fills the content area; the iHub sidebar stays. iFinder accepted iHub's token for user@example.com without a sign-in of its own."
+        "iFinder's web UI fills the content area; the iHub sidebar stays. iFinder accepted iHub's token for user@example.com without a sign-in of its own. It shows iHub's colours, not its own."
     });
 
     // 3 · A search runs in iFinder and is kept in the address.
@@ -142,6 +170,8 @@ defineWalkthrough({
       await d.step(4, 'Go to the apps and back');
       await d.click(page.getByRole('link', { name: t('sidebar.browseApps') }).first());
       await expect(page).toHaveURL(/\/apps$/);
+      // iHub's colours belong to the search page only.
+      await expect(page.locator('html')).not.toHaveAttribute('data-ifs-colors', 'ihub');
       await d.click(page.getByRole('link', { name: label }).first());
       await expect(user).toHaveText('Signed in to iFinder as user@example.com');
       await d.pause();

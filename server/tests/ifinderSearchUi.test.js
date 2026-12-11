@@ -127,8 +127,18 @@ describe('search page settings', () => {
     ).toEqual({
       url: 'https://if.example.com',
       scriptUrl: 'https://if.example.com/js/entrypoint.js',
-      configUrl: 'https://if.example.com/configs/config.json'
+      configUrl: 'https://if.example.com/configs/config.json',
+      colors: 'ihub'
     });
+  });
+
+  test("show iHub's colours unless the admin keeps iFinder's", () => {
+    const colors = values =>
+      getSearchUiSettings(configWith({ searchUiEnabled: true, ...values }))?.colors;
+    expect(colors({})).toBe('ihub');
+    expect(colors({ searchUiColors: 'ihub' })).toBe('ihub');
+    expect(colors({ searchUiColors: 'ifinder' })).toBe('ifinder');
+    expect(colors({ searchUiColors: 'purple' })).toBe('ihub');
   });
 
   test('use the web UI address when one is set', () => {
@@ -248,7 +258,8 @@ describe('GET /api/integrations/ifinder/search-ui', () => {
     expect(res.body).toEqual({
       url: 'https://ifinder.example.com',
       scriptUrl: 'https://ifinder.example.com/js/entrypoint.js',
-      configUrl: 'https://ifinder.example.com/configs/config.json'
+      configUrl: 'https://ifinder.example.com/configs/config.json',
+      colors: 'ihub'
     });
   });
 
