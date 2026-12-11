@@ -334,6 +334,17 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.equal(generateThemeCSS(theme, { importEnabled: false }), getDefaultThemeCSS());
   });
 
+  it('sizes the derived shares without the import while the switch is off', () => {
+    const own = { backgroundColor: '#1a1a1a' };
+    const theme = { ...own, imported: imported({ '--if-fg': '#555555' }) };
+    for (const look of ['classic', 'intrafind']) {
+      assert.equal(
+        generateThemeCSS(theme, { look, importEnabled: false }),
+        generateThemeCSS(own, { look })
+      );
+    }
+  });
+
   it('drops invalid stored tokens and keeps cssVariables on top', () => {
     const css = generateThemeCSS({
       cssVariables: { 'if-border': 'red' },

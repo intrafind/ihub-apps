@@ -85,3 +85,30 @@ describe('StyleEditor look picker (features.intrafindLook)', () => {
     ).not.toBeNull();
   });
 });
+
+describe('StyleEditor with an imported iFinder theme (features.intrafindLook)', () => {
+  afterEach(() => {
+    mockLookFlagOn = false;
+  });
+
+  // The server ignores the import while the switch is off, so the contrast
+  // checks must too.
+  const contrastText = theme => {
+    const { unmount } = render(<StyleEditor config={{ theme }} onUpdate={() => {}} t={t} />);
+    const text = screen.getByRole('region', { name: 'Text contrast' }).textContent;
+    unmount();
+    return text;
+  };
+  const imported = {
+    imported: { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } }
+  };
+
+  it('checks the contrast without the import while the switch is off', () => {
+    expect(contrastText(imported)).toBe(contrastText({}));
+  });
+
+  it('checks the contrast with the import while the switch is on', () => {
+    mockLookFlagOn = true;
+    expect(contrastText(imported)).not.toBe(contrastText({}));
+  });
+});
