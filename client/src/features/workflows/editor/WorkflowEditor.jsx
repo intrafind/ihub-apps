@@ -545,7 +545,7 @@ function WorkflowEditorInner({ initialNodes, initialEdges, onSave, onFlowChange 
             {onSave && (
               <button
                 onClick={() => onSave(nodes, edges)}
-                className="bg-blue-600 text-white text-xs px-3 py-1.5 rounded-sm hover:bg-blue-700 transition-colors"
+                className="bg-action text-white text-xs px-3 py-1.5 rounded-sm hover:bg-action-hover transition-colors"
               >
                 {t('workflows.editor.save', 'Save')}
               </button>

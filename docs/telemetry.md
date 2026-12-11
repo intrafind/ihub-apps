@@ -595,6 +595,20 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 - `ihub.build.info` - always 1, labelled by `service.version`, `telemetry.provider` and
   `telemetry.enabled`. `absent(ihub_build_info)` means nothing arrives at all
 
+### UI theme
+
+- `ihub.ui.theme` - gauge, always 1, labelled by `ui.look` (`intrafind`, `classic`: the look the
+  UI shows, from `ui.json` `theme.look`) and `ui.theme_source`
+  (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
+  `imported`: `ui.json` `theme.imported` holds tokens of an imported iFinder theme, even when an
+  admin also changed a colour; `synced`: an iFinder theme is kept in sync; `host` is reserved, the
+  server cannot see a host page's theme). Read from the configuration at every export, so an admin
+  save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
+  Every worker exports its own series, so collapse the workers before you count. With Prometheus,
+  `count by (ui_look) (max without (cluster_worker_id) (ihub_ui_theme))` counts the pods that
+  run each look. Over OTLP, aggregate away the label your backend makes from
+  `service.instance.id` instead (see [Cluster mode](#cluster-mode))
+
 ### Cluster mode
 
 With more than one worker (`WORKERS`, sized automatically by default) every worker is its own
@@ -625,6 +639,7 @@ How to aggregate across workers:
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |
 | `ihub.dependency.up` | `min` |
 | `ihub.storage.filesystem.usage` / `.limit` | `max` (per mount) |
+| `ihub.ui.theme` | `max` |
 
 No metrics backend? **Admin → System Resources** shows the same process numbers, plus disk space
 and host memory, without enabling telemetry. See the

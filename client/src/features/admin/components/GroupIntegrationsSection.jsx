@@ -37,7 +37,7 @@ const TYPE_ROW_LABELS = {
 
 const CHIP_CLASS = {
   all: 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300',
-  own: 'bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300',
+  own: 'bg-chip text-chip-fg',
   inherited: 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300'
 };
 

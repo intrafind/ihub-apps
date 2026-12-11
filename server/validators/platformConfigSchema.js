@@ -943,7 +943,7 @@ export const platformConfigSchema = z
     // notes a task keeps between runs off for the whole installation (the notes
     // are kept, runs do not use them); `memoryMaxChars` caps one task's notes
     // and `maxHistoryReadChars` what one `get_task_run` call returns. How many
-    // runs execute at once is `runs.unattended` (moved there by V277).
+    // runs execute at once is `runs.unattended` (moved there by V278).
     scheduledTasks: z
       .object({
         enabled: z.boolean().prefault(true),
@@ -1272,7 +1272,23 @@ export const platformConfigSchema = z
     embedAuth: z
       .object({
         enabled: z.boolean().optional(),
-        allowedHostOrigins: z.array(z.string()).optional()
+        allowedHostOrigins: z.array(z.string()).optional(),
+        /**
+         * The host theme bridge (iHub inside iFinder takes iFinder's colours): `follow` takes the
+         * colours a host from `allowedHostOrigins` sends, `ignore` keeps iHub's own. Absent means
+         * `follow`, so no migration adds it.
+         */
+        hostTheme: z.enum(['follow', 'ignore']).optional(),
+        /** Extra font names a host may ask for, besides Lato, Inter, Arial and Helvetica. */
+        hostThemeFonts: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/)
+          )
+          .max(20)
+          .optional()
       })
       .passthrough()
       .optional(),
