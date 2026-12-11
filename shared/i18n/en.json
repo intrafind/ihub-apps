@@ -4610,7 +4610,11 @@
         "recognizeTextDefault": "Installation default",
         "recognizeTextOn": "On",
         "recognizeTextOff": "Off",
-        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set."
+        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set.",
+        "feedbackStyle": "Rating",
+        "feedbackStyleThumbs": "Thumbs up and down",
+        "feedbackStyleStars": "Five stars",
+        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -10293,7 +10297,16 @@
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
     "sending": "Sending...",
-    "commentLabel": "Comment"
+    "commentLabel": "Comment",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "whatWentWrong": "What went wrong?",
+    "commentOptional": "Optional comment",
+    "send": "Send",
+    "cancel": "Cancel",
+    "thanks": "Thanks for your feedback.",
+    "failed": "Your feedback could not be sent. Try again.",
+    "recordedDown": "Recorded: not helpful"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10542,8 +10555,6 @@
     },
     "answerBasis": {
       "title": "About this answer",
-      "chipLabel": "AI-generated, based on {{what}}. About this answer",
-      "chipLabelWorkflow": "AI-generated in a workflow. About this answer",
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
@@ -10678,7 +10689,13 @@
     "senderLabel": {
       "user": "You said:",
       "assistant": "AI-generated answer:"
-    }
+    },
+    "toolbar": {
+      "label": "Answer actions"
+    },
+    "copyAnswer": "Copy answer",
+    "copyOptions": "More copy options",
+    "moreActions": "More actions"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -14934,5 +14951,29 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "commandMenu": {
+    "label": "Commands",
+    "filter": "Filter commands",
+    "sections": {
+      "attach": "Attach",
+      "tools": "Tools and integrations",
+      "context": "Message context",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "All prompts ({{count}})",
+    "allSkills": "All skills ({{count}})",
+    "back": "Back",
+    "empty": "No matching commands",
+    "connect": "Connect {{name}}",
+    "integrationSettings": "Scopes and more settings"
+  },
+  "chatHeader": {
+    "editTitle": "Rename chat",
+    "sources": "Sources",
+    "more": "More chat actions",
+    "deleteChat": "Delete chat",
+    "parameters": "Parameters"
   }
 }

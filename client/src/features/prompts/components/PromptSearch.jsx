@@ -1,37 +1,15 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { fetchPrompts } from '../../../api';
-import { fetchSkills } from '../../../api/endpoints/skills';
-import { getLocalizedContent } from '../../../utils/localizeContent';
 import { highlightVariables } from '../../../utils/highlightVariables';
 import SearchModal from '../../../shared/components/SearchModal';
-import usePromptPreferences from '../hooks/usePromptPreferences';
-import { selectPickerSkills } from '../../skills/utils/skillPicker';
+import usePromptSearchItems from '../hooks/usePromptSearchItems';
 import { PromptScopeBadge } from './PromptMeta';
 
 /** Fields a query matches against. A constant: the modal rebuilds its index when this changes. */
 const FUSE_KEYS = ['name', 'prompt', 'description', 'ownerName', 'serverName'];
-
-/**
- * Order of the groups the list shows before anything is typed. The app's
- * global skills (`skill`) come before the caller's own skills and the skills
- * shared with them.
- */
-const GROUP_ORDER = [
-  'favorites',
-  'recent',
-  'mine',
-  'shared',
-  'global',
-  'skill',
-  'skillMine',
-  'skillShared',
-  'skillServer'
-];
 
 /**
  * The `/` search in an empty chat input: prompts — my own, shared with me,
@@ -68,86 +46,15 @@ function PromptSearch({
   skillsEnabled = true,
   promptsEnabled = true
 }) {
-  const { t, i18n } = useTranslation();
-  const [prompts, setPrompts] = useState([]);
-  const [skills, setSkills] = useState([]);
-  const { favorites, recents, recordUsage } = usePromptPreferences();
-  // Compared by content: a new array each render must not refetch. Skill
-  // names are slugs, so '|' cannot occur in one.
-  const appSkillsKey = (Array.isArray(appSkills) ? appSkills : []).join('|');
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    let active = true;
-    void (async () => {
-      try {
-        const [rawPrompts, rawSkills] = await Promise.all([
-          promptsEnabled ? fetchPrompts().catch(() => []) : Promise.resolve([]),
-          // Fresh on every open: another user's share or revocation, or a
-          // deleted skill, must show up without waiting for a cache to expire.
-          skillsEnabled
-            ? fetchSkills(undefined, { skipCache: true, appId }).catch(() => [])
-            : Promise.resolve([])
-        ]);
-        if (!active) return;
-        setPrompts(
-          (Array.isArray(rawPrompts) ? rawPrompts : []).map(p => ({
-            ...p,
-            _type: 'prompt',
-            scope: p.scope || 'global',
-            name: getLocalizedContent(p.name, i18n.language),
-            prompt: getLocalizedContent(p.prompt, i18n.language),
-            description: getLocalizedContent(p.description, i18n.language),
-            ownerName: p.owner?.name || ''
-          }))
-        );
-        setSkills(
-          selectPickerSkills(rawSkills, {
-            appSkills: appSkillsKey ? appSkillsKey.split('|') : [],
-            allowPersonal: allowPersonalSkills
-          })
-        );
-      } catch (err) {
-        console.error('Failed to load prompts/skills', err);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [
+  const { t } = useTranslation();
+  const { searchItems, groupOf, favorites, recordUsage } = usePromptSearchItems({
     isOpen,
-    i18n.language,
-    promptsEnabled,
-    skillsEnabled,
+    appId,
+    appSkills,
     allowPersonalSkills,
-    appSkillsKey,
-    appId
-  ]);
-
-  const groupOf = useMemo(() => {
-    const favs = new Set(favorites);
-    const recentSet = new Set(recents);
-    return item => {
-      if (item._type === 'skill') return item.group || 'skill';
-      if (favs.has(item.id)) return 'favorites';
-      if (recentSet.has(item.id)) return 'recent';
-      return item.scope;
-    };
-  }, [favorites, recents]);
-
-  // Favorites, then recents (most recent first), then mine, shared and
-  // global; within a group, prompts for this app first.
-  const searchItems = useMemo(() => {
-    const rank = item => GROUP_ORDER.indexOf(groupOf(item));
-    return [...prompts, ...skills].sort((a, b) => {
-      const byGroup = rank(a) - rank(b);
-      if (byGroup !== 0) return byGroup;
-      if (groupOf(a) === 'recent') return recents.indexOf(a.id) - recents.indexOf(b.id);
-      const aApp = a.appId && a.appId === appId ? 0 : 1;
-      const bApp = b.appId && b.appId === appId ? 0 : 1;
-      return aApp - bApp;
-    });
-  }, [prompts, skills, groupOf, recents, appId]);
+    skillsEnabled,
+    promptsEnabled
+  });
 
   const groupLabels = {
     favorites: t('prompts.groups.favorites', 'Favorites'),

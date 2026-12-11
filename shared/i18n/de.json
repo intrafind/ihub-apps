@@ -865,8 +865,6 @@
     },
     "answerBasis": {
       "title": "Zu dieser Antwort",
-      "chipLabel": "KI-generiert, auf Grundlage von {{what}}. Zu dieser Antwort",
-      "chipLabelWorkflow": "KI-generiert in einem Workflow. Zu dieser Antwort",
       "more": "+{{count}}",
       "aiGenerated": "KI-generiert",
       "aiShort": "KI",
@@ -1001,7 +999,13 @@
     "senderLabel": {
       "user": "Sie schrieben:",
       "assistant": "KI-generierte Antwort:"
-    }
+    },
+    "toolbar": {
+      "label": "Aktionen zur Antwort"
+    },
+    "copyAnswer": "Antwort kopieren",
+    "copyOptions": "Weitere Kopieroptionen",
+    "moreActions": "Weitere Aktionen"
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -5121,7 +5125,11 @@
         "recognizeTextDefault": "Standard der Installation",
         "recognizeTextOn": "An",
         "recognizeTextOff": "Aus",
-        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung."
+        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung.",
+        "feedbackStyle": "Bewertung",
+        "feedbackStyleThumbs": "Daumen hoch und runter",
+        "feedbackStyleStars": "Fünf Sterne",
+        "feedbackStyleHelp": "Wie Benutzer die Antworten dieser App bewerten. Daumen hoch zählt als 5 Sterne, Daumen runter als 1 Stern, damit die Feedback-Berichte vergleichbar bleiben."
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -10804,7 +10812,16 @@
     "sendFeedback": "Feedback senden",
     "thankYou": "Danke für Ihr Feedback!",
     "sending": "Wird gesendet...",
-    "commentLabel": "Kommentar"
+    "commentLabel": "Kommentar",
+    "helpful": "Hilfreich",
+    "notHelpful": "Nicht hilfreich",
+    "whatWentWrong": "Was war nicht gut?",
+    "commentOptional": "Kommentar (optional)",
+    "send": "Senden",
+    "cancel": "Abbrechen",
+    "thanks": "Danke für Ihr Feedback.",
+    "failed": "Ihr Feedback konnte nicht gesendet werden. Versuchen Sie es erneut.",
+    "recordedDown": "Erfasst: nicht hilfreich"
   },
   "auth": {
     "logout": "Abmelden",
@@ -14933,5 +14950,29 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "commandMenu": {
+    "label": "Befehle",
+    "filter": "Befehle filtern",
+    "sections": {
+      "attach": "Anhängen",
+      "tools": "Tools und Integrationen",
+      "context": "Nachrichtenkontext",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "Alle Prompts ({{count}})",
+    "allSkills": "Alle Skills ({{count}})",
+    "back": "Zurück",
+    "empty": "Keine passenden Befehle",
+    "connect": "{{name}} verbinden",
+    "integrationSettings": "Bereiche und weitere Einstellungen"
+  },
+  "chatHeader": {
+    "editTitle": "Chat umbenennen",
+    "sources": "Quellen",
+    "more": "Weitere Chat-Aktionen",
+    "deleteChat": "Chat löschen",
+    "parameters": "Parameter"
   }
 }

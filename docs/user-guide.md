@@ -117,6 +117,17 @@ in the form again. The values stay with the chat, so they are still there when y
   or reload the page.
 - The counter above the input shows roughly how much of the model's context window the chat uses.
 
+#### One menu for + and /
+
+In the IntraFind look, **+** and `/` open the same menu. It has sections: **Attach** (upload a
+file, cloud storage, Magic Prompt), **Tools and integrations** (switch web search and each
+integration on or off for this chat), **Message context**, **Prompts** and **Skills**.
+
+- Type to filter the list. **↑** and **↓** move, **Enter** uses the row.
+- A row with an arrow opens a list of its own, for example **All prompts** or **Scopes and more
+  settings**. **→** opens it, **←** or **Back** returns.
+- **Esc** closes the menu. A `/` you typed after a word stays in the text.
+
 #### While iHub is working
 
 Where your administrator switched on **Messages while iHub is working** (a preview), the input
@@ -164,13 +175,28 @@ Hover a message to see its actions:
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
   together with the model), **Read aloud** when your administrator enabled it, and a star rating
   with an optional comment for feedback.
+- In the IntraFind look the newest answer always shows its toolbar, and on a touch screen every
+  message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
+  down), **Read aloud** and **More actions** (download, open in canvas, insert, delete). With the
+  keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move inside it.
+  - **Helpful** records your feedback at once.
+  - **Not helpful** asks *What went wrong?*. Add a comment if you like and choose **Send**.
+    **Cancel** or **Esc** sends nothing.
+  - Some apps keep the star rating instead.
 - Code blocks in an answer: **Copy** copies the code, **Download** saves it as a file. The file
   takes the name the block gives (` ```js title="src/index.js" ` or ` ```python:app/main.py `
   saves `index.js` or `main.py`), otherwise `code.<extension>` by its language.
 
 ### The chat header
 
-Depending on the app: **Clear** the chat, **Export** it (Markdown, PDF, Word, HTML, JSON, …),
+In the IntraFind look the header shows the chat's title. The pencil renames the chat; **Enter**
+saves, **Esc** cancels. The app's name under the title shows the app's description. **Share**
+shares the chat, **Sources** opens and closes the side panel with the chat's sources and files,
+and **More chat actions** (⋮) holds everything else: new chat, export, canvas, compare mode,
+parameters, settings, edit app, artifacts, back to the apps list and **Delete chat**. On a phone
+**Share** moves into that menu.
+
+Otherwise, depending on the app: **Clear** the chat, **Export** it (Markdown, PDF, Word, HTML, JSON, …),
 **Share** a read-only link, switch on **Compare mode**, and open the chat **Settings** (model,
 output format, reasoning effort, tools).
 

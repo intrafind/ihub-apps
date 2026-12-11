@@ -1,7 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useRef, useState, useEffect, useLayoutEffect, useCallback, useMemo, useId } from 'react';
+import {
+  lazy,
+  Suspense,
+  useRef,
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useMemo,
+  useId
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { UnifiedUploader, CloudStoragePicker, AttachedFilesList } from '../../upload/components';
@@ -10,6 +20,7 @@ import { pickerSkillToken } from '../../skills/utils/skillPicker';
 import usePromptLauncher from '../../prompts/hooks/usePromptLauncher';
 import WorkflowMentionSearch from './WorkflowMentionSearch';
 import {
+  insertAtCaret,
   insertAtSlash,
   insertSkillAtSlash,
   opensSlashPickerMidText,
@@ -50,7 +61,12 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
 import { focusIsFree, noteAutoFocus } from '../../../shared/utils/focusPolicy';
+import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import './ChatInput.css';
+
+// The command menu of the iAssistant patterns (features.intrafindLook): loaded only
+// while the switch is on, so the classic composer does not carry it.
+const CommandMenu = lazy(() => import('./command-menu/CommandMenu'));
 
 /**
  * Stable empty default for the `messages` prop: a fresh `[]` per render would
@@ -238,16 +254,21 @@ function ChatInput({
   const [showCloudStoragePicker, setShowCloudStoragePicker] = useState(false);
   const [cloudStorageProvider, setCloudStorageProvider] = useState(null);
   const [showPromptSearch, setShowPromptSearch] = useState(false);
+  // iAssistant patterns (features.intrafindLook): "+" and "/" open one command
+  // menu (CommandMenu) instead of the actions menu and the `/` search.
+  const family = useFamilyPatterns();
+  const [commandMenu, setCommandMenu] = useState({ open: false, via: 'plus' });
   // The open `/` picker's place: `{ anchor: null }` in an empty input (the
   // pick becomes the input), `{ anchor: n }` for a `/` typed after whitespace
   // at offset n (the pick replaces that `/`); null while no pick is pending.
   // See utils/slashCommand.
   const slashPickRef = useRef(null);
-  // Take the pending pick's anchor, once.
-  const takeSlashAnchor = () => {
+  // Take the pending pick, once. `{ anchor, atCaret }`: `atCaret` for the
+  // command menu's "+", which inserts at the caret without consuming anything.
+  const takeSlashPick = () => {
     const pending = slashPickRef.current;
     slashPickRef.current = null;
-    return pending ? pending.anchor : null;
+    return pending || { anchor: null, atCaret: false };
   };
   const [showWorkflowSearch, setShowWorkflowSearch] = useState(false);
   const [modelAlertAcknowledged, setModelAlertAcknowledged] = useState(false);
@@ -567,8 +588,9 @@ function ChatInput({
     const pending = slashPickRef.current;
     if (!pending) return;
     slashPickRef.current = null;
-    if (typeof pending.anchor === 'number') focusInputAt(pending.anchor + 1);
-    else setTimeout(() => focusInputAtEnd(), 0);
+    if (typeof pending.anchor === 'number') {
+      focusInputAt(pending.atCaret ? pending.anchor : pending.anchor + 1);
+    } else setTimeout(() => focusInputAtEnd(), 0);
   }, [focusInputAt, focusInputAtEnd]);
 
   // A prompt picked from the `/` search: its variables are asked for first,
@@ -584,7 +606,10 @@ function ChatInput({
         returnFromPicker();
         return false;
       }
-      const next = insertAtSlash(value, takeSlashAnchor(), result.text, result.caret);
+      const pick = takeSlashPick();
+      const next = pick.atCaret
+        ? insertAtCaret(value, pick.anchor, result.text, result.caret)
+        : insertAtSlash(value, pick.anchor, result.text, result.caret);
       onChange({ target: { value: next.value } });
       focusInputAt(next.caret);
       return true;
@@ -597,7 +622,12 @@ function ChatInput({
   // server activates the skills named by `/name` tokens in the message.
   const insertSkill = useCallback(
     skill => {
-      const next = insertSkillAtSlash(value, takeSlashAnchor(), pickerSkillToken(skill));
+      const pick = takeSlashPick();
+      const next = pick.atCaret
+        ? insertAtCaret(value, pick.anchor, `/${pickerSkillToken(skill)}`, null, {
+            trailingSpace: true
+          })
+        : insertSkillAtSlash(value, pick.anchor, pickerSkillToken(skill));
       onChange({ target: { value: next.value } });
       focusInputAt(next.caret);
       return true;
@@ -647,7 +677,9 @@ function ChatInput({
     Boolean(onHostContextFlagChange) &&
     Array.isArray(embeddedHost?.contextToggles) &&
     embeddedHost.contextToggles.length > 0;
-  const isSingleActionOptimization = !hasPicker && !hasHostContextToggles && quickActionCount === 1;
+  // The command menu always has its "+": no single action takes its place.
+  const isSingleActionOptimization =
+    !family && !hasPicker && !hasHostContextToggles && quickActionCount === 1;
 
   // Handler to trigger file upload dialog via ref
   const handleAttachFile = useCallback(() => {
@@ -894,12 +926,15 @@ function ChatInput({
   // A `/` that opens the prompt picker: in an empty input, or at the start of
   // a word. Returns whether it did.
   const openSlashPicker = e => {
-    if (!slashCommandEnabled || showPromptSearch || e.key !== '/') return false;
+    if (!slashCommandEnabled || showPromptSearch || commandMenu.open || e.key !== '/') return false;
     const el = actualInputRef.current;
+    // The `/` picker: the `/` search, or the command menu with the iAssistant patterns.
+    const showPicker = () =>
+      family ? setCommandMenu({ open: true, via: 'slash' }) : setShowPromptSearch(true);
     if (value === '') {
       e.preventDefault();
       slashPickRef.current = { anchor: null };
-      setShowPromptSearch(true);
+      showPicker();
       return true;
     }
     if (!opensSlashPickerMidText(value, el?.selectionStart, el?.selectionEnd)) return false;
@@ -910,9 +945,36 @@ function ChatInput({
     const anchor = el.selectionStart;
     slashPickRef.current = { anchor };
     onChange({ target: { value: typeSlashAt(value, anchor) } });
-    setShowPromptSearch(true);
+    showPicker();
     return true;
   };
+
+  // The command menu from "+": a prompt or skill picked there goes in at the
+  // caret (an empty input becomes it), like one picked after a `/`.
+  const openCommandMenu = () => {
+    const el = actualInputRef.current;
+    slashPickRef.current = value
+      ? {
+          anchor: typeof el?.selectionStart === 'number' ? el.selectionStart : value.length,
+          atCaret: true
+        }
+      : { anchor: null, atCaret: true };
+    setCommandMenu({ open: true, via: 'plus' });
+  };
+
+  // Closed without a pick: from "/", back to the text (the `/` typed after
+  // whitespace stays); from "+", the menu gives the focus back to "+". An
+  // action leaves the pending place to the prompt or skill it picks.
+  const closeCommandMenu = useCallback(
+    reason => {
+      setCommandMenu(current => ({ ...current, open: false }));
+      if (reason === 'action') return;
+      // A press elsewhere goes where it was pressed: the focus is not pulled back.
+      if (commandMenu.via === 'slash' && reason !== 'outside') returnFromPicker();
+      else slashPickRef.current = null;
+    },
+    [commandMenu.via, returnFromPicker]
+  );
 
   // Handle key events for the textarea
   const handleKeyDown = e => {
@@ -927,6 +989,18 @@ function ChatInput({
     if (showPromptSearch) {
       if (e.key === 'Escape') {
         setShowPromptSearch(false);
+      }
+      return;
+    }
+
+    // The command menu is open, but the keys still reach the text: its code
+    // is still loading, so it has not taken the focus yet. Enter sends
+    // nothing (a typed "/summary" is not a message); Escape closes the menu.
+    if (commandMenu.open) {
+      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCommandMenu('escape');
       }
       return;
     }
@@ -1210,37 +1284,134 @@ function ChatInput({
 
           {/* Bottom line: Actions menu, model selector, send/stop button */}
           <div className="flex items-center gap-2 px-3 pb-1.5 border-t border-gray-100 dark:border-gray-700/50 pt-1.5 sm:pb-2 sm:pt-2">
-            {/* Chat Input Actions Menu */}
-            <ChatInputActionsMenu
-              app={app}
-              enabledTools={enabledTools}
-              onEnabledToolsChange={onEnabledToolsChange}
-              picker={picker}
-              uploadConfig={uploadConfig}
-              onToggleUploader={handleAttachFile}
-              onCloudProviderSelect={handleCloudProviderSelect}
-              disabled={isInputDisabled}
-              isProcessing={isProcessing}
-              magicPromptEnabled={magicPromptEnabled}
-              onMagicPrompt={onMagicPrompt}
-              showUndoMagicPrompt={showUndoMagicPrompt}
-              onUndoMagicPrompt={onUndoMagicPrompt}
-              magicPromptLoading={magicPromptLoading}
-              onVoiceInput={onVoiceInput}
-              onVoiceCommand={onVoiceCommand}
-              inputRef={actualInputRef}
-              model={model}
-              imageAspectRatio={imageAspectRatio}
-              imageQuality={imageQuality}
-              onImageAspectRatioChange={onImageAspectRatioChange}
-              onImageQualityChange={onImageQualityChange}
-              websearchEnabled={websearchEnabled}
-              onWebsearchEnabledChange={onWebsearchEnabledChange}
-              hostContextFlags={hostContextFlags}
-              onHostContextFlagChange={onHostContextFlagChange}
-              integrationScopes={integrationScopes}
-              onIntegrationScopeChange={onIntegrationScopeChange}
-            />
+            {/* "+": the command menu (iAssistant patterns) or the actions menu */}
+            {family ? (
+              <Suspense fallback={null}>
+                <CommandMenu
+                  isOpen={commandMenu.open}
+                  openedVia={commandMenu.via}
+                  onOpen={openCommandMenu}
+                  onClose={closeCommandMenu}
+                  disabled={isInputDisabled || isProcessing}
+                  offCount={
+                    offersToolSelection
+                      ? picker.rows.filter(row => !isRowOn(row, enabledTools)).length
+                      : 0
+                  }
+                  triggerClassName={`relative p-2 rounded-control text-fg-muted hover:bg-subtle hover:text-fg transition-colors ${
+                    commandMenu.open ? 'bg-subtle text-fg' : ''
+                  }`}
+                  attach={{
+                    localUploadEnabled,
+                    onUpload: handleAttachFile,
+                    cloudProviders: cloudStorageProviders,
+                    onCloudProviderSelect: handleCloudProviderSelect,
+                    magicPromptEnabled,
+                    onMagicPrompt,
+                    magicPromptLoading,
+                    showUndoMagicPrompt,
+                    onUndoMagicPrompt
+                  }}
+                  tools={{
+                    rows: offersToolSelection ? picker.rows : [],
+                    enabledTools,
+                    onEnabledToolsChange,
+                    websearch: websearchAvailable
+                      ? {
+                          available: true,
+                          enabled: Boolean(websearchEnabled),
+                          onChange: onWebsearchEnabledChange
+                        }
+                      : null,
+                    onConnect: picker.connect || null,
+                    hasMore: hasPicker
+                  }}
+                  context={
+                    hasHostContextToggles
+                      ? embeddedHost.contextToggles.map(toggle => {
+                          const enabled =
+                            hostContextFlags?.[toggle.key] ?? toggle.defaultEnabled ?? true;
+                          return {
+                            key: toggle.key,
+                            label: toggle.label,
+                            description: toggle.description,
+                            enabled,
+                            onChange: next => onHostContextFlagChange(toggle.key, next)
+                          };
+                        })
+                      : []
+                  }
+                  promptSource={{
+                    appId: app?.id,
+                    appSkills: app?.skills,
+                    allowPersonalSkills: app?.skillSettings?.allowPersonal !== false,
+                    skillsEnabled: skillsSlashEnabled,
+                    promptsEnabled: promptsListEnabled
+                  }}
+                  onPick={item => (item._type === 'skill' ? insertSkill(item) : insertPrompt(item))}
+                  integrations={{
+                    rows: offersToolSelection ? picker.rows : [],
+                    loading: picker.loading === true,
+                    enabledTools,
+                    onEnabledToolsChange,
+                    websearch: websearchAvailable
+                      ? {
+                          available: true,
+                          enabled: Boolean(websearchEnabled),
+                          onChange: onWebsearchEnabledChange
+                        }
+                      : null,
+                    scopeIntegrations: visibleScopes,
+                    onScopeChange: visibleScopes.length > 0 ? onIntegrationScopeChange : null,
+                    imageGeneration:
+                      model?.supportsImageGeneration === true ? (
+                        <ImageGenerationControls
+                          app={app}
+                          model={model}
+                          imageAspectRatio={imageAspectRatio}
+                          imageQuality={imageQuality}
+                          onImageAspectRatioChange={onImageAspectRatioChange}
+                          onImageQualityChange={onImageQualityChange}
+                        />
+                      ) : null,
+                    onConnect: picker.connect || null,
+                    defaultAppId:
+                      app?.id && typeof onEnabledToolsChange === 'function' ? app.id : null
+                  }}
+                />
+              </Suspense>
+            ) : (
+              <ChatInputActionsMenu
+                app={app}
+                enabledTools={enabledTools}
+                onEnabledToolsChange={onEnabledToolsChange}
+                picker={picker}
+                uploadConfig={uploadConfig}
+                onToggleUploader={handleAttachFile}
+                onCloudProviderSelect={handleCloudProviderSelect}
+                disabled={isInputDisabled}
+                isProcessing={isProcessing}
+                magicPromptEnabled={magicPromptEnabled}
+                onMagicPrompt={onMagicPrompt}
+                showUndoMagicPrompt={showUndoMagicPrompt}
+                onUndoMagicPrompt={onUndoMagicPrompt}
+                magicPromptLoading={magicPromptLoading}
+                onVoiceInput={onVoiceInput}
+                onVoiceCommand={onVoiceCommand}
+                inputRef={actualInputRef}
+                model={model}
+                imageAspectRatio={imageAspectRatio}
+                imageQuality={imageQuality}
+                onImageAspectRatioChange={onImageAspectRatioChange}
+                onImageQualityChange={onImageQualityChange}
+                websearchEnabled={websearchEnabled}
+                onWebsearchEnabledChange={onWebsearchEnabledChange}
+                hostContextFlags={hostContextFlags}
+                onHostContextFlagChange={onHostContextFlagChange}
+                integrationScopes={integrationScopes}
+                onIntegrationScopeChange={onIntegrationScopeChange}
+              />
+            )}
 
             {/* The projects of the chat: picked in the project picker, shown as chips. */}
             {projectContext && (
@@ -1316,7 +1487,8 @@ function ChatInput({
             {/* Microphone icon - show directly on desktop if enabled and NOT in single-action mode */}
             {/* When single action, ChatInputActionsMenu shows it directly without a menu */}
             {onVoiceInput && !isSingleActionOptimization && (
-              <div className="hidden md:flex">
+              // With the command menu the microphone stays in the row on a phone too.
+              <div className={family ? 'flex' : 'hidden md:flex'}>
                 <VoiceInputComponent
                   app={app}
                   onSpeechResult={onVoiceInput}
@@ -1606,7 +1778,7 @@ function ChatInput({
   return (
     <div className="next-gen-chat-input-container">
       {promptVariablesDialog}
-      {slashCommandEnabled && (
+      {slashCommandEnabled && !family && (
         <PromptSearch
           isOpen={showPromptSearch}
           appId={app?.id}
