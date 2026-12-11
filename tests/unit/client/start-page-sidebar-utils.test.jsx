@@ -220,6 +220,7 @@ describe('integrationSettings', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
     // URL parameters still apply to the current render, but nothing is

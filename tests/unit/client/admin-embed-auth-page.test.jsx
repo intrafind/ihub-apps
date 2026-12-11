@@ -7,7 +7,9 @@
  * Locked in here:
  * - no form and no Save until the settings loaded (a failed load must never save an empty list),
  * - an origin is checked like the server does, added once, and a half-typed one is saved too,
- * - Save sends `{ enabled, allowedHostOrigins }`, shows the answer, and the bar goes away,
+ * - Save sends `{ enabled, allowedHostOrigins, hostTheme, hostThemeFonts }`, shows the answer, and
+ *   the bar goes away,
+ * - the colours of the site: `follow` unless switched off, font names checked like the server does,
  * - a failed save keeps the bar and names the error,
  * - the notices: switch on without a site, switch off with a list, an `http:` site.
  *
@@ -91,6 +93,11 @@ const putBody = () =>
   mockApi.mock.calls.find(([url, options]) => url === CONFIG_URL && options?.method === 'PUT')?.[1]
     .body;
 const input = () => screen.getByLabelText('Site address');
+const signInSwitch = () =>
+  screen.getByRole('switch', { name: /Allow sign-in when iHub is shown in another site/ });
+const hostThemeSwitch = () =>
+  screen.getByRole('switch', { name: /Take the colours of the site that shows iHub/ });
+const fontsInput = () => screen.getByLabelText('Other fonts the site may use');
 const typeOrigin = value => fireEvent.change(input(), { target: { value } });
 const clickAdd = () => fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 const save = async () => {
@@ -138,7 +145,7 @@ describe('AdminEmbedAuthPage', () => {
   test('shows the stored switch and sites, with no bar for a page that was just loaded', async () => {
     await renderPage();
 
-    expect(screen.getByRole('switch')).toBeChecked();
+    expect(signInSwitch()).toBeChecked();
     expect(screen.getByText(HOST)).toBeInTheDocument();
     expect(bar()).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
@@ -207,12 +214,12 @@ describe('AdminEmbedAuthPage', () => {
   test('the switch counts as a change; Discard puts it back', async () => {
     await renderPage();
 
-    fireEvent.click(screen.getByRole('switch'));
-    expect(screen.getByRole('switch')).not.toBeChecked();
+    fireEvent.click(signInSwitch());
+    expect(signInSwitch()).not.toBeChecked();
     expect(bar()).toBeInTheDocument();
 
     fireEvent.click(discardButton());
-    expect(screen.getByRole('switch')).toBeChecked();
+    expect(signInSwitch()).toBeChecked();
     expect(bar()).not.toBeInTheDocument();
   });
 
@@ -231,17 +238,47 @@ describe('AdminEmbedAuthPage', () => {
     await renderPage();
     typeOrigin('https://portal.example.com');
     clickAdd();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(signInSwitch());
 
     await save();
 
     expect(putBody()).toEqual({
       enabled: false,
-      allowedHostOrigins: [HOST, 'https://portal.example.com']
+      allowedHostOrigins: [HOST, 'https://portal.example.com'],
+      hostTheme: 'follow',
+      hostThemeFonts: []
     });
     expect(screen.getByRole('status')).toHaveTextContent('Settings saved. They apply at once.');
     expect(bar()).not.toBeInTheDocument();
     expect(screen.getByText('https://portal.example.com')).toBeInTheDocument();
+  });
+
+  test('the colours of the site: switched off and with fonts, sent as ignore and a list', async () => {
+    await renderPage();
+    expect(hostThemeSwitch()).toBeChecked();
+    fireEvent.click(hostThemeSwitch());
+    fireEvent.change(fontsInput(), { target: { value: ' Open Sans, Roboto,, Roboto' } });
+    expect(bar()).toBeInTheDocument();
+
+    await save();
+
+    expect(putBody()).toMatchObject({
+      hostTheme: 'ignore',
+      hostThemeFonts: ['Open Sans', 'Roboto']
+    });
+    expect(hostThemeSwitch()).not.toBeChecked();
+    expect(fontsInput()).toHaveValue('Open Sans, Roboto');
+  });
+
+  test('a font name with quotes is refused before saving', async () => {
+    await renderPage();
+    fireEvent.change(fontsInput(), { target: { value: '"Open Sans"' } });
+
+    await save();
+
+    expect(screen.getByText(/without quotes/)).toBeInTheDocument();
+    expect(fontsInput()).toHaveAttribute('aria-invalid', 'true');
+    expect(mockApi.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
   });
 
   test('Save takes a site that was typed but not added', async () => {
@@ -268,17 +305,17 @@ describe('AdminEmbedAuthPage', () => {
   test('a failed save keeps the bar and names the error in it', async () => {
     failSave = true;
     await renderPage();
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(signInSwitch());
 
     await save();
 
     expect(bar()).toBeInTheDocument();
     expect(within(bar()).getByText(/The settings could not be saved\. boom/)).toBeInTheDocument();
     // The edit is still there.
-    expect(screen.getByRole('switch')).not.toBeChecked();
+    expect(signInSwitch()).not.toBeChecked();
 
     // Back at the loaded value the bar stays: the write may have gone through and only its answer been lost.
-    fireEvent.click(screen.getByRole('switch'));
+    fireEvent.click(signInSwitch());
     expect(bar()).toBeInTheDocument();
     fireEvent.click(discardButton());
     expect(bar()).not.toBeInTheDocument();

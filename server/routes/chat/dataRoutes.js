@@ -29,6 +29,7 @@ import { uploadsClientConfig } from '../../services/chatFiles/chatFilePolicy.js'
 import { getChatFileRepository } from '../../services/chatFiles/ChatFileRepository.js';
 import crypto from 'node:crypto';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
@@ -956,6 +957,11 @@ export default function registerDataRoutes(app) {
         enabled: getAcknowledgementSettings(platform).enabled,
         enforce: platform.aiAcknowledgement?.enforce !== false
       },
+      // The host theme bridge (iHub inside iFinder takes iFinder's colours): whether to follow a
+      // host's colours, the origins a host may send them from, and extra font names. Not secret:
+      // the origins are in the `frame-ancestors` policy of every app page too. Empty origins mean
+      // no list is in force; the browser then accepts only iHub's own origin.
+      hostTheme: hostThemeClientConfig(platform),
       // App drafts with AI: the model an administrator chose, so the create
       // page names the model a description is sent to. Only the ID; the
       // caller's /api/models list says whether they may use it (if not, the

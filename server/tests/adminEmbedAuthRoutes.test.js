@@ -9,7 +9,9 @@
  * - the settings are read as the page shows them, `active` included,
  * - a save needs the whole state, validates every origin, and keeps what else is in the block,
  * - an invalid field is a `BAD_REQUEST` that names it, a failing write does not leak its cause,
- * - every change is audited.
+ * - every change is audited,
+ * - the host theme setting (`hostTheme`, `hostThemeFonts`) reads `follow` when absent, is optional
+ *   on a save (left out, the stored value stays) and is validated.
  *
  * Native ESM: `jest.unstable_mockModule` + dynamic imports.
  */
@@ -54,6 +56,8 @@ registerRoutes(app);
 app.use(errorHandler);
 
 const URL_PATH = '/api/admin/embed-auth/config';
+/** What the host theme fields read while nothing is stored: follow, no extra fonts. */
+const HOST_THEME_DEFAULTS = { hostTheme: 'follow', hostThemeFonts: [] };
 const HOST = 'https://ifinder.example.com';
 
 beforeEach(() => {
@@ -69,7 +73,12 @@ describe(`GET ${URL_PATH}`, () => {
     const res = await request(app).get(URL_PATH);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ enabled: false, allowedHostOrigins: [], active: false });
+    expect(res.body).toEqual({
+      enabled: false,
+      allowedHostOrigins: [],
+      active: false,
+      ...HOST_THEME_DEFAULTS
+    });
   });
 
   it('is active while it is on and an origin is allowed', async () => {
@@ -77,7 +86,12 @@ describe(`GET ${URL_PATH}`, () => {
 
     const res = await request(app).get(URL_PATH);
 
-    expect(res.body).toEqual({ enabled: true, allowedHostOrigins: [HOST], active: true });
+    expect(res.body).toEqual({
+      enabled: true,
+      allowedHostOrigins: [HOST],
+      active: true,
+      ...HOST_THEME_DEFAULTS
+    });
   });
 
   it('is not active when it is on without an origin, and says so', async () => {
@@ -85,7 +99,12 @@ describe(`GET ${URL_PATH}`, () => {
 
     const res = await request(app).get(URL_PATH);
 
-    expect(res.body).toEqual({ enabled: true, allowedHostOrigins: [], active: false });
+    expect(res.body).toEqual({
+      enabled: true,
+      allowedHostOrigins: [],
+      active: false,
+      ...HOST_THEME_DEFAULTS
+    });
   });
 
   it('keeps the list but is not active while the switch is off', async () => {
@@ -93,7 +112,12 @@ describe(`GET ${URL_PATH}`, () => {
 
     const res = await request(app).get(URL_PATH);
 
-    expect(res.body).toEqual({ enabled: false, allowedHostOrigins: [HOST], active: false });
+    expect(res.body).toEqual({
+      enabled: false,
+      allowedHostOrigins: [HOST],
+      active: false,
+      ...HOST_THEME_DEFAULTS
+    });
   });
 
   it('leaves out an entry that is not a string', async () => {
@@ -112,7 +136,12 @@ describe(`PUT ${URL_PATH}`, () => {
     const res = await put({ enabled: true, allowedHostOrigins: [HOST] });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ enabled: true, allowedHostOrigins: [HOST], active: true });
+    expect(res.body).toEqual({
+      enabled: true,
+      allowedHostOrigins: [HOST],
+      active: true,
+      ...HOST_THEME_DEFAULTS
+    });
     expect(state.written.embedAuth).toEqual({ enabled: true, allowedHostOrigins: [HOST] });
   });
 
@@ -169,6 +198,69 @@ describe(`PUT ${URL_PATH}`, () => {
     });
     expect(state.audits[0].summary).toContain(HOST);
     expect(state.audits[1].summary).toMatch(/off/);
+  });
+
+  describe('the host theme setting', () => {
+    it('reads what is stored', async () => {
+      state.platform.embedAuth = { hostTheme: 'ignore', hostThemeFonts: ['Open Sans', 'bad"name'] };
+
+      const res = await request(app).get(URL_PATH);
+
+      expect(res.body.hostTheme).toBe('ignore');
+      expect(res.body.hostThemeFonts).toEqual(['Open Sans']);
+    });
+
+    it('stores the mode and the fonts, trimmed and without duplicates', async () => {
+      const res = await put({
+        enabled: true,
+        allowedHostOrigins: [HOST],
+        hostTheme: 'ignore',
+        hostThemeFonts: [' Open Sans ', 'Open Sans', 'Source_Sans-3']
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        hostTheme: 'ignore',
+        hostThemeFonts: ['Open Sans', 'Source_Sans-3']
+      });
+      expect(state.written.embedAuth).toMatchObject({
+        hostTheme: 'ignore',
+        hostThemeFonts: ['Open Sans', 'Source_Sans-3']
+      });
+      expect(state.audits[0].summary).toMatch(/Colours of the host site: ignore; extra fonts: 2/);
+    });
+
+    it('keeps the stored values when a save leaves them out', async () => {
+      state.platform.embedAuth = { hostTheme: 'ignore', hostThemeFonts: ['Open Sans'] };
+
+      await put({ enabled: true, allowedHostOrigins: [HOST] });
+
+      expect(state.written.embedAuth).toEqual({
+        enabled: true,
+        allowedHostOrigins: [HOST],
+        hostTheme: 'ignore',
+        hostThemeFonts: ['Open Sans']
+      });
+    });
+
+    it.each([
+      [{ hostTheme: 'always' }, /hostTheme must be one of follow, ignore/],
+      [{ hostTheme: null }, /hostTheme must be one of/],
+      [{ hostThemeFonts: 'Open Sans' }, /hostThemeFonts must be an array/],
+      [{ hostThemeFonts: ['"Open Sans"'] }, /hostThemeFonts\[0\] must be a font family name/],
+      [{ hostThemeFonts: ['x; color: red'] }, /hostThemeFonts\[0\]/],
+      [
+        { hostThemeFonts: Array.from({ length: 21 }, (_, i) => `Font ${i}`) },
+        /more than 20 entries/
+      ]
+    ])('refuses %p', async (fields, detail) => {
+      const res = await put({ enabled: true, allowedHostOrigins: [HOST], ...fields });
+
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('BAD_REQUEST');
+      expect(res.body.detail).toMatch(detail);
+      expect(state.written).toBeNull();
+    });
   });
 
   describe('refuses', () => {

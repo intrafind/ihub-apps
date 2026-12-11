@@ -1,5 +1,20 @@
 # Features — Unreleased
 
+## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
+
+**For:** admins · **Available:** on by default, with iFinder 6.10 or later
+
+iHub inside iFinder now looks like part of iFinder. It shows iFinder's colours, font and Enhanced
+Accessibility setting, and follows every change of iFinder's styling without a reload. People also
+keep iHub's chat panel there, so they reach New chat, their apps and their recent chats again.
+
+- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**.
+- If a colour would make text hard to read, iHub keeps its own colour for that part.
+- To keep iHub's own colours, switch off **Take the colours of the site that shows iHub**
+  (`embedAuth.hostTheme`).
+
+**Learn more:** [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
 ## Outlook add-in: the bundled Office.js copy now gets updates
 
 **For:** admins · **Available:** on by default

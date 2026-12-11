@@ -135,7 +135,22 @@ const railItemClass = active =>
       : 'text-fg-muted hover:bg-gray-100 dark:hover:bg-gray-800'
   }`;
 
-export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {} }) {
+/**
+ * The chat panel: new chat, search, apps, recent chats and the account controls.
+ *
+ * @param {Object} props
+ * @param {boolean} [props.mobileOpen=false] - The mobile drawer is open
+ * @param {() => void} [props.onMobileClose] - Close the mobile drawer
+ * @param {boolean} [props.hosted=false] - The hosted mode (iHub inside iFinder, `mode=family`):
+ *   no brand and no account controls (account menu, language, dark mode), because the host's
+ *   app bar has them; new chat, apps and recent chats stay.
+ * @returns {JSX.Element}
+ */
+export default function AppSidebar({
+  mobileOpen = false,
+  onMobileClose = () => {},
+  hosted = false
+}) {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
   const { user, isAuthenticated } = useAuth();
@@ -618,14 +633,16 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
       className="hidden md:flex w-18 flex-none flex-col items-center gap-1.5 bg-gray-50 dark:bg-gray-900 border-r border-line py-4"
       aria-label={sidebarLabel}
     >
-      <Link
-        to="/"
-        title={t('sidebar.home', 'Home')}
-        aria-label={t('sidebar.home', 'Home')}
-        className="mb-1 rounded-lg p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
-      >
-        {renderBrandMark(28)}
-      </Link>
+      {!hosted && (
+        <Link
+          to="/"
+          title={t('sidebar.home', 'Home')}
+          aria-label={t('sidebar.home', 'Home')}
+          className="mb-1 rounded-lg p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          {renderBrandMark(28)}
+        </Link>
+      )}
 
       <button
         ref={expandButtonRef}
@@ -789,11 +806,15 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
 
       <div className="flex-1" />
 
-      {uiConfig?.header?.languageSelector?.enabled !== false && (
-        <LanguageSelector variant="sidebar" />
+      {!hosted && (
+        <>
+          {uiConfig?.header?.languageSelector?.enabled !== false && (
+            <LanguageSelector variant="sidebar" />
+          )}
+          <DarkModeToggle variant="sidebar" className="mb-1" />
+          <UserAuthMenu variant="sidebar" collapsed className="flex justify-center" />
+        </>
       )}
-      <DarkModeToggle variant="sidebar" className="mb-1" />
-      <UserAuthMenu variant="sidebar" collapsed className="flex justify-center" />
     </aside>
   );
 
@@ -806,26 +827,31 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
     <>
       {/* Header */}
       <div className="px-4 pt-4 pb-0 flex items-center gap-2.5">
-        <Link
-          to="/"
-          onClick={onMobileClose}
-          title={t('sidebar.home', 'Home')}
-          className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left"
-        >
-          <span className="flex-none">{renderBrandMark(30)}</span>
-          <span className="flex-1 min-w-0 leading-tight">
-            <BrandTitle
-              uiConfig={uiConfig}
-              currentLanguage={currentLanguage}
-              className="block text-base text-fg truncate"
-            />
-            {tagline && (
-              <span className="block text-[0.625rem] text-fg-muted tracking-wide truncate">
-                {tagline}
-              </span>
-            )}
-          </span>
-        </Link>
+        {hosted ? (
+          // The host's app bar carries the brand; the collapse button stays on the right.
+          <span className="flex-1" aria-hidden="true" />
+        ) : (
+          <Link
+            to="/"
+            onClick={onMobileClose}
+            title={t('sidebar.home', 'Home')}
+            className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left"
+          >
+            <span className="flex-none">{renderBrandMark(30)}</span>
+            <span className="flex-1 min-w-0 leading-tight">
+              <BrandTitle
+                uiConfig={uiConfig}
+                currentLanguage={currentLanguage}
+                className="block text-base text-fg truncate"
+              />
+              {tagline && (
+                <span className="block text-[0.625rem] text-fg-muted tracking-wide truncate">
+                  {tagline}
+                </span>
+              )}
+            </span>
+          </Link>
+        )}
         {/* Collapse on desktop, close on mobile */}
         <button
           ref={mobileOpen ? undefined : collapseButtonRef}
@@ -1156,16 +1182,18 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
         )}
       </div>
 
-      {/* Account section */}
-      <div className="border-t border-gray-100 dark:border-gray-800 px-2 py-2 flex items-center gap-2">
-        <div className="flex-1 min-w-0">
-          <UserAuthMenu variant="sidebar" />
+      {/* Account section (the host has its own in the hosted mode) */}
+      {!hosted && (
+        <div className="border-t border-gray-100 dark:border-gray-800 px-2 py-2 flex items-center gap-2">
+          <div className="flex-1 min-w-0">
+            <UserAuthMenu variant="sidebar" />
+          </div>
+          {uiConfig?.header?.languageSelector?.enabled !== false && (
+            <LanguageSelector variant="sidebar" />
+          )}
+          <DarkModeToggle variant="sidebar" />
         </div>
-        {uiConfig?.header?.languageSelector?.enabled !== false && (
-          <LanguageSelector variant="sidebar" />
-        )}
-        <DarkModeToggle variant="sidebar" />
-      </div>
+      )}
     </>
   );
 

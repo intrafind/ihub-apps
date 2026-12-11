@@ -97,7 +97,7 @@ Every layer uses a higher selector specificity than the one before, so the order
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
 | Imported iFinder theme, light only | `html:root:not(:where([data-theme="dark"], [data-contrast="more"]))` | 0,1,1 | `ui.json` `theme.imported`, `/api/theme.css` |
-| Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
+| Host theme | `:root[data-host-theme]`, `:root[data-host-theme-pending]` | 0,2,0 | a host such as iFinder, [host theme bridge](#host-theme-bridge) |
 | CSS variables | `html:root:root:root`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables`, `theme.darkMode.cssVariables` |
 
 The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
@@ -123,6 +123,69 @@ How `/api/theme.css` writes the tokens:
 | all others | themselves, under the light-only selector | light, and not with enhanced contrast |
 
 A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the imported hover and pressed colours are dropped too.
+
+## Host theme bridge
+
+When iHub runs in a frame of iFinder 6.10 or later, iFinder sends its design tokens with
+`postMessage` and iHub applies them live. Admins read [Embed mode](embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours);
+this is the protocol, version 1. Code: `client/src/features/embed/` (`hostThemeRequest.js`,
+`hostThemeProtocol.js`, `hostThemeBridge.js`); iFinder's side is
+`searchbar/app/js/services/ihub/hostTheme.ts`.
+
+**Frame parameters:** `embed=true&hostTheme=1&hostOrigin=<the host page's origin>`. iHub keeps the
+request in the tab's `sessionStorage` (`ihubHostTheme`).
+
+**1. iHub → host, once its listener is registered:**
+
+```js
+window.parent.postMessage({ type: 'ihub:host-theme-ready', version: 1 }, hostOrigin);
+```
+
+iHub sends it only when `hostOrigin` is allowed: one of `hostTheme.allowedOrigins` of
+`GET /api/configs/platform` (the `embedAuth.allowedHostOrigins` in force), or iHub's own origin when
+that list is empty. With `embedAuth.hostTheme: "ignore"` iHub sends nothing.
+
+**2. host → iHub, in reply and on every change:**
+
+```js
+frame.contentWindow.postMessage(
+  {
+    type: 'ihub:host-theme',
+    version: 1,
+    colorScheme: 'light',
+    enhancedAccessibility: false,
+    tokens: { '--ifs-primary-color': 'hsla(130, 48%, 35%, 1)' /* … */ }
+  },
+  iHubOrigin
+);
+```
+
+**Key list contract.** `tokens` keys are `IFINDER_TOKEN_KEYS` in `shared/theme/ifinderTokens.js`,
+the same 28 keys as iFinder's `HOST_THEME_TOKEN_KEYS`; the mapping onto `--if-*` is the table in
+[Imported iFinder theme](#imported-ifinder-theme). iHub ignores a key it does not know, so a host may
+add keys first. A key is never renamed or removed without a new protocol version.
+
+**What iHub checks, in order:**
+
+| Check | Failing message |
+| --- | --- |
+| `type` is `ihub:host-theme` | ignored, not counted |
+| `event.source === window.parent` and `event.origin` allowed | ignored (`rejected_origin`) |
+| `version === 1`, `tokens` a plain object of at most 64 entries, `enhancedAccessibility` a boolean if sent | ignored (`rejected_shape`) |
+| every value: `validateIfinderTokens()` with `CSS.supports`, fonts from the allowlist plus `embedAuth.hostThemeFonts` | that value dropped (`partially_invalid`) |
+| `guardContrast()` on the critical pairs | that role dropped, iHub's value stays (`contrast_fallback`) |
+
+**How it is applied.** The accepted values go with `style.setProperty()` into the one rule
+`:root[data-host-theme]` of `<style id="ihub-host-theme">`; iHub never builds CSS text from them.
+With a primary colour, iHub also sets the derived ramp (`buildPrimaryRamp('--if-primary')`) and,
+unless sent, the hover colour. In dark mode only the font and the radius apply; with enhanced
+contrast the font, the radius and a darker primary (`--if-host-primary`). A later message replaces
+the rule. `colorScheme: 'light'` forces light; `enhancedAccessibility` sets the contrast preference
+to `more` or `auto`. Until the first message, `data-host-theme-pending` shows neutral greys, for at
+most one second.
+
+**Telemetry.** The outcome of each message goes to `console.debug` with counts only, never a value,
+token name or origin. The browser sends no telemetry, so there is no server metric for it.
 
 ## Component tokens
 
