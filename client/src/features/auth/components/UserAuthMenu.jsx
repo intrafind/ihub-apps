@@ -8,8 +8,6 @@ import { useAuth } from '../../../shared/contexts/AuthContext';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigation';
-import useContrastPreference from '../../../shared/hooks/useContrastPreference';
-import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import Icon from '../../../shared/components/Icon';
 import { Link } from 'react-router-dom';
 
@@ -33,10 +31,6 @@ export default function UserAuthMenu({
   const { user, isAuthenticated, logout, authConfig } = useAuth();
   const { platformConfig } = usePlatformConfig();
   const featureFlags = useFeatureFlags();
-  const { uiConfig } = useUIConfig();
-  const { isMore: enhancedContrast, toggle: toggleEnhancedContrast } = useContrastPreference();
-  // Only the IntraFind look has an enhanced-contrast variant (styles/looks/intrafind.css).
-  const offersEnhancedContrast = uiConfig?.look === 'intrafind';
   const [showDropdown, setShowDropdown] = useState(false);
   const [showAllGroups, setShowAllGroups] = useState(false);
   const dropdownRef = useRef(null);
@@ -368,32 +362,6 @@ export default function UserAuthMenu({
                     />
                     {t('auth.menu.adminPanel', 'Admin Panel')}
                   </Link>
-                )}
-
-                {/* Enhanced contrast: a choice of this browser, not of the account */}
-                {offersEnhancedContrast && (
-                  <button
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={enhancedContrast}
-                    tabIndex={-1}
-                    onClick={toggleEnhancedContrast}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
-                  >
-                    <Icon
-                      name="eye"
-                      size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
-                    />
-                    <span className="flex-1">
-                      {t('auth.menu.enhancedContrast', 'Enhanced contrast')}
-                    </span>
-                    <Icon
-                      name="check"
-                      size="sm"
-                      className={`ml-3 flex-none text-primary-fg ${enhancedContrast ? '' : 'invisible'}`}
-                    />
-                  </button>
                 )}
 
                 {/* Logout */}

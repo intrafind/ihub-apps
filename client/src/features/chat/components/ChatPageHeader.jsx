@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
@@ -189,14 +189,24 @@ export default function ChatPageHeader({
     setEditing(false);
   }
 
+  // The chat on screen now: a rename answered after a switch is not this chat's title.
+  const currentChatIdRef = useRef(chatId);
+  useEffect(() => {
+    currentChatIdRef.current = chatId;
+  }, [chatId]);
+
   const commitRename = async next => {
     setEditing(false);
     if (!next || next === chatTitle) return;
+    const renamedChatId = chatId;
     setRenamedTitle(next);
     try {
-      setRenamedTitle(await rename(next));
+      const saved = await rename(next);
+      if (currentChatIdRef.current !== renamedChatId) return;
+      setRenamedTitle(saved);
       announce(t('chatHistory.renamed', 'Chat renamed'));
     } catch {
+      if (currentChatIdRef.current !== renamedChatId) return;
       setRenamedTitle(null);
       announce(t('chatHistory.renameFailed', 'The chat could not be renamed. Please try again.'));
     }
@@ -382,7 +392,7 @@ export default function ChatPageHeader({
         isOpen={confirmDelete}
         title={t('chatHistory.deleteTitle', 'Delete chat')}
         message={t('chatHistory.deleteMessage', {
-          title: heading,
+          title: chatTitle || t('chatHistory.untitled', 'Untitled chat'),
           defaultValue:
             'Delete “{{title}}”? The conversation and everything in it is removed for good.'
         })}

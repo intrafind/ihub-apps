@@ -16,7 +16,10 @@ import { deleteChat, renameChat } from '../../../client/src/api/endpoints/chats'
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, fallback) => (typeof fallback === 'string' ? fallback : fallback?.defaultValue || key),
+    t: (key, fallback) =>
+      typeof fallback === 'string'
+        ? fallback
+        : (fallback?.defaultValue || key).replace(/\{\{(\w+)\}\}/g, (_, name) => fallback[name]),
     i18n: { language: 'en' }
   })
 }));
@@ -42,9 +45,10 @@ jest.mock('../../../client/src/features/chat/components/ExportDialog', () => ({
 }));
 jest.mock('../../../client/src/shared/components/ConfirmDialog', () => ({
   __esModule: true,
-  default: ({ isOpen, title, onConfirm }) =>
+  default: ({ isOpen, title, message, onConfirm }) =>
     isOpen ? (
       <div role="alertdialog" aria-label={title}>
+        <p>{message}</p>
         <button type="button" onClick={onConfirm}>
           Confirm delete
         </button>
@@ -203,6 +207,43 @@ describe('ChatPageHeader', () => {
     await screen.findByRole('heading', { level: 1, name: 'Trip to Rome' });
     rerender(<ChatPageHeader {...baseProps} chatId="c2" conversationTitle="Budget" />);
     expect(screen.getByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument();
+  });
+
+  it('keeps a rename answered after a switch off the chat now shown', async () => {
+    let answer;
+    renameChat.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve;
+      })
+    );
+    const { rerender } = render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+    const field = screen.getByRole('textbox', { name: 'Rename chat' });
+    fireEvent.change(field, { target: { value: 'Trip to Rome' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    rerender(<ChatPageHeader {...baseProps} chatId="c2" conversationTitle="Budget" />);
+    await act(async () => {
+      answer({ title: 'Trip to Rome' });
+    });
+    expect(screen.getByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument();
+  });
+
+  it('names a chat without a title "Untitled chat" when asking to delete it', () => {
+    render(<ChatPageHeader {...baseProps} conversationTitle={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete chat' });
+    expect(dialog).toHaveTextContent('Delete “Untitled chat”?');
+    expect(dialog).not.toHaveTextContent('Delete “Chat”?');
+  });
+
+  it('names the chat by its title when asking to delete it', () => {
+    render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    expect(screen.getByRole('alertdialog', { name: 'Delete chat' })).toHaveTextContent(
+      'Delete “Trip to Paris”?'
+    );
   });
 
   it('leaves the chat it deleted through onChatDeleted', async () => {

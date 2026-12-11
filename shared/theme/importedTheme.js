@@ -21,8 +21,7 @@
  *    family ({@link PRIMARY_FAMILY}) is dropped, so no imported tint or
  *    state colour sits next to another primary.
  * 2. **Light-only tokens** (tints, borders, focus, links, status colours,
- *    scrim). iFinder has no dark mode, so these apply in light mode only, and
- *    not with enhanced contrast, whose own values are stronger.
+ *    scrim). iFinder has no dark mode, so these apply in light mode only.
  * 3. **Tokens of every mode**: the font and the control radius.
  *
  * Order, weakest first: the look → the imported tokens → the `theme.*`

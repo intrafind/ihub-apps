@@ -65,11 +65,9 @@ export const THEME_SELECTORS = Object.freeze({
 
 /**
  * Selector of the imported tokens that apply in light mode only: the admin
- * layer's (0,1,1), but not in dark mode and not with enhanced contrast, whose
- * own values are stronger. `:not(:where(…))` adds no specificity.
+ * layer's (0,1,1), but not in dark mode. `:not(:where(…))` adds no specificity.
  */
-export const IMPORTED_LIGHT_SELECTOR =
-  'html:root:not(:where([data-theme="dark"], [data-contrast="more"]))';
+export const IMPORTED_LIGHT_SELECTOR = 'html:root:not(:where([data-theme="dark"]))';
 
 /**
  * Selectors of the `cssVariables` escape hatch, (0,3,1): always wins. Each is

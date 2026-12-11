@@ -16,7 +16,8 @@
  *
  * The token keys are the contract `IFINDER_TOKEN_KEYS` (`shared/theme/ifinderTokens.js`), equal to
  * iFinder's `HOST_THEME_TOKEN_KEYS`. iHub ignores keys it does not know, so a host can add a key
- * before iHub uses it.
+ * before iHub uses it. It also ignores fields it does not use, such as iFinder's
+ * `enhancedAccessibility`.
  *
  * Here: the checks of a message (sender, shape, values, contrast) and the declarations it turns
  * into. `hostThemeBridge.js` wires them to the page. Protocol and rules:
@@ -62,12 +63,6 @@ export const HOST_THEME_OUTCOMES = Object.freeze([
 
 /** Tokens that apply in every mode: they carry no colour. */
 const ALL_MODE_TOKENS = Object.freeze(['--if-font-sans', '--if-radius-control']);
-
-/**
- * The private variable that holds the host's primary under enhanced contrast, where iHub uses a
- * darker mix of it (as the IntraFind look does with a customer primary).
- */
-export const HOST_PRIMARY_SOURCE = '--if-host-primary';
 
 /** The hover colour iHub derives when the host sends none (shared/theme/primaryRamp.js). */
 const DERIVED_HOVER = 'color-mix(in oklab, var(--if-primary) 90%, black)';
@@ -120,7 +115,6 @@ const isPlainObject = value =>
  * @property {HostThemeOutcome|null} outcome - null: not a theme message, ignored without a count
  * @property {Record<string, string>} [tokens] - iHub tokens to apply (`--if-primary`, …), validated and contrast-guarded
  * @property {'light'|'dark'|null} [colorScheme] - The scheme the host asks for, null when none
- * @property {boolean|null} [enhancedAccessibility] - The host's Enhanced Accessibility setting, null when not sent
  * @property {number} [droppedCount] - How many values were refused (unknown keys not counted)
  * @property {number} [fallbackCount] - How many colour pairs fell back for contrast
  */
@@ -130,8 +124,7 @@ const isPlainObject = value =>
  *
  * In this order: a message whose `type` is not `ihub:host-theme` is not for the bridge (ignored,
  * not counted); then the sender (`event.source === parentWindow` and an allowed `event.origin`);
- * then the shape (`version === 1`, `tokens` a plain object of at most 64 entries,
- * `enhancedAccessibility` a boolean if sent); then every value (`validateIfinderTokens`); then the
+ * then the shape (`version === 1`, `tokens` a plain object of at most 64 entries); then every value (`validateIfinderTokens`); then the
  * contrast guard (`guardContrast`), which drops a role whose colour pair fails WCAG AA.
  *
  * @param {Pick<MessageEvent, 'data'|'origin'|'source'>} event
@@ -159,9 +152,6 @@ export function evaluateHostThemeMessage(event, context) {
 
   if (data.version !== HOST_THEME_PROTOCOL_VERSION) return { outcome: 'rejected_shape' };
   if (!isPlainObject(data.tokens)) return { outcome: 'rejected_shape' };
-  if (data.enhancedAccessibility !== undefined && typeof data.enhancedAccessibility !== 'boolean') {
-    return { outcome: 'rejected_shape' };
-  }
 
   const { accepted, rejected } = validateIfinderTokens(data.tokens, { fontAllowlist, cssSupports });
   if (rejected.some(entry => entry.reason === 'too-many')) return { outcome: 'rejected_shape' };
@@ -181,8 +171,6 @@ export function evaluateHostThemeMessage(event, context) {
     tokens,
     colorScheme:
       data.colorScheme === 'light' || data.colorScheme === 'dark' ? data.colorScheme : null,
-    enhancedAccessibility:
-      typeof data.enhancedAccessibility === 'boolean' ? data.enhancedAccessibility : null,
     droppedCount,
     fallbackCount: fallbacks.length
   };
@@ -194,27 +182,24 @@ export function evaluateHostThemeMessage(event, context) {
  * Each value is either a value the validator accepted, unchanged, or a constant expression that
  * refers to other tokens by `var()`: host values are never pasted into CSS text.
  *
- * - **Light, standard contrast:** the host's colours also feed the customer-theme inputs
+ * - **Light:** the host's colours also feed the customer-theme inputs
  *   (`--ih-primary`, `--ih-bg`, `--ih-surface`, `--ih-text`, …) and what `/api/theme.css` derives
  *   from them (`buildThemeVariables()`, shared/theme/themeCss.js): the fills on the host surface,
  *   a control border with 3:1, and muted and secondary text with 4.5:1. Then every token the host
  *   sent, which wins over a derived one. With a primary colour, the derived primary ramp
  *   (`--if-primary-50 … 950`, `buildPrimaryRamp('--if-primary')`) and, unless the host sent its
  *   own, the hover colour, so `indigo-*` classes and the hover follow the host in both looks.
- * - **Enhanced contrast (light):** the font, the radius and the primary, darkened like the
- *   IntraFind look darkens a customer primary; the look's stronger text, border and focus values stay.
  * - **Dark:** the font and the radius only. The host's colours are light colours.
  *
  * @param {Record<string, string>} tokens - From {@link evaluateHostThemeMessage}
  * @param {Object} [mode]
  * @param {boolean} [mode.dark=false] - The page is dark
- * @param {boolean} [mode.moreContrast=false] - Enhanced contrast is on
  * @returns {Record<string, string>} custom property → value
  * @example
  * buildHostThemeDeclarations({ '--if-primary': '#003557' });
  * // { '--if-primary': '#003557', '--if-primary-hover': 'color-mix(…)', '--if-primary-50': 'color-mix(…)', … }
  */
-export function buildHostThemeDeclarations(tokens, { dark = false, moreContrast = false } = {}) {
+export function buildHostThemeDeclarations(tokens, { dark = false } = {}) {
   const declarations = {};
   const source = tokens && typeof tokens === 'object' ? tokens : {};
   for (const token of ALL_MODE_TOKENS) {
@@ -223,17 +208,6 @@ export function buildHostThemeDeclarations(tokens, { dark = false, moreContrast 
   if (dark) return declarations;
 
   const primary = typeof source['--if-primary'] === 'string' ? source['--if-primary'] : null;
-
-  if (moreContrast) {
-    if (!primary) return declarations;
-    declarations[HOST_PRIMARY_SOURCE] = primary;
-    declarations['--if-primary'] = `color-mix(in oklab, var(${HOST_PRIMARY_SOURCE}) 78%, black)`;
-    declarations['--if-primary-hover'] = 'color-mix(in oklab, var(--if-primary) 85%, black)';
-    declarations['--if-primary-pressed'] = 'color-mix(in oklab, var(--if-primary) 80%, black)';
-    declarations['--if-primary-fg'] = 'color-mix(in oklab, var(--if-primary) 85%, black)';
-    Object.assign(declarations, rampWithoutRefs());
-    return declarations;
-  }
 
   // The host's colours as a customer theme, so the paired tokens follow them.
   const theme = {};

@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import usePromptSearchItems from '../../../prompts/hooks/usePromptSearchItems';
+import { pickerSkillToken } from '../../../skills/utils/skillPicker';
 import {
   isRowOn,
   matchesQuery,
@@ -34,6 +35,7 @@ export const FILTERED_LIMIT = 20;
  * @property {boolean} [disabled]
  * @property {string} [panel] - The panel a `drill` row opens
  * @property {() => (void|Promise<*>)} [run] - What an action or a toggle does
+ * @property {string} [failedText] - What the menu shows when `run` fails (its promise rejects)
  */
 
 /**
@@ -56,6 +58,27 @@ export function searchTextOf(item) {
   return [item.prompt, item.ownerName, item.serverName].filter(
     value => typeof value === 'string' && value
   );
+}
+
+/**
+ * The row of a prompt or a skill. A skill's hint is what picking it writes
+ * after `/` (`pickerSkillToken`): an MCP server's skill shows its id.
+ *
+ * @param {Object} item - A `usePromptSearchItems` entry (`_type` prompt or skill)
+ * @param {(item: Object) => *} [onPick]
+ * @returns {Object} The row
+ */
+function itemRow(item, onPick) {
+  return {
+    id: `${item._type}-${item.id || item.name}`,
+    label: item.name,
+    description: item.description || (item._type === 'prompt' ? item.prompt : undefined),
+    icon: item._type === 'skill' ? 'sparkles' : item.icon || 'clipboard',
+    hint: item._type === 'skill' ? `/${pickerSkillToken(item)}` : undefined,
+    searchText: searchTextOf(item),
+    kind: 'action',
+    run: () => onPick?.(item)
+  };
 }
 
 /**
@@ -192,7 +215,8 @@ export function buildCommandMenuSections({
         logoRow: row,
         kind: 'action',
         disabled: disabled || !canConnect,
-        run: () => tools.onConnect(row)
+        run: () => tools.onConnect(row),
+        failedText: t('integrationPicker.connectFailed', 'The sign-in could not be started.')
       });
       continue;
     }
@@ -239,18 +263,8 @@ export function buildCommandMenuSections({
   });
 
   // 4 and 5. Prompts and skills
-  const itemRow = item => ({
-    id: `${item._type}-${item.id || item.name}`,
-    label: item.name,
-    description: item.description || (item._type === 'prompt' ? item.prompt : undefined),
-    icon: item._type === 'skill' ? 'sparkles' : item.icon || 'clipboard',
-    hint: item._type === 'skill' ? `/${item.name}` : undefined,
-    searchText: searchTextOf(item),
-    kind: 'action',
-    run: () => onPick?.(item)
-  });
   const listSection = (id, label, items, allLabel) => {
-    const all = items.map(itemRow);
+    const all = items.map(item => itemRow(item, onPick));
     if (filtering) {
       return { id, label, rows: filterRows(all, query).slice(0, FILTERED_LIMIT) };
     }
@@ -300,16 +314,7 @@ export function buildCommandMenuSections({
  */
 export function buildPanelSections({ t, panel, prompts, skills, query = '', onPick }) {
   const items = panel === 'skills' ? skills : prompts;
-  const rows = items.map(item => ({
-    id: `${item._type}-${item.id || item.name}`,
-    label: item.name,
-    description: item.description || (item._type === 'prompt' ? item.prompt : undefined),
-    icon: item._type === 'skill' ? 'sparkles' : item.icon || 'clipboard',
-    hint: item._type === 'skill' ? `/${item.name}` : undefined,
-    searchText: searchTextOf(item),
-    kind: 'action',
-    run: () => onPick?.(item)
-  }));
+  const rows = items.map(item => itemRow(item, onPick));
   return [
     {
       id: panel,
