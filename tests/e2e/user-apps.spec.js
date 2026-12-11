@@ -642,7 +642,7 @@ test.describe('Personal apps', () => {
       ben.page.getByTestId('user-app-badge').filter({ hasText: tr('userApps.list.badge.offered') })
     ).toBeVisible();
     // The tile of an offered app opens the editor with the offer, not the chat.
-    await ben.page.getByRole('button', { name, exact: true }).click();
+    await ben.page.getByRole('link', { name, exact: true }).click();
     await expect(ben.page).toHaveURL(new RegExp(`/apps/${app.id}/edit$`));
     const banner = ben.page.getByTestId('user-app-offer');
     await expect(banner).toContainText(tr('userApps.transfer.received', { from: OWNER_NAME }));

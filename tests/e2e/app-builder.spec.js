@@ -785,7 +785,7 @@ test.describe('Creating an app', () => {
     await expect(page.getByRole('button', { name: 'New app' })).toBeVisible();
     // The skip link is the first stop and leads past the navigation.
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: /skip to content/i })).toBeFocused();
+    await expect(page.getByRole('link', { name: /skip to (main )?content/i })).toBeFocused();
     await page.keyboard.press('Enter');
     await tabTo(page, page.getByRole('button', { name: 'New app' }));
     await page.keyboard.press('Enter');
