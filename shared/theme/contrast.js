@@ -277,3 +277,56 @@ export function toHex(rgb) {
       .padStart(2, '0');
   return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
 }
+
+/** CSS named colours (CSS Color 4), plus `transparent` and `currentcolor`. */
+const NAMED_COLORS = new Set(
+  (
+    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue ' +
+    'blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk ' +
+    'crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki ' +
+    'darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen ' +
+    'darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue ' +
+    'dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite ' +
+    'gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
+    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan ' +
+    'lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen ' +
+    'lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen ' +
+    'magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen ' +
+    'mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream ' +
+    'mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid ' +
+    'palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
+    'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown ' +
+    'seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen ' +
+    'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow ' +
+    'yellowgreen transparent currentcolor'
+  ).split(' ')
+);
+
+/** One channel of `oklch()` & co.: a number, percentage, angle or `none`. */
+const CHANNEL = String.raw`(?:none|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:%|deg|rad|grad|turn)?)`;
+const SPACE_COLOR_FUNCTION = new RegExp(
+  String.raw`^(?:oklch|oklab|lab|lch|hwb)\(\s*${CHANNEL}\s+${CHANNEL}\s+${CHANNEL}(?:\s*\/\s*${CHANNEL})?\s*\)$`
+);
+
+/**
+ * Whether a value is a plain CSS colour that is safe to put into a custom
+ * property: hex (3, 4, 6 or 8 digits), `rgb()/rgba()`, `hsl()/hsla()` (comma
+ * or space syntax), `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()` or a named
+ * colour. `var()`, `color-mix()` and anything else are rejected, so a typo such
+ * as `e30613` (no `#`) never reaches the page, where it would make every
+ * colour derived from it invalid.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ * @example
+ * isSafeCssColor('#e30613'); // true
+ * isSafeCssColor('e30613'); // false
+ */
+export function isSafeCssColor(value) {
+  if (typeof value !== 'string') return false;
+  const color = value.trim().toLowerCase();
+  if (!color || color.length > 100) return false;
+  if (NAMED_COLORS.has(color)) return true;
+  if (parseColor(color)) return true;
+  return SPACE_COLOR_FUNCTION.test(color);
+}

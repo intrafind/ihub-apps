@@ -59,14 +59,41 @@ export const THEME_KEY_VARIABLES = Object.freeze({
 });
 
 /**
- * The Classic page background and primary in each mode, as hex, for contrast
- * estimates. Light is white; dark is Tailwind v4 gray-900
- * (`oklch(21% 0.034 264.665)`), the `--if-bg` dark default.
+ * The Classic colours each theme key stands in for, per mode, as hex: what
+ * the screen shows when the key is not customised. For contrast estimates and
+ * the Style Editor preview. The grays are Tailwind v4 gray in sRGB
+ * (gray-900 `#101828`, gray-800 `#1e2939`, gray-500 `#6a7282`,
+ * gray-400 `#99a1af`, gray-100 `#f3f4f6`).
  */
+export const CLASSIC_THEME_COLORS = Object.freeze({
+  light: Object.freeze({
+    primaryColor: '#4f46e5',
+    primaryDark: '#4338ca',
+    accentColor: '#10b981',
+    backgroundColor: '#ffffff',
+    surfaceColor: '#ffffff',
+    textColor: '#101828',
+    textMutedColor: '#6a7282'
+  }),
+  dark: Object.freeze({
+    primaryColor: '#4f46e5',
+    primaryDark: '#4338ca',
+    accentColor: '#10b981',
+    backgroundColor: '#101828',
+    surfaceColor: '#1e2939',
+    textColor: '#f3f4f6',
+    textMutedColor: '#99a1af'
+  })
+});
+
+/** Page background and primary per mode (a subset of `CLASSIC_THEME_COLORS`). */
 export const CLASSIC_SURFACES = Object.freeze({
   light: Object.freeze({ background: '#ffffff', primary: '#4f46e5' }),
   dark: Object.freeze({ background: '#101828', primary: '#4f46e5' })
 });
+
+/** Dark keys that follow the light value when not customised for dark mode. */
+export const DARK_INHERITS_LIGHT = Object.freeze(['primaryColor', 'primaryDark', 'accentColor']);
 
 /**
  * Normalises a colour string for comparison: trimmed, lowercase, `#abc`

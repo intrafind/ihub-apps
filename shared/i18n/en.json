@@ -6590,7 +6590,8 @@
       "remove": "Remove",
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
-      "backup": "Backup Config"
+      "backup": "Backup Config",
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",
@@ -11535,7 +11536,7 @@
     "darkModeSectionHint": "Override colors for dark mode. Leave empty to use light mode values.",
     "preview": "Preview",
     "resetToDefaults": "Reset to Defaults",
-    "colorInvalid": "Please enter a valid hex color (e.g., #4f46e5)"
+    "colorInvalid": "Please enter a valid CSS colour (e.g., #4f46e5)"
   },
   "thoughts": {
     "phase": {

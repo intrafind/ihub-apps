@@ -144,6 +144,10 @@
     <title>iHub Apps</title>
     <!-- Import local font -->
     <link rel="stylesheet" href="./fonts/Inter Web/inter.css" />
+    <!-- Customer theme variables (/api/theme.css), resolved against the <base>
+         set above; loaded at once so customer colours never flash. The app
+         moves this link behind its own CSS (shared/theme/loadThemeStylesheet.js). -->
+    <link id="ih-theme-css" rel="stylesheet" href="./api/theme.css" vite-ignore />
     <style>
       /* Body font from the design token (client/src/styles/tokens.css), so a
          look or a customer theme can change it; the fallback covers the

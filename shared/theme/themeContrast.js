@@ -24,7 +24,8 @@
 
 import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
-import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
+import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT } from './themeDefaults.js';
+import { isAppliedThemeValue } from './themeValidation.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -45,7 +46,33 @@ import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
  * @returns {string}
  */
 function effective(mode, key, value, fallback) {
-  return isCustomisedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+  return isAppliedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+}
+
+/**
+ * The colours the screen shows for a theme, per mode, by the rules of
+ * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
+ * the light value, else the Classic colour.
+ *
+ * @param {Object} [theme] - `ui.json` `theme`
+ * @returns {{light: Record<string,string>, dark: Record<string,string>}} keyed like `theme`
+ * @example
+ * getEffectiveThemeColors({ primaryColor: '#e30613' }).dark.primaryColor; // '#e30613'
+ */
+export function getEffectiveThemeColors(theme = {}) {
+  const dark = theme?.darkMode || {};
+  const light = {};
+  const darkColors = {};
+  for (const key of Object.keys(CLASSIC_THEME_COLORS.light)) {
+    light[key] = effective('light', key, theme?.[key], CLASSIC_THEME_COLORS.light[key]);
+  }
+  for (const key of Object.keys(CLASSIC_THEME_COLORS.dark)) {
+    const fallback = DARK_INHERITS_LIGHT.includes(key)
+      ? light[key]
+      : CLASSIC_THEME_COLORS.dark[key];
+    darkColors[key] = effective('dark', key, dark[key], fallback);
+  }
+  return { light, dark: darkColors };
 }
 
 /**
@@ -87,27 +114,11 @@ function check(id, mode, foreground, background) {
  *   .filter(c => !c.passes); // the pairs to warn about
  */
 export function getThemeContrastChecks(theme = {}) {
-  const dark = theme?.darkMode || {};
-
-  const lightPrimary = effective(
-    'light',
-    'primaryColor',
-    theme?.primaryColor,
-    CLASSIC_SURFACES.light.primary
-  );
-  const lightBackground = effective(
-    'light',
-    'backgroundColor',
-    theme?.backgroundColor,
-    CLASSIC_SURFACES.light.background
-  );
-  const darkPrimary = effective('dark', 'primaryColor', dark.primaryColor, lightPrimary);
-  const darkBackground = effective(
-    'dark',
-    'backgroundColor',
-    dark.backgroundColor,
-    CLASSIC_SURFACES.dark.background
-  );
+  const colors = getEffectiveThemeColors(theme);
+  const lightPrimary = colors.light.primaryColor;
+  const lightBackground = colors.light.backgroundColor;
+  const darkPrimary = colors.dark.primaryColor;
+  const darkBackground = colors.dark.backgroundColor;
   const darkPrimaryText = estimateRampStep(darkPrimary, 400);
 
   return [

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect } from 'react';
-import { applyThemeStyles } from './loadThemeStylesheet';
+import { applyThemeStyles, ensureThemeStylesheet } from './loadThemeStylesheet';
 
 /**
  * Keeps the customer theme on the page in step with the UI configuration:
@@ -30,6 +30,12 @@ export default function useThemeStyles(uiConfig) {
   const loaded = uiConfig !== null && uiConfig !== undefined;
   const theme = uiConfig?.theme;
   const customCss = uiConfig?.customStyles?.css;
+
+  // At once, before the UI config arrives (and even when it fails): the
+  // customer colours must not wait for /api/configs/ui.
+  useEffect(() => {
+    ensureThemeStylesheet();
+  }, []);
 
   useEffect(() => {
     if (!loaded) return;

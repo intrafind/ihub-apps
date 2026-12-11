@@ -55,10 +55,6 @@
   --color-admin-border-dark: #374151;
   --color-admin-muted: #6b7280;
   --color-admin-muted-dark: #9ca3af;
-  /* Focus rings, links and icons on the dark admin surfaces (indigo-400):
-     4.92:1 on gray-800, 5.95:1 on gray-900. */
-  --color-admin-accent-fg-dark: #818cf8;
-
   --font-sans: var(--if-font-sans);
   --font-mono:
     'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
@@ -122,6 +118,9 @@
 
   --color-admin-accent: var(--if-primary);
   --color-admin-accent-hover: var(--if-primary-hover);
+  /* Focus rings, links and icons on the dark admin surfaces (Classic
+     indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
+  --color-admin-accent-fg-dark: var(--if-primary-400);
 
   --color-indigo-50: var(--if-primary-50);
   --color-indigo-100: var(--if-primary-100);

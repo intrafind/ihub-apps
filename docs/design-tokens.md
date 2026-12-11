@@ -20,7 +20,7 @@ tokens.css  ──────────────────────�
 tailwind.css @theme inline  ────────▶  --color-*  ──▶  bg-primary, text-fg, …
 ```
 
-- `--ih-*` is the customer input. The server emits a variable only when its value differs from the shipped value (`STOCK_THEME_VALUES` in `shared/theme/themeDefaults.js`). A shipped value means "not customised".
+- `--ih-*` is the customer input. The server emits a variable only when its value differs from the shipped value (`STOCK_THEME_VALUES` in `shared/theme/themeDefaults.js`) and is a valid CSS colour (`isSafeCssColor` in `shared/theme/contrast.js`; the admin save refuses other values with `400 VALIDATION_FAILED`). A shipped value means "not customised". So `--ih-*` may be missing: CSS that needs a colour reads the `--if-*` tokens, which always exist.
 - `--if-*` is the semantic layer. Each token reads its `--ih-*` input where there is one, with the standard value as the fallback: `--if-primary: var(--ih-primary, #4f46e5)`.
 - `@theme inline` turns each token into a Tailwind colour, so utilities, opacity modifiers (`bg-primary/30`) and `dark:` variants work.
 
@@ -86,7 +86,7 @@ Replace a palette pair only when both its light and dark value equal the token's
 
 `--color-indigo-50 … 950` point at `--if-primary-50 … 950`, and `--color-gray-50 … 950` at `--if-gray-50 … 950`. The Classic values are the ones these classes had before: Tailwind v3 indigo (950 is Tailwind v4's), and Tailwind v4's default gray. So existing `indigo-*` and `gray-*` classes keep their look, and a customer primary colour moves every `indigo-*` shade with it.
 
-When an admin sets a primary colour, `/api/theme.css` also emits the derived ramp: steps 50–500 mix the primary with white, 800–950 with black, in OKLab; 600 is the primary and 700 the hover colour. The recipe is in `shared/theme/primaryRamp.js` (`buildPrimaryRamp(sourceVariable)`), so client code that receives a colour at runtime can derive the same ramp.
+When an admin sets a primary colour (`theme.primaryColor`, or `ih-primary` under CSS variables), `/api/theme.css` also emits the derived ramp: steps 50–500 mix the primary with white, 800–950 with black, in OKLab; 600 is the primary and 700 the hover colour. The recipe is in `shared/theme/primaryRamp.js` (`buildPrimaryRamp(sourceVariable)`), so client code that receives a colour at runtime can derive the same ramp.
 
 ## Which value wins
 
@@ -97,9 +97,11 @@ Every layer uses a higher selector specificity than the one before, so the order
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
 | Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
-| CSS variables | `html:root:root:root`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables`, `theme.darkMode.cssVariables` |
+| CSS variables | `html:root:root:not([data-theme="dark"])`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables` (light mode only), `theme.darkMode.cssVariables` |
 
-The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the Style Editor also uses for its "Generated CSS" preview. Its ETag is a hash of the served CSS.
+
+`client/index.html` loads `/api/theme.css` at once with a static `<link id="ih-theme-css">`; the other surfaces add the link on start. The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link, and a `MutationObserver` keeps it last when lazy chunks add stylesheets (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
 
 ## Contrast
 

@@ -4,8 +4,9 @@
 
 **For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
 
-**Affects you if:** you changed a colour under **Admin → UI Customization → Theme & styles**
-(`theme` in `ui.json`). If all colours still have their shipped values, nothing changes for you.
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
 
 Until now these colours had no visible effect, except in the theme preview. iHub now applies them
 to buttons, links, selected items, the page and the text, in light and dark mode. Shipped values
@@ -17,8 +18,35 @@ text on your colours is hard to read.
 1. Open iHub in light and in dark mode and check your colours.
 2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
 
-**If you do nothing:** your colours apply as you set them.
+3. If your custom CSS reads `var(--ih-primary)` or another `--ih-*` variable, change it to the
+   matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only
+   for a colour you changed.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable for a colour with its shipped value gets no colour.
 **Learn more:** [UI Configuration](../../ui.md#theme-configuration)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
 
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 

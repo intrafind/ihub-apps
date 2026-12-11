@@ -168,3 +168,69 @@ describe('getThemeContrastChecks', () => {
     assert.ok(checks.every(check => check.background !== 'oklch(50% 0.1 20)'));
   });
 });
+
+describe('isSafeCssColor and theme validation', () => {
+  it('accepts CSS colours and rejects anything else', async () => {
+    const { isSafeCssColor } = await import('../../shared/theme/contrast.js');
+    for (const ok of [
+      '#e30613',
+      '#E36',
+      '#e3061380',
+      'rgb(227, 6, 19)',
+      'rgba(227 6 19 / 50%)',
+      'hsl(357 95% 46%)',
+      'hsla(357, 95%, 46%, .5)',
+      'oklch(62.8% 0.25 29.2)',
+      'oklab(0.6 0.2 0.1 / 0.5)',
+      'lab(50% 40 59.5)',
+      'lch(52.2% 72.2 50)',
+      'Tomato',
+      'transparent'
+    ]) {
+      assert.equal(isSafeCssColor(ok), true, ok);
+    }
+    for (const bad of [
+      'e30613',
+      '#12345',
+      'var(--x)',
+      'color-mix(in oklab, red, blue)',
+      'red; }',
+      'rgb(1, 2)',
+      'oklch(50% 0.1)',
+      'notacolour',
+      '',
+      null
+    ]) {
+      assert.equal(isSafeCssColor(bad), false, String(bad));
+    }
+  });
+
+  it('lists invalid theme colours with JSON pointers', async () => {
+    const { findInvalidThemeColors, isAppliedThemeValue } =
+      await import('../../shared/theme/themeValidation.js');
+    assert.deepEqual(findInvalidThemeColors({ primaryColor: '#e30613', darkMode: {} }), []);
+    const problems = findInvalidThemeColors({
+      primaryColor: 'e30613',
+      darkMode: { surfaceColor: 'nope' }
+    });
+    assert.deepEqual(
+      problems.map(p => p.pointer),
+      ['/theme/primaryColor', '/theme/darkMode/surfaceColor']
+    );
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', 'e30613'), false);
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', '#4f46e5'), false);
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', '#e30613'), true);
+  });
+
+  it('previews dark mode with the light primary when dark is stock', async () => {
+    const { getEffectiveThemeColors } = await import('../../shared/theme/themeContrast.js');
+    const colors = getEffectiveThemeColors({
+      primaryColor: '#e30613',
+      backgroundColor: '#fafafa',
+      darkMode: { primaryColor: '#4f46e5', backgroundColor: '#1a1a2e' }
+    });
+    assert.equal(colors.dark.primaryColor, '#e30613');
+    assert.equal(colors.dark.backgroundColor, '#101828');
+    assert.equal(colors.light.backgroundColor, '#fafafa');
+  });
+});

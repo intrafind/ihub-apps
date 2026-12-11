@@ -51,6 +51,26 @@ describe('loadThemeStylesheet', () => {
     expect(document.getElementById(CUSTOM_STYLES_ID).textContent).toBe('.x{color:blue}');
   });
 
+  it('keeps the custom CSS last when a stylesheet is added later', async () => {
+    applyCustomStyles('.x{}');
+    const lazy = document.createElement('style');
+    lazy.id = 'lazy-chunk';
+    document.head.appendChild(lazy);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.head.lastElementChild.id).toBe(CUSTOM_STYLES_ID);
+  });
+
+  it('keeps the URL of an existing theme link when none is given', () => {
+    const link = document.createElement('link');
+    link.id = THEME_STYLESHEET_ID;
+    link.rel = 'stylesheet';
+    link.setAttribute('href', './api/theme.css');
+    document.head.prepend(link);
+    ensureThemeStylesheet();
+    expect(link.getAttribute('href')).toBe('./api/theme.css');
+    expect(document.head.lastElementChild).toBe(link);
+  });
+
   it('removes the custom CSS when there is none', () => {
     applyCustomStyles('.x{}');
     applyCustomStyles('');
