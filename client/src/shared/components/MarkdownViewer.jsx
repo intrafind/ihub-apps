@@ -59,7 +59,7 @@ function MarkdownViewer({ content, name, onClose }) {
           <button
             type="button"
             onClick={onClose}
-            className="ml-3 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+            className="ml-3 text-fg-muted hover:text-fg-secondary-strong"
             aria-label="Close"
           >
             ✕
@@ -67,7 +67,7 @@ function MarkdownViewer({ content, name, onClose }) {
         </header>
         <div className="flex-1 overflow-y-auto px-6 py-5">
           <div
-            className="prose dark:prose-invert max-w-none prose-headings:text-gray-900 dark:prose-headings:text-white prose-p:text-gray-700 dark:prose-p:text-gray-300 prose-a:text-primary-fg"
+            className="prose dark:prose-invert max-w-none prose-headings:text-fg-strong prose-p:text-fg-secondary prose-a:text-primary-fg"
             dangerouslySetInnerHTML={{ __html: htmlContent }}
           />
         </div>

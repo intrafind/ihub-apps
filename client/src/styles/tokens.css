@@ -18,7 +18,7 @@
  *   (0,1,0) these defaults                    :root, [data-theme='dark']
  *   (0,1,1) admin theme, /api/theme.css        html:root, html[data-theme="dark"]
  *   (0,2,0) host theme bridge                  :root[data-host-theme], :root[data-host-theme-pending]
- *   (0,3,1) theme.cssVariables escape hatch    html:root:root:root, …
+ *   (0,3,1) theme.cssVariables escape hatch    html:root:root:not([data-theme="dark"]), …
  *
  * Customer hooks: `--ih-*` variables come from `ui.json` `theme.*` via
  * /api/theme.css, only when an admin changed them. Without them the fallback
@@ -63,24 +63,46 @@
   --if-gray-900: oklch(21% 0.034 264.665);
   --if-gray-950: oklch(13% 0.028 261.692);
 
-  /* Surfaces */
+  /* Surfaces. A customised page or surface colour derives the fills on it
+     (`--ih-sunken`, `--ih-subtle`, `--ih-control`, …; shared/theme/themeCss.js),
+     so the text tokens on them stay readable. */
   --if-bg: var(--ih-bg, #ffffff);
   --if-surface: var(--ih-surface, #ffffff);
   --if-surface-raised: #ffffff;
-  --if-sunken: var(--if-gray-50);
-  --if-subtle: var(--if-gray-100);
-  --if-subtle-strong: var(--if-gray-200);
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-50));
+  --if-surface-inset: var(--ih-surface-inset, var(--if-gray-50));
+  --if-sunken: var(--ih-sunken, var(--if-gray-50));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-100));
+  --if-subtle: var(--ih-subtle, var(--if-gray-100));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-200));
+  --if-track: var(--ih-track, var(--if-gray-200));
+  --if-control: var(--ih-control, #ffffff);
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-50));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-100));
 
   /* Text */
   --if-fg: var(--ih-text, var(--if-gray-900));
-  --if-fg-strong: var(--if-gray-900);
+  --if-fg-strong: var(--ih-text, var(--if-gray-900));
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-800));
+  --if-fg-item: var(--ih-text, var(--if-gray-800));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-700));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-700));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-600));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-600));
   --if-fg-muted: var(--ih-text-muted, var(--if-gray-500));
-  --if-fg-subtle: var(--if-gray-400);
+  /* Placeholders: --if-fg-placeholder (follows the muted text colour). */
+  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-500));
+  /* Hints and the `placeholder-fg-subtle` utility: gray-500, 4.84:1 on white
+     and 4.63:1 on gray-50 (WCAG 1.4.3 needs 4.5:1; gray-400 was 2.60:1). */
+  --if-fg-subtle: var(--if-gray-500);
   --if-fg-disabled: var(--if-gray-400);
 
   /* Borders */
-  --if-border: var(--if-gray-200);
-  --if-border-control: var(--if-gray-300);
+  --if-border: var(--ih-border, var(--if-gray-200));
+  /* The edge of an input (WCAG 1.4.11 needs 3:1): gray-500, 4.84:1 on white
+     (gray-300 was 1.47:1). */
+  --if-border-control: var(--ih-border-control, var(--if-gray-500));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-100));
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #4f46e5);
@@ -108,8 +130,41 @@
   --if-danger: var(--color-red-600);
   --if-danger-strong: var(--color-red-800);
   --if-danger-subtle: var(--color-red-50);
+  /* A filled danger button: white text needs a dark red in both modes
+     (red-600: 4.76:1), so the fill does not follow --if-danger, which turns
+     light in dark mode. */
+  --if-danger-fill: var(--color-red-600);
+  --if-danger-fill-hover: var(--color-red-700);
   --if-star: var(--color-yellow-500);
+
+  /* Secondary button (Classic: white with a gray-300 border, as the shared
+     dialogs drew Cancel and Close). Another look sets a fill and a
+     transparent border. */
+  /* Paired with the control tokens, so a customised surface colour moves the
+     fill, text and border together (same Classic shades). */
+  --if-button-secondary-bg: var(--if-control);
+  --if-button-secondary-bg-hover: var(--if-control-hover-strong);
+  --if-button-secondary-fg: var(--if-fg-secondary-strong);
+  --if-button-secondary-border: var(--ih-border-control, var(--if-gray-300));
   --if-scrim: rgb(0 0 0 / 0.5);
+
+  /* Actions outside the primary ramp: the blue buttons, focus rings and tag
+     chips of the admin and settings pages. Classic keeps their Tailwind blue;
+     a look can move them to its primary. */
+  --if-action: var(--color-blue-600);
+  --if-action-hover: var(--color-blue-700);
+  --if-action-fg: #ffffff;
+  --if-action-ring: var(--color-blue-500);
+  --if-chip: var(--color-blue-100);
+  --if-chip-fg: var(--color-blue-800);
+
+  /* The default border colour of every element (Tailwind's preflight, kept at
+     v3's gray-200) and the neutral round buttons of the chat header. Classic:
+     the same light grey in both modes, as before. */
+  --if-border-default: var(--if-gray-200);
+  --if-neutral-control: var(--if-gray-200);
+  --if-neutral-control-hover: var(--if-gray-300);
+  --if-neutral-control-fg: var(--if-gray-800);
 
   /* Type and shape. Classic body text is the variable Inter ('Inter var',
      declared in public/fonts/Inter Web/inter.css and loaded by index.html);
@@ -129,14 +184,15 @@
   --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);
   --if-focus-width: 2px;
 
-  /* Elevation: Tailwind's shadow utilities read these (client/tailwind.css).
-     Classic: the Tailwind v4 defaults, unchanged. */
-  --if-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --if-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --if-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --if-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --if-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --if-shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  /* Elevation: no token in Classic. Tailwind's shadow utilities fall back to
+     their own values (client/tailwind.css); a look sets --if-shadow-<size>.
+     `initial` clears a look's value inside a Classic preview box. */
+  --if-shadow-xs: initial;
+  --if-shadow-sm: initial;
+  --if-shadow-md: initial;
+  --if-shadow-lg: initial;
+  --if-shadow-xl: initial;
+  --if-shadow-2xl: initial;
 }
 
 [data-theme='dark'] {
@@ -144,20 +200,40 @@
   --if-bg: var(--ih-bg, var(--if-gray-900));
   --if-surface: var(--ih-surface, var(--if-gray-800));
   --if-surface-raised: var(--if-gray-800);
-  --if-sunken: var(--if-gray-900);
-  --if-subtle: var(--if-gray-700);
-  --if-subtle-strong: var(--if-gray-600);
+  --if-surface-muted: var(--ih-surface-muted, var(--if-gray-700));
+  --if-surface-inset: var(
+    --ih-surface-inset,
+    color-mix(in oklab, var(--if-gray-900) 30%, transparent)
+  );
+  --if-sunken: var(--ih-sunken, var(--if-gray-900));
+  --if-sunken-hover: var(--ih-sunken-hover, var(--if-gray-800));
+  --if-subtle: var(--ih-subtle, var(--if-gray-700));
+  --if-subtle-strong: var(--ih-subtle-strong, var(--if-gray-600));
+  --if-track: var(--ih-track, var(--if-gray-700));
+  --if-control: var(--ih-control, var(--if-gray-700));
+  --if-control-hover: var(--ih-control-hover, var(--if-gray-600));
+  --if-control-hover-strong: var(--ih-control-hover-strong, var(--if-gray-600));
 
   /* Text */
   --if-fg: var(--ih-text, var(--if-gray-100));
-  --if-fg-strong: #ffffff;
+  --if-fg-strong: var(--ih-text, #ffffff);
+  --if-fg-emphasis: var(--ih-text, var(--if-gray-200));
+  --if-fg-item: var(--ih-text, var(--if-gray-100));
+  --if-fg-secondary: var(--ih-text, var(--if-gray-300));
+  --if-fg-secondary-strong: var(--ih-text, var(--if-gray-200));
+  --if-fg-muted-strong: var(--ih-text-muted, var(--if-gray-300));
+  --if-fg-tertiary: var(--ih-text-muted, var(--if-gray-400));
   --if-fg-muted: var(--ih-text-muted, var(--if-gray-400));
+  --if-fg-placeholder: var(--ih-text-muted, var(--if-gray-300));
+  /* gray-400: 5.64:1 on gray-800, 6.82:1 on gray-900. */
   --if-fg-subtle: var(--if-gray-400);
   --if-fg-disabled: var(--if-gray-500);
 
   /* Borders */
-  --if-border: var(--if-gray-700);
-  --if-border-control: var(--if-gray-600);
+  --if-border: var(--ih-border, var(--if-gray-700));
+  /* gray-400: 5.64:1 on gray-800 (gray-600 was 1.94:1). */
+  --if-border-control: var(--ih-border-control, var(--if-gray-400));
+  --if-border-subtle: var(--ih-border-subtle, var(--if-gray-700));
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #4f46e5);
@@ -187,6 +263,14 @@
   --if-danger-subtle: color-mix(in oklab, var(--color-red-900) 30%, transparent);
   --if-star: var(--color-yellow-500);
   --if-scrim: rgb(0 0 0 / 0.7);
+  --if-chip: color-mix(in oklab, var(--color-blue-900) 50%, transparent);
+  --if-chip-fg: var(--color-blue-300);
+
+  /* Secondary button */
+  --if-button-secondary-bg: var(--if-control);
+  --if-button-secondary-bg-hover: var(--if-control-hover-strong);
+  --if-button-secondary-fg: var(--if-fg-secondary-strong);
+  --if-button-secondary-border: var(--ih-border-control, var(--if-gray-600));
 }
 
 /*

@@ -116,7 +116,7 @@ function LanguageSelector({ variant = 'header' }) {
           // The visible text (the language code) must be part of the accessible
           // name (WCAG 2.5.3, axe label-content-name-mismatch).
           aria-label={`${t('common.selectLanguage', 'Select language')}: ${current.toUpperCase()}`}
-          className="flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400"
+          className="flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400"
         >
           {current.toUpperCase()}
           <Icon
@@ -142,10 +142,10 @@ function LanguageSelector({ variant = 'header' }) {
                     void changeLanguage(lang.code);
                     closeMenu();
                   }}
-                  className={`flex items-center justify-between w-full px-3 py-2 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                  className={`flex items-center justify-between w-full px-3 py-2 text-sm text-left hover:bg-subtle ${
                     i18n.language === lang.code
                       ? 'text-primary-fg font-medium'
-                      : 'text-gray-700 dark:text-gray-300'
+                      : 'text-fg-secondary'
                   }`}
                 >
                   {lang.name}

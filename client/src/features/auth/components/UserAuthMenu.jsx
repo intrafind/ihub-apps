@@ -162,7 +162,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
         className={
           variant === 'header'
             ? 'flex items-center space-x-2 text-white hover:text-white/80 focus:outline-hidden'
-            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition-colors w-full min-w-0'
+            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-action-ring transition-colors w-full min-w-0'
         }
         aria-expanded={showDropdown}
         aria-haspopup="true"
@@ -185,7 +185,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     An aria-label that paraphrased them would not contain the
                     visible text (WCAG 2.5.3, axe label-content-name-mismatch). */}
                 <span className="sr-only">{t('auth.userMenu', 'User menu')}: </span>
-                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium flex-none">
+                <div className="w-8 h-8 bg-action text-action-fg rounded-full flex items-center justify-center text-sm font-medium flex-none">
                   {initials}
                 </div>
                 {collapsed && <span className="sr-only">{displayName}</span>}
@@ -261,7 +261,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     {(showAllGroups ? user.groups : user.groups.slice(0, 3)).map((group, index) => (
                       <span
                         key={index}
-                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200"
+                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-chip text-chip-fg"
                       >
                         {group}
                       </span>
@@ -363,12 +363,12 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     aria-checked={enhancedContrast}
                     tabIndex={-1}
                     onClick={toggleEnhancedContrast}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left"
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                   >
                     <Icon
                       name="eye"
                       size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none"
+                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                     />
                     <span className="flex-1">
                       {t('auth.menu.enhancedContrast', 'Enhanced contrast')}

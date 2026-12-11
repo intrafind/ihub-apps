@@ -11,8 +11,9 @@
  *
  * 1. **Theme colours.** Seven tokens have a `theme.*` colour of their own
  *    (`--if-primary` ↔ `primaryColor`, …). An imported value counts as that
- *    colour, set by the admin, unless the admin changed the colour themself:
- *    then the admin's `theme.*` value wins. So the primary also feeds the
+ *    colour, set by the admin, unless the admin changed the colour themself
+ *    to a valid colour (`isAppliedThemeValue`): then the admin's `theme.*`
+ *    value wins. So the primary also feeds the
  *    derived primary ramp and dark mode, exactly like a customised
  *    `primaryColor`; page and text colours stay light-only, because
  *    `/api/theme.css` resets them to the look's dark values in dark mode.
@@ -30,7 +31,7 @@
  */
 
 import { validateImportedTokens } from './ifinderTokens.js';
-import { isCustomisedThemeValue } from './themeDefaults.js';
+import { isAppliedThemeValue } from './themeValidation.js';
 
 /** The `theme.*` colour each imported token stands in for. */
 export const IMPORTED_THEME_KEYS = Object.freeze({
@@ -75,13 +76,13 @@ export function importedThemeLayers(theme) {
   const tokens = theme?.imported?.tokens;
   if (!tokens || typeof tokens !== 'object') return layers;
   const { accepted } = validateImportedTokens(tokens);
-  const adminPrimary = isCustomisedThemeValue('light', 'primaryColor', theme?.primaryColor);
+  const adminPrimary = isAppliedThemeValue('light', 'primaryColor', theme?.primaryColor);
 
   for (const [token, value] of Object.entries(accepted)) {
     if (adminPrimary && PRIMARY_FAMILY.includes(token)) continue;
     const themeKey = IMPORTED_THEME_KEYS[token];
     if (themeKey) {
-      if (!isCustomisedThemeValue('light', themeKey, theme?.[themeKey])) {
+      if (!isAppliedThemeValue('light', themeKey, theme?.[themeKey])) {
         layers.themeValues[themeKey] = value;
       }
     } else if (IMPORTED_ALL_MODES.includes(token)) {

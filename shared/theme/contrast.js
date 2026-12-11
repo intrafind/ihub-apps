@@ -8,9 +8,9 @@
  * configured theme colour gives unreadable text, and tests use them to check
  * the derived primary ramp. They understand the colour formats an admin types
  * into **Theme & styles**: `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`,
- * `rgb()/rgba()` and `hsl()/hsla()` (comma or space syntax). Named colours,
- * `oklch()` and `color-mix()` are not parsed: the parser returns `null`, and
- * callers skip the check.
+ * `rgb()/rgba()`, `hsl()/hsla()` (comma or space syntax) and the named
+ * colours. `oklch()`, `color()` and `color-mix()` are not parsed: the parser
+ * returns `null`, and callers skip the check.
  *
  * `mixOklab()` reproduces CSS `color-mix(in oklab, a p%, b)` closely enough
  * to estimate the colours the token layer derives from the primary colour
@@ -32,40 +32,98 @@ export const MIN_TEXT_CONTRAST = 4.5;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+/** A CSS `<number>`: `12`, `-1.5`, `.5`, `1e3`. */
+const NUMBER = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
+const NUMBER_RE = new RegExp(`^${NUMBER}$`);
+const PERCENT_RE = new RegExp(`^${NUMBER}%$`);
+const HUE_RE = new RegExp(`^(${NUMBER})(deg|rad|grad|turn)?$`);
+
+/** Degrees per hue unit (CSS Values 4); a unitless hue is in degrees. */
+const HUE_UNIT_DEGREES = { deg: 1, rad: 180 / Math.PI, grad: 0.9, turn: 360 };
+
 /**
- * Parses one numeric channel of `rgb()`: a number 0–255 or a percentage.
+ * Parses one channel of `rgb()`: a number 0–255 or a percentage, nothing else
+ * (`1px` is refused). `none` (modern syntax only) counts as 0.
  * @param {string} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
  * @returns {number} channel 0–255, or NaN
  */
-function parseRgbChannel(token) {
-  if (token.endsWith('%')) return clamp((Number.parseFloat(token) / 100) * 255, 0, 255);
-  return clamp(Number.parseFloat(token), 0, 255);
+function parseRgbChannel(token, modern) {
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token)) return clamp((Number.parseFloat(token) / 100) * 255, 0, 255);
+  if (NUMBER_RE.test(token)) return clamp(Number.parseFloat(token), 0, 255);
+  return Number.NaN;
 }
 
 /**
  * Parses an alpha value: a number 0–1 or a percentage.
  * @param {string|undefined} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
  * @returns {number} alpha 0–1 (1 when absent), or NaN
  */
-function parseAlpha(token) {
+function parseAlpha(token, modern) {
   if (token === undefined) return 1;
-  if (token.endsWith('%')) return clamp(Number.parseFloat(token) / 100, 0, 1);
-  return clamp(Number.parseFloat(token), 0, 1);
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token)) return clamp(Number.parseFloat(token) / 100, 0, 1);
+  if (NUMBER_RE.test(token)) return clamp(Number.parseFloat(token), 0, 1);
+  return Number.NaN;
 }
 
 /**
- * Splits the arguments of a functional colour notation, accepting both the
- * legacy comma syntax (`rgb(1, 2, 3, .5)`) and the modern space syntax
- * (`rgb(1 2 3 / .5)`).
+ * Parses a hue: a number (degrees) or an angle in `deg`, `rad`, `grad` or `turn`.
+ * @param {string} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
+ * @returns {number} degrees, or NaN
+ */
+function parseHue(token, modern) {
+  if (modern && token === 'none') return 0;
+  const match = HUE_RE.exec(token);
+  if (!match) return Number.NaN;
+  return Number.parseFloat(match[1]) * HUE_UNIT_DEGREES[match[2] || 'deg'];
+}
+
+/**
+ * Parses the saturation or lightness of `hsl()`, 0–1. The legacy comma syntax
+ * needs a percentage; the space syntax also takes a plain number (0–100).
+ * @param {string} token
+ * @param {boolean} modern - Space syntax
+ * @returns {number} 0–1, or NaN
+ */
+function parseHslPercentage(token, modern) {
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token) || (modern && NUMBER_RE.test(token))) {
+    return clamp(Number.parseFloat(token) / 100, 0, 1);
+  }
+  return Number.NaN;
+}
+
+/**
+ * Splits the arguments of a functional colour notation: the legacy comma
+ * syntax (`rgb(1, 2, 3, .5)`) or the modern space syntax (`rgb(1 2 3 / .5)`),
+ * never a mix of both.
  * @param {string} args - The text between the parentheses
- * @returns {string[]} the channel tokens, alpha last when present
+ * @returns {{parts: string[], modern: boolean}|null} the channel tokens, alpha
+ *   fourth when present; null when the arguments are malformed
  */
 function splitFunctionArgs(args) {
-  return args
-    .replace('/', ' ')
-    .split(/[\s,]+/)
-    .map(part => part.trim())
-    .filter(Boolean);
+  const text = args.trim();
+  if (text.includes(',')) {
+    if (text.includes('/')) return null;
+    const parts = text.split(',').map(part => part.trim());
+    if (parts.some(part => !part || /\s/.test(part))) return null;
+    return parts.length === 3 || parts.length === 4 ? { parts, modern: false } : null;
+  }
+  // At most one `/`: channels, then an optional alpha.
+  const pieces = text.split('/');
+  if (pieces.length > 2) return null;
+  const parts = pieces[0].trim().split(/\s+/).filter(Boolean);
+  if (parts.length !== 3) return null;
+  if (pieces.length === 2) {
+    const alphaToken = pieces[1].trim();
+    if (!alphaToken || /\s/.test(alphaToken)) return null;
+    parts.push(alphaToken);
+  }
+  return { parts, modern: true };
 }
 
 /**
@@ -96,6 +154,8 @@ function hslToRgb(hue, saturation, lightness) {
 export function parseColor(input) {
   if (typeof input !== 'string') return null;
   const value = input.trim().toLowerCase();
+  if (value === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (Object.hasOwn(NAMED_COLOR_HEX, value)) return parseColor(NAMED_COLOR_HEX[value]);
 
   const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.exec(value);
   if (hex) {
@@ -112,23 +172,28 @@ export function parseColor(input) {
 
   const fn = /^(rgba?|hsla?)\(([^)]*)\)$/.exec(value);
   if (!fn) return null;
-  const parts = splitFunctionArgs(fn[2]);
-  if (parts.length !== 3 && parts.length !== 4) return null;
+  const args = splitFunctionArgs(fn[2]);
+  if (!args) return null;
+  const { parts, modern } = args;
 
   let color;
   if (fn[1].startsWith('rgb')) {
+    // The legacy syntax takes three numbers or three percentages, not a mix.
+    const channels = parts.slice(0, 3);
+    if (!modern && new Set(channels.map(token => token.endsWith('%'))).size > 1) return null;
     color = {
-      r: parseRgbChannel(parts[0]),
-      g: parseRgbChannel(parts[1]),
-      b: parseRgbChannel(parts[2])
+      r: parseRgbChannel(parts[0], modern),
+      g: parseRgbChannel(parts[1], modern),
+      b: parseRgbChannel(parts[2], modern)
     };
   } else {
-    const hue = Number.parseFloat(parts[0].replace(/deg$/, ''));
-    const saturation = clamp(Number.parseFloat(parts[1]) / 100, 0, 1);
-    const lightness = clamp(Number.parseFloat(parts[2]) / 100, 0, 1);
+    const hue = parseHue(parts[0], modern);
+    const saturation = parseHslPercentage(parts[1], modern);
+    const lightness = parseHslPercentage(parts[2], modern);
+    if ([hue, saturation, lightness].some(Number.isNaN)) return null;
     color = hslToRgb(hue, saturation, lightness);
   }
-  color.a = parseAlpha(parts[3]);
+  color.a = parseAlpha(parts[3], modern);
 
   if ([color.r, color.g, color.b, color.a].some(Number.isNaN)) return null;
   return color;
@@ -279,66 +344,203 @@ export function toHex(rgb) {
 }
 
 /**
- * The CSS named colours (CSS Color 4), plus `transparent` and `currentcolor`.
- * Used only to recognise a safe colour, not to parse one.
+ * The 148 CSS named colours (CSS Color 4) as hex, so the contrast checks
+ * understand a value such as `white` or `rebeccapurple`.
  */
-const NAMED_COLORS = new Set(
-  (
-    'aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue ' +
-    'blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk ' +
-    'crimson cyan darkblue darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki ' +
-    'darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen ' +
-    'darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue ' +
-    'dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite ' +
-    'gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki ' +
-    'lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan ' +
-    'lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen ' +
-    'lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime limegreen linen ' +
-    'magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen ' +
-    'mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream ' +
-    'mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid ' +
-    'palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
-    'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown ' +
-    'seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen ' +
-    'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow ' +
-    'yellowgreen transparent currentcolor'
-  ).split(' ')
+export const NAMED_COLOR_HEX = Object.freeze({
+  aliceblue: '#f0f8ff',
+  antiquewhite: '#faebd7',
+  aqua: '#00ffff',
+  aquamarine: '#7fffd4',
+  azure: '#f0ffff',
+  beige: '#f5f5dc',
+  bisque: '#ffe4c4',
+  black: '#000000',
+  blanchedalmond: '#ffebcd',
+  blue: '#0000ff',
+  blueviolet: '#8a2be2',
+  brown: '#a52a2a',
+  burlywood: '#deb887',
+  cadetblue: '#5f9ea0',
+  chartreuse: '#7fff00',
+  chocolate: '#d2691e',
+  coral: '#ff7f50',
+  cornflowerblue: '#6495ed',
+  cornsilk: '#fff8dc',
+  crimson: '#dc143c',
+  cyan: '#00ffff',
+  darkblue: '#00008b',
+  darkcyan: '#008b8b',
+  darkgoldenrod: '#b8860b',
+  darkgray: '#a9a9a9',
+  darkgreen: '#006400',
+  darkgrey: '#a9a9a9',
+  darkkhaki: '#bdb76b',
+  darkmagenta: '#8b008b',
+  darkolivegreen: '#556b2f',
+  darkorange: '#ff8c00',
+  darkorchid: '#9932cc',
+  darkred: '#8b0000',
+  darksalmon: '#e9967a',
+  darkseagreen: '#8fbc8f',
+  darkslateblue: '#483d8b',
+  darkslategray: '#2f4f4f',
+  darkslategrey: '#2f4f4f',
+  darkturquoise: '#00ced1',
+  darkviolet: '#9400d3',
+  deeppink: '#ff1493',
+  deepskyblue: '#00bfff',
+  dimgray: '#696969',
+  dimgrey: '#696969',
+  dodgerblue: '#1e90ff',
+  firebrick: '#b22222',
+  floralwhite: '#fffaf0',
+  forestgreen: '#228b22',
+  fuchsia: '#ff00ff',
+  gainsboro: '#dcdcdc',
+  ghostwhite: '#f8f8ff',
+  gold: '#ffd700',
+  goldenrod: '#daa520',
+  gray: '#808080',
+  green: '#008000',
+  greenyellow: '#adff2f',
+  grey: '#808080',
+  honeydew: '#f0fff0',
+  hotpink: '#ff69b4',
+  indianred: '#cd5c5c',
+  indigo: '#4b0082',
+  ivory: '#fffff0',
+  khaki: '#f0e68c',
+  lavender: '#e6e6fa',
+  lavenderblush: '#fff0f5',
+  lawngreen: '#7cfc00',
+  lemonchiffon: '#fffacd',
+  lightblue: '#add8e6',
+  lightcoral: '#f08080',
+  lightcyan: '#e0ffff',
+  lightgoldenrodyellow: '#fafad2',
+  lightgray: '#d3d3d3',
+  lightgreen: '#90ee90',
+  lightgrey: '#d3d3d3',
+  lightpink: '#ffb6c1',
+  lightsalmon: '#ffa07a',
+  lightseagreen: '#20b2aa',
+  lightskyblue: '#87cefa',
+  lightslategray: '#778899',
+  lightslategrey: '#778899',
+  lightsteelblue: '#b0c4de',
+  lightyellow: '#ffffe0',
+  lime: '#00ff00',
+  limegreen: '#32cd32',
+  linen: '#faf0e6',
+  magenta: '#ff00ff',
+  maroon: '#800000',
+  mediumaquamarine: '#66cdaa',
+  mediumblue: '#0000cd',
+  mediumorchid: '#ba55d3',
+  mediumpurple: '#9370db',
+  mediumseagreen: '#3cb371',
+  mediumslateblue: '#7b68ee',
+  mediumspringgreen: '#00fa9a',
+  mediumturquoise: '#48d1cc',
+  mediumvioletred: '#c71585',
+  midnightblue: '#191970',
+  mintcream: '#f5fffa',
+  mistyrose: '#ffe4e1',
+  moccasin: '#ffe4b5',
+  navajowhite: '#ffdead',
+  navy: '#000080',
+  oldlace: '#fdf5e6',
+  olive: '#808000',
+  olivedrab: '#6b8e23',
+  orange: '#ffa500',
+  orangered: '#ff4500',
+  orchid: '#da70d6',
+  palegoldenrod: '#eee8aa',
+  palegreen: '#98fb98',
+  paleturquoise: '#afeeee',
+  palevioletred: '#db7093',
+  papayawhip: '#ffefd5',
+  peachpuff: '#ffdab9',
+  peru: '#cd853f',
+  pink: '#ffc0cb',
+  plum: '#dda0dd',
+  powderblue: '#b0e0e6',
+  purple: '#800080',
+  rebeccapurple: '#663399',
+  red: '#ff0000',
+  rosybrown: '#bc8f8f',
+  royalblue: '#4169e1',
+  saddlebrown: '#8b4513',
+  salmon: '#fa8072',
+  sandybrown: '#f4a460',
+  seagreen: '#2e8b57',
+  seashell: '#fff5ee',
+  sienna: '#a0522d',
+  silver: '#c0c0c0',
+  skyblue: '#87ceeb',
+  slateblue: '#6a5acd',
+  slategray: '#708090',
+  slategrey: '#708090',
+  snow: '#fffafa',
+  springgreen: '#00ff7f',
+  steelblue: '#4682b4',
+  tan: '#d2b48c',
+  teal: '#008080',
+  thistle: '#d8bfd8',
+  tomato: '#ff6347',
+  turquoise: '#40e0d0',
+  violet: '#ee82ee',
+  wheat: '#f5deb3',
+  white: '#ffffff',
+  whitesmoke: '#f5f5f5',
+  yellow: '#ffff00',
+  yellowgreen: '#9acd32'
+});
+
+/** Keywords that are colours without a fixed value: valid, but not checked. */
+const KEYWORD_COLORS = new Set(['transparent', 'currentcolor']);
+
+/** Channels of `oklch()` & co.: a number or percentage, a hue (number or angle), or `none`. */
+const SCALAR = String.raw`(?:none|${NUMBER}%?)`;
+const ANGLE = String.raw`(?:none|${NUMBER}(?:deg|rad|grad|turn)?)`;
+const ALPHA = String.raw`(?:\s*\/\s*${SCALAR})?`;
+const SPACE_COLOR_FUNCTIONS = [
+  ['oklab|lab', [SCALAR, SCALAR, SCALAR]],
+  ['oklch|lch', [SCALAR, SCALAR, ANGLE]],
+  ['hwb', [ANGLE, SCALAR, SCALAR]],
+  [
+    String.raw`color\(\s*(?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65)`,
+    [SCALAR, SCALAR, SCALAR],
+    true
+  ]
+].map(
+  ([names, [first, second, third], hasSpace]) =>
+    new RegExp(
+      String.raw`^(?:${names})${hasSpace ? String.raw`\s+` : String.raw`\(\s*`}${first}\s+${second}\s+${third}${ALPHA}\s*\)$`
+    )
 );
 
-/** Colour functions a safe colour may use; their arguments hold no nested function. */
-const SAFE_COLOR_FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(([^()]*)\)$/;
-
-/** Words allowed inside the arguments of a colour function (units and `none`). */
-const SAFE_COLOR_WORDS = new Set(['deg', 'rad', 'grad', 'turn', 'none', 'e']);
-
 /**
- * Whether a value is a plain CSS colour that is safe to write into a custom
- * property: a hex colour, a named colour, or one colour function (`rgb()`,
- * `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`, with their `a`
- * forms) whose arguments are numbers, units, commas, slashes and spaces.
- *
- * This is a structural check that runs anywhere (server and browser): nothing
- * else (no `var()`, `url()`, nested function, `;`, braces or backslash) can
- * pass. `rgb()` and `hsl()` must also parse ({@link parseColor}). The browser
- * additionally checks `CSS.supports('color', value)` where it can.
+ * Whether a value is a plain CSS colour that is safe to put into a custom
+ * property: hex (3, 4, 6 or 8 digits), `rgb()/rgba()`, `hsl()/hsla()` (comma
+ * or space syntax), `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` in a
+ * predefined colour space (such as `color(display-p3 1 0 0)`) or a named
+ * colour. `var()`, `color-mix()` and anything else are rejected, so a typo such
+ * as `e30613` (no `#`) never reaches the page, where it would make every
+ * colour derived from it invalid.
  *
  * @param {unknown} value
  * @returns {boolean}
  * @example
- * isSafeCssColor('hsla(130, 48%, 35%, 1)'); // true
- * isSafeCssColor('red;background:url(x)');  // false
+ * isSafeCssColor('#e30613'); // true
+ * isSafeCssColor('e30613'); // false
  */
 export function isSafeCssColor(value) {
   if (typeof value !== 'string') return false;
   const color = value.trim().toLowerCase();
-  if (color === '' || color.length > 128) return false;
-  if (/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(color)) return true;
-  if (NAMED_COLORS.has(color)) return true;
-  const fn = SAFE_COLOR_FUNCTION.exec(color);
-  if (!fn) return false;
-  if (!/^[-+0-9.,%\s/a-z]*$/.test(fn[2])) return false;
-  const words = fn[2].match(/[a-z]+/g) || [];
-  if (!words.every(word => SAFE_COLOR_WORDS.has(word))) return false;
-  if (/^(rgb|hsl)/.test(fn[1])) return parseColor(color) !== null;
-  return fn[2].trim() !== '';
+  if (!color || color.length > 100) return false;
+  if (Object.hasOwn(NAMED_COLOR_HEX, color) || KEYWORD_COLORS.has(color)) return true;
+  if (parseColor(color)) return true;
+  return SPACE_COLOR_FUNCTIONS.some(pattern => pattern.test(color));
 }

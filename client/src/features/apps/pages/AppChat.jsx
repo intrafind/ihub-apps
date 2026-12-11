@@ -3543,7 +3543,7 @@ function AppChat({
                   </button>
                   <button
                     onClick={handleParametersOk}
-                    className="flex-1 px-4 py-2 text-white bg-blue-600 rounded-lg hover:bg-blue-700 font-medium"
+                    className="flex-1 px-4 py-2 text-white bg-action rounded-lg hover:bg-action-hover font-medium"
                   >
                     {t('common.ok', 'OK')}
                   </button>

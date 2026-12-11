@@ -30,7 +30,7 @@
   --if-gray-200: #e1e3e5;
   --if-gray-300: #cdd1d5;
   --if-gray-400: #979ea5;
-  --if-gray-500: #6a727c;
+  --if-gray-500: #636b74;
   --if-gray-600: #5c6570;
   --if-gray-700: #3e444c;
   --if-gray-800: #292e33;
@@ -62,6 +62,21 @@
   --if-nav-active-weight: 600;
   --if-scrim-modal: var(--if-scrim);
 
+  /* Actions and chips that are blue in Classic follow the primary here. */
+  --if-action: var(--if-primary);
+  --if-action-hover: var(--if-primary-hover);
+  --if-action-fg: var(--if-on-primary);
+  --if-action-ring: var(--if-focus);
+  --if-chip: var(--if-primary-subtle);
+  --if-chip-fg: var(--if-primary-fg);
+
+  /* Secondary button: a grey fill without a border (Appendix A §4.2,
+     `--if-subtle` "button secondary"); a darker grey on hover. */
+  --if-button-secondary-bg: var(--if-subtle);
+  --if-button-secondary-bg-hover: var(--if-subtle-strong);
+  --if-button-secondary-fg: var(--if-fg);
+  --if-button-secondary-border: transparent;
+
   /* Elevation (iFinder e1, e2, e3) */
   --if-shadow-xs: 0 1px 3px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.14);
   --if-shadow-sm: var(--if-shadow-xs);
@@ -83,26 +98,45 @@
   --if-bg: var(--ih-bg, #ffffff);
   --if-surface: var(--ih-surface, #ffffff);
   --if-surface-raised: #ffffff;
-  --if-sunken: #f4f5f6;
-  --if-subtle: #f4f5f6;
-  --if-subtle-strong: #e1e3e5;
+  /* Fills derived from a customer page or surface colour (`--ih-*`,
+     shared/theme/themeCss.js) win, as in Classic, so the text on them stays
+     paired; otherwise the iFinder greys. */
+  --if-surface-muted: var(--ih-surface-muted, #f4f5f6);
+  --if-surface-inset: var(--ih-surface-inset, #f4f5f6);
+  --if-sunken: var(--ih-sunken, #f4f5f6);
+  --if-sunken-hover: var(--ih-sunken-hover, #e1e3e5);
+  --if-subtle: var(--ih-subtle, #f4f5f6);
+  --if-subtle-strong: var(--ih-subtle-strong, #e1e3e5);
+  --if-track: var(--ih-track, #e1e3e5);
+  --if-control: var(--ih-control, #ffffff);
+  --if-control-hover: var(--ih-control-hover, #f4f5f6);
+  --if-control-hover-strong: var(--ih-control-hover-strong, #e1e3e5);
 
-  /* Text */
+  /* Text. iFinder has fewer grey steps than Classic: body text is grey-700,
+     headings grey-900, secondary text grey-600. */
   --if-fg: var(--ih-text, #3e444c);
-  --if-fg-strong: #14171a;
+  --if-fg-strong: var(--ih-text, #14171a);
+  --if-fg-emphasis: var(--ih-text, #292e33);
+  --if-fg-item: var(--ih-text, #3e444c);
+  --if-fg-secondary: var(--ih-text, #3e444c);
+  --if-fg-secondary-strong: var(--ih-text, #3e444c);
+  --if-fg-muted-strong: var(--ih-text-muted, #5c6570);
+  --if-fg-tertiary: var(--ih-text-muted, #5c6570);
   --if-fg-muted: var(--ih-text-muted, #5c6570);
+  --if-fg-placeholder: var(--ih-text-muted, #656d76);
   --if-fg-subtle: #656d76;
   --if-fg-disabled: #b5bbbf;
 
   /* Borders */
-  --if-border: #e1e3e5;
-  --if-border-control: #6a727c;
+  --if-border: var(--ih-border, #e1e3e5);
+  --if-border-control: var(--ih-border-control, #6a727c);
+  --if-border-subtle: var(--ih-border-subtle, #f4f5f6);
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #2e843d);
   --if-primary-hover: var(--ih-primary-dark, color-mix(in oklab, var(--if-primary) 90%, black));
   --if-primary-pressed: color-mix(in oklab, var(--if-primary) 80%, black);
-  --if-primary-fg: color-mix(in oklab, var(--if-primary) 92%, black);
+  --if-primary-fg: color-mix(in oklab, var(--if-primary) 94%, black);
   --if-on-primary: #ffffff;
   --if-primary-subtle: color-mix(in oklab, var(--if-primary) 10%, white);
   --if-primary-subtle-strong: #c0ddc5;
@@ -124,6 +158,9 @@
   --if-danger: #d1000e;
   --if-danger-strong: #9e000b;
   --if-danger-subtle: #fff0f1;
+  /* A filled danger button with white text (5.65:1). */
+  --if-danger-fill: #d1000e;
+  --if-danger-fill-hover: #9e000b;
   --if-star: #ffb700;
   --if-scrim: rgb(20 23 26 / 0.4);
 }
@@ -136,36 +173,54 @@
   --if-bg: var(--ih-bg, #14171a);
   --if-surface: var(--ih-surface, #1b1f22);
   --if-surface-raised: #24292d;
-  --if-sunken: #14171a;
-  --if-subtle: #2d3339;
-  --if-subtle-strong: #3c4248;
+  --if-surface-muted: var(--ih-surface-muted, #2d3339);
+  --if-surface-inset: var(--ih-surface-inset, #171b1e);
+  --if-sunken: var(--ih-sunken, #14171a);
+  --if-sunken-hover: var(--ih-sunken-hover, #24292d);
+  --if-subtle: var(--ih-subtle, #2d3339);
+  --if-subtle-strong: var(--ih-subtle-strong, #3c4248);
+  --if-track: var(--ih-track, #3c4248);
+  --if-control: var(--ih-control, #24292d);
+  --if-control-hover: var(--ih-control-hover, #2d3339);
+  --if-control-hover-strong: var(--ih-control-hover-strong, #3c4248);
 
   /* Text */
   --if-fg: var(--ih-text, #e9ebec);
-  --if-fg-strong: #f7f7f8;
+  --if-fg-strong: var(--ih-text, #f7f7f8);
+  --if-fg-emphasis: var(--ih-text, #e9ebec);
+  --if-fg-item: var(--ih-text, #e9ebec);
+  --if-fg-secondary: var(--ih-text, #cdd1d5);
+  --if-fg-secondary-strong: var(--ih-text, #e1e3e5);
+  --if-fg-muted-strong: var(--ih-text-muted, #cdd1d5);
+  --if-fg-tertiary: var(--ih-text-muted, #acb2b9);
   --if-fg-muted: var(--ih-text-muted, #acb2b9);
+  --if-fg-placeholder: var(--ih-text-muted, #acb2b9);
   --if-fg-subtle: #979ea5;
   --if-fg-disabled: #5c6570;
 
   /* Borders */
-  --if-border: #3c4248;
-  --if-border-control: #7c858d;
+  --if-border: var(--ih-border, #3c4248);
+  --if-border-control: var(--ih-border-control, #7c858d);
+  --if-border-subtle: var(--ih-border-subtle, #2d3339);
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #2e843d);
+  /* Darker on hover, not lighter as Appendix A §4.2 proposes: white text on
+     the primary mixed with 15 % white would be 3.58:1, below AA. */
   --if-primary-hover: var(--ih-primary-dark, color-mix(in oklab, var(--if-primary) 90%, black));
   --if-primary-pressed: color-mix(in oklab, var(--if-primary) 80%, black);
   --if-primary-fg: color-mix(in oklab, var(--if-primary) 60%, white);
   --if-on-primary: #ffffff;
   --if-primary-subtle: color-mix(in oklab, var(--if-primary) 20%, #14171a);
   --if-primary-subtle-strong: #2d4d33;
-  --if-secondary: var(--ih-accent, #32808f);
+  /* Appendix A §4.2: the secondary lightened for dark surfaces (text on it is dark). */
+  --if-secondary: color-mix(in oklab, var(--ih-accent, #32808f) 60%, white);
 
   /* Interaction */
   --if-focus: #5ab9e2;
   --if-link: #7aafff;
   --if-link-visited: #caa0ee;
-  --if-highlight: color-mix(in oklab, var(--if-primary) 30%, transparent);
+  --if-highlight: color-mix(in oklab, var(--if-primary) 25%, transparent);
 
   /* Status */
   --if-success: #4dcb86;
@@ -177,8 +232,19 @@
   --if-danger: #f76e77;
   --if-danger-strong: #ff9aa1;
   --if-danger-subtle: #43191c;
+  /* White text needs a dark red in dark mode too, so the fill does not follow
+     --if-danger, which turns light here. */
+  --if-danger-fill: #d1000e;
+  --if-danger-fill-hover: #9e000b;
   --if-star: #ffb700;
   --if-scrim: rgb(0 0 0 / 0.6);
+
+  /* Borders without a colour class, and the neutral round buttons, turn
+     dark too (Classic keeps them light grey in dark mode). */
+  --if-border-default: var(--if-border);
+  --if-neutral-control: #2d3339;
+  --if-neutral-control-hover: #3c4248;
+  --if-neutral-control-fg: #e9ebec;
 
   /* Elevation: dark mode doubles every alpha. */
   --if-shadow-xs: 0 1px 3px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.28);
@@ -197,7 +263,15 @@
 /* ------------------------------------------------------------------ */
 [data-look='intrafind']:where([data-contrast='more']:not([data-theme='dark'])) {
   --if-fg: #14171a;
+  --if-fg-strong: #14171a;
+  --if-fg-emphasis: #14171a;
+  --if-fg-item: #14171a;
+  --if-fg-secondary: #14171a;
+  --if-fg-secondary-strong: #14171a;
+  --if-fg-muted-strong: #3e444c;
+  --if-fg-tertiary: #3e444c;
   --if-fg-muted: #3e444c;
+  --if-fg-placeholder: #4b525a;
   --if-fg-subtle: #4b525a;
   --if-border: #6a727c;
   --if-border-control: #3e444c;
@@ -209,10 +283,16 @@
   --if-link-visited: #4f1585;
   --if-danger: #9e000b;
   --if-danger-strong: #7a0008;
+  --if-danger-fill: #9e000b;
+  --if-danger-fill-hover: #7a0008;
   --if-success: #00511f;
   --if-info: #155a70;
   --if-warning: #8f2a08;
   --if-focus-width: 3px;
+  /* Grey and primary ramp steps the UI uses as text (text-gray-500/600). */
+  --if-gray-400: #5c6570;
+  --if-gray-500: #4b525a;
+  --if-gray-600: #3e444c;
 }
 
 [data-look='intrafind']:where([data-contrast='more'][data-theme='dark']) {
@@ -221,7 +301,15 @@
   --if-surface-raised: #1b1f22;
   --if-sunken: #0b0d0f;
   --if-fg: #ffffff;
+  --if-fg-strong: #ffffff;
+  --if-fg-emphasis: #ffffff;
+  --if-fg-item: #ffffff;
+  --if-fg-secondary: #ffffff;
+  --if-fg-secondary-strong: #ffffff;
+  --if-fg-muted-strong: #d3d7db;
+  --if-fg-tertiary: #d3d7db;
   --if-fg-muted: #d3d7db;
+  --if-fg-placeholder: #c1c6cb;
   --if-fg-subtle: #c1c6cb;
   --if-border: #7c858d;
   --if-border-control: #b5bbbf;
@@ -233,10 +321,15 @@
   --if-link-visited: #dcc2f5;
   --if-danger: #ff9aa1;
   --if-danger-strong: #ffc2c6;
+  --if-danger-fill: #9e000b;
+  --if-danger-fill-hover: #7a0008;
   --if-success: #7fe0aa;
   --if-info: #8fd6ee;
   --if-warning: #ffb07a;
   --if-focus-width: 3px;
+  /* Ramp steps the UI uses as text in dark mode (dark:text-gray-400, dark:text-indigo-400). */
+  --if-gray-400: #b5bbbf;
+  --if-primary-400: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
 }
 
 /* Links in running text are underlined, so they never rely on colour. */
@@ -248,12 +341,14 @@
 /* Focus: an outer ring in the focus colour, never on a green fill.    */
 /* Unlayered, so it wins over Tailwind's ring utilities.               */
 /* ------------------------------------------------------------------ */
+/* Elements with tabindex="-1" (headings and panels focused by script) keep
+   the rings their components give them: neither rule touches them. */
 [data-look='intrafind'] :focus-visible:not([tabindex='-1']) {
   outline: var(--if-focus-width, 2px) solid var(--if-focus);
   outline-offset: 2px;
 }
 
-[data-look='intrafind'] :focus {
+[data-look='intrafind'] :focus:not([tabindex='-1']) {
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
 }

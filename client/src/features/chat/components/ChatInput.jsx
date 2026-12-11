@@ -222,6 +222,10 @@ function ChatInput({
   pendingWork = null
 }) {
   const { t, i18n } = useTranslation();
+  // The record button's name and tooltip: what a press does now.
+  const recordLabel = isRecordingTranscription
+    ? t('transcription.stopRecording', 'Stop recording and send')
+    : t('transcription.record', 'Record audio for the selected model');
   const { uiConfig } = useUIConfig();
   const { platformConfig } = usePlatformConfig();
   // The embedded host (Outlook taskpane, browser extension) and its context toggles.
@@ -1094,10 +1098,12 @@ function ChatInput({
           // A card that appears while focus or text is in here leaves the focus
           // alone (shared/utils/focusPolicy.js).
           data-composer=""
+          // The border is a control boundary (WCAG 1.4.11, 3:1): `border-line-control`
+          // is gray-500 on white (4.84:1) and gray-400 on gray-800 (5.64:1).
           className={`flex flex-col border rounded-composer bg-white dark:bg-gray-800 shadow-xs focus-within:ring-2 mb-1 ${
             ephemeral
               ? 'border-violet-400 dark:border-violet-500 focus-within:ring-violet-500 focus-within:border-violet-500'
-              : 'border-gray-300 dark:border-gray-600 focus-within:ring-indigo-500 focus-within:border-indigo-500'
+              : 'border-line-control focus-within:ring-focus focus-within:border-focus'
           }`}
         >
           {pendingWork}
@@ -1285,6 +1291,8 @@ function ChatInput({
                 onClick={onMagicPrompt}
                 disabled={isInputDisabled || isProcessing}
                 title={t('common.magicPrompt', 'Magic Prompt')}
+                aria-label={t('common.magicPrompt', 'Magic Prompt')}
+                aria-busy={magicPromptLoading || undefined}
                 className="hidden md:flex p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
               >
                 {magicPromptLoading ? <MagicPromptLoader /> : <Icon name="sparkles" size="md" />}
@@ -1298,6 +1306,7 @@ function ChatInput({
                 onClick={onUndoMagicPrompt}
                 disabled={isInputDisabled || isProcessing}
                 title={t('common.undo', 'Undo')}
+                aria-label={t('chatActions.undoMagicPrompt', 'Undo magic prompt')}
                 className="hidden md:flex p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
               >
                 <Icon name="arrowLeft" size="md" />
@@ -1326,12 +1335,10 @@ function ChatInput({
                 type="button"
                 onClick={onRecordTranscription}
                 disabled={isInputDisabled}
-                aria-pressed={isRecordingTranscription}
-                title={
-                  isRecordingTranscription
-                    ? t('transcription.stopRecording', 'Stop recording and send')
-                    : t('transcription.record', 'Record audio for the selected model')
-                }
+                // The name says what a press does now, so it is not also a
+                // toggle (aria-pressed with "Stop …" would read "Stop …, pressed").
+                aria-label={recordLabel}
+                title={recordLabel}
                 className={`flex items-center gap-1.5 p-2 rounded-lg transition-colors disabled:opacity-50 ${
                   isRecordingTranscription
                     ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'

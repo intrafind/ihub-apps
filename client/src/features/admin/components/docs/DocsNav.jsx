@@ -65,7 +65,7 @@ function NavSection({ section, current, open, onToggle }) {
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={listId}
-        className="group flex w-full items-center justify-between rounded-sm py-1.5 pr-1 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+        className="group flex w-full items-center justify-between rounded-sm py-1.5 pr-1 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
       >
         {section.title}
         <ChevronRightIcon

@@ -56,7 +56,7 @@ export default function OfflineOverlay() {
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 dark:bg-black/50">
         <div className="bg-surface rounded-lg shadow-xl p-6 text-center">
           <div className="text-green-500 text-4xl mb-2">&#10003;</div>
-          <p className="text-gray-800 dark:text-gray-200 font-medium">
+          <p className="text-fg-emphasis font-medium">
             {t('network.reconnected', 'Connection restored')}
           </p>
         </div>
@@ -75,7 +75,7 @@ export default function OfflineOverlay() {
           {t('network.offline.title', 'Server Unreachable')}
         </h2>
 
-        <p className="text-gray-600 dark:text-gray-400 mb-6">
+        <p className="text-fg-tertiary mb-6">
           {t(
             'network.offline.description',
             'The connection to the server was lost. This usually happens when the VPN disconnects. Trying to reconnect...'

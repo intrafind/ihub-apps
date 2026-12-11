@@ -7,12 +7,17 @@ import LookPicker, { LookPreview } from './LookPicker';
 import IfinderThemeImport from './IfinderThemeImport';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
-import { draftLook, withLook } from '../utils/lookPreview';
+import { draftLook, lookColourFor, withLook } from '../utils/lookPreview';
+import { isValidThemeColor } from '../../../../../shared/theme/themeValidation.js';
+import { getEffectiveThemeColors } from '../../../../../shared/theme/themeContrast.js';
+import { generateThemeCSS } from '../../../../../shared/theme/themeCss.js';
 
-// Validate hex color format (#fff or #ffffff)
-const isValidHexColor = color => {
-  if (!color || typeof color !== 'string') return true; // Allow empty
-  return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color);
+/** `<input type="color">` takes only `#rrggbb`; other valid colours show black there. */
+const toColorInputValue = color => {
+  const value = String(color || '').trim();
+  if (/^#[0-9a-f]{6}$/i.test(value)) return value;
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+  return short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : '#000000';
 };
 
 function StyleEditor({ config, onUpdate, t }) {
@@ -21,41 +26,23 @@ function StyleEditor({ config, onUpdate, t }) {
   // the editor and its preview stay as they were.
   const lookPickerEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
   const look = draftLook(config.theme);
-  const [colorErrors, setColorErrors] = useState({});
+  // The look the editor reflects: the draft one while the switch is on, else Classic.
+  const activeLook = lookPickerEnabled ? look : 'classic';
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
   const [newVariableError, setNewVariableError] = useState(null);
 
   // Handle theme color changes at the root theme level
   const handleThemeColorChange = (colorKey, color, isDarkMode = false) => {
-    const errorKey = isDarkMode ? `dark-${colorKey}` : colorKey;
-
-    // Validate color format
-    if (color && !isValidHexColor(color)) {
-      setColorErrors(prev => ({ ...prev, [errorKey]: true }));
-    } else {
-      setColorErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[errorKey];
-        return newErrors;
-      });
-    }
-
-    const updatedConfig = { ...config };
-    if (!updatedConfig.theme) {
-      updatedConfig.theme = {};
-    }
-
+    // Copy, never mutate: `config.theme` is shared with the saved baseline,
+    // and an in-place change would hide the edit from the unsaved-changes check.
+    const theme = { ...(config.theme || {}) };
     if (isDarkMode) {
-      if (!updatedConfig.theme.darkMode) {
-        updatedConfig.theme.darkMode = {};
-      }
-      updatedConfig.theme.darkMode[colorKey] = color;
+      theme.darkMode = { ...(theme.darkMode || {}), [colorKey]: color };
     } else {
-      updatedConfig.theme[colorKey] = color;
+      theme[colorKey] = color;
     }
-
-    onUpdate(updatedConfig);
+    onUpdate({ ...config, theme });
   };
 
   const handleCustomCssChange = css => {
@@ -123,11 +110,10 @@ function StyleEditor({ config, onUpdate, t }) {
   };
 
   const removeCssVariable = name => {
-    const updatedConfig = { ...config };
-    if (updatedConfig.theme?.cssVariables) {
-      delete updatedConfig.theme.cssVariables[name];
-    }
-    onUpdate(updatedConfig);
+    if (!config.theme?.cssVariables) return;
+    const cssVariables = { ...config.theme.cssVariables };
+    delete cssVariables[name];
+    onUpdate({ ...config, theme: { ...config.theme, cssVariables } });
   };
 
   // Theme colors configuration with proper key mappings
@@ -228,6 +214,21 @@ function StyleEditor({ config, onUpdate, t }) {
     '#f43f5e'
   ];
 
+  // What the page shows: applied values, dark following light where the server does.
+  const preview = getEffectiveThemeColors(config.theme, activeLook);
+
+  // The CSS variables exactly as /api/theme.css serves them (real selectors,
+  // sanitised names), or null when there are none.
+  const hasCssVariables =
+    Object.keys(config.theme?.cssVariables || {}).length > 0 ||
+    Object.keys(config.theme?.darkMode?.cssVariables || {}).length > 0;
+  const generatedVariablesCss = hasCssVariables
+    ? generateThemeCSS({
+        cssVariables: config.theme?.cssVariables,
+        darkMode: { cssVariables: config.theme?.darkMode?.cssVariables }
+      })
+    : null;
+
   return (
     <div className="p-6">
       <h2 className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-6">
@@ -292,7 +293,7 @@ function StyleEditor({ config, onUpdate, t }) {
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
             {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
-              <p className="-mt-2 mb-4 text-xs text-gray-600 dark:text-gray-400">
+              <p className="-mt-2 mb-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                 {t(
                   'admin.ui.styles.ifinderImport.coloursHint',
                   'Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.'
@@ -301,7 +302,10 @@ function StyleEditor({ config, onUpdate, t }) {
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
-                const currentColor = config.theme?.[key] || defaultColor;
+                // In the IntraFind look an unchanged colour shows the look's own
+                // colour, not the shipped Classic value the file holds.
+                const fromLook = lookColourFor(activeLook, 'light', key, config.theme?.[key]);
+                const currentColor = fromLook ? '' : config.theme?.[key] || defaultColor;
 
                 return (
                   <div key={key} className="space-y-2">
@@ -319,26 +323,36 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor}
+                        value={toColorInputValue(fromLook || currentColor)}
                         onChange={e => handleThemeColorChange(key, e.target.value)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
                       <input
                         id={`theme-color-${key}`}
                         type="text"
+                        aria-invalid={!isValidThemeColor(config.theme?.[key])}
                         value={currentColor}
                         onChange={e => handleThemeColorChange(key, e.target.value)}
                         className={`flex-1 px-3 py-2 border rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
-                          colorErrors[key]
+                          !isValidThemeColor(config.theme?.[key])
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
-                        placeholder={defaultColor}
+                        placeholder={fromLook || defaultColor}
+                        aria-describedby={fromLook ? `theme-color-${key}-look` : undefined}
                       />
                     </div>
-                    {colorErrors[key] && (
+                    {fromLook && (
+                      <p
+                        id={`theme-color-${key}-look`}
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                      >
+                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                      </p>
+                    )}
+                    {!isValidThemeColor(config.theme?.[key]) && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
-                        {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
+                        {t('theme.colorInvalid', 'Please enter a valid CSS colour (e.g., #4f46e5)')}
                       </p>
                     )}
 
@@ -375,8 +389,13 @@ function StyleEditor({ config, onUpdate, t }) {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {darkModeColors.map(({ key, label, default: defaultColor }) => {
-                const currentColor = config.theme?.darkMode?.[key] || '';
-                const errorKey = `dark-${key}`;
+                const fromLook = lookColourFor(
+                  activeLook,
+                  'dark',
+                  key,
+                  config.theme?.darkMode?.[key]
+                );
+                const currentColor = fromLook ? '' : config.theme?.darkMode?.[key] || '';
 
                 return (
                   <div key={`dark-${key}`} className="space-y-2">
@@ -393,26 +412,36 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor || defaultColor}
+                        value={toColorInputValue(fromLook || currentColor || defaultColor)}
                         onChange={e => handleThemeColorChange(key, e.target.value, true)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
                       <input
                         id={`theme-color-dark-${key}`}
                         type="text"
+                        aria-invalid={!isValidThemeColor(config.theme?.darkMode?.[key])}
                         value={currentColor}
                         onChange={e => handleThemeColorChange(key, e.target.value, true)}
                         className={`flex-1 px-3 py-2 border rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 font-mono text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
-                          colorErrors[errorKey]
+                          !isValidThemeColor(config.theme?.darkMode?.[key])
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
-                        placeholder={defaultColor}
+                        placeholder={fromLook || defaultColor}
+                        aria-describedby={fromLook ? `theme-color-dark-${key}-look` : undefined}
                       />
                     </div>
-                    {colorErrors[errorKey] && (
+                    {fromLook && (
+                      <p
+                        id={`theme-color-dark-${key}-look`}
+                        className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                      >
+                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                      </p>
+                    )}
+                    {!isValidThemeColor(config.theme?.darkMode?.[key]) && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
-                        {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
+                        {t('theme.colorInvalid', 'Please enter a valid CSS colour (e.g., #4f46e5)')}
                       </p>
                     )}
 
@@ -437,13 +466,9 @@ function StyleEditor({ config, onUpdate, t }) {
           </div>
 
           {/* Contrast of the primary colour, light and dark */}
-          <ThemeContrastChecks
-            theme={config.theme}
-            look={lookPickerEnabled ? look : 'classic'}
-            t={t}
-          />
+          <ThemeContrastChecks theme={config.theme} look={activeLook} t={t} />
 
-          {/* Theme Preview */}
+          {/* Theme Preview: the colours the screen shows, by the server's rules */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('theme.preview', 'Preview')}
@@ -456,8 +481,8 @@ function StyleEditor({ config, onUpdate, t }) {
                 <div
                   className="p-4 rounded-lg shadow-xs border"
                   style={{
-                    backgroundColor: config.theme?.surfaceColor || '#ffffff',
-                    color: config.theme?.textColor || '#1a1a2e'
+                    backgroundColor: preview.light.surfaceColor,
+                    color: preview.light.textColor
                   }}
                 >
                   <p className="text-xs font-medium mb-3 opacity-60">
@@ -465,20 +490,17 @@ function StyleEditor({ config, onUpdate, t }) {
                   </p>
                   <div
                     className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
-                    style={{ backgroundColor: config.theme?.primaryColor || '#4f46e5' }}
+                    style={{ backgroundColor: preview.light.primaryColor }}
                   >
                     {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
                   </div>
                   <div
                     className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                    style={{ backgroundColor: config.theme?.accentColor || '#10b981' }}
+                    style={{ backgroundColor: preview.light.accentColor }}
                   >
                     {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
                   </div>
-                  <p
-                    className="text-sm"
-                    style={{ color: config.theme?.textMutedColor || '#6b7280' }}
-                  >
+                  <p className="text-sm" style={{ color: preview.light.textMutedColor }}>
                     {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
                   </p>
                 </div>
@@ -487,8 +509,8 @@ function StyleEditor({ config, onUpdate, t }) {
                 <div
                   className="p-4 rounded-lg shadow-xs border"
                   style={{
-                    backgroundColor: config.theme?.darkMode?.surfaceColor || '#16213e',
-                    color: config.theme?.darkMode?.textColor || '#f5f5f5'
+                    backgroundColor: preview.dark.surfaceColor,
+                    color: preview.dark.textColor
                   }}
                 >
                   <p className="text-xs font-medium mb-3 opacity-60">
@@ -497,10 +519,7 @@ function StyleEditor({ config, onUpdate, t }) {
                   <div
                     className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
                     style={{
-                      backgroundColor:
-                        config.theme?.darkMode?.primaryColor ||
-                        config.theme?.primaryColor ||
-                        '#4f46e5'
+                      backgroundColor: preview.dark.primaryColor
                     }}
                   >
                     {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
@@ -509,9 +528,7 @@ function StyleEditor({ config, onUpdate, t }) {
                     className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
                     style={{
                       backgroundColor:
-                        config.theme?.darkMode?.accentColor ||
-                        config.theme?.accentColor ||
-                        '#10b981'
+                        config.theme?.darkMode?.accentColor || preview.light.accentColor
                     }}
                   >
                     {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
@@ -519,7 +536,7 @@ function StyleEditor({ config, onUpdate, t }) {
                   <p
                     className="text-sm"
                     style={{
-                      color: config.theme?.darkMode?.textMutedColor || '#a0a0a0'
+                      color: preview.dark.textMutedColor
                     }}
                   >
                     {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
@@ -740,15 +757,13 @@ function StyleEditor({ config, onUpdate, t }) {
             )}
           </div>
 
-          {config.theme?.cssVariables && Object.keys(config.theme.cssVariables).length > 0 && (
+          {generatedVariablesCss && (
             <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-md">
               <h5 className="text-sm font-medium text-blue-900 mb-2">
                 {t('admin.ui.styles.generatedCss', 'Generated CSS')}
               </h5>
               <pre className="text-xs text-blue-800 whitespace-pre-wrap font-mono">
-                {`:root {\n${Object.entries(config.theme.cssVariables)
-                  .map(([name, value]) => `  --${name}: ${value};`)
-                  .join('\n')}\n}`}
+                {generatedVariablesCss}
               </pre>
             </div>
           )}

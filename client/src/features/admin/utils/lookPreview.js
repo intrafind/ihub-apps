@@ -17,11 +17,18 @@
  * @module features/admin/utils/lookPreview
  */
 
-import { DEFAULT_LOOK, LOOKS, parseLook } from '../../../../../shared/looks.js';
 import {
+  DEFAULT_LOOK,
+  INTRAFIND_THEME_DEFAULTS,
+  LOOKS,
+  parseLook
+} from '../../../../../shared/looks.js';
+import {
+  DARK_INHERITS_LIGHT,
   THEME_KEY_VARIABLES,
   isCustomisedThemeValue
 } from '../../../../../shared/theme/themeDefaults.js';
+import { isAppliedThemeValue } from '../../../../../shared/theme/themeValidation.js';
 import { importedThemeLayers } from '../../../../../shared/theme/importedTheme.js';
 
 export { LOOKS };
@@ -48,11 +55,27 @@ export function withLook(config, look) {
   return { ...config, theme: { ...(config?.theme || {}), look } };
 }
 
-/** Dark keys that use the light value when dark mode does not set one (server/routes/themeRoutes.js). */
-const DARK_INHERITS_LIGHT = new Set(['primaryColor', 'primaryDark', 'accentColor']);
+/**
+ * The colour a theme field shows on screen while the admin has not changed it,
+ * when that differs from the shipped value: the IntraFind look's own colour.
+ *
+ * @param {'intrafind'|'classic'} look - The draft look (Classic when the switch is off)
+ * @param {'light'|'dark'} mode
+ * @param {string} key - A `theme` colour key, e.g. `primaryColor`
+ * @param {unknown} value - The configured value (`theme[key]` or `theme.darkMode[key]`)
+ * @returns {string|null} the look's colour, or null when the field shows its own value
+ * @example
+ * lookColourFor('intrafind', 'light', 'primaryColor', '#4f46e5'); // '#2e843d'
+ * lookColourFor('intrafind', 'light', 'primaryColor', '#e30613'); // null
+ */
+export function lookColourFor(look, mode, key, value) {
+  if (look !== 'intrafind' || isCustomisedThemeValue(mode, key, value)) return null;
+  return INTRAFIND_THEME_DEFAULTS[mode]?.[key] ?? null;
+}
 
 /**
- * The `--ih-*` variables of a preview box for the draft theme, in one mode.
+ * The `--ih-*` variables of a preview box for the draft theme, in one mode:
+ * the values `/api/theme.css` would apply (changed and a valid colour).
  *
  * @param {Object|null|undefined} theme - The draft `ui.json` `theme`
  * @param {'light'|'dark'} mode
@@ -65,10 +88,10 @@ export function previewThemeVariables(theme, mode) {
   const imported = importedThemeLayers(theme);
   const style = {};
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
-    let value = isCustomisedThemeValue(mode, key, values[key]) ? values[key] : null;
+    let value = isAppliedThemeValue(mode, key, values[key]) ? values[key] : null;
     if (!value && mode === 'light') value = imported.themeValues[key] || null;
-    if (!value && mode === 'dark' && DARK_INHERITS_LIGHT.has(key)) {
-      value = isCustomisedThemeValue('light', key, theme?.[key])
+    if (!value && mode === 'dark' && DARK_INHERITS_LIGHT.includes(key)) {
+      value = isAppliedThemeValue('light', key, theme?.[key])
         ? theme[key]
         : imported.themeValues[key] || null;
     }

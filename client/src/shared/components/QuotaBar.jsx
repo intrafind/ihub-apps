@@ -101,7 +101,7 @@ function QuotaBar({ label, used, limit, resetAt, hint, format, size = 'md', clas
         </div>
       )}
       {(resetAt || hint) && (
-        <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-fg-muted">
+        <div className="mt-1 flex flex-wrap justify-between gap-x-3 text-xs text-gray-500 dark:text-gray-400">
           {resetAt && <span>{formatReset(resetAt, t, i18n.language, now)}</span>}
           {hint && <span>{hint}</span>}
         </div>

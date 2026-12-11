@@ -78,7 +78,7 @@ export default function LookPicker({ value, onChange, theme, t }) {
     <div>
       <h4
         id="look-picker-title"
-        className="text-md font-medium text-gray-900 dark:text-gray-100 mb-3"
+        className="text-md font-medium text-admin-fg dark:text-admin-fg-dark mb-3"
       >
         {t('admin.ui.styles.look.title', 'Look')}
       </h4>
@@ -97,23 +97,23 @@ export default function LookPicker({ value, onChange, theme, t }) {
               data-testid={`look-option-${look}`}
               className={`text-left p-3 rounded-lg border-2 transition-colors ${
                 checked
-                  ? 'border-indigo-600 dark:border-indigo-400 bg-primary-subtle'
-                  : 'border-admin-control-border dark:border-admin-control-border-dark hover:bg-gray-50 dark:hover:bg-gray-800'
+                  ? 'border-admin-accent dark:border-admin-accent-fg-dark bg-primary-subtle'
+                  : 'border-admin-control-border dark:border-admin-control-border-dark hover:bg-admin-hover dark:hover:bg-admin-hover-dark'
               }`}
             >
               <span className="flex items-start justify-between gap-2">
                 <span>
-                  <span className="block text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  <span className="block text-sm font-semibold text-admin-fg dark:text-admin-fg-dark">
                     {labels[look].name}
                   </span>
-                  <span className="block text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark mt-0.5">
                     {labels[look].hint}
                   </span>
                 </span>
                 <span
                   className={`mt-0.5 w-4 h-4 flex-none rounded-full border-2 ${
                     checked
-                      ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-600 dark:bg-indigo-400 shadow-[inset_0_0_0_2px_white] dark:shadow-[inset_0_0_0_2px_var(--color-gray-900)]'
+                      ? 'border-admin-accent dark:border-admin-accent-fg-dark bg-admin-accent dark:bg-admin-accent-fg-dark shadow-[inset_0_0_0_2px_white] dark:shadow-[inset_0_0_0_2px_var(--color-gray-900)]'
                       : 'border-admin-control-border dark:border-admin-control-border-dark'
                   }`}
                   aria-hidden="true"
@@ -156,7 +156,8 @@ export function LookPreview({ look, theme, t }) {
             color: 'var(--if-fg)',
             borderColor: 'var(--if-border)',
             borderRadius: 'var(--if-radius-card)',
-            boxShadow: 'var(--if-shadow-sm)',
+            boxShadow:
+              'var(--if-shadow-sm, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1))',
             fontFamily: 'var(--if-font-sans)'
           }}
         >
@@ -179,7 +180,9 @@ export function LookPreview({ look, theme, t }) {
             className="px-4 py-2 text-sm font-medium mb-3 text-center"
             style={{
               backgroundColor: 'var(--if-secondary)',
-              color: 'var(--if-on-primary)',
+              // IntraFind's dark secondary is light, so its label is dark.
+              color:
+                look === 'intrafind' && mode === 'dark' ? 'var(--if-bg)' : 'var(--if-on-primary)',
               borderRadius: 'var(--if-radius-control)'
             }}
           >

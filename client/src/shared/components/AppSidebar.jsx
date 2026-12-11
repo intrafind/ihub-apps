@@ -66,7 +66,7 @@ function NavItem({ icon, label, to, external = false, onClick, active, badge = n
   const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
     active
       ? `bg-primary-subtle text-indigo-700 dark:text-indigo-300 ${ACTIVE_ROW_WEIGHT} ${ACTIVE_ROW_MARKER}`
-      : 'font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+      : 'font-medium text-fg-secondary hover:bg-sunken-hover'
   }`;
   const content = (
     <>
@@ -116,11 +116,9 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
         size="sm"
         className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
       />
-      <span className="text-[0.6875rem] font-bold tracking-widest uppercase text-fg-muted">
-        {label}
-      </span>
+      <span className="text-xs font-bold tracking-widest uppercase text-fg-muted">{label}</span>
       {badge && (
-        <span className="text-[0.625rem] font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
+        <span className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
           {badge}
         </span>
       )}
@@ -130,9 +128,7 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
 
 const railItemClass = active =>
   `w-10 h-10 flex items-center justify-center rounded-xl transition-colors ${
-    active
-      ? 'bg-primary-subtle text-primary-fg'
-      : 'text-fg-muted hover:bg-gray-100 dark:hover:bg-gray-800'
+    active ? 'bg-primary-subtle text-primary-fg' : 'text-fg-muted hover:bg-sunken-hover'
   }`;
 
 /**
@@ -630,7 +626,7 @@ export default function AppSidebar({
   const rail = (
     <aside
       data-f6-region="sidebar"
-      className="hidden md:flex w-18 flex-none flex-col items-center gap-1.5 bg-gray-50 dark:bg-gray-900 border-r border-line py-4"
+      className="hidden md:flex w-18 flex-none flex-col items-center gap-1.5 bg-sunken border-r border-line py-4"
       aria-label={sidebarLabel}
     >
       {!hosted && (
@@ -638,7 +634,7 @@ export default function AppSidebar({
           to="/"
           title={t('sidebar.home', 'Home')}
           aria-label={t('sidebar.home', 'Home')}
-          className="mb-1 rounded-lg p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          className="mb-1 rounded-lg p-0.5 hover:bg-sunken-hover transition-colors"
         >
           {renderBrandMark(28)}
         </Link>
@@ -785,7 +781,7 @@ export default function AppSidebar({
           );
         })}
 
-        <div className="w-8 h-px bg-gray-200 dark:bg-gray-700 my-1" aria-hidden="true" />
+        <div className="w-8 h-px bg-track my-1" aria-hidden="true" />
 
         {railApps.map(app => {
           const name = getLocalizedContent(app.name, currentLanguage) || app.id;
@@ -835,7 +831,7 @@ export default function AppSidebar({
             to="/"
             onClick={onMobileClose}
             title={t('sidebar.home', 'Home')}
-            className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors text-left"
+            className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-sunken-hover transition-colors text-left"
           >
             <span className="flex-none">{renderBrandMark(30)}</span>
             <span className="flex-1 min-w-0 leading-tight">
@@ -845,7 +841,7 @@ export default function AppSidebar({
                 className="block text-base text-fg truncate"
               />
               {tagline && (
-                <span className="block text-[0.625rem] text-fg-muted tracking-wide truncate">
+                <span className="block text-xs text-fg-muted tracking-wide truncate">
                   {tagline}
                 </span>
               )}
@@ -861,7 +857,7 @@ export default function AppSidebar({
             if (mobileOpen) onMobileClose();
             else toggleCollapsed();
           }}
-          className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300 transition-colors flex-none"
+          className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-sunken-hover hover:text-fg-muted-strong transition-colors flex-none"
         >
           <Icon name={mobileOpen ? 'x' : 'chevron-left'} size="sm" />
         </button>
@@ -908,7 +904,7 @@ export default function AppSidebar({
               placeholder={searchLabel}
               aria-label={searchLabel}
               autoFocus
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-surface text-sm outline-hidden focus:border-indigo-400 dark:text-gray-100"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-surface text-sm outline-hidden focus:border-indigo-400 dark:text-fg"
             />
           </div>
         </div>
@@ -991,9 +987,7 @@ export default function AppSidebar({
                 <div
                   key={app.id}
                   className={`flex items-center rounded-lg transition-colors ${
-                    isActive
-                      ? `bg-primary-subtle ${ACTIVE_ROW_MARKER}`
-                      : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                    isActive ? `bg-primary-subtle ${ACTIVE_ROW_MARKER}` : 'hover:bg-sunken-hover'
                   }`}
                 >
                   <Link
@@ -1001,7 +995,7 @@ export default function AppSidebar({
                     onClick={onMobileClose}
                     title={name}
                     aria-current={isActive && !isOnStoredChatRoute ? 'page' : undefined}
-                    className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 text-left min-w-0"
+                    className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm font-medium text-fg-secondary text-left min-w-0"
                   >
                     <span
                       className="w-6 h-6 rounded-lg flex items-center justify-center flex-none text-white"
@@ -1016,7 +1010,7 @@ export default function AppSidebar({
                     aria-pressed={fav}
                     aria-label={favLabel(fav)}
                     title={favLabel(fav)}
-                    className="w-8 h-8 flex-none mr-1 rounded-lg flex items-center justify-center hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                    className="w-8 h-8 flex-none mr-1 rounded-lg flex items-center justify-center hover:bg-track transition-colors"
                   >
                     <Icon
                       name="star"
@@ -1031,13 +1025,13 @@ export default function AppSidebar({
             <Link
               to="/apps"
               onClick={onMobileClose}
-              className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
             >
               <span className="w-6 h-6 flex items-center justify-center flex-none">
                 <Icon name="home" size="sm" />
               </span>
               <span className="flex-1">{t('sidebar.allApps', 'All apps')}</span>
-              <span className="text-[0.6875rem] font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
+              <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
                 {apps.length}
               </span>
             </Link>
@@ -1080,7 +1074,7 @@ export default function AppSidebar({
                       className={`group flex items-center rounded-lg transition-colors ${
                         isActive
                           ? `bg-primary-subtle ${ACTIVE_ROW_MARKER}`
-                          : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                          : 'hover:bg-sunken-hover'
                       }`}
                     >
                       {renamingChatId === chat.id ? (
@@ -1103,7 +1097,7 @@ export default function AppSidebar({
                             onClick={onMobileClose}
                             title={title}
                             aria-current={isActive ? 'page' : undefined}
-                            className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-gray-700 dark:text-gray-300 text-left min-w-0"
+                            className="flex-1 flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-sm text-fg-secondary text-left min-w-0"
                           >
                             <span
                               className="w-5 h-5 rounded-md flex items-center justify-center flex-none text-white"
@@ -1117,7 +1111,7 @@ export default function AppSidebar({
                                 role="img"
                                 aria-label={runningHint}
                                 title={runningHint}
-                                className="w-3 h-3 rounded-full border-2 border-gray-300 border-t-indigo-500 dark:border-gray-600 dark:border-t-indigo-400 animate-spin motion-reduce:animate-none flex-none"
+                                className="w-3 h-3 rounded-full border-2 border-line-control border-t-indigo-500 dark:border-t-indigo-400 animate-spin motion-reduce:animate-none flex-none"
                               />
                             )}
                             {chat.hasUnseenActivity && (
@@ -1139,7 +1133,7 @@ export default function AppSidebar({
                             }}
                             aria-label={t('chatHistory.rename', 'Rename chat')}
                             title={t('chatHistory.rename', 'Rename chat')}
-                            className="w-7 h-7 flex-none rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                            className="w-7 h-7 flex-none rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-track transition-colors"
                           >
                             <Icon name="pencil" size="sm" className="w-3.5 h-3.5" />
                           </button>
@@ -1147,7 +1141,7 @@ export default function AppSidebar({
                             onClick={e => requestDeleteChat(e, chat)}
                             aria-label={t('chatHistory.delete', 'Delete chat')}
                             title={t('chatHistory.delete', 'Delete chat')}
-                            className="w-7 h-7 flex-none mr-1 rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                            className="w-7 h-7 flex-none mr-1 rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-track hover:text-red-600 dark:hover:text-red-400 transition-colors"
                           >
                             <Icon name="trash" size="sm" className="w-3.5 h-3.5" />
                           </button>
@@ -1160,7 +1154,7 @@ export default function AppSidebar({
                   to="/chats"
                   onClick={onMobileClose}
                   aria-current={isOnChats ? 'page' : undefined}
-                  className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                  className="flex items-center gap-2.5 w-full px-3 py-1.5 mt-1 rounded-lg text-primary-fg text-sm font-semibold hover:bg-sunken-hover transition-colors"
                 >
                   <span className="w-5 h-5 flex items-center justify-center flex-none">
                     <Icon name="clock" size="sm" />
@@ -1170,7 +1164,7 @@ export default function AppSidebar({
                     // How many are loaded, not how many exist: the list is
                     // cursor-paged and the API has no cheap total, so a bare
                     // number would be a page size pretending to be one.
-                    <span className="text-[0.6875rem] font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
+                    <span className="text-xs font-bold text-fg-tertiary bg-sunken-hover rounded-full px-2 py-0.5">
                       {chats.length}
                       {hasMoreChats ? '+' : ''}
                     </span>
@@ -1206,7 +1200,7 @@ export default function AppSidebar({
         ) : (
           <aside
             data-f6-region="sidebar"
-            className="hidden md:flex w-71 flex-none flex-col bg-gray-50 dark:bg-gray-900 border-r border-line"
+            className="hidden md:flex w-71 flex-none flex-col bg-sunken border-r border-line"
             aria-label={sidebarLabel}
           >
             {expandedContent}
@@ -1228,7 +1222,7 @@ export default function AppSidebar({
           />
           <aside
             ref={drawerRef}
-            className="absolute inset-y-0 left-0 w-71 max-w-[85vw] flex flex-col bg-gray-50 dark:bg-gray-900 border-r border-line shadow-xl"
+            className="absolute inset-y-0 left-0 w-71 max-w-[85vw] flex flex-col bg-sunken border-r border-line shadow-xl"
             aria-label={sidebarLabel}
           >
             {expandedContent}

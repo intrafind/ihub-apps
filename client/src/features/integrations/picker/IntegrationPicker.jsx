@@ -73,7 +73,7 @@ export function IntegrationPickerSearch({ value, onChange, onArrowDown, onClose,
             }
           }}
           placeholder={t('integrationPicker.searchPlaceholder', 'Search integrations…')}
-          className="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-8 pr-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+          className="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-8 pr-2 text-sm text-gray-900 placeholder-fg-subtle focus:border-indigo-500 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
         />
       </label>
     </div>

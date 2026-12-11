@@ -204,11 +204,14 @@ function Drawer({
                 </span>
               )}
               <div className="min-w-0">
-                <h2 id={titleId} className="truncate text-lg font-semibold text-fg">
+                <h2
+                  id={titleId}
+                  className="truncate text-lg font-semibold text-gray-900 dark:text-gray-100"
+                >
                   {title}
                 </h2>
                 {description && (
-                  <p id={descriptionId} className="text-sm text-fg-muted">
+                  <p id={descriptionId} className="text-sm text-gray-500 dark:text-gray-400">
                     {description}
                   </p>
                 )}

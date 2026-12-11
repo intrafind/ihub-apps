@@ -544,7 +544,7 @@ function AdminOAuthClientsPage() {
           </div>
           <button
             onClick={() => navigate('/admin/oauth/clients/new')}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
           >
             <Icon name="plus" size="md" className="mr-2" />
             {t('admin.auth.oauth.createClient', 'Create OAuth Client')}
@@ -573,7 +573,7 @@ function AdminOAuthClientsPage() {
             </div>
             <button
               onClick={handleToggleClientsEnabled}
-              className={`ml-4 relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+              className={`ml-4 relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 ${
                 clientsEnabled ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-600'
               }`}
             >
@@ -764,7 +764,7 @@ function AdminOAuthClientsPage() {
                 <div className="mt-6">
                   <button
                     onClick={() => navigate('/admin/oauth/clients/new')}
-                    className="inline-flex items-center px-4 py-2 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                    className="inline-flex items-center px-4 py-2 border border-transparent shadow-xs text-sm font-medium rounded-md text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                   >
                     <Icon name="plus" size="md" className="mr-2" />
                     {t('admin.auth.oauth.createClient', 'Create OAuth Client')}
@@ -809,7 +809,7 @@ function AdminOAuthClientsPage() {
                             )}
                           </span>
                           {client.clientType && (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-chip text-chip-fg">
                               {client.clientType}
                             </span>
                           )}
@@ -877,21 +877,21 @@ function AdminOAuthClientsPage() {
                       <div className="flex space-x-2 ml-4">
                         <button
                           onClick={() => navigate(`/admin/oauth/clients/${client.clientId}`)}
-                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                           title={t('common.edit', 'Edit')}
                         >
                           <Icon name="pencil" size="sm" />
                         </button>
                         <button
                           onClick={() => openTokenGenerationModal(client.clientId)}
-                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                           title={t('admin.auth.oauth.generateToken', 'Generate Long-Term Token')}
                         >
                           <Icon name="key" size="sm" />
                         </button>
                         <button
                           onClick={() => handleRotateSecret(client)}
-                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                          className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                           title={t('admin.auth.oauth.rotateSecret', 'Rotate Secret')}
                         >
                           <Icon name="refresh" size="sm" />
@@ -964,7 +964,7 @@ function AdminOAuthClientsPage() {
                           max="3650"
                           value={tokenExpirationDays}
                           onChange={e => setTokenExpirationDays(Number(e.target.value))}
-                          className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500"
+                          className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                           {t(
@@ -980,7 +980,7 @@ function AdminOAuthClientsPage() {
                       type="button"
                       disabled={isGeneratingToken}
                       onClick={handleGenerateToken}
-                      className="w-full inline-flex justify-center rounded-md border border-transparent shadow-xs px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:col-start-2 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="w-full inline-flex justify-center rounded-md border border-transparent shadow-xs px-4 py-2 bg-action text-base font-medium text-white hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring sm:col-start-2 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {isGeneratingToken ? (
                         <>
@@ -995,7 +995,7 @@ function AdminOAuthClientsPage() {
                       type="button"
                       disabled={isGeneratingToken}
                       onClick={closeTokenModal}
-                      className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-xs px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:mt-0 sm:col-start-1 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 dark:border-gray-600 shadow-xs px-4 py-2 bg-white dark:bg-gray-700 text-base font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring sm:mt-0 sm:col-start-1 sm:text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {t('common.cancel', 'Cancel')}
                     </button>
@@ -1047,7 +1047,7 @@ function AdminOAuthClientsPage() {
                             text: t('common.copiedToClipboard', 'Copied to clipboard')
                           });
                         }}
-                        className="mt-4 w-full inline-flex justify-center items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                        className="mt-4 w-full inline-flex justify-center items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                       >
                         <Icon name="clipboard" size="sm" className="mr-2" />
                         {t('common.copyToClipboard', 'Copy to Clipboard')}
@@ -1058,7 +1058,7 @@ function AdminOAuthClientsPage() {
                     <button
                       type="button"
                       onClick={closeTokenModal}
-                      className="w-full inline-flex justify-center rounded-md border border-transparent shadow-xs px-4 py-2 bg-blue-600 text-base font-medium text-white hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 sm:text-sm"
+                      className="w-full inline-flex justify-center rounded-md border border-transparent shadow-xs px-4 py-2 bg-action text-base font-medium text-white hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring sm:text-sm"
                     >
                       {t('common.close', 'Close')}
                     </button>

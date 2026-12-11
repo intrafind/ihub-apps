@@ -29,14 +29,11 @@ export function DisclaimerCard({
           t('disclaimer.title', 'Disclaimer')}
       </h2>
 
-      <div
-        id="disclaimer-content"
-        className="max-h-96 overflow-y-auto mb-4 text-gray-700 dark:text-gray-300"
-      >
+      <div id="disclaimer-content" className="max-h-96 overflow-y-auto mb-4 text-fg-secondary">
         <p>{getLocalizedContent(disclaimer.text, currentLanguage)}</p>
 
         {disclaimer.version && disclaimer.updated && (
-          <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+          <p className="mt-4 text-sm text-fg-tertiary">
             {t('disclaimer.versionInfo', 'Version {{version}}, Last Updated: {{date}}', {
               version: disclaimer.version,
               date: disclaimer.updated

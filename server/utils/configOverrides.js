@@ -213,12 +213,26 @@ export function overrideValueForLog(pathParts, value) {
 export function applyIhubEnvOverrides(configPath, data) {
   const prefix = IHUB_ENV_PREFIXES[configPath];
   if (!prefix || !data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const featureFlags = configPath === FEATURES_CONFIG_PATH;
 
   for (const [envKey, envValue] of Object.entries(process.env)) {
     const pathParts = envOverridePath(envKey, prefix);
     if (!pathParts) continue;
 
-    const parsedValue = parseEnvValue(envValue);
+    // A feature is on or off: anything but a boolean word is ignored, so a
+    // typo cannot turn a feature into a truthy string.
+    let parsedValue;
+    if (featureFlags) {
+      parsedValue = parseBooleanEnv(envValue);
+      if (parsedValue === null || pathParts.length !== 1) {
+        logger.warn(`Ignored IHUB env override ${envKey}: a feature takes true or false`, {
+          component: 'ConfigCache'
+        });
+        continue;
+      }
+    } else {
+      parsedValue = parseEnvValue(envValue);
+    }
     setNestedValue(data, pathParts, parsedValue);
 
     logger.info(
@@ -228,6 +242,43 @@ export function applyIhubEnvOverrides(configPath, data) {
   }
 
   return data;
+}
+
+/** The cache key of the feature flags, whose `IHUB_FEATURES__*` values are booleans. */
+const FEATURES_CONFIG_PATH = 'config/features.json';
+
+/**
+ * A boolean from an environment value: `true`/`1`/`on`/`yes` and
+ * `false`/`0`/`off`/`no`, in any letter case.
+ *
+ * @param {string|undefined} value
+ * @returns {boolean|null} null for anything else
+ */
+export function parseBooleanEnv(value) {
+  if (typeof value !== 'string') return null;
+  const word = value.trim().toLowerCase();
+  if (['true', '1', 'on', 'yes'].includes(word)) return true;
+  if (['false', '0', 'off', 'no'].includes(word)) return false;
+  return null;
+}
+
+/**
+ * The features an `IHUB_FEATURES__<ID>` variable forces, with their value.
+ * The admin Features page shows them as set by the server.
+ *
+ * @param {Record<string, string|undefined>} [env=process.env]
+ * @returns {Record<string, boolean>} `{ featureId: value }`
+ * @example
+ * featureEnvOverrides({ IHUB_FEATURES__INTRAFIND_LOOK: 'yes' }); // { intrafindLook: true }
+ */
+export function featureEnvOverrides(env = process.env) {
+  const result = {};
+  for (const [envKey, envValue] of Object.entries(env)) {
+    const pathParts = envOverridePath(envKey, IHUB_ENV_PREFIXES[FEATURES_CONFIG_PATH]);
+    const value = parseBooleanEnv(envValue);
+    if (pathParts?.length === 1 && value !== null) result[pathParts[0]] = value;
+  }
+  return result;
 }
 
 /**

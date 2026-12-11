@@ -1642,9 +1642,10 @@ function attachUiThemeObserver() {
     try {
       result.observe(1, uiThemeLabels(uiThemeProvider()));
     } catch (error) {
+      // The error class only: a message could carry configuration content.
       logger.warn('Failed to observe the UI theme', {
         component: 'Telemetry',
-        error: error.message
+        errorType: error?.name || 'Error'
       });
     }
   });

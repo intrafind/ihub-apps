@@ -64,7 +64,7 @@ function ModalPanel({
   // task pane) tighten both so the panel gets the room.
   overlayPaddingClassName = 'p-4',
   maxHeightClassName = 'max-h-[90vh]',
-  surfaceClassName = 'bg-surface'
+  surfaceClassName = 'bg-white dark:bg-gray-800'
 }) {
   const { t } = useTranslation();
   const containerRef = useRef(null);

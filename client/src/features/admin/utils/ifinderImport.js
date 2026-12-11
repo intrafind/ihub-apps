@@ -18,7 +18,7 @@ import {
   importIfinderTheme
 } from '../../../../../shared/theme/ifinderThemeImport.js';
 import { IMPORTED_THEME_KEYS } from '../../../../../shared/theme/importedTheme.js';
-import { isCustomisedThemeValue } from '../../../../../shared/theme/themeDefaults.js';
+import { isAppliedThemeValue } from '../../../../../shared/theme/themeValidation.js';
 
 export { MAX_THEME_FILE_BYTES };
 
@@ -94,7 +94,7 @@ export function withoutImportedTheme(config) {
 }
 
 /**
- * The `theme.*` colours the admin changed that win over imported tokens, so
+ * The `theme.*` colours the admin changed (to a valid colour) that win over imported tokens, so
  * the editor can say that the import does not change them.
  *
  * @param {Object|null|undefined} theme - The draft `ui.json` `theme`
@@ -105,5 +105,5 @@ export function themeColoursOverridingImport(theme, tokens) {
   return Object.entries(IMPORTED_THEME_KEYS)
     .filter(([token]) => Object.hasOwn(tokens || {}, token))
     .map(([, key]) => key)
-    .filter(key => isCustomisedThemeValue('light', key, theme?.[key]));
+    .filter(key => isAppliedThemeValue('light', key, theme?.[key]));
 }

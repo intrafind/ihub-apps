@@ -70,7 +70,7 @@ export default function DocsOutline({ articleRef, scrollerId, path, html, label,
   const title = label || t('admin.docs.onThisPage', 'On this page');
   return (
     <nav aria-label={title}>
-      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
         {title}
       </p>
       <ul className="space-y-px border-l border-gray-200 text-[13px] leading-5 dark:border-gray-800">

@@ -22,10 +22,18 @@
  * @module shared/theme/themeContrast
  */
 
-import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
+import {
+  contrastRatio,
+  flattenOver,
+  mixOklab,
+  parseColor,
+  toHex,
+  MIN_TEXT_CONTRAST
+} from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
-import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
-import { INTRAFIND_SURFACES } from '../looks.js';
+import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT } from './themeDefaults.js';
+import { isAppliedThemeValue } from './themeValidation.js';
+import { INTRAFIND_THEME_DEFAULTS } from '../looks.js';
 import { importedThemeLayers } from './importedTheme.js';
 
 /**
@@ -47,7 +55,142 @@ import { importedThemeLayers } from './importedTheme.js';
  * @returns {string}
  */
 function effective(mode, key, value, fallback) {
-  return isCustomisedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+  return isAppliedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+}
+
+/** WCAG 1.4.11: a control's boundary needs 3:1 against what it sits on. */
+export const MIN_UI_CONTRAST = 3;
+
+/** Share of the surface in the derived control border before it is darkened. */
+export const CONTROL_BORDER_START_PERCENT = 75;
+
+/** Share of the text colour in the derived muted text before it is strengthened. */
+export const MUTED_TEXT_START_PERCENT = 60;
+
+/** Share of the surface in the derived control fill (`--ih-control`, themeCss.js). */
+const CONTROL_FILL_PERCENT = 96;
+
+/** Share of the page colour in the derived sunken fill (`--ih-sunken`, themeCss.js). */
+const SUNKEN_FILL_PERCENT = 96;
+
+/**
+ * The smallest contrast of a colour against several backgrounds.
+ * @param {string} colour
+ * @param {string[]} backgrounds
+ * @returns {number|null} null when a colour cannot be parsed
+ */
+function lowestContrast(colour, backgrounds) {
+  let lowest = Infinity;
+  for (const background of backgrounds) {
+    const ratio = contrastRatio(colour, background);
+    if (ratio === null) return null;
+    lowest = Math.min(lowest, ratio);
+  }
+  return lowest;
+}
+
+/**
+ * The share of the surface (in percent) for the control border derived from a
+ * customer surface colour: `color-mix(in oklab, surface P%, text)`. It starts
+ * at {@link CONTROL_BORDER_START_PERCENT} and moves towards the text colour,
+ * one percent at a time, until the border reaches 3:1 (WCAG 1.4.11) against
+ * the surface and against the control fill on it. When no mix does, it is 0:
+ * the text colour itself.
+ *
+ * @param {string} surface - The surface colour of the mode
+ * @param {string} text - The text colour of the mode
+ * @returns {number|null} 0–75, or null when a colour cannot be parsed
+ * @example
+ * controlBorderSurfacePercent('#ffffff', '#101828'); // 56
+ */
+export function controlBorderSurfacePercent(surface, text) {
+  const control = toHex(mixOklab(surface, text, CONTROL_FILL_PERCENT / 100));
+  if (!control || !parseColor(surface) || !parseColor(text)) return null;
+  for (let percent = CONTROL_BORDER_START_PERCENT; percent > 0; percent -= 1) {
+    const border = toHex(mixOklab(surface, text, percent / 100));
+    if (lowestContrast(border, [surface, control]) >= MIN_UI_CONTRAST) return percent;
+  }
+  return 0;
+}
+
+/**
+ * The share of the text colour (in percent) for the muted text derived from a
+ * customised text colour: `color-mix(in oklab, text P%, surface)`. It starts
+ * at {@link MUTED_TEXT_START_PERCENT} and moves towards the text colour until
+ * the muted text reaches 4.5:1 on the surface, the page and the sunken fill.
+ * When no mix does, it is 100: the text colour itself.
+ *
+ * @param {string} text - The text colour of the mode
+ * @param {string} surface - The surface colour of the mode
+ * @param {string} background - The page colour of the mode
+ * @returns {number|null} 60–100, or null when a colour cannot be parsed
+ * @example
+ * mutedTextPercent('#003557', '#ffffff', '#ffffff'); // 60
+ */
+export function mutedTextPercent(text, surface, background) {
+  const sunken = toHex(mixOklab(background, text, SUNKEN_FILL_PERCENT / 100));
+  if (!sunken || !parseColor(surface)) return null;
+  for (let percent = MUTED_TEXT_START_PERCENT; percent < 100; percent += 1) {
+    const muted = toHex(mixOklab(text, surface, percent / 100));
+    if (lowestContrast(muted, [surface, background, sunken]) >= MIN_TEXT_CONTRAST) return percent;
+  }
+  return 100;
+}
+
+/**
+ * The colours the screen shows for a theme, per mode, by the rules of
+ * `/api/theme.css`: an applied value, else (light) the colour an imported
+ * iFinder theme stands in for, else (dark primary, hover and accent) the
+ * applied or imported light value, else the look's own colour (Classic:
+ * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`). A customised
+ * (or imported) text colour without its own muted colour gives a derived
+ * muted colour ({@link mutedTextPercent}).
+ *
+ * @param {Object} [theme] - `ui.json` `theme`
+ * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
+ * @returns {{light: Record<string,string>, dark: Record<string,string>}} keyed like `theme`
+ * @example
+ * getEffectiveThemeColors({ primaryColor: '#e30613' }).dark.primaryColor; // '#e30613'
+ * getEffectiveThemeColors({}, 'intrafind').light.primaryColor; // '#2e843d'
+ */
+export function getEffectiveThemeColors(theme = {}, look = 'classic') {
+  const stock = look === 'intrafind' ? INTRAFIND_THEME_DEFAULTS : CLASSIC_THEME_COLORS;
+  const dark = theme?.darkMode || {};
+  // An imported iFinder theme stands in for the colours the admin did not change.
+  const imported = importedThemeLayers(theme).themeValues;
+  const light = {};
+  const darkColors = {};
+  for (const key of Object.keys(stock.light)) {
+    light[key] = effective('light', key, theme?.[key], imported[key] || stock.light[key]);
+  }
+  for (const key of Object.keys(stock.dark)) {
+    // Dark follows the light value only when an admin applied one; otherwise
+    // the look's own dark colour shows (the same as light in Classic).
+    const fallback =
+      DARK_INHERITS_LIGHT.includes(key) &&
+      (isAppliedThemeValue('light', key, theme?.[key]) || imported[key] !== undefined)
+        ? light[key]
+        : stock.dark[key];
+    darkColors[key] = effective('dark', key, dark[key], fallback);
+  }
+  const colors = { light, dark: darkColors };
+  for (const [mode, values] of [
+    ['light', theme || {}],
+    ['dark', dark]
+  ]) {
+    const own = colors[mode];
+    // Imported colours count as customised in light mode, as in /api/theme.css.
+    const set = key =>
+      isAppliedThemeValue(mode, key, values[key]) ||
+      (mode === 'light' && imported[key] !== undefined);
+    if (set('textColor') && !set('textMutedColor')) {
+      const percent = mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor);
+      if (percent !== null) {
+        own.textMutedColor = toHex(mixOklab(own.textColor, own.surfaceColor, percent / 100));
+      }
+    }
+  }
+  return colors;
 }
 
 /**
@@ -60,6 +203,20 @@ export function estimateRampStep(primary, step) {
   const recipe = PRIMARY_RAMP_RECIPE[step];
   if (!recipe || recipe.ref) return null;
   return toHex(mixOklab(primary, RAMP_MIX_PARTNERS[recipe.with], recipe.mix));
+}
+
+/**
+ * The colour a translucent fill shows over the page, as hex; an opaque or
+ * unparsable colour is returned as it is.
+ * @param {string} fill
+ * @param {string} page - The page background behind the fill
+ * @returns {string}
+ */
+function shownOver(fill, page) {
+  const fillColor = parseColor(fill);
+  const pageColor = parseColor(page);
+  if (!fillColor || !pageColor || fillColor.a >= 1) return fill;
+  return toHex(flattenOver(fillColor, flattenOver(pageColor, { r: 255, g: 255, b: 255 })));
 }
 
 /**
@@ -84,47 +241,32 @@ function check(id, mode, foreground, background) {
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
  * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
- * @returns {ContrastCheck[]} up to four checks; colours that cannot be parsed are skipped
+ * @returns {ContrastCheck[]} up to six checks; colours that cannot be parsed are skipped
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => !c.passes); // the pairs to warn about
  */
 export function getThemeContrastChecks(theme = {}, look = 'classic') {
-  const dark = theme?.darkMode || {};
-  const intrafind = look === 'intrafind';
-  const surfaces = intrafind ? INTRAFIND_SURFACES : CLASSIC_SURFACES;
-  // An imported iFinder theme stands in for the colours the admin did not change.
-  const imported = importedThemeLayers(theme).themeValues;
-
-  const lightPrimary = effective(
-    'light',
-    'primaryColor',
-    theme?.primaryColor,
-    imported.primaryColor || surfaces.light.primary
-  );
-  const lightBackground = effective(
-    'light',
-    'backgroundColor',
-    theme?.backgroundColor,
-    imported.backgroundColor || surfaces.light.background
-  );
-  const darkPrimary = effective('dark', 'primaryColor', dark.primaryColor, lightPrimary);
-  const darkBackground = effective(
-    'dark',
-    'backgroundColor',
-    dark.backgroundColor,
-    surfaces.dark.background
-  );
+  const colors = getEffectiveThemeColors(theme, look);
+  const lightPrimary = colors.light.primaryColor;
+  const lightBackground = colors.light.backgroundColor;
+  const darkPrimary = colors.dark.primaryColor;
+  const darkBackground = colors.dark.backgroundColor;
   // Dark-mode primary text: Classic uses ramp step 400, IntraFind mixes the
   // primary with 40 % white (--if-primary-fg, styles/looks/intrafind.css).
-  const darkPrimaryText = intrafind
-    ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
-    : estimateRampStep(darkPrimary, 400);
+  const darkPrimaryText =
+    look === 'intrafind'
+      ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
+      : estimateRampStep(darkPrimary, 400);
 
   return [
-    check('onPrimary', 'light', '#ffffff', lightPrimary),
+    // A translucent primary shows the page through it: check white text on what is shown.
+    check('onPrimary', 'light', '#ffffff', shownOver(lightPrimary, lightBackground)),
     check('primaryOnBackground', 'light', lightPrimary, lightBackground),
-    check('onPrimary', 'dark', '#ffffff', darkPrimary),
-    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null
+    check('onPrimary', 'dark', '#ffffff', shownOver(darkPrimary, darkBackground)),
+    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null,
+    // Cards, menus and dialogs: a dark surface needs a light text colour, and the reverse.
+    check('textOnSurface', 'light', colors.light.textColor, colors.light.surfaceColor),
+    check('textOnSurface', 'dark', colors.dark.textColor, colors.dark.surfaceColor)
   ].filter(Boolean);
 }
