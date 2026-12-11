@@ -19,6 +19,7 @@ import registerAppSessionStartRoute from '../routes/appSessionRoutes.js';
 import registerMagicPromptRoutes from '../routes/magicPromptRoutes.js';
 import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
+import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
 import registerOpenAIProxyRoutes from '../routes/openaiProxy.js';
@@ -106,6 +107,7 @@ const ROUTE_STEPS = [
   app => registerMagicPromptRoutes(app),
   app => registerUsageRoutes(app),
   app => registerAiAcknowledgementRoutes(app),
+  app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerChatRoutes(app, {

@@ -106,7 +106,7 @@ function ResourcePicker({
       return (
         <span
           key={id}
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-xs bg-chip text-chip-fg"
         >
           {item ? itemLabel(item) : id}
           <button
