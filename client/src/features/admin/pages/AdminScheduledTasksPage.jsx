@@ -375,14 +375,16 @@ export default function AdminScheduledTasksPage() {
                 )}
               </p>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-400">
+            <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(
                 'admin.scheduledTasks.concurrencyMoved',
                 'How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.'
               )}{' '}
               <Link
                 to="/admin/usage?tab=limits"
-                className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                className={
+                  'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                }
               >
                 {t('admin.scheduledTasks.concurrencyMovedLink', 'Open run limits')}
               </Link>

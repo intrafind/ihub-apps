@@ -226,7 +226,7 @@ function TeamsTab() {
           <p className="text-(--teams-text,#323130) opacity-75 mb-4">{error}</p>
           <button
             onClick={authenticateWithTeams}
-            className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700"
+            className="px-4 py-2 bg-action text-white rounded-sm hover:bg-action-hover"
           >
             {t('common.retry')}
           </button>

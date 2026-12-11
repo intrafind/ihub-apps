@@ -133,7 +133,7 @@ describe('Switch', () => {
     const medium = screen.getByRole('switch', { name: 'Medium' });
     const small = screen.getByRole('switch', { name: 'Small' });
     expect(medium).toHaveClass('h-6', 'w-11', 'bg-gray-200', 'dark:bg-gray-600');
-    expect(small).toHaveClass('h-5', 'w-9', 'bg-indigo-600');
+    expect(small).toHaveClass('h-5', 'w-9', 'bg-primary');
     // The off track's outline keeps 3:1 against the surface (WCAG 1.4.11); on needs none.
     expect(medium).toHaveClass('inset-ring-1', 'inset-ring-gray-500', 'dark:inset-ring-gray-400');
     expect(small).not.toHaveClass('inset-ring-1');
@@ -189,7 +189,7 @@ describe('SwitchIndicator', () => {
     expect(indicator).toHaveAttribute('data-state', 'on');
     expect(indicator).not.toHaveAttribute('role');
     expect(indicator).not.toHaveAttribute('tabindex');
-    expect(indicator).toHaveClass('pointer-events-none', 'bg-indigo-600');
+    expect(indicator).toHaveClass('pointer-events-none', 'bg-primary');
     expect(indicator.firstChild).toHaveClass('translate-x-5');
   });
 

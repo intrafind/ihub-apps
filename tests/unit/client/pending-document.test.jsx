@@ -409,13 +409,13 @@ describe('AppsList with a pending document', () => {
     renderAt('/apps?documentId=d1&integration=ifinder&searchProfile=sp&send=true');
 
     expect(await screen.findByText('Choose an app to open “Annual report” in')).toBeTruthy();
-    expect(screen.getByLabelText('Summarizer')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Summarizer' })).toBeTruthy();
     // The binding is what lets an app receive the document, whatever its upload settings say
-    expect(screen.getByLabelText('Reader')).toBeTruthy();
-    expect(screen.getByLabelText('Text only')).toBeTruthy();
-    expect(screen.queryByLabelText('Poet')).toBeNull(); // never opted into iFinder
+    expect(screen.getByRole('link', { name: 'Reader' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Text only' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Poet' })).toBeNull(); // never opted into iFinder
 
-    fireEvent.click(screen.getByLabelText('Summarizer'));
+    fireEvent.click(screen.getByRole('link', { name: 'Summarizer' }));
     expect(location.pathname).toBe('/apps/summarizer');
     const forwarded = new URLSearchParams(location.search);
     expect(forwarded.get('documentId')).toBe('d1');
@@ -429,7 +429,7 @@ describe('AppsList with a pending document', () => {
     renderAt('/apps?documentId=d1&integration=ifinder');
     await screen.findByText(/Annual report/);
     fireEvent.click(screen.getByLabelText('Only show apps that can use this document'));
-    expect(screen.getByLabelText('Poet')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Poet' })).toBeTruthy();
   });
 
   test('says so when no app binds the integration, and hands nothing on', async () => {
@@ -439,10 +439,10 @@ describe('AppsList with a pending document', () => {
       'No app can use documents from this system'
     );
     expect(screen.queryByText(/Choose an app to open/)).toBeNull();
-    expect(screen.getByLabelText('Poet')).toBeTruthy(); // apps still open, without the document
+    expect(screen.getByRole('link', { name: 'Poet' })).toBeTruthy(); // apps still open, without the document
     expect(screen.queryByLabelText('Only show apps that can use this document')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(location.pathname).toBe('/apps/poet');
     expect(location.search).toBe('');
   });
@@ -458,7 +458,7 @@ describe('AppsList with a pending document', () => {
     renderAt('/apps?documentId=d1&integration=project');
     expect(await screen.findByText(/Choose an app to open/)).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(new URLSearchParams(location.search).get('integration')).toBe('project');
   });
 
@@ -469,7 +469,7 @@ describe('AppsList with a pending document', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'The system this document comes from is not available to you.'
     );
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(location.pathname).toBe('/apps/poet');
     expect(location.search).toBe('');
   });
@@ -480,7 +480,7 @@ describe('AppsList with a pending document', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'You do not have access to this document.'
     );
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(location.search).toBe('');
   });
 
@@ -496,7 +496,7 @@ describe('AppsList with a pending document', () => {
     fireEvent.click(screen.getByText('Dismiss'));
     expect(location.search).toBe('?foo=bar');
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
-    expect(screen.getByLabelText('Poet')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Poet' })).toBeTruthy();
   });
 
   test('several documents: the banner counts them and all of them go to the app', async () => {
@@ -504,7 +504,7 @@ describe('AppsList with a pending document', () => {
     expect(await screen.findByText('Choose an app to open 2 documents in')).toBeTruthy();
     await waitFor(() => expect(fetchIntegrationFileMetadata).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/left out/)).toBeNull();
-    fireEvent.click(screen.getByLabelText('Summarizer'));
+    fireEvent.click(screen.getByRole('link', { name: 'Summarizer' }));
     const forwarded = new URLSearchParams(location.search);
     expect(forwarded.getAll('documentId')).toEqual(['d1', 'd2']);
     expect(forwarded.get('searchProfile')).toBe('sp');
@@ -517,7 +517,7 @@ describe('AppsList with a pending document', () => {
     renderAt('/apps?documentId=d1&documentId=d2&documentId=d3&integration=ifinder');
     expect(await screen.findByText(/1 other documents are left out/)).toBeTruthy();
     expect(screen.getByText(/open 2 documents in/)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Summarizer'));
+    fireEvent.click(screen.getByRole('link', { name: 'Summarizer' }));
     expect(new URLSearchParams(location.search).getAll('documentId')).toEqual(['d1', 'd3']);
   });
 
@@ -527,7 +527,7 @@ describe('AppsList with a pending document', () => {
     expect((await screen.findByRole('alert')).textContent).toContain(
       'These documents could not be found.'
     );
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(location.search).toBe('');
   });
 
@@ -535,7 +535,7 @@ describe('AppsList with a pending document', () => {
     renderAt('/apps');
     expect(screen.queryByRole('status')).toBeNull();
     expect(fetchIntegrationFilesProbe).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText('Poet'));
+    fireEvent.click(screen.getByRole('link', { name: 'Poet' }));
     expect(location.pathname + location.search).toBe('/apps/poet');
   });
 });

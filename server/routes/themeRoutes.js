@@ -4,190 +4,67 @@
 /**
  * Theme CSS Route
  *
- * Generates dynamic CSS with theme variables based on ui.json configuration.
- * Endpoint: GET /api/theme.css
+ * GET /api/theme.css turns the `theme` section of `ui.json` into CSS custom
+ * properties that the client token layer (`client/src/styles/tokens.css`)
+ * reads. Docs: docs/ui.md (theme) and docs/design-tokens.md.
  *
- * Features:
- * - Generates CSS custom properties from theme configuration
- * - Supports light and dark mode variables
- * - Cache-Control: no-cache for real-time updates
- * - ETag based on theme configuration hash
+ * The CSS itself is built by `generateThemeCSS()` in shared/theme/themeCss.js
+ * (also used by the Style Editor's preview): only values an admin changed and
+ * that are valid colours, the derived primary ramp, and `cssVariables`. The
+ * derived shares are sized for the resolved look (`resolveLook`).
+ *
+ * Specificity layers, so the order of the stylesheets no longer matters:
+ *
+ *   (0,1,0) token defaults in tokens.css        `:root`, `[data-theme='dark']`
+ *   (0,1,1) admin theme from ui.json (here)      `html:root`, `html[data-theme="dark"]`
+ *   (0,2,0) host theme bridge (reserved)         `:root[data-host-theme]`
+ *   (0,3,1) theme.cssVariables escape hatch      `html:root:root:not([data-theme="dark"])`,
+ *                                                `html:root:root[data-theme="dark"]`
+ *
+ * An imported iFinder theme (`theme.imported.tokens`, #4222) joins the admin
+ * layer (`shared/theme/importedTheme.js`): tokens with a `theme.*` colour of
+ * their own count as that colour unless the admin changed it (so an imported
+ * primary feeds the ramp and dark mode like a customised `primaryColor`), the
+ * font and radius apply in every mode, and the other tokens in light mode only
+ * (`IMPORTED_LIGHT_SELECTOR`, also (0,1,1)). Order, weakest first: look →
+ * imported tokens → `theme.*` colours an admin changed → `cssVariables`.
+ *
+ * The custom CSS (`customStyles.css`) is not part of this stylesheet: the
+ * client injects it as the last <style> in <head> on every surface.
  */
 
 import crypto from 'node:crypto';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
+import { resolveLook } from '../../shared/looks.js';
+import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
+import {
+  CSS_VARIABLE_SELECTORS,
+  IMPORTED_LIGHT_SELECTOR,
+  THEME_SELECTORS,
+  generateThemeCSS,
+  getDefaultThemeCSS
+} from '../../shared/theme/themeCss.js';
+
+export {
+  STOCK_THEME_VALUES,
+  CSS_VARIABLE_SELECTORS,
+  IMPORTED_LIGHT_SELECTOR,
+  THEME_SELECTORS,
+  generateThemeCSS,
+  getDefaultThemeCSS
+};
 
 /**
- * Generate CSS from theme configuration
- * @param {Object} theme - Theme configuration object
- * @returns {string} Generated CSS
- */
-function generateThemeCSS(theme) {
-  if (!theme || typeof theme !== 'object') {
-    return getDefaultThemeCSS();
-  }
-
-  const css = [];
-
-  // Root variables (light mode)
-  css.push(':root {');
-  css.push(`  --ih-primary: ${theme.primaryColor || '#4f46e5'};`);
-  css.push(
-    `  --ih-primary-dark: ${theme.primaryDark || darkenColor(theme.primaryColor || '#4f46e5')};`
-  );
-  css.push(`  --ih-accent: ${theme.accentColor || '#10b981'};`);
-  css.push(`  --ih-bg: ${theme.backgroundColor || '#f5f7f8'};`);
-  css.push(`  --ih-surface: ${theme.surfaceColor || '#ffffff'};`);
-  css.push(`  --ih-text: ${theme.textColor || '#1a1a2e'};`);
-  css.push(`  --ih-text-muted: ${theme.textMutedColor || '#6b7280'};`);
-
-  // Add any additional CSS variables from the theme
-  if (theme.cssVariables && typeof theme.cssVariables === 'object') {
-    for (const [name, value] of Object.entries(theme.cssVariables)) {
-      if (typeof value === 'string') {
-        const sanitizedName = sanitizeCSSName(name);
-        if (sanitizedName) {
-          css.push(`  --${sanitizedName}: ${sanitizeCSSValue(value)};`);
-        }
-      }
-    }
-  }
-
-  css.push('}', '');
-
-  // Dark mode variables
-  css.push('[data-theme="dark"] {');
-  const darkMode = theme.darkMode || {};
-  css.push(`  --ih-primary: ${darkMode.primaryColor || theme.primaryColor || '#4f46e5'};`);
-  css.push(
-    `  --ih-primary-dark: ${darkMode.primaryDark || darkenColor(darkMode.primaryColor || theme.primaryColor || '#4f46e5')};`
-  );
-  css.push(`  --ih-accent: ${darkMode.accentColor || theme.accentColor || '#10b981'};`);
-  css.push(`  --ih-bg: ${darkMode.backgroundColor || '#1a1a2e'};`);
-  css.push(`  --ih-surface: ${darkMode.surfaceColor || '#16213e'};`);
-  css.push(`  --ih-text: ${darkMode.textColor || '#f5f5f5'};`);
-  css.push(`  --ih-text-muted: ${darkMode.textMutedColor || '#a0a0a0'};`);
-
-  // Add dark mode specific CSS variables
-  if (darkMode.cssVariables && typeof darkMode.cssVariables === 'object') {
-    for (const [name, value] of Object.entries(darkMode.cssVariables)) {
-      if (typeof value === 'string') {
-        const sanitizedName = sanitizeCSSName(name);
-        if (sanitizedName) {
-          css.push(`  --${sanitizedName}: ${sanitizeCSSValue(value)};`);
-        }
-      }
-    }
-  }
-
-  css.push('}');
-
-  return css.join('\n');
-}
-
-/**
- * Get default theme CSS when no theme is configured
- * @returns {string} Default CSS
- */
-function getDefaultThemeCSS() {
-  return `:root {
-  --ih-primary: #4f46e5;
-  --ih-primary-dark: #4338ca;
-  --ih-accent: #10b981;
-  --ih-bg: #f5f7f8;
-  --ih-surface: #ffffff;
-  --ih-text: #1a1a2e;
-  --ih-text-muted: #6b7280;
-}
-
-[data-theme="dark"] {
-  --ih-primary: #4f46e5;
-  --ih-primary-dark: #4338ca;
-  --ih-accent: #10b981;
-  --ih-bg: #1a1a2e;
-  --ih-surface: #16213e;
-  --ih-text: #f5f5f5;
-  --ih-text-muted: #a0a0a0;
-}`;
-}
-
-/**
- * Darken a hex color by a percentage
- * @param {string} hex - Hex color (e.g., #4f46e5 or #fff)
- * @param {number} percent - Percentage to darken (default: 10)
- * @returns {string} Darkened hex color
- */
-function darkenColor(hex, percent = 10) {
-  if (!hex || typeof hex !== 'string') return '#4338ca';
-
-  // Remove # if present
-  hex = hex.replace(/^#/, '');
-
-  // Expand 3-character shorthand to 6-character format
-  if (hex.length === 3) {
-    hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-  }
-
-  // Validate hex length
-  if (hex.length !== 6) {
-    return '#4338ca'; // Return default if invalid
-  }
-
-  // Parse RGB values
-  let r = Number.parseInt(hex.substring(0, 2), 16);
-  let g = Number.parseInt(hex.substring(2, 4), 16);
-  let b = Number.parseInt(hex.substring(4, 6), 16);
-
-  // Handle NaN from invalid hex
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
-    return '#4338ca';
-  }
-
-  // Darken each component
-  r = Math.max(0, Math.floor(r * (1 - percent / 100)));
-  g = Math.max(0, Math.floor(g * (1 - percent / 100)));
-  b = Math.max(0, Math.floor(b * (1 - percent / 100)));
-
-  // Convert back to hex
-  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
-}
-
-/**
- * Sanitize CSS variable name to prevent injection
- * @param {string} name - Variable name
- * @returns {string|null} Sanitized name or null if invalid
- */
-function sanitizeCSSName(name) {
-  // Only allow alphanumeric, hyphens, and underscores
-  const sanitized = String(name).replaceAll(/[^a-zA-Z0-9_-]/g, '');
-  // Return null if sanitized name is empty
-  return sanitized.length > 0 ? sanitized : null;
-}
-
-/**
- * Sanitize CSS value to prevent injection
- * @param {string} value - CSS value
- * @returns {string} Sanitized value
- */
-function sanitizeCSSValue(value) {
-  // Remove potentially dangerous characters and patterns
-  return String(value)
-    .replaceAll(/[;{}]/g, '') // Remove CSS structural characters
-    .replaceAll('\\', '') // Remove backslashes
-    .replaceAll(/[<>]/g, '') // Remove angle brackets
-    .trim();
-}
-
-/**
- * Generate ETag from theme configuration
- * @param {Object} theme - Theme configuration
+ * Generate the ETag from the served CSS, so it changes exactly when the
+ * response does (a stock value edit that changes nothing keeps it).
+ * @param {string} css - The generated CSS
  * @returns {string} ETag value
  */
-function generateETag(theme) {
-  const content = JSON.stringify(theme || {});
-  const hash = crypto.createHash('md5').update(content).digest('hex').substring(0, 16);
+function generateETag(css) {
+  const content = String(css);
+  const hash = crypto.createHash('sha256').update(content).digest('hex').substring(0, 16);
   return `"theme-${hash}"`;
 }
 
@@ -206,18 +83,17 @@ export default function registerThemeRoutes(app) {
       const uiConfig = configCache.getUI();
       const theme = uiConfig?.data?.theme || {};
 
-      // Generate CSS content
-      const cssContent = generateThemeCSS(theme);
-
-      // Add custom CSS if provided
-      let fullCSS = cssContent;
-      const customCSS = uiConfig?.data?.customStyles?.css;
-      if (customCSS && typeof customCSS === 'string') {
-        fullCSS += '\n\n/* Custom CSS */\n' + customCSS;
-      }
+      // Only the variables: the custom CSS (`customStyles.css`) reaches the
+      // page through one channel, a <style> the client appends last in <head>
+      // (client/src/shared/theme/useThemeStyles.js), where its own @import
+      // rules work and it wins over the app CSS.
+      // Sized for the look the page shows, as index.html and /api/configs/ui
+      // resolve it (resolveLook in shared/looks.js: IntraFind unless
+      // `theme.look` is 'classic'); the ETag below follows the CSS.
+      const fullCSS = generateThemeCSS(theme, { look: resolveLook(theme) });
 
       // Generate ETag for caching
-      const etag = generateETag({ theme, customCSS: customCSS || '' });
+      const etag = generateETag(fullCSS);
 
       // Check If-None-Match header
       const ifNoneMatch = req.get('If-None-Match');
