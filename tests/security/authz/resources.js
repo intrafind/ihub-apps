@@ -1150,6 +1150,8 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/help/pages/:pageName':
+    'A Help page that ships with the build, the same for every user; no user-owned resource',
   'GET /api/auth/oidc/:provider': 'Sign-in redirect to a configured OIDC provider; no resource',
   'GET /api/auth/oidc/:provider/callback': 'OIDC sign-in callback; needs an external provider',
   'GET /.well-known/oauth-authorization-server/{*issuerPath}': 'Public OAuth metadata (RFC 8414)',
