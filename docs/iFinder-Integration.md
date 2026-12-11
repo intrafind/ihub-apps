@@ -1,5 +1,5 @@
 ---
-description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iHub inside iFinder, troubleshooting and a query cheat sheet."
+description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iFinder inside iHub, iHub inside iFinder, troubleshooting and a query cheat sheet."
 audience: admin
 type: how-to
 adminPage: /admin/integrations
@@ -108,6 +108,9 @@ Advanced fields are folded away in the wizard.
 | Default search profile | `defaultSearchProfile` | `searchprofile-standard` | Searched when neither the chat nor the model names a profile. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
+| Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
+| iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
 | Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. A project's iFinder picker waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
@@ -768,6 +771,103 @@ user's groups, otherwise the list says so. See
 [Auto-Send and URL Parameters](auto-send-feature.md#document-attachment-from-an-integration) and
 [Chat and Scheduled-Task Files](chat-files.md#in-the-ui).
 
+## iFinder inside iHub
+
+iHub can show iFinder's own search page: the search field, the results, the filters and the
+iAssistant. Users open it from **Document search** in the iHub sidebar. It opens at `/search`
+next to the sidebar, so users never leave iHub. iHub signs them in to iFinder: there is no second
+sign-in.
+
+| Where | What | Needed |
+| --- | --- | --- |
+| **Admin → Integrations** → iFinder | Turn on **Search page in iHub** (`searchUiEnabled`) | Always |
+| iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com`, see [Set up iFinder](#set-up-ifinder) | Always |
+| iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
+| **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
+| **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
+
+How it works:
+
+- The page loads the web UI from iFinder (`/js/entrypoint.js` and `/configs/config.json`). It
+  always matches the iFinder version you run, and iFinder's own configuration and roles apply.
+- The page asks iHub for a token for the signed-in user
+  (`POST /api/integrations/ifinder/search-ui/_token`). iHub signs it like the tokens of the
+  iFinder tools, but it lives five minutes at most. The page asks for a new one before it expires. With
+  the [OIDC token exchange](ifinder-oidc-jwt.md#shared-oidc-provider-token-exchange), the provider
+  sets the lifetime.
+- The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
+  in its CORS whitelist.
+- The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
+  shared link opens the same search.
+
+Only signed-in users whose groups grant the iFinder installation see the page. Anonymous users
+never see it: iFinder needs a real user.
+
+### Set up iFinder
+
+iFinder needs no code change for the search page. You set two things in iFinder's configuration.
+Both are needed because the browser calls iFinder directly from iHub's page.
+
+1. **Allow iHub's address.** Add iHub's origin to `searchbar.api.cors.whitelist`. Write scheme,
+   host and port only, without a path: `https://ihub.example.com`, also when iHub runs under
+   `/ihub`. `*.example.com` allows every host of that domain. Without the entry, iFinder still
+   answers, but the browser drops the answer: the configuration, the searches and the icons fail.
+2. **Accept tokens from the browser.** Turn on iFinder's OAuth2 resource server and point it at the
+   issuer of iHub's tokens, as in [Configure iFinder](ifinder-oidc-jwt.md#step-2-configure-ifinder):
+   `intrafind.security.auth.enable-oauth2-resource-server: true` and
+   `spring.security.oauth2.resourceserver.jwt.issuer-uri`. iFinder with the authentication method
+   `jwt` accepts them already. If the iFinder tools in iHub work with *JWT signed by iHub* or the
+   token exchange, this part is done.
+
+The second point matters twice. Without it, iFinder ignores the token and treats every call as
+not signed in. Calls that send data also fail iFinder's CSRF check: it needs a cookie that iHub's
+page cannot read, and iFinder skips the check only for calls with a token.
+
+What you do not need:
+
+- **No frame settings.** The page does not use a frame, so iFinder's `X-Frame-Options` and
+  `frame-ancestors` do not matter, and browsers that block third-party cookies do not break it.
+- **No sign-in for the web UI files.** iFinder serves `/js/entrypoint.js`, `/js/entrypoint.css`,
+  `/js/fonts/` and `/assets/` without a sign-in. Everything else carries the user's token.
+
+Check these if they apply to you:
+
+- **A sign-in gateway in front of iFinder.** It must let the files above through without a
+  sign-in. It must also pass calls that carry an `Authorization: Bearer` header to iFinder.
+- **Links that open iFinder in a new tab.** The new tab has no token from iHub. It needs
+  iFinder's own sign-in, as before.
+
+### Colours of the search page
+
+By default the search page shows iHub's colours, font and corners, so it looks like the rest of
+iHub. You customize it in iHub: change the theme under **Admin → UI Customization → Theme &
+styles**, and the search page follows at once. To keep iFinder's own theme, set **Colours of the
+search page** to *iFinder's colours* on the iFinder installation (`searchUiColors: "ifinder"`).
+
+With iHub's colours, iHub sets iFinder's theme variables (`--ifs-primary-color` and 27 more) to
+its own theme. This is the mapping of [Import your iFinder theme](ui.md#import-your-ifinder-theme),
+used the other way round. It changes nothing in iFinder and only applies while the page is open.
+
+Limits:
+
+- **Light mode only.** In dark mode the page keeps iFinder's colours: iFinder has no dark colours.
+- **Not every colour.** iHub sets the main colours: primary, text, background, borders, focus,
+  links, highlight and the status colours. Some shades, shadows, the date picker and the loading
+  placeholders keep iFinder's colours.
+- **iFinder themes that force their colours** with `!important` keep them.
+
+### Troubleshooting the search page
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| No **Document search** in the sidebar | The page is off, or the user's groups do not grant iFinder | Turn on **Search page in iHub**; grant the installation to the user's group |
+| "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address** (a plain `https://` address, without `?` or `#`); open the script's address in the browser |
+| The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
+| iFinder answers `401` although the resource server is on | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |
+| Every search fails with `401` or `403` | iFinder's OAuth2 resource server is off, so it ignores the token | Turn it on, see [Set up iFinder](#set-up-ifinder) |
+| Icons are missing | The icon font is blocked: iHub's address is not in the CORS whitelist | Add it to `searchbar.api.cors.whitelist` |
+| A content security policy blocks the script | A proxy in front of iHub sets one | Allow scripts and connections to the iFinder address |
+
 ## iHub inside iFinder
 
 From iFinder 6.9.1, iFinder shows iHub in its own search interface: an **iHub** entry in the app
@@ -1028,3 +1128,6 @@ sorting. `title`, `content`, `url` and `subject` have no `.keyword`.
 3. Installation granted to the right groups.
 4. Apps bind `ifinder` (and `iassistant`), or use the shipped **iFinder Search** app.
 5. iAssistant installed on `ifinder`, `iassistant-conversation` model enabled, **Test** green.
+6. Optional, the search page in iHub: **Search page in iHub** on, iHub's address in iFinder's
+   `searchbar.api.cors.whitelist`, and iFinder's OAuth2 resource server on
+   ([Set up iFinder](#set-up-ifinder)).
