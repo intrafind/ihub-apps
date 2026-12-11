@@ -1,4 +1,6 @@
 /* global Office, document */
+// First import: in Bundled mode it defines `Office` before the modules below run.
+import './officeJsBundled.js';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import './office.css';
@@ -20,6 +22,8 @@ import { initOfficeTheme } from '../src/features/office/utilities/officeTheme';
 import { isPopoutPage } from '../src/features/office/utilities/officePopout';
 import { connectPopoutToPane } from '../src/features/office/utilities/officePopoutChild';
 import { OFFICE_CHAT_PATH } from '../src/features/office/utilities/officeStartPage';
+import { fetchUIConfig } from '../src/api';
+import { loadEmbeddedTheme, markSurface } from '../src/shared/theme/loadThemeStylesheet';
 
 /**
  * Derive the base path from the current URL so the config fetch works
@@ -37,6 +41,9 @@ function detectBasePath() {
 // Re-run inside onReady: only then are Office.context.officeTheme and the
 // OfficeThemeChanged event available for "auto" mode.
 initOfficeTheme();
+
+// `<html data-surface="office">` lets admins scope custom CSS to the task pane.
+markSurface('office');
 
 /**
  * The Outlook host adapter: popup-window auth dialog + Outlook mailbox context.
@@ -128,6 +135,8 @@ async function startPopout(rootEl) {
   }
   storeSelectedApp(init.chat?.app ?? null);
   installOfficeAuthInterceptor(init.config);
+  // Customer theme colours and custom CSS (not awaited: the chat need not wait).
+  void loadEmbeddedTheme(fetchUIConfig);
 
   await renderOfficeApp(rootEl, {
     config: init.config,
@@ -167,6 +176,9 @@ Office.onReady(async () => {
   // Passing config stores it in officeAuth so the SSE hook and Axios interceptor
   // can call refreshTokenOrExpireSession() without threading config everywhere.
   installOfficeAuthInterceptor(config);
+
+  // Customer theme colours and custom CSS (not awaited: the pane need not wait).
+  void loadEmbeddedTheme(fetchUIConfig);
 
   // ItemChanged fires when the pinned pane shows a different email; listeners
   // re-read the item. SelectedItemsChanged is deliberately not handled: it

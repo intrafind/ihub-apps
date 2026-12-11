@@ -251,7 +251,7 @@ export default function MemoryEditor({
                 type="button"
                 onClick={handleSave}
                 disabled={saving || overLimit || body === savedBody}
-                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-sm text-sm disabled:opacity-50"
+                className="px-4 py-1.5 bg-primary hover:bg-primary-hover text-white rounded-sm text-sm disabled:opacity-50"
               >
                 {saving ? t('memoryEditor.saving', 'Saving…') : t('memoryEditor.save', 'Save')}
               </button>

@@ -13,7 +13,7 @@ import Icon from '../../../shared/components/Icon';
  * @param {'sm'|'md'} [props.size='md']
  */
 export default function IntegrationLogo({ row, size = 'md' }) {
-  const box = size === 'sm' ? 'h-4 w-4 text-[9px]' : 'h-6 w-6 text-xs';
+  const box = size === 'sm' ? 'h-4 w-4 text-xs' : 'h-6 w-6 text-xs';
   if (row?.icon) {
     return (
       <img src={row.icon} alt="" aria-hidden="true" className={`${box} rounded object-contain`} />

@@ -12,7 +12,7 @@ import Icon from './Icon';
  * Compact, embeddable app list panel.
  *
  * Fetches apps via fetchApps() (uses apiClient — works with the Office auth interceptor).
- * Renders AppCard variant="compact" for each app.
+ * Renders the shared AppCard (`variant="row"`) for each app.
  *
  * @param {Function} onSelect - Called with the selected app object
  * @param {string} [language='en'] - Locale for app name/description
@@ -112,18 +112,21 @@ function AppListPanel({
         </div>
       )}
       <div className="relative flex-1 overflow-y-auto">
-        <div className="p-4 grid gap-4 grid-cols-1">
+        <ul className="p-4 grid gap-2 grid-cols-1">
           {visibleApps.map(app => (
-            <AppCard
-              key={app.id}
-              app={app}
-              variant="compact"
-              onClick={onSelect}
-              language={language}
-              isFavorite={favoritesEnabled ? favoriteIds.includes(app.id) : false}
-              onToggleFavorite={favoritesEnabled ? onToggleFavorite : undefined}
-            />
+            <li key={app.id}>
+              <AppCard
+                app={app}
+                variant="row"
+                onSelect={onSelect}
+                language={language}
+                isFavorite={favoritesEnabled ? favoriteIds.includes(app.id) : false}
+                onToggleFavorite={favoritesEnabled ? onToggleFavorite : undefined}
+              />
+            </li>
           ))}
+        </ul>
+        <div className="px-4">
           {!isLoading && visibleApps.length === 0 && (
             <p className="text-sm text-slate-400 text-center py-8 dark:text-slate-500">
               {favoritesEnabled && favoritesOnly

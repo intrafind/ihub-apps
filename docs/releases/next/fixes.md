@@ -12,3 +12,27 @@ In a project's **Add item** dialog, each kind of item was a separate Tab stop.
   Shift+Enter step through the highlights.
 - Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
   this now also holds for a source's preview and details opened from the sources sheet.
+
+## Chat: placeholders, the message box and the rating dialog meet WCAG AA
+
+**For:** users
+
+Some parts of the chat were hard to see or to use with a screen reader:
+
+- Placeholder text and the message box border now have enough contrast.
+- Icon buttons under a message have names, and each message says who wrote it.
+- The rating dialog works with the keyboard, has a dark style and shows errors inside it.
+- Small labels and badges are now at least 12 pixels in size.
+
+**Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: a changed rating counts once in the feedback reports
+
+**For:** admins
+
+When a user rated an answer and then changed the rating, both ratings were listed and counted. Now
+**Admin → Usage Reports** lists and counts only the latest rating of each answer. This holds for
+star ratings and thumbs alike. Ratings stored before this release that cannot be matched to an
+answer still count each.
+
+**Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)

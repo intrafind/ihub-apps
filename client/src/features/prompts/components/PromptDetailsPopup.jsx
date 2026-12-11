@@ -144,7 +144,7 @@ function PromptDetailsPopup({ prompt, isOpen, onClose }) {
             {Object.keys(prompt.name || {}).map(lang => (
               <span
                 key={lang}
-                className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300"
+                className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-chip text-chip-fg"
               >
                 {lang.toUpperCase()}
               </span>
