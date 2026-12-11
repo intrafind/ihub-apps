@@ -69,7 +69,7 @@ function NavItem({ icon, label, to, external = false, onClick, active, badge = n
       />
       <span className="flex-1 min-w-0 truncate">{label}</span>
       {badge ? (
-        <span className="ml-auto text-xs rounded-full bg-nav-active-strong text-nav-active-primary-strong px-2 py-0.5">
+        <span className="ml-auto text-xs rounded-full bg-nav-active-strong text-nav-active-primary-badge px-2 py-0.5">
           {badge}
         </span>
       ) : null}
