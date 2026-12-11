@@ -35,10 +35,12 @@ import {
   CONTROL_BORDER_START_PERCENT,
   controlBorderSurfacePercent,
   NAV_ACTIVE_PRIMARY_PERCENT,
+  NAV_ACTIVE_STRONG_PRIMARY_PERCENT,
   derivesMutedText,
   getEffectiveThemeColors,
   mutedTextPercent,
-  navActiveColors
+  navActiveColors,
+  navActivePrimaryText
 } from './themeContrast.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
@@ -198,10 +200,25 @@ function navActiveText(colors) {
   return 'var(--if-fg)';
 }
 
+/**
+ * The primary-coloured text of the active sidebar items (labels, icons, badges)
+ * on a customised page colour: the primary, mixed towards black or white until
+ * it reaches 4.5:1 on the row and badge fills (`navActivePrimaryText`).
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function navActivePrimary(colors) {
+  const choice = navActivePrimaryText(colors);
+  if (!choice || choice.percent >= 100) return 'var(--if-primary)';
+  if (choice.percent <= 0) return choice.partner;
+  return `color-mix(in oklab, var(--if-primary) ${choice.percent}%, ${choice.partner})`;
+}
+
 /** Derived declarations whose value depends on the mode's colours. */
 const DERIVED_FROM_COLORS = Object.freeze({
   '--ih-border-control': controlBorder,
-  '--ih-nav-active-text': navActiveText
+  '--ih-nav-active-text': navActiveText,
+  '--ih-nav-active-primary': navActivePrimary
 });
 
 /**
@@ -215,7 +232,11 @@ export const DERIVED_FILL_VARIABLES = Object.freeze({
     // The active sidebar row: the primary tinted into the sidebar fill, and a
     // text colour paired with it (the value here is replaced by navActiveText).
     '--ih-nav-active': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_PRIMARY_PERCENT}%, var(--if-sunken))`,
-    '--ih-nav-active-text': 'var(--if-fg)'
+    '--ih-nav-active-text': 'var(--if-fg)',
+    // Badges in the sidebar (a stronger tint) and the primary-coloured text of
+    // the active items, paired with both fills (replaced by navActivePrimary).
+    '--ih-nav-active-strong': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_STRONG_PRIMARY_PERCENT}%, var(--if-sunken))`,
+    '--ih-nav-active-primary': 'var(--if-primary)'
   }),
   surfaceColor: Object.freeze({
     '--ih-surface-muted': towardText('--if-surface', 94),

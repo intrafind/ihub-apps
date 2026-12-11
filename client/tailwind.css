@@ -82,6 +82,9 @@
   --color-primary-subtle-strong: var(--if-primary-subtle-strong);
   --color-nav-active: var(--if-nav-active);
   --color-fg-nav-active: var(--if-fg-nav-active);
+  --color-nav-active-strong: var(--if-nav-active-strong);
+  --color-nav-active-primary: var(--if-nav-active-primary);
+  --color-nav-active-primary-strong: var(--if-nav-active-primary-strong);
   --color-on-primary: var(--if-on-primary);
   --color-secondary: var(--if-secondary);
 

@@ -104,6 +104,11 @@
      so the text stays readable on the tint whatever the page colour is. */
   --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
   --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-700));
+  /* Primary-coloured text on those fills (labels, icons, rail), and the
+     stronger badge fill; derived together with the fill above. */
+  --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
+  --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-700));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */
@@ -188,6 +193,9 @@
   --if-primary-subtle-strong: color-mix(in oklab, var(--if-primary-900) 50%, transparent);
   --if-nav-active: var(--ih-nav-active, var(--if-primary-subtle));
   --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-300));
+  --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
+  --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-300));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */

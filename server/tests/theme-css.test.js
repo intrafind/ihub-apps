@@ -328,6 +328,77 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
       const dark = ruleBody(css, 'html[data-theme="dark"]');
       assert.match(dark, /--ih-nav-active: initial;/);
       assert.match(dark, /--ih-nav-active-text: initial;/);
+      assert.match(dark, /--ih-nav-active-strong: initial;/);
+      assert.match(dark, /--ih-nav-active-primary: initial;/);
+    });
+
+    /**
+     * The primary-coloured text of the active items (NavItem label and icon,
+     * rail, badge) and the row and badge fills, as the screen shows them.
+     */
+    const activePrimary = (theme, mode = 'dark') => {
+      const selector = mode === 'dark' ? 'html[data-theme="dark"]' : 'html:root';
+      const rule = ruleBody(generateThemeCSS(theme), selector);
+      const fillPercent = name => {
+        const match = new RegExp(
+          `${name}: color-mix\\(in oklab, var\\(--if-primary\\) (\\d+)%, var\\(--if-sunken\\)\\);`
+        ).exec(rule);
+        assert.ok(match, `${name} in ${rule}`);
+        return Number(match[1]) / 100;
+      };
+      const textMatch = /--ih-nav-active-primary: ([^;]+);/.exec(rule);
+      assert.ok(textMatch, rule);
+      const { primaryColor, backgroundColor, textColor } = getEffectiveThemeColors(theme)[mode];
+      const sunken = toHex(mixOklab(backgroundColor, textColor, 0.96));
+      const fills = [
+        toHex(mixOklab(primaryColor, sunken, fillPercent('--ih-nav-active'))),
+        toHex(mixOklab(primaryColor, sunken, fillPercent('--ih-nav-active-strong')))
+      ];
+      const declaration = textMatch[1];
+      const mix = /^color-mix\(in oklab, var\(--if-primary\) (\d+)%, (#[0-9a-f]{6})\)$/.exec(
+        declaration
+      );
+      let text;
+      if (declaration === 'var(--if-primary)') text = primaryColor;
+      else if (mix) text = toHex(mixOklab(primaryColor, mix[2], Number(mix[1]) / 100));
+      else text = declaration;
+      return { fills, text, declaration };
+    };
+
+    it('pairs the primary-coloured text with the row and badge fills on a white dark-mode page', () => {
+      const { fills, text } = activePrimary({ darkMode: { backgroundColor: '#ffffff' } });
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('darkens a light primary until it reaches 4.5:1 on a light page', () => {
+      const theme = { primaryColor: '#ffd400', darkMode: { backgroundColor: '#f5f5f5' } };
+      const { fills, text, declaration } = activePrimary(theme);
+      assert.match(
+        declaration,
+        /^(color-mix\(in oklab, var\(--if-primary\) \d+%, #000000\)|#000000)$/
+      );
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('lightens the primary on a dark page and works with oklch() colours', () => {
+      for (const theme of [
+        { darkMode: { backgroundColor: '#000000' } },
+        { primaryColor: '#003557', darkMode: { backgroundColor: '#111111' } },
+        { primaryColor: 'oklch(55% 0.2 30)', darkMode: { backgroundColor: 'oklch(97% 0.01 90)' } }
+      ]) {
+        const { fills, text } = activePrimary(theme);
+        for (const fill of fills) {
+          assert.ok(
+            contrastRatio(text, fill) >= 4.5,
+            `${JSON.stringify(theme)}: ${text} on ${fill}`
+          );
+        }
+      }
+    });
+
+    it('derives the pair in light mode too', () => {
+      const { fills, text } = activePrimary({ backgroundColor: '#1a1a1a' }, 'light');
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
     });
   });
 
