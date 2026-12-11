@@ -251,7 +251,7 @@ footer{font-size:14px;color:var(--muted)}
   <div class="top">
    <div>
     <h1>iHub in the iFinder family: UI design concept</h1>
-    <p class="lead">iHub should look and work like a member of the iFinder and iAssistant family, whether it runs on its own or inside iFinder. New versions get iFinder's colours, typeface, shapes, screen layout and answer patterns as <b>the standard look</b>, switched on for every install in one release. iHub keeps its dark mode and everything else it does better.</p>
+    <p class="lead">iHub should look and work like a member of the iFinder and iAssistant family, whether it runs on its own or inside iFinder. New versions get iFinder's colours, typeface, shapes, screen layout and answer patterns as <b>the standard look</b>, switched on for every install in one release; today's look stays selectable as Classic. iHub keeps its dark mode and everything else it does better.</p>
    </div>
    <div>
     <div class="seg" role="group" aria-label="Show the chat screen as">
@@ -420,12 +420,13 @@ footer{font-size:14px;color:var(--muted)}
     <tr><td data-l="Has">Stock theme values</td><td data-l="Does">Replaces them with the IntraFind values</td></tr>
     <tr><td data-l="Has">Theme colours an admin changed (without effect until now)</td><td data-l="Does">Keeps them; they now apply, through the contrast guard</td></tr>
     <tr><td data-l="Has">A changed header colour</td><td data-l="Does">Carries it over as the primary colour, so the brand stays</td></tr>
-    <tr><td data-l="Has">Custom CSS</td><td data-l="Does">Leaves it untouched and asks the admin to check it</td></tr>
+    <tr><td data-l="Has">Custom CSS</td><td data-l="Does">Leaves it untouched and keeps the Classic look until the admin switches</td></tr>
     <tr><td data-l="Has">Its own iFinder theme</td><td data-l="Does">Nothing automatic: the admin imports it, later it syncs</td></tr>
    </tbody>
   </table>
   </div>
   <p style="margin-top:16px"><b>A customer's own iFinder colours, without embedding.</b> In Theme &amp; styles, an admin uploads their iFinder theme file. iHub reads only the <code>--ifs-*</code> values, checks them and shows a preview. Later, iFinder serves its resolved colours read-only, and iHub syncs them through the configured iFinder connection. Then a customer brands iFinder once, and both products follow.</p>
+  <p><b>Classic stays selectable.</b> Admins can keep today's colours, font and shapes as the Classic look. Layout and features are the same in both looks, so no screen exists twice.</p>
  </div>
 </section>
 
@@ -440,7 +441,7 @@ footer{font-size:14px;color:var(--muted)}
 
 <section class="band grey" id="decisions">
  <div class="wrap">
-  <h2>Decisions: two taken, ten open</h2>
+  <h2>Decisions: three taken, nine open</h2>
   <div class="scroll">
   <table class="stack dec">
    <thead><tr><th>#</th><th>Question</th><th>Our recommendation</th><th>Who decides</th></tr></thead>
@@ -499,7 +500,7 @@ document.getElementById('rm').innerHTML=R.map(r=>`<div class="row"><div><b>${r[0
 const D=[
  ['Which colour is "IntraFind": iFinder product green, or corporate navy (iHub\'s current header colour)?','Green for the product; navy stays a custom option','Product, marketing'],
  ['Is the IntraFind look the default?','Decided: yes, for every install, new and existing, embedded or not, from one release','Product'],
- ['Keep today\'s look selectable as "Classic" for one release? (a compatibility shim)','Open: decide before building it','Product'],
+ ['Keep today\'s look selectable as "Classic"?','Decided: yes, with no planned removal; same layout and features, only colours, font and shapes differ','Product'],
  ['Name of the switching release','"iHub 6", in step with iFinder 6','Product, marketing'],
  ['Thumbs feedback replaces the 1–5 scale. How is it stored?','Up = 5, down = 1, so reports keep working; stars stay as an app setting','Product, analytics'],
  ['Theme colours customers set earlier start to apply. Accept or reset?','Accept, through the contrast guard, in the breaking-change note','Product'],

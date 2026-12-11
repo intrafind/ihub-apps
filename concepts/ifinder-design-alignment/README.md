@@ -8,7 +8,7 @@ iHub should look and behave like a member of the iFinder / iAssistant family, wi
 
 We propose five moves:
 
-1. **The IntraFind look becomes iHub's standard look.** iFinder's colours, Lato, its shapes and its focus ring, plus a matching dark mode, for every install, embedded or not. It arrives in one announced release ("iHub 6"). A migration keeps what admins customised, and a customer's own iFinder colours can be imported (see [How the new look ships](#how-the-new-look-ships)).
+1. **The IntraFind look becomes iHub's standard look.** iFinder's colours, Lato, its shapes and its focus ring, plus a matching dark mode, for every install, embedded or not. It arrives in one announced release ("iHub 6"). Today's look stays selectable as "Classic". A migration keeps what admins customised, and a customer's own iFinder colours can be imported (see [How the new look ships](#how-the-new-look-ships)).
 2. **A token layer first.** Today iHub hard-codes its colours, so the customer theme colours in `ui.json` have no visible effect. Semantic tokens fix that, and they are what the new look runs on.
 3. **The same screen layout as iFinder:** an icon rail, then a panel for the current area, then the content, then an optional right panel. Inside iFinder, iHub keeps its chat panel, so users can reach their apps and recent chats again.
 4. **Inside iFinder, iHub takes iFinder's colours live.** iFinder sends its current design tokens to the iHub frame, including every customer override. When an admin changes iFinder's styling, the embedded iHub changes with it, without a second configuration in iHub.
@@ -169,7 +169,7 @@ A config migration (`server/migrations/V{NNN}__intrafind_look.js`) runs at the f
 | Stock theme values (indigo `#4f46e5` and the other shipped defaults) | Replaces them with the IntraFind values | "Your iHub gets the IntraFind look." |
 | Theme colours an admin changed (`theme.*`, without effect until now) | Keeps them. They now take effect, through the contrast guard | "The colours you set under Theme & styles now apply. Check them." |
 | A changed header colour (`header.defaultColor`), the only colour that worked so far | Copies it into `theme.primaryColor` if that is still stock, so the customer's brand carries over | "Your header colour is now your primary colour." |
-| Custom CSS (`customStyles.css` in `ui.json`) | Leaves it untouched. Admin → System shows a notice until an admin confirms they checked it | "Custom CSS was written for the old look. Check it." |
+| Custom CSS (`customStyles.css` in `ui.json`) | Leaves it untouched and sets the look to **Classic**, because that CSS was written for it. Admin → System suggests switching once the CSS is checked | "You stay on the Classic look because of your custom CSS. Switch when it is ready." |
 | Its own iFinder theme | Nothing automatic; see the next section | "Import your iFinder colours under Theme & styles." |
 
 The change counts as a **breaking change** under the release rules (it changes a default and asks admins to check something). So the release note gets **Affects you if**, **What to do** and **If you do nothing**.
@@ -180,6 +180,16 @@ Many customers have their own iFinder theme. The IntraFind defaults alone would 
 
 1. **Import, available with the new look.** In **Admin → UI Customization → Theme & styles**, an admin pastes or uploads their iFinder theme file (`custom-overrides.scss`, or the compiled `custom.css`). iHub reads only the `--ifs-*` declarations, validates each value, maps it onto its tokens and shows a preview with contrast warnings before saving. Everything else in the file is ignored.
 2. **Sync, with an iFinder change.** iFinder serves its resolved token values read-only at a fixed address. Today the compiled theme file's name and location differ per install (`custom-css=` build option), so iHub cannot find it reliably. With the iFinder integration configured, iHub fetches the values through `httpFetch()`, which honours the SSL whitelist and proxy. It fetches on save and once a day, applies them like an import, and shows "Synced from iFinder" with the time. Then a customer brands iFinder once, and both products follow, embedded or not.
+
+### Classic stays selectable
+
+**Admins can keep today's look.** **Admin → UI Customization → Theme & styles** offers two looks (`theme.look`): **IntraFind** (the default) and **Classic**. Neither has a planned removal date.
+
+- **Classic is a look, not a second product.** It is today's colours (indigo), font (Inter), radii and shadows, defined as a set of token values on the same token layer. Layout and features are the same in both looks: the icon rail, the answer toolbar, thumbs feedback and the command menu appear in Classic too. So no screen exists twice, and Classic costs one set of token values plus its visual tests.
+- **Dark mode exists in both looks.**
+- **Customer colours and imports work in both looks.** An admin's own primary colour, an imported iFinder theme or the iFinder sync replace the look's colours either way.
+- **Inside iFinder, the host theme bridge still wins** over either look, unless the admin switched it off.
+- **Walkthroughs and the visual tests cover both looks**, so Classic does not degrade unnoticed.
 
 ### Other theming rules
 
@@ -194,13 +204,13 @@ Many customers have their own iFinder theme. The IntraFind defaults alone would 
 |---|---|---|---|
 | 0. Discovery | Brand decision; `--ifs-*` → iHub role mapping; survey of the selectors customers use in custom CSS; confirm Office/extension theming | No | 2 weeks |
 | 1. Token foundation | Semantic tokens in `tailwind.css`; Tailwind's indigo and gray ramps point at the tokens (no class renames); shared components use tokens; `theme.*` takes effect; `theme.css` order fixed; Office and extension load theming; accessibility fixes above; lint rule against new palette classes | Only the accessibility fixes. Classic stays pixel-identical on walkthrough screens | 3–4 weeks |
-| 2. IntraFind look | Light, dark and enhanced-contrast values; Lato; iFinder theme import in the Style Editor; the migration | Behind the internal switch | 3–4 weeks |
+| 2. IntraFind look | Light, dark and enhanced-contrast values; Lato; the Classic look as token values; the look picker and iFinder theme import in the Style Editor; the migration | Behind the internal switch | 3–4 weeks |
 | 3. Pattern alignment | Answer header and toolbar, thumbs feedback, citation chips, one command menu, chat header, right-panel tabs; hosted mode and host theme bridge inside iFinder (with the iFinder Apps team) | Behind the internal switch | 4–6 weeks |
 | **Release "iHub 6"** | The switch is on for every install and removed; migration; breaking-change release note; all docs screenshots retaken once | **Yes, for everyone** | 1–2 weeks |
 | 4. Shell and home (next minor release) | Rail + area panel; admin in the same shell; starter cards; one shared app card | Yes, for everyone | 3–4 weeks |
 | 5. iFinder theme sync | Fetch iFinder's resolved tokens through the iFinder integration, once iFinder serves them | Yes, where configured | 1–2 weeks, plus the iFinder side |
 
-Every phase with a visible change adds a walkthrough under `tests/walkthrough/` (light, dark, German, phone where the layout changes) and a release-note entry in `docs/releases/next/`. Phase 2 adds a gauge `ihub.ui.theme_source` with the closed label set `default | custom | imported | synced | host`, so operators see how installs are themed.
+Every phase with a visible change adds a walkthrough under `tests/walkthrough/` (light, dark, German, phone where the layout changes) and a release-note entry in `docs/releases/next/`. Phase 2 adds a gauge `ihub.ui.theme` with two closed labels, `look` (`intrafind | classic`) and `source` (`default | custom | imported | synced | host`), so operators see how installs are themed.
 
 **Why not just recolour (option A) or a shared package first (option C)?** Recolouring alone leaves the differences users notice most (navigation inside iFinder, the chat header, feedback, citations). A shared package needs both teams and both release trains before anything is visible. We name iHub's tokens after iFinder's roles, so a shared package later only swaps where the values come from. Comparison: [Appendix C §4](03-product-framing.md#4-options).
 
@@ -210,7 +220,7 @@ Every phase with a visible change adds a walkthrough under `tests/walkthrough/` 
 |---|---|---|---|
 | 1 | Which colour is "IntraFind": iFinder product green, or corporate navy `rgb(0,53,87)` (iHub's current `header.defaultColor`)? | iFinder green for the product; navy stays available as a custom primary | Product, marketing |
 | 2 | Is the IntraFind look the default? | **Decided: yes, for every install,** new and existing, embedded or not, from one release | Product |
-| 2a | Keep today's look selectable as "Classic" for one release, for customers whose custom CSS breaks? This is a compatibility shim. | Open: ask before building it | Product |
+| 2a | Keep today's look selectable as "Classic"? | **Decided: yes,** with no planned removal. Classic is a set of token values; layout and features are shared. Installs with custom CSS start on Classic | Product |
 | 2b | Version name of the switching release: "iHub 6" in step with iFinder 6, or the next 5.x minor? | "iHub 6" | Product, marketing |
 | 3 | Thumbs feedback changes the stored data (today a 1–5 scale). Store up = 5, down = 1, or add a new field? | Store 5 / 1 so reports keep working; keep stars behind an app setting | Product, analytics |
 | 4 | `theme.*` colours that customers set earlier start to take effect. Accept, or reset them? | Accept, through the contrast guard; announced in the breaking-change note | Product |
@@ -223,7 +233,8 @@ Every phase with a visible change adds a walkthrough under `tests/walkthrough/` 
 
 ## Risks
 
-- **Custom CSS breaks.** Mitigation: no class or DOM renames; the selector survey in phase 0; the admin notice after the update; decision 2a.
+- **Custom CSS breaks.** Mitigation: no class or DOM renames; the selector survey in phase 0; installs with custom CSS start on Classic.
+- **Classic degrades over time.** Mitigation: it shares layout and features with the IntraFind look; visual tests and walkthroughs cover both looks.
 - **Dormant theme colours suddenly apply.** Mitigation: decision 4 and a release note.
 - **Green fails contrast in dark mode.** Mitigation: separate dark values, checked in CI.
 - **Customers who override iFinder classes rather than tokens.** Those changes do not reach iHub through the bridge. Mitigation: iFinder's theme project already steers customers to tokens; see Appendix D, open question 3.
