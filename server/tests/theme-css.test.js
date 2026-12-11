@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
 import configCache from '../configCache.js';
-import { LOOK_FEATURE_ID } from '../../shared/looks.js';
+import { DEFAULT_LOOK } from '../../shared/looks.js';
 import registerThemeRoutes, {
   CSS_VARIABLE_SELECTORS,
   STOCK_THEME_VALUES,
@@ -364,7 +364,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     ['a mid grey surface with white text', { surfaceColor: '#808080', textColor: '#ffffff' }]
   ]) {
     it(`gives the control border 3:1 on ${label}`, () => {
-      const light = ruleBody(generateThemeCSS(theme), 'html:root');
+      const light = ruleBody(generateThemeCSS(theme, { look: 'classic' }), 'html:root');
       const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
       const { surfaceColor, textColor } = getEffectiveThemeColors(theme).light;
       const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
@@ -387,13 +387,15 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     }
   });
 
-  it('keeps the Classic CSS sized for Classic alone (the IntraFind look is off)', () => {
+  it('keeps the Classic CSS sized for Classic alone, and defaults to the IntraFind look', () => {
     // IntraFind's lighter stock text needs larger shares; Classic must not get them.
     const theme = { surfaceColor: '#a0a4a8' };
-    const classic = generateThemeCSS(theme);
-    assert.equal(classic, generateThemeCSS(theme, { look: 'classic' }));
-    assert.equal(classic, generateThemeCSS(theme, { look: 'unknown' }));
-    assert.notEqual(classic, generateThemeCSS(theme, { look: 'intrafind' }));
+    const classic = generateThemeCSS(theme, { look: 'classic' });
+    const intrafind = generateThemeCSS(theme, { look: 'intrafind' });
+    assert.notEqual(classic, intrafind);
+    // No look or an unknown one means the default look, IntraFind.
+    assert.equal(generateThemeCSS(theme), intrafind);
+    assert.equal(generateThemeCSS(theme, { look: 'unknown' }), intrafind);
     const light = ruleBody(classic, 'html:root');
     const colors = getEffectiveThemeColors(theme, 'classic').light;
     const muted = toHex(
@@ -418,7 +420,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
   it('derives muted text from a customised text colour and keeps 4.5:1', () => {
     const theme = { textColor: '#003557' };
-    const css = generateThemeCSS(theme);
+    const css = generateThemeCSS(theme, { look: 'classic' });
     const light = ruleBody(css, 'html:root');
     const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
     assert.ok(percent >= 60 && percent <= 100);
@@ -432,7 +434,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
   it('derives muted text on a dark surface too', () => {
     const theme = { darkMode: { textColor: '#fde68a', surfaceColor: '#1f2937' } };
-    const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
+    const dark = ruleBody(generateThemeCSS(theme, { look: 'classic' }), 'html[data-theme="dark"]');
     const percent = percentOf(dark, '--ih-text-muted', '--if-fg', 100);
     const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).dark;
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
@@ -442,7 +444,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
   it('derives muted text from a customised surface alone, and resets it in dark mode', () => {
     const theme = { surfaceColor: '#cccccc' };
-    const css = generateThemeCSS(theme);
+    const css = generateThemeCSS(theme, { look: 'classic' });
     const percent = percentOf(ruleBody(css, 'html:root'), '--ih-text-muted', '--if-fg', 100);
     const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).light;
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
@@ -469,7 +471,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
   it('derives muted text and the control border from oklch() and lab() colours', () => {
     const theme = { textColor: 'oklch(30% 0.1 250)', surfaceColor: 'lab(97% 1 3)' };
-    const light = ruleBody(generateThemeCSS(theme), 'html:root');
+    const light = ruleBody(generateThemeCSS(theme, { look: 'classic' }), 'html:root');
     const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
     const { textColor, surfaceColor } = getEffectiveThemeColors(theme).light;
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
@@ -479,9 +481,12 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
   });
 
   describe('the active sidebar row on a customised page colour', () => {
+    // The CSS and the colours the test measures belong to one look: the default.
+    const look = DEFAULT_LOOK;
+
     /** Fill and text of the active row as the screen shows them, from the dark rule. */
     const activeRow = theme => {
-      const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
+      const dark = ruleBody(generateThemeCSS(theme, { look }), 'html[data-theme="dark"]');
       const fillMatch =
         /--ih-nav-active: color-mix\(in oklab, var\(--if-primary\) (\d+)%, var\(--if-sunken\)\);/.exec(
           dark
@@ -489,7 +494,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
       assert.ok(fillMatch, dark);
       const textMatch = /--ih-nav-active-text: ([^;]+);/.exec(dark);
       assert.ok(textMatch, dark);
-      const colors = getEffectiveThemeColors(theme).dark;
+      const colors = getEffectiveThemeColors(theme, look).dark;
       const { textColor } = colors;
       const fill = renderedNavFill(colors, Number(fillMatch[1]) / 100);
       const text =
@@ -519,7 +524,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     });
 
     it('resets the pair in dark mode when only the light page colour changes', () => {
-      const css = generateThemeCSS({ backgroundColor: '#fafaf0' });
+      const css = generateThemeCSS({ backgroundColor: '#fafaf0' }, { look });
       assert.match(ruleBody(css, 'html:root'), /--ih-nav-active: color-mix/);
       const dark = ruleBody(css, 'html[data-theme="dark"]');
       assert.match(dark, /--ih-nav-active: initial;/);
@@ -536,7 +541,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
      */
     const activePrimary = (theme, mode = 'dark') => {
       const selector = mode === 'dark' ? 'html[data-theme="dark"]' : 'html:root';
-      const rule = ruleBody(generateThemeCSS(theme), selector);
+      const rule = ruleBody(generateThemeCSS(theme, { look }), selector);
       const fillPercent = name => {
         const match = new RegExp(
           `${name}: color-mix\\(in oklab, var\\(--if-primary\\) (\\d+)%, var\\(--if-sunken\\)\\);`
@@ -544,7 +549,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
         assert.ok(match, `${name} in ${rule}`);
         return Number(match[1]) / 100;
       };
-      const colors = getEffectiveThemeColors(theme)[mode];
+      const colors = getEffectiveThemeColors(theme, look)[mode];
       const textOf = name => {
         const match = new RegExp(`${name}: ([^;]+);`).exec(rule);
         assert.ok(match, `${name} in ${rule}`);
@@ -625,9 +630,9 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
         primaryDark: '#303030'
       };
       assertReadable(activePrimary(theme, 'light').pairs, 'translucent page');
-      const rule = ruleBody(generateThemeCSS(theme), 'html:root');
+      const rule = ruleBody(generateThemeCSS(theme, { look }), 'html:root');
       const text = /--ih-nav-active-text: ([^;]+);/.exec(rule)[1];
-      const colors = getEffectiveThemeColors(theme).light;
+      const colors = getEffectiveThemeColors(theme, look).light;
       const rowText = text === 'var(--if-fg)' ? colors.textColor : text;
       const fill = renderedNavFill(colors, 0.12);
       assert.ok(contrastRatio(rowText, fill) >= 4.5, `${rowText} on ${fill}`);
@@ -635,9 +640,9 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
     it('falls back to black row text when neither gray-900 nor white reaches 4.5:1', () => {
       const theme = { primaryColor: '#ffffff', textColor: '#ffffff', backgroundColor: '#606060' };
-      const rule = ruleBody(generateThemeCSS(theme), 'html:root');
+      const rule = ruleBody(generateThemeCSS(theme, { look }), 'html:root');
       assert.match(rule, /--ih-nav-active-text: #000000;/);
-      const fill = renderedNavFill(getEffectiveThemeColors(theme).light, 0.12);
+      const fill = renderedNavFill(getEffectiveThemeColors(theme, look).light, 0.12);
       assert.ok(contrastRatio('#000000', fill) >= 4.5, `black on ${fill}`);
       assert.ok(contrastRatio('#ffffff', fill) < 4.5);
       assert.ok(contrastRatio('#101828', fill) < 4.5);
@@ -645,7 +650,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
     it('resets the badge text in dark mode when only the light page colour changes', () => {
       const dark = ruleBody(
-        generateThemeCSS({ backgroundColor: '#fafaf0' }),
+        generateThemeCSS({ backgroundColor: '#fafaf0' }, { look }),
         'html[data-theme="dark"]'
       );
       assert.match(dark, /--ih-nav-active-primary-badge: initial;/);
@@ -739,17 +744,20 @@ describe('GET /api/theme.css', () => {
 
   it('sizes the CSS for the look the page shows, and the ETag follows it', async () => {
     const theme = { surfaceColor: '#a0a4a8' };
-    const off = await request(appWith({ theme: { ...theme, look: 'intrafind' } })).get(
+    // No theme.look: the page shows the default look, IntraFind.
+    const standard = await request(appWith({ theme })).get('/api/theme.css');
+    assert.equal(standard.text, generateThemeCSS(theme, { look: 'intrafind' }));
+    const intrafind = await request(appWith({ theme: { ...theme, look: 'intrafind' } })).get(
       '/api/theme.css'
     );
-    assert.equal(off.text, generateThemeCSS(theme, { look: 'classic' }));
-    const on = await request(appWith({ theme }, { [LOOK_FEATURE_ID]: true })).get('/api/theme.css');
-    assert.equal(on.text, generateThemeCSS(theme, { look: 'intrafind' }));
-    assert.notEqual(on.headers.etag, off.headers.etag);
-    const classic = await request(
-      appWith({ theme: { ...theme, look: 'classic' } }, { [LOOK_FEATURE_ID]: true })
-    ).get('/api/theme.css');
-    assert.equal(classic.text, off.text);
-    assert.equal(classic.headers.etag, off.headers.etag);
+    assert.equal(intrafind.text, standard.text);
+    assert.equal(intrafind.headers.etag, standard.headers.etag);
+    // theme.look 'classic': the page shows Classic, so the CSS is sized for it.
+    const classic = await request(appWith({ theme: { ...theme, look: 'classic' } })).get(
+      '/api/theme.css'
+    );
+    assert.equal(classic.text, generateThemeCSS(theme, { look: 'classic' }));
+    assert.notEqual(classic.text, standard.text);
+    assert.notEqual(classic.headers.etag, standard.headers.etag);
   });
 });
