@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
+import { PRIMARY_NOTE_CLASS } from '../toneClasses';
 import ReviewEntryList from './ReviewEntryList';
 import { ReviewChecks, ReviewSubmit } from './ReviewChecks';
 
@@ -41,11 +42,9 @@ export default function CollectionReview({
   const duplicateIds = new Set(checks.duplicates.map(entry => entry.documentId));
   return (
     <div className="space-y-4">
-      <div className="rounded-md border border-indigo-200 bg-indigo-50/60 px-3 py-2 dark:border-indigo-800 dark:bg-indigo-950/40">
-        <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-          {t('ifinderBrowser.review.collectionTitle')}
-        </p>
-        <p className="text-sm text-gray-700 dark:text-gray-300">
+      <div className={`rounded-md border px-3 py-2 ${PRIMARY_NOTE_CLASS}`}>
+        <p className="text-sm font-medium text-fg">{t('ifinderBrowser.review.collectionTitle')}</p>
+        <p className="text-sm text-fg-secondary">
           {t('ifinderBrowser.review.collectionHint', { name: destination.name })}
         </p>
       </div>

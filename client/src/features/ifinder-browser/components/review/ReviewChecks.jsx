@@ -4,6 +4,10 @@
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '../buttonClasses';
+import { WARNING_EDGE_CLASS } from '../toneClasses';
+
+/** The text of a warning check: amber-950, amber-100 in dark mode, on `bg-warning-subtle`. */
+const WARNING_CHECK_TEXT_CLASS = 'text-amber-950 dark:text-amber-100'; // palette-ok: no token has amber-950/amber-100 text (text-warning is amber-700/amber-400)
 
 /**
  * One check of the review as a line with an icon and words: status is never
@@ -15,8 +19,8 @@ import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '../buttonClasses';
 function CheckLine({ tone, children, testId }) {
   const box =
     tone === 'warning'
-      ? 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100'
-      : 'border-gray-200 bg-gray-50 text-gray-800 dark:border-gray-600 dark:bg-gray-700/40 dark:text-gray-200';
+      ? `${WARNING_EDGE_CLASS} bg-warning-subtle ${WARNING_CHECK_TEXT_CLASS}`
+      : 'border-subtle-strong bg-surface-muted text-fg-emphasis dark:bg-surface-muted/40';
   return (
     <div
       className={`flex flex-wrap items-start gap-2 rounded-md border px-3 py-2 text-sm ${box}`}
@@ -96,7 +100,7 @@ export function ReviewChecks({ checks, busy, onRemoveMany, renderUsage }) {
  */
 export function ReviewSubmit({ label, disabled, busy, onClick }) {
   return (
-    <div className="sticky bottom-0 -mx-4 mt-4 flex justify-end border-t border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-800">
+    <div className="sticky bottom-0 -mx-4 mt-4 flex justify-end border-t border-line bg-surface px-4 py-3">
       <button
         type="button"
         onClick={onClick}
