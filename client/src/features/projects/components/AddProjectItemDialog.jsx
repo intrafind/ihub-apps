@@ -390,7 +390,7 @@ function AddProjectItemDialog({
                 // "Edit search in Contracts": the browser saves into the saved search.
                 <>
                   {t('projects.addItem.titleEditSearch', 'Edit search')}{' '}
-                  <span className="font-normal text-gray-600 dark:text-gray-400">
+                  <span className={`font-normal ${SECONDARY_TEXT}`}>
                     {t('projects.addItem.inProject', 'in {{name}}', {
                       name: localizedText(project?.name, language) || projectId
                     })}
