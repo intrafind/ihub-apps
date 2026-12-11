@@ -25,6 +25,8 @@
  */
 
 import { buildApiUrl } from '../../utils/runtimeBasePath';
+import { applyLookFromUiConfig, applyLookToDocument, getStoredLook } from '../../utils/look';
+import { applyStoredContrast } from '../../utils/contrastPreference';
 
 /** Id of the `<link>` that loads `/api/theme.css`. */
 export const THEME_STYLESHEET_ID = 'ih-theme-css';
@@ -111,7 +113,9 @@ export function markSurface(surface) {
 
 /**
  * Loads the customer theme on an embedded surface that has no
- * `UIConfigProvider` (Office, extension, the Nextcloud login gate). The
+ * `UIConfigProvider` (Office, extension, the Nextcloud login gate): the theme
+ * stylesheet, the look (`<html data-look>`, utils/look.js), the enhanced
+ * contrast choice and the custom CSS. The
  * stylesheet needs no sign-in and is added at once; the custom CSS follows
  * when the UI configuration arrives (the request shares the cache with the
  * one i18n makes). A failed request leaves the page on the theme variables
@@ -125,8 +129,14 @@ export function markSurface(surface) {
  */
 export async function loadEmbeddedTheme(fetchUiConfig) {
   ensureThemeStylesheet();
+  // These surfaces have no pre-paint script: start with the cached look and the
+  // stored contrast choice, then take the look the server resolved.
+  const cachedLook = getStoredLook();
+  if (cachedLook) applyLookToDocument(cachedLook);
+  applyStoredContrast();
   try {
     const uiConfig = await fetchUiConfig();
+    applyLookFromUiConfig(uiConfig);
     applyCustomStyles(uiConfig?.customStyles?.css);
   } catch (error) {
     console.warn('Could not load the custom CSS of the theme:', error);

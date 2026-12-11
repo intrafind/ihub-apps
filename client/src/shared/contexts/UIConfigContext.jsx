@@ -5,6 +5,7 @@ import { createContext, useState, useContext, useEffect, useCallback } from 'rea
 import { fetchUIConfig, invalidateUIConfigCache } from '../../api';
 import { buildPath, buildAssetUrl } from '../../utils/runtimeBasePath';
 import useThemeStyles from '../theme/useThemeStyles';
+import { applyLookFromUiConfig } from '../../utils/look';
 import { cacheErrorPagesConfig } from '../../utils/errorPagesCache';
 
 // Default header color as a fallback if config is not loaded
@@ -150,6 +151,15 @@ export function UIConfigProvider({ children }) {
   // Customer theme: /api/theme.css, then the admin's custom CSS, both at the
   // end of <head> so they come after the app CSS (shared/theme/useThemeStyles.js).
   useThemeStyles(uiConfig);
+
+  // The look (IntraFind or Classic) the server resolved: <html data-look>,
+  // cached as `ih-look` for the pre-paint script of the next visit (utils/look.js).
+  const configLoaded = uiConfig !== null;
+  const look = uiConfig?.look;
+  useEffect(() => {
+    if (!configLoaded) return;
+    applyLookFromUiConfig({ look });
+  }, [configLoaded, look]);
 
   const resetHeaderColor = () => {
     setHeaderColor(defaultHeaderColor);

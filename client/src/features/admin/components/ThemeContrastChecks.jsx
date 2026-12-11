@@ -16,13 +16,14 @@ import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
  *
  * @param {Object} props
  * @param {Object} [props.theme] - `ui.json` `theme` as edited
+ * @param {'classic'|'intrafind'} [props.look] - The draft look; its stock colours apply to unchanged values
  * @param {Function} props.t - Translation function
  * @returns {JSX.Element|null}
  */
-function ThemeContrastChecks({ theme, t }) {
+function ThemeContrastChecks({ theme, look = 'classic', t }) {
   // Computed on every render: the Style Editor edits `theme` in place, so a
   // memo keyed on the object would miss changes (and the work is tiny).
-  const checks = getThemeContrastChecks(theme);
+  const checks = getThemeContrastChecks(theme, look);
   if (checks.length === 0) return null;
 
   /** The label of a check, e.g. "Light mode: white text on the primary colour". */

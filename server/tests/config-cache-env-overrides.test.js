@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * `IHUB_PLATFORM__*` and `IHUB_UI__*` variables override platform.json and
- * ui.json as the config cache resolves them: `__` separates path segments,
+ * `IHUB_PLATFORM__*`, `IHUB_UI__*` and `IHUB_FEATURES__*` variables override
+ * platform.json, ui.json and features.json as the config cache resolves them: `__` separates path segments,
  * each segment becomes camelCase, and values are coerced. A malformed name is
  * skipped, and an override of a block that moved into an installed
  * integration (V192) is ignored with one warning per variable.
@@ -41,6 +41,13 @@ describe('IHUB_* overrides in the config cache', () => {
     setEnv('IHUB_UI__HEADER____TITLE', 'x');
     const { data } = configCache._resolveEntry('config/ui.json', { header: {} });
     assert.deepEqual(data, { header: {} });
+  });
+
+  it('switches a feature with IHUB_FEATURES__<ID> (nightly, demo and test builds)', () => {
+    setEnv('IHUB_FEATURES__INTRAFIND_LOOK', 'true');
+    setEnv('IHUB_FEATURES__TOOLS', 'false');
+    const { data } = configCache._resolveEntry('config/features.json', { tools: true });
+    assert.deepEqual(data, { tools: false, intrafindLook: true });
   });
 
   it('applies only the prefix of the config being resolved', () => {

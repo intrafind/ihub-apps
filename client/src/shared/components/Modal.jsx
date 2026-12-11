@@ -96,7 +96,7 @@ function ModalPanel({
   return (
     <OverlayOwner owner={overlayOwner}>
       <div
-        className={`fixed inset-0 bg-gray-600/50 overflow-y-auto h-full w-full ${zIndexClassName} flex items-center justify-center ${overlayPaddingClassName}`}
+        className={`fixed inset-0 bg-scrim-modal overflow-y-auto h-full w-full ${zIndexClassName} flex items-center justify-center ${overlayPaddingClassName}`}
       >
         <div className="fixed inset-0" aria-hidden="true" onClick={handleBackdropClick} />
         <div

@@ -73,13 +73,16 @@ test.describe('Customer theme colours', () => {
     const res = await page.request.get('/api/theme.css');
     expect(res.ok()).toBeTruthy();
     const css = await res.text();
-    // The default e2e content ships the stock theme; nothing to override.
+    // The default e2e content ships the stock theme; nothing to override. The
+    // stock primary is the one of the look the server resolved (shared/looks.js).
     if (!/--ih-primary:/.test(css)) {
+      const { look } = await (await page.request.get('/api/configs/ui')).json();
       await page.goto('/apps');
+      await expect(page.locator('html')).toHaveAttribute('data-look', look);
       const primary = await page.evaluate(() =>
         getComputedStyle(document.documentElement).getPropertyValue('--if-primary').trim()
       );
-      expect(primary).toBe('#4f46e5');
+      expect(primary).toBe(look === 'intrafind' ? '#2e843d' : '#4f46e5');
     }
   });
 });

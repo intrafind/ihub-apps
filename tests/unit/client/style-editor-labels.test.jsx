@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import StyleEditor from '../../../client/src/features/admin/components/StyleEditor';
 
@@ -16,6 +16,12 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildAssetUrl: path => path,
   buildUploadUrl: path => path,
   buildApiUrl: path => path
+}));
+
+// The internal switch of the IntraFind look; each test sets it.
+let mockLookFlagOn = false;
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  useFeatureFlags: () => ({ isEnabled: id => id === 'intrafindLook' && mockLookFlagOn })
 }));
 
 const t = (key, fallback, options) => {
@@ -49,5 +55,33 @@ describe('StyleEditor colour fields', () => {
     const swatches = screen.getAllByRole('button', { name: /^#[0-9a-f]{6}$/i });
     expect(swatches.length).toBeGreaterThan(8);
     swatches.forEach(swatch => expect(swatch).toHaveAttribute('type', 'button'));
+  });
+});
+
+describe('StyleEditor look picker (features.intrafindLook)', () => {
+  afterEach(() => {
+    mockLookFlagOn = false;
+  });
+
+  it('is not there while the switch is off', () => {
+    render(<StyleEditor config={{ theme: {} }} onUpdate={() => {}} t={t} />);
+    expect(screen.queryByRole('radiogroup', { name: 'Look' })).not.toBeInTheDocument();
+  });
+
+  it('offers IntraFind and Classic, IntraFind checked without theme.look, and saves a choice', () => {
+    mockLookFlagOn = true;
+    const onUpdate = jest.fn();
+    render(<StyleEditor config={{ title: {}, theme: {} }} onUpdate={onUpdate} t={t} />);
+    const group = screen.getByRole('radiogroup', { name: 'Look' });
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+    expect(radios[0]).toHaveAccessibleName(/^IntraFind/);
+    radios[1].click();
+    expect(onUpdate).toHaveBeenCalledWith({ title: {}, theme: { look: 'classic' } });
+    // The preview renders in the draft look.
+    expect(
+      screen.getByTestId('look-preview').querySelector('[data-look="intrafind"]')
+    ).not.toBeNull();
   });
 });

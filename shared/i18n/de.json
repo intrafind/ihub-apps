@@ -7084,6 +7084,13 @@
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
           "pass": "Lesbar",
           "fail": "Zu gering"
+        },
+        "look": {
+          "title": "Erscheinungsbild",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Farben, Schrift und Formen von iFinder",
+          "classic": "Klassisch",
+          "classicHint": "Das Aussehen früherer Versionen"
         }
       },
       "resource": "UI-Einstellungen",
@@ -10719,7 +10726,8 @@
       "signIn": "Anmelden",
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
-      "integrations": "Integrationen"
+      "integrations": "Integrationen",
+      "enhancedContrast": "Erhöhter Kontrast"
     },
     "userMenu": "Benutzermenü"
   },

@@ -545,6 +545,16 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 - `ihub.build.info` - always 1, labelled by `service.version`, `telemetry.provider` and
   `telemetry.enabled`. `absent(ihub_build_info)` means nothing arrives at all
 
+### UI theme
+
+- `ihub.ui.theme` - gauge, always 1, labelled by `ui.look` (`intrafind`, `classic`: the look the
+  UI shows, from `features.intrafindLook` and `ui.json` `theme.look`) and `ui.theme_source`
+  (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
+  `imported` / `synced`: an iFinder theme was imported or is kept in sync; `host` is reserved, the
+  server cannot see a host page's theme). Read from the configuration at every export, so an admin
+  save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
+  `count by (ui_look) (ihub_ui_theme)` shows how many installs run each look
+
 ### Cluster mode
 
 With more than one worker (`WORKERS`, sized automatically by default) every worker is its own
@@ -575,6 +585,7 @@ How to aggregate across workers:
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |
 | `ihub.dependency.up` | `min` |
 | `ihub.storage.filesystem.usage` / `.limit` | `max` (per mount) |
+| `ihub.ui.theme` | `max` |
 
 No metrics backend? **Admin → System Resources** shows the same process numbers, plus disk space
 and host memory, without enabling telemetry. See the

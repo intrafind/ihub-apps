@@ -713,6 +713,27 @@ In dark mode, a key you do not set in `darkMode` works like this:
 
 In the editor, enter hex colours such as `#e30613`.
 
+### Look
+
+> Preview: the look picker appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`). With it off, iHub always shows the Classic look.
+
+At the top of **Theme & styles**, **Look** chooses how iHub looks:
+
+- **IntraFind**: the colours, font (Lato) and shapes of iFinder.
+- **Classic**: the look of earlier versions.
+
+Each choice shows a light and a dark strip with its colours. Your own colours (`primaryColor` and the others) apply to both looks. Save the page to apply the choice.
+
+```json
+"theme": {
+  "look": "intrafind"
+}
+```
+
+`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind while the preview feature is on.
+
+With the IntraFind look, every user also finds **Enhanced contrast** in the account menu. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
+
 ### Check the contrast
 
 Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.

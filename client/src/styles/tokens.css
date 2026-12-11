@@ -23,9 +23,17 @@
  * Customer hooks: `--ih-*` variables come from `ui.json` `theme.*` via
  * /api/theme.css, only when an admin changed them. Without them the fallback
  * after the comma applies.
+ *
+ * Looks: `<html data-look="intrafind">` switches to the IntraFind values in
+ * `looks/intrafind.css` (same specificity, loaded later). The `:where()`
+ * selector below (specificity 0) re-applies the Classic values on an element
+ * inside the page that carries `data-look="classic"`, such as the look
+ * preview in the admin Style Editor; `[data-theme='dark']` on that element
+ * still wins over it, as on <html>.
  */
 
-:root {
+:root,
+:where([data-look='classic']) {
   /* Primary ramp (Classic: Tailwind v3 indigo; 950 is Tailwind v4's indigo-950,
      which `indigo-950` resolved to before the ramp existed). 600 and 700 are the
      primary and its hover, so a customer primary moves them; /api/theme.css
@@ -111,6 +119,24 @@
     Roboto, 'Helvetica Neue', Arial, sans-serif;
   --if-radius-control: 6px;
   --if-leading-prose: 1.75;
+
+  /* Component shapes (docs/design-tokens.md, "Component tokens"). */
+  --if-radius-composer: 16px;
+  --if-radius-card: 8px;
+  --if-nav-marker: 0px;
+  --if-nav-active-weight: 500;
+  /* The backdrop behind a modal dialog (Modal.jsx): Classic gray-600 at 50 %. */
+  --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);
+  --if-focus-width: 2px;
+
+  /* Elevation: Tailwind's shadow utilities read these (client/tailwind.css).
+     Classic: the Tailwind v4 defaults, unchanged. */
+  --if-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --if-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --if-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --if-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --if-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --if-shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
 }
 
 [data-theme='dark'] {

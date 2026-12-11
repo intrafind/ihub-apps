@@ -19,7 +19,8 @@ SPDX-FileCopyrightText = "IntraFind Software AG"
 SPDX-License-Identifier = "LicenseRef-iHub-Apps"
 
 # Third-party fonts. Original notices are kept next to the files
-# (client/public/fonts/LICENSE.txt, client/public/fonts/JetBrains Mono/OFL.txt).
+# (client/public/fonts/LICENSE.txt, client/public/fonts/JetBrains Mono/OFL.txt,
+# client/public/fonts/Lato/OFL.txt).
 # docs/theme/fonts/ holds a copy of Inter for the documentation site.
 [[annotations]]
 path = ["client/public/fonts/Inter Web/**", "docs/theme/fonts/**"]
@@ -31,6 +32,14 @@ SPDX-License-Identifier = "OFL-1.1"
 path = "client/public/fonts/JetBrains Mono/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Lato 2.015 for the IntraFind look, unmodified from the npm package lato-font@3.0.0
+# (client/public/fonts/Lato/README.md, OFL.txt).
+[[annotations]]
+path = "client/public/fonts/Lato/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2015 Łukasz Dziedzic (http://www.typoland.com/)"
 SPDX-License-Identifier = "OFL-1.1"
 
 # Third-party skill bundled as a default skill, licensed Apache-2.0 per its SKILL.md.

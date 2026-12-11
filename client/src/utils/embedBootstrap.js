@@ -32,6 +32,8 @@ import {
   resolveIsDark,
   storePreference
 } from './themePreference';
+import { applyStoredContrast } from './contrastPreference';
+import { applyLookToDocument, getStoredLook } from './look';
 
 // The key i18next's language detector caches the language under.
 const I18NEXT_LANGUAGE_KEY = 'i18nextLng';
@@ -85,6 +87,11 @@ export function bootstrapFromUrl(search) {
  */
 export function applySavedTheme() {
   applyThemeToDocument(resolveIsDark(getStoredPreference()));
+  // The cached look and the contrast choice (the pre-paint script in index.html
+  // does this outside embed mode; doing it again is harmless).
+  const look = getStoredLook();
+  if (look) applyLookToDocument(look);
+  applyStoredContrast();
 }
 
 if (typeof window !== 'undefined') {

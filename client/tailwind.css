@@ -24,6 +24,13 @@
  */
 @import './src/styles/tokens.css';
 
+/*
+ * The IntraFind look (`<html data-look="intrafind">`): token values only, no
+ * component styles. Unlayered and after tokens.css, so it wins over the
+ * Classic defaults at equal specificity. Reference: docs/design-tokens.md.
+ */
+@import './src/styles/looks/intrafind.css';
+
 /* Template scan paths — the v3 `content` globs, relative to this file. */
 @source './index.html';
 @source './src/**/*.{js,ts,jsx,tsx}';
@@ -118,6 +125,7 @@
   --color-danger-strong: var(--if-danger-strong);
   --color-danger-subtle: var(--if-danger-subtle);
   --color-scrim: var(--if-scrim);
+  --color-scrim-modal: var(--if-scrim-modal);
   --color-star: var(--if-star);
 
   --color-admin-accent: var(--if-primary);
@@ -149,6 +157,22 @@
 
   --leading-prose: var(--if-leading-prose);
   --radius-control: var(--if-radius-control);
+  --radius-composer: var(--if-radius-composer);
+  --radius-card: var(--if-radius-card);
+
+  /*
+   * Elevation. Tailwind writes the shadow value into each utility, so a look
+   * can only change it when the utility reads a token. The Classic token
+   * values are Tailwind's defaults. Side effect: a shadow colour
+   * (`shadow-gray-900/20`) no longer tints these sizes.
+   */
+  --shadow: var(--if-shadow-sm);
+  --shadow-xs: var(--if-shadow-xs);
+  --shadow-sm: var(--if-shadow-sm);
+  --shadow-md: var(--if-shadow-md);
+  --shadow-lg: var(--if-shadow-lg);
+  --shadow-xl: var(--if-shadow-xl);
+  --shadow-2xl: var(--if-shadow-2xl);
 }
 
 /*

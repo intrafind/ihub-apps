@@ -25,6 +25,7 @@
 import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
 import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
+import { INTRAFIND_SURFACES } from '../looks.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -81,34 +82,41 @@ function check(id, mode, foreground, background) {
  * Computes the contrast checks for a `ui.json` theme.
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
+ * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
  * @returns {ContrastCheck[]} up to four checks; colours that cannot be parsed are skipped
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => !c.passes); // the pairs to warn about
  */
-export function getThemeContrastChecks(theme = {}) {
+export function getThemeContrastChecks(theme = {}, look = 'classic') {
   const dark = theme?.darkMode || {};
+  const intrafind = look === 'intrafind';
+  const surfaces = intrafind ? INTRAFIND_SURFACES : CLASSIC_SURFACES;
 
   const lightPrimary = effective(
     'light',
     'primaryColor',
     theme?.primaryColor,
-    CLASSIC_SURFACES.light.primary
+    surfaces.light.primary
   );
   const lightBackground = effective(
     'light',
     'backgroundColor',
     theme?.backgroundColor,
-    CLASSIC_SURFACES.light.background
+    surfaces.light.background
   );
   const darkPrimary = effective('dark', 'primaryColor', dark.primaryColor, lightPrimary);
   const darkBackground = effective(
     'dark',
     'backgroundColor',
     dark.backgroundColor,
-    CLASSIC_SURFACES.dark.background
+    surfaces.dark.background
   );
-  const darkPrimaryText = estimateRampStep(darkPrimary, 400);
+  // Dark-mode primary text: Classic uses ramp step 400, IntraFind mixes the
+  // primary with 40 % white (--if-primary-fg, styles/looks/intrafind.css).
+  const darkPrimaryText = intrafind
+    ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
+    : estimateRampStep(darkPrimary, 400);
 
   return [
     check('onPrimary', 'light', '#ffffff', lightPrimary),

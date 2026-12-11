@@ -37,7 +37,7 @@ function AppCard({
   if (variant === 'compact') {
     return (
       <div
-        className="relative bg-white rounded-lg shadow-sm hover:shadow-md transition-shadow duration-200 w-full dark:bg-slate-800 dark:ring-1 dark:ring-slate-700"
+        className="relative bg-white rounded-card shadow-sm hover:shadow-md transition-shadow duration-200 w-full dark:bg-slate-800 dark:ring-1 dark:ring-slate-700"
         // rem (not px) so the row scales with the Office task pane's responsive
         // root font-size on small / high-DPI panes. 4.6875rem = 75px, 4.5rem = 72px
         // at the default 16px base — identical sizing in the main web app.
@@ -66,11 +66,11 @@ function AppCard({
         )}
         <button
           type="button"
-          className="w-full h-full flex flex-row cursor-pointer text-left rounded-lg"
+          className="w-full h-full flex flex-row cursor-pointer text-left rounded-card"
           onClick={() => onClick?.(app)}
         >
           <div
-            className="flex items-center justify-center w-10 h-full shrink-0 rounded-l-lg"
+            className="flex items-center justify-center w-10 h-full shrink-0 rounded-l-card"
             style={{ backgroundColor: app.color || '#4F46E5' }}
           >
             <div className="w-8 h-8 bg-white/30 rounded-full flex items-center justify-center">
@@ -103,7 +103,7 @@ function AppCard({
   const innerContent = (
     <div className="flex flex-row sm:flex-col h-full">
       <div
-        className="flex items-center justify-center w-20 h-full shrink-0 rounded-l-lg sm:rounded-t-lg sm:rounded-l-none sm:w-full sm:h-24 relative"
+        className="flex items-center justify-center w-20 h-full shrink-0 rounded-l-card sm:rounded-t-card sm:rounded-l-none sm:w-full sm:h-24 relative"
         style={{ backgroundColor: app.color || '#4f46e5' }}
       >
         <div className="w-12 h-12 bg-white/30 rounded-full flex items-center justify-center">
@@ -141,7 +141,7 @@ function AppCard({
 
   return (
     <div
-      className="relative bg-surface rounded-lg shadow-lg hover:shadow-xl transition-shadow duration-300 w-full max-w-md"
+      className="relative bg-surface rounded-card shadow-lg hover:shadow-xl transition-shadow duration-300 w-full max-w-md"
       role="listitem"
     >
       {onToggleFavorite && (

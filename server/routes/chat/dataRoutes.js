@@ -5,9 +5,10 @@ import configCache from '../../configCache.js';
 import { authRequired } from '../../middleware/authRequired.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { etagWithSuffix, responseEtag } from '../../utils/etag.js';
 import { isValidLanguageCode } from '../../utils/pathSecurity.js';
-import { resolveFeatures } from '../../featureRegistry.js';
+import { isFeatureEnabled, resolveFeatures } from '../../featureRegistry.js';
+import { LOOK_FEATURE_ID, resolveLook } from '../../../shared/looks.js';
 import { resolveVoiceModeSettings } from '../../../shared/voiceMode.js';
 import {
   chatRetentionSettings,
@@ -612,6 +613,10 @@ export default function registerDataRoutes(app) {
    *       Retrieves the UI configuration including branding, theme, layout preferences,
    *       and feature flags that control the appearance and behavior of the user interface.
    *
+   *       The response adds `look` (`intrafind` or `classic`): the look every client
+   *       surface shows, resolved from the internal switch `features.intrafindLook`
+   *       and `theme.look`. With the switch off it is always `classic`.
+   *
    *       **ETag Support:**
    *       - Response includes ETag header for efficient caching
    *       - Clients can use conditional requests to minimize bandwidth
@@ -701,15 +706,25 @@ export default function registerDataRoutes(app) {
       : {};
 
     // Enhance UI config with additional platform fields needed by frontend
+    // The look every client surface shows: IntraFind or Classic, from the
+    // internal switch and `theme.look` (shared/looks.js). Resolved here so the
+    // Outlook add-in, the extension and Nextcloud need no feature flags.
+    const look = resolveLook(
+      isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures()),
+      uiConfig.theme
+    );
+
     const enhancedUiConfig = {
       ...uiConfig,
       version: appVersion,
       computedRefreshSalt: computedSalt,
       defaultLanguage: platform.defaultLanguage,
-      admin: sanitizedAdmin
+      admin: sanitizedAdmin,
+      look
     };
 
-    res.setHeader('ETag', responseEtag(uiConfigEtag));
+    // The look depends on features.json too, so it is part of the ETag.
+    res.setHeader('ETag', responseEtag(uiConfigEtag && etagWithSuffix(uiConfigEtag, look)));
     res.json(enhancedUiConfig);
   });
 

@@ -58,10 +58,12 @@ export function setNestedValue(obj, pathParts, value) {
  *   IHUB_PLATFORM__DEFAULT_LANGUAGE=de          → platform.json  defaultLanguage
  *   IHUB_PLATFORM__RATE_LIMIT__DEFAULT__LIMIT=200 → platform.json rateLimit.default.limit
  *   IHUB_UI__THEME__PRIMARY_COLOR=#ff0000       → ui.json        theme.primaryColor
+ *   IHUB_FEATURES__INTRAFIND_LOOK=true          → features.json  intrafindLook
  */
 const IHUB_ENV_PREFIXES = {
   'config/platform.json': 'IHUB_PLATFORM__',
-  'config/ui.json': 'IHUB_UI__'
+  'config/ui.json': 'IHUB_UI__',
+  'config/features.json': 'IHUB_FEATURES__'
 };
 
 /**

@@ -101,6 +101,56 @@ Every layer uses a higher selector specificity than the one before, so the order
 
 The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
 
+## Component tokens
+
+A few component shapes are tokens too, so a look can change them without a code change. The Classic values are what the components used before.
+
+| Token | Utility | Classic | IntraFind | Used by |
+| --- | --- | --- | --- | --- |
+| `--if-radius-composer` | `rounded-composer` | 16px | 12px | The chat composer (`ChatInput.jsx`) |
+| `--if-radius-card` | `rounded-card` | 8px | 12px | App cards (`AppCard.jsx`) |
+| `--if-scrim-modal` | `bg-scrim-modal` | gray-600 at 50 % | `--if-scrim` | The backdrop of `Modal.jsx` |
+| `--if-nav-marker` | (in `AppSidebar.jsx`) | 0px | 4px | The inset bar on the active sidebar row |
+| `--if-nav-active-weight` | (in `AppSidebar.jsx`) | 500 | 600 | The label weight of the active sidebar row |
+| `--if-focus-width` | | 2px | 2px, 3px with enhanced contrast | The IntraFind focus outline |
+| `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
+
+Tailwind writes a shadow's value into each utility, so `client/tailwind.css` maps the shadow sizes to the tokens (`@theme inline`). A shadow colour such as `shadow-gray-900/20` therefore no longer tints these sizes.
+
+## Looks
+
+A look is one set of token values. There are two:
+
+- **Classic**: today's indigo, Inter, radii and shadows (`tokens.css`).
+- **IntraFind**: iFinder's green and greys, Lato, soft shadows, 12px cards and composer, and an outer focus ring (`client/src/styles/looks/intrafind.css`).
+
+`<html data-look="intrafind">` switches the page to IntraFind. No component is forked: the look changes token values only.
+
+### How the look is chosen
+
+| Input | Where |
+| --- | --- |
+| `features.intrafindLook` | Internal switch (**Admin → Features**, category Preview). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md)). With it off, every install is Classic. |
+| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
+
+The server resolves both (`resolveLook()` in `shared/looks.js`) and sends the result as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+
+### Specificity
+
+The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and come later in the stylesheet, so they win over Classic and lose to every customer layer: `/api/theme.css` (0,1,1) and `theme.cssVariables` (0,3,1). A customer's primary colour therefore turns the IntraFind look into the customer's colour too. The selectors are not tied to `:root`, so a box with `data-look` (the look picker's preview) shows a look inside the page. `tokens.css` has a matching `:where([data-look='classic'])` rule for Classic boxes.
+
+### Enhanced contrast
+
+People who need more contrast switch on **Enhanced contrast** in the account menu. It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1, control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
+
+### Keeping the look readable
+
+`shared/looks.js` holds the resolved IntraFind values and the colour pairs the look promises (`LOOK_CONTRAST_PAIRS`). `tests/unit/client/look-contrast.test.jsx` checks every pair in light, dark and both enhanced variants against WCAG 2.2 AA (text 4.5:1, control borders and focus 3:1; enhanced: text 7:1, control borders 4.5:1), and that the values in `intrafind.css` match `shared/looks.js`. Change both files together. `tests/e2e/looks.spec.js` (`npm run test:e2e:looks`) checks the computed colours, the font, the focus outline and axe's colour contrast in the browser.
+
+### Fonts
+
+Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Medium, Semibold, Bold, Bold Italic) and declared in `lato.css`, which `index.html` links next to Inter. A browser downloads a face only when a page uses it, so a Classic page loads no Lato. The files are not subset; the README in that folder says why. The Outlook add-in, the browser extension and the Nextcloud embed do not load the font files (they do not load Inter either) and show the IntraFind look in the system font.
+
 ## Contrast
 
 `shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, and primary-coloured text on the page, in light and dark mode.

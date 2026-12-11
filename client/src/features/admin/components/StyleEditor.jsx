@@ -3,6 +3,10 @@
 
 import { useState } from 'react';
 import ThemeContrastChecks from './ThemeContrastChecks';
+import LookPicker, { LookPreview } from './LookPicker';
+import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
+import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
+import { draftLook, withLook } from '../utils/lookPreview';
 
 // Validate hex color format (#fff or #ffffff)
 const isValidHexColor = color => {
@@ -12,6 +16,10 @@ const isValidHexColor = color => {
 
 function StyleEditor({ config, onUpdate, t }) {
   const [activeSection, setActiveSection] = useState('theme');
+  // The look picker exists only while the internal switch is on; with it off
+  // the editor and its preview stay as they were.
+  const lookPickerEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
+  const look = draftLook(config.theme);
   const [colorErrors, setColorErrors] = useState({});
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
@@ -263,6 +271,15 @@ function StyleEditor({ config, onUpdate, t }) {
             {t('theme.description', 'Configure brand colors, dark mode, and visual appearance')}
           </p>
 
+          {lookPickerEnabled && (
+            <LookPicker
+              value={look}
+              onChange={next => onUpdate(withLook(config, next))}
+              theme={config.theme}
+              t={t}
+            />
+          )}
+
           {/* Light Mode Colors */}
           <div>
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
@@ -406,83 +423,96 @@ function StyleEditor({ config, onUpdate, t }) {
           </div>
 
           {/* Contrast of the primary colour, light and dark */}
-          <ThemeContrastChecks theme={config.theme} t={t} />
+          <ThemeContrastChecks
+            theme={config.theme}
+            look={lookPickerEnabled ? look : 'classic'}
+            t={t}
+          />
 
           {/* Theme Preview */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('theme.preview', 'Preview')}
             </h4>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Light Mode Preview */}
-              <div
-                className="p-4 rounded-lg shadow-xs border"
-                style={{
-                  backgroundColor: config.theme?.surfaceColor || '#ffffff',
-                  color: config.theme?.textColor || '#1a1a2e'
-                }}
-              >
-                <p className="text-xs font-medium mb-3 opacity-60">
-                  {t('admin.ui.styles.preview.lightMode', 'Light Mode')}
-                </p>
+            {lookPickerEnabled ? (
+              <LookPreview look={look} theme={config.theme} t={t} />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Light Mode Preview */}
                 <div
-                  className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
-                  style={{ backgroundColor: config.theme?.primaryColor || '#4f46e5' }}
+                  className="p-4 rounded-lg shadow-xs border"
+                  style={{
+                    backgroundColor: config.theme?.surfaceColor || '#ffffff',
+                    color: config.theme?.textColor || '#1a1a2e'
+                  }}
                 >
-                  {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
+                  <p className="text-xs font-medium mb-3 opacity-60">
+                    {t('admin.ui.styles.preview.lightMode', 'Light Mode')}
+                  </p>
+                  <div
+                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
+                    style={{ backgroundColor: config.theme?.primaryColor || '#4f46e5' }}
+                  >
+                    {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
+                  </div>
+                  <div
+                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
+                    style={{ backgroundColor: config.theme?.accentColor || '#10b981' }}
+                  >
+                    {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
+                  </div>
+                  <p
+                    className="text-sm"
+                    style={{ color: config.theme?.textMutedColor || '#6b7280' }}
+                  >
+                    {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
+                  </p>
                 </div>
-                <div
-                  className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                  style={{ backgroundColor: config.theme?.accentColor || '#10b981' }}
-                >
-                  {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
-                </div>
-                <p className="text-sm" style={{ color: config.theme?.textMutedColor || '#6b7280' }}>
-                  {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
-                </p>
-              </div>
 
-              {/* Dark Mode Preview */}
-              <div
-                className="p-4 rounded-lg shadow-xs border"
-                style={{
-                  backgroundColor: config.theme?.darkMode?.surfaceColor || '#16213e',
-                  color: config.theme?.darkMode?.textColor || '#f5f5f5'
-                }}
-              >
-                <p className="text-xs font-medium mb-3 opacity-60">
-                  {t('admin.ui.styles.preview.darkMode', 'Dark Mode')}
-                </p>
+                {/* Dark Mode Preview */}
                 <div
-                  className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
+                  className="p-4 rounded-lg shadow-xs border"
                   style={{
-                    backgroundColor:
-                      config.theme?.darkMode?.primaryColor ||
-                      config.theme?.primaryColor ||
-                      '#4f46e5'
+                    backgroundColor: config.theme?.darkMode?.surfaceColor || '#16213e',
+                    color: config.theme?.darkMode?.textColor || '#f5f5f5'
                   }}
                 >
-                  {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
+                  <p className="text-xs font-medium mb-3 opacity-60">
+                    {t('admin.ui.styles.preview.darkMode', 'Dark Mode')}
+                  </p>
+                  <div
+                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
+                    style={{
+                      backgroundColor:
+                        config.theme?.darkMode?.primaryColor ||
+                        config.theme?.primaryColor ||
+                        '#4f46e5'
+                    }}
+                  >
+                    {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
+                  </div>
+                  <div
+                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
+                    style={{
+                      backgroundColor:
+                        config.theme?.darkMode?.accentColor ||
+                        config.theme?.accentColor ||
+                        '#10b981'
+                    }}
+                  >
+                    {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
+                  </div>
+                  <p
+                    className="text-sm"
+                    style={{
+                      color: config.theme?.darkMode?.textMutedColor || '#a0a0a0'
+                    }}
+                  >
+                    {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
+                  </p>
                 </div>
-                <div
-                  className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                  style={{
-                    backgroundColor:
-                      config.theme?.darkMode?.accentColor || config.theme?.accentColor || '#10b981'
-                  }}
-                >
-                  {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
-                </div>
-                <p
-                  className="text-sm"
-                  style={{
-                    color: config.theme?.darkMode?.textMutedColor || '#a0a0a0'
-                  }}
-                >
-                  {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
-                </p>
               </div>
-            </div>
+            )}
           </div>
         </div>
       )}

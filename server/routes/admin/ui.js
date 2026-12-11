@@ -19,6 +19,7 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { APP_ID_PATTERN, APP_ID_MAX_LENGTH } from '../../../shared/validationPatterns.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
+import { LOOKS, parseLook } from '../../../shared/looks.js';
 
 /**
  * Views `ui.json → startPage.defaultPage` may name as the "/" route: the
@@ -460,6 +461,21 @@ export default function registerAdminUIRoutes(app) {
     // Validate footer section
     if (config.footer && typeof config.footer !== 'object') {
       throw new ServiceError('BAD_REQUEST', 'Footer section must be an object');
+    }
+
+    // Validate theme section if present: `theme.look` picks the IntraFind or
+    // Classic look (shared/looks.js); a missing key means IntraFind.
+    if (config.theme !== undefined) {
+      if (
+        typeof config.theme !== 'object' ||
+        config.theme === null ||
+        Array.isArray(config.theme)
+      ) {
+        throw new ServiceError('BAD_REQUEST', 'theme section must be an object');
+      }
+      if (config.theme.look !== undefined && parseLook(config.theme.look) === null) {
+        throw new ServiceError('BAD_REQUEST', `theme.look must be one of: ${LOOKS.join(', ')}`);
+      }
     }
 
     // Validate pwa section if present

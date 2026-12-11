@@ -8,6 +8,8 @@ import { useAuth } from '../../../shared/contexts/AuthContext';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigation';
+import useContrastPreference from '../../../shared/hooks/useContrastPreference';
+import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import Icon from '../../../shared/components/Icon';
 import { Link } from 'react-router-dom';
 
@@ -23,6 +25,10 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const { user, isAuthenticated, logout, authConfig } = useAuth();
   const { platformConfig } = usePlatformConfig();
   const featureFlags = useFeatureFlags();
+  const { uiConfig } = useUIConfig();
+  const { isMore: enhancedContrast, toggle: toggleEnhancedContrast } = useContrastPreference();
+  // Only the IntraFind look has an enhanced-contrast variant (styles/looks/intrafind.css).
+  const offersEnhancedContrast = uiConfig?.look === 'intrafind';
   const [showDropdown, setShowDropdown] = useState(false);
   const [showAllGroups, setShowAllGroups] = useState(false);
   const dropdownRef = useRef(null);
@@ -30,7 +36,9 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
 
   /** Handles selecting a menu item via keyboard (Enter/Space) */
   const handleMenuSelect = useCallback(index => {
-    const items = menuRef.current?.querySelectorAll('[role="menuitem"]');
+    const items = menuRef.current?.querySelectorAll(
+      '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+    );
     items?.[index]?.click();
   }, []);
 
@@ -345,6 +353,32 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     />
                     {t('auth.menu.adminPanel', 'Admin Panel')}
                   </Link>
+                )}
+
+                {/* Enhanced contrast: a choice of this browser, not of the account */}
+                {offersEnhancedContrast && (
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    aria-checked={enhancedContrast}
+                    tabIndex={-1}
+                    onClick={toggleEnhancedContrast}
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left"
+                  >
+                    <Icon
+                      name="eye"
+                      size="sm"
+                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none"
+                    />
+                    <span className="flex-1">
+                      {t('auth.menu.enhancedContrast', 'Enhanced contrast')}
+                    </span>
+                    <Icon
+                      name="check"
+                      size="sm"
+                      className={`ml-3 flex-none text-primary-fg ${enhancedContrast ? '' : 'invisible'}`}
+                    />
+                  </button>
                 )}
 
                 {/* Logout */}

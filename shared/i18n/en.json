@@ -726,7 +726,8 @@
       "signIn": "Sign In",
       "closeLogin": "Close login dialog",
       "usage": "Usage",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "enhancedContrast": "Enhanced contrast"
     },
     "userMenu": "User menu"
   },
@@ -6577,6 +6578,13 @@
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
           "pass": "Readable",
           "fail": "Too low"
+        },
+        "look": {
+          "title": "Look",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Colours, font and shapes of iFinder",
+          "classic": "Classic",
+          "classicHint": "The look of earlier versions"
         }
       },
       "resource": "UI settings",
