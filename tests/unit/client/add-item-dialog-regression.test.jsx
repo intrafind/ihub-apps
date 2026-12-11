@@ -85,12 +85,12 @@ const CONFIG = {
  * the order of the class names does not matter.
  */
 const TAB_FOCUS_RING =
-  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800';
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
 const MAIN_CLASSES = {
   panel:
     'relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-h-[90vh] overflow-hidden flex flex-col max-w-3xl',
   overlay:
-    'fixed inset-0 bg-gray-600/50 overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4',
+    'fixed inset-0 bg-scrim-modal overflow-y-auto h-full w-full z-50 flex items-center justify-center p-4',
   header: 'px-6 pt-5 pb-3 border-b border-gray-200 dark:border-gray-700',
   title: 'text-lg font-medium text-gray-900 dark:text-gray-100',
   tablist: 'mt-3 flex flex-wrap gap-1',

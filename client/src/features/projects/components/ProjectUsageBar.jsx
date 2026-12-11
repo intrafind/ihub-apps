@@ -22,6 +22,9 @@ const BAR_COLORS = {
  * `text-*` class, so dark mode and the over-the-limit red need no second
  * gradient, and no `color-mix()` is needed (older browsers drop it).
  */
+/** The red of a full quota, as on main. */
+const DANGER_TEXT = 'text-red-600 dark:text-red-400';
+
 const PENDING_HATCH = {
   backgroundImage: 'repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px)'
 };
@@ -32,12 +35,12 @@ const PENDING_HATCH = {
  * items fit, red when adding them all would pass the limit.
  */
 const PENDING_COLORS = {
-  fits: 'text-indigo-600 dark:text-indigo-300',
-  over: 'text-red-600 dark:text-red-400'
+  fits: 'text-indigo-600 dark:text-indigo-300', // palette-ok: no token is indigo-600 / indigo-300; picked for contrast with the fixed gray track
+  over: DANGER_TEXT
 };
 
 /** The line that separates the pending segment from the used one. */
-const SEGMENT_DIVIDER = 'border-l-2 border-white dark:border-gray-800';
+const SEGMENT_DIVIDER = 'border-l-2 border-white dark:border-gray-800'; // palette-ok: the gap shows the fixed white / gray-800 card behind the bar
 
 /**
  * One quota as a labelled bar, optionally with a second, hatched segment for
@@ -62,7 +65,7 @@ function QuotaBar({ label, value, state, pending = null, valueText }) {
       <div className="flex justify-between gap-2 text-xs text-gray-600 dark:text-gray-400">
         <span>{label}</span>
         <span
-          className={`${warnText ? 'text-red-600 dark:text-red-400' : ''} ${
+          className={`${warnText ? DANGER_TEXT : ''} ${
             hasPending && pending.over ? 'font-semibold' : ''
           }`}
         >

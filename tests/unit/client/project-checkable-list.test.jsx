@@ -42,13 +42,8 @@ describe('CheckableList unavailable rows', () => {
     expect(unavailable).toHaveAccessibleName('Lease.pdf Already linked');
     const badge = screen.getByText('Already linked');
     expect(badge).toHaveAttribute('data-testid', 'checkable-row-status');
-    // Contrast-safe pair in both themes, no transparency.
-    expect(badge).toHaveClass(
-      'text-gray-700',
-      'bg-gray-100',
-      'dark:text-gray-200',
-      'dark:bg-gray-700'
-    );
+    // Contrast-safe token pair in both themes, no transparency.
+    expect(badge).toHaveClass('text-fg-secondary-strong', 'bg-subtle');
     expect(container.querySelector('.opacity-60')).toBeNull();
     expect(container.innerHTML).not.toMatch(/opacity-/);
   });
