@@ -77,14 +77,14 @@ import { scheduledRunSeams } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
-import { webSearchToolIds } from './taskTools.js';
+import { offeredToolsOf, webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
-import { currentPolicy, deleteRunChat, pruneTaskRuns, toolsOfferedByApp } from './taskService.js';
+import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
 import { resolveRunScopes } from './taskScopes.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
@@ -203,10 +203,15 @@ async function authorizeRun(task, user, language) {
   let websearchEnabled =
     typeof task.websearchEnabled === 'boolean' ? task.websearchEnabled : undefined;
   if (Array.isArray(task.enabledTools) && task.enabledTools.length > 0) {
-    const offered = new Set((await toolsOfferedByApp(app, user, language)).map(tool => tool.id));
+    // `user` is the principal the run acts as: checked as it is, so a change
+    // of the kill switch since `runPrincipalOf` cannot drop or add rights.
+    const asRun = { asRunPrincipal: true };
+    const offered = new Set(
+      (await offeredToolsOf(app, user, language, asRun)).map(tool => tool.id)
+    );
     // A task saved before web search was a setting of its own may list the
     // engine's search or the page reader; `websearchEnabled` decides those.
-    const webIds = await webSearchToolIds(app, user, language);
+    const webIds = await webSearchToolIds(app, user, language, asRun);
     const missing = task.enabledTools.filter(id => !offered.has(id) && !webIds.has(id));
     if (missing.length > 0) {
       throw pause(
