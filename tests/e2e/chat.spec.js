@@ -43,7 +43,8 @@ test.describe('Chat', () => {
 
   test('lists the apps and opens the Chat app', async ({ page }) => {
     await page.goto('/apps');
-    const chat = page.getByRole('link', { name: /Chat/ }).first();
+    // The app card on the page, not the rail's Chat item or the chat panel's links.
+    const chat = page.getByRole('main').getByRole('link', { name: /Chat/ }).first();
     await expect(chat).toBeVisible();
 
     await chat.click();
