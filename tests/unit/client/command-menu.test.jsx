@@ -373,6 +373,24 @@ describe('CommandMenu', () => {
     expect(screen.getByRole('group', { name: 'Attach' })).toBeInTheDocument();
   });
 
+  it('closes on Escape inside the integration settings and gives the focus back to "+"', () => {
+    jest.useFakeTimers();
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Commands' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(filter(), { key: 'ArrowDown' });
+    fireEvent.keyDown(filter(), { key: 'ArrowDown' });
+    fireEvent.keyDown(filter(), { key: 'Enter' });
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Search' });
+    expect(item).toHaveFocus();
+    fireEvent.keyDown(item, { key: 'Escape' });
+    act(() => jest.runAllTimers());
+    jest.useRealTimers();
+    expect(screen.queryByRole('menu', { name: 'Scopes and more settings' })).toBeNull();
+    expect(window.__lastClose).toBe('escape');
+    expect(trigger).toHaveFocus();
+  });
+
   it('keeps the menu open on Shift+Tab from the filter of a drilled panel', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'Commands' }));

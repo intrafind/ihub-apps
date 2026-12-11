@@ -258,6 +258,35 @@ describe('ChatPageHeader', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it('stays on the chat now shown when a delete is answered after a switch', async () => {
+    let answer;
+    deleteChat.mockReturnValue(
+      new Promise(resolve => {
+        answer = resolve;
+      })
+    );
+    const onChatDeleted = jest.fn();
+    const { rerender } = render(<ChatPageHeader {...baseProps} onChatDeleted={onChatDeleted} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    rerender(
+      <ChatPageHeader
+        {...baseProps}
+        chatId="c2"
+        conversationTitle="Budget"
+        onChatDeleted={onChatDeleted}
+      />
+    );
+    await act(async () => {
+      answer({});
+    });
+    expect(deleteChat).toHaveBeenCalledWith('c1');
+    expect(onChatDeleted).not.toHaveBeenCalled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
   it('offers the app info before the chat has a title', () => {
     render(<ChatPageHeader {...baseProps} conversationTitle={null} />);
     const info = screen.getByRole('button', { name: 'App info' });
