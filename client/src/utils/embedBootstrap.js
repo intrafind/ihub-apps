@@ -94,9 +94,12 @@ export function bootstrapFromUrl(search) {
 export function applySavedTheme() {
   applyThemeToDocument(resolveIsDark(getStoredPreference()));
   // The cached look and the contrast choice (the pre-paint script in index.html
-  // does this outside embed mode; doing it again is harmless).
+  // does this outside embed mode; doing it again is harmless). A look the
+  // server wrote into <html> (`data-look`) is the current one and wins over the
+  // cache, as in the pre-paint script, or a stale look shows until the UI
+  // configuration arrives.
   const look = getStoredLook();
-  if (look) applyLookToDocument(look);
+  if (look && !document.documentElement.hasAttribute('data-look')) applyLookToDocument(look);
   applyStoredContrast();
 }
 

@@ -193,3 +193,36 @@ describe('pre-paint look and contrast in client/index.html', () => {
     });
   });
 });
+
+describe('applySavedTheme (client/src/utils/embedBootstrap.js), before React mounts', () => {
+  const { applySavedTheme } = require('../../../client/src/utils/embedBootstrap');
+  const root = document.documentElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    root.removeAttribute('data-look');
+    setOsTheme(false);
+  });
+
+  afterEach(() => {
+    root.removeAttribute('data-look');
+  });
+
+  test('keeps the look the server wrote into <html>, as the pre-paint script does', () => {
+    localStorage.setItem('ih-look', 'intrafind');
+    root.setAttribute('data-look', 'classic');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('classic');
+
+    localStorage.setItem('ih-look', 'classic');
+    root.setAttribute('data-look', 'intrafind');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('intrafind');
+  });
+
+  test('applies the cached look when the server wrote none', () => {
+    localStorage.setItem('ih-look', 'intrafind');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('intrafind');
+  });
+});

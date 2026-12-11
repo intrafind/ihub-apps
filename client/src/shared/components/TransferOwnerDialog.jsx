@@ -16,6 +16,14 @@ const PRIMARY_BUTTON =
 const DANGER_BUTTON =
   'px-4 py-2 text-sm font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 flex items-center';
 
+/**
+ * Muted text of a user row. The selected row keeps the fixed primary tint, so
+ * its text stays the fixed grey; an unselected row sits on the dialog's surface
+ * and follows a customised muted text colour, else the same grey in both modes.
+ */
+const USER_MUTED_SELECTED = 'text-gray-500';
+const USER_MUTED = 'text-[var(--ih-text-muted,var(--color-gray-500))]';
+
 /** Users need at least this many characters before the server searches them. */
 const MIN_QUERY = 2;
 
@@ -135,6 +143,8 @@ function TransferOwnerDialog({
     }
   };
 
+  const userMutedClass = user => (selected?.id === user.id ? USER_MUTED_SELECTED : USER_MUTED);
+
   const errorLine = error && (
     <p role="alert" className="text-sm text-red-600 dark:text-red-400">
       {error}
@@ -220,10 +230,18 @@ function TransferOwnerDialog({
                         selected?.id === user.id ? 'bg-primary-subtle' : 'hover:bg-surface-muted'
                       }`}
                     >
-                      <Icon name="user" size="sm" className="text-gray-500" />
-                      <span className="text-fg">{user.name}</span>
+                      <Icon name="user" size="sm" className={userMutedClass(user)} />
+                      <span
+                        className={
+                          selected?.id === user.id ? 'text-gray-900 dark:text-gray-100' : 'text-fg'
+                        }
+                      >
+                        {user.name}
+                      </span>
                       {user.email && (
-                        <span className="text-xs text-gray-500 truncate">{user.email}</span>
+                        <span className={`text-xs truncate ${userMutedClass(user)}`}>
+                          {user.email}
+                        </span>
                       )}
                     </button>
                   </li>
