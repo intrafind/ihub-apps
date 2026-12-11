@@ -4,6 +4,7 @@
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon';
+import Button from './Button';
 import Modal from './Modal';
 import { DetailsPopupHeader, DetailsPopupFooter } from './DetailsPopup';
 import { shortLinkUrl } from '../../utils/shortLinkUrl';
@@ -95,30 +96,23 @@ function ShortLinkDetailsPopup({ link, isOpen, onClose }) {
 
       <DetailsPopupFooter>
         <div className="space-x-2">
-          <button
-            onClick={handleTest}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary hover:bg-primary-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
-          >
-            <Icon name="arrow-right" className="w-4 h-4 mr-2" />
+          <Button onClick={handleTest}>
+            <Icon name="arrow-right" className="w-4 h-4" />
             {t('admin.shortlinks.test', 'Test')}
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => {
               navigate(`/admin/shortlinks/${link.code}`);
               onClose();
             }}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary hover:bg-primary-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
           >
-            <Icon name="pencil" className="w-4 h-4 mr-2" />
+            <Icon name="pencil" className="w-4 h-4" />
             {t('admin.shortlinks.edit', 'Edit')}
-          </button>
+          </Button>
         </div>
-        <button
-          onClick={onClose}
-          className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
-        >
+        <Button variant="secondary" onClick={onClose}>
           {t('common.close', 'Close')}
-        </button>
+        </Button>
       </DetailsPopupFooter>
     </Modal>
   );

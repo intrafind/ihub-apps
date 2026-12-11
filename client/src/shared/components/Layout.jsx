@@ -353,9 +353,7 @@ function LayoutShell() {
                           )}
                         </span>
                         {tagline && (
-                          <span className="text-[0.5625rem] text-white/60 font-normal">
-                            {tagline}
-                          </span>
+                          <span className="text-xs text-white/60 font-normal">{tagline}</span>
                         )}
                       </div>
                     </Link>

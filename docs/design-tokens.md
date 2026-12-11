@@ -39,10 +39,10 @@ The standard ("Classic") values equal what the shared components used before the
 | `--if-fg` | `text-fg` | gray-900 | gray-100 | `textColor` |
 | `--if-fg-strong` | `text-fg-strong` | gray-900 | white | |
 | `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
-| `--if-fg-subtle` | `text-fg-subtle` | gray-400 | gray-400 | |
+| `--if-fg-subtle` | `text-fg-subtle`, `placeholder-fg-subtle`, placeholders | gray-500 | gray-400 | |
 | `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
 | `--if-border` | `border-line` | gray-200 | gray-700 | |
-| `--if-border-control` | `border-line-control` | gray-300 | gray-600 | |
+| `--if-border-control` | `border-line-control` | gray-500 | gray-400 | |
 | `--if-primary` | `bg-primary` | `#4f46e5` | `#4f46e5` | `primaryColor` |
 | `--if-primary-hover` | `bg-primary-hover` | `#4338ca` | `#4338ca` | `primaryDark` |
 | `--if-primary-pressed` | `bg-primary-pressed` | primary-800 | primary-800 | |
@@ -59,11 +59,17 @@ The standard ("Classic") values equal what the shared components used before the
 | `--if-info`, `-subtle` | `text-info`, `bg-info-subtle` | blue-600, blue-50 | blue-400, blue-900 at 20 % | |
 | `--if-warning`, `-subtle` | `text-warning`, `bg-warning-subtle` | amber-700, amber-50 | amber-400, amber-900 at 20 % | |
 | `--if-danger`, `-strong`, `-subtle` | `text-danger`, `text-danger-strong`, `bg-danger-subtle` | red-600, red-800, red-50 | red-400, red-300, red-900 at 30 % | |
+| `--if-danger-fill`, `-fill-hover` | `bg-danger-fill`, `hover:bg-danger-fill-hover` | red-600, red-700 | red-600, red-700 | |
+| `--if-button-secondary-bg`, `-bg-hover` | `bg-button-secondary`, `hover:bg-button-secondary-hover` | white, gray-100 | gray-700, gray-600 | |
+| `--if-button-secondary-fg` | `text-button-secondary-fg` | gray-700 | gray-200 | |
+| `--if-button-secondary-border` | `border-button-secondary-border` | gray-300 | gray-600 | |
 | `--if-star` | `text-star` | yellow-500 | yellow-500 | |
 | `--if-scrim` | `bg-scrim` | black at 50 % | black at 70 % | |
 | `--if-font-sans` | `font-sans`, body text | Inter (variable font) | Inter (variable font) | |
 | `--if-radius-control` | `rounded-control` | 6px | 6px | |
 | `--if-leading-prose` | `leading-prose` | 1.75 | 1.75 | |
+
+Two tokens are deliberately darker than the gray the components used before, for WCAG AA: `--if-fg-subtle` (placeholders; gray-400 was 2.60:1 on white, gray-500 is 4.84:1) and `--if-border-control` (field borders; gray-300 was 1.47:1, gray-500 is 4.84:1; in dark mode gray-400 is 5.64:1 on gray-800). `--if-danger-fill` stays a dark red in dark mode, because `--if-danger` turns light there and white text on it would fail.
 
 Every colour token also works with the other colour utilities (`text-`, `border-`, `ring-`, `fill-`, …) and with opacity modifiers. The border utilities are named `line` because `border-border` would read badly.
 
@@ -81,6 +87,50 @@ Replace a palette pair only when both its light and dark value equal the token's
 | `bg-white dark:bg-gray-900` | `bg-bg` |
 | `border-gray-200 dark:border-gray-700` | `border-line` |
 | `focus:ring-indigo-500` | `focus:ring-focus` |
+
+## Buttons
+
+Use `Button` from `client/src/shared/components/Button.jsx` for every new button. Its colours come from the tokens above, so you never write colour classes for a button.
+
+| Prop | Values | Default |
+| --- | --- | --- |
+| `variant` | `primary` (`bg-primary`, `text-on-primary`), `secondary` (the `--if-button-secondary-*` tokens: in Classic white with a gray border; a look can set a fill and a transparent border), `ghost` (transparent, `text-fg-muted`), `danger` (`bg-danger-fill`, white) | `primary` |
+| `size` | `sm` (32px), `md` (36px), `icon` (36px square) | `md` |
+| `disabled` | sets `disabled` and `aria-disabled`; clicks do nothing | `false` |
+| `loading` | sets `aria-busy` and `aria-disabled`, shows a spinner, keeps the label | `false` |
+| `as` | another element or component, for example `'a'` or react-router's `Link` | `'button'` |
+| `type` | the type of a `<button>` | `'button'` |
+
+Every other prop (`onClick`, `aria-*`, `title`, `ref`) goes to the element. `className` is for layout (`w-full`, margins), not colours. An `icon` button needs an `aria-label`; in development a missing one logs a warning. The radius is `--if-radius-control`; the focus outline is 2px `--if-focus` with a 2px offset.
+
+```jsx
+import Button from '../../shared/components/Button';
+
+<Button variant="secondary" onClick={onCancel}>{t('common.cancel', 'Cancel')}</Button>
+<Button type="submit" loading={saving}>{t('common.save', 'Save')}</Button>
+<Button variant="ghost" size="icon" aria-label={t('common.close', 'Close')}>
+  <XMarkIcon className="h-5 w-5" aria-hidden="true" />
+</Button>
+```
+
+A button that must stay focusable while it cannot act (a dialog's Confirm that waits for typed text) passes `aria-disabled="true"` instead of `disabled`, and its handler ignores the click. `buttonClassName({ variant, size })` returns the classes for an element that cannot render `Button` itself.
+
+`ConfirmDialog`, `SecretRevealDialog`, `ModelDetailsPopup`, `ShortLinkDetailsPopup` and the chat's rating dialog use it. Other buttons move over as their code is touched.
+
+## Colour classes in new code
+
+A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-500`, `dark:hover:border-red-300/50`, …) to the client. The **Palette Colour Classes** check (`.github/workflows/palette-classes.yml`) fails and marks each new class on the changed line. Use the semantic utilities in [Tokens and utilities](#tokens-and-utilities) instead.
+
+- **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret` and `shadow` with any Tailwind palette hue and a shade, with variants and opacity.
+- **What is not new:** a class a removed line of the same pull request had. Editing a line (`text-[10px]` to `text-xs`) or moving a class string keeps its classes and passes. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
+- **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. If the role is common, propose a token instead.
+
+Run it locally before you push; it compares your working tree with the merge base:
+
+```bash
+npm run lint:palette                      # against origin/main
+npm run lint:palette -- --base origin/dev # against another branch
+```
 
 ## The ramp remap
 

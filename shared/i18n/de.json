@@ -231,7 +231,8 @@
   "chatActions": {
     "menu": "Aktionsmenü",
     "quickActions": "Schnellaktionen",
-    "attachFile": "Datei anhängen"
+    "attachFile": "Datei anhängen",
+    "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
     "messageList": "Chat-Nachrichten",
@@ -996,7 +997,11 @@
     "readAloudStop": "Vorlesen beenden",
     "readAloudError": "Vorlesen fehlgeschlagen: {{error}}",
     "openImage": "Bild {{number}} öffnen",
-    "generatingResponse": "Antwort wird erstellt..."
+    "generatingResponse": "Antwort wird erstellt...",
+    "senderLabel": {
+      "user": "Sie schrieben:",
+      "assistant": "KI-generierte Antwort:"
+    }
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -10709,7 +10714,8 @@
     "rated": "Bewertet",
     "sendFeedback": "Feedback senden",
     "thankYou": "Danke für Ihr Feedback!",
-    "sending": "Wird gesendet..."
+    "sending": "Wird gesendet...",
+    "commentLabel": "Kommentar"
   },
   "auth": {
     "logout": "Abmelden",
@@ -11670,8 +11676,8 @@
     "resultsList": "Suchergebnisse"
   },
   "starRating": {
-    "rate": "{{count}} Stern bewerten",
-    "rate_plural": "{{count}} Sterne bewerten",
+    "rate_one": "{{count}} Stern bewerten",
+    "rate_other": "{{count}} Sterne bewerten",
     "poor": "Schlecht",
     "fair": "Ausreichend",
     "good": "Gut",
@@ -11964,8 +11970,8 @@
     "title": "Dokumentvorschau",
     "loading": "Dokument wird geladen…",
     "textOnly": "Extrahierter Text (das Original wird nicht aufbewahrt)",
-    "pageCount": "{{count}} Seite",
-    "pageCount_plural": "{{count}} Seiten",
+    "pageCount_one": "{{count}} Seite",
+    "pageCount_other": "{{count}} Seiten",
     "matchPosition": "{{current}} von {{total}}",
     "noMatches": "Textstelle nicht gefunden",
     "previousMatch": "Vorherige Markierung",

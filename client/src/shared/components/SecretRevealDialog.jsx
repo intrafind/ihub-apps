@@ -4,10 +4,8 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from './Modal';
+import Button from './Button';
 import { writeClipboardText } from '../utils/clipboard';
-
-const BUTTON_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800';
 
 /**
  * Shows a secret exactly once (a new or rotated OAuth client secret, an API
@@ -119,13 +117,9 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
             onFocus={event => event.target.select()}
             className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
           />
-          <button
-            type="button"
-            onClick={handleCopy}
-            className={`${BUTTON_CLASS} shrink-0 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600`}
-          >
+          <Button variant="secondary" onClick={handleCopy} className="shrink-0">
             {t('common.copy', 'Copy')}
-          </button>
+          </Button>
         </div>
         <p role="status" className="mt-1 min-h-[1.25rem] text-xs text-gray-600 dark:text-gray-400">
           {copied ? t('common.secretReveal.copied', 'Copied') : ''}
@@ -146,15 +140,11 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
         )}
       </div>
       <div className="flex justify-end gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30">
-        <button
-          type="button"
-          onClick={attemptClose}
-          className={`${BUTTON_CLASS} text-white bg-primary hover:bg-primary-hover`}
-        >
+        <Button onClick={attemptClose}>
           {warned && !copied
             ? t('common.secretReveal.closeAnyway', 'Close anyway')
             : t('common.done', 'Done')}
-        </button>
+        </Button>
       </div>
     </Modal>
   );

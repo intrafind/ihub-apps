@@ -106,11 +106,9 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
         size="sm"
         className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
       />
-      <span className="text-[0.6875rem] font-bold tracking-widest uppercase text-fg-muted">
-        {label}
-      </span>
+      <span className="text-xs font-bold tracking-widest uppercase text-fg-muted">{label}</span>
       {badge && (
-        <span className="text-[0.625rem] font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
+        <span className="text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-100 dark:bg-amber-900/40 rounded px-1.5">
           {badge}
         </span>
       )}
@@ -810,9 +808,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
               className="block text-base text-fg truncate"
             />
             {tagline && (
-              <span className="block text-[0.625rem] text-fg-muted tracking-wide truncate">
-                {tagline}
-              </span>
+              <span className="block text-xs text-fg-muted tracking-wide truncate">{tagline}</span>
             )}
           </span>
         </Link>
@@ -999,7 +995,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                 <Icon name="home" size="sm" />
               </span>
               <span className="flex-1">{t('sidebar.allApps', 'All apps')}</span>
-              <span className="text-[0.6875rem] font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
+              <span className="text-xs font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
                 {apps.length}
               </span>
             </Link>
@@ -1130,7 +1126,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     // How many are loaded, not how many exist: the list is
                     // cursor-paged and the API has no cheap total, so a bare
                     // number would be a page size pretending to be one.
-                    <span className="text-[0.6875rem] font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
+                    <span className="text-xs font-bold text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-0.5">
                       {chats.length}
                       {hasMoreChats ? '+' : ''}
                     </span>

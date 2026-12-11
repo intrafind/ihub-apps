@@ -174,7 +174,7 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
                   <div className="font-medium text-fg flex items-center gap-2">
                     {skill.name}
                     {skill.isSystem && (
-                      <span className="px-1.5 py-0.5 rounded-sm text-[0.625rem] font-semibold uppercase tracking-wide bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+                      <span className="px-1.5 py-0.5 rounded-sm text-xs font-semibold uppercase tracking-wide bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
                         {t('admin.skills.system', 'System')}
                       </span>
                     )}

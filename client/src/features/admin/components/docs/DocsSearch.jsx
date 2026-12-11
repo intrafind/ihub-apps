@@ -185,7 +185,7 @@ export default function DocsSearch() {
       {!query && (
         <kbd
           aria-hidden="true"
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-gray-300 px-1.5 font-sans text-[11px] text-gray-500 dark:border-gray-600 dark:text-gray-400"
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-gray-300 px-1.5 font-sans text-xs text-gray-500 dark:border-gray-600 dark:text-gray-400"
         >
           /
         </kbd>

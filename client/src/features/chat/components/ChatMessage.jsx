@@ -72,6 +72,7 @@ function ChatCheckpoint({ executionId, checkpoint }) {
 import AnswerBasis from './AnswerBasis';
 import { basisEntries, splitScope } from './answerBasisModel';
 import ExportDialog from './ExportDialog';
+import MessageFeedbackDialog from './MessageFeedbackDialog';
 import McpAppViews from '../mcpApps/McpAppViews';
 import ConnectCards from '../../integrations/connect/ConnectCard';
 import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProposalCard';
@@ -334,6 +335,8 @@ function ChatMessage({
   const [feedbackRating, setFeedbackRating] = useState(0); // 0-5 rating scale
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  // Why the last submission failed, shown inline in the dialog (not alert()).
+  const [feedbackError, setFeedbackError] = useState(null);
   const [activeFeedback, setActiveFeedback] = useState(0); // Track active rating (0-5)
   const [showThoughts, setShowThoughts] = useState(false);
   const thoughtsId = useId();
@@ -584,6 +587,7 @@ function ChatMessage({
     if (!feedbackRating || feedbackRating <= 0) return;
 
     setSubmittingFeedback(true);
+    setFeedbackError(null);
 
     try {
       // Ensure we're using exactly the same message ID that was initially created
@@ -617,7 +621,9 @@ function ChatMessage({
       }, 1500);
     } catch (error) {
       console.error('Error submitting feedback:', error);
-      alert(t('error.feedbackSubmission', 'Error submitting feedback. Please try again.'));
+      setFeedbackError(
+        t('error.feedbackSubmission', 'Error submitting feedback. Please try again.')
+      );
     } finally {
       setSubmittingFeedback(false);
     }
@@ -636,6 +642,7 @@ function ChatMessage({
     if (!feedbackSubmitted) {
       setFeedbackRating(0);
     }
+    setFeedbackError(null);
     setShowFeedbackForm(false);
   };
 
@@ -931,6 +938,16 @@ function ChatMessage({
         }
       }}
     >
+      {/* Who speaks, for screen readers: the bubbles differ only visually. The
+          trailing space keeps the label apart from the text that follows. An
+          error notice is not an answer, so it gets no label. */}
+      {(isUser || !isError) && (
+        <span className="sr-only" data-testid="message-sender-label">
+          {isUser
+            ? t('chatMessage.senderLabel.user', 'You said:')
+            : t('chatMessage.senderLabel.assistant', 'AI-generated answer:')}{' '}
+        </span>
+      )}
       {hasAttachments && (
         <MessageAttachments
           attachments={message.attachments}
@@ -1235,6 +1252,7 @@ function ChatMessage({
                     aria-haspopup="menu"
                     aria-expanded={insertDropdownOpen}
                     title={t('office.insertOptions', 'More options')}
+                    aria-label={t('office.insertOptions', 'More options')}
                   >
                     <Icon
                       name={insertDropdownOpen ? 'chevronUp' : 'chevronDown'}
@@ -1349,6 +1367,7 @@ function ChatMessage({
               onClick={() => handleCopy('text')}
               className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
               title={t('pages.appChat.copyToClipboard')}
+              aria-label={t('pages.appChat.copyToClipboard')}
             >
               {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
             </button>
@@ -1356,6 +1375,9 @@ function ChatMessage({
               onClick={() => setShowCopyMenu(!showCopyMenu)}
               className="ml-1 hover:text-gray-700"
               title={t('canvas.export.copyOptions', 'Copy Options')}
+              aria-label={t('canvas.export.copyOptions', 'Copy Options')}
+              aria-haspopup="true"
+              aria-expanded={showCopyMenu}
             >
               <Icon name="chevron-down" size="sm" />
             </button>
@@ -1397,6 +1419,7 @@ function ChatMessage({
             onClick={handleDownload}
             className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
             title={t('chatMessage.downloadMessage', 'Download message')}
+            aria-label={t('chatMessage.downloadMessage', 'Download message')}
           >
             <Icon name="download" size="sm" />
           </button>
@@ -1415,6 +1438,7 @@ function ChatMessage({
               onClick={() => onOpenInCanvas(message.content)}
               className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
               title={t('chatMessage.openInCanvas', 'Open in Canvas')}
+              aria-label={t('chatMessage.openInCanvas', 'Open in Canvas')}
             >
               <Icon name="document-text" size="sm" />
             </button>
@@ -1425,6 +1449,7 @@ function ChatMessage({
               onClick={() => onInsert(message.content)}
               className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
               title={t('canvas.insertIntoDocument', 'Insert into document')}
+              aria-label={t('canvas.insertIntoDocument', 'Insert into document')}
             >
               <Icon name="arrow-right" size="sm" />
             </button>
@@ -1439,6 +1464,7 @@ function ChatMessage({
                   onClick={handleEdit}
                   className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
                   title={t('chatMessage.editMessage', 'Edit message')}
+                  aria-label={t('chatMessage.editMessage', 'Edit message')}
                 >
                   <Icon name="edit" size="sm" />
                 </button>
@@ -1449,6 +1475,7 @@ function ChatMessage({
                   onClick={handleResend}
                   className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
                   title={t('chatMessage.resendMessage', 'Resend message')}
+                  aria-label={t('chatMessage.resendMessage', 'Resend message')}
                 >
                   <Icon name="refresh" size="sm" />
                 </button>
@@ -1460,6 +1487,7 @@ function ChatMessage({
                   onClick={handleCopyLink}
                   className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
                   title={t('chatMessage.copyLink', 'Copy link')}
+                  aria-label={t('chatMessage.copyLink', 'Copy link')}
                 >
                   {linkCopied ? <Icon name="check" size="sm" /> : <Icon name="link" size="sm" />}
                 </button>
@@ -1493,6 +1521,7 @@ function ChatMessage({
               onClick={handleDelete}
               className="flex items-center gap-1 hover:text-red-500 transition-colors duration-150"
               title={t('chatMessage.deleteMessage', 'Delete message')}
+              aria-label={t('chatMessage.deleteMessage', 'Delete message')}
             >
               <Icon name="trash" size="sm" />
             </button>
@@ -1518,73 +1547,22 @@ function ChatMessage({
       </div>
 
       {/* Feedback form modal */}
-      {feedbackEnabled && showFeedbackForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6 animate-fade-in mx-4">
-            <h3 className="text-lg font-medium mb-4">
-              {t('feedback.ratingHeading', 'Rate this response')}
-            </h3>
-
-            {/* Star rating display in modal */}
-            <div className="flex items-center justify-center mb-4">
-              <StarRating
-                rating={feedbackRating}
-                onRatingChange={setFeedbackRating}
-                allowHalfStars={true}
-                size="w-8 h-8"
-                showTooltip={true}
-                readonly={feedbackSubmitted}
-              />
-            </div>
-
-            {feedbackSubmitted ? (
-              <div className="text-center py-4">
-                <Icon name="check-circle" size="2xl" className="text-green-500 mx-auto mb-2" />
-                <p>{t('feedback.thankYou', 'Thank you for your feedback!')}</p>
-              </div>
-            ) : (
-              <form onSubmit={handleFeedbackSubmit}>
-                <textarea
-                  value={feedbackText}
-                  onChange={e => setFeedbackText(e.target.value)}
-                  className="w-full p-3 border rounded-lg focus:ring-indigo-500 focus:border-indigo-500 mb-4"
-                  rows={4}
-                  placeholder={t(
-                    'feedback.commentPlaceholder',
-                    'Tell us more about your rating (optional)'
-                  )}
-                ></textarea>
-
-                <div className="flex justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg transition-colors"
-                    disabled={submittingFeedback}
-                  >
-                    {t('common.cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors flex items-center"
-                    disabled={submittingFeedback}
-                  >
-                    {submittingFeedback ? (
-                      <>
-                        <div className="animate-spin h-5 w-5 mr-2 flex items-center justify-center">
-                          <Icon name="refresh" className="text-white" />
-                        </div>
-                        {t('feedback.sending', 'Sending...')}
-                      </>
-                    ) : (
-                      t('feedback.sendFeedback', 'Send Feedback')
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+      {feedbackEnabled && (
+        <MessageFeedbackDialog
+          isOpen={showFeedbackForm}
+          rating={feedbackRating}
+          onRatingChange={setFeedbackRating}
+          comment={feedbackText}
+          onCommentChange={text => {
+            setFeedbackText(text);
+            setFeedbackError(null);
+          }}
+          submitting={submittingFeedback}
+          submitted={feedbackSubmitted}
+          error={feedbackError}
+          onSubmit={handleFeedbackSubmit}
+          onClose={handleCloseModal}
+        />
       )}
 
       {/* Export Dialog for single message */}

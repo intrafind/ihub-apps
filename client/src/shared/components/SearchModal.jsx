@@ -157,7 +157,7 @@ const SearchModal = ({
                 onMouseDown={() => onSelect(item)}
               >
                 {showHeader && (
-                  <div className="px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-fg-muted">
+                  <div className="px-3 pt-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">
                     {group}
                   </div>
                 )}

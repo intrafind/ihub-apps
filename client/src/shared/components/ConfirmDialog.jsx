@@ -8,14 +8,9 @@ import useFocusTrap from '../hooks/useFocusTrap';
 import useOverlayStack from '../hooks/useOverlayStack';
 // Heroicons directly (as Drawer does), not ./Icon: Icon pulls in the runtime
 // base path, which every Modal and form would then depend on through this dialog.
-import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
+import Button from './Button';
 import { writeClipboardText } from '../utils/clipboard';
-
-const SECONDARY_BUTTON_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
-
-const CONFIRM_BUTTON_BASE_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md text-white transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 const DANGER_CALLOUT_CLASS =
   'rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200';
@@ -196,10 +191,6 @@ function ConfirmDialogPanel({
     }
   };
 
-  const confirmToneClass = danger
-    ? 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-    : 'bg-primary hover:bg-primary-hover focus:ring-focus';
-
   const hasConsequences = Array.isArray(consequences) && consequences.length > 0;
 
   return createPortal(
@@ -313,26 +304,24 @@ function ConfirmDialogPanel({
             </div>
           </div>
           <div className="flex flex-col-reverse gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30 rounded-b-md min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-end">
-            <button
+            <Button
               ref={denyButtonRef}
-              type="button"
+              variant="secondary"
               onClick={handleDeny}
               aria-disabled={busy ? 'true' : undefined}
-              className={SECONDARY_BUTTON_CLASS}
             >
               {blocked ? t('common.close', 'Close') : denyLabel || t('common.cancel', 'Cancel')}
-            </button>
+            </Button>
             {!blocked && !hideConfirm && (
-              <button
-                type="button"
+              <Button
+                variant={danger ? 'danger' : 'primary'}
                 onClick={handleConfirm}
+                loading={busy}
                 aria-disabled={confirmDisabled ? 'true' : undefined}
                 aria-describedby={requiredToken && !tokenMatches ? tokenHintId : undefined}
-                className={`${CONFIRM_BUTTON_BASE_CLASS} ${confirmToneClass}`}
               >
-                {busy && <ArrowPathIcon className="w-4 h-4 animate-spin" aria-hidden="true" />}
                 {confirmLabel || t('common.confirm', 'Confirm')}
-              </button>
+              </Button>
             )}
           </div>
         </div>

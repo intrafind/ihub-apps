@@ -169,6 +169,7 @@ function ChatInputActionsMenu({
           onClick={onToggleUploader}
           disabled={disabled || isProcessing}
           title={t('chatActions.attachFile', 'Attach File')}
+          aria-label={t('chatActions.attachFile', 'Attach File')}
           className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
           <Icon name="paper-clip" size="md" />
@@ -183,6 +184,8 @@ function ChatInputActionsMenu({
           onClick={onMagicPrompt}
           disabled={disabled || isProcessing}
           title={t('common.magicPrompt', 'Magic Prompt')}
+          aria-label={t('common.magicPrompt', 'Magic Prompt')}
+          aria-busy={magicPromptLoading || undefined}
           className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
           {magicPromptLoading ? <MagicPromptLoader /> : <Icon name="sparkles" size="md" />}
@@ -197,6 +200,7 @@ function ChatInputActionsMenu({
           onClick={onUndoMagicPrompt}
           disabled={disabled || isProcessing}
           title={t('common.undo', 'Undo')}
+          aria-label={t('chatActions.undoMagicPrompt', 'Undo magic prompt')}
           className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
           <Icon name="arrowLeft" size="md" />
