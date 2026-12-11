@@ -97,7 +97,7 @@ iHub Apps offers three installation methods designed for different use cases:
 - **Storage**: 4GB for images and volumes
 
 #### npm Installation
-- **Node.js**: 24.0 or higher (LTS recommended)
+- **Node.js**: 26.0 or higher (LTS recommended)
 - **npm**: 8.0 or higher (included with Node.js)
 - **Python**: 3.8+ (for some native dependencies)
 - **Build tools**: Platform-specific C++ compiler
@@ -358,7 +358,7 @@ For comprehensive Docker documentation, see [docker/DOCKER.md](../docker/DOCKER.
 ```powershell
 # Install Chocolatey if not already installed
 # Then install Node.js
-choco install nodejs
+choco install nodejs-lts
 
 # Verify installation
 node --version
@@ -378,8 +378,8 @@ npm --version
 
 **Linux (Ubuntu/Debian):**
 ```bash
-# Install Node.js 24.x
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+# Install Node.js 26.x
+curl -fsSL https://deb.nodesource.com/setup_26.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # Verify installation
@@ -462,7 +462,7 @@ npm run test:all         # Run all tests
 
 # Building
 npm run prod:build    # Complete production build
-npm run build:binary  # Build standalone binary (Node.js 20+ required)
+npm run build:binary  # Build standalone binary (Node.js 26+ required)
 ```
 
 ## Post-Installation Setup
@@ -936,18 +936,18 @@ npm run docker:build:prod
 ```
 
 #### Node.js Version Incompatible
-**Error**: "node: >=24.0.0 (current: v20.x.x or lower)"
+**Error**: "node: >=26.0.0 (current: v24.x.x or lower)"
 
 **Solutions:**
 ```bash
 # Update Node.js using nvm (recommended)
-nvm install 24
-nvm use 24
+nvm install 26
+nvm use 26
 
 # Or download from nodejs.org
 # Or use package manager
-brew install node@24  # macOS
-choco install nodejs  # Windows
+brew install node     # macOS (the node formula is Node.js 26)
+choco install nodejs-lts  # Windows
 ```
 
 ### Runtime Issues
