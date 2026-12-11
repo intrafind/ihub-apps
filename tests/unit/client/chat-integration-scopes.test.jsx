@@ -63,8 +63,6 @@ jest.mock('../../../client/src/features/prompts/hooks/usePromptSearchItems', () 
   __esModule: true,
   default: () => ({
     searchItems: [],
-    groupOf: () => 'global',
-    favorites: [],
     recordUsage: jest.fn()
   })
 }));

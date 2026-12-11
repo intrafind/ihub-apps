@@ -94,10 +94,10 @@ What the function does with a `ui.json`:
 | Stock theme values (`theme.*`, `theme.darkMode.*`) | Removed, so the look supplies its own |
 | Theme colours an admin changed | Kept |
 | A changed `header.defaultColor` | Copied into `theme.primaryColor`, if that is still stock and the colour is a plain colour (hex, `rgb()`, `hsl()` or a name; anything else is skipped). The stock primary `#4f46e5` goes to `theme.cssVariables.ih-primary` instead, because as `primaryColor` it would mean "not customised" |
-| Non-empty `customStyles.css` and no `theme.look` | Kept; `theme.look` becomes `classic` and `theme.lookSetBy` becomes `migration`, so **Theme & styles** explains why. Picking a look there removes the marker |
+| `customStyles.css` with more than white space and `/* … */` comments, and no `theme.look` | Kept; `theme.look` becomes `classic` and `theme.lookSetBy` becomes `migration`, so **Theme & styles** explains why. Picking a look there removes the marker |
 | Nothing of the above | `theme.look` stays unset, which means IntraFind |
 
-It is idempotent and does not change its input. A look an admin chose (`classic`, or `intrafind` on a nightly or demo install) is kept, also with custom CSS.
+It is idempotent and does not change its input. A look an admin chose (`classic`, or `intrafind` on a nightly or demo install) is kept, also with custom CSS. The migration reads the stored `ui.json` only: custom CSS set through `IHUB_UI__CUSTOM_STYLES__CSS` is not seen, so such an install gets IntraFind.
 
 ## Baseline (squashed migrations)
 
