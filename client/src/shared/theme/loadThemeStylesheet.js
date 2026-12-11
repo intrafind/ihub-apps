@@ -129,11 +129,13 @@ export function applyCustomStyles(css) {
  * Applies a loaded UI configuration: theme stylesheet first, custom CSS last.
  *
  * @param {Object|null|undefined} uiConfig - The `/api/configs/ui` response
- * @param {string|number} [version] - Cache buster for the stylesheet
+ * @param {string|number} [version] - Cache buster for the stylesheet. Without
+ *   one, the link keeps the URL it has (index.html's `api/theme.css`), so the
+ *   stylesheet the page already loaded is not requested again.
  * @returns {void}
  */
 export function applyThemeStyles(uiConfig, version) {
-  ensureThemeStylesheet(themeStylesheetUrl(version));
+  ensureThemeStylesheet(version === undefined ? undefined : themeStylesheetUrl(version));
   applyCustomStyles(uiConfig?.customStyles?.css);
 }
 
