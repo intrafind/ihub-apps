@@ -854,6 +854,11 @@ While the list is set, iHub sends `Content-Security-Policy: frame-ancestors 'sel
 Teams tab). People need pop-ups allowed for the iHub address. Details:
 [Signing in inside a frame](embed-mode.md#signing-in-inside-a-frame).
 
+From iFinder 6.10, iHub inside iFinder keeps its chat panel and shows iFinder's colours, including
+every change an iFinder admin makes. iHub needs no setting for it; you can switch it off under
+**Admin → Integrations → iHub in another site**. Details:
+[iHub inside iFinder: hosted mode and colours](embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours).
+
 ### On the iFinder side
 
 iFinder reads the integration from its searchbar `config.json` (in Kubernetes the

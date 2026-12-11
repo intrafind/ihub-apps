@@ -864,7 +864,7 @@ export default function AgentRunDetailPage() {
                                             <>
                                               {' · '}
                                               <span
-                                                className={`px-1.5 py-0.5 rounded text-[0.625rem] font-semibold ${
+                                                className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                                                   entry.verdict === 'PASS'
                                                     ? 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300'
                                                     : entry.verdict === 'PARTIAL'

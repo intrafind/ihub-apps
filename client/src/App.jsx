@@ -24,6 +24,7 @@ const IFinderSearchPage = lazyWithRetry(
   () => import('./features/ifinder-search/IFinderSearchPage')
 );
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
+const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
 const WorkflowsPage = lazyWithRetry(() => import('./features/workflows/pages/WorkflowsPage'));
 const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
@@ -533,6 +534,9 @@ function App() {
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
           <Route path="search" element={<IFinderSearchRoute />} />
+          {/* Help: the user pages of the documentation. The page itself shows the
+              not-found page when Help is switched off (Admin → Features). */}
+          <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />
           {uiConfig?.promptsList?.enabled !== false &&
             featureFlags.isEnabled('promptsLibrary', true) && (
               <Route path="prompts" element={<SafePromptsList />} />

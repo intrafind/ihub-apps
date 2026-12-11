@@ -68,7 +68,7 @@ defineWalkthrough({
     // 2 · The apps page.
     await expect(page).toHaveURL(/\/apps$/);
     const main = page.getByRole('main');
-    const chatApp = main.getByRole('button', { name: 'Chat', exact: true });
+    const chatApp = main.getByRole('link', { name: 'Chat', exact: true });
     await expect(chatApp).toBeVisible();
     await d.step(2, 'The apps page lists the apps you may use');
     await d.point(chatApp);
