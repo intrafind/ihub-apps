@@ -44,8 +44,8 @@ After signing in you land on the start page.
 - **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
   example a scheduled run). **All chats** opens the full chat history with search.
 - At the bottom: your account, the interface language and the theme (system, light or dark). The
-  arrow at the top collapses the sidebar to icons. If you are an administrator, your account menu
-  also has **Help**, which opens the documentation.
+  arrow at the top collapses the sidebar to icons. Your account menu also has **Help**, which
+  opens this guide.
 
 iHub works on phones and tablets as well — the sidebar becomes a menu behind the ☰ button — and can
 be installed as an app from the browser (PWA).
@@ -359,9 +359,14 @@ answer.
 
 ## Getting help
 
+Choose **Help** in the account menu to open this guide and the FAQ. Use the search at the top to
+find a topic. The list on the left (**Contents** on small screens) shows all Help pages. If you do
+not see **Help**, your administrator has turned it off.
+
 The **iHub Support Bot** app answers questions about iHub itself, including what changed in each
-release. The **Documentation** link in the sidebar opens this documentation. Administrators also
-find it under **Help** in the account menu.
+release. The **Documentation** link in the sidebar opens the online documentation, if your
+administrator kept it. Administrators find the full documentation, including configuration, under
+**Admin → Documentation**.
 
 ## Next steps
 

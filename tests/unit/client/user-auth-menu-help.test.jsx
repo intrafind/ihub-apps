@@ -6,12 +6,15 @@ import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 /**
- * The account menu offers Help (the documentation, Admin → Documentation) to
- * full admins only: the documentation is behind the full admin check, so a
- * content admin or a regular user would get a 403.
+ * The account menu offers Help (`/help`, the user guide) to everyone who sees
+ * the menu — regular users, content admins, admins and anonymous visitors —
+ * while the `help` feature is on (Admin → Features → Help), and to nobody when
+ * it is off.
  */
 
 let mockUser;
+let mockAuthenticated;
+let mockFeatures;
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key, fallback) => (typeof fallback === 'string' ? fallback : key) })
@@ -19,7 +22,7 @@ jest.mock('react-i18next', () => ({
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: mockUser,
-    isAuthenticated: true,
+    isAuthenticated: mockAuthenticated,
     logout: jest.fn(),
     authConfig: { authMode: 'local', authMethods: { local: { enabled: true } } }
   })
@@ -28,7 +31,9 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => ({ platformConfig: {} })
 }));
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
-  useFeatureFlags: () => ({ isEnabled: () => false })
+  useFeatureFlags: () => ({
+    isEnabled: (id, fallback) => (id in mockFeatures ? mockFeatures[id] : fallback)
+  })
 }));
 jest.mock('../../../client/src/shared/components/MyUsagePanel', () => () => null);
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
@@ -53,41 +58,39 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  mockAuthenticated = true;
+  mockFeatures = {};
   localStorage.clear();
   window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 });
 
-const openMenu = () => {
+const openMenu = (variant = 'sidebar') => {
   const UserAuthMenu = require('../../../client/src/features/auth/components/UserAuthMenu').default;
   render(
     <MemoryRouter initialEntries={['/']}>
       <Routes>
-        <Route path="/" element={<UserAuthMenu variant="sidebar" />} />
-        <Route path="/admin/docs" element={<p>Documentation page</p>} />
+        <Route path="/" element={<UserAuthMenu variant={variant} />} />
+        <Route path="/help" element={<p>Help page</p>} />
       </Routes>
     </MemoryRouter>
   );
   fireEvent.click(screen.getByRole('button', { name: /User menu/ }));
 };
 
-test('a full admin gets Help, which links to the documentation', () => {
-  mockUser = { id: 'u1', name: 'Ada', groups: ['admins'], isAdmin: true };
+test('a regular user gets Help, which opens /help', () => {
+  mockUser = { id: 'u3', name: 'Cy', groups: ['users'], isAdmin: false };
   openMenu();
-  const help = screen.getByRole('menuitem', { name: 'Help' });
-  expect(help).toHaveAttribute('href', '/admin/docs');
+  expect(screen.queryByRole('menuitem', { name: /Admin Panel/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/help');
 });
 
-test('Enter on Help opens the documentation and closes the menu', () => {
+test('a full admin gets the same Help, not Admin → Documentation', () => {
   mockUser = { id: 'u1', name: 'Ada', groups: ['admins'], isAdmin: true };
   openMenu();
-  const help = screen.getByRole('menuitem', { name: 'Help' });
-  act(() => help.focus());
-  fireEvent.keyDown(help, { key: 'Enter' });
-  expect(screen.getByText('Documentation page')).toBeInTheDocument();
-  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/help');
 });
 
-test('a content admin does not get Help', () => {
+test('a content admin gets Help', () => {
   mockUser = {
     id: 'u2',
     name: 'Ben',
@@ -97,11 +100,39 @@ test('a content admin does not get Help', () => {
   };
   openMenu();
   expect(screen.getByRole('menuitem', { name: /Admin Panel/ })).toBeInTheDocument();
-  expect(screen.queryByRole('menuitem', { name: 'Help' })).not.toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Help' })).toBeInTheDocument();
 });
 
-test('a regular user does not get Help', () => {
+test('an anonymous visitor who sees the account menu gets Help next to Sign In', () => {
+  mockAuthenticated = false;
+  mockUser = { id: 'anonymous', groups: ['anonymous'] };
+  render(
+    <MemoryRouter>
+      {(() => {
+        const UserAuthMenu =
+          require('../../../client/src/features/auth/components/UserAuthMenu').default;
+        return <UserAuthMenu variant="header" />;
+      })()}
+    </MemoryRouter>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+  expect(screen.getByRole('menuitem', { name: /Sign In/ })).toBeInTheDocument();
+  expect(screen.getByRole('menuitem', { name: 'Help' })).toHaveAttribute('href', '/help');
+});
+
+test('Enter on Help opens Help and closes the menu', () => {
   mockUser = { id: 'u3', name: 'Cy', groups: ['users'], isAdmin: false };
+  openMenu();
+  const help = screen.getByRole('menuitem', { name: 'Help' });
+  act(() => help.focus());
+  fireEvent.keyDown(help, { key: 'Enter' });
+  expect(screen.getByText('Help page')).toBeInTheDocument();
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+});
+
+test('nobody gets Help when the feature is off', () => {
+  mockFeatures = { help: false };
+  mockUser = { id: 'u1', name: 'Ada', groups: ['admins'], isAdmin: true };
   openMenu();
   expect(screen.getByRole('menuitem', { name: /Sign Out/ })).toBeInTheDocument();
   expect(screen.queryByRole('menuitem', { name: 'Help' })).not.toBeInTheDocument();

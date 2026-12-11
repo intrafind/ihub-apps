@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { docsRoute } from '../../utils/docsToc';
+import { useDocsSource } from './docsSource';
 
 /** How far below the top of the scroller a heading counts as the one being read. */
 const READING_LINE_PX = 96;
@@ -21,6 +22,7 @@ const READING_LINE_PX = 96;
  */
 export default function DocsOutline({ articleRef, scrollerId, path, html, label, onSelect }) {
   const { t } = useTranslation();
+  const { routeBase } = useDocsSource();
   const [headings, setHeadings] = useState([]);
   const [activeId, setActiveId] = useState('');
 
@@ -85,7 +87,7 @@ export default function DocsOutline({ articleRef, scrollerId, path, html, label,
             <li key={heading.id}>
               {path ? (
                 <Link
-                  to={docsRoute(path, encodeURIComponent(heading.id))}
+                  to={docsRoute(path, encodeURIComponent(heading.id), routeBase)}
                   aria-current={active ? 'location' : undefined}
                   className={className}
                 >

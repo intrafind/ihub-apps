@@ -9,9 +9,23 @@ two lines of description, with the favourite star on the right. The cards sit in
 columns. The Outlook add-in's app list uses the same card.
 
 - Click a card to start a chat in the app. The star still makes it a favourite.
-- Administrators find **Help** in the account menu. It opens **Admin → Documentation**.
+- **Help** in the account menu opens the user guide and the FAQ. You can search them and read
+  them without leaving iHub.
 
-**Learn more:** [User guide](../../user-guide.md#finding-an-app)
+**Learn more:** [User guide](../../user-guide.md#getting-help)
+
+## Help for everyone who uses iHub, and a switch to turn it off
+
+**For:** admins · **Available:** on by default
+
+Everyone who uses iHub now finds **Help** in the account menu, not only administrators. Help shows
+the user guide and the FAQ of this version. Pages written for administrators stay in
+**Admin → Documentation**.
+
+If you do not want Help, turn it off under **Admin → Features → Help** (`help`). The menu item
+then disappears, and the Help page shows "not found".
+
+**Learn more:** [UI configuration](../../ui.md#help)
 
 ## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
 

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ChevronRightIcon } from '@heroicons/react/20/solid';
 import { docsNodesContain, docsRoute } from '../../utils/docsToc';
+import { useDocsSource } from './docsSource';
 
 /**
  * The documentation contents: one collapsible group per SUMMARY part, pages as text links with
@@ -14,6 +15,7 @@ import { docsNodesContain, docsRoute } from '../../utils/docsToc';
  */
 
 function NavItems({ nodes, current, depth = 0 }) {
+  const { routeBase } = useDocsSource();
   return (
     <ul
       className={
@@ -27,7 +29,7 @@ function NavItems({ nodes, current, depth = 0 }) {
           <li key={key}>
             {node.path ? (
               <Link
-                to={docsRoute(node.path)}
+                to={docsRoute(node.path, undefined, routeBase)}
                 aria-current={active ? 'page' : undefined}
                 data-docs-nav-active={active ? 'true' : undefined}
                 className={`-ml-px block border-l-2 py-1 pl-3 pr-2 text-[13px] leading-5 transition-colors ${
@@ -81,9 +83,9 @@ function NavSection({ section, current, open, onToggle }) {
 }
 
 /** The nearest scrolling ancestor of the contents (the sidebar column or the drawer). */
-function navScroller(element) {
+function navScroller(element, scrollerId) {
   for (let node = element?.parentElement; node; node = node.parentElement) {
-    if (node.id === 'admin-main-content') return null;
+    if (node.id === scrollerId) return null;
     const { overflowY } = window.getComputedStyle(node);
     if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
       return node;
@@ -97,6 +99,7 @@ function navScroller(element) {
  */
 export default function DocsNav({ sections, current, scrollActiveIntoView = true }) {
   const { t } = useTranslation();
+  const { scrollerId, expandSections } = useDocsSource();
   const containerRef = useRef(null);
   const [openIds, setOpenIds] = useState(() => new Set());
 
@@ -111,6 +114,13 @@ export default function DocsNav({ sections, current, scrollActiveIntoView = true
     );
   }, [currentSectionId]);
 
+  // A short contents (Help) opens every section, so all its pages show at once.
+  const sectionIds = sections.map(section => section.id).join('\n');
+  useEffect(() => {
+    if (!expandSections || !sectionIds) return;
+    setOpenIds(previous => new Set([...previous, ...sectionIds.split('\n')]));
+  }, [expandSections, sectionIds]);
+
   // Keep the current page visible in a long list: once per page, when its link is first shown (its
   // section may open a render later), and never again on the admin's own toggles. Only the
   // contents' own scroller moves; `scrollIntoView` would also move the article.
@@ -120,13 +130,13 @@ export default function DocsNav({ sections, current, scrollActiveIntoView = true
     const active = containerRef.current?.querySelector('[data-docs-nav-active]');
     if (!active || active.getClientRects().length === 0) return;
     scrolledToRef.current = current;
-    const scroller = navScroller(containerRef.current);
+    const scroller = navScroller(containerRef.current, scrollerId);
     if (!scroller) return;
     const box = scroller.getBoundingClientRect();
     const link = active.getBoundingClientRect();
     if (link.top < box.top) scroller.scrollTop -= box.top - link.top;
     else if (link.bottom > box.bottom) scroller.scrollTop += link.bottom - box.bottom;
-  }, [current, openIds, scrollActiveIntoView]);
+  }, [current, openIds, scrollActiveIntoView, scrollerId]);
 
   const toggle = id =>
     setOpenIds(previous => {

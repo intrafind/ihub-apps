@@ -153,8 +153,7 @@ On regular pages the top header is replaced by a collapsible left sidebar (284 p
 - with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
   (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
 - the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
-  toggle. For full admins the account menu also has **Help**, which opens
-  **Admin → Documentation** (`/admin/docs`); content admins and other users do not see it.
+  toggle. The account menu has **Help** for every user while [Help](#help) is on.
 
 On small screens the sidebar becomes a drawer opened from a slim top bar.
 
@@ -173,6 +172,18 @@ A page that embeds iHub in an iframe should add `embed=true`: the parameters the
 only and are not remembered, so people who open iHub directly are not affected. `embed=true` also
 accepts `mode=light|dark|auto` and `language=en|de`. See
 [Embedding iHub in Another Product](embed-mode.md).
+
+
+## Help
+
+**Help** in the account menu opens the user guide and the FAQ that ship with this version, at
+`/help`. Every user who may use iHub can open it, including anonymous visitors when anonymous
+access is on. Help shows only the documentation pages written for users (front-matter
+`audience: user`), with a search over those pages. Administrators find every page, including
+configuration, under **Admin → Documentation**.
+
+Help is on by default. To remove it, turn off **Admin → Features → Help** (`help`). The menu item
+then disappears and `/help` shows the not-found page. You do not need to restart the server.
 
 ## Footer Configuration
 
