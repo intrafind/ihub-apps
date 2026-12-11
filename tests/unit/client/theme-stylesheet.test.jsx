@@ -102,3 +102,39 @@ describe('loadThemeStylesheet', () => {
     expect(document.documentElement.getAttribute('data-surface')).toBe('office');
   });
 });
+
+describe('useThemeStyles', () => {
+  // Required here: the module mock above must be in place first.
+  const { renderHook } = require('@testing-library/react');
+  const useThemeStyles = require('../../../client/src/shared/theme/useThemeStyles').default;
+
+  const href = () => document.getElementById(THEME_STYLESHEET_ID).getAttribute('href');
+
+  beforeEach(() => {
+    // As index.html leaves it: the stylesheet is already loading.
+    document.head.innerHTML = `<link id="${THEME_STYLESHEET_ID}" rel="stylesheet" href="api/theme.css">`;
+  });
+
+  it('keeps the index.html stylesheet when the first UI config arrives', () => {
+    const { rerender } = renderHook(config => useThemeStyles(config), { initialProps: null });
+    expect(href()).toBe('api/theme.css');
+    rerender({ theme: { primaryColor: '#e30613' }, customStyles: { css: '.x{}' } });
+    expect(href()).toBe('api/theme.css');
+    expect(document.getElementById(CUSTOM_STYLES_ID).textContent).toBe('.x{}');
+  });
+
+  it('loads the stylesheet again only when the theme changes', () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(42);
+    const first = { theme: { primaryColor: '#e30613' }, customStyles: { css: '.x{}' } };
+    const { rerender } = renderHook(config => useThemeStyles(config), { initialProps: first });
+
+    // A refreshed config with the same theme and new custom CSS: no new request.
+    rerender({ theme: { primaryColor: '#e30613' }, customStyles: { css: '.y{}' } });
+    expect(href()).toBe('api/theme.css');
+    expect(document.getElementById(CUSTOM_STYLES_ID).textContent).toBe('.y{}');
+
+    rerender({ theme: { primaryColor: '#0052cc' }, customStyles: { css: '.y{}' } });
+    expect(href()).toBe('/ihub/api/theme.css?v=42');
+    now.mockRestore();
+  });
+});

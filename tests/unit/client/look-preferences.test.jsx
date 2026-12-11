@@ -191,4 +191,19 @@ describe('features/admin/utils/lookPreview: colour fields', () => {
     expect(dark['--if-primary-50']).toMatch(/color-mix/);
     expect(dark['--ih-bg']).toBe('initial');
   });
+
+  test('each preview box is sized for its own look, as /api/theme.css is', () => {
+    const { buildThemeDeclarations } = require('../../../shared/theme/themeCss');
+    const theme = { surfaceColor: '#a0a4a8' };
+    const served = look => Object.fromEntries(buildThemeDeclarations('light', theme, theme, look));
+    for (const look of ['classic', 'intrafind']) {
+      const box = previewThemeVariables(theme, 'light', look);
+      expect(box['--ih-text-muted']).toBe(served(look)['--ih-text-muted']);
+      expect(box['--ih-border-control']).toBe(served(look)['--ih-border-control']);
+    }
+    // IntraFind's lighter stock text needs a larger share than Classic's.
+    expect(previewThemeVariables(theme, 'light', 'intrafind')['--ih-text-muted']).not.toBe(
+      previewThemeVariables(theme, 'light', 'classic')['--ih-text-muted']
+    );
+  });
 });
