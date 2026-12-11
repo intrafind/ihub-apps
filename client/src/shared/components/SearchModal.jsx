@@ -7,6 +7,18 @@ import Icon from './Icon';
 import { useTranslation } from 'react-i18next';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 
+/**
+ * A search dialog with a keyboard-navigable result list.
+ *
+ * The selected row keeps the fixed primary tint (`bg-indigo-50`), which a
+ * customised surface or text colour does not move. Text on it must therefore
+ * use a fixed pair too: the header here does, and `renderResult` gets
+ * `{ selected }` so the caller can do the same for its own text.
+ *
+ * @param {Object} props
+ * @param {(item: Object, state: { selected: boolean }) => import('react').ReactNode} [props.renderResult]
+ *   Renders one result; `selected` is true for the row on the fixed tint.
+ */
 const SearchModal = ({
   isOpen,
   onClose,
@@ -148,21 +160,34 @@ const SearchModal = ({
           {results.map((item, idx) => {
             const group = getGroupLabel && !query.trim() ? getGroupLabel(item) : null;
             const showHeader = group && (idx === 0 || getGroupLabel(results[idx - 1]) !== group);
+            const selected = idx === selectedIndex;
             return (
               <li
                 key={idx}
                 role="option"
-                aria-selected={idx === selectedIndex}
-                className={`cursor-pointer border-b border-line-subtle last:border-b-0 hover:bg-surface-muted ${idx === selectedIndex ? 'bg-indigo-50 dark:bg-indigo-900/50 border-indigo-200 dark:border-indigo-700' : ''}`}
+                aria-selected={selected}
+                // One border colour per branch: two unprefixed border colours on one
+                // element would leave the winner to the order of the built CSS.
+                // The selected row keeps its fixed tint on hover, so its fixed text
+                // pair stays readable.
+                className={`cursor-pointer border-b last:border-b-0 ${
+                  selected
+                    ? 'bg-indigo-50 dark:bg-indigo-900/50 border-indigo-200 dark:border-indigo-700'
+                    : 'border-line-subtle hover:bg-surface-muted'
+                }`}
                 onMouseDown={() => onSelect(item)}
               >
                 {showHeader && (
-                  <div className="px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-fg-muted">
+                  <div
+                    className={`px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide ${
+                      selected ? 'text-gray-500 dark:text-gray-400' : 'text-fg-muted'
+                    }`}
+                  >
                     {group}
                   </div>
                 )}
                 <div className="p-3">
-                  {renderResult ? renderResult(item) : JSON.stringify(item)}
+                  {renderResult ? renderResult(item, { selected }) : JSON.stringify(item)}
                 </div>
               </li>
             );

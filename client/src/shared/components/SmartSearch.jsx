@@ -67,14 +67,19 @@ function SmartSearch() {
       items={searchItems}
       fuseKeys={['nameText', 'descriptionText']}
       placeholder={t('smartSearch.placeholder', 'Search apps...')}
-      renderResult={app => (
+      // The selected row keeps a fixed tint, so its text is a fixed pair as well.
+      renderResult={(app, { selected }) => (
         <div className="flex items-start space-x-3">
           <div className="shrink-0 w-6 h-6 bg-primary-subtle-strong rounded-lg flex items-center justify-center">
             <Icon name={app.icon || 'lightning-bolt'} className="w-3.5 h-3.5 text-primary-fg" />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center flex-wrap mb-1">
-              <span className="font-medium text-fg text-sm mr-1">
+              <span
+                className={`font-medium text-sm mr-1 ${
+                  selected ? 'text-gray-900 dark:text-gray-100' : 'text-fg'
+                }`}
+              >
                 {getLocalizedContent(app.name, currentLanguage) || app.id}
               </span>
               {favoriteApps.includes(app.id) && (
@@ -97,7 +102,9 @@ function SmartSearch() {
               )}
             </div>
             <p
-              className="text-xs text-fg-muted leading-4 overflow-hidden"
+              className={`text-xs leading-4 overflow-hidden ${
+                selected ? 'text-gray-500 dark:text-gray-400' : 'text-fg-muted'
+              }`}
               style={{
                 display: '-webkit-box',
                 WebkitLineClamp: 2,
