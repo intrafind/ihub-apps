@@ -141,6 +141,96 @@ export function mutedTextPercent(text, surface, background) {
   return 100;
 }
 
+/** Share of the primary colour in the derived active navigation row fill (`--ih-nav-active`). */
+export const NAV_ACTIVE_PRIMARY_PERCENT = 12;
+
+/** Share of the primary colour in the derived stronger fill (`--ih-nav-active-strong`, badges). */
+export const NAV_ACTIVE_STRONG_PRIMARY_PERCENT = 20;
+
+/** Dark text for the active row when the text colour does not stand out (Classic gray-900). */
+export const NAV_ACTIVE_DARK_TEXT = '#101828';
+
+/**
+ * The fills of the active navigation items on a customised page colour, as the
+ * screen shows them: the primary tinted into the sidebar fill (`--if-sunken`).
+ * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors
+ * @returns {{row: string, strong: string}|null} hex; null when a colour cannot be parsed
+ */
+function navActiveFills({ primaryColor, backgroundColor, textColor }) {
+  const page = shownOver(backgroundColor, '#ffffff');
+  const sunken = shownOver(
+    toHex(mixOklab(backgroundColor, textColor, SUNKEN_FILL_PERCENT / 100)),
+    page
+  );
+  const tint = percent => shownOver(toHex(mixOklab(primaryColor, sunken, percent / 100)), page);
+  const row = tint(NAV_ACTIVE_PRIMARY_PERCENT);
+  const strong = tint(NAV_ACTIVE_STRONG_PRIMARY_PERCENT);
+  if (!row || !strong || !parseColor(row) || !parseColor(strong)) return null;
+  return { row, strong };
+}
+
+/**
+ * The active navigation row (sidebar) on a customised page colour: its fill
+ * is the primary tinted into the sidebar fill, `color-mix(in oklab, primary
+ * 12%, sunken)`, and its text is picked here so the pair reaches 4.5:1:
+ *
+ * - `text`: the text colour of the mode, when it reaches 4.5:1 on the fill;
+ * - `dark` ({@link NAV_ACTIVE_DARK_TEXT}) or `light` (white): otherwise,
+ *   whichever stands out more.
+ *
+ * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors -
+ *   The colours of the mode ({@link getEffectiveThemeColors})
+ * @returns {{text: 'text'|'dark'|'light', fill: string|null}} the text choice
+ *   and the estimated fill (hex; null when a colour cannot be parsed, and the
+ *   text colour is kept)
+ * @example
+ * // Dark mode with a white page and the Classic light text:
+ * navActiveColors({ primaryColor: '#4f46e5', backgroundColor: '#ffffff', textColor: '#f3f4f6' });
+ * // { text: 'dark', fill: '#…' }
+ */
+export function navActiveColors(colors) {
+  const fills = navActiveFills(colors);
+  if (!fills) return { text: 'text', fill: null };
+  const fill = fills.row;
+  const ratio = contrastRatio(colors.textColor, fill);
+  if (ratio === null || ratio >= MIN_TEXT_CONTRAST) return { text: 'text', fill };
+  const dark = contrastRatio(NAV_ACTIVE_DARK_TEXT, fill);
+  const light = contrastRatio('#ffffff', fill);
+  return { text: dark >= light ? 'dark' : 'light', fill };
+}
+
+/**
+ * The primary-coloured text of the active navigation items (labels, icons,
+ * badges) on a customised page colour: `color-mix(in oklab, primary P%,
+ * partner)`, where the partner is black or white, whichever stands out more
+ * from the fills. P starts at 100 (the primary itself) and goes down until
+ * the text reaches 4.5:1 on the row fill and on the stronger badge fill.
+ *
+ * @param {{primaryColor: string, backgroundColor: string, textColor: string}} colors -
+ *   The colours of the mode ({@link getEffectiveThemeColors})
+ * @returns {{percent: number, partner: '#000000'|'#ffffff'}|null} null when a
+ *   colour cannot be parsed
+ * @example
+ * // Dark mode with a white page: the indigo primary already reads well.
+ * navActivePrimaryText({ primaryColor: '#4f46e5', backgroundColor: '#ffffff', textColor: '#f3f4f6' });
+ * // { percent: 100, partner: '#000000' }
+ */
+export function navActivePrimaryText(colors) {
+  const fills = navActiveFills(colors);
+  if (!fills || !parseColor(colors.primaryColor)) return null;
+  const backdrops = [fills.row, fills.strong];
+  const partner =
+    lowestContrast('#000000', backdrops) >= lowestContrast('#ffffff', backdrops)
+      ? '#000000'
+      : '#ffffff';
+  for (let percent = 100; percent > 0; percent -= 1) {
+    // Rounded to hex, as the screen shows it, so the estimate does not pass by a rounding error.
+    const text = toHex(mixOklab(colors.primaryColor, partner, percent / 100));
+    if (lowestContrast(text, backdrops) >= MIN_TEXT_CONTRAST) return { percent, partner };
+  }
+  return { percent: 0, partner };
+}
+
 /** The colours whose change derives the muted text, unless it is set itself. */
 export const MUTED_TEXT_SOURCES = Object.freeze(['textColor', 'surfaceColor', 'backgroundColor']);
 
@@ -230,7 +320,7 @@ function shownOver(fill, page) {
 }
 
 /**
- * Builds one check. A colour the calculator cannot parse (such as `oklch()`)
+ * Builds one check. A colour the calculator cannot parse (such as `color()`)
  * gives a check with `ratio` and `passes` null, so the editor can say the
  * pair was not checked.
  * @returns {ContrastCheck}

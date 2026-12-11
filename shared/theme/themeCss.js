@@ -34,9 +34,13 @@ import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
 import {
   CONTROL_BORDER_START_PERCENT,
   controlBorderSurfacePercent,
+  NAV_ACTIVE_PRIMARY_PERCENT,
+  NAV_ACTIVE_STRONG_PRIMARY_PERCENT,
   derivesMutedText,
   getEffectiveThemeColors,
-  mutedTextPercent
+  mutedTextPercent,
+  navActiveColors,
+  navActivePrimaryText
 } from './themeContrast.js';
 import { LOOKS } from '../looks.js';
 
@@ -149,7 +153,7 @@ export function buildThemeDeclarations(mode, values, lightValues) {
   for (const [key, derived] of Object.entries(DERIVED_FILL_VARIABLES)) {
     if (customised(key)) {
       for (const [name, value] of Object.entries(derived)) {
-        declarations.push([name, name === '--ih-border-control' ? controlBorder(colors) : value]);
+        declarations.push([name, DERIVED_FROM_COLORS[name]?.(colors) ?? value]);
       }
     } else if (mode === 'dark' && lightCustomised(key)) {
       for (const name of Object.keys(derived)) declarations.push([name, 'initial']);
@@ -205,13 +209,61 @@ function strongest(percents, pick) {
 }
 
 /**
+ * The active sidebar row's text on a customised page colour: the text colour
+ * when it reaches 4.5:1 on the derived fill (`--ih-nav-active`), else Classic
+ * gray-900 or white, whichever stands out more (`navActiveColors`).
+ * A look that needs a fixed text colour decides for all: the page colour is the same in each.
+ * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function navActiveText(colors) {
+  const texts = colors.map(own => navActiveColors(own).text);
+  if (texts.includes('dark')) return 'var(--if-gray-900)';
+  if (texts.includes('light')) return '#ffffff';
+  return 'var(--if-fg)';
+}
+
+/**
+ * The primary-coloured text of the active sidebar items (labels, icons, badges)
+ * on a customised page colour: the primary, mixed towards black or white until
+ * it reaches 4.5:1 on the row and badge fills (`navActivePrimaryText`).
+ * The strongest mix of all looks is used, as for the other derived shares.
+ * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @returns {string}
+ */
+function navActivePrimary(colors) {
+  const choice = colors
+    .map(own => navActivePrimaryText(own))
+    .filter(Boolean)
+    .reduce((best, next) => (best && best.percent <= next.percent ? best : next), null);
+  if (!choice || choice.percent >= 100) return 'var(--if-primary)';
+  if (choice.percent <= 0) return choice.partner;
+  return `color-mix(in oklab, var(--if-primary) ${choice.percent}%, ${choice.partner})`;
+}
+
+/** Derived declarations whose value depends on the mode's colours. */
+const DERIVED_FROM_COLORS = Object.freeze({
+  '--ih-border-control': controlBorder,
+  '--ih-nav-active-text': navActiveText,
+  '--ih-nav-active-primary': navActivePrimary
+});
+
+/**
  * The `--ih-*` fills derived from a customised page or surface colour
  * (client/src/styles/tokens.css reads them, with the Classic shades as fallback).
  */
 export const DERIVED_FILL_VARIABLES = Object.freeze({
   backgroundColor: Object.freeze({
     '--ih-sunken': towardText('--if-bg', 96),
-    '--ih-sunken-hover': towardText('--if-bg', 90)
+    '--ih-sunken-hover': towardText('--if-bg', 90),
+    // The active sidebar row: the primary tinted into the sidebar fill, and a
+    // text colour paired with it (the value here is replaced by navActiveText).
+    '--ih-nav-active': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_PRIMARY_PERCENT}%, var(--if-sunken))`,
+    '--ih-nav-active-text': 'var(--if-fg)',
+    // Badges in the sidebar (a stronger tint) and the primary-coloured text of
+    // the active items, paired with both fills (replaced by navActivePrimary).
+    '--ih-nav-active-strong': `color-mix(in oklab, var(--if-primary) ${NAV_ACTIVE_STRONG_PRIMARY_PERCENT}%, var(--if-sunken))`,
+    '--ih-nav-active-primary': 'var(--if-primary)'
   }),
   surfaceColor: Object.freeze({
     '--ih-surface-muted': towardText('--if-surface', 94),
