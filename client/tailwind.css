@@ -207,9 +207,9 @@
   }
 
   /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3.
-     The token is gray-500 in light mode and gray-300 in dark mode (or the
-     muted text colour), so a placeholder reaches 4.5:1 (WCAG 1.4.3) on white,
-     gray-50 and gray-800. */
+     The token (--if-fg-placeholder) is gray-500 in light mode and a
+     gray-400/gray-300 mix in dark mode (or the muted text colour), so a
+     placeholder reaches 4.5:1 (WCAG 1.4.3) on white, gray-50 and gray-700. */
   input::placeholder,
   textarea::placeholder {
     color: var(--if-fg-placeholder);
