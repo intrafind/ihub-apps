@@ -271,6 +271,137 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     assert.ok(contrastRatio(muted, '#ffffff') >= 4.5, `${toHex(muted)} on white`);
   });
 
+  it('derives muted text and the control border from oklch() and lab() colours', () => {
+    const theme = { textColor: 'oklch(30% 0.1 250)', surfaceColor: 'lab(97% 1 3)' };
+    const light = ruleBody(generateThemeCSS(theme), 'html:root');
+    const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
+    const { textColor, surfaceColor } = getEffectiveThemeColors(theme).light;
+    const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
+    assert.ok(contrastRatio(muted, surfaceColor) >= 4.5, `${muted} on ${surfaceColor}`);
+    const border = percentOf(light, '--ih-border-control', '--if-surface', 0);
+    assert.ok(border < 75, 'the border is sized for 3:1, not the unchecked start value');
+  });
+
+  describe('the active sidebar row on a customised page colour', () => {
+    /** Fill and text of the active row as the screen shows them, from the dark rule. */
+    const activeRow = theme => {
+      const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
+      const fillMatch =
+        /--ih-nav-active: color-mix\(in oklab, var\(--if-primary\) (\d+)%, var\(--if-sunken\)\);/.exec(
+          dark
+        );
+      assert.ok(fillMatch, dark);
+      const textMatch = /--ih-nav-active-text: ([^;]+);/.exec(dark);
+      assert.ok(textMatch, dark);
+      const { primaryColor, backgroundColor, textColor } = getEffectiveThemeColors(theme).dark;
+      const sunken = toHex(mixOklab(backgroundColor, textColor, 0.96));
+      const fill = toHex(mixOklab(primaryColor, sunken, Number(fillMatch[1]) / 100));
+      const text =
+        { 'var(--if-fg)': textColor, 'var(--if-gray-900)': '#101828' }[textMatch[1]] ??
+        textMatch[1];
+      return { fill, text, declaration: textMatch[1] };
+    };
+
+    it('pairs dark text with a white dark-mode page and the Classic light text', () => {
+      const { fill, text, declaration } = activeRow({ darkMode: { backgroundColor: '#ffffff' } });
+      assert.notEqual(declaration, 'var(--if-fg)');
+      assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('keeps the text colour when it reaches 4.5:1 on the fill', () => {
+      const theme = { darkMode: { backgroundColor: '#ffffff', textColor: '#1f2937' } };
+      const { fill, text, declaration } = activeRow(theme);
+      assert.equal(declaration, 'var(--if-fg)');
+      assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('reaches 4.5:1 on a dark page and with an oklch() page colour', () => {
+      for (const backgroundColor of ['#000000', '#3b3b3b', 'oklch(95% 0.02 90)', '#e30613']) {
+        const { fill, text } = activeRow({ darkMode: { backgroundColor } });
+        assert.ok(contrastRatio(text, fill) >= 4.5, `${backgroundColor}: ${text} on ${fill}`);
+      }
+    });
+
+    it('resets the pair in dark mode when only the light page colour changes', () => {
+      const css = generateThemeCSS({ backgroundColor: '#fafaf0' });
+      assert.match(ruleBody(css, 'html:root'), /--ih-nav-active: color-mix/);
+      const dark = ruleBody(css, 'html[data-theme="dark"]');
+      assert.match(dark, /--ih-nav-active: initial;/);
+      assert.match(dark, /--ih-nav-active-text: initial;/);
+      assert.match(dark, /--ih-nav-active-strong: initial;/);
+      assert.match(dark, /--ih-nav-active-primary: initial;/);
+    });
+
+    /**
+     * The primary-coloured text of the active items (NavItem label and icon,
+     * rail, badge) and the row and badge fills, as the screen shows them.
+     */
+    const activePrimary = (theme, mode = 'dark') => {
+      const selector = mode === 'dark' ? 'html[data-theme="dark"]' : 'html:root';
+      const rule = ruleBody(generateThemeCSS(theme), selector);
+      const fillPercent = name => {
+        const match = new RegExp(
+          `${name}: color-mix\\(in oklab, var\\(--if-primary\\) (\\d+)%, var\\(--if-sunken\\)\\);`
+        ).exec(rule);
+        assert.ok(match, `${name} in ${rule}`);
+        return Number(match[1]) / 100;
+      };
+      const textMatch = /--ih-nav-active-primary: ([^;]+);/.exec(rule);
+      assert.ok(textMatch, rule);
+      const { primaryColor, backgroundColor, textColor } = getEffectiveThemeColors(theme)[mode];
+      const sunken = toHex(mixOklab(backgroundColor, textColor, 0.96));
+      const fills = [
+        toHex(mixOklab(primaryColor, sunken, fillPercent('--ih-nav-active'))),
+        toHex(mixOklab(primaryColor, sunken, fillPercent('--ih-nav-active-strong')))
+      ];
+      const declaration = textMatch[1];
+      const mix = /^color-mix\(in oklab, var\(--if-primary\) (\d+)%, (#[0-9a-f]{6})\)$/.exec(
+        declaration
+      );
+      let text;
+      if (declaration === 'var(--if-primary)') text = primaryColor;
+      else if (mix) text = toHex(mixOklab(primaryColor, mix[2], Number(mix[1]) / 100));
+      else text = declaration;
+      return { fills, text, declaration };
+    };
+
+    it('pairs the primary-coloured text with the row and badge fills on a white dark-mode page', () => {
+      const { fills, text } = activePrimary({ darkMode: { backgroundColor: '#ffffff' } });
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('darkens a light primary until it reaches 4.5:1 on a light page', () => {
+      const theme = { primaryColor: '#ffd400', darkMode: { backgroundColor: '#f5f5f5' } };
+      const { fills, text, declaration } = activePrimary(theme);
+      assert.match(
+        declaration,
+        /^(color-mix\(in oklab, var\(--if-primary\) \d+%, #000000\)|#000000)$/
+      );
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+
+    it('lightens the primary on a dark page and works with oklch() colours', () => {
+      for (const theme of [
+        { darkMode: { backgroundColor: '#000000' } },
+        { primaryColor: '#003557', darkMode: { backgroundColor: '#111111' } },
+        { primaryColor: 'oklch(55% 0.2 30)', darkMode: { backgroundColor: 'oklch(97% 0.01 90)' } }
+      ]) {
+        const { fills, text } = activePrimary(theme);
+        for (const fill of fills) {
+          assert.ok(
+            contrastRatio(text, fill) >= 4.5,
+            `${JSON.stringify(theme)}: ${text} on ${fill}`
+          );
+        }
+      }
+    });
+
+    it('derives the pair in light mode too', () => {
+      const { fills, text } = activePrimary({ backgroundColor: '#1a1a1a' }, 'light');
+      for (const fill of fills) assert.ok(contrastRatio(text, fill) >= 4.5, `${text} on ${fill}`);
+    });
+  });
+
   it('keeps an own muted colour and derives nothing on a stock theme', () => {
     const own = ruleBody(
       generateThemeCSS({ textColor: '#003557', textMutedColor: '#445566' }),
