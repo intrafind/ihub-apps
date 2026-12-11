@@ -65,7 +65,11 @@ by default:
 - **Helpful** (thumbs up) is stored as rating **5**, at once.
 - **Not helpful** (thumbs down) asks *What went wrong?* and is stored as rating **1** with the
   optional comment when the user chooses **Send**. **Cancel** stores nothing.
-- A user who changes from up to down sends a second entry for the same message.
+- A thumb that is already recorded is not sent again. A user who changes from up to down sends a
+  second entry for the same message; the reports count only the **latest** rating of each message
+  (same chat and message): the feedback list in **Admin → Usage Reports** and the feedback summary.
+- The feedback API takes only rating 1 or 5 with `scale: "thumbs"`; any other rating returns
+  `400`. Each entry in `feedback.jsonl` keeps its `scale`, so reports can tell thumbs from stars.
 
 The stored rating stays on the 0.5–5 scale, so the reports compare thumbs and stars. To keep the
 stars for an app, choose **Rating → Five stars** under **Admin → Apps → (app) → Response Feedback**
@@ -156,7 +160,8 @@ Each line is a complete JSON object representing one feedback entry.
   "contentSnippet": "The capital of France is Paris. Paris is located in the north-central part...",
   "conversationId": "conv-xyz789",
   "ifinderMessageId": "msg-ifinder-456",
-  "baseUrl": "https://iassistant.company.com"
+  "baseUrl": "https://iassistant.company.com",
+  "scale": "stars"
 }
 ```
 
@@ -172,6 +177,7 @@ Each line is a complete JSON object representing one feedback entry.
 | `rating` | number | Yes | User's rating (0.5 to 5.0) |
 | `comment` | string | No | User's optional text feedback |
 | `contentSnippet` | string | No | First 300 characters of rated message |
+| `scale` | string | No | How the user rated: `thumbs` or `stars`. Absent or `null` in entries written before thumbs existed (stars) |
 | `conversationId` | string | No | iFinder conversation ID (iAssistant only) |
 | `ifinderMessageId` | string | No | iFinder message ID (iAssistant only) |
 | `baseUrl` | string | No | iFinder base URL (iAssistant only) |
@@ -596,7 +602,7 @@ Ratings in a range (`range` = `today`, `24h`, `7d`, `30d`, `90d`, `12m`, or `cus
 
 #### GET /api/admin/usage/feedback
 
-Stored feedback entries with comments, newest first (`limit`, `cursor`; answers `{ items, nextCursor, total }`).
+Stored feedback entries with comments, newest first (`limit`, `cursor`; returns `{ items, nextCursor, total }`). Only the latest rating of each message is listed; `total` counts those.
 
 #### GET /api/admin/usage/export
 

@@ -10276,7 +10276,8 @@
     "send": "Send",
     "cancel": "Cancel",
     "thanks": "Thanks for your feedback.",
-    "failed": "Your feedback could not be sent. Try again."
+    "failed": "Your feedback could not be sent. Try again.",
+    "recordedDown": "Recorded: not helpful"
   },
   "errors": {
     "componentError": "Component Error",

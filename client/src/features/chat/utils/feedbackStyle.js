@@ -53,3 +53,35 @@ export function thumbOfRating(rating) {
   if (!rating) return null;
   return rating >= 2.5 ? 'up' : 'down';
 }
+
+/**
+ * The thumbs recorded in this tab, per message: the server keeps no rating on
+ * the message, so a thumb shows pressed again when the answer is drawn anew
+ * (a scroll back, a switch between chats). Lost on reload.
+ */
+const recordedThumbs = new Map();
+
+/**
+ * The thumb recorded for a message in this tab.
+ *
+ * @param {string|null|undefined} messageId
+ * @returns {'up'|'down'|null}
+ */
+export function recalledThumb(messageId) {
+  return (messageId && recordedThumbs.get(messageId)) || null;
+}
+
+/**
+ * Remember the thumb recorded for a message (see {@link recalledThumb}).
+ *
+ * @param {string|null|undefined} messageId
+ * @param {'up'|'down'} thumb
+ */
+export function rememberThumb(messageId, thumb) {
+  if (messageId && thumb) recordedThumbs.set(messageId, thumb);
+}
+
+/** Forget every recorded thumb (tests, and a sign-out that keeps the tab). */
+export function forgetRecordedThumbs() {
+  recordedThumbs.clear();
+}

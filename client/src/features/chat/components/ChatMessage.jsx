@@ -86,7 +86,12 @@ import ActionMenu from '../../../shared/components/ActionMenu';
 import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import useRovingToolbar from '../../../shared/hooks/useRovingToolbar';
-import { resolveFeedbackStyle } from '../utils/feedbackStyle';
+import {
+  recalledThumb,
+  rememberThumb,
+  resolveFeedbackStyle,
+  thumbOfRating
+} from '../utils/feedbackStyle';
 import { isAnswerToolbarPinned } from '../utils/answerToolbar';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
@@ -100,6 +105,9 @@ import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** How an answer ends when it stopped before it was complete. */
+/** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
+const COPY_OPTIONS_BUTTON_CLASS = TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-6');
+
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
 
 /**
@@ -184,6 +192,7 @@ function ChatMessage({
   const coarsePointer = useMediaQuery('(hover: none)');
   const answerToolbar = useRovingToolbar();
   const answerHeaderId = useId();
+  const copyOptionsRef = useRef(null);
 
   // Debug loading state changes
   // useEffect(() => {
@@ -948,7 +957,9 @@ function ChatMessage({
 
   // iAssistant patterns: the "<App> · AI-generated" line names the answer, so the
   // answer is a group labelled by it (and needs no hidden sender label).
-  const showAnswerHeader = family && !isUser && !isError && !hasPendingClarification;
+  // Not while the answer has no words yet: the placeholder is not an answer.
+  const showAnswerHeader =
+    family && !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
   // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
   const showAnswerToolbar = family && !isUser;
   const toolbarPinned = isAnswerToolbarPinned({
@@ -975,6 +986,7 @@ function ChatMessage({
       ...(message.runId ? { runId: message.runId } : {})
     });
     setActiveFeedback(rating);
+    rememberThumb(message.messageId || message.id, thumbOfRating(rating));
   };
 
   // The answer toolbar's "More actions" menu: what is not one of its buttons.
@@ -1493,7 +1505,18 @@ function ChatMessage({
               actionsVisible ? 'opacity-100' : 'opacity-0'
             }`}
           >
-            <div className="relative inline-flex items-center" ref={copyMenuRef}>
+            <div
+              className="relative inline-flex items-center"
+              ref={copyMenuRef}
+              onKeyDown={event => {
+                // The copy options are a disclosure: Escape closes them, back on the chevron.
+                if (event.key === 'Escape' && showCopyMenu) {
+                  event.stopPropagation();
+                  setShowCopyMenu(false);
+                  copyOptionsRef.current?.focus();
+                }
+              }}
+            >
               <button
                 type="button"
                 data-toolbar-item
@@ -1508,7 +1531,8 @@ function ChatMessage({
                 type="button"
                 data-toolbar-item
                 onClick={() => setShowCopyMenu(!showCopyMenu)}
-                className={TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-5')}
+                ref={copyOptionsRef}
+                className={COPY_OPTIONS_BUTTON_CLASS}
                 title={t('chatMessage.copyOptions', 'More copy options')}
                 aria-label={t('chatMessage.copyOptions', 'More copy options')}
                 aria-expanded={showCopyMenu}
@@ -1536,17 +1560,23 @@ function ChatMessage({
             </div>
 
             {showFeedback && feedbackStyle === 'thumbs' && (
-              <FeedbackThumbs onSubmit={submitThumbs} />
+              <FeedbackThumbs
+                onSubmit={submitThumbs}
+                initial={recalledThumb(message.messageId || message.id)}
+              />
             )}
             {showFeedback && feedbackStyle === 'stars' && (
-              <StarRating
-                rating={activeFeedback}
-                onRatingChange={handleStarRatingClick}
-                allowHalfStars
-                size="w-4 h-4"
-                showTooltip
-                className="mx-1 shrink-0"
-              />
+              // Its stars are items of the toolbar: one Tab stop, arrows between them.
+              <span data-toolbar-group className="inline-flex">
+                <StarRating
+                  rating={activeFeedback}
+                  onRatingChange={handleStarRatingClick}
+                  allowHalfStars
+                  size="w-4 h-4"
+                  showTooltip
+                  className="mx-1 shrink-0"
+                />
+              </span>
             )}
 
             {readAloud.available && !message.loading && !isError && !isEditing && speechText && (

@@ -2185,6 +2185,19 @@ function AppChat({
     onUseInCurrentApp: useFileInThisApp
   });
 
+  // The chat header deleted the chat on screen (iAssistant patterns): leave it
+  // like the sidebar does — a new chat id, the app's URL (replace), no messages.
+  // The deleted chat is gone already, so it is not deleted again on the way out.
+  const leaveDeletedChat = () => {
+    setWorkspaceQuote(null);
+    cancelGeneration('clear-chat');
+    clearMessages();
+    resetConversationState();
+    startNewChat({ keepTemporary: true });
+    if (!embedded) clearConversationId(appId);
+    setInput('');
+  };
+
   const clearChat = () => {
     if (
       window.confirm(
@@ -3493,6 +3506,7 @@ function AppChat({
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
             chatStored={chatStoredServerSide && !embedded}
+            onChatDeleted={leaveDeletedChat}
             showSourcesButton={filesDrawerAvailable}
             sourcesOpen={workspaceOpen}
             onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}

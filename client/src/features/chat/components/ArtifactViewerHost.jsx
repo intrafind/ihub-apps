@@ -560,14 +560,21 @@ export default function ArtifactViewerHost({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [inline, toggle, isOpen, split, full, setFull]);
 
-  // The chat header's Sources button (iAssistant patterns): open the files on a
-  // tab (Sources where the pane splits), or close the pane on show.
+  // The chat header's Sources button (iAssistant patterns): close the pane on
+  // show; otherwise open the files on the tab (Sources), on every layout, and
+  // bring back a sheet that stepped aside, as `toggle` does.
   const toggleFiles = useCallback(
     tab => {
-      if (isOpen && !sheetHidden) close();
-      else openFiles(split ? tab : null);
+      if (isOpen && !sheetHidden) {
+        close();
+        return;
+      }
+      openerRef.current = document.activeElement;
+      focusHeadingRef.current = true;
+      setSheetHidden(false);
+      openFiles(tab || null);
     },
-    [isOpen, sheetHidden, close, openFiles, split]
+    [isOpen, sheetHidden, close, openFiles]
   );
 
   const paneShown = isOpen && !sheetHidden;

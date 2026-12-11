@@ -5,14 +5,16 @@ import { useCallback, useLayoutEffect, useRef } from 'react';
 
 /** The items a toolbar moves between: marked, visible and not disabled. */
 const ITEM_SELECTOR =
-  '[data-toolbar-item]:not([disabled]), [data-toolbar-group] > button:not([disabled])';
+  '[data-toolbar-item]:not([disabled]), [data-toolbar-group] button:not([disabled])';
 
 /**
  * Roving focus for a `role="toolbar"` (WAI-ARIA APG toolbar pattern): the
  * toolbar is one Tab stop, ←/→ move between its items, Home and End go to the
  * first and the last. The item that last had the focus keeps `tabIndex=0`.
  *
- * Items are the descendants marked `data-toolbar-item`. Anything else inside
+ * Items are the descendants marked `data-toolbar-item`, and the buttons inside
+ * a `data-toolbar-group` (a component that renders its own buttons, such as
+ * read aloud or the star rating). Anything else inside
  * the toolbar (a popover's text field, a menu that opened from an item) keeps
  * its own keys: the handler only acts on a key pressed on an item.
  *

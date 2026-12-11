@@ -6,6 +6,7 @@ import '@testing-library/jest-dom';
 import ChatMessage from '../../../client/src/features/chat/components/ChatMessage';
 import { sendMessageFeedback } from '../../../client/src/api';
 import {
+  forgetRecordedThumbs,
   resolveFeedbackStyle,
   thumbOfRating
 } from '../../../client/src/features/chat/utils/feedbackStyle';
@@ -47,7 +48,12 @@ jest.mock('../../../client/src/shared/components/CustomResponseRenderer', () => 
 }));
 jest.mock('../../../client/src/shared/components/StarRating', () => ({
   __esModule: true,
-  default: () => <div data-testid="star-rating" />
+  default: () => (
+    <div data-testid="star-rating">
+      <button type="button">1 star</button>
+      <button type="button">2 stars</button>
+    </div>
+  )
 }));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
@@ -83,6 +89,7 @@ function renderAnswer({ family = true, appConfig = app, latest = true, message =
 }
 
 beforeEach(() => {
+  forgetRecordedThumbs();
   sendMessageFeedback.mockReset();
   sendMessageFeedback.mockResolvedValue({});
 });
@@ -199,8 +206,47 @@ describe('ChatMessage with the iAssistant patterns', () => {
     expect(sendMessageFeedback).toHaveBeenCalledWith(
       expect.objectContaining({ rating: 1, feedback: 'Wrong city', scale: 'thumbs' })
     );
-    expect(down).toHaveAttribute('aria-pressed', 'true');
+    // It opens a dialog, so it is no toggle: the recorded state is its description.
+    expect(down).not.toHaveAttribute('aria-pressed');
+    expect(down).toHaveAccessibleDescription('Recorded: not helpful');
     expect(down).toHaveFocus();
+    // Pressed again it sends nothing and opens nothing.
+    fireEvent.click(down);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sendMessageFeedback).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send a recorded thumb again, and remembers it when the answer is drawn anew', async () => {
+    const message = { ...answer, id: 'msg-remembered' };
+    const { unmount } = renderAnswer({ message });
+    fireEvent.click(screen.getByRole('button', { name: 'Helpful' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Helpful' })).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      )
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Helpful' }));
+    expect(sendMessageFeedback).toHaveBeenCalledTimes(1);
+    unmount();
+    renderAnswer({ message });
+    expect(screen.getByRole('button', { name: 'Helpful' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows no header while the answer has no words yet', () => {
+    renderAnswer({ message: { id: 'msg-wait', role: 'assistant', content: '', loading: true } });
+    expect(screen.queryByTestId('answer-header')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+  });
+
+  it('closes the copy options with Escape, back on their button', () => {
+    renderAnswer();
+    const options = screen.getByRole('button', { name: 'More copy options' });
+    fireEvent.click(options);
+    expect(options).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'as Markdown' }), { key: 'Escape' });
+    expect(options).toHaveAttribute('aria-expanded', 'false');
+    expect(options).toHaveFocus();
   });
 
   it('records nothing on Cancel or Escape and gives the focus back to the thumb', () => {
@@ -215,7 +261,7 @@ describe('ChatMessage with the iAssistant patterns', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(sendMessageFeedback).not.toHaveBeenCalled();
-    expect(down).toHaveAttribute('aria-pressed', 'false');
+    expect(down).not.toHaveAttribute('data-recorded');
   });
 
   it('shows a failed send inline and keeps the popover open', async () => {
@@ -232,10 +278,15 @@ describe('ChatMessage with the iAssistant patterns', () => {
     );
   });
 
-  it('keeps the stars for an app that asks for them', () => {
+  it('keeps the stars for an app that asks for them, inside the one Tab stop', () => {
     renderAnswer({ appConfig: { ...app, features: { feedbackStyle: 'stars' } } });
     expect(screen.getByTestId('star-rating')).toBeInTheDocument();
     expect(screen.queryByTestId('feedback-thumbs')).not.toBeInTheDocument();
+    const star = screen.getByRole('button', { name: '1 star' });
+    expect(star).toHaveAttribute('tabindex', '-1');
+    act(() => screen.getByRole('button', { name: 'More copy options' }).focus());
+    fireEvent.keyDown(document.activeElement, { key: 'ArrowRight' });
+    expect(star).toHaveFocus();
   });
 });
 

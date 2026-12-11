@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import { SwitchIndicator } from '../../../../shared/components/Switch';
 import IntegrationLogo from '../../../integrations/picker/IntegrationLogo';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { useCommandMenuItems } from './useCommandMenuItems';
 import IntegrationPicker from '../../../integrations/picker/IntegrationPicker';
 import { scopeMapOf } from '../../../integrations/picker/pickerState';
@@ -98,6 +99,20 @@ export default function CommandMenu({
     [sections, baseId]
   );
   const active = flatRows[Math.min(activeIndex, flatRows.length - 1)] || null;
+
+  // "No matching commands" is said once when a filter empties the list, through
+  // the page's one live region; again only after the list had rows in between.
+  const announce = useAnnounce();
+  const listEmpty = isOpen && panel !== 'integrations' && query !== '' && flatRows.length === 0;
+  const saidEmptyRef = useRef(false);
+  useEffect(() => {
+    if (listEmpty && !saidEmptyRef.current) {
+      saidEmptyRef.current = true;
+      announce(t('commandMenu.empty', 'No matching commands'));
+    } else if (!listEmpty) {
+      saidEmptyRef.current = false;
+    }
+  }, [listEmpty, announce, t]);
 
   // A fresh start on every open: the root panel, no filter, the focus in the
   // filter line; "/" starts on the first prompt (or skill).
@@ -238,6 +253,8 @@ export default function CommandMenu({
         close('escape');
         break;
       case 'Tab':
+        // Shift+Tab reaches the Back button of a panel; anything else leaves the menu.
+        if (event.shiftKey && panel !== 'root') break;
         close('tab');
         break;
       default:
@@ -247,14 +264,18 @@ export default function CommandMenu({
   // The integrations panel: its own menu; ← (outside a scope row that is open)
   // goes back, Escape closes.
   const onPanelKeyDown = event => {
+    // Form controls of the panel (the image generation selects) keep their keys.
+    const tag = event.target?.tagName;
+    const formControl = tag === 'SELECT' || tag === 'INPUT' || tag === 'TEXTAREA';
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       close('escape');
+    } else if (formControl) {
+      return;
     } else if (
       event.key === 'ArrowLeft' &&
-      event.target.getAttribute?.('aria-expanded') !== 'true' &&
-      event.target.tagName !== 'INPUT'
+      event.target.getAttribute?.('aria-expanded') !== 'true'
     ) {
       event.preventDefault();
       back();
@@ -328,6 +349,15 @@ export default function CommandMenu({
               <button
                 type="button"
                 onClick={back}
+                onKeyDown={event => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    close('escape');
+                  } else if (event.key === 'Tab' && event.shiftKey) {
+                    close('tab');
+                  }
+                }}
                 className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-sm text-fg-muted hover:bg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                 data-testid="command-menu-back"
               >

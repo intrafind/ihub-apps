@@ -24,6 +24,8 @@ export const FILTERED_LIMIT = 20;
  * @property {string} id - Unique in the menu (it becomes the option's id)
  * @property {string} label - What the row says; also what the filter matches
  * @property {string} [description] - A second line; the filter matches it too
+ * @property {string[]} [searchText] - More text the filter matches (a prompt's text, its
+ *   owner, a skill's server), as the `/` search did
  * @property {string} [icon] - Icon name
  * @property {Object} [logoRow] - An integration row, drawn with its logo instead of `icon`
  * @property {string} [hint] - A short hint at the end (`/name` of a skill)
@@ -44,6 +46,19 @@ export const FILTERED_LIMIT = 20;
  */
 
 /**
+ * What else a prompt or skill is found by, besides its name and description:
+ * the fields the `/` search matched (`prompt`, `ownerName`, `serverName`).
+ *
+ * @param {Object} item - A prompt or skill item
+ * @returns {string[]}
+ */
+export function searchTextOf(item) {
+  return [item.prompt, item.ownerName, item.serverName].filter(
+    value => typeof value === 'string' && value
+  );
+}
+
+/**
  * Keeps the rows a filter matches.
  *
  * @param {CommandRow[]} rows
@@ -51,7 +66,11 @@ export const FILTERED_LIMIT = 20;
  * @returns {CommandRow[]}
  */
 export function filterRows(rows, query) {
-  return rows.filter(row => matchesQuery({ name: row.label, description: row.description }, query));
+  return rows.filter(
+    row =>
+      matchesQuery({ name: row.label, description: row.description }, query) ||
+      (row.searchText || []).some(text => matchesQuery({ name: text }, query))
+  );
 }
 
 /**
@@ -75,7 +94,7 @@ export function filterRows(rows, query) {
  * @param {(key: string, fallback: string|Object, options?: Object) => string} input.t
  * @param {string} [input.query=''] - The filter text
  * @param {Object} [input.attach] - `{ localUploadEnabled, onUpload, cloudProviders, onCloudProviderSelect,
- *   magicPromptEnabled, onMagicPrompt, showUndoMagicPrompt, onUndoMagicPrompt }`
+ *   magicPromptEnabled, onMagicPrompt, magicPromptLoading, showUndoMagicPrompt, onUndoMagicPrompt }`
  * @param {Object} [input.tools] - `{ rows, enabledTools, onEnabledToolsChange, websearch, onConnect, hasMore }`
  * @param {Array<{key: string, label: string, description?: string, enabled: boolean, onChange: Function}>} [input.context]
  * @param {Object[]} [input.prompts] - Prompt items (`_type: 'prompt'`), ordered
@@ -126,7 +145,8 @@ export function buildCommandMenuSections({
       label: t('common.magicPrompt', 'Magic Prompt'),
       icon: 'sparkles',
       kind: 'action',
-      disabled,
+      // While it rewrites the text, a second start would rewrite the rewrite.
+      disabled: disabled || Boolean(attach.magicPromptLoading),
       run: () => attach.onMagicPrompt?.()
     });
   }
@@ -225,6 +245,7 @@ export function buildCommandMenuSections({
     description: item.description || (item._type === 'prompt' ? item.prompt : undefined),
     icon: item._type === 'skill' ? 'sparkles' : item.icon || 'clipboard',
     hint: item._type === 'skill' ? `/${item.name}` : undefined,
+    searchText: searchTextOf(item),
     kind: 'action',
     run: () => onPick?.(item)
   });
@@ -285,6 +306,7 @@ export function buildPanelSections({ t, panel, prompts, skills, query = '', onPi
     description: item.description || (item._type === 'prompt' ? item.prompt : undefined),
     icon: item._type === 'skill' ? 'sparkles' : item.icon || 'clipboard',
     hint: item._type === 'skill' ? `/${item.name}` : undefined,
+    searchText: searchTextOf(item),
     kind: 'action',
     run: () => onPick?.(item)
   }));

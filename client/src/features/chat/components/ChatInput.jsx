@@ -20,6 +20,7 @@ import { pickerSkillToken } from '../../skills/utils/skillPicker';
 import usePromptLauncher from '../../prompts/hooks/usePromptLauncher';
 import WorkflowMentionSearch from './WorkflowMentionSearch';
 import {
+  insertAtCaret,
   insertAtSlash,
   insertSkillAtSlash,
   opensSlashPickerMidText,
@@ -262,11 +263,12 @@ function ChatInput({
   // at offset n (the pick replaces that `/`); null while no pick is pending.
   // See utils/slashCommand.
   const slashPickRef = useRef(null);
-  // Take the pending pick's anchor, once.
-  const takeSlashAnchor = () => {
+  // Take the pending pick, once. `{ anchor, atCaret }`: `atCaret` for the
+  // command menu's "+", which inserts at the caret without consuming anything.
+  const takeSlashPick = () => {
     const pending = slashPickRef.current;
     slashPickRef.current = null;
-    return pending ? pending.anchor : null;
+    return pending || { anchor: null, atCaret: false };
   };
   const [showWorkflowSearch, setShowWorkflowSearch] = useState(false);
   const [modelAlertAcknowledged, setModelAlertAcknowledged] = useState(false);
@@ -586,8 +588,9 @@ function ChatInput({
     const pending = slashPickRef.current;
     if (!pending) return;
     slashPickRef.current = null;
-    if (typeof pending.anchor === 'number') focusInputAt(pending.anchor + 1);
-    else setTimeout(() => focusInputAtEnd(), 0);
+    if (typeof pending.anchor === 'number') {
+      focusInputAt(pending.atCaret ? pending.anchor : pending.anchor + 1);
+    } else setTimeout(() => focusInputAtEnd(), 0);
   }, [focusInputAt, focusInputAtEnd]);
 
   // A prompt picked from the `/` search: its variables are asked for first,
@@ -603,7 +606,10 @@ function ChatInput({
         returnFromPicker();
         return false;
       }
-      const next = insertAtSlash(value, takeSlashAnchor(), result.text, result.caret);
+      const pick = takeSlashPick();
+      const next = pick.atCaret
+        ? insertAtCaret(value, pick.anchor, result.text, result.caret)
+        : insertAtSlash(value, pick.anchor, result.text, result.caret);
       onChange({ target: { value: next.value } });
       focusInputAt(next.caret);
       return true;
@@ -616,7 +622,12 @@ function ChatInput({
   // server activates the skills named by `/name` tokens in the message.
   const insertSkill = useCallback(
     skill => {
-      const next = insertSkillAtSlash(value, takeSlashAnchor(), pickerSkillToken(skill));
+      const pick = takeSlashPick();
+      const next = pick.atCaret
+        ? insertAtCaret(value, pick.anchor, `/${pickerSkillToken(skill)}`, null, {
+            trailingSpace: true
+          })
+        : insertSkillAtSlash(value, pick.anchor, pickerSkillToken(skill));
       onChange({ target: { value: next.value } });
       focusInputAt(next.caret);
       return true;
@@ -943,8 +954,11 @@ function ChatInput({
   const openCommandMenu = () => {
     const el = actualInputRef.current;
     slashPickRef.current = value
-      ? { anchor: typeof el?.selectionStart === 'number' ? el.selectionStart : value.length }
-      : { anchor: null };
+      ? {
+          anchor: typeof el?.selectionStart === 'number' ? el.selectionStart : value.length,
+          atCaret: true
+        }
+      : { anchor: null, atCaret: true };
     setCommandMenu({ open: true, via: 'plus' });
   };
 
@@ -955,7 +969,8 @@ function ChatInput({
     reason => {
       setCommandMenu(current => ({ ...current, open: false }));
       if (reason === 'action') return;
-      if (commandMenu.via === 'slash') returnFromPicker();
+      // A press elsewhere goes where it was pressed: the focus is not pulled back.
+      if (commandMenu.via === 'slash' && reason !== 'outside') returnFromPicker();
       else slashPickRef.current = null;
     },
     [commandMenu.via, returnFromPicker]
@@ -1281,6 +1296,7 @@ function ChatInput({
                     onCloudProviderSelect: handleCloudProviderSelect,
                     magicPromptEnabled,
                     onMagicPrompt,
+                    magicPromptLoading,
                     showUndoMagicPrompt,
                     onUndoMagicPrompt
                   }}

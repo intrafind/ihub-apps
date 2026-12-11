@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
@@ -34,7 +34,8 @@ export const TOOLBAR_BUTTON_CLASS =
  * @param {Object} props
  * @param {({ rating, comment }: { rating: number, comment: string }) => Promise<void>} props.onSubmit
  *   Records the feedback; rejects when it could not be sent
- * @param {'up'|'down'|null} [props.initial=null] - The thumb already recorded
+ * @param {'up'|'down'|null} [props.initial=null] - The thumb already recorded (a recorded
+ *   thumb is not sent again; thumbs down then says so in its description)
  * @param {boolean} [props.disabled=false]
  * @returns {JSX.Element}
  */
@@ -45,6 +46,7 @@ export default function FeedbackThumbs({ onSubmit, initial = null, disabled = fa
   const [sending, setSending] = useState(null);
   const [error, setError] = useState(null);
   const popover = usePopoverPanel('top');
+  const downStateId = useId();
   const failedText = t('feedback.failed', 'Your feedback could not be sent. Try again.');
 
   /** Sends one rating; resolves to whether it was recorded. */
@@ -68,6 +70,7 @@ export default function FeedbackThumbs({ onSubmit, initial = null, disabled = fa
     }
   };
 
+  // A thumb already recorded is not sent again: pressing it does nothing.
   const rateUp = () => {
     if (disabled || sending || value === 'up') return;
     popover.setOpen(false);
@@ -75,7 +78,7 @@ export default function FeedbackThumbs({ onSubmit, initial = null, disabled = fa
   };
 
   const toggleDown = () => {
-    if (disabled || sending) return;
+    if (disabled || sending || value === 'down') return;
     setError(null);
     popover.setOpen(open => !open);
   };
@@ -113,16 +116,21 @@ export default function FeedbackThumbs({ onSubmit, initial = null, disabled = fa
           className={TOOLBAR_BUTTON_CLASS}
           onClick={toggleDown}
           disabled={disabled}
-          aria-pressed={value === 'down'}
           aria-haspopup="dialog"
           aria-expanded={popover.open}
           aria-controls={popover.open ? popover.panelId : undefined}
           aria-label={t('feedback.notHelpful', 'Not helpful')}
+          // It opens a dialog, so it is not also a toggle: the recorded state is its description.
+          aria-describedby={value === 'down' ? downStateId : undefined}
           title={t('feedback.notHelpful', 'Not helpful')}
+          data-recorded={value === 'down' ? 'true' : undefined}
           data-testid="feedback-thumbs-down"
         >
           <Icon name="thumbs-down" size="sm" solid={value === 'down'} />
         </button>
+        <span id={downStateId} className="sr-only">
+          {t('feedback.recordedDown', 'Recorded: not helpful')}
+        </span>
         {popover.open && (
           <FeedbackPopover
             panelProps={popover}

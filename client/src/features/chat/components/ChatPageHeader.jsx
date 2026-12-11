@@ -156,6 +156,14 @@ export default function ChatPageHeader({
   const heading = chatTitle || appName || '';
   const canRename = Boolean(chatStored && chatId);
 
+  // A rename belongs to the chat it was made in: another chat starts from its own title.
+  const [titleChatId, setTitleChatId] = useState(chatId);
+  if (titleChatId !== chatId) {
+    setTitleChatId(chatId);
+    setRenamedTitle(null);
+    setEditing(false);
+  }
+
   const commitRename = async next => {
     setEditing(false);
     if (!next || next === chatTitle) return;
@@ -177,7 +185,7 @@ export default function ChatPageHeader({
       setConfirmDelete(false);
       announce(t('chatHistory.deleted', 'Chat deleted'));
       if (onChatDeleted) onChatDeleted();
-      else navigate(`/apps/${appId}`);
+      else navigate(`/apps/${appId}`, { replace: true });
     } catch {
       setDeleteError(
         t('chatHistory.deleteFailed', 'The chat could not be deleted. Please try again.')
@@ -224,6 +232,44 @@ export default function ChatPageHeader({
     }
   });
 
+  // The app's name and description. Under a chat title the app's name opens it;
+  // before the chat has a title (the heading is the app's name) an info button does.
+  const appInfo = appName ? (
+    <div className="relative inline-flex max-w-full" ref={info.rootRef}>
+      <button
+        ref={info.buttonRef}
+        type="button"
+        onClick={() => info.setOpen(open => !open)}
+        aria-expanded={info.open}
+        aria-controls={info.open ? info.panelId : undefined}
+        aria-haspopup="dialog"
+        aria-label={chatTitle ? undefined : t('common.appInfo', 'App info')}
+        title={chatTitle ? undefined : t('common.appInfo', 'App info')}
+        className={
+          chatTitle
+            ? 'truncate text-xs text-fg-muted underline-offset-2 hover:text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus'
+            : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus'
+        }
+        data-testid="chat-header-app"
+      >
+        {chatTitle ? appName : <Icon name="information-circle" size="sm" />}
+      </button>
+      {info.open && (
+        <div
+          ref={info.panelRef}
+          id={info.panelId}
+          role="dialog"
+          aria-label={t('common.appInfo', 'App info')}
+          style={info.panelStyle}
+          className={`absolute ${info.side === 'bottom' ? 'top-full mt-1' : 'bottom-full mb-1'} start-0 z-30 w-72 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised p-3 text-sm text-fg shadow-lg`}
+        >
+          <p className="font-semibold">{appName}</p>
+          {appDescription && <p className="mt-1 text-fg-muted">{appDescription}</p>}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <header
       className="mb-2 flex h-12 shrink-0 items-center gap-3 border-b border-line px-1 sm:mb-3 sm:h-14 sm:px-4"
@@ -251,6 +297,7 @@ export default function ChatPageHeader({
         ) : (
           <div className="flex min-w-0 items-center gap-1">
             <h1 className="truncate text-base font-semibold leading-tight text-fg">{heading}</h1>
+            {!chatTitle && appInfo}
             {canRename && (
               <button
                 ref={renameButtonRef}
@@ -266,35 +313,7 @@ export default function ChatPageHeader({
             )}
           </div>
         )}
-        {chatTitle && appName && (
-          <div className="relative inline-flex max-w-full" ref={info.rootRef}>
-            <button
-              ref={info.buttonRef}
-              type="button"
-              onClick={() => info.setOpen(open => !open)}
-              aria-expanded={info.open}
-              aria-controls={info.open ? info.panelId : undefined}
-              aria-haspopup="dialog"
-              className="truncate text-xs text-fg-muted underline-offset-2 hover:text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
-              data-testid="chat-header-app"
-            >
-              {appName}
-            </button>
-            {info.open && (
-              <div
-                ref={info.panelRef}
-                id={info.panelId}
-                role="dialog"
-                aria-label={t('common.appInfo', 'App info')}
-                style={info.panelStyle}
-                className={`absolute ${info.side === 'bottom' ? 'top-full mt-1' : 'bottom-full mb-1'} start-0 z-30 w-72 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised p-3 text-sm text-fg shadow-lg`}
-              >
-                <p className="font-semibold">{appName}</p>
-                {appDescription && <p className="mt-1 text-fg-muted">{appDescription}</p>}
-              </div>
-            )}
-          </div>
-        )}
+        {chatTitle && appInfo}
       </div>
 
       <div className="flex shrink-0 items-center gap-1">

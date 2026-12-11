@@ -106,7 +106,7 @@ defineWalkthrough({
     });
     await d.click(popover.getByRole('button', { name: t('feedback.send') }));
     await expect(popover).toBeHidden();
-    await expect(down).toHaveAttribute('aria-pressed', 'true');
+    await expect(down).toHaveAttribute('data-recorded', 'true');
 
     // 5 · "/" opens the command menu.
     await d.step(5, 'Type / to use a prompt or a skill');

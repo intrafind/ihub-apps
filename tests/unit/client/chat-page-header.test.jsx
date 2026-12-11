@@ -6,7 +6,7 @@ import '@testing-library/jest-dom';
 import ChatPageHeader, {
   chatHeaderMenuItems
 } from '../../../client/src/features/chat/components/ChatPageHeader';
-import { renameChat } from '../../../client/src/api/endpoints/chats';
+import { deleteChat, renameChat } from '../../../client/src/api/endpoints/chats';
 
 /**
  * The calm chat header of the iAssistant patterns (#4225): the title renamed
@@ -42,7 +42,14 @@ jest.mock('../../../client/src/features/chat/components/ExportDialog', () => ({
 }));
 jest.mock('../../../client/src/shared/components/ConfirmDialog', () => ({
   __esModule: true,
-  default: ({ isOpen, title }) => (isOpen ? <div role="alertdialog" aria-label={title} /> : null)
+  default: ({ isOpen, title, onConfirm }) =>
+    isOpen ? (
+      <div role="alertdialog" aria-label={title}>
+        <button type="button" onClick={onConfirm}>
+          Confirm delete
+        </button>
+      </div>
+    ) : null
 }));
 jest.mock('../../../client/src/api/endpoints/chats', () => ({
   renameChat: jest.fn(),
@@ -184,5 +191,36 @@ describe('ChatPageHeader', () => {
       fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
     });
     expect(screen.getByRole('alertdialog', { name: 'Delete chat' })).toBeInTheDocument();
+  });
+
+  it('forgets a rename when another chat is shown', async () => {
+    renameChat.mockResolvedValue({ title: 'Trip to Rome' });
+    const { rerender } = render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+    const field = screen.getByRole('textbox', { name: 'Rename chat' });
+    fireEvent.change(field, { target: { value: 'Trip to Rome' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await screen.findByRole('heading', { level: 1, name: 'Trip to Rome' });
+    rerender(<ChatPageHeader {...baseProps} chatId="c2" conversationTitle="Budget" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument();
+  });
+
+  it('leaves the chat it deleted through onChatDeleted', async () => {
+    deleteChat.mockResolvedValue({});
+    const onChatDeleted = jest.fn();
+    render(<ChatPageHeader {...baseProps} onChatDeleted={onChatDeleted} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await waitFor(() => expect(onChatDeleted).toHaveBeenCalledTimes(1));
+    expect(deleteChat).toHaveBeenCalledWith('c1');
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('offers the app info before the chat has a title', () => {
+    render(<ChatPageHeader {...baseProps} conversationTitle={null} />);
+    const info = screen.getByRole('button', { name: 'App info' });
+    fireEvent.click(info);
+    expect(screen.getByRole('dialog', { name: 'App info' })).toHaveTextContent('Ask anything');
   });
 });

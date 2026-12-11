@@ -39,7 +39,27 @@ jest.mock('../../../client/src/features/integrations/picker/useIntegrationDefaul
 }));
 jest.mock('../../../client/src/features/integrations/picker/IntegrationPicker', () => ({
   __esModule: true,
-  default: () => null
+  default: () => (
+    <div role="none">
+      <div role="menuitemcheckbox" aria-checked="false" tabIndex={-1}>
+        Search
+      </div>
+      <label>
+        Aspect ratio
+        <select defaultValue="1:1">
+          <option>1:1</option>
+          <option>16:9</option>
+        </select>
+      </label>
+      <div role="menuitem" tabIndex={-1}>
+        Manage integrations
+      </div>
+    </div>
+  )
+}));
+const mockAnnounce = jest.fn();
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  useAnnounce: () => mockAnnounce
 }));
 
 const mockPromptItems = [];
@@ -65,7 +85,9 @@ const prompts = Array.from({ length: 7 }, (_, index) => ({
   name: `Prompt ${index + 1}`,
   prompt: `Text ${index + 1}`
 }));
-const skills = [{ _type: 'skill', id: 's1', name: 'summarize', description: 'Summaries' }];
+const skills = [
+  { _type: 'skill', id: 's1', name: 'summarize', description: 'Summaries', serverName: 'Wiki' }
+];
 
 function Harness({ via = 'plus', onPick = jest.fn(), websearchChange = jest.fn() }) {
   const [state, setState] = useState({ open: false, via });
@@ -86,6 +108,7 @@ function Harness({ via = 'plus', onPick = jest.fn(), websearchChange = jest.fn()
           rows: [],
           enabledTools: [],
           onEnabledToolsChange: jest.fn(),
+          hasMore: true,
           websearch: {
             available: true,
             enabled: web,
@@ -96,6 +119,7 @@ function Harness({ via = 'plus', onPick = jest.fn(), websearchChange = jest.fn()
           }
         }}
         promptSource={{}}
+        integrations={{ rows: [], enabledTools: [], scopeIntegrations: [] }}
         onPick={onPick}
       />
     </>
@@ -106,6 +130,7 @@ beforeEach(() => {
   mockPromptItems.length = 0;
   mockPromptItems.push(...prompts, ...skills);
   mockRecordUsage.mockReset();
+  mockAnnounce.mockReset();
 });
 
 const filter = () => screen.getByRole('combobox', { name: 'Filter commands' });
@@ -243,5 +268,73 @@ describe('CommandMenu', () => {
     render(<Harness via="slash" />);
     fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
     expect(activeOption()).toHaveTextContent('Prompt 1');
+  });
+
+  it('finds a prompt by its text and a skill by its server, as the "/" search did', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    fireEvent.change(filter(), { target: { value: 'Text 3' } });
+    expect(activeOption()).toHaveTextContent('Prompt 3');
+    fireEvent.change(filter(), { target: { value: 'wiki' } });
+    expect(activeOption()).toHaveTextContent('summarize');
+  });
+
+  it('says "No matching commands" once', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    fireEvent.change(filter(), { target: { value: 'zz' } });
+    fireEvent.change(filter(), { target: { value: 'zzz' } });
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith('No matching commands');
+  });
+
+  it('leaves the keys of a select to it in the integration settings, and reaches Back', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    fireEvent.change(filter(), { target: { value: '' } });
+    // Upload, Web Search, then the drill-in.
+    fireEvent.keyDown(filter(), { key: 'ArrowDown' });
+    fireEvent.keyDown(filter(), { key: 'ArrowDown' });
+    expect(activeOption()).toHaveTextContent('Scopes and more settings');
+    fireEvent.keyDown(filter(), { key: 'Enter' });
+    const panel = screen.getByRole('menu', { name: 'Scopes and more settings' });
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Search' })).toHaveFocus();
+    fireEvent.keyDown(panel, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Manage integrations' })).toHaveFocus();
+
+    const select = screen.getByRole('combobox', { name: 'Aspect ratio' });
+    act(() => select.focus());
+    const arrow = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      cancelable: true
+    });
+    select.dispatchEvent(arrow);
+    expect(arrow.defaultPrevented).toBe(false);
+    fireEvent.keyDown(select, { key: 'ArrowLeft' });
+    expect(screen.getByRole('menu', { name: 'Scopes and more settings' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('command-menu-back'));
+    expect(screen.getByRole('group', { name: 'Attach' })).toBeInTheDocument();
+  });
+
+  it('keeps the menu open on Shift+Tab from the filter of a drilled panel', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    fireEvent.keyDown(filter(), { key: 'End' });
+    fireEvent.keyDown(filter(), { key: 'ArrowUp' });
+    fireEvent.keyDown(filter(), { key: 'ArrowRight' });
+    fireEvent.keyDown(filter(), { key: 'Tab', shiftKey: true });
+    expect(screen.getByTestId('command-menu-back')).toBeInTheDocument();
+    fireEvent.keyDown(filter(), { key: 'Tab' });
+    expect(screen.queryByTestId('command-menu')).not.toBeInTheDocument();
+  });
+
+  it('disables Magic Prompt while it runs', () => {
+    const sections = buildCommandMenuSections({
+      t,
+      attach: { magicPromptEnabled: true, magicPromptLoading: true }
+    });
+    expect(sections[0].rows[0]).toMatchObject({ id: 'attach-magic', disabled: true });
   });
 });

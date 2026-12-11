@@ -304,13 +304,15 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
         contentSnippet: messageContent ? messageContent.substring(0, 300) : '',
         conversationId,
         ifinderMessageId,
-        baseUrl: conversationState?.baseUrl || iAssistantService.getConfig()?.baseUrl
+        baseUrl: conversationState?.baseUrl || iAssistantService.getConfig()?.baseUrl,
+        scale: scale || null
       });
       await recordFeedbackUsage({
         user: req.user,
         appId,
         modelId,
         conversationId: chatId,
+        messageId,
         rating
       });
       logger.info('Feedback received', {
