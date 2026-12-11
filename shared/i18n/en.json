@@ -6670,7 +6670,8 @@
           },
           "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.",
           "droppedForContrast": "Not imported: too little contrast, iHub keeps its own value"
-        }
+        },
+        "variableInvalidColor": "--{{name}} sets a theme colour, so its value must be a CSS colour or a var() reference, such as #e30613 or var(--brand)."
       },
       "resource": "UI settings",
       "title": "UI Customization",
@@ -6684,7 +6685,8 @@
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
       "backup": "Backup Config",
-      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}."
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}.",
+      "invalidThemeColorsNoField": "Fix these colours before saving: {{keys}}. These have no field under Theme & styles, so correct or remove them in ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",

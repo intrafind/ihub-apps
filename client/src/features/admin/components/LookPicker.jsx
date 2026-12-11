@@ -21,7 +21,7 @@ function LookStrip({ look, mode, theme }) {
       data-theme={mode === 'dark' ? 'dark' : undefined}
       className="flex items-center gap-1.5 px-2 py-1.5"
       style={{
-        ...previewThemeVariables(theme, mode),
+        ...previewThemeVariables(theme, mode, look),
         backgroundColor: 'var(--if-bg)',
         color: 'var(--if-fg)',
         borderRadius: 'var(--if-radius-control)'
@@ -151,7 +151,7 @@ export function LookPreview({ look, theme, t }) {
           data-theme={mode === 'dark' ? 'dark' : undefined}
           className="p-4 border"
           style={{
-            ...previewThemeVariables(theme, mode),
+            ...previewThemeVariables(theme, mode, look),
             backgroundColor: 'var(--if-surface)',
             color: 'var(--if-fg)',
             borderColor: 'var(--if-border)',
