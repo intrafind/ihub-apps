@@ -170,6 +170,9 @@ export async function loadEmbeddedTheme(fetchUiConfig) {
     const uiConfig = await fetchUiConfig();
     applyCustomStyles(uiConfig?.customStyles?.css);
   } catch (error) {
-    console.warn('Could not load the custom CSS of the theme:', error);
+    // Only a status or code: the error object of a failed request can carry
+    // the request headers, including the Authorization header.
+    const reason = error?.response?.status ?? error?.status ?? error?.code ?? error?.name;
+    console.warn(`Could not load the custom CSS of the theme (${reason ?? 'unknown error'}).`);
   }
 }

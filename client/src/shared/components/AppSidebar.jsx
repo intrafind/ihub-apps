@@ -60,7 +60,11 @@ function NavItem({ icon, label, to, external = false, onClick, active, badge = n
   }`;
   const content = (
     <>
-      <Icon name={icon} size="sm" className={active ? 'text-primary-fg' : 'text-fg-muted'} />
+      <Icon
+        name={icon}
+        size="sm"
+        className={active ? 'text-primary-fg' : 'text-gray-500 dark:text-gray-400'}
+      />
       <span className="flex-1 min-w-0 truncate">{label}</span>
       {badge ? (
         <span className="ml-auto text-xs rounded-full bg-primary-subtle-strong text-indigo-700 dark:text-indigo-300 px-2 py-0.5">
@@ -106,7 +110,7 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
         size="sm"
         className={`text-gray-500 transition-transform duration-150 ${open ? '' : '-rotate-90'}`}
       />
-      <span className="text-[0.6875rem] font-bold tracking-widest uppercase text-fg-muted">
+      <span className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
         {label}
       </span>
       {badge && (
@@ -122,7 +126,7 @@ const railItemClass = active =>
   `w-10 h-10 flex items-center justify-center rounded-xl transition-colors ${
     active
       ? 'bg-primary-subtle text-primary-fg'
-      : 'text-fg-muted hover:bg-gray-100 dark:hover:bg-gray-800'
+      : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
   }`;
 
 export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {} }) {
@@ -807,10 +811,10 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
             <BrandTitle
               uiConfig={uiConfig}
               currentLanguage={currentLanguage}
-              className="block text-base text-fg truncate"
+              className="block text-base text-gray-900 dark:text-gray-100 truncate"
             />
             {tagline && (
-              <span className="block text-[0.625rem] text-fg-muted tracking-wide truncate">
+              <span className="block text-[0.625rem] text-gray-500 dark:text-gray-400 tracking-wide truncate">
                 {tagline}
               </span>
             )}
@@ -853,7 +857,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
           className={`w-11 flex items-center justify-center rounded-xl border transition-colors ${
             searchOpen
               ? 'border-indigo-300 dark:border-indigo-700 bg-primary-subtle text-primary-fg'
-              : 'border-line bg-bg text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'
+              : 'border-line bg-white dark:bg-gray-900 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'
           }`}
         >
           <Icon name="search" size="sm" />
@@ -872,7 +876,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
               placeholder={searchLabel}
               aria-label={searchLabel}
               autoFocus
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-surface text-sm outline-hidden focus:border-indigo-400 dark:text-gray-100"
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-700 bg-white dark:bg-gray-800 text-sm outline-hidden focus:border-indigo-400 dark:text-gray-100"
             />
           </div>
         </div>
@@ -934,7 +938,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
         {appsOpen && (
           <div className="px-2 pb-2">
             {sidebarApps.length === 0 && (
-              <p className="text-xs text-fg-muted px-3 py-1">
+              <p className="text-xs text-gray-500 dark:text-gray-400 px-3 py-1">
                 {appsLoading
                   ? t('sidebar.loadingApps', 'Loading…')
                   : appsError && apps.length === 0
@@ -983,7 +987,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     <Icon
                       name="star"
                       size="sm"
-                      className={fav ? 'text-amber-500' : 'text-fg-muted'}
+                      className={fav ? 'text-amber-500' : 'text-gray-500 dark:text-gray-400'}
                       solid={fav}
                     />
                   </button>
@@ -1022,7 +1026,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                 {/* A count of 0 hides the rows on purpose, so there is no
                     empty state to explain — the section is the "All chats" link. */}
                 {sidebarChatsCount > 0 && recentChats.length === 0 && (
-                  <p className="text-xs text-fg-muted px-3 py-1">
+                  <p className="text-xs text-gray-500 dark:text-gray-400 px-3 py-1">
                     {chatsLoading
                       ? t('sidebar.loadingChats', 'Loading…')
                       : chatsError && chats.length === 0
@@ -1099,7 +1103,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                             }}
                             aria-label={t('chatHistory.rename', 'Rename chat')}
                             title={t('chatHistory.rename', 'Rename chat')}
-                            className="w-7 h-7 flex-none rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                            className="w-7 h-7 flex-none rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400 opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
                           >
                             <Icon name="pencil" size="sm" className="w-3.5 h-3.5" />
                           </button>
@@ -1107,7 +1111,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                             onClick={e => requestDeleteChat(e, chat)}
                             aria-label={t('chatHistory.delete', 'Delete chat')}
                             title={t('chatHistory.delete', 'Delete chat')}
-                            className="w-7 h-7 flex-none mr-1 rounded-lg flex items-center justify-center text-fg-muted opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                            className="w-7 h-7 flex-none mr-1 rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400 opacity-0 max-md:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus:opacity-100 hover:bg-gray-200 dark:hover:bg-gray-700 hover:text-red-600 dark:hover:text-red-400 transition-colors"
                           >
                             <Icon name="trash" size="sm" className="w-3.5 h-3.5" />
                           </button>

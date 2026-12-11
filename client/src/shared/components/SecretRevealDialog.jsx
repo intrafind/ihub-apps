@@ -117,7 +117,7 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
             autoComplete="off"
             spellCheck={false}
             onFocus={event => event.target.select()}
-            className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
+            className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
           />
           <button
             type="button"

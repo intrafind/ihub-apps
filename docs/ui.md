@@ -701,9 +701,9 @@ The values above are the values iHub ships with. **A shipped value means "not cu
 | `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
 | `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
 | `backgroundColor` | The page background. |
-| `surfaceColor` | Cards, panels and dialogs. |
-| `textColor` | Body text. |
-| `textMutedColor` | Secondary text, such as descriptions and hints. |
+| `surfaceColor` | Not used by any screen yet; the theme preview shows it. Cards, panels and dialogs keep their standard colours, so their text stays readable. |
+| `textColor` | Body text on the page background. |
+| `textMutedColor` | Secondary text on the page background, such as the footer. |
 | `darkMode` | The same keys for dark mode. |
 
 In dark mode, a key you do not set in `darkMode` works like this:

@@ -140,44 +140,44 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                 {t('admin.models.details.provider', 'Provider')}
               </div>
-              <div className="text-sm text-fg mt-1">{model.provider}</div>
+              <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">{model.provider}</div>
             </div>
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                 {t('admin.models.details.modelId', 'Model ID')}
               </div>
-              <div className="text-sm text-fg mt-1">
+              <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
                 {model.modelId || t('common.notSpecified', 'Not specified')}
               </div>
             </div>
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                 {t('admin.models.details.contextWindow', 'Context Window')}
               </div>
-              <div className="text-sm text-fg mt-1">
+              <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
                 {model.contextWindow
                   ? model.contextWindow.toLocaleString()
                   : t('common.notSet', 'Not set')}
               </div>
             </div>
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                 {t('admin.models.details.maxOutputTokens', 'Max Output Tokens')}
               </div>
-              <div className="text-sm text-fg mt-1">
+              <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
                 {model.maxOutputTokens
                   ? model.maxOutputTokens.toLocaleString()
                   : t('common.notSet', 'Not set')}
               </div>
             </div>
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                 {t('admin.models.details.supportsTools', 'Supports Tools')}
               </div>
-              <div className="text-sm text-fg mt-1">
+              <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
                 {t(
                   `admin.models.toolSupport.${model.supportsTools || 'none'}`,
                   model.supportsTools || 'none'
@@ -186,18 +186,22 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
             </div>
             {model.concurrency && (
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-                <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+                <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                   {t('admin.models.details.concurrency', 'Concurrency')}
                 </div>
-                <div className="text-sm text-fg mt-1">{model.concurrency}</div>
+                <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
+                  {model.concurrency}
+                </div>
               </div>
             )}
             {model.requestDelayMs && (
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-                <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+                <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                   {t('admin.models.details.requestDelay', 'Request Delay')}
                 </div>
-                <div className="text-sm text-fg mt-1">{model.requestDelayMs}ms</div>
+                <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
+                  {model.requestDelayMs}ms
+                </div>
               </div>
             )}
           </div>
@@ -210,10 +214,10 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
               {t('admin.models.details.apiConfiguration', 'API Configuration')}
             </h4>
             <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-              <div className="text-xs font-medium text-fg-muted uppercase tracking-wide mb-1">
+              <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
                 {t('admin.models.details.apiUrl', 'API URL')}
               </div>
-              <div className="text-sm text-fg break-all">{model.url}</div>
+              <div className="text-sm text-gray-900 dark:text-gray-100 break-all">{model.url}</div>
             </div>
           </div>
         )}
@@ -226,16 +230,20 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-                <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+                <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                   {t('admin.models.details.requests30d', 'Requests (30 days)')}
                 </div>
-                <div className="text-sm text-fg mt-1">{usage.requests.toLocaleString()}</div>
+                <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
+                  {usage.requests.toLocaleString()}
+                </div>
               </div>
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-                <div className="text-xs font-medium text-fg-muted uppercase tracking-wide">
+                <div className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                   {t('admin.models.details.tokens30d', 'Tokens (30 days)')}
                 </div>
-                <div className="text-sm text-fg mt-1">{usage.tokens.toLocaleString()}</div>
+                <div className="text-sm text-gray-900 dark:text-gray-100 mt-1">
+                  {usage.tokens.toLocaleString()}
+                </div>
               </div>
             </div>
           </div>
@@ -259,10 +267,10 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
                         <Icon name={app.icon || 'chat-bubbles'} className="w-4 h-4" />
                       </div>
                       <div>
-                        <div className="text-sm font-medium text-fg">
+                        <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
                           {getLocalizedContent(app.name, currentLanguage)}
                         </div>
-                        <div className="text-xs text-fg-muted">{app.id}</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{app.id}</div>
                       </div>
                     </div>
                     <span
@@ -284,8 +292,11 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
         {/* No Usage Data */}
         {!loading && !usage && (
           <div className="text-center py-4">
-            <Icon name="chart-bar" className="w-12 h-12 text-fg-muted mx-auto mb-2" />
-            <p className="text-sm text-fg-muted">
+            <Icon
+              name="chart-bar"
+              className="w-12 h-12 text-gray-500 dark:text-gray-400 mx-auto mb-2"
+            />
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               {t('admin.models.details.noUsageData', 'No usage data available')}
             </p>
           </div>
@@ -294,8 +305,11 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
         {/* No Apps */}
         {!loading && apps.length === 0 && (
           <div className="text-center py-4">
-            <Icon name="document-text" className="w-12 h-12 text-fg-muted mx-auto mb-2" />
-            <p className="text-sm text-fg-muted">
+            <Icon
+              name="document-text"
+              className="w-12 h-12 text-gray-500 dark:text-gray-400 mx-auto mb-2"
+            />
+            <p className="text-sm text-gray-500 dark:text-gray-400">
               {t(
                 'admin.models.details.noApps',
                 'No apps are using this model as their preferred choice'

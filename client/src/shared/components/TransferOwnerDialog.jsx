@@ -8,7 +8,7 @@ import Icon from './Icon';
 
 // The look of the project dialogs this one came from.
 const INPUT_CLASS =
-  'w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500';
+  'w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-focus focus:border-indigo-500';
 const SECONDARY_BUTTON =
   'px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50';
 const PRIMARY_BUTTON =
@@ -146,7 +146,7 @@ function TransferOwnerDialog({
       {confirming && selected ? (
         <>
           <div className="px-6 pt-5 pb-4 space-y-3">
-            <h2 id={titleId} className="text-lg font-semibold text-fg">
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
               {labels.confirmTitle(selected)}
             </h2>
             {labels.confirmIntro && (
@@ -157,7 +157,11 @@ function TransferOwnerDialog({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {labels.footnote && <p className="text-sm font-medium text-fg">{labels.footnote}</p>}
+            {labels.footnote && (
+              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                {labels.footnote}
+              </p>
+            )}
             {errorLine}
           </div>
           <div className="px-6 py-4 border-t border-line flex justify-end gap-2">
@@ -186,7 +190,7 @@ function TransferOwnerDialog({
       ) : (
         <>
           <div className="px-6 pt-5 pb-4 space-y-3">
-            <h2 id={titleId} className="text-lg font-semibold text-fg">
+            <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
               {labels.title}
             </h2>
             <p className="text-sm text-gray-600 dark:text-gray-400">{labels.hint}</p>
@@ -217,7 +221,7 @@ function TransferOwnerDialog({
                       }`}
                     >
                       <Icon name="user" size="sm" className="text-gray-500" />
-                      <span className="text-fg">{user.name}</span>
+                      <span className="text-gray-900 dark:text-gray-100">{user.name}</span>
                       {user.email && (
                         <span className="text-xs text-gray-500 truncate">{user.email}</span>
                       )}

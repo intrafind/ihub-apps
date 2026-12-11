@@ -197,15 +197,15 @@ function IconPicker({ value, onChange, className = '', error, id, labelledBy }) 
           {value ? (
             <>
               <Icon name={value} size="md" className="shrink-0 text-gray-700 dark:text-gray-200" />
-              <span className="truncate text-fg">{value}</span>
+              <span className="truncate text-gray-900 dark:text-gray-100">{value}</span>
             </>
           ) : (
-            <span className="text-fg-muted">
+            <span className="text-gray-500 dark:text-gray-400">
               {t('admin.apps.edit.selectIcon', 'Select an icon')}
             </span>
           )}
         </div>
-        <Icon name="chevron-down" size="sm" className="shrink-0 text-fg-muted" />
+        <Icon name="chevron-down" size="sm" className="shrink-0 text-gray-500 dark:text-gray-400" />
       </button>
 
       {/* Error Message */}
@@ -222,7 +222,7 @@ function IconPicker({ value, onChange, className = '', error, id, labelledBy }) 
         <div
           id={listId}
           data-placement={placement}
-          className={`absolute z-50 mt-1 ${LIST_PLACEMENT_CLASS[placement]} bg-surface border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-96 overflow-hidden`}
+          className={`absolute z-50 mt-1 ${LIST_PLACEMENT_CLASS[placement]} bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-lg max-h-96 overflow-hidden`}
         >
           {/* Search Input */}
           <div className="p-2 border-b border-line">
@@ -230,7 +230,7 @@ function IconPicker({ value, onChange, className = '', error, id, labelledBy }) 
               <Icon
                 name="search"
                 size="sm"
-                className="absolute left-2 top-1/2 transform -translate-y-1/2 text-fg-muted"
+                className="absolute left-2 top-1/2 transform -translate-y-1/2 text-gray-500 dark:text-gray-400"
               />
               <input
                 ref={searchInputRef}
@@ -239,7 +239,7 @@ function IconPicker({ value, onChange, className = '', error, id, labelledBy }) 
                 onChange={e => setSearchTerm(e.target.value)}
                 placeholder={t('admin.apps.edit.searchIcons', 'Search icons...')}
                 aria-label={t('admin.apps.edit.searchIcons', 'Search icons...')}
-                className="w-full pl-8 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md text-sm bg-white dark:bg-gray-700 text-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
+                className="w-full pl-8 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-focus"
               />
             </div>
           </div>
@@ -270,8 +270,12 @@ function IconPicker({ value, onChange, className = '', error, id, labelledBy }) 
                 ))}
               </div>
             ) : (
-              <div className="text-center py-8 text-fg-muted">
-                <Icon name="search" size="xl" className="mx-auto mb-2 text-fg-muted" />
+              <div className="text-center py-8 text-gray-500 dark:text-gray-400">
+                <Icon
+                  name="search"
+                  size="xl"
+                  className="mx-auto mb-2 text-gray-500 dark:text-gray-400"
+                />
                 <p className="text-sm">{t('admin.apps.edit.noIconsFound', 'No icons found')}</p>
               </div>
             )}

@@ -82,6 +82,13 @@ Replace a palette pair only when both its light and dark value equal the token's
 | `border-gray-200 dark:border-gray-700` | `border-line` |
 | `focus:ring-indigo-500` | `focus:ring-focus` |
 
+Convert text and its background together. `bg-bg`, `bg-surface`, `text-fg` and `text-fg-muted` follow the customer's colours, so a customer can make the page dark and the text white:
+
+- Use `text-fg` or `text-fg-muted` only where the background behind the text is `bg-bg` or `bg-surface`, including hover and focus fills. On a fixed background (`bg-white`, `bg-gray-50`, an input's `bg-white dark:bg-gray-700`), keep the fixed text pair.
+- Use `bg-surface` or `bg-bg` only when every text on it, including buttons and their hover fills, uses a token. A panel that holds `text-gray-700` text, or content from other components such as a dialog body, keeps `bg-white dark:bg-gray-800`.
+
+There is no token yet for the in-between text shades (`gray-600`, `gray-700`) or for hover fills, so most panels and dialogs keep their fixed colours for now.
+
 ## The ramp remap
 
 `--color-indigo-50 … 950` point at `--if-primary-50 … 950`, and `--color-gray-50 … 950` at `--if-gray-50 … 950`. The Classic values are the ones these classes had before: Tailwind v3 indigo (950 is Tailwind v4's), and Tailwind v4's default gray. So existing `indigo-*` and `gray-*` classes keep their look, and a customer primary colour moves every `indigo-*` shade with it.

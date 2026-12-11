@@ -248,7 +248,7 @@ function LayoutShell() {
           <AppSidebar mobileOpen={sidebarMobileOpen} onMobileClose={closeMobileSidebar} />
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             {/* Mobile top bar — the only way to reach navigation on small screens */}
-            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-bg flex-none">
+            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex-none">
               <button
                 type="button"
                 onClick={() => setSidebarMobileOpen(true)}

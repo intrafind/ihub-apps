@@ -19,6 +19,7 @@ import {
   applyCustomStyles,
   applyThemeStyles,
   markSurface,
+  loadEmbeddedTheme,
   THEME_STYLESHEET_ID,
   CUSTOM_STYLES_ID
 } from '../../../client/src/shared/theme/loadThemeStylesheet';
@@ -81,6 +82,18 @@ describe('loadThemeStylesheet', () => {
     mockApiOrigin = 'https://ihub.example.com';
     const link = ensureThemeStylesheet();
     expect(link.getAttribute('href')).toBe('https://ihub.example.com/api/theme.css');
+  });
+
+  it('logs only the status of a failed UI config request, never the error object', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const error = Object.assign(new Error('Request failed'), {
+      response: { status: 401 },
+      config: { headers: { Authorization: 'Bearer secret-token' } }
+    });
+    await loadEmbeddedTheme(() => Promise.reject(error));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]).toEqual(['Could not load the custom CSS of the theme (401).']);
+    warn.mockRestore();
   });
 
   it('marks the surface on <html>', () => {

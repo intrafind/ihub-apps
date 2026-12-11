@@ -202,7 +202,7 @@ function Switch({
         <label
           id={labelId}
           htmlFor={switchId}
-          className={`block text-sm font-medium text-fg ${
+          className={`block text-sm font-medium text-gray-900 dark:text-gray-100 ${
             disabled ? 'cursor-not-allowed' : 'cursor-pointer'
           }`}
         >
@@ -210,7 +210,7 @@ function Switch({
         </label>
       )}
       {hasDescription && (
-        <span id={descriptionId} className="mt-0.5 block text-sm text-fg-muted">
+        <span id={descriptionId} className="mt-0.5 block text-sm text-gray-500 dark:text-gray-400">
           {description}
         </span>
       )}

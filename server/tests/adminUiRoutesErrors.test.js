@@ -168,6 +168,15 @@ describe('UI administration routes: errors', () => {
     expect(state.written).toBeNull();
   });
 
+  it('refuses a malformed functional colour such as rgb(1px 2 3)', async () => {
+    const res = await request(app)
+      .post('/api/admin/ui/config')
+      .send({ config: { ...VALID_CONFIG, theme: { primaryColor: 'rgb(1px 2 3)' } } })
+      .expect(400);
+    expect(res.body.errors.map(error => error.pointer)).toEqual(['/theme/primaryColor']);
+    expect(state.written).toBeNull();
+  });
+
   it('saves valid theme colours in any CSS colour syntax', async () => {
     await request(app)
       .post('/api/admin/ui/config')

@@ -61,10 +61,44 @@ export function findInvalidThemeColors(theme) {
       });
     }
   };
+  // `cssVariables` that override a theme colour (`ih-primary` …) feed the same
+  // tokens and the primary ramp, so they need a valid colour too. Other
+  // variables stay free-form.
+  const checkVariables = (variables, mode, basePointer) => {
+    if (!variables || typeof variables !== 'object') return;
+    for (const [name, value] of Object.entries(variables)) {
+      if (!isThemeColorVariable(name) || isValidThemeColor(value)) continue;
+      problems.push({
+        pointer: `${basePointer}/${escapePointer(name)}`,
+        code: 'INVALID_COLOR',
+        message: `${name} is not a CSS colour, such as #e30613`,
+        mode,
+        key: name
+      });
+    }
+  };
   check(theme, 'light', '/theme');
   check(theme.darkMode, 'dark', '/theme/darkMode');
+  checkVariables(theme.cssVariables, 'light', '/theme/cssVariables');
+  checkVariables(theme.darkMode?.cssVariables, 'dark', '/theme/darkMode/cssVariables');
   return problems;
 }
+
+/** The `--ih-*` variables the theme colour keys set, e.g. `--ih-primary`. */
+const THEME_COLOR_VARIABLES = new Set(Object.values(THEME_KEY_VARIABLES));
+
+/**
+ * Whether a `cssVariables` name overrides a theme colour variable, with or
+ * without the leading `--` and in any letter case (`ih-primary`, `--IH-Primary`).
+ * @param {string} name
+ * @returns {boolean}
+ */
+export function isThemeColorVariable(name) {
+  return THEME_COLOR_VARIABLES.has(`--${String(name).replace(/^--/, '').toLowerCase()}`);
+}
+
+/** Escapes a JSON pointer segment (RFC 6901). */
+const escapePointer = segment => String(segment).replaceAll('~', '~0').replaceAll('/', '~1');
 
 /**
  * Whether a theme value takes effect: an admin changed it (not the shipped

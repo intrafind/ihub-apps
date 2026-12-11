@@ -121,6 +121,19 @@ describe('generateThemeCSS', () => {
     assert.match(ruleBody(css, 'html:root'), /--ih-accent: oklch\(62\.8% 0\.25 29\.2\);/);
   });
 
+  it('keeps a color() value and skips a cssVariables colour override that is no colour', () => {
+    const css = generateThemeCSS({
+      primaryColor: 'color(display-p3 1 0 0)',
+      cssVariables: { 'ih-primary': 'e30613', brand: 'e30613' }
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: color\(display-p3 1 0 0\);/);
+    const variables = ruleBody(css, CSS_VARIABLE_SELECTORS.light);
+    assert.doesNotMatch(variables, /--ih-primary/);
+    // Variables that are not theme colours stay free-form.
+    assert.match(variables, /--brand: e30613;/);
+  });
+
   it('sanitises cssVariables names and values', () => {
     const css = generateThemeCSS({
       cssVariables: {

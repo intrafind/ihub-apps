@@ -68,7 +68,7 @@ function MarkdownDownloadMenu({ content, name, size = 'sm', onError }) {
         {busy ? '…' : '⬇ download ▾'}
       </button>
       {open && (
-        <div className="absolute right-0 mt-1 w-48 bg-surface border border-line rounded-sm shadow-lg z-20">
+        <div className="absolute right-0 mt-1 w-48 bg-white dark:bg-gray-800 border border-line rounded-sm shadow-lg z-20">
           <button
             type="button"
             onClick={() => run(() => exportAsMarkdown(content, name))}

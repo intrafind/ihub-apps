@@ -74,7 +74,7 @@ function SmartSearch() {
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center flex-wrap mb-1">
-              <span className="font-medium text-fg text-sm mr-1">
+              <span className="font-medium text-gray-900 dark:text-gray-100 text-sm mr-1">
                 {getLocalizedContent(app.name, currentLanguage) || app.id}
               </span>
               {favoriteApps.includes(app.id) && (
@@ -97,7 +97,7 @@ function SmartSearch() {
               )}
             </div>
             <p
-              className="text-xs text-fg-muted leading-4 overflow-hidden"
+              className="text-xs text-gray-500 dark:text-gray-400 leading-4 overflow-hidden"
               style={{
                 display: '-webkit-box',
                 WebkitLineClamp: 2,

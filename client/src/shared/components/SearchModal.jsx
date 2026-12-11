@@ -111,10 +111,10 @@ const SearchModal = ({
       aria-label={t('search.dialogLabel', 'Search applications')}
       className="fixed inset-0 bg-black/50 flex items-start justify-center z-50 p-4"
     >
-      <div className="bg-surface rounded-lg shadow-lg w-full max-w-xl mt-20">
+      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg w-full max-w-xl mt-20">
         <div className="relative">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
-            <Icon name="search" className="text-fg-muted" />
+            <Icon name="search" className="text-gray-500 dark:text-gray-400" />
           </div>
           <input
             ref={inputRef}
@@ -123,7 +123,7 @@ const SearchModal = ({
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleKeyNav}
             placeholder={placeholder}
-            className="w-full pl-12 pr-12 py-3 border border-gray-300 dark:border-gray-600 rounded-lg text-base bg-white dark:bg-gray-700 text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500 placeholder-gray-500 dark:placeholder-gray-300"
+            className="w-full pl-12 pr-12 py-3 border border-gray-300 dark:border-gray-600 rounded-lg text-base bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-focus focus:border-indigo-500 placeholder-gray-500 dark:placeholder-gray-300"
             autoComplete="off"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -157,7 +157,7 @@ const SearchModal = ({
                 onMouseDown={() => onSelect(item)}
               >
                 {showHeader && (
-                  <div className="px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-fg-muted">
+                  <div className="px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
                     {group}
                   </div>
                 )}

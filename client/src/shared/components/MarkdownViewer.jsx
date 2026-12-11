@@ -48,12 +48,14 @@ function MarkdownViewer({ content, name, onClose }) {
     >
       <div
         role="presentation"
-        className="bg-bg rounded-lg shadow-xl max-w-4xl w-full my-8 max-h-[90vh] flex flex-col"
+        className="bg-white dark:bg-gray-900 rounded-lg shadow-xl max-w-4xl w-full my-8 max-h-[90vh] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <h3 className="font-semibold text-fg truncate">{name || 'Report'}</h3>
+            <h3 className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+              {name || 'Report'}
+            </h3>
             <MarkdownDownloadMenu content={content} name={name} size="md" />
           </div>
           <button

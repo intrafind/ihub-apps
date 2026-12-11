@@ -49,6 +49,15 @@ describe('parseColor', () => {
     assert.equal(hsla.a, 0.5);
   });
 
+  it('converts hue units to degrees', () => {
+    const turn = parseColor('hsl(0.75turn 100% 50%)');
+    assert.deepEqual([turn.r, turn.g, turn.b].map(Math.round), [128, 0, 255]);
+    const rad = parseColor(`hsl(${Math.PI}rad 100% 50%)`);
+    assert.deepEqual([rad.r, rad.g, rad.b].map(Math.round), [0, 255, 255]);
+    const grad = parseColor('hsl(200grad 100% 50%)');
+    assert.deepEqual([grad.r, grad.g, grad.b].map(Math.round), [0, 255, 255]);
+  });
+
   it('returns null for what it does not understand', () => {
     for (const value of ['red', 'oklch(50% 0.1 20)', '#12', 'rgb(1,2)', '', null, 42]) {
       assert.equal(parseColor(value), null, String(value));
@@ -162,6 +171,13 @@ describe('getThemeContrastChecks', () => {
     assert.equal(fixed.passes, true);
   });
 
+  it('checks white text on what a translucent primary shows over the page', () => {
+    const checks = getThemeContrastChecks({ primaryColor: 'rgba(0 0 0 / 0)' });
+    const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(lightFill.background, '#ffffff');
+    assert.equal(lightFill.passes, false);
+  });
+
   it('skips colours it cannot parse', () => {
     const checks = getThemeContrastChecks({ primaryColor: 'oklch(50% 0.1 20)' });
     // The value is customised but not parseable: no check for it.
@@ -185,7 +201,14 @@ describe('isSafeCssColor and theme validation', () => {
       'lab(50% 40 59.5)',
       'lch(52.2% 72.2 50)',
       'Tomato',
-      'transparent'
+      'transparent',
+      'rgb(1 2 3)',
+      'rgb(10% 20% 30% / .5)',
+      'rgb(none 2 3)',
+      'hsl(0.75turn 100% 50%)',
+      'hwb(120 10% 20%)',
+      'color(display-p3 1 0 0)',
+      'color(srgb 0.1 0.2 0.3 / 50%)'
     ]) {
       assert.equal(isSafeCssColor(ok), true, ok);
     }
@@ -197,12 +220,38 @@ describe('isSafeCssColor and theme validation', () => {
       'red; }',
       'rgb(1, 2)',
       'oklch(50% 0.1)',
+      'rgb(1px 2 3)',
+      'rgb(1 2 3px)',
+      'rgb(1, 2 3)',
+      'rgb(1, 2, 3 / 0.5)',
+      'rgb(1, 2%, 3)',
+      'rgb(1 2 3 4)',
+      'rgb(none, 2, 3)',
+      'rgba(1, 2, 3, .5px)',
+      'hsl(10px 50% 50%)',
+      'hsl(10, 50, 50)',
+      'oklch(50px 0.1 120)',
+      'lab(1deg 2 3)',
+      'color(display-p3 1px 0 0)',
+      'color(unknown 1 0 0)',
       'notacolour',
       '',
       null
     ]) {
       assert.equal(isSafeCssColor(bad), false, String(bad));
     }
+  });
+
+  it('checks cssVariables that override a theme colour, and only those', async () => {
+    const { findInvalidThemeColors } = await import('../../shared/theme/themeValidation.js');
+    const problems = findInvalidThemeColors({
+      cssVariables: { 'ih-primary': 'e30613', brand: 'anything goes' },
+      darkMode: { cssVariables: { '--IH-Text': 'nope', '--ih-bg': '#111111' } }
+    });
+    assert.deepEqual(
+      problems.map(problem => problem.pointer),
+      ['/theme/cssVariables/ih-primary', '/theme/darkMode/cssVariables/--IH-Text']
+    );
   });
 
   it('lists invalid theme colours with JSON pointers', async () => {

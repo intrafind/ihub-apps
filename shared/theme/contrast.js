@@ -32,40 +32,97 @@ export const MIN_TEXT_CONTRAST = 4.5;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+/** A CSS `<number>`: `12`, `-1.5`, `.5`, `1e3`. */
+const NUMBER = String.raw`[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?`;
+const NUMBER_RE = new RegExp(`^${NUMBER}$`);
+const PERCENT_RE = new RegExp(`^${NUMBER}%$`);
+const HUE_RE = new RegExp(`^(${NUMBER})(deg|rad|grad|turn)?$`);
+
+/** Degrees per hue unit (CSS Values 4); a unitless hue is in degrees. */
+const HUE_UNIT_DEGREES = { deg: 1, rad: 180 / Math.PI, grad: 0.9, turn: 360 };
+
 /**
- * Parses one numeric channel of `rgb()`: a number 0–255 or a percentage.
+ * Parses one channel of `rgb()`: a number 0–255 or a percentage, nothing else
+ * (`1px` is refused). `none` (modern syntax only) counts as 0.
  * @param {string} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
  * @returns {number} channel 0–255, or NaN
  */
-function parseRgbChannel(token) {
-  if (token.endsWith('%')) return clamp((Number.parseFloat(token) / 100) * 255, 0, 255);
-  return clamp(Number.parseFloat(token), 0, 255);
+function parseRgbChannel(token, modern) {
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token)) return clamp((Number.parseFloat(token) / 100) * 255, 0, 255);
+  if (NUMBER_RE.test(token)) return clamp(Number.parseFloat(token), 0, 255);
+  return Number.NaN;
 }
 
 /**
  * Parses an alpha value: a number 0–1 or a percentage.
  * @param {string|undefined} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
  * @returns {number} alpha 0–1 (1 when absent), or NaN
  */
-function parseAlpha(token) {
+function parseAlpha(token, modern) {
   if (token === undefined) return 1;
-  if (token.endsWith('%')) return clamp(Number.parseFloat(token) / 100, 0, 1);
-  return clamp(Number.parseFloat(token), 0, 1);
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token)) return clamp(Number.parseFloat(token) / 100, 0, 1);
+  if (NUMBER_RE.test(token)) return clamp(Number.parseFloat(token), 0, 1);
+  return Number.NaN;
 }
 
 /**
- * Splits the arguments of a functional colour notation, accepting both the
- * legacy comma syntax (`rgb(1, 2, 3, .5)`) and the modern space syntax
- * (`rgb(1 2 3 / .5)`).
+ * Parses a hue: a number (degrees) or an angle in `deg`, `rad`, `grad` or `turn`.
+ * @param {string} token
+ * @param {boolean} modern - Space syntax, where `none` is allowed
+ * @returns {number} degrees, or NaN
+ */
+function parseHue(token, modern) {
+  if (modern && token === 'none') return 0;
+  const match = HUE_RE.exec(token);
+  if (!match) return Number.NaN;
+  return Number.parseFloat(match[1]) * HUE_UNIT_DEGREES[match[2] || 'deg'];
+}
+
+/**
+ * Parses the saturation or lightness of `hsl()`, 0–1. The legacy comma syntax
+ * needs a percentage; the space syntax also takes a plain number (0–100).
+ * @param {string} token
+ * @param {boolean} modern - Space syntax
+ * @returns {number} 0–1, or NaN
+ */
+function parseHslPercentage(token, modern) {
+  if (modern && token === 'none') return 0;
+  if (PERCENT_RE.test(token) || (modern && NUMBER_RE.test(token))) {
+    return clamp(Number.parseFloat(token) / 100, 0, 1);
+  }
+  return Number.NaN;
+}
+
+/**
+ * Splits the arguments of a functional colour notation: the legacy comma
+ * syntax (`rgb(1, 2, 3, .5)`) or the modern space syntax (`rgb(1 2 3 / .5)`),
+ * never a mix of both.
  * @param {string} args - The text between the parentheses
- * @returns {string[]} the channel tokens, alpha last when present
+ * @returns {{parts: string[], modern: boolean}|null} the channel tokens, alpha
+ *   fourth when present; null when the arguments are malformed
  */
 function splitFunctionArgs(args) {
-  return args
-    .replace('/', ' ')
-    .split(/[\s,]+/)
-    .map(part => part.trim())
-    .filter(Boolean);
+  const text = args.trim();
+  if (text.includes(',')) {
+    if (text.includes('/')) return null;
+    const parts = text.split(',').map(part => part.trim());
+    if (parts.some(part => !part || /\s/.test(part))) return null;
+    return parts.length === 3 || parts.length === 4 ? { parts, modern: false } : null;
+  }
+  const [channels, alpha, extra] = text.split('/');
+  if (extra !== undefined) return null;
+  const parts = channels.trim().split(/\s+/).filter(Boolean);
+  if (parts.length !== 3) return null;
+  if (alpha !== undefined) {
+    const alphaToken = alpha.trim();
+    if (!alphaToken || /\s/.test(alphaToken)) return null;
+    parts.push(alphaToken);
+  }
+  return { parts, modern: true };
 }
 
 /**
@@ -112,23 +169,28 @@ export function parseColor(input) {
 
   const fn = /^(rgba?|hsla?)\(([^)]*)\)$/.exec(value);
   if (!fn) return null;
-  const parts = splitFunctionArgs(fn[2]);
-  if (parts.length !== 3 && parts.length !== 4) return null;
+  const args = splitFunctionArgs(fn[2]);
+  if (!args) return null;
+  const { parts, modern } = args;
 
   let color;
   if (fn[1].startsWith('rgb')) {
+    // The legacy syntax takes three numbers or three percentages, not a mix.
+    const channels = parts.slice(0, 3);
+    if (!modern && new Set(channels.map(token => token.endsWith('%'))).size > 1) return null;
     color = {
-      r: parseRgbChannel(parts[0]),
-      g: parseRgbChannel(parts[1]),
-      b: parseRgbChannel(parts[2])
+      r: parseRgbChannel(parts[0], modern),
+      g: parseRgbChannel(parts[1], modern),
+      b: parseRgbChannel(parts[2], modern)
     };
   } else {
-    const hue = Number.parseFloat(parts[0].replace(/deg$/, ''));
-    const saturation = clamp(Number.parseFloat(parts[1]) / 100, 0, 1);
-    const lightness = clamp(Number.parseFloat(parts[2]) / 100, 0, 1);
+    const hue = parseHue(parts[0], modern);
+    const saturation = parseHslPercentage(parts[1], modern);
+    const lightness = parseHslPercentage(parts[2], modern);
+    if ([hue, saturation, lightness].some(Number.isNaN)) return null;
     color = hslToRgb(hue, saturation, lightness);
   }
-  color.a = parseAlpha(parts[3]);
+  color.a = parseAlpha(parts[3], modern);
 
   if ([color.r, color.g, color.b, color.a].some(Number.isNaN)) return null;
   return color;
@@ -302,16 +364,31 @@ const NAMED_COLORS = new Set(
   ).split(' ')
 );
 
-/** One channel of `oklch()` & co.: a number, percentage, angle or `none`. */
-const CHANNEL = String.raw`(?:none|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:%|deg|rad|grad|turn)?)`;
-const SPACE_COLOR_FUNCTION = new RegExp(
-  String.raw`^(?:oklch|oklab|lab|lch|hwb)\(\s*${CHANNEL}\s+${CHANNEL}\s+${CHANNEL}(?:\s*\/\s*${CHANNEL})?\s*\)$`
+/** Channels of `oklch()` & co.: a number or percentage, a hue (number or angle), or `none`. */
+const SCALAR = String.raw`(?:none|${NUMBER}%?)`;
+const ANGLE = String.raw`(?:none|${NUMBER}(?:deg|rad|grad|turn)?)`;
+const ALPHA = String.raw`(?:\s*\/\s*${SCALAR})?`;
+const SPACE_COLOR_FUNCTIONS = [
+  ['oklab|lab', [SCALAR, SCALAR, SCALAR]],
+  ['oklch|lch', [SCALAR, SCALAR, ANGLE]],
+  ['hwb', [ANGLE, SCALAR, SCALAR]],
+  [
+    String.raw`color\(\s*(?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65)`,
+    [SCALAR, SCALAR, SCALAR],
+    true
+  ]
+].map(
+  ([names, [first, second, third], hasSpace]) =>
+    new RegExp(
+      String.raw`^(?:${names})${hasSpace ? String.raw`\s+` : String.raw`\(\s*`}${first}\s+${second}\s+${third}${ALPHA}\s*\)$`
+    )
 );
 
 /**
  * Whether a value is a plain CSS colour that is safe to put into a custom
  * property: hex (3, 4, 6 or 8 digits), `rgb()/rgba()`, `hsl()/hsla()` (comma
- * or space syntax), `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()` or a named
+ * or space syntax), `oklch()`, `oklab()`, `lab()`, `lch()`, `hwb()`, `color()` in a
+ * predefined colour space (such as `color(display-p3 1 0 0)`) or a named
  * colour. `var()`, `color-mix()` and anything else are rejected, so a typo such
  * as `e30613` (no `#`) never reaches the page, where it would make every
  * colour derived from it invalid.
@@ -328,5 +405,5 @@ export function isSafeCssColor(value) {
   if (!color || color.length > 100) return false;
   if (NAMED_COLORS.has(color)) return true;
   if (parseColor(color)) return true;
-  return SPACE_COLOR_FUNCTION.test(color);
+  return SPACE_COLOR_FUNCTIONS.some(pattern => pattern.test(color));
 }

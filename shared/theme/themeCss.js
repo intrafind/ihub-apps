@@ -23,8 +23,9 @@
  */
 
 import { DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
-import { isAppliedThemeValue } from './themeValidation.js';
+import { isAppliedThemeValue, isThemeColorVariable } from './themeValidation.js';
 import { buildPrimaryRamp, derivedHoverExpression } from './primaryRamp.js';
+import { isSafeCssColor } from './contrast.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
 export const THEME_SELECTORS = Object.freeze({
@@ -114,6 +115,8 @@ export function buildCssVariableDeclarations(cssVariables) {
   const declarations = [];
   for (const [name, value] of Object.entries(cssVariables)) {
     if (typeof value !== 'string') continue;
+    // An override of a theme colour (`ih-primary` …) must be a colour, as the key is.
+    if (isThemeColorVariable(name) && !isSafeCssColor(value)) continue;
     const sanitizedName = sanitizeCSSName(name.replace(/^--/, ''));
     const sanitizedValue = sanitizeCSSValue(value);
     if (sanitizedName && sanitizedValue) declarations.push([`--${sanitizedName}`, sanitizedValue]);

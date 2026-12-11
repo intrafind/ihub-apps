@@ -142,7 +142,7 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
       <div className="relative" ref={dropdownRef}>
         <div className="relative">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <Icon name="search" className="h-5 w-5 text-fg-muted" />
+            <Icon name="search" className="h-5 w-5 text-gray-500 dark:text-gray-400" />
           </div>
           <input
             ref={searchInputRef}
@@ -152,16 +152,16 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
             onChange={handleSearchChange}
             onKeyDown={handleSearchKeyDown}
             onFocus={() => setIsDropdownOpen(true)}
-            className="block w-full pl-10 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-lg text-sm bg-white dark:bg-gray-700 text-fg placeholder-gray-500 dark:placeholder-gray-300 focus:ring-2 focus:ring-admin-accent focus:border-admin-accent"
+            className="block w-full pl-10 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-300 focus:ring-2 focus:ring-admin-accent focus:border-admin-accent"
             autoComplete="off"
           />
         </div>
 
         {/* Dropdown */}
         {isDropdownOpen && (
-          <div className="absolute z-10 mt-1 w-full bg-surface border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg max-h-60 overflow-auto">
+          <div className="absolute z-10 mt-1 w-full bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg max-h-60 overflow-auto">
             {isLoading ? (
-              <div className="px-3 py-2 text-sm text-fg-muted">
+              <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
                 {t('common.loading', 'Loading...')}
               </div>
             ) : filteredSkills.length > 0 ? (
@@ -171,7 +171,7 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
                   onClick={() => handleAddSkill(skill)}
                   className="w-full text-left px-3 py-3 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 focus:bg-gray-100 dark:focus:bg-gray-700 focus:outline-hidden border-b border-gray-100 dark:border-gray-700 last:border-b-0"
                 >
-                  <div className="font-medium text-fg flex items-center gap-2">
+                  <div className="font-medium text-gray-900 dark:text-gray-100 flex items-center gap-2">
                     {skill.name}
                     {skill.isSystem && (
                       <span className="px-1.5 py-0.5 rounded-sm text-[0.625rem] font-semibold uppercase tracking-wide bg-indigo-100 text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
@@ -180,14 +180,14 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
                     )}
                   </div>
                   {skill.description && (
-                    <div className="text-xs text-fg-muted mt-1 line-clamp-2">
+                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
                       {skill.description}
                     </div>
                   )}
                 </button>
               ))
             ) : (
-              <div className="px-3 py-2 text-sm text-fg-muted">
+              <div className="px-3 py-2 text-sm text-gray-500 dark:text-gray-400">
                 {searchTerm
                   ? t('admin.apps.edit.skills.noResults', 'No skills match your search')
                   : t('admin.apps.edit.skills.noSkills', 'No skills available')}
@@ -198,7 +198,7 @@ function SkillsSelector({ selectedSkills = [], onSkillsChange, helperText }) {
       </div>
 
       {/* Helper text */}
-      <p className="text-sm text-fg-muted">
+      <p className="text-sm text-gray-500 dark:text-gray-400">
         {helperText ||
           t(
             'admin.apps.edit.skillsHelper',

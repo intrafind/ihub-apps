@@ -21,9 +21,17 @@ text on your colours is hard to read.
 3. If your custom CSS reads `var(--ih-primary)` or another `--ih-*` variable, change it to the
    matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only
    for a colour you changed.
+4. If **Theme & styles** marks a colour as invalid, such as `e30613` without `#`, correct it or
+   clear it. iHub no longer saves the UI settings while a colour is invalid, even when you change
+   something else, such as the site title.
+5. If custom CSS uses one of your **CSS Variables** in dark mode, add the variable under the
+   dark mode CSS variables as well. A variable now applies only in the mode you set it for. Keep
+   the dark values you already have.
 
 **If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
-variable for a colour with its shipped value gets no colour.
+variable for a colour with its shipped value gets no colour. You cannot save the UI settings until
+you correct an invalid colour. A CSS variable you set only for light mode has no value in dark
+mode.
 **Learn more:** [UI Configuration](../../ui.md#theme-configuration)
 
 ## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
@@ -44,8 +52,13 @@ app can change them.
 2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
    the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
    are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
 
-**If you do nothing:** your custom CSS applies on all these surfaces as written.
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
 **Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
 
 ## Apps: app and workflow IDs with uppercase letters become lowercase
