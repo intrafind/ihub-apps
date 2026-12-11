@@ -262,7 +262,7 @@ function StagedUpdatePanel({ summary, busy, onApply, onDiscard }) {
               })
             }
             disabled={!canApply}
-            className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Icon name="arrow-path" size="sm" className="mr-1.5" />
             {t('admin.updates.installAndRestart', 'Install and restart')}
@@ -272,7 +272,7 @@ function StagedUpdatePanel({ summary, busy, onApply, onDiscard }) {
           type="button"
           onClick={onDiscard}
           disabled={busy}
-          className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50"
+          className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:opacity-50"
         >
           {accepted ? t('admin.updates.discard', 'Discard') : t('common.close', 'Close')}
         </button>
