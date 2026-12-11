@@ -25,6 +25,9 @@ import { CALLOUT_CLASS, SECONDARY_BUTTON_CLASS } from '../components/formStyles'
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
+import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
+import { syncThemeNow, syncsOnSave, withServerSync } from '../utils/ifinderSync';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { PRODUCT_NAME_REF } from '../../../../../shared/translationRefs.js';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -118,6 +121,14 @@ function AdminUICustomization() {
   // save sends exactly this as If-Match, whatever other reads in the tab saw.
   const revisionRef = useRef(null);
   latestConfigRef.current = config;
+  const lookEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
+
+  // What the server stored after an iFinder theme sync goes into the saved and
+  // the draft configuration alike, so it is not an unsaved change (#4233).
+  const applyServerSync = useCallback(server => {
+    setSavedConfig(current => withServerSync(current, server));
+    setConfig(current => withServerSync(current, server));
+  }, []);
 
   // The tab is part of the address, so a reload or a shared link keeps it.
   // Unknown values (the removed `content`, `pwa` tabs) land on the first tab.
@@ -188,6 +199,16 @@ function AdminUICustomization() {
       setSavedConfig(saved);
       setConfig(current => (current === config ? saved : { ...current, pages: saved.pages }));
       setSuccessMessage(t('admin.ui.saved', 'UI configuration saved successfully'));
+      // With the iFinder sync on, a save syncs (#4233). Its outcome shows in
+      // Theme & styles; a failed sync does not fail the save.
+      if (lookEnabled && syncsOnSave(toSave)) {
+        try {
+          const result = await syncThemeNow();
+          if (result.theme) applyServerSync(result.theme);
+        } catch (syncError) {
+          console.warn('The iFinder theme sync after saving did not run:', syncError);
+        }
+      }
       // Apply the change in this browser right away.
       await refreshUIConfig();
       setTimeout(() => setSuccessMessage(''), 4000);
@@ -407,7 +428,14 @@ function AdminUICustomization() {
             </>
           )}
           {activeTab === 'styles' &&
-            legacyCard(<StyleEditor config={config} onUpdate={setConfig} t={t} />)}
+            legacyCard(
+              <StyleEditor
+                config={config}
+                onUpdate={setConfig}
+                onServerSync={applyServerSync}
+                t={t}
+              />
+            )}
           {activeTab === 'errorPages' &&
             legacyCard(
               <ErrorPagesCustomization

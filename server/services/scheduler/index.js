@@ -4,8 +4,8 @@
 /**
  * Scheduler bootstrap — one call from `server.js` in every worker.
  *
- * Registers the two job sources on the process-wide scheduler (workflow
- * schedule triggers, user scheduled tasks), connects scheduled-run approvals
+ * Registers the job sources on the process-wide scheduler (workflow
+ * schedule triggers, user scheduled tasks, the daily iFinder theme sync), connects scheduled-run approvals
  * to the interaction service, and starts ticking. Every worker ticks; only
  * the scheduler-lock owner acts on a tick.
  *
@@ -19,6 +19,7 @@ import { getScheduler, resetScheduler } from './SchedulerService.js';
 import { WorkflowTriggerSource } from './workflowTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
+import { IfinderThemeSyncSource } from '../theme/ifinderThemeSync.js';
 
 const COMPONENT = 'Scheduler';
 
@@ -46,6 +47,9 @@ export function initScheduler() {
   getTriggerManager().setScheduleSource(workflowSource);
 
   scheduler.registerSource(new ScheduledTaskSource({ poke: () => scheduler.poke() }));
+
+  // The daily sync of the theme from iFinder (#4233); idle while it is off.
+  scheduler.registerSource(new IfinderThemeSyncSource());
 
   // An approval of a scheduled run is answered on whichever worker got the
   // request (the run page, the chat, the generic answer endpoint): apply it

@@ -286,6 +286,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
+| `ui.theme.sync` | a sync of the theme from iFinder; the daily run is a new trace, an admin's sync a child of the request. The request to iFinder is its `GET` CLIENT child (`server.address`, `http.response.status_code`) | `ihub.trigger.type` (`manual`, `schedule`), `ihub.theme_sync.outcome`, `error.type` (the failure reason) |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant` | `source.provider`, `ihub.result.count` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
@@ -551,10 +552,19 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
   UI shows, from `features.intrafindLook` and `ui.json` `theme.look`) and `ui.theme_source`
   (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
   `imported`: `ui.json` `theme.imported` holds tokens of an imported iFinder theme, even when an
-  admin also changed a colour; `synced`: an iFinder theme is kept in sync; `host` is reserved, the
+  admin also changed a colour; `synced`: those tokens come from the iFinder theme sync,
+  `theme.imported.source` is `ifinder-sync`; `host` is reserved, the
   server cannot see a host page's theme). Read from the configuration at every export, so an admin
   save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
   `count by (ui_look) (ihub_ui_theme)` shows how many installs run each look
+- `ihub.ui.theme.syncs` - counter (`{sync}`) of syncs of the theme from iFinder, labelled by
+  `ui.theme_sync.outcome` (`synced`, `not_modified`, `failed`, `invalid`, `disabled`) and
+  `ui.theme_sync.trigger` (`manual`: an admin selected **Sync now** or saved with the sync on;
+  `schedule`: the daily run). Per process: `sum`. A daily run that keeps ending in `failed` means
+  the colours are stale: `increase(ihub_ui_theme_syncs_total{ui_theme_sync_outcome="failed"}[2d]) > 1`
+- `ihub.ui.theme.sync.duration` - histogram (seconds) of a whole sync, same labels. The request to
+  iFinder itself is in `ihub.outbound.request.duration` with `ihub.dependency.kind=ifinder` and
+  `error.type`. No host, URL, user or token is a label
 
 ### Cluster mode
 

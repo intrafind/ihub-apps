@@ -19,6 +19,7 @@ import { isFeatureEnabled } from '../featureRegistry.js';
 import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES, isCustomisedThemeValue } from '../../shared/theme/themeDefaults.js';
 import { hasImportedTheme } from '../../shared/theme/importedTheme.js';
+import { isSyncedTheme } from '../../shared/theme/ifinderThemeSync.js';
 import { registerUiThemeObserver } from './metrics.js';
 
 /**
@@ -48,9 +49,10 @@ function hasCustomTheme(theme) {
  * The look and theme source of a UI configuration.
  *
  * `imported` means an iFinder theme imported under Theme & styles
- * (`theme.imported` with at least one token); `synced` follows
- * `theme.syncedFrom`, which the iFinder sync will set. `host` is never
- * reported here: the server cannot see a host page's theme.
+ * (`theme.imported` with at least one token); `synced` means those tokens
+ * came from the iFinder theme sync (`theme.imported.source: 'ifinder-sync'`,
+ * #4233). `host` is never reported here: the server cannot see a host page's
+ * theme.
  *
  * @param {Object|null|undefined} uiConfig - `ui.json`
  * @param {Object} [features] - `features.json` with environment overrides
@@ -63,8 +65,7 @@ export function uiThemeState(uiConfig, features = {}) {
   const theme = uiConfig?.theme && typeof uiConfig.theme === 'object' ? uiConfig.theme : {};
   const look = resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme);
   let source = 'default';
-  if (theme.syncedFrom) source = 'synced';
-  else if (hasImportedTheme(theme)) source = 'imported';
+  if (hasImportedTheme(theme)) source = isSyncedTheme(theme) ? 'synced' : 'imported';
   else if (hasCustomTheme(theme)) source = 'custom';
   return { look, source };
 }

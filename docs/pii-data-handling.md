@@ -20,6 +20,7 @@ without reverse-engineering the codebase.
 | User identity (id, email, name, groups) | Yes (when logged in) | `contents/config/users.json` (local accounts) | Anonymous auth mode; admin-driven account deletion |
 | JWT session cookie | Yes (when logged in) | Browser cookie + signed token; **8 h** default | `auth.sessionTimeoutMinutes` |
 | Audit log (admin actions) | Yes | `contents/data/audit-log/YYYY-MM-DD.jsonl`; **365 d** default | `audit.cleanupEnabled`, `audit.retentionDays` |
+| iFinder theme sync sign-in (the admin the daily sync signs in to iFinder as: id, username, name, email, groups) | Yes | `contents/data/ifinder-theme-sync.json`, server-only; replaced when another admin syncs | Turn off **Sync from iFinder** under **Admin → UI Customization → Theme & styles**; delete the file |
 | Audit log IP address | Yes (verbatim) | Audit log entries | **`audit.anonymizeIp`** (new) |
 | Audit log email-shaped identifiers | Masked by default | Audit log entries | `audit.includeEmail` |
 | Usage call records (one per model call) | Yes | `contents/data/usage-events/YYYY-MM-DD.jsonl`; **90 d** default | `features.usageTracking: false`, `usageTracking.eventRetentionDays`, `features.usageTrackingMode` |

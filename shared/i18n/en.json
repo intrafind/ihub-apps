@@ -6640,6 +6640,40 @@
             "focus-on-bg": "Focus ring on the page"
           },
           "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import."
+        },
+        "ifinderSync": {
+          "title": "Sync from iFinder",
+          "description": "Take your colours from your iFinder, and keep them current. iHub fetches them when you save with the sync on, and once a day. They replace an imported theme file. Needs iFinder 6.10 or later.",
+          "enable": "Sync colours from iFinder",
+          "saveHint": "Save to apply. With the sync on, iHub syncs right after saving.",
+          "enableHint": "iHub signs in to iFinder as the admin who last synced.",
+          "syncedAt": "Synced from iFinder on {{date}}.",
+          "syncedCount": "{{count}} values in use.",
+          "lastFailed": "The last sync on {{date}} did not work: {{reason}}",
+          "keptValues": "iHub keeps the colours of the last sync.",
+          "runAs": "The daily sync signs in to iFinder as {{name}}.",
+          "now": "Sync now",
+          "running": "Syncing…",
+          "remove": "Remove synced colours",
+          "announceSynced": "Synced {{count}} values from iFinder.",
+          "announceUnchanged": "Your iFinder colours have not changed.",
+          "reason": {
+            "not_configured": "No iFinder integration is set up.",
+            "no_identity": "Nobody to sign in to iFinder as. Click \"Sync now\" once, so the daily sync signs in as you.",
+            "auth_unavailable": "iHub could not sign in to iFinder. Check the iFinder integration under Integrations.",
+            "unauthorized": "iFinder did not accept the sign-in (401).",
+            "forbidden": "iFinder refused access (403).",
+            "not_found": "iFinder has no colour address. The sync needs iFinder 6.10 or later.",
+            "http_error": "iFinder answered with an error.",
+            "timeout": "iFinder did not answer in time.",
+            "tls": "iFinder's certificate was not accepted. Check the SSL settings.",
+            "unreachable": "iFinder could not be reached.",
+            "too_large": "iFinder sent more data than allowed.",
+            "not_json": "iFinder sent something that is not colour values.",
+            "wrong_version": "iFinder sent colour values in a version iHub does not know.",
+            "no_tokens": "iFinder sent no colour value iHub can use.",
+            "unknown": "The sync failed."
+          }
         }
       },
       "resource": "UI settings",
@@ -14411,7 +14445,9 @@
     "USER_APP_ACCESS_CHANGED": "Your access to this app changed. Reload the page.",
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
-    "OCR_NO_TEXT": "No text was found in the image or the scanned pages."
+    "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",
+    "THEME_SYNC_NOT_CONFIGURED": "Set up the iFinder integration before syncing colours from iFinder.",
+    "THEME_SYNC_FAILED": "The colours could not be synced from iFinder."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

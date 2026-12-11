@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { IMPORTED_TOKEN_KINDS } from '../../../../../shared/theme/ifinderTokens.js';
+import { isSyncedTheme } from '../../../../../shared/theme/ifinderThemeSync.js';
 import { previewThemeVariables } from '../utils/lookPreview';
 import {
   MAX_THEME_FILE_BYTES,
@@ -208,7 +209,8 @@ export default function IfinderThemeImport({ config, onUpdate, look, t }) {
   const [result, setResult] = useState(null);
   const [fileError, setFileError] = useState(null);
 
-  const imported = config.theme?.imported;
+  // Synced values are shown by the iFinder sync next to this (IfinderThemeSync).
+  const imported = isSyncedTheme(config.theme) ? null : config.theme?.imported;
   const importedCount = Object.keys(imported?.tokens || {}).length;
   const prefix = 'admin.ui.styles.ifinderImport';
   const announce = useAnnounce();

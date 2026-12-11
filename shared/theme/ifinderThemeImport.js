@@ -39,6 +39,12 @@ export const MAX_THEME_FILE_BYTES = 512 * 1024;
 /** The value of `theme.imported.source` for a pasted or uploaded file. */
 export const IMPORT_SOURCE_FILE = 'ifinder-file';
 
+/** The value of `theme.imported.source` for tokens the iFinder sync fetched (#4233). */
+export const IMPORT_SOURCE_SYNC = 'ifinder-sync';
+
+/** Every value `theme.imported.source` may hold. */
+export const IMPORT_SOURCES = Object.freeze([IMPORT_SOURCE_FILE, IMPORT_SOURCE_SYNC]);
+
 /** Selectors whose declarations are the page's tokens. */
 const ROOT_SELECTORS = new Set([':root', 'html']);
 

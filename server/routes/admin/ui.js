@@ -19,9 +19,16 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { APP_ID_PATTERN, APP_ID_MAX_LENGTH } from '../../../shared/validationPatterns.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
-import { LOOKS, parseLook } from '../../../shared/looks.js';
+import { LOOK_FEATURE_ID, LOOKS, parseLook } from '../../../shared/looks.js';
 import { validateImportedTokens } from '../../../shared/theme/ifinderTokens.js';
-import { IMPORT_SOURCE_FILE } from '../../../shared/theme/ifinderThemeImport.js';
+import { IMPORT_SOURCES } from '../../../shared/theme/ifinderThemeImport.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
+import {
+  keepServerOwnedSync,
+  withoutServerOwnedSync
+} from '../../services/theme/themeSyncState.js';
+import { describeThemeSync, syncThemeFromIfinder } from '../../services/theme/ifinderThemeSync.js';
+import { isIFinderConfigured } from '../../services/integrations/ifinderConfig.js';
 
 /**
  * Views `ui.json → startPage.defaultPage` may name as the "/" route: the
@@ -47,10 +54,12 @@ const UI_FILE = 'config/ui.json';
 
 /**
  * The revision of `ui.json` as the UI form sees it: the stored body without
- * `pages`. The save keeps the stored page registry whatever it is sent, so a
- * page created, changed or deleted after the form loaded cannot conflict with
- * it and must not make its save fail with 412. GET, POST and the `If-Match`
- * comparison all use this one definition.
+ * `pages` and without what the iFinder theme sync writes (the status fields of
+ * `theme.sync`, a synced `theme.imported`; services/theme/themeSyncState.js).
+ * The save keeps the stored page registry and the synced values whatever it is
+ * sent, so a page created, changed or deleted after the form loaded, or a sync
+ * that ran meanwhile, cannot conflict with it and must not make its save fail
+ * with 412. GET, POST and the `If-Match` comparison all use this one definition.
  *
  * @param {Object|null} stored - The stored `ui.json`, `null` when missing
  * @returns {string}
@@ -61,7 +70,7 @@ export function uiRevisionOf(stored) {
   }
   const withoutPages = { ...stored };
   delete withoutPages.pages;
-  return revisionOf(withoutPages);
+  return revisionOf(withoutServerOwnedSync(withoutPages));
 }
 
 export default function registerAdminUIRoutes(app) {
@@ -312,7 +321,7 @@ export default function registerAdminUIRoutes(app) {
         const next = { ...config };
         if (current?.pages !== undefined) next.pages = current.pages;
         else delete next.pages;
-        return next;
+        return keepServerOwnedSync(next, current);
       },
       { replaceUnparseable: true }
     );
@@ -330,6 +339,81 @@ export default function registerAdminUIRoutes(app) {
     setRevisionHeaders(res, uiRevisionOf(stored));
     res.status(204).end();
   });
+
+  /**
+   * Throws FEATURE_DISABLED while the internal switch `features.intrafindLook`
+   * is off: the iFinder theme sync belongs to the IntraFind look work.
+   */
+  function assertThemeSyncFeature() {
+    if (!isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {})) {
+      throw new ServiceError('FEATURE_DISABLED', 'The iFinder theme sync is not available', {
+        details: { feature: LOOK_FEATURE_ID }
+      });
+    }
+  }
+
+  /**
+   * The iFinder theme sync (#4233) as Theme & styles shows it: whether an
+   * iFinder integration is set up (`available`), whether the sync is on, how
+   * the last attempt went, when the daily run comes next, and as whom it
+   * signs in to iFinder.
+   */
+  app.get(
+    buildServerPath('/api/admin/ui/theme/ifinder-sync'),
+    authRequired,
+    adminAuth,
+    async (req, res) => {
+      assertThemeSyncFeature();
+      res.json(await describeThemeSync());
+    }
+  );
+
+  /**
+   * Sync the theme from iFinder now (#4233): fetch iFinder's token values,
+   * validate them and store them as `theme.imported` (`source: 'ifinder-sync'`).
+   * The admin who asks is who the daily run signs in to iFinder as from then on.
+   *
+   * 200 with `{ outcome, accepted, rejected, fallbacks, theme: { imported, sync }, state }`
+   * when iFinder answered with values (`synced`) or with "not changed"
+   * (`not_modified`). 409 THEME_SYNC_NOT_CONFIGURED without an iFinder
+   * integration; 502 THEME_SYNC_FAILED (`details: { status, reason }`) when
+   * iFinder could not be asked, refused, or sent nothing usable: the colours of
+   * the last good sync stay, and `theme.sync` records the failure.
+   */
+  app.post(
+    buildServerPath('/api/admin/ui/theme/_sync-from-ifinder'),
+    authRequired,
+    adminAuth,
+    async (req, res) => {
+      assertThemeSyncFeature();
+      if (!isIFinderConfigured()) {
+        throw new ServiceError(
+          'THEME_SYNC_NOT_CONFIGURED',
+          'Set up the iFinder integration before syncing the theme from iFinder'
+        );
+      }
+      const result = await syncThemeFromIfinder({ trigger: 'manual', user: req.user });
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'uiConfig',
+        summary: `Synced the theme from iFinder: ${result.outcome}`
+      });
+      if (result.outcome === 'failed' || result.outcome === 'invalid') {
+        throw new ServiceError('THEME_SYNC_FAILED', 'The theme could not be synced from iFinder', {
+          details: { status: result.outcome, reason: result.reason || 'unknown' }
+        });
+      }
+      res.json({
+        outcome: result.outcome,
+        accepted: result.accepted ?? 0,
+        rejected: result.rejected ?? 0,
+        fallbacks: result.fallbacks ?? 0,
+        theme: { imported: result.theme?.imported ?? null, sync: result.theme?.sync ?? null },
+        state: await describeThemeSync()
+      });
+    }
+  );
 
   /**
    * Replace the disclaimer (welcome popup, chat hint, version). It has its own page
@@ -441,7 +525,8 @@ export default function registerAdminUIRoutes(app) {
 
   /**
    * Validates `theme.imported`, an iFinder theme imported under Theme & styles
-   * (#4222): `{ source: 'ifinder-file', importedAt, tokens }`. Every token is
+   * (#4222) or synced from iFinder (#4233):
+   * `{ source: 'ifinder-file' | 'ifinder-sync', importedAt, tokens }`. Every token is
    * checked with the same rules as the import and the host theme bridge
    * (`validateImportedTokens`, shared/theme/ifinderTokens.js); a refused token
    * is answered as one entry of `errors`, pointing at the token.
@@ -453,8 +538,11 @@ export default function registerAdminUIRoutes(app) {
     if (imported === null || typeof imported !== 'object' || Array.isArray(imported)) {
       throw new ServiceError('BAD_REQUEST', 'theme.imported must be an object');
     }
-    if (imported.source !== IMPORT_SOURCE_FILE) {
-      throw new ServiceError('BAD_REQUEST', `theme.imported.source must be ${IMPORT_SOURCE_FILE}`);
+    if (!IMPORT_SOURCES.includes(imported.source)) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `theme.imported.source must be one of: ${IMPORT_SOURCES.join(', ')}`
+      );
     }
     if (
       imported.importedAt !== undefined &&
@@ -472,6 +560,23 @@ export default function registerAdminUIRoutes(app) {
           message: `${key === '*' ? 'tokens' : key}: ${reason}`
         }))
       });
+    }
+  }
+
+  /**
+   * Validates `theme.sync`, the iFinder theme sync (#4233). The form sets only
+   * `enabled`; the status fields are the server's and are replaced by the
+   * stored ones on save (`keepServerOwnedSync`).
+   *
+   * @param {unknown} sync
+   * @throws {ServiceError} BAD_REQUEST for a wrong shape
+   */
+  function validateThemeSync(sync) {
+    if (sync === null || typeof sync !== 'object' || Array.isArray(sync)) {
+      throw new ServiceError('BAD_REQUEST', 'theme.sync must be an object');
+    }
+    if (sync.enabled !== undefined && typeof sync.enabled !== 'boolean') {
+      throw new ServiceError('BAD_REQUEST', 'theme.sync.enabled must be a boolean');
     }
   }
 
@@ -515,6 +620,7 @@ export default function registerAdminUIRoutes(app) {
         throw new ServiceError('BAD_REQUEST', `theme.look must be one of: ${LOOKS.join(', ')}`);
       }
       if (config.theme.imported !== undefined) validateImportedTheme(config.theme.imported);
+      if (config.theme.sync !== undefined) validateThemeSync(config.theme.sync);
     }
 
     // Validate pwa section if present

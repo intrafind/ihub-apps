@@ -97,7 +97,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.watermark.status',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
-  'ui.theme_source'
+  'ui.theme_source',
+  // the iFinder theme sync (#4233): closed sets, see THEME_SYNC_OUTCOMES / THEME_SYNC_TRIGGERS
+  'ui.theme_sync.outcome',
+  'ui.theme_sync.trigger'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -178,6 +181,8 @@ let telemetryExportFailuresCounter = null;
 let telemetryLastSuccessGauge = null;
 let buildInfoGauge = null;
 let uiThemeGauge = null;
+let themeSyncCounter = null;
+let themeSyncDurationHistogram = null;
 /** Source of the `ihub.ui.theme` gauge (registerUiThemeObserver). */
 let uiThemeProvider = null;
 let pendingTelemetryStatusProvider = null;
@@ -428,6 +433,17 @@ export function initializeMetrics(meterSource) {
     description:
       'Always 1; the labels say which look the UI shows and where its theme comes from (same on every worker: max)',
     unit: '1'
+  });
+
+  themeSyncCounter = meter.createCounter('ihub.ui.theme.syncs', {
+    description:
+      'Syncs of the theme from iFinder, by outcome and trigger (per process: sum across workers)',
+    unit: '{sync}'
+  });
+  themeSyncDurationHistogram = meter.createHistogram('ihub.ui.theme.sync.duration', {
+    description: 'Time a sync of the theme from iFinder took, by outcome and trigger',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
 
   initializeOperationsInstruments(meter);
@@ -1633,6 +1649,64 @@ export function uiThemeLabels(state) {
     'ui.look': UI_LOOK_SET.has(state?.look) ? state.look : 'classic',
     'ui.theme_source': UI_THEME_SOURCE_SET.has(state?.source) ? state.source : 'default'
   };
+}
+
+/**
+ * How a sync of the theme from iFinder ended (`ui.theme_sync.outcome`, #4233):
+ * the values were stored, had not changed, could not be fetched, were not
+ * usable, or the sync was switched off when it ran.
+ */
+export const THEME_SYNC_OUTCOMES = Object.freeze([
+  'synced',
+  'not_modified',
+  'failed',
+  'invalid',
+  'disabled'
+]);
+
+/** What started a sync (`ui.theme_sync.trigger`): an admin, or the daily run. */
+export const THEME_SYNC_TRIGGERS = Object.freeze(['manual', 'schedule']);
+
+const THEME_SYNC_OUTCOME_SET = new Set(THEME_SYNC_OUTCOMES);
+const THEME_SYNC_TRIGGER_SET = new Set(THEME_SYNC_TRIGGERS);
+
+/**
+ * The labels of one theme sync, mapped into the closed sets: an unknown
+ * outcome counts as `failed`, an unknown trigger as `manual`. Never a host,
+ * URL, user or token.
+ *
+ * @param {{outcome?: string, trigger?: string}} sync
+ * @returns {{'ui.theme_sync.outcome': string, 'ui.theme_sync.trigger': string}}
+ */
+export function themeSyncLabels({ outcome, trigger } = {}) {
+  return {
+    'ui.theme_sync.outcome': THEME_SYNC_OUTCOME_SET.has(outcome) ? outcome : 'failed',
+    'ui.theme_sync.trigger': THEME_SYNC_TRIGGER_SET.has(trigger) ? trigger : 'manual'
+  };
+}
+
+/**
+ * Count one sync of the theme from iFinder (`ihub.ui.theme.syncs`) and record
+ * how long it took (`ihub.ui.theme.sync.duration`). No-op before init. The
+ * request to iFinder itself is measured by `ihub.outbound.request.duration`
+ * (`ihub.dependency.kind=ifinder`).
+ *
+ * @param {Object} sync
+ * @param {string} sync.outcome - One of {@link THEME_SYNC_OUTCOMES}
+ * @param {string} sync.trigger - One of {@link THEME_SYNC_TRIGGERS}
+ * @param {number} [sync.seconds] - Duration, when the sync ran
+ * @example
+ * recordThemeSync({ outcome: 'synced', trigger: 'schedule', seconds: 0.21 });
+ */
+export function recordThemeSync({ outcome, trigger, seconds } = {}) {
+  if (!themeSyncCounter) return;
+  safely('theme sync', () => {
+    const labels = themeSyncLabels({ outcome, trigger });
+    themeSyncCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      themeSyncDurationHistogram?.record(seconds, labels);
+    }
+  });
 }
 
 function attachUiThemeObserver() {

@@ -531,9 +531,18 @@ export const EMBED_AUTH_ERROR_CODES = Object.freeze({
   EMBED_CODE_INVALID: 400
 });
 
+/** Codes of the iFinder theme sync (`POST /api/admin/ui/theme/_sync-from-ifinder`, #4233). */
+export const THEME_SYNC_ERROR_CODES = Object.freeze({
+  /** No iFinder integration is set up and switched on, so there is nothing to sync from. */
+  THEME_SYNC_NOT_CONFIGURED: 409,
+  /** iFinder could not be asked, refused, or sent nothing usable (`details: { status, reason }`). */
+  THEME_SYNC_FAILED: 502
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
   ...EMBED_AUTH_ERROR_CODES,
+  ...THEME_SYNC_ERROR_CODES,
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,

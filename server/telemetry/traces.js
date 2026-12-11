@@ -17,6 +17,7 @@
  * | Scheduled task run           | `scheduled_task.run`          | INTERNAL |
  * | Retrieval                    | `retrieval {source.provider}` | CLIENT   |
  * | Text extraction              | `extraction {format}`         | INTERNAL |
+ * | Theme sync from iFinder      | `ui.theme.sync`               | INTERNAL |
  *
  * The LLM call (`{operation} {model}`, `GenAIInstrumentation.js`) becomes a
  * child of whichever of these is active.
@@ -373,6 +374,31 @@ export function withScheduledTaskSpan({ appId, userId, trigger }, fn) {
         'ihub.trigger.type': typeof trigger === 'string' ? trigger.slice(0, 32) : 'schedule',
         ...userSpanAttributes(userId)
       }
+    },
+    fn
+  );
+}
+
+/**
+ * Run a sync of the theme from iFinder (`ui.theme.sync`, #4233). The daily run
+ * starts its own trace; an admin's sync is a child of the request. The request
+ * to iFinder (`GET`, CLIENT, with `server.address`) becomes a child of it
+ * through the HTTP instrumentation of `httpFetch`.
+ *
+ * @template T
+ * @param {Object} sync
+ * @param {'manual'|'schedule'} sync.trigger
+ * @param {(span: import('./spans.js').SpanHandle) => Promise<T>} fn - Sets
+ *   `ihub.theme_sync.outcome` on the span when it knows it
+ * @returns {Promise<T>}
+ */
+export function withThemeSyncSpan({ trigger }, fn) {
+  const scheduled = trigger === 'schedule';
+  return withSpan(
+    'ui.theme.sync',
+    {
+      root: scheduled,
+      attributes: { 'ihub.trigger.type': scheduled ? 'schedule' : 'manual' }
     },
     fn
   );

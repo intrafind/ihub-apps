@@ -880,6 +880,20 @@ https://ihub.example.com/apps/web-chat?sidebar=false&header=false&footer=false&l
 | `sidebar: true` shows no sidebar | The sidebar needs the header | Set `iHub.params.header: true` as well |
 | iHub shows its header and sidebar unasked | iFinder sets a whole `"iHub"` or `"iHub.params"` object | Set single keys in iFinder |
 
+## iFinder colours in iHub
+
+From iFinder 6.10, iHub can sync its colours from iFinder: **Admin → UI Customization → Theme &
+styles → Sync from iFinder** (preview, behind **IntraFind look**). iHub reads
+`GET <iFinder base URL>/public-api/theme/api/v0/tokens` with the sign-in of this integration
+(iHub-signed JWT or token exchange, as for search), on save and once a day. The request honours
+the SSL whitelist and the proxy, times out after 10 seconds, and reads at most 64 KB.
+
+- iFinder needs a signed-in user for the address. iHub signs in as the admin who last synced, so
+  that admin must be able to sign in to iFinder (JWT subject field, or a stored token for token
+  exchange).
+- An older iFinder answers 404: the box shows "The sync needs iFinder 6.10 or later".
+- Details and what is stored: [UI customization](ui.md#sync-your-colours-from-ifinder).
+
 ## Corpus workflows
 
 ### Lazy corpus workflows

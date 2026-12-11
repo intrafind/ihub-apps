@@ -18,6 +18,12 @@ import { previewThemeVariables } from '../../../client/src/features/admin/utils/
  * paste, check, see what is taken and skipped, apply into the draft, remove.
  */
 
+// The iFinder theme sync in Theme & styles reads its state from the server;
+// without an iFinder integration it stays hidden.
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: jest.fn(() => Promise.resolve({ data: { available: false } }))
+}));
+
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildPath: path => path,
   buildAssetUrl: path => path,

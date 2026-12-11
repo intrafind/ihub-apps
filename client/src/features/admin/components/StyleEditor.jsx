@@ -5,6 +5,7 @@ import { useState } from 'react';
 import ThemeContrastChecks from './ThemeContrastChecks';
 import LookPicker, { LookPreview } from './LookPicker';
 import IfinderThemeImport from './IfinderThemeImport';
+import IfinderThemeSync from './IfinderThemeSync';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
 import { draftLook, withLook } from '../utils/lookPreview';
@@ -15,7 +16,7 @@ const isValidHexColor = color => {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(color);
 };
 
-function StyleEditor({ config, onUpdate, t }) {
+function StyleEditor({ config, onUpdate, onServerSync, t }) {
   const [activeSection, setActiveSection] = useState('theme');
   // The look picker exists only while the internal switch is on; with it off
   // the editor and its preview stay as they were.
@@ -284,6 +285,16 @@ function StyleEditor({ config, onUpdate, t }) {
           {/* Import an iFinder theme (behind the same switch as the look picker) */}
           {lookPickerEnabled && (
             <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
+          )}
+
+          {/* Sync the colours from iFinder (same switch; only with an iFinder integration) */}
+          {lookPickerEnabled && (
+            <IfinderThemeSync
+              config={config}
+              onUpdate={onUpdate}
+              onServerSync={onServerSync}
+              t={t}
+            />
           )}
 
           {/* Light Mode Colors */}

@@ -7146,6 +7146,40 @@
             "focus-on-bg": "Fokusrahmen auf der Seite"
           },
           "coloursHint": "Farben, die ihren ausgelieferten Wert behalten, verwenden Ihre importierten iFinder-Farben. Eine Farbe, die Sie hier ändern, hat Vorrang vor dem Import."
+        },
+        "ifinderSync": {
+          "title": "Aus iFinder synchronisieren",
+          "description": "Übernehmen Sie die Farben Ihres iFinder und halten Sie sie aktuell. iHub holt sie beim Speichern mit eingeschalteter Synchronisierung und einmal am Tag. Sie ersetzen eine importierte Theme-Datei. Benötigt iFinder 6.10 oder neuer.",
+          "enable": "Farben aus iFinder synchronisieren",
+          "saveHint": "Speichern Sie, um die Änderung anzuwenden. Bei eingeschalteter Synchronisierung synchronisiert iHub direkt nach dem Speichern.",
+          "enableHint": "iHub meldet sich bei iFinder als der Admin an, der zuletzt synchronisiert hat.",
+          "syncedAt": "Aus iFinder synchronisiert am {{date}}.",
+          "syncedCount": "{{count}} Werte in Verwendung.",
+          "lastFailed": "Die letzte Synchronisierung am {{date}} hat nicht funktioniert: {{reason}}",
+          "keptValues": "iHub behält die Farben der letzten Synchronisierung.",
+          "runAs": "Die tägliche Synchronisierung meldet sich bei iFinder als {{name}} an.",
+          "now": "Jetzt synchronisieren",
+          "running": "Synchronisiere…",
+          "remove": "Synchronisierte Farben entfernen",
+          "announceSynced": "{{count}} Werte aus iFinder synchronisiert.",
+          "announceUnchanged": "Ihre iFinder-Farben haben sich nicht geändert.",
+          "reason": {
+            "not_configured": "Es ist keine iFinder-Integration eingerichtet.",
+            "no_identity": "Niemand, als der sich iHub bei iFinder anmelden kann. Klicken Sie einmal auf „Jetzt synchronisieren“, damit sich die tägliche Synchronisierung als Sie anmeldet.",
+            "auth_unavailable": "iHub konnte sich nicht bei iFinder anmelden. Prüfen Sie die iFinder-Integration unter Integrationen.",
+            "unauthorized": "iFinder hat die Anmeldung nicht akzeptiert (401).",
+            "forbidden": "iFinder hat den Zugriff verweigert (403).",
+            "not_found": "iFinder hat keine Adresse für Farben. Die Synchronisierung benötigt iFinder 6.10 oder neuer.",
+            "http_error": "iFinder hat mit einem Fehler geantwortet.",
+            "timeout": "iFinder hat nicht rechtzeitig geantwortet.",
+            "tls": "Das Zertifikat von iFinder wurde nicht akzeptiert. Prüfen Sie die SSL-Einstellungen.",
+            "unreachable": "iFinder war nicht erreichbar.",
+            "too_large": "iFinder hat mehr Daten gesendet als erlaubt.",
+            "not_json": "iFinder hat etwas gesendet, das keine Farbwerte sind.",
+            "wrong_version": "iFinder hat Farbwerte in einer Version gesendet, die iHub nicht kennt.",
+            "no_tokens": "iFinder hat keinen Farbwert gesendet, den iHub verwenden kann.",
+            "unknown": "Die Synchronisierung ist fehlgeschlagen."
+          }
         }
       },
       "resource": "UI-Einstellungen",
@@ -14410,7 +14444,9 @@
     "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
-    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden."
+    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
+    "THEME_SYNC_NOT_CONFIGURED": "Richten Sie die iFinder-Integration ein, bevor Sie Farben aus iFinder synchronisieren.",
+    "THEME_SYNC_FAILED": "Die Farben konnten nicht aus iFinder synchronisiert werden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

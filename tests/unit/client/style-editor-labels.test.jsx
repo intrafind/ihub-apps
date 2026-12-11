@@ -11,6 +11,12 @@ import StyleEditor from '../../../client/src/features/admin/components/StyleEdit
  * announces an unnamed color well (axe `label`, critical).
  */
 
+// The iFinder theme sync in Theme & styles reads its state from the server;
+// without an iFinder integration it stays hidden.
+jest.mock('../../../client/src/api/adminApi', () => ({
+  makeAdminApiCall: jest.fn(() => Promise.resolve({ data: { available: false } }))
+}));
+
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildPath: path => path,
   buildAssetUrl: path => path,

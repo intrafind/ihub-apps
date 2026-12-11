@@ -769,6 +769,27 @@ iHub stores the import as `theme.imported`:
 
 The server checks every token again when you save. A refused token makes the save fail with an error that names it. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
 
+### Sync your colours from iFinder
+
+> Preview: **Sync from iFinder** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`), and only when the iFinder integration is set up (**Admin → Integrations**).
+
+**For:** admins. With iFinder 6.10 or later, iHub can take your colours straight from iFinder and keep them current. You brand iFinder once, and iHub follows.
+
+1. Open **Admin → UI Customization → Theme & styles**.
+2. Under **Sync from iFinder**, turn on **Sync colours from iFinder**, then **Save** the page. iHub syncs right after saving.
+3. To sync at once without changing anything, select **Sync now**.
+
+iHub then syncs once a day. The box shows **Synced from iFinder on** with the time, and how many values are in use. If a sync fails, the box says why, and iHub keeps the colours of the last good sync. After a failed daily sync, iHub tries again after one hour.
+
+Good to know:
+
+- iHub checks and maps the values exactly like an [imported theme file](#import-your-ifinder-theme). Your own `theme.*` colours still win.
+- iFinder only gives its colours to a signed-in user. iHub signs in as the admin who last selected **Sync now** or saved with the sync on, the same way as for iFinder search. The box names that admin. If that account is deleted or deactivated, the daily sync stops until another admin syncs.
+- The sync uses the SSL and proxy settings (**Admin → System → SSL**). For an iFinder with its own certificate authority, add its host to the SSL whitelist.
+- Importing a theme file switches the sync off, so the sync does not replace the file's colours. To remove synced colours, turn the sync off and select **Remove synced colours**.
+
+iHub stores the result as `theme.imported` with `"source": "ifinder-sync"` and the status in `theme.sync` (`enabled`, `lastSyncedAt`, `lastAttemptAt`, `lastStatus`, `lastReason`). Only `enabled` is yours to set; the server writes the rest. The API is `GET /api/admin/ui/theme/ifinder-sync` and `POST /api/admin/ui/theme/_sync-from-ifinder`.
+
 ### Check the contrast
 
 Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.

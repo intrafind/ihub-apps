@@ -65,7 +65,9 @@ export function checkThemeFile(file) {
 }
 
 /**
- * The draft configuration with an imported theme.
+ * The draft configuration with an imported theme. A file import replaces
+ * synced values, so it also switches the iFinder sync off: otherwise the next
+ * sync would replace the file's values again.
  *
  * @param {Object} config - The draft `ui.json`
  * @param {Record<string, string>} tokens - The iHub tokens to store (after the contrast guard)
@@ -73,13 +75,12 @@ export function checkThemeFile(file) {
  * @returns {Object} a new configuration; `config` is not changed
  */
 export function withImportedTheme(config, tokens, now = new Date()) {
-  return {
-    ...config,
-    theme: {
-      ...(config?.theme || {}),
-      imported: { source: IMPORT_SOURCE_FILE, importedAt: now.toISOString(), tokens: { ...tokens } }
-    }
+  const theme = {
+    ...(config?.theme || {}),
+    imported: { source: IMPORT_SOURCE_FILE, importedAt: now.toISOString(), tokens: { ...tokens } }
   };
+  if (theme.sync?.enabled === true) theme.sync = { ...theme.sync, enabled: false };
+  return { ...config, theme };
 }
 
 /**
