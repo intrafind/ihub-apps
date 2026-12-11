@@ -20,6 +20,7 @@ import { APP_ID_PATTERN, APP_ID_MAX_LENGTH } from '../../../shared/validationPat
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
 import { LOOKS, parseLook } from '../../../shared/looks.js';
+import { findInvalidThemeColors } from '../../../shared/theme/themeValidation.js';
 
 /**
  * Views `ui.json → startPage.defaultPage` may name as the "/" route: the
@@ -452,6 +453,19 @@ export default function registerAdminUIRoutes(app) {
 
     // The disclaimer has its own endpoint, but a full save carries it along.
     if (config.disclaimer !== undefined) validateDisclaimer(config.disclaimer);
+
+    // Theme colours become CSS custom properties: an invalid one (`e30613`
+    // without `#`) would make every colour derived from it invalid on screen.
+    const colorProblems = findInvalidThemeColors(config.theme);
+    if (colorProblems.length > 0) {
+      throw new ServiceError('VALIDATION_FAILED', 'Invalid theme colour', {
+        details: colorProblems.map(({ pointer, code, message }) => ({
+          path: pointer.split('/').slice(1),
+          code,
+          message
+        }))
+      });
+    }
 
     // Validate header section
     if (config.header && typeof config.header !== 'object') {

@@ -701,8 +701,8 @@ The values above are the values iHub ships with. **A shipped value means "not cu
 | `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
 | `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
 | `backgroundColor` | The page background. |
-| `surfaceColor` | Cards, panels and dialogs. |
-| `textColor` | Body text. |
+| `surfaceColor` | Menus, dialogs, search and notifications. iHub derives the fills, input fields and borders on them from this colour and `textColor`. |
+| `textColor` | Body text on the page and on the surfaces. Set it together with `backgroundColor` and `surfaceColor`, so text stays readable. |
 | `textMutedColor` | Secondary text, such as descriptions and hints. |
 | `darkMode` | The same keys for dark mode. |
 
@@ -711,7 +711,7 @@ In dark mode, a key you do not set in `darkMode` works like this:
 - `primaryColor`, `primaryDark` and `accentColor` use the light value.
 - `backgroundColor`, `surfaceColor`, `textColor` and `textMutedColor` use the standard dark look, so a light page colour never appears in dark mode.
 
-In the editor, enter hex colours such as `#e30613`.
+Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. iHub refuses to save a value that is not a colour, such as `e30613` without `#`.
 
 ### Look
 
@@ -736,11 +736,13 @@ With the IntraFind look, every user also finds **Enhanced contrast** in the acco
 
 ### Check the contrast
 
-Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.
+Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too.
 
 ### CSS variables and custom CSS
 
-**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. The token names are listed in [Design tokens](design-tokens.md).
+**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. `theme.cssVariables` applies in light mode only and `theme.darkMode.cssVariables` in dark mode only, so set a variable in both when it should apply in both. The token names are listed in [Design tokens](design-tokens.md). To change the primary colour, use **Primary Color**: it moves every shade, in both modes.
+
+Custom CSS that reads `var(--ih-primary)` or another `--ih-*` variable gets nothing while the colour has its shipped value. Read the `--if-*` tokens instead, such as `var(--if-primary)`: they always exist.
 
 **Theme & styles → Custom CSS** (`customStyles.css`) is added as the last stylesheet of every page, including the Outlook add-in, the browser extension and the Nextcloud embed. To limit a rule to one of them, start the selector with `[data-surface='office']`, `[data-surface='extension']` or `[data-surface='nextcloud']`.
 

@@ -128,7 +128,7 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
           {chat.displayTitle}
         </span>
         <span
-          className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5"
+          className="flex-none text-xs font-semibold rounded-full px-2 py-0.5"
           style={{
             color: chat.appColor,
             backgroundColor: hexToRgba(chat.appColor, 0.12)
@@ -138,7 +138,7 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
         </span>
         {chat.projectName && (
           <span
-            className="flex-none inline-flex items-center gap-1 text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 max-w-[12rem]"
+            className="flex-none inline-flex items-center gap-1 text-xs font-semibold rounded-full px-2 py-0.5 bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-200 max-w-[12rem]"
             title={t('chatHistory.inProject', 'In project {{name}}', { name: chat.projectName })}
           >
             <Icon name="folder" size="xs" />
@@ -147,7 +147,7 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
         )}
         {chat.origin?.createdVia === 'scheduled-task' && (
           <span
-            className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
+            className="flex-none text-xs font-semibold rounded-full px-2 py-0.5 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
             title={chat.origin.taskName || undefined}
           >
             {t('chatHistory.scheduled', 'Scheduled')}
@@ -155,7 +155,7 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
         )}
         {chat.status === 'running' && (
           <span
-            className="flex-none inline-flex items-center gap-1.5 text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
+            className="flex-none inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2 py-0.5 bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200"
             title={t('chatHistory.runningHint', 'This chat is still working on an answer')}
           >
             <span
@@ -167,7 +167,7 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
         )}
         {chat.hasUnseenActivity && (
           <span
-            className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+            className="flex-none text-xs font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
             title={t('chatHistory.unseenHint', 'This chat answered while you were away')}
           >
             {t('chatHistory.unseen', 'New')}
@@ -271,7 +271,7 @@ function SharedRow({ share, timeLabel }) {
             {share.displayTitle}
           </span>
           <span
-            className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5"
+            className="flex-none text-xs font-semibold rounded-full px-2 py-0.5"
             style={{
               color: share.appColor,
               backgroundColor: hexToRgba(share.appColor, 0.12)
@@ -280,13 +280,13 @@ function SharedRow({ share, timeLabel }) {
             {share.appName}
           </span>
           {share.target === 'artifact' && (
-            <span className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200">
+            <span className="flex-none text-xs font-semibold rounded-full px-2 py-0.5 bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200">
               {t('chatHistory.sharedFile', 'File')}
             </span>
           )}
           {!share.viewed && (
             <span
-              className="flex-none text-[0.6875rem] font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+              className="flex-none text-xs font-semibold rounded-full px-2 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
               title={t('chatHistory.sharedNewHint', 'You have not opened this yet')}
             >
               {t('chatHistory.sharedNew', 'New')}
@@ -856,7 +856,7 @@ export default function ChatHistoryPage() {
             {histGroups.map(group => (
               <div key={group.key} className="mb-2">
                 {group.showLabel && (
-                  <h2 className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mt-5 mb-2.5 px-1">
+                  <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mt-5 mb-2.5 px-1">
                     {group.label}
                   </h2>
                 )}

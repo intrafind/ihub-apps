@@ -20,7 +20,7 @@ tokens.css  ──────────────────────�
 tailwind.css @theme inline  ────────▶  --color-*  ──▶  bg-primary, text-fg, …
 ```
 
-- `--ih-*` is the customer input. The server emits a variable only when its value differs from the shipped value (`STOCK_THEME_VALUES` in `shared/theme/themeDefaults.js`). A shipped value means "not customised".
+- `--ih-*` is the customer input. The server emits a variable only when its value differs from the shipped value (`STOCK_THEME_VALUES` in `shared/theme/themeDefaults.js`) and is a valid CSS colour (`isSafeCssColor` in `shared/theme/contrast.js`; the admin save refuses other values with `400 VALIDATION_FAILED`). A shipped value means "not customised". So `--ih-*` may be missing: CSS that needs a colour reads the `--if-*` tokens, which always exist.
 - `--if-*` is the semantic layer. Each token reads its `--ih-*` input where there is one, with the standard value as the fallback: `--if-primary: var(--ih-primary, #4f46e5)`.
 - `@theme inline` turns each token into a Tailwind colour, so utilities, opacity modifiers (`bg-primary/30`) and `dark:` variants work.
 
@@ -31,18 +31,33 @@ The standard ("Classic") values equal what the shared components used before the
 | Token | Utility | Classic light | Classic dark | Customer input |
 | --- | --- | --- | --- | --- |
 | `--if-bg` | `bg-bg` | white | gray-900 | `backgroundColor` |
+| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | derived from `backgroundColor` |
+| `--if-sunken-hover` | `bg-sunken-hover` | gray-100 | gray-800 | derived from `backgroundColor` |
 | `--if-surface` | `bg-surface` | white | gray-800 | `surfaceColor` |
 | `--if-surface-raised` | `bg-surface-raised` | white | gray-800 | |
-| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | |
-| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | |
-| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | |
+| `--if-surface-muted` | `bg-surface-muted` | gray-50 | gray-700 | derived from `surfaceColor` |
+| `--if-surface-inset` | `bg-surface-inset` | gray-50 | gray-900 at 30 % | derived from `surfaceColor` |
+| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
+| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | derived from `surfaceColor` |
+| `--if-track` | `bg-track` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-control` | `bg-control` | white | gray-700 | derived from `surfaceColor` |
+| `--if-control-hover` | `bg-control-hover` | gray-50 | gray-600 | derived from `surfaceColor` |
+| `--if-control-hover-strong` | `bg-control-hover-strong` | gray-100 | gray-600 | derived from `surfaceColor` |
 | `--if-fg` | `text-fg` | gray-900 | gray-100 | `textColor` |
-| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | |
+| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | `textColor` |
+| `--if-fg-item` | `text-fg-item` | gray-800 | gray-100 | `textColor` |
+| `--if-fg-emphasis` | `text-fg-emphasis` | gray-800 | gray-200 | `textColor` |
+| `--if-fg-secondary` | `text-fg-secondary` | gray-700 | gray-300 | `textColor` |
+| `--if-fg-secondary-strong` | `text-fg-secondary-strong` | gray-700 | gray-200 | `textColor` |
+| `--if-fg-muted-strong` | `text-fg-muted-strong` | gray-600 | gray-300 | `textMutedColor` |
+| `--if-fg-tertiary` | `text-fg-tertiary` | gray-600 | gray-400 | `textMutedColor` |
 | `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
-| `--if-fg-subtle` | `text-fg-subtle` | gray-400 | gray-400 | |
+| `--if-fg-placeholder` | `placeholder-fg-placeholder`, placeholders | gray-500 | gray-300 | `textMutedColor` |
+| `--if-fg-subtle` | `text-fg-subtle`, `placeholder-fg-subtle` | gray-500 | gray-400 | |
 | `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
-| `--if-border` | `border-line` | gray-200 | gray-700 | |
-| `--if-border-control` | `border-line-control` | gray-300 | gray-600 | |
+| `--if-border` | `border-line` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-border-control` | `border-line-control` | gray-500 | gray-400 | derived from `surfaceColor` |
+| `--if-border-subtle` | `border-line-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
 | `--if-primary` | `bg-primary` | `#4f46e5` | `#4f46e5` | `primaryColor` |
 | `--if-primary-hover` | `bg-primary-hover` | `#4338ca` | `#4338ca` | `primaryDark` |
 | `--if-primary-pressed` | `bg-primary-pressed` | primary-800 | primary-800 | |
@@ -59,11 +74,17 @@ The standard ("Classic") values equal what the shared components used before the
 | `--if-info`, `-subtle` | `text-info`, `bg-info-subtle` | blue-600, blue-50 | blue-400, blue-900 at 20 % | |
 | `--if-warning`, `-subtle` | `text-warning`, `bg-warning-subtle` | amber-700, amber-50 | amber-400, amber-900 at 20 % | |
 | `--if-danger`, `-strong`, `-subtle` | `text-danger`, `text-danger-strong`, `bg-danger-subtle` | red-600, red-800, red-50 | red-400, red-300, red-900 at 30 % | |
+| `--if-danger-fill`, `-fill-hover` | `bg-danger-fill`, `hover:bg-danger-fill-hover` | red-600, red-700 | red-600, red-700 | |
+| `--if-button-secondary-bg`, `-bg-hover` | `bg-button-secondary`, `hover:bg-button-secondary-hover` | white, gray-100 | gray-700, gray-600 | derived from `surfaceColor` (as `--if-control`) |
+| `--if-button-secondary-fg` | `text-button-secondary-fg` | gray-700 | gray-200 | `textColor` (as `--if-fg-secondary-strong`) |
+| `--if-button-secondary-border` | `border-button-secondary-border` | gray-300 | gray-600 | derived from `surfaceColor` |
 | `--if-star` | `text-star` | yellow-500 | yellow-500 | |
 | `--if-scrim` | `bg-scrim` | black at 50 % | black at 70 % | |
 | `--if-font-sans` | `font-sans`, body text | Inter (variable font) | Inter (variable font) | |
 | `--if-radius-control` | `rounded-control` | 6px | 6px | |
 | `--if-leading-prose` | `leading-prose` | 1.75 | 1.75 | |
+
+Two tokens are deliberately darker than the gray the components used before, for WCAG AA: `--if-fg-subtle` (placeholders; gray-400 was 2.60:1 on white, gray-500 is 4.84:1) and `--if-border-control` (field borders; gray-300 was 1.47:1, gray-500 is 4.84:1; in dark mode gray-400 is 5.64:1 on gray-800). `--if-danger-fill` stays a dark red in dark mode, because `--if-danger` turns light there and white text on it would fail.
 
 Every colour token also works with the other colour utilities (`text-`, `border-`, `ring-`, `fill-`, …) and with opacity modifiers. The border utilities are named `line` because `border-border` would read badly.
 
@@ -82,11 +103,63 @@ Replace a palette pair only when both its light and dark value equal the token's
 | `border-gray-200 dark:border-gray-700` | `border-line` |
 | `focus:ring-indigo-500` | `focus:ring-focus` |
 
+Convert text and its background together. The surface, fill, text and border tokens follow the customer's colours, so a customer can make a card dark and its text white:
+
+- Use the text tokens only where the background behind the text is a token too (`bg-bg`, `bg-surface`, `bg-control`, `bg-subtle`, …), including hover and focus fills. On a fixed background, keep the fixed text pair.
+- Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
+- A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
+
+The Style Editor warns when the text colour does not stand out from the surface colour.
+
+## Buttons
+
+Use `Button` from `client/src/shared/components/Button.jsx` for every new button. Its colours come from the tokens above, so you never write colour classes for a button.
+
+| Prop | Values | Default |
+| --- | --- | --- |
+| `variant` | `primary` (`bg-primary`, `text-on-primary`), `secondary` (the `--if-button-secondary-*` tokens: in Classic white with a gray border; a look can set a fill and a transparent border), `ghost` (transparent, `text-fg-muted`), `danger` (`bg-danger-fill`, white) | `primary` |
+| `size` | `sm` (at least 32px), `md` (at least 36px), `icon` (36px square) | `md` |
+| `disabled` | sets `disabled` and `aria-disabled`; clicks do nothing | `false` |
+| `loading` | sets `aria-busy` and `aria-disabled`, shows a spinner, keeps the label | `false` |
+| `as` | another element or component, for example `'a'` or react-router's `Link` | `'button'` |
+| `type` | the type of a `<button>` | `'button'` |
+
+Every other prop (`onClick`, `aria-*`, `title`, `ref`) goes to the element. `className` is for layout (`w-full`, margins), not colours. An `icon` button needs an `aria-label`; in development a missing one logs a warning. The radius is `--if-radius-control`; the focus ring is 2px `--if-focus` (`--if-danger` on `danger`) with a 2px offset. Every variant has a 1px border, transparent unless the variant colours it, so a one-line `md` button is 38px high, as the shared dialogs' buttons were.
+
+```jsx
+import Button from '../../shared/components/Button';
+
+<Button variant="secondary" onClick={onCancel}>{t('common.cancel', 'Cancel')}</Button>
+<Button type="submit" loading={saving}>{t('common.save', 'Save')}</Button>
+<Button variant="ghost" size="icon" aria-label={t('common.close', 'Close')}>
+  <XMarkIcon className="h-5 w-5" aria-hidden="true" />
+</Button>
+```
+
+A button that must stay focusable while it cannot act (a dialog's Confirm that waits for typed text) passes `aria-disabled="true"` instead of `disabled`, and its handler ignores the click. `buttonClassName({ variant, size })` returns the classes for an element that cannot render `Button` itself.
+
+`ConfirmDialog`, `SecretRevealDialog` and the chat's rating dialog use it, and the primary buttons of `ModelDetailsPopup` and `ShortLinkDetailsPopup`. Their Close buttons stay as they are: their Classic look matches no variant. Other buttons move over as their code is touched.
+
+## Colour classes in new code
+
+A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-500`, `dark:hover:border-red-300/50`, …) to the client. The **Palette Colour Classes** check (`.github/workflows/palette-classes.yml`) fails and marks each new class on the changed line. Use the semantic utilities in [Tokens and utilities](#tokens-and-utilities) instead.
+
+- **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`, without their comments. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `inset-ring`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret`, `shadow`, `inset-shadow` and `text-shadow` with any Tailwind palette hue (also `mauve`, `olive`, `mist`, `taupe`) and a shade, with variants and opacity.
+- **What is not new:** a class a removed line of the same file had. Editing a line (`text-[10px]` to `text-xs`), moving a class within a file or renaming the file passes; moving a class into another file counts as new. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
+- **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. A bare `palette-ok` without a reason does not count. If the role is common, propose a token instead.
+
+Run it locally before you push; it compares your working tree with the merge base:
+
+```bash
+npm run lint:palette                      # against origin/main
+npm run lint:palette -- --base origin/dev # against another branch
+```
+
 ## The ramp remap
 
 `--color-indigo-50 … 950` point at `--if-primary-50 … 950`, and `--color-gray-50 … 950` at `--if-gray-50 … 950`. The Classic values are the ones these classes had before: Tailwind v3 indigo (950 is Tailwind v4's), and Tailwind v4's default gray. So existing `indigo-*` and `gray-*` classes keep their look, and a customer primary colour moves every `indigo-*` shade with it.
 
-When an admin sets a primary colour, `/api/theme.css` also emits the derived ramp: steps 50–500 mix the primary with white, 800–950 with black, in OKLab; 600 is the primary and 700 the hover colour. The recipe is in `shared/theme/primaryRamp.js` (`buildPrimaryRamp(sourceVariable)`), so client code that receives a colour at runtime can derive the same ramp.
+When an admin sets a primary colour (`theme.primaryColor`, or `ih-primary` under CSS variables), `/api/theme.css` also emits the derived ramp: steps 50–500 mix the primary with white, 800–950 with black, in OKLab; 600 is the primary and 700 the hover colour. The recipe is in `shared/theme/primaryRamp.js` (`buildPrimaryRamp(sourceVariable)`), so client code that receives a colour at runtime can derive the same ramp.
 
 ## Which value wins
 
@@ -97,9 +170,11 @@ Every layer uses a higher selector specificity than the one before, so the order
 | Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
 | Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
 | Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
-| CSS variables | `html:root:root:root`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables`, `theme.darkMode.cssVariables` |
+| CSS variables | `html:root:root:not([data-theme="dark"])`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables` (light mode only), `theme.darkMode.cssVariables` |
 
-The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the Style Editor also uses for its "Generated CSS" preview. Its ETag is a hash of the served CSS.
+
+`client/index.html` loads `/api/theme.css` at once with a static `<link id="ih-theme-css">`; the other surfaces add the link on start. The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link, and a `MutationObserver` keeps it last when lazy chunks add stylesheets (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
 
 ## Component tokens
 
@@ -118,6 +193,7 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
 | `--if-neutral-control`, `-hover`, `-fg` | `bg-neutral-control` … | gray-200, gray-300, gray-800 in both modes | dark: `#2d3339`, `#3c4248`, `#e9ebec` | The round back button of the chat header |
 | `--if-border-default` | (the preflight border colour) | gray-200 in both modes | dark: `--if-border` | Borders without a colour class |
+| `--if-button-secondary-*` | `variant="secondary"` of `Button` | white, gray-300 border; dark gray-700, gray-600 border | `--if-subtle` fill, `--if-subtle-strong` on hover, `--if-fg` text, no border | Secondary buttons |
 
 Tailwind writes a shadow's value into each utility, so `client/tailwind.css` makes every shadow size read `var(--if-shadow-<size>, <Tailwind's value>)`. Classic sets no shadow token, so the fallback, with its `--tw-shadow-color` hook, applies and a shadow colour such as `shadow-gray-900/20` still tints it. In the IntraFind look a shadow colour does not tint.
 
@@ -140,6 +216,8 @@ A look is one set of token values. There are two:
 | `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
 
 The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+
+The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark, and 7:1 text with enhanced contrast. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
 
 ### Specificity
 

@@ -229,7 +229,8 @@
   "chatActions": {
     "menu": "Actions menu",
     "quickActions": "Quick Actions",
-    "attachFile": "Attach File"
+    "attachFile": "Attach File",
+    "undoMagicPrompt": "Undo magic prompt"
   },
   "websearch": {
     "title": "Web Search",
@@ -6574,6 +6575,7 @@
           "modeDark": "Dark mode",
           "onPrimary": "white text on the primary colour",
           "primaryOnBackground": "primary-coloured text on the page",
+          "textOnSurface": "text on cards, menus and dialogs",
           "pair": "{{mode}}: {{pair}}",
           "warningTitle": "Some text may be hard to read",
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
@@ -6600,7 +6602,8 @@
       "remove": "Remove",
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
-      "backup": "Backup Config"
+      "backup": "Backup Config",
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",
@@ -10211,7 +10214,8 @@
     "rated": "Rated",
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
-    "sending": "Sending..."
+    "sending": "Sending...",
+    "commentLabel": "Comment"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10592,7 +10596,11 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "senderLabel": {
+      "user": "You said:",
+      "assistant": "AI-generated answer:"
+    }
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11545,7 +11553,7 @@
     "darkModeSectionHint": "Override colors for dark mode. Leave empty to use light mode values.",
     "preview": "Preview",
     "resetToDefaults": "Reset to Defaults",
-    "colorInvalid": "Please enter a valid hex color (e.g., #4f46e5)"
+    "colorInvalid": "Please enter a valid CSS colour (e.g., #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11680,8 +11688,8 @@
     "resultsList": "Search results"
   },
   "starRating": {
-    "rate": "Rate {{count}} star",
-    "rate_plural": "Rate {{count}} stars",
+    "rate_one": "Rate {{count}} star",
+    "rate_other": "Rate {{count}} stars",
     "poor": "Poor",
     "fair": "Fair",
     "good": "Good",
@@ -11974,8 +11982,8 @@
     "title": "Document preview",
     "loading": "Loading document…",
     "textOnly": "Extracted text (the original is not kept)",
-    "pageCount": "{{count}} page",
-    "pageCount_plural": "{{count}} pages",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
     "matchPosition": "{{current}} of {{total}}",
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",

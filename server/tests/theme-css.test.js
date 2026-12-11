@@ -13,6 +13,7 @@ import express from 'express';
 import request from 'supertest';
 import configCache from '../configCache.js';
 import registerThemeRoutes, {
+  CSS_VARIABLE_SELECTORS,
   STOCK_THEME_VALUES,
   generateThemeCSS,
   getDefaultThemeCSS
@@ -82,29 +83,88 @@ describe('generateThemeCSS', () => {
     assert.ok(css.indexOf('html:root {') < css.indexOf('html[data-theme="dark"] {'));
   });
 
-  it('emits cssVariables under the escape-hatch selectors', () => {
+  it('emits cssVariables under the escape-hatch selectors, scoped to their mode', () => {
     const css = generateThemeCSS({
       cssVariables: { '--if-focus': '#1b7298', 'if-link': '#0052cc' },
       darkMode: { cssVariables: { 'if-focus': '#5ab9e2' } }
     });
+    // Light values must not reach dark mode: the light rule excludes it.
+    assert.equal(CSS_VARIABLE_SELECTORS.light, 'html:root:root:not([data-theme="dark"])');
     assert.match(
-      ruleBody(css, 'html:root:root:root'),
+      ruleBody(css, CSS_VARIABLE_SELECTORS.light),
       /--if-focus: #1b7298;\n {2}--if-link: #0052cc;/
     );
-    assert.match(ruleBody(css, 'html:root:root[data-theme="dark"]'), /--if-focus: #5ab9e2;/);
+    assert.match(ruleBody(css, CSS_VARIABLE_SELECTORS.dark), /--if-focus: #5ab9e2;/);
+    assert.equal(ruleBody(css, 'html:root:root:root'), null);
   });
 
-  it('sanitises names and values', () => {
+  it('derives the hover and the ramp when cssVariables set ih-primary', () => {
+    const css = generateThemeCSS({ cssVariables: { 'ih-primary': '#e30613' } });
+    const light = ruleBody(css, CSS_VARIABLE_SELECTORS.light);
+    assert.match(light, /--ih-primary: #e30613;/);
+    assert.match(
+      light,
+      /--ih-primary-dark: color-mix\(in oklab, var\(--ih-primary\) 90%, black\);/
+    );
+    assert.match(light, /--if-primary-100: color-mix\(in oklab, var\(--ih-primary\) 15%, white\);/);
+  });
+
+  it('skips theme colours that are not valid CSS colours', () => {
     const css = generateThemeCSS({
-      primaryColor: 'red;} body{display:none',
-      cssVariables: { 'bad name;}': 'blue; } <script>', ok: 'url(\\x)' }
+      primaryColor: 'e30613',
+      textColor: 'red;} body{display:none',
+      accentColor: 'oklch(62.8% 0.25 29.2)',
+      darkMode: { backgroundColor: 'var(--evil)' }
     });
-    // The value stays inside its declaration: no rule can be opened or closed.
-    assert.match(css, /--ih-primary: red bodydisplay:none;/);
+    assert.doesNotMatch(css, /--ih-primary|--if-primary-|--ih-text|--ih-bg|display/);
+    // A valid value next to the invalid ones still applies.
+    assert.match(ruleBody(css, 'html:root'), /--ih-accent: oklch\(62\.8% 0\.25 29\.2\);/);
+  });
+
+  it('keeps a color() value and skips a cssVariables colour override that is no colour', () => {
+    const css = generateThemeCSS({
+      primaryColor: 'color(display-p3 1 0 0)',
+      cssVariables: { 'ih-primary': 'e30613', brand: 'e30613' }
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: color\(display-p3 1 0 0\);/);
+    const variables = ruleBody(css, CSS_VARIABLE_SELECTORS.light);
+    assert.doesNotMatch(variables, /--ih-primary/);
+    // Variables that are not theme colours stay free-form.
+    assert.match(variables, /--brand: e30613;/);
+  });
+
+  it('derives the fills of a customised surface and resets them in dark mode', () => {
+    const css = generateThemeCSS({ surfaceColor: '#111827', textColor: '#ffffff' });
+    const light = ruleBody(css, 'html:root');
+    assert.match(
+      light,
+      /--ih-control: color-mix\(in oklab, var\(--if-surface\) 96%, var\(--if-fg\)\);/
+    );
+    assert.match(light, /--ih-border: color-mix/);
+    assert.doesNotMatch(light, /--ih-sunken/);
+    const dark = ruleBody(css, 'html[data-theme="dark"]');
+    assert.match(dark, /--ih-control: initial;/);
+    // A customised page colour derives the sidebar fills.
+    assert.match(
+      ruleBody(generateThemeCSS({ backgroundColor: '#000000' }), 'html:root'),
+      /--ih-sunken: /
+    );
+  });
+
+  it('sanitises cssVariables names and values', () => {
+    const css = generateThemeCSS({
+      cssVariables: {
+        'bad name;}': 'blue; } <script>',
+        ok: 'url(\\x)',
+        comment: 'red /* } html { color: red */'
+      }
+    });
+    // The value stays inside its declaration: no rule or comment can be opened or closed.
     assert.match(css, /--badname: blue {2}script;/);
     assert.match(css, /--ok: url\(x\);/);
-    assert.doesNotMatch(css, /<|>|\\/);
-    // Only the rules' own braces remain.
+    assert.match(css, /--comment: red {3}html {2}color: red;/);
+    assert.doesNotMatch(css, /<|>|\\|\/\*|\*\//);
     assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
   });
 });
@@ -137,6 +197,13 @@ describe('GET /api/theme.css', () => {
 
     const cached = await request(app).get('/api/theme.css').set('If-None-Match', res.headers.etag);
     assert.equal(cached.status, 304);
+
+    // The ETag follows the served CSS: a config change that changes nothing
+    // on the page (a stock value written out) keeps it.
+    const same = await request(
+      appWith({ theme: { primaryColor: '#e30613', textColor: '#1a1a2e' } })
+    ).get('/api/theme.css');
+    assert.equal(same.headers.etag, res.headers.etag);
   });
 
   it('serves only a comment for the stock theme', async () => {

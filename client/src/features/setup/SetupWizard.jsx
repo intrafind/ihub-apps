@@ -441,7 +441,7 @@ export default function SetupWizard() {
                     setTestResult(null);
                   }}
                   placeholder={selectedProvider.placeholder}
-                  className="w-full border border-gray-300 dark:border-gray-600 rounded-xl px-4 py-2.5 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:border-transparent"
+                  className="w-full border border-gray-300 dark:border-gray-600 rounded-xl px-4 py-2.5 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-fg-subtle focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:border-transparent"
                   autoComplete="off"
                 />
                 {isLocal ? (

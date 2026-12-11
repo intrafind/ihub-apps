@@ -22,10 +22,18 @@
  * @module shared/theme/themeContrast
  */
 
-import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
+import {
+  contrastRatio,
+  flattenOver,
+  mixOklab,
+  parseColor,
+  toHex,
+  MIN_TEXT_CONTRAST
+} from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
-import { CLASSIC_SURFACES, isCustomisedThemeValue } from './themeDefaults.js';
-import { INTRAFIND_SURFACES } from '../looks.js';
+import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT } from './themeDefaults.js';
+import { isAppliedThemeValue } from './themeValidation.js';
+import { INTRAFIND_THEME_DEFAULTS } from '../looks.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -46,7 +54,40 @@ import { INTRAFIND_SURFACES } from '../looks.js';
  * @returns {string}
  */
 function effective(mode, key, value, fallback) {
-  return isCustomisedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+  return isAppliedThemeValue(mode, key, value) ? String(value).trim() : fallback;
+}
+
+/**
+ * The colours the screen shows for a theme, per mode, by the rules of
+ * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
+ * the applied light value, else the look's own colour (Classic:
+ * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`).
+ *
+ * @param {Object} [theme] - `ui.json` `theme`
+ * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
+ * @returns {{light: Record<string,string>, dark: Record<string,string>}} keyed like `theme`
+ * @example
+ * getEffectiveThemeColors({ primaryColor: '#e30613' }).dark.primaryColor; // '#e30613'
+ * getEffectiveThemeColors({}, 'intrafind').light.primaryColor; // '#2e843d'
+ */
+export function getEffectiveThemeColors(theme = {}, look = 'classic') {
+  const stock = look === 'intrafind' ? INTRAFIND_THEME_DEFAULTS : CLASSIC_THEME_COLORS;
+  const dark = theme?.darkMode || {};
+  const light = {};
+  const darkColors = {};
+  for (const key of Object.keys(stock.light)) {
+    light[key] = effective('light', key, theme?.[key], stock.light[key]);
+  }
+  for (const key of Object.keys(stock.dark)) {
+    // Dark follows the light value only when an admin applied one; otherwise
+    // the look's own dark colour shows (the same as light in Classic).
+    const fallback =
+      DARK_INHERITS_LIGHT.includes(key) && isAppliedThemeValue('light', key, theme?.[key])
+        ? light[key]
+        : stock.dark[key];
+    darkColors[key] = effective('dark', key, dark[key], fallback);
+  }
+  return { light, dark: darkColors };
 }
 
 /**
@@ -59,6 +100,20 @@ export function estimateRampStep(primary, step) {
   const recipe = PRIMARY_RAMP_RECIPE[step];
   if (!recipe || recipe.ref) return null;
   return toHex(mixOklab(primary, RAMP_MIX_PARTNERS[recipe.with], recipe.mix));
+}
+
+/**
+ * The colour a translucent fill shows over the page, as hex; an opaque or
+ * unparsable colour is returned as it is.
+ * @param {string} fill
+ * @param {string} page - The page background behind the fill
+ * @returns {string}
+ */
+function shownOver(fill, page) {
+  const fillColor = parseColor(fill);
+  const pageColor = parseColor(page);
+  if (!fillColor || !pageColor || fillColor.a >= 1) return fill;
+  return toHex(flattenOver(fillColor, flattenOver(pageColor, { r: 255, g: 255, b: 255 })));
 }
 
 /**
@@ -83,45 +138,32 @@ function check(id, mode, foreground, background) {
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
  * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
- * @returns {ContrastCheck[]} up to four checks; colours that cannot be parsed are skipped
+ * @returns {ContrastCheck[]} up to six checks; colours that cannot be parsed are skipped
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => !c.passes); // the pairs to warn about
  */
 export function getThemeContrastChecks(theme = {}, look = 'classic') {
-  const dark = theme?.darkMode || {};
-  const intrafind = look === 'intrafind';
-  const surfaces = intrafind ? INTRAFIND_SURFACES : CLASSIC_SURFACES;
-
-  const lightPrimary = effective(
-    'light',
-    'primaryColor',
-    theme?.primaryColor,
-    surfaces.light.primary
-  );
-  const lightBackground = effective(
-    'light',
-    'backgroundColor',
-    theme?.backgroundColor,
-    surfaces.light.background
-  );
-  const darkPrimary = effective('dark', 'primaryColor', dark.primaryColor, lightPrimary);
-  const darkBackground = effective(
-    'dark',
-    'backgroundColor',
-    dark.backgroundColor,
-    surfaces.dark.background
-  );
+  const colors = getEffectiveThemeColors(theme, look);
+  const lightPrimary = colors.light.primaryColor;
+  const lightBackground = colors.light.backgroundColor;
+  const darkPrimary = colors.dark.primaryColor;
+  const darkBackground = colors.dark.backgroundColor;
   // Dark-mode primary text: Classic uses ramp step 400, IntraFind mixes the
   // primary with 40 % white (--if-primary-fg, styles/looks/intrafind.css).
-  const darkPrimaryText = intrafind
-    ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
-    : estimateRampStep(darkPrimary, 400);
+  const darkPrimaryText =
+    look === 'intrafind'
+      ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
+      : estimateRampStep(darkPrimary, 400);
 
   return [
-    check('onPrimary', 'light', '#ffffff', lightPrimary),
+    // A translucent primary shows the page through it: check white text on what is shown.
+    check('onPrimary', 'light', '#ffffff', shownOver(lightPrimary, lightBackground)),
     check('primaryOnBackground', 'light', lightPrimary, lightBackground),
-    check('onPrimary', 'dark', '#ffffff', darkPrimary),
-    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null
+    check('onPrimary', 'dark', '#ffffff', shownOver(darkPrimary, darkBackground)),
+    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null,
+    // Cards, menus and dialogs: a dark surface needs a light text colour, and the reverse.
+    check('textOnSurface', 'light', colors.light.textColor, colors.light.surfaceColor),
+    check('textOnSurface', 'dark', colors.dark.textColor, colors.dark.surfaceColor)
   ].filter(Boolean);
 }

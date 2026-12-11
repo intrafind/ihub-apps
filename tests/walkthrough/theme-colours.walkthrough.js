@@ -77,7 +77,7 @@ defineWalkthrough({
     await expect(contrast).toBeVisible();
     await expect(
       contrast.getByText(t('admin.ui.styles.contrast.pass'), { exact: true })
-    ).toHaveCount(4);
+    ).toHaveCount(6);
     await d.pause();
     await d.shot({
       slug: '01-theme-and-styles',

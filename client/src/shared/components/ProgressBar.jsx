@@ -13,7 +13,7 @@ export default function ProgressBar({ value, max, label, variant = 'stacked' }) 
             style={{ width: `${pct}%` }}
           />
         </div>
-        <span className="text-xs text-fg-muted w-10 text-right">{pct}%</span>
+        <span className="text-xs text-gray-500 dark:text-gray-400 w-10 text-right">{pct}%</span>
       </div>
     );
   }
@@ -27,7 +27,7 @@ export default function ProgressBar({ value, max, label, variant = 'stacked' }) 
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="text-xs text-fg-muted mt-1 text-right">
+      <div className="text-xs text-gray-500 dark:text-gray-400 mt-1 text-right">
         {value} / {max} ({pct}%)
       </div>
     </div>

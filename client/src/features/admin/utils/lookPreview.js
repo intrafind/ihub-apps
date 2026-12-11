@@ -22,9 +22,11 @@ import {
   parseLook
 } from '../../../../../shared/looks.js';
 import {
+  DARK_INHERITS_LIGHT,
   THEME_KEY_VARIABLES,
   isCustomisedThemeValue
 } from '../../../../../shared/theme/themeDefaults.js';
+import { isAppliedThemeValue } from '../../../../../shared/theme/themeValidation.js';
 
 export { LOOKS };
 
@@ -68,11 +70,9 @@ export function lookColourFor(look, mode, key, value) {
   return INTRAFIND_THEME_DEFAULTS[mode]?.[key] ?? null;
 }
 
-/** Dark keys that use the light value when dark mode does not set one (server/routes/themeRoutes.js). */
-const DARK_INHERITS_LIGHT = new Set(['primaryColor', 'primaryDark', 'accentColor']);
-
 /**
- * The `--ih-*` variables of a preview box for the draft theme, in one mode.
+ * The `--ih-*` variables of a preview box for the draft theme, in one mode:
+ * the values `/api/theme.css` would apply (changed and a valid colour).
  *
  * @param {Object|null|undefined} theme - The draft `ui.json` `theme`
  * @param {'light'|'dark'} mode
@@ -84,9 +84,9 @@ export function previewThemeVariables(theme, mode) {
   const values = mode === 'dark' ? theme?.darkMode || {} : theme || {};
   const style = {};
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
-    let value = isCustomisedThemeValue(mode, key, values[key]) ? values[key] : null;
-    if (!value && mode === 'dark' && DARK_INHERITS_LIGHT.has(key)) {
-      value = isCustomisedThemeValue('light', key, theme?.[key]) ? theme[key] : null;
+    let value = isAppliedThemeValue(mode, key, values[key]) ? values[key] : null;
+    if (!value && mode === 'dark' && DARK_INHERITS_LIGHT.includes(key)) {
+      value = isAppliedThemeValue('light', key, theme?.[key]) ? theme[key] : null;
     }
     style[variable] = value || 'initial';
   }

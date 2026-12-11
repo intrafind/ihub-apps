@@ -62,10 +62,6 @@
   --color-admin-border-dark: #374151;
   --color-admin-muted: #6b7280;
   --color-admin-muted-dark: #9ca3af;
-  /* Focus rings, links and icons on the dark admin surfaces (indigo-400):
-     4.92:1 on gray-800, 5.95:1 on gray-900. */
-  --color-admin-accent-fg-dark: #818cf8;
-
   --font-sans: var(--if-font-sans);
   --font-mono:
     'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
@@ -97,18 +93,33 @@
   --color-bg: var(--if-bg);
   --color-surface: var(--if-surface);
   --color-surface-raised: var(--if-surface-raised);
+  --color-surface-muted: var(--if-surface-muted);
+  --color-surface-inset: var(--if-surface-inset);
   --color-sunken: var(--if-sunken);
+  --color-sunken-hover: var(--if-sunken-hover);
   --color-subtle: var(--if-subtle);
   --color-subtle-strong: var(--if-subtle-strong);
+  --color-track: var(--if-track);
+  --color-control: var(--if-control);
+  --color-control-hover: var(--if-control-hover);
+  --color-control-hover-strong: var(--if-control-hover-strong);
 
   --color-fg: var(--if-fg);
   --color-fg-strong: var(--if-fg-strong);
+  --color-fg-emphasis: var(--if-fg-emphasis);
+  --color-fg-item: var(--if-fg-item);
+  --color-fg-secondary: var(--if-fg-secondary);
+  --color-fg-secondary-strong: var(--if-fg-secondary-strong);
+  --color-fg-muted-strong: var(--if-fg-muted-strong);
+  --color-fg-tertiary: var(--if-fg-tertiary);
   --color-fg-muted: var(--if-fg-muted);
+  --color-fg-placeholder: var(--if-fg-placeholder);
   --color-fg-subtle: var(--if-fg-subtle);
   --color-fg-disabled: var(--if-fg-disabled);
 
   --color-line: var(--if-border);
   --color-line-control: var(--if-border-control);
+  --color-line-subtle: var(--if-border-subtle);
 
   --color-focus: var(--if-focus);
   --color-link: var(--if-link);
@@ -124,6 +135,12 @@
   --color-danger: var(--if-danger);
   --color-danger-strong: var(--if-danger-strong);
   --color-danger-subtle: var(--if-danger-subtle);
+  --color-danger-fill: var(--if-danger-fill);
+  --color-danger-fill-hover: var(--if-danger-fill-hover);
+  --color-button-secondary: var(--if-button-secondary-bg);
+  --color-button-secondary-hover: var(--if-button-secondary-bg-hover);
+  --color-button-secondary-fg: var(--if-button-secondary-fg);
+  --color-button-secondary-border: var(--if-button-secondary-border);
   --color-scrim: var(--if-scrim);
   --color-scrim-modal: var(--if-scrim-modal);
   --color-action: var(--if-action);
@@ -139,6 +156,9 @@
 
   --color-admin-accent: var(--if-primary);
   --color-admin-accent-hover: var(--if-primary-hover);
+  /* Focus rings, links and icons on the dark admin surfaces (Classic
+     indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
+  --color-admin-accent-fg-dark: var(--if-primary-400);
 
   --color-indigo-50: var(--if-primary-50);
   --color-indigo-100: var(--if-primary-100);
@@ -237,10 +257,13 @@
     border-color: var(--if-border-default, var(--color-gray-200, currentcolor));
   }
 
-  /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3. */
+  /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3.
+     The token is gray-500 in light mode and gray-300 in dark mode (or the
+     muted text colour), so a placeholder reaches 4.5:1 (WCAG 1.4.3) on white,
+     gray-50 and gray-800. */
   input::placeholder,
   textarea::placeholder {
-    color: var(--color-gray-400);
+    color: var(--if-fg-placeholder);
   }
 
   /* Buttons: `cursor: default` in v4, `cursor: pointer` in v3. */

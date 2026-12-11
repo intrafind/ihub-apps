@@ -31,21 +31,23 @@ export default function MyUsagePanel({ className = '' }) {
 
   return (
     <div className={`space-y-2 ${className}`} data-testid="my-usage-panel">
-      <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
         {t('usage.panel.title', 'My usage')}
       </p>
       <div className="grid grid-cols-2 gap-2 text-xs text-gray-600 dark:text-gray-300">
         <div>
-          <div className="text-fg-muted">{t('usage.panel.today', 'Today')}</div>
-          <div className="text-sm font-semibold tabular-nums text-fg">
+          <div className="text-gray-500 dark:text-gray-400">{t('usage.panel.today', 'Today')}</div>
+          <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100">
             {t('usage.panel.tokens', '{{tokens}} tokens', {
               tokens: formatTokens(totals.day || 0, lang)
             })}
           </div>
         </div>
         <div>
-          <div className="text-fg-muted">{t('usage.panel.month', 'This month')}</div>
-          <div className="text-sm font-semibold tabular-nums text-fg">
+          <div className="text-gray-500 dark:text-gray-400">
+            {t('usage.panel.month', 'This month')}
+          </div>
+          <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-gray-100">
             {t('usage.panel.tokens', '{{tokens}} tokens', {
               tokens: formatTokens(totals.month || 0, lang)
             })}
@@ -70,7 +72,7 @@ export default function MyUsagePanel({ className = '' }) {
           </p>
         </div>
       ) : (
-        <p className="text-xs text-fg-muted">
+        <p className="text-xs text-gray-500 dark:text-gray-400">
           {t('usage.panel.noLimits', 'No token limits apply to you.')}
         </p>
       )}
