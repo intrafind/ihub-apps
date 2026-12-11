@@ -12,9 +12,23 @@ import {
   isClassicDefaultIgnored,
   withLook
 } from '../utils/lookPreview';
-import { isValidThemeColor } from '../../../../../shared/theme/themeValidation.js';
+import {
+  isThemeColorVariable,
+  isValidThemeColor,
+  isValidThemeColorOverride
+} from '../../../../../shared/theme/themeValidation.js';
 import { getEffectiveThemeColors } from '../../../../../shared/theme/themeContrast.js';
 import { generateThemeCSS } from '../../../../../shared/theme/themeCss.js';
+
+/**
+ * Whether a `cssVariables` entry overrides a theme colour (`ih-primary` …)
+ * with a value that is no colour; the save refuses it, as the server does.
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+const isInvalidThemeColorVariable = (name, value) =>
+  isThemeColorVariable(name) && !isValidThemeColorOverride(value);
 
 /** `<input type="color">` takes only `#rrggbb`; other valid colours show black there. */
 const toColorInputValue = color => {
@@ -81,9 +95,18 @@ function StyleEditor({ config, onUpdate, t }) {
     setNewVariableError(null);
   };
 
+  /** The inline error of a theme-colour variable whose value is no colour. */
+  const themeColorVariableError = name =>
+    t(
+      'admin.ui.styles.variableInvalidColor',
+      '--{{name}} sets a theme colour, so its value must be a CSS colour or a var() reference, such as #e30613 or var(--brand).',
+      { name }
+    );
+
   /**
    * Adds the variable from the inline form. The name is entered without the
-   * leading `--` (a typed `--` is stripped); both fields are required.
+   * leading `--` (a typed `--` is stripped); both fields are required. A
+   * variable that overrides a theme colour needs a colour value, as on save.
    */
   const addCssVariable = () => {
     const name = (newVariable?.name || '').trim().replace(/^--/, '');
@@ -92,6 +115,10 @@ function StyleEditor({ config, onUpdate, t }) {
       setNewVariableError(
         t('admin.ui.styles.addVariableRequired', 'Enter a name and a value for the variable.')
       );
+      return;
+    }
+    if (isInvalidThemeColorVariable(name, value)) {
+      setNewVariableError(themeColorVariableError(name));
       return;
     }
 
@@ -748,36 +775,56 @@ function StyleEditor({ config, onUpdate, t }) {
 
           <div className="space-y-3">
             {config.theme?.cssVariables ? (
-              Object.entries(config.theme.cssVariables).map(([name, value]) => (
-                <div
-                  key={name}
-                  className="flex items-center space-x-3 p-3 bg-gray-50 dark:bg-gray-800 rounded-md"
-                >
-                  <code className="text-sm font-mono text-gray-900 dark:text-gray-100">
-                    --{name}:
-                  </code>
-                  <input
-                    type="text"
-                    value={value}
-                    onChange={e => updateCssVariable(name, e.target.value)}
-                    className="flex-1 px-3 py-1 border border-admin-control-border dark:border-admin-control-border-dark rounded-sm text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                  />
-                  <button
-                    onClick={() => removeCssVariable(name)}
-                    className="text-red-600 hover:text-red-800 p-1"
-                    title={t('admin.ui.remove', 'Remove')}
-                  >
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth="2"
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+              Object.entries(config.theme.cssVariables).map(([name, value], index) => {
+                const invalid = isInvalidThemeColorVariable(name, value);
+                const errorId = `css-variable-error-${index}`;
+                return (
+                  <div key={name} className="p-3 bg-gray-50 dark:bg-gray-800 rounded-md">
+                    <div className="flex items-center space-x-3">
+                      <code className="text-sm font-mono text-gray-900 dark:text-gray-100">
+                        --{name}:
+                      </code>
+                      <input
+                        type="text"
+                        value={value}
+                        onChange={e => updateCssVariable(name, e.target.value)}
+                        aria-label={`--${name}`}
+                        aria-invalid={invalid ? 'true' : undefined}
+                        aria-describedby={invalid ? errorId : undefined}
+                        className={`flex-1 px-3 py-1 border rounded-sm text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 ${
+                          invalid
+                            ? 'border-red-500'
+                            : 'border-admin-control-border dark:border-admin-control-border-dark'
+                        }`}
                       />
-                    </svg>
-                  </button>
-                </div>
-              ))
+                      <button
+                        onClick={() => removeCssVariable(name)}
+                        className="text-red-600 hover:text-red-800 p-1"
+                        title={t('admin.ui.remove', 'Remove')}
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth="2"
+                            d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                    {invalid && (
+                      <p id={errorId} className="text-xs text-red-500 dark:text-red-400 mt-1">
+                        {themeColorVariableError(name)}
+                      </p>
+                    )}
+                  </div>
+                );
+              })
             ) : (
               <div className="text-center py-8 text-gray-500 dark:text-gray-400">
                 <p>{t('admin.ui.styles.noVariables', 'No CSS variables defined')}</p>

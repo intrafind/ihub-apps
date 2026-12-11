@@ -8,31 +8,21 @@
 placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
 have their shipped values, nothing changes for you.
 
-Until now these colours had no visible effect, except in the theme preview. iHub now applies them
-to buttons, links, selected items, the page, menus, dialogs and the text, in light and dark mode. Shipped values
-still mean "not customised", so iHub keeps its standard look for them. The editor now warns when
-text on your colours is hard to read.
+Until now these colours had no visible effect outside the theme preview. iHub now applies them
+in light and dark mode to buttons, links, selected items, the page, menus, dialogs and text.
+Shipped values still mean "not customised". The editor warns when text on your colours is hard to
+read.
 
 **What to do:**
 
 1. Open iHub in light and in dark mode and check your colours.
 2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
-
-3. If your custom CSS reads `var(--ih-primary)` or another `--ih-*` variable, change it to the
-   matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only
-   for a colour you changed.
-4. If **Theme & styles** marks a colour as invalid, such as `e30613` without `#`, correct it or
-   clear it. iHub no longer saves the UI settings while a colour is invalid, even when you change
-   something else, such as the site title.
-5. If custom CSS uses one of your **CSS Variables** in dark mode, add the variable under the
-   dark mode CSS variables as well. A variable now applies only in the mode you set it for. Keep
-   the dark values you already have.
+3. Check custom CSS that reads `--ih-*` variables, colours marked as invalid, and CSS variables
+   you use in dark mode, as **Learn more** describes.
 
 **If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
-variable for a colour with its shipped value gets no colour. You cannot save the UI settings until
-you correct an invalid colour. A CSS variable you set only for light mode has no value in dark
-mode.
-**Learn more:** [UI Configuration](../../ui.md#theme-configuration)
+variable may get no colour, and you cannot save the UI settings while a colour is invalid.
+**Learn more:** [UI Configuration](../../ui.md#after-upgrading-from-a-version-where-the-colours-had-no-effect)
 
 ## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
 

@@ -29,6 +29,7 @@
 
 import { DARK_INHERITS_LIGHT, THEME_KEY_VARIABLES } from './themeDefaults.js';
 import {
+  emittedCssVariableName,
   isAppliedThemeValue,
   isThemeColorVariable,
   isValidThemeColorOverride
@@ -61,18 +62,6 @@ export const CSS_VARIABLE_SELECTORS = Object.freeze({
   light: 'html:root:root:not([data-theme="dark"])',
   dark: 'html:root:root[data-theme="dark"]'
 });
-
-/**
- * Sanitize CSS variable name to prevent injection
- * @param {string} name - Variable name
- * @returns {string|null} Sanitized name or null if invalid
- */
-export function sanitizeCSSName(name) {
-  // Only allow alphanumeric, hyphens, and underscores
-  const sanitized = String(name).replaceAll(/[^a-zA-Z0-9_-]/g, '');
-  // Return null if sanitized name is empty
-  return sanitized.length > 0 ? sanitized : null;
-}
 
 /**
  * Sanitize CSS value to prevent injection
@@ -303,10 +292,11 @@ export function buildCssVariableDeclarations(cssVariables) {
     if (typeof value !== 'string') continue;
     // An override of a theme colour (`ih-primary` …) must be a colour, as the
     // key is, or a `var()` reference to one.
+    // Both checks use the name as emitted, so `ih-primary:` counts as `--ih-primary`.
     if (isThemeColorVariable(name) && !isValidThemeColorOverride(value)) continue;
-    const sanitizedName = sanitizeCSSName(name.replace(/^--/, ''));
+    const emittedName = emittedCssVariableName(name);
     const sanitizedValue = sanitizeCSSValue(value);
-    if (sanitizedName && sanitizedValue) declarations.push([`--${sanitizedName}`, sanitizedValue]);
+    if (emittedName && sanitizedValue) declarations.push([emittedName, sanitizedValue]);
   }
   // `ih-primary` set here moves every shade, as `primaryColor` does.
   const names = new Set(declarations.map(([name]) => name));

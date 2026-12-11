@@ -7103,7 +7103,8 @@
           "fromLook": "Aus dem IntraFind-Erscheinungsbild",
           "fromLight": "Aus der Farbe des hellen Modus",
           "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
-        }
+        },
+        "variableInvalidColor": "--{{name}} legt eine Designfarbe fest. Der Wert muss daher eine CSS-Farbe oder ein var()-Verweis sein, z. B. #e30613 oder var(--brand)."
       },
       "resource": "UI-Einstellungen",
       "title": "UI-Anpassung",
@@ -7117,7 +7118,8 @@
       "error": "Die Konfiguration konnte nicht geladen werden",
       "loading": "UI-Konfiguration wird geladen…",
       "backup": "Konfiguration sichern",
-      "invalidThemeColors": "Korrigieren Sie vor dem Speichern die markierten Farben unter Design & Stile: {{keys}}."
+      "invalidThemeColors": "Korrigieren Sie vor dem Speichern die markierten Farben unter Design & Stile: {{keys}}.",
+      "invalidThemeColorsNoField": "Korrigieren Sie vor dem Speichern diese Farben: {{keys}}. Diese haben unter Design & Stile kein Feld. Korrigieren oder entfernen Sie sie daher in der ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Gruppen suchen oder Namen eingeben…",
