@@ -37,15 +37,15 @@ function browserCssSupports() {
 
 /**
  * Prepares an import from the text of a theme file, with the browser's CSS
- * check.
+ * check. The contrast guard checks both looks, as the server does on save,
+ * so a later change of the look cannot make the save fail.
  *
  * @param {string} text - The pasted or uploaded file
- * @param {'intrafind'|'classic'} look - The draft look (for the contrast guard)
  * @returns {import('../../../../../shared/theme/ifinderThemeImport.js').IfinderImportResult|{ error: 'too-large' }}
  */
-export function prepareIfinderImport(text, look) {
+export function prepareIfinderImport(text) {
   try {
-    return importIfinderTheme(text, { look, cssSupports: browserCssSupports() });
+    return importIfinderTheme(text, { cssSupports: browserCssSupports() });
   } catch (error) {
     if (error instanceof RangeError) return { error: 'too-large' };
     throw error;

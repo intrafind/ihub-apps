@@ -61,10 +61,11 @@ function hasCustomTheme(theme) {
  */
 export function uiThemeState(uiConfig, features = {}) {
   const theme = uiConfig?.theme && typeof uiConfig.theme === 'object' ? uiConfig.theme : {};
-  const look = resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme);
+  const flagOn = isFeatureEnabled(LOOK_FEATURE_ID, features);
+  const look = resolveLook(flagOn, theme);
   let source = 'default';
   if (theme.syncedFrom) source = 'synced';
-  else if (hasImportedTheme(theme)) source = 'imported';
+  else if (flagOn && hasImportedTheme(theme)) source = 'imported';
   else if (hasCustomTheme(theme)) source = 'custom';
   return { look, source };
 }

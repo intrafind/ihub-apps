@@ -47,6 +47,11 @@ describe('the snapshot of the stock values', () => {
     assert.equal(canonicalColour('#FFF'), '#ffffff');
     assert.equal(canonicalColour('rgba(0,53,87,1)'), '#003557');
     assert.equal(canonicalColour('Navy'), 'navy');
+    // Space syntax, with and without an alpha of 1.
+    assert.equal(canonicalColour('rgb(0 53 87)'), '#003557');
+    assert.equal(canonicalColour(' rgb( 0  53 87 / 100% ) '), '#003557');
+    assert.equal(canonicalColour('rgb(0 53 87 / 1)'), '#003557');
+    assert.equal(canonicalColour('hsl(210,  50%, 40%)'), 'hsl(210,50%,40%)');
     assert.equal(canonicalColour(undefined), '');
   });
 });
@@ -122,6 +127,35 @@ describe('row 3: a changed header colour', () => {
   it('keeps a colour that is not hex or rgb() as written', () => {
     const { config } = migrateUiToIntrafindLook({ header: { defaultColor: ' darkred ' } });
     assert.equal(config.theme.primaryColor, 'darkred');
+  });
+
+  it('recognises the stock navy in space syntax', () => {
+    const { config } = migrateUiToIntrafindLook({ header: { defaultColor: 'rgb(0 53 87)' } });
+    assert.equal(config.theme?.primaryColor, undefined);
+  });
+
+  it('copies only a colour that is safe to write into the theme', () => {
+    for (const colour of ['var(--brand)', 'linear-gradient(red, blue)', 'red;x:y', 'inherit']) {
+      const { config, actions } = migrateUiToIntrafindLook({ header: { defaultColor: colour } });
+      assert.equal(config.theme?.primaryColor, undefined, colour);
+      assert.deepEqual(actions, [{ type: 'skipped-header-colour', path: 'header.defaultColor' }]);
+    }
+  });
+
+  it('keeps a header colour equal to the stock primary through ih-primary', () => {
+    const ui = releaseUi();
+    ui.header.defaultColor = '#4F46E5';
+    const first = migrateUiToIntrafindLook(ui);
+    assert.equal(first.config.theme.primaryColor, undefined);
+    assert.deepEqual(first.config.theme.cssVariables, { 'ih-primary': '#4f46e5' });
+    assert.deepEqual(first.actions.at(-1), {
+      type: 'header-to-css-variable',
+      path: 'theme.cssVariables.ih-primary',
+      value: '#4f46e5'
+    });
+    const second = migrateUiToIntrafindLook(first.config);
+    assert.deepEqual(second.config, first.config);
+    assert.deepEqual(second.actions, []);
   });
 
   it('does not replace a primary colour the admin changed', () => {
@@ -223,11 +257,23 @@ describe('idempotence and purity', () => {
   });
 
   it('gives the same result on a second run, with nothing left to change', () => {
-    for (const ui of [releaseUi(), everything(), { header: { defaultColor: '#e30613' } }]) {
+    const headerIsStockPrimary = releaseUi();
+    headerIsStockPrimary.header.defaultColor = 'rgb(79 70 229)';
+    for (const ui of [
+      releaseUi(),
+      everything(),
+      headerIsStockPrimary,
+      { header: { defaultColor: '#e30613' } },
+      { header: { defaultColor: 'var(--brand)' } }
+    ]) {
       const first = migrateUiToIntrafindLook(ui);
       const second = migrateUiToIntrafindLook(first.config);
       assert.deepEqual(second.config, first.config);
-      assert.ok(second.actions.every(action => action.type === 'kept-custom'));
+      // Only reports of what stays, never a change.
+      assert.ok(
+        second.actions.every(a => a.type === 'kept-custom' || a.type === 'skipped-header-colour'),
+        JSON.stringify(second.actions)
+      );
     }
   });
 

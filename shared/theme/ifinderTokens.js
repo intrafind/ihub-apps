@@ -24,7 +24,14 @@
  * @module shared/theme/ifinderTokens
  */
 
-import { contrastRatio, isSafeCssColor, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
+import {
+  contrastRatio,
+  isSafeCssColor,
+  mixOklab,
+  parseColor,
+  toHex,
+  MIN_TEXT_CONTRAST
+} from './contrast.js';
 import { INTRAFIND_TOKENS } from '../looks.js';
 
 /** The iFinder tokens iHub reads, in the order of iFinder's `HOST_THEME_TOKEN_KEYS`. */
@@ -153,7 +160,7 @@ export const FONT_ALIASES = Object.freeze({
 /**
  * Why a token was not taken. A closed set, so the UI can translate it
  * (`admin.ui.styles.ifinderImport.reason.<code>`) and a metric could count it.
- * @typedef {'too-many'|'unknown-key'|'not-text'|'too-long'|'forbidden'|'invalid-colour'|'invalid-length'|'font-not-allowed'|'unresolved'} RejectReason
+ * @typedef {'too-many'|'unknown-key'|'not-text'|'too-long'|'forbidden'|'invalid-colour'|'invalid-length'|'font-not-allowed'|'unresolved'|'unmeasurable'|'contrast'} RejectReason
  */
 
 /** A safe CSS length: `0`, or a number with px, rem, em or %. */
@@ -276,8 +283,11 @@ export function validateIfinderTokens(tokens, options = {}) {
   for (const key of IFINDER_TOKEN_KEYS) {
     if (!values.has(key)) continue;
     const result = checkTokenValue(NON_COLOUR_KINDS[key] || 'colour', values.get(key), options);
-    if (result.reason) {
-      rejected.push({ key, reason: result.reason });
+    const reason =
+      result.reason ||
+      IFINDER_TOKEN_MAP[key].map(token => measurableReason(token, result.value)).find(Boolean);
+    if (reason) {
+      rejected.push({ key, reason });
       continue;
     }
     for (const token of IFINDER_TOKEN_MAP[key]) accepted[token] = result.value;
@@ -308,139 +318,226 @@ export function validateImportedTokens(tokens, options = {}) {
       continue;
     }
     const result = checkTokenValue(kind, value, options);
-    if (result.reason) rejected.push({ key, reason: result.reason });
+    const reason = result.reason || measurableReason(key, result.value);
+    if (reason) rejected.push({ key, reason });
     else accepted[key] = result.value;
   }
   return { accepted, rejected };
 }
 
-/** The Classic light values of the roles the contrast guard checks (tokens.css). */
-const CLASSIC_LIGHT = Object.freeze({
-  '--if-bg': '#ffffff',
-  '--if-fg': '#101828',
-  '--if-primary': '#4f46e5',
-  '--if-on-primary': '#ffffff'
-});
-
-/** WCAG 2.2 AA minimum for a non-text element such as a focus ring. */
+/** WCAG 2.2 AA minimum for a non-text element such as a focus ring or a control border. */
 const MIN_UI_CONTRAST = 3;
 
 /**
- * The light value of a role with the imported tokens laid over a look, with
- * the roles iHub derives from the primary computed the way the look does.
+ * The colour pairs the contrast guard checks, in light mode: `[id, foreground
+ * role, background role, minimum]`. A role the import does not set has the
+ * look's value (or the value the look derives from the primary).
+ */
+export const GUARDED_PAIRS = Object.freeze([
+  ['text-on-bg', '--if-fg', '--if-bg', MIN_TEXT_CONTRAST],
+  ['text-on-surface', '--if-fg', '--if-surface', MIN_TEXT_CONTRAST],
+  ['text-on-subtle', '--if-fg', '--if-subtle', MIN_TEXT_CONTRAST],
+  ['strong-on-bg', '--if-fg-strong', '--if-bg', MIN_TEXT_CONTRAST],
+  ['muted-on-bg', '--if-fg-muted', '--if-bg', MIN_TEXT_CONTRAST],
+  ['placeholder-on-bg', '--if-fg-subtle', '--if-bg', MIN_TEXT_CONTRAST],
+  ['on-primary', '--if-on-primary', '--if-primary', MIN_TEXT_CONTRAST],
+  ['on-primary-hover', '--if-on-primary', '--if-primary-hover', MIN_TEXT_CONTRAST],
+  ['on-primary-pressed', '--if-on-primary', '--if-primary-pressed', MIN_TEXT_CONTRAST],
+  ['primary-fg-on-bg', '--if-primary-fg', '--if-bg', MIN_TEXT_CONTRAST],
+  ['primary-fg-on-subtle', '--if-primary-fg', '--if-primary-subtle', MIN_TEXT_CONTRAST],
+  ['text-on-primary-subtle', '--if-fg', '--if-primary-subtle', MIN_TEXT_CONTRAST],
+  ['link-on-bg', '--if-link', '--if-bg', MIN_TEXT_CONTRAST],
+  ['link-visited-on-bg', '--if-link-visited', '--if-bg', MIN_TEXT_CONTRAST],
+  ['success-on-bg', '--if-success', '--if-bg', MIN_TEXT_CONTRAST],
+  ['success-on-tint', '--if-success', '--if-success-subtle', MIN_TEXT_CONTRAST],
+  ['info-on-bg', '--if-info', '--if-bg', MIN_TEXT_CONTRAST],
+  ['info-on-tint', '--if-info', '--if-info-subtle', MIN_TEXT_CONTRAST],
+  ['warning-on-bg', '--if-warning', '--if-bg', MIN_TEXT_CONTRAST],
+  ['warning-on-tint', '--if-warning', '--if-warning-subtle', MIN_TEXT_CONTRAST],
+  ['danger-on-bg', '--if-danger', '--if-bg', MIN_TEXT_CONTRAST],
+  ['danger-on-tint', '--if-danger', '--if-danger-subtle', MIN_TEXT_CONTRAST],
+  ['focus-on-bg', '--if-focus', '--if-bg', MIN_UI_CONTRAST],
+  ['control-border-on-bg', '--if-border-control', '--if-bg', MIN_UI_CONTRAST]
+]);
+
+/** Every role the guard measures: these must be opaque colours iHub can measure. */
+export const GUARDED_ROLES = Object.freeze([
+  ...new Set(GUARDED_PAIRS.flatMap(([, fg, bg]) => [fg, bg]).filter(t => t !== '--if-on-primary'))
+]);
+
+/** Tokens that come from one iFinder token, or follow one, and are dropped together. */
+const DROP_GROUPS = Object.freeze({
+  '--if-primary': ['--if-primary', '--if-primary-hover', '--if-primary-pressed'],
+  '--if-bg': ['--if-bg', '--if-surface'],
+  '--if-surface': ['--if-bg', '--if-surface'],
+  '--if-sunken': ['--if-sunken', '--if-subtle'],
+  '--if-subtle': ['--if-sunken', '--if-subtle']
+});
+
+/**
+ * Why a colour cannot be used for a guarded role, or null when it can:
+ * `currentColor` never (it is not a colour of its own); a guarded role only
+ * as an opaque colour the guard can measure (hex, `rgb()`, `hsl()`).
  *
- * @param {Record<string, string>} accepted
+ * @param {string} token - The iHub token
+ * @param {string|undefined} value - An accepted value
+ * @returns {null|'unmeasurable'}
+ */
+function measurableReason(token, value) {
+  if (IMPORTED_TOKEN_KINDS[token] !== 'colour' || typeof value !== 'string') return null;
+  if (value.trim().toLowerCase() === 'currentcolor') return 'unmeasurable';
+  if (!GUARDED_ROLES.includes(token)) return null;
+  const parsed = parseColor(value);
+  return parsed && parsed.a >= 1 ? null : 'unmeasurable';
+}
+
+/** The Classic light values of the guarded roles (tokens.css, Tailwind v4 shades as hex). */
+const CLASSIC_LIGHT = Object.freeze({
+  '--if-bg': '#ffffff',
+  '--if-surface': '#ffffff',
+  '--if-subtle': '#f3f4f6',
+  '--if-fg': '#101828',
+  '--if-fg-strong': '#101828',
+  '--if-fg-muted': '#6a7282',
+  '--if-fg-subtle': '#99a1af',
+  '--if-border-control': '#d1d5dc',
+  '--if-on-primary': '#ffffff',
+  '--if-success': '#008236',
+  '--if-success-subtle': '#f0fdf4',
+  '--if-info': '#155dfc',
+  '--if-info-subtle': '#eff6ff',
+  '--if-warning': '#bb4d00',
+  '--if-warning-subtle': '#fffbeb',
+  '--if-danger': '#e7000b',
+  '--if-danger-subtle': '#fef2f2'
+});
+
+/** The looks the guard checks against when none is named: an import must read well in both. */
+const ALL_LOOKS = Object.freeze(['intrafind', 'classic']);
+
+/**
+ * The light value of every guarded role with the given tokens laid over a
+ * look; roles the look derives from the primary are computed from the
+ * effective primary, as the look's CSS does.
+ *
+ * @param {Record<string, string>} tokens
  * @param {'intrafind'|'classic'} look
  * @returns {Record<string, string>}
  */
-function effectiveLightRoles(accepted, look) {
+function effectiveRoles(tokens, look) {
   const intrafind = look === 'intrafind';
   const base = intrafind ? INTRAFIND_TOKENS.light : CLASSIC_LIGHT;
-  const primary = accepted['--if-primary'] || base['--if-primary'];
+  const primaryImported = Object.hasOwn(tokens, '--if-primary');
+  const primary = tokens['--if-primary'] || (intrafind ? base['--if-primary'] : '#4f46e5');
   const mix = (partner, weight) => toHex(mixOklab(primary, partner, weight)) || primary;
-  return {
-    bg: accepted['--if-bg'] || base['--if-bg'],
-    fg: accepted['--if-fg'] || base['--if-fg'],
-    primary,
-    onPrimary: base['--if-on-primary'] || '#ffffff',
-    // IntraFind: primary-fg mixes 92 % primary with black, primary-subtle 10 %
-    // primary with white (looks/intrafind.css). Classic: ramp 600 and 50.
-    primaryFg: accepted['--if-primary-fg'] || (intrafind ? mix('#000000', 0.92) : primary),
-    primarySubtle:
-      accepted['--if-primary-subtle'] || (intrafind ? mix('#ffffff', 0.1) : mix('#ffffff', 0.08)),
-    // Classic focus is ramp 500 (85 % primary with white).
-    focus: accepted['--if-focus'] || (intrafind ? base['--if-focus'] : mix('#ffffff', 0.85))
-  };
+  const derived = intrafind
+    ? {
+        '--if-primary-hover': mix('#000000', 0.9),
+        '--if-primary-pressed': mix('#000000', 0.8),
+        '--if-primary-fg': mix('#000000', 0.92),
+        '--if-primary-subtle': mix('#ffffff', 0.1)
+      }
+    : {
+        '--if-primary-hover': primaryImported ? mix('#000000', 0.9) : '#4338ca',
+        '--if-primary-pressed': mix('#000000', 0.78),
+        '--if-primary-fg': primary,
+        '--if-primary-subtle': mix('#ffffff', 0.08),
+        '--if-focus': mix('#ffffff', 0.85),
+        '--if-link': primary
+      };
+  const roles = { ...base, ...derived, '--if-primary': primary, ...tokens };
+  if (!intrafind && !Object.hasOwn(tokens, '--if-link-visited')) {
+    roles['--if-link-visited'] = roles['--if-link'];
+  }
+  return roles;
 }
 
 /**
  * @typedef {Object} ContrastFallback
- * @property {'text-on-bg'|'on-primary'|'primary-fg-on-subtle'|'focus-on-bg'} pair - The pair that fails
- * @property {string} token - The imported iHub token iHub drops, so the look's own value applies
+ * @property {string} pair - The pair that fails, an id of {@link GUARDED_PAIRS}
+ * @property {string} token - The first imported token dropped for it
+ * @property {string[]} tokens - Every imported token dropped for it
  * @property {string} foreground - Colour as checked
  * @property {string} background - Colour as checked
- * @property {number} ratio - The contrast ratio
- * @property {number} minimum - What the pair needs (4.5 for text, 3 for the focus ring)
+ * @property {number|null} ratio - The contrast ratio, null when it cannot be measured
+ * @property {number} minimum - What the pair needs (4.5 for text, 3 for focus ring and control border)
+ * @property {'intrafind'|'classic'} look - The look in which it failed
  */
 
 /**
- * The contrast guard: recomputes the pairs that carry text or focus, in light
- * mode, with the imported tokens over a look. For every pair below WCAG AA it
- * names the imported role to drop, so iHub keeps the look's (or the derived)
- * value for that one role:
+ * The contrast guard: checks every pair of {@link GUARDED_PAIRS} in light
+ * mode, with the imported tokens over each look, and drops imported roles
+ * until every pair reads well, so iHub keeps its own value for that one role.
  *
- * | pair                   | needs | role dropped, in this order |
- * |------------------------|-------|-----------------------------|
- * | body text on the page  | 4.5   | `--if-fg`, else `--if-bg` |
- * | white on the primary   | 4.5   | `--if-primary` (with its hover and pressed colours) |
- * | primary text on tint   | 4.5   | `--if-primary-fg`, else `--if-primary-subtle` |
- * | focus ring on the page | 3     | `--if-focus` |
+ * For a failing pair it first tries to drop one imported role (foreground
+ * before background; the primary takes its hover and pressed colours along,
+ * the page its surface), and keeps that drop only when the colour left in
+ * place passes. Otherwise it drops every imported role of the pair. It runs
+ * again after each drop until nothing changes.
  *
- * A pair none of whose colours was imported is not reported (the look keeps
- * its own pairs readable). Colours that cannot be parsed are skipped.
+ * A pair passes at the minimum, or at the look's own ratio for that pair when
+ * the look itself is lower (Classic's placeholder grey): an import is never
+ * refused for being as good as the look, and where the look's own pair is
+ * lower only an imported foreground is checked. A ratio that cannot be
+ * measured fails.
+ *
+ * The result is the same on the client and the server, and running the guard
+ * on its own result drops nothing.
  *
  * @param {Record<string, string>} accepted - From {@link validateIfinderTokens}
- * @param {'intrafind'|'classic'} [look='intrafind'] - The look under the imported tokens
+ * @param {'intrafind'|'classic'|Array<'intrafind'|'classic'>} [looks] - The looks to check; both by default
  * @returns {{ fallbacks: ContrastFallback[], tokens: Record<string, string> }}
  *   the failing pairs, and `accepted` without the dropped roles
  * @example
  * guardContrast({ '--if-primary': '#ffe066' }).fallbacks[0].token; // '--if-primary'
  */
-export function guardContrast(accepted = {}, look = 'intrafind') {
-  const roles = effectiveLightRoles(accepted, look);
-  const has = token => Object.hasOwn(accepted, token);
-  const candidates = [
-    {
-      pair: 'text-on-bg',
-      foreground: roles.fg,
-      background: roles.bg,
-      minimum: MIN_TEXT_CONTRAST,
-      drop: has('--if-fg') ? ['--if-fg'] : has('--if-bg') ? ['--if-bg', '--if-surface'] : []
-    },
-    {
-      pair: 'on-primary',
-      foreground: roles.onPrimary,
-      background: roles.primary,
-      minimum: MIN_TEXT_CONTRAST,
-      drop: has('--if-primary')
-        ? ['--if-primary', '--if-primary-hover', '--if-primary-pressed']
-        : []
-    },
-    {
-      pair: 'primary-fg-on-subtle',
-      foreground: roles.primaryFg,
-      background: roles.primarySubtle,
-      minimum: MIN_TEXT_CONTRAST,
-      drop: has('--if-primary-fg')
-        ? ['--if-primary-fg']
-        : has('--if-primary-subtle')
-          ? ['--if-primary-subtle']
-          : []
-    },
-    {
-      pair: 'focus-on-bg',
-      foreground: roles.focus,
-      background: roles.bg,
-      minimum: MIN_UI_CONTRAST,
-      drop: has('--if-focus') ? ['--if-focus'] : []
-    }
-  ];
-
+export function guardContrast(accepted = {}, looks = ALL_LOOKS) {
+  const lookList = Array.isArray(looks) ? looks : [looks];
   const tokens = { ...accepted };
   const fallbacks = [];
-  for (const candidate of candidates) {
-    if (candidate.drop.length === 0) continue;
-    const ratio = contrastRatio(candidate.foreground, candidate.background);
-    if (ratio === null || ratio >= candidate.minimum) continue;
-    for (const token of candidate.drop) delete tokens[token];
-    fallbacks.push({
-      pair: candidate.pair,
-      token: candidate.drop[0],
-      foreground: candidate.foreground,
-      background: candidate.background,
-      ratio,
-      minimum: candidate.minimum
-    });
+
+  const without = (source, roles) => {
+    const next = { ...source };
+    for (const role of roles) for (const token of DROP_GROUPS[role] || [role]) delete next[token];
+    return next;
+  };
+  /** The first look in which the pair fails with these tokens, or null. */
+  const failure = (pair, set) => {
+    const [, fg, bg, minimum] = pair;
+    const own = [fg, bg].filter(role => Object.hasOwn(set, role));
+    for (const look of lookList) {
+      const roles = effectiveRoles(set, look);
+      const ratio = contrastRatio(roles[fg], roles[bg]);
+      const baseRoles = effectiveRoles(without(set, own), look);
+      const baseline = contrastRatio(baseRoles[fg], baseRoles[bg]);
+      // Where the look's own pair is below the minimum (Classic's placeholder
+      // grey and control border), an imported background is not blamed for it:
+      // only an imported foreground is checked, against the look's ratio.
+      if (baseline !== null && baseline < minimum && !Object.hasOwn(set, fg)) continue;
+      const target = baseline === null ? minimum : Math.min(minimum, baseline);
+      if (ratio === null || ratio < target - 1e-9) {
+        return { look, ratio, foreground: roles[fg], background: roles[bg], minimum };
+      }
+    }
+    return null;
+  };
+
+  for (let round = 0; round < GUARDED_PAIRS.length + 1; round += 1) {
+    let changed = false;
+    for (const pair of GUARDED_PAIRS) {
+      const imported = [pair[1], pair[2]].filter(role => Object.hasOwn(tokens, role));
+      if (imported.length === 0) continue;
+      const failed = failure(pair, tokens);
+      if (!failed) continue;
+      const single = imported.find(role => !failure(pair, without(tokens, [role])));
+      const roles = single ? [single] : imported;
+      const next = without(tokens, roles);
+      const dropped = Object.keys(tokens).filter(token => !Object.hasOwn(next, token));
+      for (const token of dropped) delete tokens[token];
+      fallbacks.push({ pair: pair[0], token: dropped[0], tokens: dropped, ...failed });
+      changed = true;
+    }
+    if (!changed) break;
   }
   return { fallbacks, tokens };
 }

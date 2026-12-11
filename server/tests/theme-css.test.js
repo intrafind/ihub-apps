@@ -256,6 +256,35 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.doesNotMatch(css, /#0060a0|#004a7c|#003a60|#222222/);
   });
 
+  it('drops the whole imported primary family when the admin set a primary', () => {
+    const css = generateThemeCSS({
+      primaryColor: '#e30613',
+      imported: imported({
+        '--if-primary': '#0060a0',
+        '--if-primary-fg': '#004a7c',
+        '--if-primary-subtle': '#eef6fc',
+        '--if-primary-subtle-strong': '#cce3f5',
+        '--if-link': '#0052cc'
+      })
+    });
+    assert.doesNotMatch(css, /#0060a0|#004a7c|#eef6fc|#cce3f5/);
+    assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
+  });
+
+  it('applies the contrast guard to stored tokens', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-primary': '#ffe066', '--if-link': '#0052cc' })
+    });
+    assert.doesNotMatch(css, /#ffe066/);
+    assert.match(css, /--if-link: #0052cc;/);
+  });
+
+  it('ignores the import while the IntraFind look switch is off', () => {
+    const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
+    assert.match(generateThemeCSS(theme), /#0060a0/);
+    assert.equal(generateThemeCSS(theme, { importEnabled: false }), getDefaultThemeCSS());
+  });
+
   it('drops invalid stored tokens and keeps cssVariables on top', () => {
     const css = generateThemeCSS({
       cssVariables: { 'if-border': 'red' },
@@ -354,12 +383,15 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
 describe('GET /api/theme.css', () => {
   const originalGetUI = configCache.getUI;
+  const originalGetFeatures = configCache.getFeatures;
   afterEach(() => {
     configCache.getUI = originalGetUI;
+    configCache.getFeatures = originalGetFeatures;
   });
 
-  function appWith(uiData) {
+  function appWith(uiData, features = {}) {
     configCache.getUI = () => ({ data: uiData });
+    configCache.getFeatures = () => features;
     const app = express();
     registerThemeRoutes(app);
     return app;
@@ -387,6 +419,16 @@ describe('GET /api/theme.css', () => {
       appWith({ theme: { primaryColor: '#e30613', textColor: '#1a1a2e' } })
     ).get('/api/theme.css');
     assert.equal(same.headers.etag, res.headers.etag);
+  });
+
+  it('serves an imported theme only while features.intrafindLook is on', async () => {
+    const theme = {
+      imported: { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } }
+    };
+    const off = await request(appWith({ theme })).get('/api/theme.css');
+    assert.doesNotMatch(off.text, /#0060a0/);
+    const on = await request(appWith({ theme }, { intrafindLook: true })).get('/api/theme.css');
+    assert.match(on.text, /--ih-primary: #0060a0;/);
   });
 
   it('serves only a comment for the stock theme', async () => {

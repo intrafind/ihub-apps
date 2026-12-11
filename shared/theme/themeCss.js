@@ -292,17 +292,21 @@ function renderRule(selector, declarations) {
  * Generate CSS from theme configuration.
  *
  * @param {Object} theme - `ui.json` `theme`
+ * @param {Object} [options]
+ * @param {boolean} [options.importEnabled=true] - Whether `theme.imported` applies. The
+ *   server passes `features.intrafindLook`: while the switch is off, the import
+ *   UI is hidden, so an import must not change the page either.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme) {
+export function generateThemeCSS(theme, { importEnabled = true } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
-  const imported = importedThemeLayers(theme);
+  const imported = importedThemeLayers(importEnabled ? theme : { ...theme, imported: undefined });
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 

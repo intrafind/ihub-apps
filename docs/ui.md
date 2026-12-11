@@ -745,7 +745,7 @@ If you changed iFinder's colours, you can take them into iHub, so both products 
 3. Check the result:
    - **Values iHub takes** lists each colour with a swatch, the iHub token it sets and the iFinder token it comes from.
    - **Skipped values** lists the iFinder values iHub refuses, with the reason. iHub refuses `url()`, braces, semicolons and anything that is not a colour, a length or an allowed font.
-   - A warning lists colours that would make text hard to read. iHub keeps its own value for them.
+   - A warning lists colours that would make text, links, status messages, the focus ring or field borders hard to read. iHub keeps its own value for them, and the list marks them as not imported.
    - The **Preview** shows the result in light mode.
 4. Select **Apply**, then **Save** the page.
 
@@ -767,7 +767,7 @@ iHub stores the import as `theme.imported`:
 }
 ```
 
-The server checks every token again when you save. A refused token makes the save fail with an error that names it. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
+The server checks every token and its contrast again when you save. A refused token makes the save fail with an error that names it. The import applies only while the preview feature **IntraFind look** is on. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
 
 ### Check the contrast
 

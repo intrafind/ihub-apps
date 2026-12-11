@@ -188,9 +188,9 @@ The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the S
 - `shared/theme/ifinderThemeImport.js`: `parseIfinderTheme()` (only `--ifs-*` declarations directly in a `:root` or `html` rule; last one wins; whole-value `var(--ifs-…)` references resolved) and `importIfinderTheme()`.
 - `shared/theme/importedTheme.js`: how the stored tokens join the admin layer, used by `/api/theme.css` and the Style Editor's preview.
 
-The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one.
+The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one. `currentColor` is refused, and the roles the contrast guard checks take only opaque colours it can measure (hex, `rgb()`, `hsl()`, names); anything else is refused as `unmeasurable`.
 
-The contrast guard checks body text on the page, white on the primary, primary text on the primary tint (4.5:1 each) and the focus ring on the page (3:1), in light mode. For a failing pair it drops the imported role, so the look's value applies. iFinder's own green text on its light tint (4.17:1) is such a pair.
+The contrast guard (`GUARDED_PAIRS`) checks, in light mode and in both looks: body text on the page, on cards, on grey panels and on the primary tint; headings, secondary and placeholder text, links and visited links on the page; white on the primary, its hover and pressed colours; primary text on the page and on the tint; each status colour on the page and on its tint (4.5:1 each); the focus ring and control borders on the page (3:1). For a failing pair it drops one imported role (foreground first; the primary with its hover and pressed colours, the page with the surface) when the colour left in place passes, else every imported role of the pair, and runs again until nothing changes. A ratio it cannot measure fails. Where the look's own pair is lower than the minimum (Classic's placeholder grey and control border), the import only has to match the look, and an imported background is not blamed. iFinder's own green text on its tint (4.17:1) and its warning orange on white (3.52:1) are dropped this way. The editor runs the guard before **Apply**, `/api/admin/ui/config` refuses a save with a token that fails it (`400`, code `contrast` per token), and `/api/theme.css` runs it again on what is stored.
 
 How `/api/theme.css` writes the tokens:
 
@@ -200,7 +200,7 @@ How `/api/theme.css` writes the tokens:
 | `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
 | all others | themselves, under the light-only selector | light, and not with enhanced contrast |
 
-A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the imported hover and pressed colours are dropped too.
+A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies only while `features.intrafindLook` is on (`generateThemeCSS(theme, { importEnabled })`), like the editor that shows it.
 
 ## Component tokens
 

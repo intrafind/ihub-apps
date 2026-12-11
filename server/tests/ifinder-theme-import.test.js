@@ -118,14 +118,23 @@ describe('iFinder’s own defaults', () => {
     assert.equal(result.tokens['--if-bg'], 'hsl(0, 0%, 100%)');
     assert.equal(result.tokens['--if-surface'], 'hsl(0, 0%, 100%)');
     assert.equal(result.tokens['--if-scrim'], 'hsla(0, 0%, 80%, 0.7)');
-    // iFinder's green text on its own light tint is 4.17:1, below AA: the
-    // guard keeps iHub's darker primary text (the IntraFind look's #2a7937).
+    // Two of iFinder's own pairs are below AA: its green text on its light
+    // tint (4.17:1) and its warning orange on white (3.52:1). The guard keeps
+    // iHub's values for those two roles, and the list marks them.
     assert.deepEqual(
-      result.fallbacks.map(f => [f.pair, f.token]),
-      [['primary-fg-on-subtle', '--if-primary-fg']]
+      result.fallbacks.map(f => [f.pair, f.tokens]),
+      [
+        ['primary-fg-on-subtle', ['--if-primary-fg']],
+        ['warning-on-bg', ['--if-warning']]
+      ]
     );
     assert.equal(result.tokens['--if-primary-fg'], undefined);
     assert.equal(result.tokens['--if-primary-subtle'], 'hsla(127, 29%, 94%, 1)');
+    assert.equal(result.tokens['--if-warning'], undefined);
+    assert.deepEqual(
+      result.accepted.filter(entry => entry.dropped).map(entry => entry.token),
+      ['--if-primary-fg', '--if-warning']
+    );
   });
 
   it('takes the font and radius of iFinder’s typography and radius files', () => {
@@ -182,8 +191,27 @@ describe('validateIfinderTokens: attacks and wrong values', () => {
       'oklch(55% 0.12 145)'
     ]) {
       assert.ok(isSafeCssColor(value), value);
+      // The highlight is not a guarded role: any safe colour will do.
+      assert.equal(reasonOf('--ifs-keyword-highlight', value), undefined, value);
+    }
+  });
+
+  it('takes only opaque, measurable colours for the roles the contrast guard checks', () => {
+    for (const value of ['#2e843d', 'rgb(46 132 61)', 'hsla(130, 48%, 35%, 1)', 'white']) {
       assert.equal(reasonOf('--ifs-primary-color', value), undefined, value);
     }
+    for (const value of ['transparent', 'rgba(0, 0, 0, 0.5)', 'oklch(55% 0.12 145)', '#2e843d80']) {
+      assert.equal(reasonOf('--ifs-primary-color', value), 'unmeasurable', value);
+      assert.equal(reasonOf('--ifs-font-color__standard', value), 'unmeasurable', value);
+    }
+    assert.equal(reasonOf('--ifs-keyword-highlight', 'currentColor'), 'unmeasurable');
+    assert.equal(
+      reasonOf('--ifs-modal__wrapper-background-color', 'hsla(0, 0%, 80%, 0.7)'),
+      undefined
+    );
+    assert.deepEqual(validateImportedTokens({ '--if-link': 'oklch(50% 0.1 250)' }).rejected, [
+      { key: '--if-link', reason: 'unmeasurable' }
+    ]);
   });
 
   it('asks the browser when cssSupports is given', () => {
@@ -192,7 +220,7 @@ describe('validateIfinderTokens: attacks and wrong values', () => {
     assert.equal(reasonOf('--ifs-border-radius', '6px', { cssSupports: no }), 'invalid-length');
     const yes = () => true;
     assert.equal(
-      reasonOf('--ifs-primary-color', 'oklch(55% 0.1 1)', { cssSupports: yes }),
+      reasonOf('--ifs-keyword-highlight', 'oklch(55% 0.1 1)', { cssSupports: yes }),
       undefined
     );
   });
@@ -328,9 +356,43 @@ describe('parseIfinderTheme', () => {
     }`);
     assert.equal(tokens['--ifs-b'], '#111111');
     assert.equal(tokens['--ifs-c'], '#111111');
-    assert.deepEqual(unresolved.sort(), ['--ifs-focus-color', '--ifs-loop-1', '--ifs-loop-2']);
-    // Not an --ifs-* reference: kept as text, and the validator refuses it.
-    assert.equal(tokens['--ifs-border-color'], 'var(--other-product-token)');
+    // A reference to another product's variable cannot be resolved here.
+    assert.deepEqual(unresolved.sort(), [
+      '--ifs-border-color',
+      '--ifs-focus-color',
+      '--ifs-loop-1',
+      '--ifs-loop-2'
+    ]);
+  });
+
+  it('matches the parentheses of a var() fallback', () => {
+    const { tokens, unresolved } = parseIfinderTheme(`:root {
+      --ifs-a: var(--ifs-missing, rgb(1, 2, 3));
+      --ifs-b: var(--ifs-missing, rgb(1, 2, 3)) solid var(--x);
+      --ifs-c: var(--ifs-a) 1px;
+      --ifs-d: hsla(var(--ifs-h), 50%, 40%, 1);
+    }`);
+    assert.equal(tokens['--ifs-a'], 'rgb(1, 2, 3)');
+    assert.deepEqual(unresolved.sort(), ['--ifs-b', '--ifs-c', '--ifs-d']);
+    const result = importIfinderTheme(':root { --ifs-focus-color: var(--ifs-x, red) blue; }');
+    assert.deepEqual(result.rejected, [{ key: '--ifs-focus-color', reason: 'unresolved' }]);
+  });
+
+  it('keeps // inside parentheses, even after a space', () => {
+    const result = importIfinderTheme(
+      ':root { --ifs-page-color-background: url( //evil.example/a.png); --ifs-secondary: teal; }'
+    );
+    assert.deepEqual(
+      result.rejected.map(entry => entry.reason),
+      ['forbidden']
+    );
+    assert.equal(result.tokens['--if-secondary'], 'teal');
+  });
+
+  it('reads html:root rules', () => {
+    assert.deepEqual(parseIfinderTheme('html:root { --ifs-secondary: teal; }').tokens, {
+      '--ifs-secondary': 'teal'
+    });
   });
 
   it('keeps SCSS interpolation as text, so the validator refuses it', () => {
@@ -393,24 +455,92 @@ describe('guardContrast', () => {
     });
     assert.deepEqual(
       fallbacks.map(f => f.pair),
-      ['text-on-bg', 'primary-fg-on-subtle', 'focus-on-bg']
+      ['text-on-bg', 'primary-fg-on-bg', 'focus-on-bg']
     );
     assert.equal(fallbacks[2].minimum, 3);
     assert.deepEqual(tokens, { '--if-border': '#eeeeee' });
   });
 
-  it('drops a dark page when the body text is not imported', () => {
+  it('checks every text role and status colour, on the page and on its tint', () => {
     const { fallbacks, tokens } = guardContrast({
+      '--if-fg-muted': '#aaaaaa',
+      '--if-fg-subtle': '#cccccc',
+      '--if-fg-strong': '#999999',
+      '--if-link': '#88aaff',
+      '--if-link-visited': '#cc99ff',
+      '--if-success': '#66cc88',
+      '--if-info': '#3b82f6',
+      '--if-info-subtle': '#3b82f6',
+      '--if-warning': '#ff9933',
+      '--if-danger': '#ff6666',
+      '--if-danger-subtle': '#fff0f1',
+      '--if-border-control': '#eeeeee'
+    });
+    assert.deepEqual(
+      fallbacks.map(f => f.pair),
+      [
+        'strong-on-bg',
+        'muted-on-bg',
+        'placeholder-on-bg',
+        'link-on-bg',
+        'link-visited-on-bg',
+        'success-on-bg',
+        'info-on-bg',
+        'info-on-tint',
+        'warning-on-bg',
+        'danger-on-bg',
+        'control-border-on-bg'
+      ]
+    );
+    // The IntraFind error tint stays: the look's own red on it is the look's business.
+    assert.deepEqual(tokens, { '--if-danger-subtle': '#fff0f1' });
+  });
+
+  it('drops the second colour too when the colour left in place still fails', () => {
+    const { fallbacks, tokens } = guardContrast({
+      '--if-fg': '#777777',
       '--if-bg': '#222222',
       '--if-surface': '#222222'
     });
-    assert.equal(fallbacks[0].token, '--if-bg');
+    assert.deepEqual(fallbacks[0].tokens.sort(), ['--if-bg', '--if-fg', '--if-surface']);
     assert.deepEqual(tokens, {});
   });
 
-  it('reports nothing for pairs without imported colours, and skips unparsable ones', () => {
+  it('keeps the colour that is fine when dropping the other one is enough', () => {
+    const { tokens } = guardContrast({ '--if-fg': '#3e444c', '--if-bg': '#3e444c' });
+    assert.deepEqual(tokens, { '--if-fg': '#3e444c' });
+  });
+
+  it('passes an import that is as good as the look where the look itself is lower', () => {
+    // Classic placeholder grey (#99a1af) is 2.6:1 on white; #8a929e is better.
+    assert.deepEqual(guardContrast({ '--if-fg-subtle': '#8a929e' }, 'classic').fallbacks, []);
+    assert.equal(guardContrast({ '--if-fg-subtle': '#8a929e' }, 'intrafind').fallbacks.length, 1);
+  });
+
+  it('treats a colour it cannot measure as failing', () => {
+    const { fallbacks, tokens } = guardContrast({ '--if-primary': 'oklch(90% 0.1 100)' });
+    assert.equal(fallbacks[0].ratio, null);
+    assert.deepEqual(tokens, {});
+  });
+
+  it('does not blame an imported page colour for a weak pair of the look itself', () => {
+    // Classic control borders (#d1d5dc) are below 3:1 on white already.
+    assert.deepEqual(
+      guardContrast({ '--if-bg': '#fafafa', '--if-surface': '#fafafa' }).fallbacks,
+      []
+    );
+  });
+
+  it('checks both looks by default, and drops nothing on its own result', () => {
     assert.deepEqual(guardContrast({}).fallbacks, []);
-    assert.deepEqual(guardContrast({ '--if-primary': 'oklch(90% 0.1 100)' }).fallbacks, []);
-    assert.deepEqual(guardContrast({ '--if-primary': '#ffe066' }, 'classic').fallbacks.length, 1);
+    const first = guardContrast({
+      '--if-primary': '#ffe066',
+      '--if-fg': '#777777',
+      '--if-bg': '#222222',
+      '--if-link': '#0052cc',
+      '--if-warning': '#ff9933'
+    });
+    assert.deepEqual(guardContrast(first.tokens).fallbacks, []);
+    assert.equal(guardContrast({ '--if-primary': '#ffe066' }, 'classic').fallbacks.length, 1);
   });
 });
