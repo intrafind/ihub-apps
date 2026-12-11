@@ -1,21 +1,29 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
-  MagnifyingGlassIcon
+  ChevronDoubleLeftIcon,
+  ChevronDoubleRightIcon,
+  MagnifyingGlassIcon,
+  XMarkIcon,
+  ArrowLeftIcon
 } from '@heroicons/react/24/outline';
 import { useSidebar } from '../contexts/SidebarContext';
 import { getAdminNavSections } from './AdminSidebarNavData';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
+import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useIntegrationRequestCount from '../hooks/useIntegrationRequestCount';
-import { ACTIVE_MARKER, ACTIVE_ROW_WEIGHT } from '../../../shared/components/shell/navStyles';
+import { localizeUiText } from '../../../utils/translationRefs';
+import BrandTitle from '../../../shared/components/BrandTitle';
+import { buildAssetUrl } from '../../../utils/runtimeBasePath';
+import IHubLogo from '../../../shared/components/IHubLogo';
 
 // Sections visible to content-admin-only users
 const CONTENT_ADMIN_SECTIONS = new Set(['overview', 'aiWorkspace']);
@@ -45,7 +53,7 @@ function NavBadge({ item, isCollapsed }) {
   );
 }
 
-function NavItem({ item, onNavigate }) {
+function NavItem({ item, isCollapsed }) {
   const location = useLocation();
   const isActive =
     item.href === '/admin'
@@ -54,15 +62,40 @@ function NavItem({ item, onNavigate }) {
 
   const Icon = item.icon;
 
+  if (isCollapsed) {
+    return (
+      <div className="relative group">
+        <Link
+          to={item.href}
+          aria-current={isActive ? 'page' : undefined}
+          className={`relative flex items-center justify-center h-9 w-9 mx-auto rounded-md transition-colors ${
+            isActive
+              ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
+              : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
+          }`}
+        >
+          <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <NavBadge item={item} isCollapsed />
+        </Link>
+        {/* Flyout tooltip */}
+        <div
+          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2 py-1 rounded-sm bg-gray-900 dark:bg-gray-700 text-white text-xs whitespace-nowrap z-50 opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+          role="tooltip"
+        >
+          {item.label}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Link
       to={item.href}
-      onClick={onNavigate}
       aria-current={isActive ? 'page' : undefined}
-      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
+      className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors border-l-2 ${
         isActive
-          ? `bg-primary-subtle text-primary-fg ${ACTIVE_ROW_WEIGHT} ${ACTIVE_MARKER}`
-          : 'text-fg-secondary hover:bg-sunken-hover hover:text-fg'
+          ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium'
+          : 'border-transparent text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
       }`}
     >
       <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -72,14 +105,38 @@ function NavItem({ item, onNavigate }) {
   );
 }
 
-function SectionHeader({ section, isExpanded, onToggle }) {
+function SectionHeader({ section, isCollapsed, isExpanded, onToggle, hasActiveChild }) {
   const Icon = section.icon;
+
+  if (isCollapsed) {
+    return (
+      <div className="relative group py-1">
+        <div
+          className={`flex items-center justify-center h-9 w-9 mx-auto rounded-md ${
+            hasActiveChild
+              ? 'text-indigo-600 dark:text-indigo-400'
+              : 'text-gray-500 dark:text-gray-400'
+          }`}
+          aria-hidden="true"
+        >
+          <Icon className="w-5 h-5 shrink-0" aria-hidden="true" />
+        </div>
+        <div
+          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2 py-1 rounded-sm bg-gray-900 dark:bg-gray-700 text-white text-xs whitespace-nowrap z-50 opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+          role="tooltip"
+        >
+          {section.label}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-expanded={isExpanded}
-      className="flex items-center w-full px-3 py-2 text-xs font-semibold uppercase tracking-wider text-fg-muted hover:text-fg transition-colors gap-1.5"
+      className="flex items-center w-full px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors gap-1.5"
     >
       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       <span className="flex-1 text-left">{section.label}</span>
@@ -92,9 +149,9 @@ function SectionHeader({ section, isExpanded, onToggle }) {
   );
 }
 
-function SidebarContent({ sections, onNavigate }) {
+function SidebarContent({ sections }) {
   const location = useLocation();
-  const { expandedSections, toggleSection, expandSection } = useSidebar();
+  const { isCollapsed, expandedSections, toggleSection, expandSection } = useSidebar();
 
   // Auto-expand section containing active route
   useEffect(() => {
@@ -117,29 +174,47 @@ function SidebarContent({ sections, onNavigate }) {
       {sections.map(section => {
         if (section.items.length === 0) return null;
 
-        // Single-item sections (like Overview and Integrations): the item without a header
-        if (section.items.length === 1) {
+        const isExpanded = expandedSections.has(section.id);
+        const hasActiveChild = section.items.some(item =>
+          item.href === '/admin'
+            ? location.pathname === '/admin'
+            : location.pathname.startsWith(item.href)
+        );
+
+        // Single-item sections (like Overview and Integrations): render item directly without collapse header
+        if (section.items.length === 1 && !isCollapsed) {
           return (
             <div key={section.id} className="px-2">
-              <NavItem item={section.items[0]} onNavigate={onNavigate} />
+              <NavItem item={section.items[0]} isCollapsed={false} />
             </div>
           );
         }
 
-        const isExpanded = expandedSections.has(section.id);
         return (
-          <div key={section.id} className="px-2">
-            <SectionHeader
-              section={section}
-              isExpanded={isExpanded}
-              onToggle={() => toggleSection(section.id)}
-            />
-            {isExpanded && (
-              <div className="space-y-0.5 mt-0.5 ml-2">
+          <div key={section.id} className={isCollapsed ? 'px-2 py-1' : 'px-2'}>
+            {!isCollapsed && (
+              <SectionHeader
+                section={section}
+                isCollapsed={isCollapsed}
+                isExpanded={isExpanded}
+                hasActiveChild={hasActiveChild}
+                onToggle={() => toggleSection(section.id)}
+              />
+            )}
+            {isCollapsed ? (
+              <div className="space-y-1">
                 {section.items.map(item => (
-                  <NavItem key={item.key} item={item} onNavigate={onNavigate} />
+                  <NavItem key={item.key} item={item} isCollapsed={true} />
                 ))}
               </div>
+            ) : (
+              isExpanded && (
+                <div className="space-y-0.5 mt-0.5 ml-2">
+                  {section.items.map(item => (
+                    <NavItem key={item.key} item={item} isCollapsed={false} />
+                  ))}
+                </div>
+              )
             )}
           </div>
         );
@@ -148,23 +223,20 @@ function SidebarContent({ sections, onNavigate }) {
   );
 }
 
-/**
- * The admin navigation: the content of the shell's area panel while the Admin
- * rail item is active. The admin search (Cmd+K) at the top, then the sections
- * of `AdminSidebarNavData.js`; content admins see only theirs.
- *
- * The shell's rail does what the old sidebar's own rail, brand and "Back to
- * iHub" link did.
- *
- * @param {Object} props
- * @param {() => void} [props.onNavigate] - Called when a link was followed (closes the drawer or the overlay).
- * @returns {JSX.Element}
- */
-export default function AdminSidebar({ onNavigate }) {
-  const { t } = useTranslation();
+export default function AdminSidebar({ onMobileToggle }) {
+  const { t, i18n } = useTranslation();
+  const currentLanguage = i18n.language;
   const { platformConfig } = usePlatformConfig();
+  const { uiConfig } = useUIConfig();
   const { user } = useAuth();
   const featureFlags = useFeatureFlags();
+  const { isCollapsed, isMobileOpen, toggle, closeMobile } = useSidebar();
+  const drawerRef = useRef(null);
+
+  const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
+  const logoAlt =
+    localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
+    t('product.nameShort', 'iHub');
 
   const adminPages = platformConfig?.admin?.pages || {};
   const showAdminPage = key => adminPages[key] !== false;
@@ -198,26 +270,206 @@ export default function AdminSidebar({ onNavigate }) {
       });
   }
 
-  return (
-    <nav
-      aria-label={t('admin.sidebar.navLabel', 'Admin navigation')}
-      className="flex flex-1 min-h-0 flex-col"
-      data-testid="admin-panel"
-    >
-      {/* Named by its visible text, shortcut included (WCAG 2.5.3). */}
-      <div className="px-3 pb-2 border-b border-line">
-        <button
-          type="button"
-          onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
-          className="flex items-center w-full gap-2 px-3 py-2 text-sm text-fg-muted bg-bg border border-line rounded-lg hover:bg-sunken-hover transition-colors"
-        >
-          <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span className="flex-1 text-left text-xs">
-            {t('admin.sidebar.searchPlaceholder', 'Search admin... Cmd+K')}
-          </span>
-        </button>
+  // Trap focus in mobile drawer and close on Escape
+  useEffect(() => {
+    if (!isMobileOpen) return;
+
+    const handleKeyDown = e => {
+      if (e.key === 'Escape') {
+        closeMobile();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, closeMobile]);
+
+  const sidebarBody = (
+    <>
+      {/* Branded header — mirrors the user-facing sidebar */}
+      {isCollapsed ? (
+        <div className="flex flex-col items-center gap-1.5 pt-4 pb-2">
+          <Link
+            to="/"
+            title={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
+            className="rounded-lg p-0.5 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            {logoSrc ? (
+              <img src={logoSrc} alt={logoAlt} className="w-7 h-7 object-contain" />
+            ) : (
+              <IHubLogo size={28} />
+            )}
+          </Link>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={t('admin.sidebar.expand', 'Expand sidebar')}
+            className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            <ChevronDoubleRightIcon className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div className="px-4 pt-4 pb-2 flex items-center gap-2.5">
+          <Link
+            to="/"
+            title={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
+            className="flex items-center gap-2.5 flex-1 min-w-0 rounded-lg -ml-1 pl-1 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          >
+            {logoSrc ? (
+              <img src={logoSrc} alt={logoAlt} className="w-8 h-8 object-contain flex-none" />
+            ) : (
+              <div className="flex-none">
+                <IHubLogo size={30} />
+              </div>
+            )}
+            <div className="flex-1 min-w-0 leading-tight">
+              <div className="text-base text-gray-900 dark:text-gray-100 truncate">
+                <BrandTitle uiConfig={uiConfig} currentLanguage={currentLanguage} />
+              </div>
+              <div className="text-xs text-gray-500 dark:text-gray-400 tracking-wide uppercase">
+                {t('admin.sidebar.adminPanel', 'Admin Panel')}
+              </div>
+            </div>
+          </Link>
+          <button
+            type="button"
+            onClick={toggle}
+            aria-label={t('admin.sidebar.collapse', 'Collapse sidebar')}
+            className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300 transition-colors flex-none"
+          >
+            <ChevronDoubleLeftIcon className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Back to the main app */}
+      <div className={`${isCollapsed ? 'px-2' : 'px-3'} pb-2`}>
+        {isCollapsed ? (
+          <div className="relative group">
+            <Link
+              to="/"
+              aria-label={t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
+              className="flex items-center justify-center h-9 w-9 mx-auto rounded-md text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+            >
+              <ArrowLeftIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
+            </Link>
+            <div
+              className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-2 py-1 rounded-sm bg-gray-900 dark:bg-gray-700 text-white text-xs whitespace-nowrap z-50 opacity-0 pointer-events-none group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+              role="tooltip"
+            >
+              {t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}
+            </div>
+          </div>
+        ) : (
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+          >
+            <ArrowLeftIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}</span>
+          </Link>
+        )}
       </div>
-      <SidebarContent sections={sections} onNavigate={onNavigate} />
-    </nav>
+
+      {/* Search stub */}
+      {!isCollapsed && (
+        <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+          {/* Named by its visible text, shortcut included (WCAG 2.5.3). */}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
+            className="flex items-center w-full gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-md hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+          >
+            <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="flex-1 text-left text-xs">
+              {t('admin.sidebar.searchPlaceholder', 'Search admin... Cmd+K')}
+            </span>
+          </button>
+        </div>
+      )}
+
+      <SidebarContent sections={sections} />
+    </>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside
+        className={`hidden md:flex flex-col h-full bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 transition-all duration-200 shrink-0 ${
+          isCollapsed ? 'w-18' : 'w-71'
+        }`}
+      >
+        <nav
+          aria-label={t('admin.sidebar.navLabel', 'Admin navigation')}
+          className="flex flex-col h-full"
+        >
+          {sidebarBody}
+        </nav>
+      </aside>
+
+      {/* Mobile: backdrop + off-canvas drawer */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/50 md:hidden"
+          aria-hidden="true"
+          onClick={closeMobile}
+        />
+      )}
+      <aside
+        ref={drawerRef}
+        className={`fixed inset-y-0 left-0 z-40 flex flex-col w-72 bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 transform transition-transform duration-200 md:hidden ${
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+        aria-label={t('admin.sidebar.navLabel', 'Admin navigation')}
+        // Off-screen while closed: inert keeps its links out of the Tab order
+        // and the accessibility tree (on desktop it is display: none anyway).
+        inert={!isMobileOpen}
+      >
+        {/* Mobile drawer header */}
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">
+          <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+            {t('admin.sidebar.adminPanel', 'Admin Panel')}
+          </span>
+          <button
+            type="button"
+            onClick={closeMobile}
+            aria-label={t('admin.sidebar.closeMenu', 'Close menu')}
+            className="p-1 rounded-md text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+          >
+            <XMarkIcon className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <nav className="flex flex-col flex-1 overflow-hidden">
+          {/* Back to the main app */}
+          <div className="px-3 pt-3 pb-1">
+            <Link
+              to="/"
+              onClick={closeMobile}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
+            >
+              <ArrowLeftIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{t('admin.sidebar.backToApp', 'Back to $t(product.nameShort)')}</span>
+            </Link>
+          </div>
+          {/* Search stub (always expanded in mobile) */}
+          <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('admin:open-palette'))}
+              className="flex items-center w-full gap-2 px-3 py-1.5 text-sm text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-md"
+            >
+              <MagnifyingGlassIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="text-xs">
+                {t('admin.sidebar.searchPlaceholder', 'Search admin... Cmd+K')}
+              </span>
+            </button>
+          </div>
+          <SidebarContent sections={sections} />
+        </nav>
+      </aside>
+    </>
   );
 }

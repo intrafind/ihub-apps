@@ -584,7 +584,7 @@ function SourcesPanel({
   // not visible here ("Add to email", "Copy link").
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
-  // `md`, where the sheet becomes the side panel (as in the shell's area panel).
+  // `md`, where the sheet becomes the side panel (as in AppSidebar).
   const isSidePanel = useMediaQuery('(min-width: 768px)');
   // Focus goes back to what opened the panel (see `returnFocus`), so the trap
   // does not restore it.

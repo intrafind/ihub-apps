@@ -7,8 +7,8 @@
  *
  * The settings come from the `header`, `footer`, `sidebar`, `mode` and `language` URL parameters.
  * `mode=family` in embed mode is the hosted mode (`hostedMode`): iHub inside a product of the same
- * family, such as iFinder, which brings its own app bar. iHub then hides its header, rail, brand
- * and account controls but keeps its area panel (`Layout.jsx`, `shell/AppShell.jsx`). Outside embed mode
+ * family, such as iFinder, which brings its own app bar. iHub then hides its header, brand and
+ * account controls but keeps its chat panel (`Layout.jsx`, `AppSidebar.jsx`). Outside embed mode
  * there is no hosted mode. A normal
  * browser session remembers them in `localStorage`. In embed mode (`?embed=true`, or an embed
  * entry such as `client/nextcloud/full-app-entry.jsx`; see `embedMode.js`) they are kept in the

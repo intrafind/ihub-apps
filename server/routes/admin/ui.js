@@ -629,27 +629,6 @@ export default function registerAdminUIRoutes(app) {
           throw new ServiceError('BAD_REQUEST', `startPage.${field} must be a localized object`);
         }
       }
-      // The optional "Search with iFinder" card of the home page. A missing key means no card.
-      // The URL ends up in a link, so only an absolute http(s) URL is accepted.
-      if (startPage.searchCard !== undefined && startPage.searchCard !== null) {
-        const { searchCard } = startPage;
-        if (typeof searchCard !== 'object' || Array.isArray(searchCard)) {
-          throw new ServiceError('BAD_REQUEST', 'startPage.searchCard must be an object');
-        }
-        if (
-          typeof searchCard.url !== 'string' ||
-          searchCard.url.length > 2048 ||
-          !/^https?:\/\/[^\s]+$/i.test(searchCard.url)
-        ) {
-          throw new ServiceError(
-            'BAD_REQUEST',
-            'startPage.searchCard.url must be an absolute http(s) URL'
-          );
-        }
-        if (searchCard.description !== undefined && searchCard.description !== null) {
-          validateLocalizedMap(searchCard.description, 'startPage.searchCard.description');
-        }
-      }
       // `defaultPage` decides what the "/" route shows. Anything but "start"
       // redirects to another route, so the ids it points at reach a URL path
       // and get the same treatment as `defaultAppId` above.

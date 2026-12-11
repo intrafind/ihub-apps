@@ -52,8 +52,8 @@ The chat's workspace pane (files and sources next to the chat, see
 [Artifacts → The workspace pane](artifacts.md#the-workspace-pane)) is a labelled region
 ("Workspace: <name>") inside `<main>`, not a dialog, while it is docked or full screen; below
 1024px and on embedded surfaces it is a modal sheet with a focus trap. While it is open a second
-skip link, **Skip to workspace**, leads to its heading. **F6 / Shift+F6** cycle rail → panel → chat
-messages → composer → pane (on other pages: rail → panel → page), **Ctrl/Cmd+.** opens and closes it, and **Esc** closes the innermost
+skip link, **Skip to workspace**, leads to its heading. **F6 / Shift+F6** cycle sidebar → chat
+messages → composer → pane, **Ctrl/Cmd+.** opens and closes it, and **Esc** closes the innermost
 layer only (menu, selection chip, composer dock, full screen, pane) and never from the composer.
 The divider is a focusable `role="separator"` with a value, resized with the arrow keys and
 Home/End. One polite live region per pane announces copies and width changes; streamed answer

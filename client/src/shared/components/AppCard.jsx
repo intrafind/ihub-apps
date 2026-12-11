@@ -17,7 +17,7 @@ import { getLocalizedContent } from '../../utils/localizeContent';
  * is nested in anything interactive.
  *
  * Variants:
- * - `tile`: the card of the apps list and the start page's Apps card.
+ * - `tile`: the card of the apps list.
  * - `row`: one compact line for narrow places (the Office task pane, `AppListPanel`).
  *
  * Structural class hooks (`app-card`, `app-card-icon`, `app-card-name`,

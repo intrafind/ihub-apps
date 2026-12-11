@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import Icon from '../../../shared/components/Icon';
@@ -10,9 +10,6 @@ import useApps from '../../../shared/hooks/useApps';
 import useChats, { useChatPersistence } from '../../../shared/hooks/useChats';
 import useFavorites from '../../../shared/hooks/useFavorites';
 import IHubLogo from '../../../shared/components/IHubLogo';
-import AppCard from '../../../shared/components/AppCard';
-import StarterCard from '../../../shared/components/StarterCard';
-import { isUserApp } from '../components/UserAppBadge';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { localizeUiText } from '../../../utils/translationRefs';
 import { rankAppShortcuts, readAppShortcutConfig } from '../../../utils/appShortcuts';
@@ -37,12 +34,8 @@ export default function StartPage() {
   // Durable chats — inert (no request, empty list) when the capability is off
   // or the viewer cannot own chats.
   const chatsEnabled = useChatPersistence();
-  const { chats, loading: chatsLoading } = useChats();
-  const {
-    favorites: favoriteAppIds,
-    isFavorite,
-    toggleFavorite
-  } = useFavorites('ihub_favorite_apps');
+  const { chats } = useChats();
+  const { favorites: favoriteAppIds } = useFavorites('ihub_favorite_apps');
 
   // Leaving an app for "/" must not keep that app's colour on the classic header.
   useEffect(() => {
@@ -80,32 +73,25 @@ export default function StartPage() {
   // under the user's cursor. Only the `recent` mode needs the list at all.
   const recentAppIds = useMemo(() => (mode === 'recent' ? getRecentAppIds() : []), [mode]);
 
-  // The favourites the order is built from, read once per visit like the recent apps: a star set
-  // or cleared here (or in the panel) changes the star, not the place of the card, so a card
-  // neither jumps under the cursor nor drops out of the capped list, and the chat input above
-  // keeps its app. The next visit ranks by the new favourites.
-  const [visitFavoriteAppIds] = useState(() => favoriteAppIds);
-
   // Favorites first, then the admin's default apps, then the rest by mode.
   const rankedApps = useMemo(
     () =>
       rankAppShortcuts(apps, {
-        favoriteAppIds: visitFavoriteAppIds,
+        favoriteAppIds,
         featuredAppIds,
         mode,
         recentAppIds,
         currentLanguage
       }),
-    [apps, visitFavoriteAppIds, featuredAppIds, mode, recentAppIds, currentLanguage]
+    [apps, favoriteAppIds, featuredAppIds, mode, recentAppIds, currentLanguage]
   );
 
   // Default app: admin-configured via uiConfig.startPage.defaultAppId; when it
   // is unset or not accessible to this user, the top-ranked chat app. Shared
-  // with the panel's "New chat" button so both open the same app (the panel
-  // follows a star at once, this page on its next visit).
+  // with the sidebar's "New chat" button so both open the same app.
   const defaultApp = useMemo(
-    () => pickDefaultChatApp(apps, visitFavoriteAppIds, uiConfig),
-    [apps, visitFavoriteAppIds, uiConfig]
+    () => pickDefaultChatApp(apps, favoriteAppIds, uiConfig),
+    [apps, favoriteAppIds, uiConfig]
   );
 
   // Featured apps: the top of the shared ranking, capped by the admin's count.
@@ -114,18 +100,12 @@ export default function StartPage() {
     [rankedApps, startPageCount]
   );
 
-  // The optional "Search with iFinder" card (`ui.json` `startPage.searchCard`); only an
-  // absolute http(s) URL counts.
-  const searchCard = /^https?:\/\//i.test(uiConfig?.startPage?.searchCard?.url || '')
-    ? uiConfig.startPage.searchCard
-    : null;
-
-  // The five most recent stored chats. `GET /api/chats` returns the stored
+  // The three most recent stored chats. `GET /api/chats` returns the stored
   // document only, so the app's colour and icon are joined from the apps list
   // this page already has.
   const recentChats = useMemo(() => {
     if (!chatsEnabled) return [];
-    return chats.slice(0, 5).map(chat => {
+    return chats.slice(0, 3).map(chat => {
       const app = apps.find(a => a.id === chat.appId);
       return {
         id: chat.id,
@@ -151,7 +131,7 @@ export default function StartPage() {
   }
 
   return (
-    <div className="min-h-full flex flex-col items-center justify-center gap-8 px-6 py-12">
+    <div className="min-h-full flex flex-col items-center justify-center px-6 py-12">
       <div className="w-full max-w-2xl">
         {/* Logo + greeting */}
         <div className="flex flex-col items-center text-center mb-8">
@@ -171,7 +151,7 @@ export default function StartPage() {
         {/* Default chat input — renders the real app input (uploads, prompts,
             placeholder, input mode, tools) and starts the chat on submit. */}
         {showDefaultApp && defaultApp && (
-          <div>
+          <div className="mb-8">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
                 <span
@@ -192,9 +172,7 @@ export default function StartPage() {
               </button>
             </div>
 
-            {/* Keyed by the app: should the default app still change (the apps list reloaded),
-                a draft never goes to an app other than the one shown above it. */}
-            <AppChatStarter key={defaultApp.id} app={defaultApp} pickProjects />
+            <AppChatStarter app={defaultApp} pickProjects />
           </div>
         )}
 
@@ -213,103 +191,82 @@ export default function StartPage() {
                 t('startPage.noApps', 'No apps are available for your account yet.')}
           </p>
         )}
-      </div>
 
-      {/* Starter cards: Apps, Recent chats and, when configured, Search with iFinder.
-          Two columns once their container is 850 px wide. */}
-      {(featuredApps.length > 0 || chatsEnabled || searchCard) && (
-        <div className="@container w-full max-w-5xl">
-          <div className="grid grid-cols-1 gap-4 @[850px]:grid-cols-2">
-            {featuredApps.length > 0 && (
-              <StarterCard
-                icon="table-cells"
-                title={t('startPage.cards.apps.title', 'Apps')}
-                help={t('startPage.cards.apps.help', 'Your favourite and featured apps.')}
-                footer={{ to: '/apps', label: t('startPage.browseAllApps', 'Browse all apps') }}
-                testId="starter-card-apps"
+        {/* Jump into an app */}
+        {featuredApps.length > 0 && (
+          <div className="mb-7">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
+                {t('startPage.jumpIntoApp', 'Jump into an app')}
+              </h2>
+              <button
+                onClick={() => navigate('/apps')}
+                className="text-sm text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
               >
-                <ul className="grid gap-2">
-                  {featuredApps.map(app => (
-                    <li key={app.id}>
-                      <AppCard
-                        app={app}
-                        language={currentLanguage}
-                        // An app offered to the viewer opens where the offer is answered.
-                        to={
-                          isUserApp(app) && app.permissions?.canAcceptOffer === true
-                            ? `/apps/${encodeURIComponent(app.id)}/edit`
-                            : `/apps/${app.id}`
-                        }
-                        isFavorite={isFavorite(app.id)}
-                        onToggleFavorite={(_event, appId) => toggleFavorite(appId)}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </StarterCard>
-            )}
-
-            {chatsEnabled && (
-              <StarterCard
-                icon="chat-bubble-left-right"
-                title={t('startPage.cards.recent.title', 'Recent chats')}
-                footer={{ to: '/chats', label: t('startPage.cards.recent.allChats', 'All chats') }}
-                testId="starter-card-recent"
-              >
-                {recentChats.length === 0 ? (
-                  <p className="text-sm text-fg-muted">
-                    {chatsLoading
-                      ? t('sidebar.loadingChats', 'Loading…')
-                      : t('sidebar.noChats', 'No chats yet')}
-                  </p>
-                ) : (
-                  <ul className="grid gap-1">
-                    {recentChats.map(chat => (
-                      <li key={chat.id}>
-                        <Link
-                          to={chat.appId ? `/apps/${chat.appId}/c/${chat.id}` : '/chats'}
-                          className="flex items-center gap-2.5 rounded-lg px-2 py-2 text-sm text-fg-secondary hover:bg-subtle"
-                        >
-                          <span
-                            className="w-6 h-6 rounded-md flex items-center justify-center flex-none text-white"
-                            style={{ backgroundColor: chat.appColor }}
-                            aria-hidden="true"
-                          >
-                            <Icon name={chat.appIcon} size="sm" className="w-3.5 h-3.5" />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate">
-                            {chat.title || t('chatHistory.untitled', 'Untitled chat')}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </StarterCard>
-            )}
-
-            {searchCard && (
-              <StarterCard
-                icon="magnifying-glass"
-                title={t('startPage.cards.search.title', 'Search with iFinder')}
-                footer={{
-                  href: searchCard.url,
-                  label: t('startPage.cards.search.open', 'Open iFinder Search')
-                }}
-                testId="starter-card-search"
-              >
-                <p className="text-sm text-fg-secondary">
-                  {getLocalizedContent(searchCard.description, currentLanguage) ||
-                    t(
-                      'startPage.cards.search.description',
-                      'Find documents, people and answers across your organisation.'
-                    )}
-                </p>
-              </StarterCard>
-            )}
+                {t('startPage.browseAllApps', 'Browse all apps')} →
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {featuredApps.map(app => {
+                const name = getLocalizedContent(app.name, currentLanguage) || app.id;
+                const desc = getLocalizedContent(app.description, currentLanguage) || '';
+                return (
+                  <button
+                    key={app.id}
+                    onClick={() => navigate(`/apps/${app.id}`)}
+                    className="flex items-center gap-3 px-4 py-3.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-left hover:border-gray-300 dark:hover:border-gray-600 hover:shadow-md transition-all"
+                  >
+                    <span
+                      className="w-10 h-10 rounded-xl flex items-center justify-center flex-none text-white"
+                      style={{ backgroundColor: app.color || '#4f46e5' }}
+                    >
+                      <Icon name={app.icon} size="md" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold text-[0.9062rem] text-gray-900 dark:text-gray-100 truncate">
+                        {name}
+                      </span>
+                      <span className="block text-[0.7812rem] text-gray-500 dark:text-gray-400 truncate">
+                        {desc}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Pick up where you left off — the viewer's most recent stored chats */}
+        {recentChats.length > 0 && (
+          <div>
+            <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mb-3">
+              {t('startPage.pickUpWhereYouLeftOff', 'Pick up where you left off')}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {recentChats.map(chat => (
+                <button
+                  key={chat.id}
+                  onClick={() =>
+                    navigate(chat.appId ? `/apps/${chat.appId}/c/${chat.id}` : '/chats')
+                  }
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all max-w-xs"
+                >
+                  <span
+                    className="w-5 h-5 rounded-md flex items-center justify-center flex-none text-white"
+                    style={{ backgroundColor: chat.appColor }}
+                  >
+                    <Icon name={chat.appIcon} size="sm" className="w-3 h-3" />
+                  </span>
+                  <span className="truncate">
+                    {chat.title || t('chatHistory.untitled', 'Untitled chat')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

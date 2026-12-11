@@ -1,12 +1,9 @@
-// SPDX-FileCopyrightText: IntraFind Software AG
-// SPDX-License-Identifier: LicenseRef-iHub-Apps
-
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 /**
- * The Recents section of the shell's Chat panel (the former sidebar).
+ * The sidebar's Recents section.
  *
  * Its rows carry the same actions as the full history page, but in a much
  * tighter target: the row is a link, the rename and delete buttons are
@@ -107,31 +104,13 @@ jest.mock('../../../client/src/features/auth/components/UserAuthMenu', () => ({
   __esModule: true,
   default: () => null
 }));
-jest.mock('../../../client/src/features/tasks/hooks/useScheduledTasks', () => ({
-  ...jest.requireActual('../../../client/src/features/tasks/hooks/useScheduledTasks'),
-  __esModule: true,
-  useScheduledTasksAvailable: () => true,
-  useCanCreateScheduledTasks: () => true,
-  useScheduledTaskNotifications: () => ({ count: 2 })
-}));
-jest.mock('../../../client/src/features/projects/hooks/useProjects', () => ({
-  ...jest.requireActual('../../../client/src/features/projects/hooks/useProjects'),
-  __esModule: true,
-  useProjectsAvailability: () => ({ userProjectsEnabled: true })
-}));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   __esModule: true,
   buildAssetUrl: path => `/${path}`,
   buildApiUrl: path => `/api/${path}`
 }));
 
-jest.mock('../../../client/src/features/admin/components/AdminSidebar', () => ({
-  __esModule: true,
-  default: () => <nav aria-label="Admin navigation" />
-}));
-
-const ChatPanel = require('../../../client/src/shared/components/shell/ChatPanel').default;
-const AdminPanel = require('../../../client/src/shared/components/shell/AdminPanel').default;
+const AppSidebar = require('../../../client/src/shared/components/AppSidebar').default;
 const { invalidateChatsCache } = require('../../../client/src/shared/hooks/useChats');
 
 const chatDoc = (id, title, appId = 'acme') => ({
@@ -152,7 +131,7 @@ function LocationProbe() {
 async function renderSidebar(path = '/apps/acme') {
   const view = render(
     <MemoryRouter initialEntries={[path]}>
-      <ChatPanel />
+      <AppSidebar />
       <LocationProbe />
     </MemoryRouter>
   );
@@ -202,9 +181,9 @@ describe('the row actions', () => {
     const remove = container.querySelector('[aria-label="Delete chat"]');
 
     expect(rename.className).toContain('opacity-0');
-    expect(rename.className).toContain('[@media(hover:none)]:opacity-100');
+    expect(rename.className).toContain('max-md:opacity-100');
     expect(remove.className).toContain('opacity-0');
-    expect(remove.className).toContain('[@media(hover:none)]:opacity-100');
+    expect(remove.className).toContain('max-md:opacity-100');
   });
 });
 
@@ -272,25 +251,6 @@ describe('deleting a chat from the sidebar', () => {
     expect(mockApi.deleteChat).toHaveBeenCalledWith('chat-2');
     expect(screen.getByTestId('location').textContent).toBe('/apps/acme/c/chat-9');
     expect(sessionStorage.getItem('ai_hub_chat_id_acme')).toBe('chat-9');
-  });
-});
-
-describe('the delete dialog and the shell', () => {
-  test('closes only the phone drawer: the overlay stays, so the focus can return into it', async () => {
-    const onNavigate = jest.fn();
-    const onCloseDrawer = jest.fn();
-    const { container } = render(
-      <MemoryRouter initialEntries={['/apps/acme']}>
-        <ChatPanel onNavigate={onNavigate} onCloseDrawer={onCloseDrawer} />
-      </MemoryRouter>
-    );
-    await waitFor(() => expect(screen.getByText('First chat')).toBeInTheDocument());
-    await act(async () => {
-      fireEvent.click(container.querySelector('[aria-label="Delete chat"]'));
-    });
-    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-    expect(onCloseDrawer).toHaveBeenCalledTimes(1);
-    expect(onNavigate).not.toHaveBeenCalled();
   });
 });
 
@@ -435,81 +395,5 @@ describe('how many chats the Recents section shows', () => {
     expect(rowCount(container)).toBe(0);
     expect(screen.queryByText('No chats match')).toBeNull();
     expect(screen.queryByText('No chats yet')).toBeNull();
-  });
-});
-
-describe('outside the panel', () => {
-  test('the delete status is announced from outside the panel, which may be hidden by then', async () => {
-    // On a phone or over the page the panel closes (hidden and inert) before the confirmation
-    // opens; a live region inside it would never be read.
-    mockApi.fetchChats.mockResolvedValue({
-      items: [chatDoc('chat-2', 'Second chat', 'legal-review')],
-      nextCursor: null
-    });
-    render(
-      <MemoryRouter initialEntries={['/apps/acme']}>
-        <section data-testid="panel">
-          <ChatPanel />
-        </section>
-      </MemoryRouter>
-    );
-    await waitFor(() => expect(screen.getByText('Second chat')).toBeInTheDocument());
-    await deleteFirstChat(screen.getByTestId('panel'));
-    const status = await screen.findByTestId('chat-panel-status');
-    await waitFor(() => expect(status).toHaveTextContent('Chat deleted'));
-    expect(screen.getByTestId('panel').contains(status)).toBe(false);
-  });
-});
-
-describe('without the rail (hosted mode)', () => {
-  test('the panel lists the areas the rail would have offered, with the new task runs', async () => {
-    render(
-      <MemoryRouter initialEntries={['/tasks']}>
-        <ChatPanel area="tasks" withRailLinks />
-      </MemoryRouter>
-    );
-    await waitFor(() => expect(mockApi.fetchChats).toHaveBeenCalled());
-    expect(screen.getByRole('link', { name: 'Projects' })).toHaveAttribute('href', '/projects');
-    const tasks = screen.getByRole('link', { name: /^Scheduled tasks/ });
-    expect(tasks).toHaveAttribute('href', '/tasks');
-    expect(tasks).toHaveAttribute('aria-current', 'page');
-    // (This test's t() leaves the count placeholder in place.)
-    expect(tasks).toHaveTextContent(/new/);
-    expect(screen.getByRole('link', { name: 'Library' })).toHaveAttribute('href', '/prompts');
-  });
-
-  test('with the rail there, the panel does not repeat them', async () => {
-    await renderSidebar();
-    expect(screen.queryByRole('link', { name: 'Projects' })).toBeNull();
-    expect(screen.queryByTestId('chat-panel-areas')).toBeNull();
-  });
-});
-
-describe('the Admin panel without the rail (hosted mode)', () => {
-  test('starts with Home and Chat, the way back out of the admin', () => {
-    sessionStorage.setItem('ihub_last_chat_route', '/apps/acme/c/7');
-    const onNavigate = jest.fn();
-    render(
-      <MemoryRouter initialEntries={['/admin/models']}>
-        <AdminPanel withRailLinks onNavigate={onNavigate} />
-      </MemoryRouter>
-    );
-    const areas = screen.getByTestId('admin-panel-areas');
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/apps/acme/c/7');
-    // Only Home and Chat: the admin navigation follows.
-    expect(areas.querySelectorAll('a')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(onNavigate).toHaveBeenCalled();
-  });
-
-  test('with the rail there, it lists only the admin navigation', () => {
-    render(
-      <MemoryRouter initialEntries={['/admin/models']}>
-        <AdminPanel />
-      </MemoryRouter>
-    );
-    expect(screen.queryByTestId('admin-panel-areas')).toBeNull();
-    expect(screen.getByRole('navigation', { name: 'Admin navigation' })).toBeInTheDocument();
   });
 });

@@ -240,6 +240,7 @@
   "client/src/features/workflows/pages/WorkflowExecutionPage.jsx": 1,
   "client/src/features/workspace/components/SourceDetail.jsx": 3,
   "client/src/features/workspace/components/WorkspacePane.jsx": 2,
+  "client/src/shared/components/AppSidebar.jsx": 3,
   "client/src/shared/components/ConfirmDialog.jsx": 2,
   "client/src/shared/components/DynamicLanguageEditor.jsx": 1,
   "client/src/shared/components/ErrorBoundary.jsx": 1,
@@ -247,6 +248,5 @@
   "client/src/shared/components/MemoryEditor.jsx": 2,
   "client/src/shared/components/SecretRevealDialog.jsx": 2,
   "client/src/shared/components/TransferOwnerDialog.jsx": 1,
-  "client/src/shared/components/shell/ChatPanel.jsx": 3,
   "client/src/shared/contexts/AiAcknowledgementContext.jsx": 2
 }

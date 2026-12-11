@@ -102,8 +102,7 @@ function LanguageSelector({ variant = 'header' }) {
   // Compact variant for the sidebar: a small button showing just the current
   // language code (EN/DE); clicking opens a popover with the full names so it
   // never overlaps the neighbouring user button.
-  if (variant === 'sidebar' || variant === 'rail') {
-    const isRail = variant === 'rail';
+  if (variant === 'sidebar') {
     const current = (i18n.language || 'en').split('-')[0];
     return (
       <div className="relative flex-none" ref={compactRef}>
@@ -117,31 +116,23 @@ function LanguageSelector({ variant = 'header' }) {
           // The visible text (the language code) must be part of the accessible
           // name (WCAG 2.5.3, axe label-content-name-mismatch).
           aria-label={`${t('common.selectLanguage', 'Select language')}: ${current.toUpperCase()}`}
-          // Hover outside the rail: the fill derived from a customised page
-          // colour, else the Classic gray-50 / gray-800 (no token has that pair).
-          className={
-            isRail
-              ? 'w-10 h-10 flex items-center justify-center rounded-xl text-xs font-semibold text-fg-muted hover:bg-sunken-hover hover:text-fg'
-              : 'flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-[var(--ih-sunken-hover,var(--color-gray-50))] dark:hover:bg-sunken-hover focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
-          }
+          // Hover: the fill derived from a customised page colour, else the
+          // Classic gray-50 / gray-800 (no token has that pair).
+          className="flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-[var(--ih-sunken-hover,var(--color-gray-50))] dark:hover:bg-sunken-hover focus:outline-hidden focus:ring-1 focus:ring-indigo-400"
         >
           {current.toUpperCase()}
-          {!isRail && (
-            <Icon
-              name="chevron-down"
-              size="xs"
-              className={`transition-transform ${open ? 'rotate-180' : ''}`}
-            />
-          )}
+          <Icon
+            name="chevron-down"
+            size="xs"
+            className={`transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
         {open && (
           <ul
             ref={menuRef}
             role="menu"
             aria-label={t('common.selectLanguage', 'Select language')}
-            className={`absolute ${
-              isRail ? 'bottom-0 left-full ml-2' : 'bottom-full right-0 mb-2'
-            } min-w-32 bg-surface rounded-lg shadow-xl border border-line py-1 z-50`}
+            className="absolute bottom-full right-0 mb-2 min-w-32 bg-surface rounded-lg shadow-xl border border-line py-1 z-50"
           >
             {availableLanguages.map(lang => (
               <li key={lang.code} role="none">

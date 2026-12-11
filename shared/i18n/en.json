@@ -715,7 +715,8 @@
       "signIn": "Sign In",
       "closeLogin": "Close login dialog",
       "usage": "Usage",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "help": "Help"
     },
     "userMenu": "User menu"
   },
@@ -6284,9 +6285,15 @@
       }
     },
     "sidebar": {
+      "backToApp": "Back to $t(product.nameShort)",
+      "adminPanel": "Admin Panel",
+      "expand": "Expand sidebar",
+      "collapse": "Collapse sidebar",
       "search": "Search admin...",
       "searchPlaceholder": "Search admin... Cmd+K",
       "navLabel": "Admin navigation",
+      "openMenu": "Open menu",
+      "closeMenu": "Close menu",
       "sections": {
         "overview": "Overview",
         "aiWorkspace": "AI Workspace",
@@ -9922,6 +9929,7 @@
       "actionRunBackup": "Run Backup",
       "actionCheckUpdates": "Check for Updates"
     },
+    "skipToContent": "Skip to content",
     "checkingAuth": "Checking authentication...",
     "accessRequired": "Admin Access Required",
     "accessRequiredDesc": "Admin access requires authentication with admin privileges.",
@@ -11926,32 +11934,19 @@
     "openApp": "Open full app",
     "jumpIntoApp": "Jump into an app",
     "browseAllApps": "Browse all apps",
+    "pickUpWhereYouLeftOff": "Pick up where you left off",
     "inputUnavailable": "The chat input could not be loaded. Open the app to start a conversation.",
     "appsUnavailable": "Apps could not be loaded. Please try again later.",
     "noApps": "No apps are available for your account yet.",
     "greetingWithName": "{{greeting}}, {{name}}!",
-    "greetingNoName": "{{greeting}}!",
-    "cards": {
-      "helpLabel": "About {{title}}",
-      "apps": {
-        "title": "Apps",
-        "help": "Your favourite and featured apps."
-      },
-      "recent": {
-        "title": "Recent chats",
-        "allChats": "All chats"
-      },
-      "search": {
-        "title": "Search with iFinder",
-        "open": "Open iFinder Search",
-        "description": "Find documents, people and answers across your organisation."
-      }
-    }
+    "greetingNoName": "{{greeting}}!"
   },
   "sidebar": {
+    "navigation": "Navigation",
     "newChat": "New chat",
     "prompts": "Prompts",
     "library": "Library",
+    "browseApps": "Browse all apps",
     "apps": "Apps",
     "recents": "Recents",
     "allApps": "All apps",
@@ -11959,11 +11954,15 @@
     "search": "Search",
     "searchPlaceholder": "Search chats & apps",
     "searchChatsApps": "Search chats & apps",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "home": "Home",
     "loadingApps": "Loading…",
     "noAppsMatch": "No apps match",
     "openMenu": "Open navigation",
     "closeMenu": "Close navigation",
     "noApps": "No apps available",
+    "label": "Sidebar",
     "searchApps": "Search apps",
     "appsUnavailable": "Apps could not be loaded",
     "loadingChats": "Loading…",
@@ -14938,25 +14937,6 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
-  },
-  "shell": {
-    "rail": {
-      "label": "Product navigation",
-      "home": "Home",
-      "chat": "Chat",
-      "admin": "Administration",
-      "help": "Help",
-      "notifications": "Notifications",
-      "newTab": "(opens in a new tab)",
-      "brandLink": "$t(product.nameShort) home"
-    },
-    "panel": {
-      "hide": "Hide panel",
-      "show": "Show panel"
-    },
-    "drawer": {
-      "label": "Navigation"
-    }
   },
   "appCard": {
     "info": "About {{name}}"

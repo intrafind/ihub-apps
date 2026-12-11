@@ -11,22 +11,18 @@ import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigati
 import Icon from '../../../shared/components/Icon';
 import { Link } from 'react-router-dom';
 
+// The hover of the menu's items: the menu sits on a fixed white / gray-800 surface, where
+// bg-sunken-hover (gray-800 in dark mode) would not show.
+const MENU_ITEM_HOVER = 'hover:bg-gray-100 dark:hover:bg-gray-700'; // palette-ok: as the other items on the fixed menu surface
+
 /**
  * UserAuthMenu component - A unified user authentication menu that supports multiple variants
  * @param {Object} props - Component props
- * @param {'header' | 'sidebar' | 'rail'} props.variant - The visual variant of the menu (default:
- *   'header'); `rail` is the 32 px avatar at the bottom of the shell's family rail
+ * @param {'header' | 'sidebar'} props.variant - The visual variant of the menu (default: 'header')
  * @param {string} props.className - Additional CSS classes to apply to the root element
  * @returns {JSX.Element|null} The user authentication menu component
  */
-export default function UserAuthMenu({
-  variant = 'header',
-  className = '',
-  collapsed: collapsedProp = false
-}) {
-  // The shell's rail is the narrowest place: an avatar only, the menu opens to the right.
-  const isRail = variant === 'rail';
-  const collapsed = collapsedProp || isRail;
+export default function UserAuthMenu({ variant = 'header', className = '', collapsed = false }) {
   const { t } = useTranslation();
   const { user, isAuthenticated, logout, authConfig } = useAuth();
   const { platformConfig } = usePlatformConfig();
@@ -130,7 +126,7 @@ export default function UserAuthMenu({
   // Sidebar variant for anonymous visitors: the sidebar is the only navigation
   // on regular pages, so it must offer a way to sign in. A plain button opens
   // the auth gate directly (the anonymous dropdown card is a header affordance).
-  if ((variant === 'sidebar' || isRail) && (!isAuthenticated || !user || user.id === 'anonymous')) {
+  if (variant === 'sidebar' && (!isAuthenticated || !user || user.id === 'anonymous')) {
     const signIn = t('auth.menu.signIn', 'Sign In');
     return (
       <div className={className}>
@@ -167,9 +163,7 @@ export default function UserAuthMenu({
         className={
           variant === 'header'
             ? 'flex items-center space-x-2 text-white hover:text-white/80 focus:outline-hidden'
-            : isRail
-              ? 'flex items-center justify-center w-10 h-10 rounded-full hover:bg-sunken-hover transition-colors'
-              : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-action-ring transition-colors w-full min-w-0'
+            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-action-ring transition-colors w-full min-w-0'
         }
         aria-expanded={showDropdown}
         aria-haspopup="true"
@@ -241,18 +235,16 @@ export default function UserAuthMenu({
           role="menu"
           aria-label={t('auth.userMenu', 'User menu')}
           className={
-            isRail
-              ? 'absolute bottom-0 left-full ml-2 w-64 bg-surface rounded-lg shadow-xl border border-line py-1 z-50'
-              : variant === 'sidebar'
-                ? // In the sidebar the trigger sits at the very bottom, so the menu
-                  // floats upward instead of pushing the layout (which would happen
-                  // if it opened downward off-screen). When the rail is collapsed it
-                  // gets a fixed width and floats over the content to the right.
-                  // Use a comfortable fixed width anchored to the left so the menu
-                  // floats over the page content instead of being squeezed into
-                  // the (now narrower) account row.
-                  `absolute bottom-full mb-2 left-0 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 z-50`
-                : 'absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50'
+            variant === 'sidebar'
+              ? // In the sidebar the trigger sits at the very bottom, so the menu
+                // floats upward instead of pushing the layout (which would happen
+                // if it opened downward off-screen). When the rail is collapsed it
+                // gets a fixed width and floats over the content to the right.
+                // Use a comfortable fixed width anchored to the left so the menu
+                // floats over the page content instead of being squeezed into
+                // the (now narrower) account row.
+                `absolute bottom-full mb-2 left-0 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 z-50`
+              : 'absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50'
           }
         >
           {isAuthenticated ? (
@@ -361,6 +353,24 @@ export default function UserAuthMenu({
                       className="mr-3 text-gray-500 dark:text-gray-400"
                     />
                     {t('auth.menu.adminPanel', 'Admin Panel')}
+                  </Link>
+                )}
+
+                {/* Help: the documentation lives in the admin (Admin → Documentation),
+                    which only full admins may open (a content admin would get a 403). */}
+                {isAdmin && (
+                  <Link
+                    to="/admin/docs"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className={`flex items-center px-4 py-2 text-sm text-fg-secondary ${MENU_ITEM_HOVER}`}
+                    onClick={() => {
+                      setShowDropdown(false);
+                      setShowAllGroups(false);
+                    }}
+                  >
+                    <Icon name="question-mark-circle" size="sm" className="mr-3 text-fg-muted" />
+                    {t('auth.menu.help', 'Help')}
                   </Link>
                 )}
 

@@ -20,12 +20,7 @@ const mockNavigate = jest.fn();
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
   useSearchParams: () => [new URLSearchParams()],
-  Navigate: () => null,
-  Link: ({ to, children, ...rest }) => (
-    <a href={to} {...rest}>
-      {children}
-    </a>
-  )
+  Navigate: () => null
 }));
 
 const mockApp = {
@@ -112,7 +107,7 @@ jest.mock('../../../client/src/shared/hooks/useAuthKey', () => ({
 
 jest.mock('../../../client/src/shared/hooks/useFavorites', () => ({
   __esModule: true,
-  default: () => ({ favorites: [], isFavorite: () => false, toggleFavorite: () => {} })
+  default: () => ({ favorites: [] })
 }));
 
 // `runtimeBasePath` reads `import.meta.env`, which the CJS test transform

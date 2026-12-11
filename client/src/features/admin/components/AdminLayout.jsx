@@ -7,21 +7,49 @@ import { useTranslation } from 'react-i18next';
 import { useAdminKeyboardShortcuts } from '../hooks/useAdminKeyboardShortcuts';
 import useDarkMode from '../../../hooks/useDarkMode';
 import useSurface from '../../../shared/hooks/useSurface';
+import { Bars3Icon } from '@heroicons/react/24/outline';
 import { useAdminAuth } from '../hooks/useAdminAuth';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import Icon from '../../../shared/components/Icon';
 import { buildPath } from '../../../utils/runtimeBasePath';
+import SkipLink from '../../../shared/components/SkipLink';
+import AdminSidebar from './AdminSidebar';
 import AdminCommandPalette from './AdminCommandPalette';
 import AdminSecretRevealHost from './AdminSecretRevealHost';
 import AdminShortcutsModal from './AdminShortcutsModal';
 import AdminStorageAlert from './AdminStorageAlert';
 import AdminDemoAccountsAlert from './AdminDemoAccountsAlert';
 import AdminConfigConflictNotice from './AdminConfigConflictNotice';
-import AdminMain from './AdminMain';
+import { SidebarProvider, useSidebar } from '../contexts/SidebarContext';
+import { getAdminNavSections } from './AdminSidebarNavData';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+
+function MobileTopbar() {
+  const { t } = useTranslation();
+  const { openMobile } = useSidebar();
+
+  return (
+    <div className="flex items-center h-12 px-4 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shrink-0 md:hidden">
+      <button
+        type="button"
+        onClick={openMobile}
+        aria-label={t('admin.sidebar.openMenu', 'Open menu')}
+        className="p-1.5 -ml-1.5 rounded-md text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"
+      >
+        <Bars3Icon className="w-5 h-5" aria-hidden="true" />
+      </button>
+      <span className="ml-3 text-sm font-semibold text-gray-900 dark:text-gray-100">
+        {t('admin.sidebar.adminPanel', 'Admin Panel')}
+      </span>
+    </div>
+  );
+}
 
 function AdminLayoutInner() {
+  const { t } = useTranslation();
   const { platformConfig } = usePlatformConfig();
+  const featureFlags = useFeatureFlags();
   const location = useLocation();
   const { user } = useAuth();
   const mainRef = useRef(null);
@@ -29,12 +57,17 @@ function AdminLayoutInner() {
 
   const adminPages = platformConfig?.admin?.pages || {};
   const showAdminPage = key => adminPages[key] !== false;
+  const sections = getAdminNavSections({ t, showAdminPage, featureFlags });
 
   // Content admins may not call the full-admin endpoint behind the banner
   // (same test as the sidebar's content-admin filtering).
   const isContentAdminOnly = Boolean(
     user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
   );
+
+  // Note: content-admin filtering is handled in AdminSidebar;
+  // we just need to provide all section IDs to SidebarProvider
+  const sectionIds = sections.map(s => s.id);
 
   // Scroll main content to top on route change
   useEffect(() => {
@@ -44,11 +77,26 @@ function AdminLayoutInner() {
   }, [location.pathname]);
 
   return (
-    <>
-      {/* The admin navigation is the shell's area panel (AdminPanel); the shell's
-          skip link targets this <main>. */}
+    <SidebarProvider sectionIds={sectionIds}>
+      {/* Skip to admin content */}
+      <SkipLink
+        targetId="admin-main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:bg-white dark:focus:bg-gray-800 focus:text-indigo-600 focus:rounded-sm focus:shadow-lg focus:text-sm focus:font-medium"
+      >
+        {t('admin.skipToContent', 'Skip to content')}
+      </SkipLink>
+
+      <MobileTopbar />
+
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        <AdminMain ref={mainRef}>
+        <AdminSidebar />
+
+        <main
+          ref={mainRef}
+          id="admin-main-content"
+          className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
+          tabIndex={-1}
+        >
           <AdminStorageAlert
             enabled={!isContentAdminOnly}
             linkVisible={showAdminPage('system')}
@@ -60,14 +108,14 @@ function AdminLayoutInner() {
             usersLinkVisible={showAdminPage('users')}
           />
           <Outlet />
-        </AdminMain>
+        </main>
       </div>
 
       <AdminCommandPalette />
       <AdminSecretRevealHost />
       <AdminShortcutsModal isOpen={showCheatsheet} onClose={() => setShowCheatsheet(false)} />
       <AdminConfigConflictNotice />
-    </>
+    </SidebarProvider>
   );
 }
 
@@ -82,24 +130,22 @@ export default function AdminLayout() {
   const { isAuthenticated, authRequired, isLoading } = useAdminAuth();
   const { isAuthenticated: userIsAuthenticated } = useAuth();
 
-  // The loading and access screens sit in the admin's <main> too: the shell's skip link and F6
-  // lead there on every admin route.
   if (isLoading) {
     return (
-      <AdminMain className="flex items-center justify-center">
+      <div className="flex items-center justify-center flex-1 bg-gray-50 dark:bg-gray-900">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto mb-4" />
           <p className="text-gray-600 dark:text-gray-400">
             {t('admin.checkingAuth', 'Checking authentication...')}
           </p>
         </div>
-      </AdminMain>
+      </div>
     );
   }
 
   if (authRequired && !isAuthenticated) {
     return (
-      <AdminMain className="flex items-center justify-center">
+      <div className="flex items-center justify-center flex-1 bg-gray-50 dark:bg-gray-900">
         <div className="max-w-md w-full space-y-8 px-4">
           <div>
             <div className="mx-auto h-12 w-12 flex items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
@@ -143,7 +189,7 @@ export default function AdminLayout() {
             </div>
           )}
         </div>
-      </AdminMain>
+      </div>
     );
   }
 

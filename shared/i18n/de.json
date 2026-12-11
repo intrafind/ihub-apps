@@ -6801,9 +6801,15 @@
       }
     },
     "sidebar": {
+      "backToApp": "Zurück zu $t(product.nameShort)",
+      "adminPanel": "Admin-Bereich",
+      "expand": "Seitenleiste ausklappen",
+      "collapse": "Seitenleiste einklappen",
       "search": "Admin durchsuchen...",
       "searchPlaceholder": "Admin durchsuchen... Cmd+K",
       "navLabel": "Admin-Navigation",
+      "openMenu": "Menü öffnen",
+      "closeMenu": "Menü schließen",
       "sections": {
         "overview": "Übersicht",
         "aiWorkspace": "KI-Arbeitsbereich",
@@ -10439,6 +10445,7 @@
       "actionRunBackup": "Backup ausführen",
       "actionCheckUpdates": "Nach Updates suchen"
     },
+    "skipToContent": "Zum Inhalt springen",
     "checkingAuth": "Anmeldung wird geprüft…",
     "accessRequired": "Administratorzugriff erforderlich",
     "accessRequiredDesc": "Für den Administrationsbereich ist eine Anmeldung mit Administratorrechten erforderlich.",
@@ -10823,7 +10830,8 @@
       "signIn": "Anmelden",
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
-      "integrations": "Integrationen"
+      "integrations": "Integrationen",
+      "help": "Hilfe"
     },
     "userMenu": "Benutzermenü"
   },
@@ -11925,32 +11933,19 @@
     "openApp": "App vollständig öffnen",
     "jumpIntoApp": "In eine App springen",
     "browseAllApps": "Alle Apps durchsuchen",
+    "pickUpWhereYouLeftOff": "Machen Sie dort weiter, wo Sie aufgehört haben",
     "inputUnavailable": "Die Chat-Eingabe konnte nicht geladen werden. Öffnen Sie die App, um ein Gespräch zu beginnen.",
     "appsUnavailable": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es später erneut.",
     "noApps": "Für Ihr Konto sind noch keine Apps verfügbar.",
     "greetingWithName": "{{greeting}}, {{name}}!",
-    "greetingNoName": "{{greeting}}!",
-    "cards": {
-      "helpLabel": "Über {{title}}",
-      "apps": {
-        "title": "Apps",
-        "help": "Ihre favorisierten und empfohlenen Apps."
-      },
-      "recent": {
-        "title": "Letzte Chats",
-        "allChats": "Alle Chats"
-      },
-      "search": {
-        "title": "Mit iFinder suchen",
-        "open": "iFinder-Suche öffnen",
-        "description": "Finden Sie Dokumente, Personen und Antworten in Ihrer ganzen Organisation."
-      }
-    }
+    "greetingNoName": "{{greeting}}!"
   },
   "sidebar": {
+    "navigation": "Navigation",
     "newChat": "Neuer Chat",
     "prompts": "Prompts",
     "library": "Bibliothek",
+    "browseApps": "Alle Apps durchsuchen",
     "apps": "Apps",
     "recents": "Letzte",
     "allApps": "Alle Apps",
@@ -11958,11 +11953,15 @@
     "search": "Suche",
     "searchPlaceholder": "Chats & Apps durchsuchen",
     "searchChatsApps": "Chats & Apps durchsuchen",
+    "collapse": "Seitenleiste einklappen",
+    "expand": "Seitenleiste ausklappen",
+    "home": "Startseite",
     "loadingApps": "Lädt…",
     "noAppsMatch": "Keine passenden Apps",
     "openMenu": "Navigation öffnen",
     "closeMenu": "Navigation schließen",
     "noApps": "Keine Apps verfügbar",
+    "label": "Seitenleiste",
     "searchApps": "Apps durchsuchen",
     "appsUnavailable": "Die Apps konnten nicht geladen werden",
     "loadingChats": "Lädt…",
@@ -14937,25 +14936,6 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
-  },
-  "shell": {
-    "rail": {
-      "label": "Produktnavigation",
-      "home": "Start",
-      "chat": "Chat",
-      "admin": "Administration",
-      "help": "Hilfe",
-      "notifications": "Benachrichtigungen",
-      "newTab": "(öffnet in neuem Tab)",
-      "brandLink": "$t(product.nameShort)-Startseite"
-    },
-    "panel": {
-      "hide": "Bereich ausblenden",
-      "show": "Bereich einblenden"
-    },
-    "drawer": {
-      "label": "Navigation"
-    }
   },
   "appCard": {
     "info": "Über {{name}}"

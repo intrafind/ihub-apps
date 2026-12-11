@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useMemo, useEffect, Suspense, lazy } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Link, useLocation, Outlet, useSearchParams } from 'react-router-dom';
 import { useUIConfig } from '../contexts/UIConfigContext';
-import { usePlatformConfig } from '../contexts/PlatformConfigContext';
 import LanguageSelector from './LanguageSelector';
 import DarkModeToggle from './DarkModeToggle';
 import { useTranslation } from 'react-i18next';
@@ -24,27 +23,22 @@ import { useEmbeddedHostKind } from '../../features/office/contexts/EmbeddedHost
 import { buildAssetUrl } from '../../utils/runtimeBasePath';
 import { useOAuthCallbackCleanup } from '../hooks/useOAuthCallbackCleanup';
 import { canAccessLink as canAccessLinkShared, FEATURE_ROUTES } from '../../utils/pageAccess';
-import AppShell from './shell/AppShell';
-import ChatPanel from './shell/ChatPanel';
-import { shellPlan } from './shell/areas';
-import useRegionCycle from '../hooks/useRegionCycle';
+import AppSidebar from './AppSidebar';
+import IHubLogo from './IHubLogo';
+import BrandTitle from './BrandTitle';
 import SkipLink from './SkipLink';
 import { AnnouncerProvider } from '../announce/AnnouncerProvider';
 import { ToastProvider } from './ToastHost';
 
-// The admin navigation is loaded with the admin, not with every page.
-const AdminPanel = lazy(() => import('./shell/AdminPanel'));
-
 /**
  * The application shell that wraps every routed page via `<Outlet />`.
  *
- * Renders one of three layouts depending on the route and host: the shell
- * (`AppShell`: family rail, area panel, independently scrolling content) for
- * the standard pages and the admin, the full-screen workflow editor, or the
- * embedded/legacy header layout for Teams, Office and other embeds. It applies
- * integration settings from the URL (header, footer, sidebar, language),
- * mounts the F6 region cycle, and renders the skip link, the shared footer,
- * the disclaimer and the smart search.
+ * Renders one of three layouts depending on the route and host: the sidebar
+ * layout (`AppSidebar` plus an independently scrolling content pane) for app
+ * and standard pages, the admin layout, or the embedded/legacy header layout
+ * for Teams, Office and other embeds. It also owns the mobile sidebar drawer,
+ * applies integration settings from the URL (header, footer, sidebar,
+ * language), and renders the shared footer, disclaimer and smart search.
  *
  * The root is a full-height `overflow-hidden` box (except on the classic
  * `min-h-screen` pages, which scroll the document); only inner regions scroll,
@@ -71,10 +65,12 @@ function LayoutShell() {
     : t('footer.copyright', '© {{year}} $t(product.name)', footerYear);
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarMobileOpen, setSidebarMobileOpen] = useState(false);
+  // Stable callback: AppSidebar's drawer effect depends on it.
+  const closeMobileSidebar = useCallback(() => setSidebarMobileOpen(false), []);
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuth();
   const featureFlags = useFeatureFlags();
-  const { platformConfig } = usePlatformConfig();
 
   // Clean up OAuth callback query parameters globally
   useOAuthCallbackCleanup();
@@ -132,12 +128,9 @@ function LayoutShell() {
   // independently scrolling content pane); classic-layout pages scroll the
   // document so the footer ends up after the content (#2289).
   const isAdminRoute = pathnameStartsWith(location.pathname, '/admin');
-  // AdminLayout renders the admin's <main> (the skip link's target) on every admin route; the
-  // full-screen workflow editor sits outside it, so the shell has to provide one there. With the
-  // workflows page switched off, the editor's URL is an unknown admin page inside AdminLayout.
-  const isStandaloneAdminPage =
-    /\/admin\/workflows\/[^/]+\/edit\/?$/.test(location.pathname) &&
-    platformConfig?.admin?.pages?.workflows !== false;
+  // AdminLayout renders its own skip link and <main>; the full-screen workflow
+  // editor sits outside it, so the shell has to provide both there.
+  const isStandaloneAdminPage = /\/admin\/workflows\/[^/]+\/edit\/?$/.test(location.pathname);
   const adminProvidesOwnMain = isAdminRoute && !isStandaloneAdminPage;
   const isSetupRoute = pathnameStartsWith(location.pathname, '/setup');
   const isLoginRoute = pathnameEquals(location.pathname, '/login');
@@ -153,22 +146,8 @@ function LayoutShell() {
     // `mode=family`) is the exception: the host brings the app bar, iHub keeps its chat panel.
     (showHeader || hostedMode) &&
     sidebarSetting !== false; // respect sidebar=false to disable the left bar
-  // Content admins reach the admin too (#1923); others see no admin panel.
-  const canAccessAdmin = user?.isAdmin === true || user?.permissions?.contentAdmin === true;
-  // The shell (standard pages and the admin; the full-screen workflow editor stays outside).
-  // In the hosted mode it shows no rail, no brand and no account controls (the host has them)
-  // on any page, the admin included; the area panel stays and carries the area links.
-  const { useShell, showRail, area, panelKey, panelAreaLinks } = shellPlan({
-    pathname: location.pathname,
-    showSidebar,
-    adminProvidesOwnMain,
-    hostedMode,
-    canAccessAdmin
-  });
-  // F6 / Shift+F6 cycle through the rail, the panel and the content — in the shell only: the
-  // classic header layouts (Teams, Nextcloud, `header=false` embeds) keep F6 for their host
-  // (a chat page there still cycles its own regions through the workspace).
-  useRegionCycle(useShell);
+  // In the hosted mode the panel shows no brand and no account controls: the host has them.
+  const hostedShell = hostedMode && showSidebar;
 
   // Store integration settings in localStorage for use by other components
   useEffect(() => {
@@ -189,6 +168,11 @@ function LayoutShell() {
   const toggleMobileMenu = () => {
     setMobileMenuOpen(!mobileMenuOpen);
   };
+
+  // Close the mobile sidebar drawer whenever the route changes.
+  useEffect(() => {
+    setSidebarMobileOpen(false);
+  }, [location.pathname]);
 
   const canAccessLink = link => canAccessLinkShared(link, { uiConfig, isAuthenticated, user });
 
@@ -247,12 +231,14 @@ function LayoutShell() {
     <div
       className={`relative flex flex-col w-full bg-bg text-fg transition-colors duration-200 ${showSidebar || isAdminRoute || isAppPage ? 'h-shell overflow-hidden' : 'min-h-screen'}`}
     >
-      <SkipLink
-        targetId={adminProvidesOwnMain ? 'admin-main-content' : 'main-content'}
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:p-3 focus:bg-white focus:text-indigo-600 focus:rounded-md focus:shadow-lg focus:underline dark:focus:bg-gray-800 dark:focus:text-indigo-400"
-      >
-        {t('accessibility.skipToContent', 'Skip to main content')}
-      </SkipLink>
+      {!adminProvidesOwnMain && (
+        <SkipLink
+          targetId="main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:p-3 focus:bg-white focus:text-indigo-600 focus:rounded-md focus:shadow-lg focus:underline dark:focus:bg-gray-800 dark:focus:text-indigo-400"
+        >
+          {t('accessibility.skipToContent', 'Skip to main content')}
+        </SkipLink>
+      )}
       {/* "Skip to workspace" goes here while the chat's workspace pane is open. */}
       <span id="workspace-skip-link-slot" className="contents" />
 
@@ -267,65 +253,79 @@ function LayoutShell() {
       {/* Scheduled runs that finished while the user was away */}
       {showSidebar && <ScheduledTaskNotifier />}
 
-      {/* The shell: family rail, area panel and content (all standard pages and the admin) */}
-      {useShell ? (
-        <AppShell
-          area={area}
-          panelKey={panelKey}
-          showRail={showRail}
-          renderPanel={
-            panelKey === 'admin'
-              ? close => (
-                  <Suspense fallback={null}>
-                    <AdminPanel onNavigate={close} withRailLinks={panelAreaLinks} />
-                  </Suspense>
-                )
-              : panelKey === 'chat'
-                ? (close, { closeDrawer }) => (
-                    <ChatPanel
-                      onNavigate={close}
-                      onCloseDrawer={closeDrawer}
-                      area={area}
-                      withRailLinks={panelAreaLinks}
-                    />
-                  )
-                : null
-          }
-        >
-          {adminProvidesOwnMain ? (
-            <div className="flex flex-col flex-1 min-h-0 overflow-hidden w-full">
-              <Outlet />
-            </div>
-          ) : (
-            <>
-              <main
-                id="main-content"
-                data-f6-region="main"
-                tabIndex={-1}
-                className="flex-1 min-h-0 overflow-y-auto focus:outline-hidden"
+      {/* Sidebar layout (non-admin, non-embedded pages) */}
+      {showSidebar ? (
+        <div className="flex flex-1 min-h-0 overflow-hidden">
+          <AppSidebar
+            mobileOpen={sidebarMobileOpen}
+            onMobileClose={closeMobileSidebar}
+            hosted={hostedShell}
+          />
+          <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+            {/* Mobile top bar — the only way to reach navigation on small screens */}
+            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-bg flex-none">
+              <button
+                type="button"
+                onClick={() => setSidebarMobileOpen(true)}
+                aria-label={t('sidebar.openMenu', 'Open navigation')}
+                className="p-1.5 -ml-1 rounded-md text-fg-muted-strong hover:bg-sunken-hover"
               >
-                {isFullBleedPage ? (
+                <Icon name="menu" size="md" />
+              </button>
+              {!hostedShell && (
+                <Link to="/" onClick={resetHeaderColor} className="flex items-center gap-2 min-w-0">
+                  {uiConfig?.header?.logo?.url ? (
+                    <img
+                      src={buildAssetUrl(uiConfig.header.logo.url)}
+                      alt={
+                        localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
+                        t('product.name', 'iHub Apps')
+                      }
+                      className="h-6 w-6 object-contain flex-none"
+                    />
+                  ) : (
+                    <IHubLogo size={24} />
+                  )}
+                  <BrandTitle
+                    uiConfig={uiConfig}
+                    currentLanguage={currentLanguage}
+                    className="text-sm truncate"
+                  />
+                </Link>
+              )}
+            </div>
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 min-h-0 overflow-y-auto focus:outline-hidden"
+            >
+              {isFullBleedPage ? (
+                <Outlet />
+              ) : (
+                <div className="container mx-auto px-4 py-6">
                   <Outlet />
-                ) : (
-                  <div className="container mx-auto px-4 py-6">
-                    <Outlet />
-                  </div>
-                )}
-                <div className="md:hidden">{slimFooter}</div>
-              </main>
-              <div className="hidden md:block flex-none">{slimFooter}</div>
-            </>
-          )}
-        </AppShell>
-      ) : isStandaloneAdminPage ? (
-        /* The full-screen workflow editor sits outside the shell. */
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="flex flex-col flex-1 min-h-0 overflow-hidden w-full focus:outline-hidden"
-        >
-          <Outlet />
-        </main>
+                </div>
+              )}
+              <div className="md:hidden">{slimFooter}</div>
+            </main>
+            <div className="hidden md:block flex-none">{slimFooter}</div>
+          </div>
+        </div>
+      ) : isAdminRoute ? (
+        /* Admin routes handle their own layout */
+        adminProvidesOwnMain ? (
+          <div className="flex flex-col flex-1 min-h-0 overflow-hidden w-full">
+            <Outlet />
+          </div>
+        ) : (
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="flex flex-col flex-1 min-h-0 overflow-hidden w-full focus:outline-hidden"
+          >
+            <Outlet />
+          </main>
+        )
       ) : (
         /* Embedded / legacy contexts: keep original header + container layout */
         <>

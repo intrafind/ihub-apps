@@ -1,21 +1,17 @@
 # Features — Unreleased
 
-## Navigation: a new rail on the left and starter cards on the home page
+## Apps: new app cards, and Help in the account menu
 
 **For:** users · **Available:** on by default
 
-A new navigation shows the same frame on every page, also in the admin. A narrow bar on the left
-takes you to Home, Chat, Projects, Scheduled tasks and Library. Next to it, a panel lists New chat,
-your apps and your recent chats by day. The home page now shows cards for your apps and your recent
-chats. Every app list uses the same card.
+The apps page shows your apps as clearer cards. Each card shows the app's icon, its name and up to
+two lines of description, with the favourite star on the right. The cards sit in up to three
+columns. The Outlook add-in's app list uses the same card.
 
-![The new navigation with the rail, the Chat panel and the starter cards](../../assets/screenshots/releases/navigation-rail-home.png)
+- Click a card to start a chat in the app. The star still makes it a favourite.
+- Administrators find **Help** in the account menu. It opens **Admin → Documentation**.
 
-- Hide the panel with its button and bring it back with **Show panel**; iHub remembers the choice.
-- On a phone, the ☰ button opens the bar and the panel.
-- **F6** moves between the bar, the panel and the page.
-
-**Learn more:** [User guide](../../user-guide.md#finding-your-way-around)
+**Learn more:** [User guide](../../user-guide.md#finding-an-app)
 
 ## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
 
@@ -46,22 +42,6 @@ frozen at an old version and never received fixes.
 - The other Office.js sources work as before.
 
 **Learn more:** [Outlook add-in](../../outlook-add-in.md#networks-that-block-microsofts-cdn)
-
-## Navigation: header links move to the rail and the Chat panel
-
-**For:** admins · **Available:** on by default
-
-The links you set under **Admin → UI Customization → Navigation** (`header.links`) now appear in
-two places. Links to other sites, such as iFinder Search, sit in the bar on the left and open in a
-new tab. Links inside iHub, such as the FAQ, sit at the bottom of the Chat panel. You do not have to
-change anything.
-
-- The admin navigation is now the panel of the **Administration** item in the bar.
-- To show a **Search with iFinder** card on the home page, set `startPage.searchCard.url` in
-  `ui.json` to the address of your iFinder Search.
-- Language and dark mode now sit at the bottom of the bar.
-
-**Learn more:** [UI Configuration → Navigation](../../ui.md#navigation-sidebar)
 
 ## Deployment: switch features on or off with environment variables
 

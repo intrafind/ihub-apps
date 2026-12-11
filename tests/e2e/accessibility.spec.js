@@ -1246,7 +1246,7 @@ test.describe('Accessibility — skip links', () => {
 
   for (const [label, path, linkName, targetId] of [
     ['App pages', '/prompts', /skip to main content/i, 'main-content'],
-    ['Admin pages', '/admin/apps', /skip to main content/i, 'admin-main-content']
+    ['Admin pages', '/admin/apps', /skip to content/i, 'admin-main-content']
   ]) {
     test(`${label}: the skip link is the first Tab stop and moves focus into the content`, async ({
       page

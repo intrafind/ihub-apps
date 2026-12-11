@@ -114,7 +114,7 @@ The `header` section controls the appearance and content of the application head
 | `logo.alt`                 | Object  | Localized alt text for the logo              |
 | `logo.containerStyle`      | Object  | Optional inline style for the logo container |
 | `logo.imageStyle`          | Object  | Optional inline style for the logo image     |
-| `links`                    | Array   | Navigation links: external URLs in the rail, internal ones in the Chat panel (and all in the classic header where that is used). Optional `icon` per link |
+| `links`                    | Array   | Navigation links, shown in the sidebar (and in the classic header where that is used) |
 | `languageSelector.enabled` | Boolean | Show the language selector (default: true)   |
 
 The `titleLight` and `titleBold` fields split the application name into two typographic weights. `titleLight` renders in a lighter font weight while `titleBold` renders in a heavier weight, together forming the full brand name shown in the header. Example:
@@ -129,50 +129,34 @@ The `titleLight` and `titleBold` fields split the application name into two typo
 
 ## Navigation Sidebar
 
-Every regular page, and the admin, uses the same frame: a 72 px **rail** on the left, then a
-280 px **area panel** for the area you are in, then the page.
+On regular pages the top header is replaced by a collapsible left sidebar (284 px wide, or a
+72 px icon rail when collapsed; the collapsed state is remembered per browser). It shows:
 
-![The rail and the Chat panel on the home page](assets/screenshots/shell-home.png)
+- the brand mark built from `header.logo`, `header.titleLight` / `header.titleBold` and
+  `header.tagline`,
+- a **New chat** button that leads to the [start page](#start-page-configuration) and a search
+  over the user's apps,
+- between the two a **Create** button (+) with a menu of what the user may create: **App** (a
+  [personal app](personal-apps.md), `/apps/new`), **Project** (opens the create dialog of
+  `/projects`), **Skill** and **Prompt** (open the editor of the library at `/prompts`) and
+  **Scheduled task** (`/tasks/new`). Each entry follows the rules of its own page — the feature
+  or setting is on, the user is signed in, and, for apps and scheduled tasks, the user's groups
+  have the permission; **Project** is also hidden once the user has reached the project limit —
+  and the button is hidden when no entry is left, for example for anonymous visitors. Workflows and agents have no entry:
+  only administrators create them, under **Admin**,
+- the configured `header.links` — entries pointing to `/` and `/apps` are represented by the
+  dedicated **Home** and **Browse all apps** buttons and are not repeated; `/pages/*` links honour
+  the page's `authRequired` / `allowedGroups`, and links to feature-gated routes disappear with
+  the feature,
+- the user's apps with favorites first (the star marks an app as favorite; favorites are stored
+  per browser and shared with the start page and the apps browser),
+- with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
+  (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
+- the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
+  toggle. For full admins the account menu also has **Help**, which opens
+  **Admin → Documentation** (`/admin/docs`); content admins and other users do not see it.
 
-**The rail** shows, from top to bottom:
-
-- the brand mark from `header.logo` (it leads to the home page),
-- **Home**, **Chat**, **Projects**, **Scheduled tasks** and **Library**. Projects, scheduled tasks
-  and the library appear only where their feature is on for the user. **Chat** returns to the
-  last app or chat opened in this browser tab, else to **All chats**,
-- the **family links**: every entry of `header.links` with an absolute URL (`https://…` or
-  `mailto:`), such as a link to iFinder Search. They open in a new tab. An optional `icon` on a
-  link sets its icon (default: a globe),
-- at the bottom **Administration** (admins and content admins) and **Help** (full admins; it
-  opens **Admin → Documentation**), **Notifications** (scheduled-task runs that finished while the user
-  was away), the dark-mode switch, the language selector (`header.languageSelector.enabled`) and
-  the account menu.
-
-**The area panel** shows the content of the current area:
-
-- **Chat** (also on Home, Projects, Library and the other pages): **New chat**, which leads to the
-  [start page](#start-page-configuration), the **Create** button (+), a search over the user's apps
-  and chats, the apps (favorites first, `startPage.sidebarAppsCount`), with
-  [chat history](chat-persistence.md) on the recent chats grouped by **Today**, **Yesterday**,
-  **Last 7 days** and **Older** (`startPage.sidebarChatsCount`, default 5) and **All chats**, and
-  at the bottom the internal entries of `header.links` (FAQ, prompts, CMS pages). `/pages/*`
-  links honour the page's `authRequired` / `allowedGroups`, and links to feature-gated routes
-  disappear with the feature.
-- **Administration**: the admin navigation with the admin search (Cmd+K / Ctrl+K).
-- **Scheduled tasks** has no panel.
-
-The **Create** button (+) lists what the user may create: **App** (a
-[personal app](personal-apps.md), `/apps/new`), **Project**, **Skill** and **Prompt**, and
-**Scheduled task** (`/tasks/new`). Each entry follows the rules of its own page, and the button is
-hidden when no entry is left, for example for anonymous visitors.
-
-The panel button (top right of the panel) hides the panel; **Show panel** at the top of the page
-brings it back. The choice is remembered per panel (Chat, Administration) in the browser. Between
-768 and 1089 px the panel is hidden by default and opens over the page; Escape or a click beside
-it closes it. Below 768 px a top bar with a menu button opens the rail and the panel as a drawer.
-
-Keyboard: the first Tab stop is **Skip to main content**. F6 and Shift+F6 move between the rail,
-the panel and the page (on a chat page: the messages, the input and the workspace pane).
+On small screens the sidebar becomes a drawer opened from a slim top bar.
 
 The classic top header (with `header.defaultColor`) is still used where the sidebar is not: in
 Microsoft Teams, Office add-ins and Nextcloud, in iframes opened with `?header=false`, and when
@@ -366,6 +350,11 @@ The `appsListLogo` can also be configured from the admin panel under **UI Custom
 
 The `appsList` section controls the behavior and appearance of the apps browser at `/apps` — the full list with search, categories and sorting. The home page `/` is the [start page](#start-page-configuration), which links to the apps browser.
 
+The apps browser shows each app as a card: the app's colour only on its icon tile, the name, up
+to two lines of description, and the info and favourite buttons on the right. The cards sit in
+three columns on wide screens, two from 640 px and one on phones. The Outlook add-in's app list
+uses the same card as a compact row.
+
 ```json
 "appsList": {
   "title": {
@@ -467,10 +456,9 @@ The same `categories` structure is also available under `promptsList.categories`
 ## Start Page Configuration
 
 The start page at `/start` is a personalized landing view: a time-based greeting, the chat input
-of a default app so users can start a conversation immediately, then starter cards: **Apps** (the
-app shortcuts and **Browse all apps**), **Recent chats** (the five newest chats and **All chats**,
-shown with [chat history](chat-persistence.md) on) and, when configured, **Search with iFinder**.
-It is where `/` sends users by default, and where the Chat panel's **New chat** button always goes. Messages
+of a default app so users can start a conversation immediately, a grid of app shortcuts and a
+link to the full apps browser at `/apps`. It is where
+`/` sends users by default, and where the sidebar's **New chat** button always goes. Messages
 typed on the start page open the app at `/apps/{appId}` and are sent right away; attachments
 added on the start page are carried into the chat. The input follows the default app's model settings: the
 model selector appears unless the app disables it, lists the models the current user may use
@@ -526,21 +514,13 @@ Start Page**; existing installations receive the defaults through a configuratio
 | `subtitle`         | Object  | Localized line shown under the greeting (overrides the translation value).                                                                                             |
 | `appsMode`         | String  | How apps that are neither favorites nor default apps rank in both app-shortcut lists: `order` (default) or `recent`. See [App shortcuts](#app-shortcuts).               |
 | `appsCount`        | Number  | How many apps the start-page grid shows (0–12, default `4`). `0` hides the grid.                                                                                        |
-| `sidebarAppsCount` | Number  | How many apps the Chat panel's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
-| `sidebarChatsCount` | Number | How many chats the Chat panel's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
+| `sidebarAppsCount` | Number  | How many apps the sidebar's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
+| `sidebarChatsCount` | Number | How many chats the sidebar's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
 | `featuredAppIds`   | Array   | Ids of the default apps, shown in this order right after each user's favorites. Empty by default.                                                                       |
-| `searchCard`       | Object  | Optional. Shows the **Search with iFinder** card: `url` (an absolute `https://` URL, opened in a new tab) and an optional localized `description`. Without it there is no card. |
-
-```json
-"searchCard": {
-  "url": "https://search.example.com/ifinder/",
-  "description": { "en": "Find documents in iFinder.", "de": "Dokumente in iFinder finden." }
-}
-```
 
 ### App shortcuts
 
-The start page's **Apps** card and the Chat panel's **Apps** section are the same list of shortcuts in two
+The start-page grid and the sidebar's **Apps** section are the same list of shortcuts in two
 places, so they share one ranking and one set of settings. The ranking is always:
 
 1. **The user's favorites** — the apps they starred, which no configuration can push off the list.
@@ -554,8 +534,8 @@ user may not access are filtered out before ranking, so a default app that is di
 the user's groups is simply skipped.
 
 `appsCount` and `sidebarAppsCount` then cut the ranked list to length; because they are separate,
-the start page can show a long list while the Chat panel stays short. Setting either to `0` hides
-that list.
+the start page can show a wide grid while the sidebar stays short. Setting either to `0` hides
+that list. The collapsed sidebar rail shows the same ranking, trimmed to the icons that fit.
 
 Two related settings live elsewhere:
 
@@ -605,7 +585,7 @@ configured `title` only covers the languages you write into it (other languages 
 
 `/` is a pointer, not a page of its own: it redirects to one of the views below — after signing
 in, and whenever a user clicks the logo. `defaultPage` picks which. Every view keeps its own
-route either way, so the URL bar, the rail's active item, the document title and bookmarks
+route either way, so the URL bar, the sidebar's active item, the document title and bookmarks
 always agree with what is on screen.
 
 | Value   | `/` opens                           | Route         |
@@ -625,7 +605,7 @@ always agree with what is on screen.
 Notes:
 
 - **The start page stays reachable.** `/start` renders it whatever `defaultPage` is set to, and
-  the Chat panel's *New chat* button always links there.
+  the sidebar's *New chat* button always links there.
 - **Access still applies.** A content page with `authRequired` or `allowedGroups`, or an app a
   user's groups do not permit, shows the usual access-denied screen. Pick a target everyone who
   reaches `/` can open.
