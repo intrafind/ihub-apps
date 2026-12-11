@@ -18,7 +18,7 @@ import {
   importIfinderTheme
 } from '../../../../../shared/theme/ifinderThemeImport.js';
 import { IMPORTED_THEME_KEYS } from '../../../../../shared/theme/importedTheme.js';
-import { isCustomisedThemeValue } from '../../../../../shared/theme/themeDefaults.js';
+import { isAppliedThemeValue } from '../../../../../shared/theme/themeValidation.js';
 
 export { MAX_THEME_FILE_BYTES };
 
@@ -37,15 +37,15 @@ function browserCssSupports() {
 
 /**
  * Prepares an import from the text of a theme file, with the browser's CSS
- * check.
+ * check. The contrast guard checks both looks, as the server does on save,
+ * so a later change of the look cannot make the save fail.
  *
  * @param {string} text - The pasted or uploaded file
- * @param {'intrafind'|'classic'} look - The draft look (for the contrast guard)
  * @returns {import('../../../../../shared/theme/ifinderThemeImport.js').IfinderImportResult|{ error: 'too-large' }}
  */
-export function prepareIfinderImport(text, look) {
+export function prepareIfinderImport(text) {
   try {
-    return importIfinderTheme(text, { look, cssSupports: browserCssSupports() });
+    return importIfinderTheme(text, { cssSupports: browserCssSupports() });
   } catch (error) {
     if (error instanceof RangeError) return { error: 'too-large' };
     throw error;
@@ -95,7 +95,7 @@ export function withoutImportedTheme(config) {
 }
 
 /**
- * The `theme.*` colours the admin changed that win over imported tokens, so
+ * The `theme.*` colours the admin changed (to a valid colour) that win over imported tokens, so
  * the editor can say that the import does not change them.
  *
  * @param {Object|null|undefined} theme - The draft `ui.json` `theme`
@@ -106,5 +106,5 @@ export function themeColoursOverridingImport(theme, tokens) {
   return Object.entries(IMPORTED_THEME_KEYS)
     .filter(([token]) => Object.hasOwn(tokens || {}, token))
     .map(([, key]) => key)
-    .filter(key => isCustomisedThemeValue('light', key, theme?.[key]));
+    .filter(key => isAppliedThemeValue('light', key, theme?.[key]));
 }

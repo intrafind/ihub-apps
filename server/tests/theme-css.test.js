@@ -13,11 +13,14 @@ import express from 'express';
 import request from 'supertest';
 import configCache from '../configCache.js';
 import registerThemeRoutes, {
+  CSS_VARIABLE_SELECTORS,
   STOCK_THEME_VALUES,
   IMPORTED_LIGHT_SELECTOR,
   generateThemeCSS,
   getDefaultThemeCSS
 } from '../routes/themeRoutes.js';
+import { contrastRatio, mixOklab, toHex } from '../../shared/theme/contrast.js';
+import { getEffectiveThemeColors } from '../../shared/theme/themeContrast.js';
 
 const stockTheme = () => ({
   ...STOCK_THEME_VALUES.light,
@@ -83,29 +86,98 @@ describe('generateThemeCSS', () => {
     assert.ok(css.indexOf('html:root {') < css.indexOf('html[data-theme="dark"] {'));
   });
 
-  it('emits cssVariables under the escape-hatch selectors', () => {
+  it('emits cssVariables under the escape-hatch selectors, scoped to their mode', () => {
     const css = generateThemeCSS({
       cssVariables: { '--if-focus': '#1b7298', 'if-link': '#0052cc' },
       darkMode: { cssVariables: { 'if-focus': '#5ab9e2' } }
     });
+    // Light values must not reach dark mode: the light rule excludes it.
+    assert.equal(CSS_VARIABLE_SELECTORS.light, 'html:root:root:not([data-theme="dark"])');
     assert.match(
-      ruleBody(css, 'html:root:root:root'),
+      ruleBody(css, CSS_VARIABLE_SELECTORS.light),
       /--if-focus: #1b7298;\n {2}--if-link: #0052cc;/
     );
-    assert.match(ruleBody(css, 'html:root:root[data-theme="dark"]'), /--if-focus: #5ab9e2;/);
+    assert.match(ruleBody(css, CSS_VARIABLE_SELECTORS.dark), /--if-focus: #5ab9e2;/);
+    assert.equal(ruleBody(css, 'html:root:root:root'), null);
   });
 
-  it('sanitises names and values', () => {
+  it('derives the hover and the ramp when cssVariables set ih-primary', () => {
+    const css = generateThemeCSS({ cssVariables: { 'ih-primary': '#e30613' } });
+    const light = ruleBody(css, CSS_VARIABLE_SELECTORS.light);
+    assert.match(light, /--ih-primary: #e30613;/);
+    assert.match(
+      light,
+      /--ih-primary-dark: color-mix\(in oklab, var\(--ih-primary\) 90%, black\);/
+    );
+    assert.match(light, /--if-primary-100: color-mix\(in oklab, var\(--ih-primary\) 15%, white\);/);
+  });
+
+  it('skips theme colours that are not valid CSS colours', () => {
     const css = generateThemeCSS({
-      primaryColor: 'red;} body{display:none',
-      cssVariables: { 'bad name;}': 'blue; } <script>', ok: 'url(\\x)' }
+      primaryColor: 'e30613',
+      textColor: 'red;} body{display:none',
+      accentColor: 'oklch(62.8% 0.25 29.2)',
+      darkMode: { backgroundColor: 'var(--evil)' }
     });
-    // The value stays inside its declaration: no rule can be opened or closed.
-    assert.match(css, /--ih-primary: red bodydisplay:none;/);
+    assert.doesNotMatch(css, /--ih-primary|--if-primary-|--ih-text|--ih-bg|display/);
+    // A valid value next to the invalid ones still applies.
+    assert.match(ruleBody(css, 'html:root'), /--ih-accent: oklch\(62\.8% 0\.25 29\.2\);/);
+  });
+
+  it('keeps a color() value and skips a cssVariables colour override that is no colour', () => {
+    const css = generateThemeCSS({
+      primaryColor: 'color(display-p3 1 0 0)',
+      cssVariables: { 'ih-primary': 'e30613', brand: 'e30613' }
+    });
+    const light = ruleBody(css, 'html:root');
+    assert.match(light, /--ih-primary: color\(display-p3 1 0 0\);/);
+    const variables = ruleBody(css, CSS_VARIABLE_SELECTORS.light);
+    assert.doesNotMatch(variables, /--ih-primary/);
+    // Variables that are not theme colours stay free-form.
+    assert.match(variables, /--brand: e30613;/);
+  });
+
+  it('keeps a cssVariables colour override that references another variable', () => {
+    const theme = {
+      cssVariables: { brand: '#e30613', 'ih-primary': 'var(--brand)', 'ih-text': 'var(--x, red)' }
+    };
+    const variables = ruleBody(generateThemeCSS(theme), CSS_VARIABLE_SELECTORS.light);
+    assert.match(variables, /--ih-primary: var\(--brand\);/);
+    assert.match(variables, /--ih-text: var\(--x, red\);/);
+    assert.match(variables, /--if-primary-50: /);
+  });
+
+  it('derives the fills of a customised surface and resets them in dark mode', () => {
+    const css = generateThemeCSS({ surfaceColor: '#111827', textColor: '#ffffff' });
+    const light = ruleBody(css, 'html:root');
+    assert.match(
+      light,
+      /--ih-control: color-mix\(in oklab, var\(--if-surface\) 96%, var\(--if-fg\)\);/
+    );
+    assert.match(light, /--ih-border: color-mix/);
+    assert.doesNotMatch(light, /--ih-sunken/);
+    const dark = ruleBody(css, 'html[data-theme="dark"]');
+    assert.match(dark, /--ih-control: initial;/);
+    // A customised page colour derives the sidebar fills.
+    assert.match(
+      ruleBody(generateThemeCSS({ backgroundColor: '#000000' }), 'html:root'),
+      /--ih-sunken: /
+    );
+  });
+
+  it('sanitises cssVariables names and values', () => {
+    const css = generateThemeCSS({
+      cssVariables: {
+        'bad name;}': 'blue; } <script>',
+        ok: 'url(\\x)',
+        comment: 'red /* } html { color: red */'
+      }
+    });
+    // The value stays inside its declaration: no rule or comment can be opened or closed.
     assert.match(css, /--badname: blue {2}script;/);
     assert.match(css, /--ok: url\(x\);/);
-    assert.doesNotMatch(css, /<|>|\\/);
-    // Only the rules' own braces remain.
+    assert.match(css, /--comment: red {3}html {2}color: red;/);
+    assert.doesNotMatch(css, /<|>|\\|\/\*|\*\//);
     assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length);
   });
 });
@@ -146,6 +218,8 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     });
     assert.match(ruleBody(css, 'html:root'), /--ih-bg: #fafafa;/);
     assert.match(ruleBody(css, 'html:root'), /--ih-text: #222222;/);
+    // The imported text colour also derives the muted text (no imported muted colour).
+    assert.match(ruleBody(css, 'html:root'), /--ih-text-muted: (color-mix|var\(--if-fg\))/);
     const dark = ruleBody(css, 'html[data-theme="dark"]');
     assert.match(dark, /--ih-bg: initial;/);
     assert.match(dark, /--ih-text: initial;/);
@@ -192,6 +266,34 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.doesNotMatch(css, /#0060a0|#004a7c|#003a60|#222222/);
   });
 
+  it('drops the whole imported primary family when the admin set a primary', () => {
+    const css = generateThemeCSS({
+      primaryColor: '#e30613',
+      imported: imported({
+        '--if-primary': '#0060a0',
+        '--if-primary-fg': '#004a7c',
+        '--if-primary-subtle': '#eef6fc',
+        '--if-primary-subtle-strong': '#cce3f5',
+        '--if-link': '#0052cc'
+      })
+    });
+    assert.doesNotMatch(css, /#0060a0|#004a7c|#eef6fc|#cce3f5/);
+    assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
+  });
+
+  it('applies the contrast guard to stored tokens', () => {
+    const css = generateThemeCSS({
+      imported: imported({ '--if-primary': '#ffe066', '--if-link': '#0052cc' })
+    });
+    assert.doesNotMatch(css, /#ffe066/);
+    assert.match(css, /--if-link: #0052cc;/);
+  });
+
+  it('applies the import without any switch (iHub 6)', () => {
+    const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
+    assert.match(generateThemeCSS(theme), /#0060a0/);
+  });
+
   it('drops invalid stored tokens and keeps cssVariables on top', () => {
     const css = generateThemeCSS({
       cssVariables: { 'if-border': 'red' },
@@ -199,7 +301,122 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     });
     assert.doesNotMatch(css, /url\(|--if-evil/);
     assert.match(ruleBody(css, IMPORTED_LIGHT_SELECTOR), /--if-link: #0052cc;/);
-    assert.match(ruleBody(css, 'html:root:root:root'), /--if-border: red;/);
+    assert.match(ruleBody(css, CSS_VARIABLE_SELECTORS.light), /--if-border: red;/);
+  });
+});
+
+describe('generateThemeCSS: derived colours reach their contrast targets', () => {
+  /**
+   * The share in `color-mix(in oklab, var(<first>) P%, …)` of a declaration;
+   * a bare `var(--if-fg)` is the text colour itself (`whenText`).
+   */
+  const percentOf = (rule, name, first, whenText) => {
+    const match = new RegExp(
+      `${name}: (?:var\\(--if-fg\\)|color-mix\\(in oklab, var\\(${first}\\) (\\d+)%, [^;]+\\));`
+    ).exec(rule);
+    assert.ok(match, `${name} in ${rule}`);
+    return match[1] === undefined ? whenText : Number(match[1]);
+  };
+
+  for (const [label, theme] of [
+    ['a white surface', { surfaceColor: '#fffffe' }],
+    ['a dark surface with white text', { surfaceColor: '#111827', textColor: '#ffffff' }],
+    ['a mid grey surface', { surfaceColor: '#808080' }],
+    ['a mid grey surface with white text', { surfaceColor: '#808080', textColor: '#ffffff' }]
+  ]) {
+    it(`gives the control border 3:1 on ${label}`, () => {
+      const light = ruleBody(generateThemeCSS(theme), 'html:root');
+      const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
+      const { surfaceColor, textColor } = getEffectiveThemeColors(theme).light;
+      const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
+      const control = toHex(mixOklab(surfaceColor, textColor, 0.96));
+      assert.ok(contrastRatio(border, surfaceColor) >= 3, `${border} on ${surfaceColor}`);
+      assert.ok(contrastRatio(border, control) >= 3, `${border} on ${control}`);
+      assert.ok(percent <= 75);
+    });
+  }
+
+  it('sizes the control border for the IntraFind text colour too', () => {
+    const theme = { surfaceColor: '#a0a4a8' };
+    const light = ruleBody(generateThemeCSS(theme), 'html:root');
+    const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
+    for (const look of ['classic', 'intrafind']) {
+      const { surfaceColor, textColor } = getEffectiveThemeColors(theme, look).light;
+      const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
+      assert.ok(contrastRatio(border, surfaceColor) >= 3, `${look}: ${border}`);
+    }
+  });
+
+  it('uses the text colour when no mix reaches 3:1', () => {
+    // Text and surface too close: only the text colour itself is left.
+    const light = ruleBody(
+      generateThemeCSS({ surfaceColor: '#777777', textColor: '#222222' }),
+      'html:root'
+    );
+    assert.ok(/--ih-border-control: (var\(--if-fg\)|color-mix)/.test(light));
+  });
+
+  it('derives muted text from a customised text colour and keeps 4.5:1', () => {
+    const theme = { textColor: '#003557' };
+    const css = generateThemeCSS(theme);
+    const light = ruleBody(css, 'html:root');
+    const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
+    assert.ok(percent >= 60 && percent <= 100);
+    const muted = toHex(mixOklab('#003557', '#ffffff', percent / 100));
+    assert.ok(contrastRatio(muted, '#ffffff') >= 4.5);
+    assert.ok(contrastRatio(muted, '#f9fafb') >= 4.5);
+    // Not Classic grey, and not in dark mode.
+    assert.match(ruleBody(css, 'html[data-theme="dark"]'), /--ih-text-muted: initial;/);
+    assert.equal(getEffectiveThemeColors(theme).light.textMutedColor, muted);
+  });
+
+  it('derives muted text on a dark surface too', () => {
+    const theme = { darkMode: { textColor: '#fde68a', surfaceColor: '#1f2937' } };
+    const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
+    const percent = percentOf(dark, '--ih-text-muted', '--if-fg', 100);
+    const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).dark;
+    const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
+    assert.ok(contrastRatio(muted, surfaceColor) >= 4.5);
+    assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+  });
+
+  it('derives muted text from a customised surface alone, and resets it in dark mode', () => {
+    const theme = { surfaceColor: '#cccccc' };
+    const css = generateThemeCSS(theme);
+    const percent = percentOf(ruleBody(css, 'html:root'), '--ih-text-muted', '--if-fg', 100);
+    const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).light;
+    const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
+    assert.ok(contrastRatio(muted, surfaceColor) >= 4.5, `${muted} on ${surfaceColor}`);
+    assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+    // The CSS share is sized for every look (IntraFind's lighter text needs
+    // more of it), so the Classic preview colour is at most as strong.
+    assert.ok(
+      contrastRatio(getEffectiveThemeColors(theme).light.textMutedColor, surfaceColor) >= 4.5
+    );
+    assert.match(ruleBody(css, 'html[data-theme="dark"]'), /--ih-text-muted: initial;/);
+  });
+
+  it('sizes the muted text of a translucent text colour by what the screen shows', () => {
+    const theme = { textColor: 'rgba(0 0 0 / .6)' };
+    const percent = percentOf(
+      ruleBody(generateThemeCSS(theme), 'html:root'),
+      '--ih-text-muted',
+      '--if-fg',
+      100
+    );
+    // color-mix() keeps alpha (premultiplied); the text shows over white.
+    const muted = mixOklab('rgba(0 0 0 / .6)', '#ffffff', percent / 100);
+    assert.ok(muted.a < 1);
+    assert.ok(contrastRatio(muted, '#ffffff') >= 4.5, `${toHex(muted)} on white`);
+  });
+
+  it('keeps an own muted colour and derives nothing on a stock theme', () => {
+    const own = ruleBody(
+      generateThemeCSS({ textColor: '#003557', textMutedColor: '#445566' }),
+      'html:root'
+    );
+    assert.match(own, /--ih-text-muted: #445566;/);
+    assert.doesNotMatch(generateThemeCSS(stockTheme()), /--ih-|--if-/);
   });
 });
 
@@ -231,6 +448,21 @@ describe('GET /api/theme.css', () => {
 
     const cached = await request(app).get('/api/theme.css').set('If-None-Match', res.headers.etag);
     assert.equal(cached.status, 304);
+
+    // The ETag follows the served CSS: a config change that changes nothing
+    // on the page (a stock value written out) keeps it.
+    const same = await request(
+      appWith({ theme: { primaryColor: '#e30613', textColor: '#1a1a2e' } })
+    ).get('/api/theme.css');
+    assert.equal(same.headers.etag, res.headers.etag);
+  });
+
+  it('serves an imported theme', async () => {
+    const theme = {
+      imported: { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } }
+    };
+    const res = await request(appWith({ theme })).get('/api/theme.css');
+    assert.match(res.text, /--ih-primary: #0060a0;/);
   });
 
   it('serves only a comment for the stock theme', async () => {

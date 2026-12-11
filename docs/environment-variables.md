@@ -21,7 +21,7 @@ See [Server Configuration](server-config.md) for the full table of standard vari
 
 ## IHUB_* Config Overrides
 
-Every field in `platform.json` and `ui.json` can be overridden with an environment variable that follows this naming convention:
+Every field in `platform.json` and `ui.json`, and every feature in `features.json`, can be overridden with an environment variable that follows this naming convention:
 
 ```
 IHUB_<CONFIG>__<SEGMENT1>__<SEGMENT2>__…=value
@@ -30,7 +30,7 @@ IHUB_<CONFIG>__<SEGMENT1>__<SEGMENT2>__…=value
 | Part | Description |
 |------|-------------|
 | `IHUB_` | Mandatory prefix |
-| `<CONFIG>` | Config file identifier: `PLATFORM` or `UI` |
+| `<CONFIG>` | Config file identifier: `PLATFORM`, `UI` or `FEATURES` |
 | `__` | **Double underscore** — separates the config identifier and each nested path segment |
 | `<SEGMENT>` | Path segment in `UPPER_SNAKE_CASE`; automatically converted to `camelCase` |
 
@@ -52,6 +52,7 @@ Values are automatically cast to the appropriate type:
 |-------------------|-------------|
 | `PLATFORM` | `contents/config/platform.json` |
 | `UI` | `contents/config/ui.json` |
+| `FEATURES` | `contents/config/features.json` (one feature per variable, see [Features](#features)) |
 
 ---
 
@@ -124,6 +125,22 @@ IHUB_UI__PWA__NAME=My Company AI Hub
 # Enable PWA (ui.json → pwa.enabled)
 IHUB_UI__PWA__ENABLED=true
 ```
+
+### Features
+
+`IHUB_FEATURES__<FEATURE_ID>` switches one feature on or off, whatever **Admin → Features** says. Write the feature id in `UPPER_SNAKE_CASE`.
+
+```bash
+# Switch on messages while iHub is working (features.json → steering)
+IHUB_FEATURES__STEERING=true
+
+# Switch off tools (features.json → tools)
+IHUB_FEATURES__TOOLS=false
+```
+
+- The value must be `true`, `false`, `1`, `0`, `on`, `off`, `yes` or `no`, in any letter case. iHub ignores any other value and logs a warning.
+- **Admin → Features** shows a feature set this way with the label **Set by the server**, and you cannot change its switch there.
+- `IHUB_FEATURES__INTRAFIND_LOOK` no longer has an effect: since iHub 6 the IntraFind look is the standard. Remove it from your deployment; choose the look under **Admin → UI Customization → Theme & styles → Look**.
 
 ### Docker Compose example
 

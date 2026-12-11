@@ -15,8 +15,7 @@
  */
 
 import configCache from '../configCache.js';
-import { isFeatureEnabled } from '../featureRegistry.js';
-import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
+import { resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES, isCustomisedThemeValue } from '../../shared/theme/themeDefaults.js';
 import { hasImportedTheme } from '../../shared/theme/importedTheme.js';
 import { isSyncedTheme } from '../../shared/theme/ifinderThemeSync.js';
@@ -55,15 +54,14 @@ function hasCustomTheme(theme) {
  * theme.
  *
  * @param {Object|null|undefined} uiConfig - `ui.json`
- * @param {Object} [features] - `features.json` with environment overrides
  * @returns {{look: 'intrafind'|'classic', source: 'default'|'custom'|'imported'|'synced'}}
  * @example
- * uiThemeState({ theme: { look: 'classic' } }, { intrafindLook: true });
+ * uiThemeState({ theme: { look: 'classic' } });
  * // { look: 'classic', source: 'default' }
  */
-export function uiThemeState(uiConfig, features = {}) {
+export function uiThemeState(uiConfig) {
   const theme = uiConfig?.theme && typeof uiConfig.theme === 'object' ? uiConfig.theme : {};
-  const look = resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme);
+  const look = resolveLook(theme);
   let source = 'default';
   if (hasImportedTheme(theme)) source = isSyncedTheme(theme) ? 'synced' : 'imported';
   else if (hasCustomTheme(theme)) source = 'custom';
@@ -75,7 +73,5 @@ export function uiThemeState(uiConfig, features = {}) {
  * @returns {void}
  */
 export function startUiThemeObserver() {
-  registerUiThemeObserver(() =>
-    uiThemeState(configCache.getUI?.()?.data, configCache.getFeatures?.() || {})
-  );
+  registerUiThemeObserver(() => uiThemeState(configCache.getUI?.()?.data));
 }

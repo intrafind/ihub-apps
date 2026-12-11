@@ -34,10 +34,10 @@ precedence = "override"
 SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
 SPDX-License-Identifier = "OFL-1.1"
 
-# Lato 2.015 for the IntraFind look, unmodified from the npm package lato-font@3.0.0
-# (client/public/fonts/Lato/README.md, OFL.txt).
+# Lato 2.015 for the IntraFind look, unmodified from the npm package lato-font@3.0.0,
+# and its licence text. lato.css and README.md in that folder are ours.
 [[annotations]]
-path = "client/public/fonts/Lato/**"
+path = ["client/public/fonts/Lato/*.woff2", "client/public/fonts/Lato/OFL.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = "2010-2015 Łukasz Dziedzic (http://www.typoland.com/)"
 SPDX-License-Identifier = "OFL-1.1"

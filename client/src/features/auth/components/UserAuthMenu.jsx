@@ -16,11 +16,19 @@ import { Link } from 'react-router-dom';
 /**
  * UserAuthMenu component - A unified user authentication menu that supports multiple variants
  * @param {Object} props - Component props
- * @param {'header' | 'sidebar'} props.variant - The visual variant of the menu (default: 'header')
+ * @param {'header' | 'sidebar' | 'rail'} props.variant - The visual variant of the menu (default:
+ *   'header'); `rail` is the 32 px avatar at the bottom of the shell's family rail
  * @param {string} props.className - Additional CSS classes to apply to the root element
  * @returns {JSX.Element|null} The user authentication menu component
  */
-export default function UserAuthMenu({ variant = 'header', className = '', collapsed = false }) {
+export default function UserAuthMenu({
+  variant = 'header',
+  className = '',
+  collapsed: collapsedProp = false
+}) {
+  // The shell's rail is the narrowest place: an avatar only, the menu opens to the right.
+  const isRail = variant === 'rail';
+  const collapsed = collapsedProp || isRail;
   const { t } = useTranslation();
   const { user, isAuthenticated, logout, authConfig } = useAuth();
   const { platformConfig } = usePlatformConfig();
@@ -34,12 +42,15 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  /** Handles selecting a menu item via keyboard (Enter/Space) */
-  const handleMenuSelect = useCallback(index => {
-    const items = menuRef.current?.querySelectorAll(
-      '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
-    );
-    items?.[index]?.click();
+  /**
+   * Handles selecting a menu item via keyboard (Enter/Space): activates the
+   * element that has the focus. The index the navigation hook passes counts
+   * every focusable element (the "+N more" groups button too), so looking it up
+   * in the list of menu items could press a different item, such as Sign Out.
+   */
+  const handleMenuSelect = useCallback(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && menuRef.current?.contains(focused)) focused.click();
   }, []);
 
   /** Handles closing the dropdown via Escape key */
@@ -125,7 +136,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   // Sidebar variant for anonymous visitors: the sidebar is the only navigation
   // on regular pages, so it must offer a way to sign in. A plain button opens
   // the auth gate directly (the anonymous dropdown card is a header affordance).
-  if (variant === 'sidebar' && (!isAuthenticated || !user || user.id === 'anonymous')) {
+  if ((variant === 'sidebar' || isRail) && (!isAuthenticated || !user || user.id === 'anonymous')) {
     const signIn = t('auth.menu.signIn', 'Sign In');
     return (
       <div className={className}>
@@ -162,7 +173,9 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
         className={
           variant === 'header'
             ? 'flex items-center space-x-2 text-white hover:text-white/80 focus:outline-hidden'
-            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition-colors w-full min-w-0'
+            : isRail
+              ? 'flex items-center justify-center w-10 h-10 rounded-full hover:bg-sunken-hover transition-colors'
+              : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-action-ring transition-colors w-full min-w-0'
         }
         aria-expanded={showDropdown}
         aria-haspopup="true"
@@ -185,7 +198,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     An aria-label that paraphrased them would not contain the
                     visible text (WCAG 2.5.3, axe label-content-name-mismatch). */}
                 <span className="sr-only">{t('auth.userMenu', 'User menu')}: </span>
-                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium flex-none">
+                <div className="w-8 h-8 bg-action text-action-fg rounded-full flex items-center justify-center text-sm font-medium flex-none">
                   {initials}
                 </div>
                 {collapsed && <span className="sr-only">{displayName}</span>}
@@ -234,16 +247,18 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
           role="menu"
           aria-label={t('auth.userMenu', 'User menu')}
           className={
-            variant === 'sidebar'
-              ? // In the sidebar the trigger sits at the very bottom, so the menu
-                // floats upward instead of pushing the layout (which would happen
-                // if it opened downward off-screen). When the rail is collapsed it
-                // gets a fixed width and floats over the content to the right.
-                // Use a comfortable fixed width anchored to the left so the menu
-                // floats over the page content instead of being squeezed into
-                // the (now narrower) account row.
-                `absolute bottom-full mb-2 left-0 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 z-50`
-              : 'absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50'
+            isRail
+              ? 'absolute bottom-0 left-full ml-2 w-64 bg-surface rounded-lg shadow-xl border border-line py-1 z-50'
+              : variant === 'sidebar'
+                ? // In the sidebar the trigger sits at the very bottom, so the menu
+                  // floats upward instead of pushing the layout (which would happen
+                  // if it opened downward off-screen). When the rail is collapsed it
+                  // gets a fixed width and floats over the content to the right.
+                  // Use a comfortable fixed width anchored to the left so the menu
+                  // floats over the page content instead of being squeezed into
+                  // the (now narrower) account row.
+                  `absolute bottom-full mb-2 left-0 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 z-50`
+                : 'absolute right-0 mt-2 w-64 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 py-1 z-50'
           }
         >
           {isAuthenticated ? (
@@ -261,7 +276,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     {(showAllGroups ? user.groups : user.groups.slice(0, 3)).map((group, index) => (
                       <span
                         key={index}
-                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200"
+                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-chip text-chip-fg"
                       >
                         {group}
                       </span>
@@ -363,12 +378,12 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     aria-checked={enhancedContrast}
                     tabIndex={-1}
                     onClick={toggleEnhancedContrast}
-                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left"
+                    className="flex items-center w-full px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 text-left" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                   >
                     <Icon
                       name="eye"
                       size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none"
+                      className="mr-3 text-gray-500 dark:text-gray-400 flex-none" // palette-ok: fixed-colour menu panel (bg-white dark:bg-gray-800), same pair as its other items
                     />
                     <span className="flex-1">
                       {t('auth.menu.enhancedContrast', 'Enhanced contrast')}

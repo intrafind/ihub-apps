@@ -110,21 +110,25 @@ beforeEach(() => {
   act(() => _resetSourcesStore());
 });
 
-test('the cited list and the results entry follow the answer, next to the badge', () => {
+test('the cited list and the results entry follow the answer; the badge is in its header', () => {
   renderMessage(webSearch);
   const content = screen.getByTestId('content');
   const cited = screen.getByRole('list', { name: 'Cited in this answer' });
   const entry = entryOf();
   const badge = screen.getByTestId('answer-basis-chip');
+  const header = screen.getByTestId('answer-header');
 
   expect(follows(content, cited)).toBe(true);
   expect(follows(cited, entry)).toBe(true);
-  expect(follows(entry, badge)).toBe(true);
-  // One row: the entry at the start, the badge at the end.
-  expect(entry.parentElement).toBe(badge.closest('.ms-auto').parentElement);
-  expect(badge.closest('.ms-auto')).toBeInTheDocument();
-  // Nothing about the sources above the answer.
-  expect(screen.getAllByRole('button').filter(button => follows(button, content))).toHaveLength(0);
+  // The badge says what the answer rests on, in the "<App> · AI-generated" line.
+  expect(header).toContainElement(badge);
+  expect(follows(header, content)).toBe(true);
+  // Nothing else about the sources above the answer.
+  expect(
+    screen
+      .getAllByRole('button')
+      .filter(button => follows(button, content) && !header.contains(button))
+  ).toHaveLength(0);
 });
 
 test('the entry says how many results, not what was searched', () => {
@@ -222,15 +226,6 @@ test('an answer that found nothing has no divider and no entry, only its badge',
   expect(entryOf()).not.toBeInTheDocument();
   expect(screen.getByTestId('answer-basis-chip')).toBeInTheDocument();
   expect(container.querySelector('.border-t')).toBeNull();
-});
-
-test('a one-word answer still leaves room for the whole badge', () => {
-  // The row is a size container (its chip shortens on a narrow pane), and a size
-  // container adds no width to the bubble: without a stand-in intrinsic width the
-  // bubble of "OK" is two letters wide and clips the chip to its icon.
-  renderMessage({ content: 'OK', sources: undefined, answerBasis: [{ kind: 'model' }] });
-  const row = screen.getByTestId('answer-basis-chip').closest('.\\@container');
-  expect(row).toHaveClass('[contain-intrinsic-inline-size:16rem]');
 });
 
 describe('a list of sources the model wrote at the end (#3522)', () => {

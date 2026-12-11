@@ -10,6 +10,7 @@ import {
   resolveIsMoreContrast
 } from '../../../client/src/utils/contrastPreference';
 import { getStoredLook } from '../../../client/src/utils/look';
+import { FALLBACK_LOOK } from '../../../shared/looks.js';
 
 /**
  * The light/dark decision exists twice: `resolveIsDark(getStoredPreference())` in
@@ -48,15 +49,17 @@ function runPrepaint({
   framed = false,
   osDark = false,
   osMoreContrast = false,
-  withLook = false
+  withLook = false,
+  servedLook = null
 } = {}) {
-  const attributes = {};
+  const attributes = servedLook ? { 'data-look': servedLook } : {};
   const classes = new Set();
   const fakeDocument = {
     documentElement: {
       setAttribute: (name, value) => {
         attributes[name] = value;
       },
+      getAttribute: name => (name in attributes ? attributes[name] : null),
       classList: { add: name => classes.add(name) }
     }
   };
@@ -152,11 +155,11 @@ describe('pre-paint theme script in client/index.html', () => {
 
 describe('pre-paint look and contrast in client/index.html', () => {
   test.each([null, 'intrafind', 'classic', 'iFinder'])(
-    'cached look %p matches getStoredLook',
+    'cached look %p matches getStoredLook, or the default look without one',
     stored => {
       if (stored !== null) localStorage.setItem('ih-look', stored);
       setOsTheme(false);
-      expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook());
+      expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook() ?? FALLBACK_LOOK);
     }
   );
 
@@ -174,6 +177,12 @@ describe('pre-paint look and contrast in client/index.html', () => {
       expect(result.contrast).toBe(expected ? 'more' : null);
     }
   );
+
+  test('a look the server wrote into <html> wins over the cached one', () => {
+    localStorage.setItem('ih-look', 'classic');
+    setOsTheme(false);
+    expect(runPrepaint({ withLook: true, servedLook: 'intrafind' }).look).toBe('intrafind');
+  });
 
   test('leaves an embed to embedBootstrap', () => {
     localStorage.setItem('ih-look', 'intrafind');

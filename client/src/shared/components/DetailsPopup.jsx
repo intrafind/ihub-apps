@@ -19,7 +19,7 @@ export function DetailsPopupHeader({
   onClose
 }) {
   return (
-    <div className="sticky top-0 bg-surface border-b border-line px-6 py-4 flex items-center justify-between rounded-t-lg">
+    <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-line px-6 py-4 flex items-center justify-between rounded-t-lg">
       <div className="flex items-center space-x-3">
         <div
           className={`w-12 h-12 rounded-lg flex items-center justify-center ${
@@ -30,8 +30,8 @@ export function DetailsPopupHeader({
           <Icon name={icon} className={`w-6 h-6 ${iconStyle ? '' : iconColorClassName}`} />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-fg">{title}</h3>
-          {subtitle && <p className="text-sm text-fg-muted">{subtitle}</p>}
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">{title}</h3>
+          {subtitle && <p className="text-sm text-gray-500 dark:text-gray-400">{subtitle}</p>}
         </div>
       </div>
       <button

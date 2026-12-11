@@ -412,7 +412,7 @@ function AdminEmbedAuthPage() {
             </div>
 
             <div className={CARD}>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">
+              <h2 className="text-lg font-semibold text-admin-fg dark:text-admin-fg-dark mb-4">
                 {t('admin.embedAuth.hostThemeTitle', 'Colours of the site')}
               </h2>
               <Switch
@@ -430,11 +430,14 @@ function AdminEmbedAuthPage() {
               />
               <label
                 htmlFor={fontsInputId}
-                className="block text-sm font-medium text-gray-700 dark:text-gray-300 mt-6 mb-1"
+                className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark mt-6 mb-1"
               >
                 {t('admin.embedAuth.hostThemeFontsLabel', 'Other fonts the site may use')}
               </label>
-              <p id={fontsHintId} className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+              <p
+                id={fontsHintId}
+                className="text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark mb-2"
+              >
                 {t(
                   'admin.embedAuth.hostThemeFontsHint',
                   'Lato, Inter, Arial and Helvetica are always allowed. Add other font names, separated by commas. The font must also load in $t(product.nameShort), for example through custom CSS.'
@@ -452,10 +455,10 @@ function AdminEmbedAuthPage() {
                 placeholder="Open Sans, Roboto"
                 aria-invalid={fontsError ? 'true' : undefined}
                 aria-describedby={fontsError ? `${fontsHintId} ${fontsErrorId}` : fontsHintId}
-                className="w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:opacity-60"
+                className="w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-admin-field-dark px-3 py-2 text-sm text-admin-fg dark:text-admin-fg-dark focus:ring-2 focus:ring-focus focus:border-focus disabled:opacity-60"
               />
               {fontsError && (
-                <p id={fontsErrorId} className="mt-1 text-sm text-red-600 dark:text-red-400">
+                <p id={fontsErrorId} className="mt-1 text-sm text-danger">
                   {fontsError}
                 </p>
               )}

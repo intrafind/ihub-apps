@@ -19,16 +19,16 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { APP_ID_PATTERN, APP_ID_MAX_LENGTH } from '../../../shared/validationPatterns.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
-import { LOOK_FEATURE_ID, LOOKS, parseLook } from '../../../shared/looks.js';
-import { validateImportedTokens } from '../../../shared/theme/ifinderTokens.js';
-import { IMPORT_SOURCES } from '../../../shared/theme/ifinderThemeImport.js';
-import { isFeatureEnabled } from '../../featureRegistry.js';
+import { LOOKS, parseLook } from '../../../shared/looks.js';
+import { guardContrast, validateImportedTokens } from '../../../shared/theme/ifinderTokens.js';
+import { IMPORT_SOURCES, IMPORT_SOURCE_SYNC } from '../../../shared/theme/ifinderThemeImport.js';
 import {
   keepServerOwnedSync,
   withoutServerOwnedSync
 } from '../../services/theme/themeSyncState.js';
 import { describeThemeSync, syncThemeFromIfinder } from '../../services/theme/ifinderThemeSync.js';
 import { isIFinderConfigured } from '../../services/integrations/ifinderConfig.js';
+import { findInvalidThemeColors } from '../../../shared/theme/themeValidation.js';
 
 /**
  * Views `ui.json → startPage.defaultPage` may name as the "/" route: the
@@ -341,18 +341,6 @@ export default function registerAdminUIRoutes(app) {
   });
 
   /**
-   * Throws FEATURE_DISABLED while the internal switch `features.intrafindLook`
-   * is off: the iFinder theme sync belongs to the IntraFind look work.
-   */
-  function assertThemeSyncFeature() {
-    if (!isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {})) {
-      throw new ServiceError('FEATURE_DISABLED', 'The iFinder theme sync is not available', {
-        details: { feature: LOOK_FEATURE_ID }
-      });
-    }
-  }
-
-  /**
    * The iFinder theme sync (#4233) as Theme & styles shows it: whether an
    * iFinder integration is set up (`available`), whether the sync is on, how
    * the last attempt went, when the daily run comes next, and as whom it
@@ -363,7 +351,6 @@ export default function registerAdminUIRoutes(app) {
     authRequired,
     adminAuth,
     async (req, res) => {
-      assertThemeSyncFeature();
       res.json(await describeThemeSync());
     }
   );
@@ -385,7 +372,6 @@ export default function registerAdminUIRoutes(app) {
     authRequired,
     adminAuth,
     async (req, res) => {
-      assertThemeSyncFeature();
       if (!isIFinderConfigured()) {
         throw new ServiceError(
           'THEME_SYNC_NOT_CONFIGURED',
@@ -528,7 +514,8 @@ export default function registerAdminUIRoutes(app) {
    * (#4222) or synced from iFinder (#4233):
    * `{ source: 'ifinder-file' | 'ifinder-sync', importedAt, tokens }`. Every token is
    * checked with the same rules as the import and the host theme bridge
-   * (`validateImportedTokens`, shared/theme/ifinderTokens.js); a refused token
+   * (`validateImportedTokens`) and the same contrast guard (`guardContrast`,
+   * shared/theme/ifinderTokens.js), which the editor applied already; a refused token
    * is answered as one entry of `errors`, pointing at the token.
    *
    * @param {unknown} imported
@@ -537,6 +524,15 @@ export default function registerAdminUIRoutes(app) {
   function validateImportedTheme(imported) {
     if (imported === null || typeof imported !== 'object' || Array.isArray(imported)) {
       throw new ServiceError('BAD_REQUEST', 'theme.imported must be an object');
+    }
+    const unknown = Object.keys(imported).filter(
+      key => !['source', 'importedAt', 'tokens'].includes(key)
+    );
+    if (unknown.length > 0) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `theme.imported has unknown keys: ${unknown.join(', ')}`
+      );
     }
     if (!IMPORT_SOURCES.includes(imported.source)) {
       throw new ServiceError(
@@ -550,7 +546,17 @@ export default function registerAdminUIRoutes(app) {
     ) {
       throw new ServiceError('BAD_REQUEST', 'theme.imported.importedAt must be a date');
     }
-    const { rejected } = validateImportedTokens(imported.tokens);
+    // Synced colours are the server's: the save replaces them with the stored
+    // ones (keepServerOwnedSync), so the form's copy is not validated.
+    if (imported.source === IMPORT_SOURCE_SYNC) return;
+    const { accepted, rejected } = validateImportedTokens(imported.tokens);
+    // The contrast guard, as in the editor: a crafted request must not store
+    // colours that make text unreadable (shared/theme/ifinderTokens.js).
+    if (rejected.length === 0) {
+      for (const fallback of guardContrast(accepted).fallbacks) {
+        for (const token of fallback.tokens) rejected.push({ key: token, reason: 'contrast' });
+      }
+    }
     if (rejected.length > 0) {
       throw new ServiceError('VALIDATION_FAILED', 'theme.imported.tokens has invalid values', {
         details: rejected.map(({ key, reason }) => ({
@@ -595,6 +601,19 @@ export default function registerAdminUIRoutes(app) {
 
     // The disclaimer has its own endpoint, but a full save carries it along.
     if (config.disclaimer !== undefined) validateDisclaimer(config.disclaimer);
+
+    // Theme colours become CSS custom properties: an invalid one (`e30613`
+    // without `#`) would make every colour derived from it invalid on screen.
+    const colorProblems = findInvalidThemeColors(config.theme);
+    if (colorProblems.length > 0) {
+      throw new ServiceError('VALIDATION_FAILED', 'Invalid theme colour', {
+        details: colorProblems.map(({ pointer, code, message }) => ({
+          path: pointer.split('/').slice(1),
+          code,
+          message
+        }))
+      });
+    }
 
     // Validate header section
     if (config.header && typeof config.header !== 'object') {
@@ -702,6 +721,27 @@ export default function registerAdminUIRoutes(app) {
         if (value === undefined || value === null) continue;
         if (typeof value !== 'object' || Array.isArray(value)) {
           throw new ServiceError('BAD_REQUEST', `startPage.${field} must be a localized object`);
+        }
+      }
+      // The optional "Search with iFinder" card of the home page. A missing key means no card.
+      // The URL ends up in a link, so only an absolute http(s) URL is accepted.
+      if (startPage.searchCard !== undefined && startPage.searchCard !== null) {
+        const { searchCard } = startPage;
+        if (typeof searchCard !== 'object' || Array.isArray(searchCard)) {
+          throw new ServiceError('BAD_REQUEST', 'startPage.searchCard must be an object');
+        }
+        if (
+          typeof searchCard.url !== 'string' ||
+          searchCard.url.length > 2048 ||
+          !/^https?:\/\/[^\s]+$/i.test(searchCard.url)
+        ) {
+          throw new ServiceError(
+            'BAD_REQUEST',
+            'startPage.searchCard.url must be an absolute http(s) URL'
+          );
+        }
+        if (searchCard.description !== undefined && searchCard.description !== null) {
+          validateLocalizedMap(searchCard.description, 'startPage.searchCard.description');
         }
       }
       // `defaultPage` decides what the "/" route shows. Anything but "start"

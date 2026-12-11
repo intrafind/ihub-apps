@@ -5,10 +5,10 @@ import configCache from '../../configCache.js';
 import { authRequired } from '../../middleware/authRequired.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { etagWithSuffix, responseEtag } from '../../utils/etag.js';
+import { responseEtag } from '../../utils/etag.js';
 import { isValidLanguageCode } from '../../utils/pathSecurity.js';
-import { isFeatureEnabled, resolveFeatures } from '../../featureRegistry.js';
-import { LOOK_FEATURE_ID, resolveLook } from '../../../shared/looks.js';
+import { resolveFeatures } from '../../featureRegistry.js';
+import { resolveLook } from '../../../shared/looks.js';
 import { resolveVoiceModeSettings } from '../../../shared/voiceMode.js';
 import {
   chatRetentionSettings,
@@ -615,8 +615,7 @@ export default function registerDataRoutes(app) {
    *       and feature flags that control the appearance and behavior of the user interface.
    *
    *       The response adds `look` (`intrafind` or `classic`): the look every client
-   *       surface shows, resolved from the internal switch `features.intrafindLook`
-   *       and `theme.look`. With the switch off it is always `classic`.
+   *       surface shows, resolved from `theme.look`. A missing look means `intrafind`.
    *
    *       **ETag Support:**
    *       - Response includes ETag header for efficient caching
@@ -707,13 +706,10 @@ export default function registerDataRoutes(app) {
       : {};
 
     // Enhance UI config with additional platform fields needed by frontend
-    // The look every client surface shows: IntraFind or Classic, from the
-    // internal switch and `theme.look` (shared/looks.js). Resolved here so the
-    // Outlook add-in, the extension and Nextcloud need no feature flags.
-    const look = resolveLook(
-      isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures()),
-      uiConfig.theme
-    );
+    // The look every client surface shows: IntraFind or Classic, from
+    // `theme.look` (shared/looks.js). Resolved here so the Outlook add-in, the
+    // extension and Nextcloud resolve it the same way.
+    const look = resolveLook(uiConfig.theme);
 
     const enhancedUiConfig = {
       ...uiConfig,
@@ -724,8 +720,8 @@ export default function registerDataRoutes(app) {
       look
     };
 
-    // The look depends on features.json too, so it is part of the ETag.
-    res.setHeader('ETag', responseEtag(uiConfigEtag && etagWithSuffix(uiConfigEtag, look)));
+    // The look follows ui.json alone, so the ui.json ETag covers it.
+    res.setHeader('ETag', responseEtag(uiConfigEtag));
     res.json(enhancedUiConfig);
   });
 

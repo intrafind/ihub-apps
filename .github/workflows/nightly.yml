@@ -8,9 +8,8 @@
 # - quarantine: fails when a quarantined server test passes or names a file that
 #   is gone (`scripts/run-server-tests.js --check-quarantine`).
 # - browsers: the end-to-end suite of tests/e2e on Chromium, Firefox and WebKit,
-#   one job per browser. The end-to-end server runs with the IntraFind look on
-#   (IHUB_FEATURES__INTRAFIND_LOOK, tests/config/e2e-server.mjs); the Chromium job
-#   also runs the looks suite (`npm run test:e2e:looks`).
+#   one job per browser. The Chromium job also runs the looks suite
+#   (`npm run test:e2e:looks`), which covers the IntraFind and Classic looks.
 # - agents: the `full` job of e2e.yml, called from here: every test of the agents
 #   suite and the transport matrix.
 # - load: a load smoke on the fake LLM, the profiles `smoke` and `agentic`

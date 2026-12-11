@@ -90,24 +90,16 @@ describe('ihub.ui.theme labels', () => {
 });
 
 describe('uiThemeState', () => {
-  test('switch off: Classic, whatever theme.look says', () => {
-    expect(uiThemeState({ theme: { look: 'intrafind' } }, {})).toEqual({
-      look: 'classic',
-      source: 'default'
-    });
-  });
-
-  test('switch on: a missing theme.look means IntraFind', () => {
-    expect(uiThemeState({ theme: stockTheme() }, { intrafindLook: true })).toEqual({
+  test('a missing theme.look means IntraFind', () => {
+    expect(uiThemeState({ theme: stockTheme() })).toEqual({
       look: 'intrafind',
       source: 'default'
     });
+    expect(uiThemeState({ theme: {} })).toEqual({ look: 'intrafind', source: 'default' });
   });
 
-  test('switch on: theme.look classic keeps Classic', () => {
-    expect(
-      uiThemeState({ theme: { ...stockTheme(), look: 'classic' } }, { intrafindLook: true }).look
-    ).toBe('classic');
+  test('theme.look classic keeps Classic', () => {
+    expect(uiThemeState({ theme: { ...stockTheme(), look: 'classic' } }).look).toBe('classic');
   });
 
   test('a changed colour or own CSS variables count as custom', () => {

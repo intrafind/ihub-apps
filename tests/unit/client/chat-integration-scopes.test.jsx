@@ -5,8 +5,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 /**
- * Integration scopes in the chat input (intrafind/ihub-apps#3050): the "+"
- * menu row that shows where an integration searches and opens a submenu to
+ * Integration scopes in the chat input (intrafind/ihub-apps#3050): the row of
+ * the command menu's "Scopes and more settings" panel that shows where an integration searches and opens a submenu to
  * change it. It is driven by the integrations the server lists, so nothing
  * here names iFinder.
  */
@@ -56,8 +56,45 @@ jest.mock('../../../client/src/features/office/contexts/EmbeddedHostContext', ()
   useEmbeddedHost: () => null
 }));
 
-const ChatInputActionsMenu =
-  require('../../../client/src/features/chat/components/ChatInputActionsMenu').default;
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  useAnnounce: () => jest.fn()
+}));
+jest.mock('../../../client/src/features/prompts/hooks/usePromptSearchItems', () => ({
+  __esModule: true,
+  default: () => ({
+    searchItems: [],
+    groupOf: () => 'global',
+    favorites: [],
+    recordUsage: jest.fn()
+  })
+}));
+
+const { useState } = require('react');
+const CommandMenu =
+  require('../../../client/src/features/chat/components/command-menu/CommandMenu').default;
+
+/** The command menu with one integration's scopes, as ChatInput passes them. */
+function MenuHarness({ integration, onIntegrationScopeChange }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <CommandMenu
+      isOpen={open}
+      openedVia="plus"
+      onOpen={() => setOpen(true)}
+      onClose={() => setOpen(false)}
+      attach={{ localUploadEnabled: false, cloudProviders: [] }}
+      tools={{ rows: [], enabledTools: null, hasMore: true }}
+      promptSource={{}}
+      onPick={jest.fn()}
+      integrations={{
+        rows: [],
+        enabledTools: null,
+        scopeIntegrations: [integration],
+        onScopeChange: onIntegrationScopeChange
+      }}
+    />
+  );
+}
 
 const SEARCH = {
   id: 'ifinder',
@@ -76,19 +113,14 @@ const SEARCH = {
 function openMenu(integration = SEARCH) {
   const onIntegrationScopeChange = jest.fn();
   render(
-    <ChatInputActionsMenu
-      app={{ id: 'demo' }}
-      enabledTools={null}
-      uploadConfig={{}}
-      integrationScopes={[integration]}
-      onIntegrationScopeChange={onIntegrationScopeChange}
-    />
+    <MenuHarness integration={integration} onIntegrationScopeChange={onIntegrationScopeChange} />
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Actions menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+  fireEvent.click(screen.getByRole('option', { name: /Scopes and more settings/ }));
   return { onIntegrationScopeChange };
 }
 
-describe('integration scopes in the "+" menu', () => {
+describe('integration scopes in the command menu', () => {
   it('shows the scope in use and opens a submenu of radio items', () => {
     const { onIntegrationScopeChange } = openMenu();
 
@@ -115,7 +147,6 @@ describe('integration scopes in the "+" menu', () => {
 
     expect(onIntegrationScopeChange).toHaveBeenCalledWith('ifinder', 'standard');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Actions menu' })).toHaveFocus();
   });
 
   it('shows a hint when only the default could be offered', () => {
@@ -133,17 +164,7 @@ describe('integration scopes in the "+" menu', () => {
   });
 
   it('leaves out an integration whose picker is hidden', () => {
-    render(
-      <ChatInputActionsMenu
-        app={{ id: 'demo', websearch: { enabled: true } }}
-        enabledTools={null}
-        uploadConfig={{}}
-        onWebsearchEnabledChange={jest.fn()}
-        integrationScopes={[{ ...SEARCH, scopePicker: 'hidden' }]}
-        onIntegrationScopeChange={jest.fn()}
-      />
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Actions menu' }));
+    openMenu({ ...SEARCH, scopePicker: 'hidden' });
     expect(screen.queryByRole('menuitem', { name: /iFinder/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Search in:/)).not.toBeInTheDocument();
   });

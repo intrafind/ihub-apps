@@ -5,8 +5,8 @@
  * The admin routes of the iFinder theme sync (#4233):
  *
  * - `GET /api/admin/ui/theme/ifinder-sync` and
- *   `POST /api/admin/ui/theme/_sync-from-ifinder`: admins only, behind the
- *   internal switch, errors as problem+json with registry codes;
+ *   `POST /api/admin/ui/theme/_sync-from-ifinder`: admins only,
+ *   errors as problem+json with registry codes;
  * - the full UI save: a sync that ran after the form loaded does not make its
  *   save fail (412), and the save keeps what the sync stored.
  *
@@ -110,13 +110,6 @@ describe('POST /api/admin/ui/theme/_sync-from-ifinder', () => {
     const res = await call.expect(403);
     expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
     expect(res.body.code).toBe('FORBIDDEN');
-    expect(syncThemeFromIfinder).not.toHaveBeenCalled();
-  });
-
-  test('with the internal switch off: 403 FEATURE_DISABLED', async () => {
-    state.features = { intrafindLook: false };
-    const res = await request(app).post(SYNC).set('x-test-user', 'admin').expect(403);
-    expect(res.body.code).toBe('FEATURE_DISABLED');
     expect(syncThemeFromIfinder).not.toHaveBeenCalled();
   });
 

@@ -1,16 +1,22 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { ExclamationTriangleIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
+import {
+  ExclamationTriangleIcon,
+  CheckCircleIcon,
+  QuestionMarkCircleIcon
+} from '@heroicons/react/24/outline';
 import { getThemeContrastChecks } from '../../../../../shared/theme/themeContrast.js';
 import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
 
 /**
- * Text contrast of the configured primary colour, in light and dark mode,
+ * Text contrast of the configured primary colour and of the text on the
+ * surface colour (cards, menus, dialogs), in light and dark mode,
  * shown under the theme colours in the Style Editor.
  *
  * A pair below 4.5:1 gets an amber warning with text (not only colour); the
- * others are listed with their ratio. The colours and ratios come from
+ * others are listed with their ratio. A pair whose colour format the
+ * calculator cannot read (such as `oklch()`) is listed as "Not checked". The colours and ratios come from
  * `shared/theme/themeContrast.js`, which follows the same "stock value means
  * not customised" rules as `/api/theme.css`.
  *
@@ -32,14 +38,18 @@ function ThemeContrastChecks({ theme, look = 'classic', t }) {
       check.mode === 'dark'
         ? t('admin.ui.styles.contrast.modeDark', 'Dark mode')
         : t('admin.ui.styles.contrast.modeLight', 'Light mode');
-    const pair =
-      check.id === 'onPrimary'
-        ? t('admin.ui.styles.contrast.onPrimary', 'white text on the primary colour')
-        : t('admin.ui.styles.contrast.primaryOnBackground', 'primary-coloured text on the page');
+    const pairs = {
+      onPrimary: () => t('admin.ui.styles.contrast.onPrimary', 'white text on the primary colour'),
+      primaryOnBackground: () =>
+        t('admin.ui.styles.contrast.primaryOnBackground', 'primary-coloured text on the page'),
+      textOnSurface: () =>
+        t('admin.ui.styles.contrast.textOnSurface', 'text on cards, menus and dialogs')
+    };
+    const pair = pairs[check.id]();
     return t('admin.ui.styles.contrast.pair', '{{mode}}: {{pair}}', { mode, pair });
   };
 
-  const failing = checks.filter(check => !check.passes);
+  const failing = checks.filter(check => check.passes === false);
 
   return (
     <section
@@ -98,8 +108,18 @@ function ThemeContrastChecks({ theme, look = 'classic', t }) {
               Aa
             </span>
             <span className="flex-1">{describe(check)}</span>
-            <span className="font-mono tabular-nums">{check.ratio.toFixed(2)}:1</span>
-            {check.passes ? (
+            <span className="font-mono tabular-nums">
+              {check.ratio === null ? '–' : `${check.ratio.toFixed(2)}:1`}
+            </span>
+            {check.passes === null ? (
+              <span className="inline-flex items-center gap-1 text-gray-600 dark:text-gray-400">
+                <QuestionMarkCircleIcon className="h-4 w-4" aria-hidden="true" />
+                {t(
+                  'admin.ui.styles.contrast.unchecked',
+                  'Not checked: this colour format cannot be measured'
+                )}
+              </span>
+            ) : check.passes ? (
               <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
                 <CheckCircleIcon className="h-4 w-4" aria-hidden="true" />
                 {t('admin.ui.styles.contrast.pass', 'Readable')}

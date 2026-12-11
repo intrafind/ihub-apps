@@ -3,11 +3,9 @@
 
 /**
  * What the IntraFind look migration does to one `ui.json` (#4223). Not a
- * migration: the "iHub 6" release adds `V{NNN}__intrafind_look.js`, which
- * calls {@link migrateUiToIntrafindLook} and updates
- * `server/defaults/config/ui.json` the same way. Until then the internal
- * switch `features.intrafindLook` is off in releases, so nothing may change a
- * release install yet.
+ * migration itself: `V276__intrafind_look.js` ("iHub 6", #4229) calls
+ * {@link migrateUiToIntrafindLook}, and `server/defaults/config/ui.json` holds
+ * its result on the 5.x defaults.
  *
  * Like the other files in `support/`, this is a snapshot: it imports nothing,
  * so the migration stays reproducible when application code changes later.
@@ -21,14 +19,18 @@
  * |------------------------------------------|-------------------|
  * | stock theme values                       | removes them, so the look supplies its own |
  * | theme colours an admin changed           | keeps them |
- * | a changed `header.defaultColor`          | copies it into `theme.primaryColor` while that is still stock |
- * | custom CSS (`customStyles.css`)          | keeps it, and sets `theme.look` to `classic` |
+ * | a changed `header.defaultColor`          | copies it into `theme.primaryColor` while that is still stock (a safe colour only; the stock primary goes to `cssVariables['ih-primary']`) |
+ * | custom CSS (`customStyles.css`), no look  | keeps it, sets `theme.look` to `classic` and `theme.lookSetBy` to `migration` |
  * | nothing of the above                     | leaves `theme.look` unset: the IntraFind look |
  *
- * `theme.look: 'classic'` set by an admin is kept. `theme.look: 'intrafind'`
- * is what `server/defaults/config/ui.json` ships, and the look picker is
- * hidden in releases, so in a release install it is never an admin's choice:
- * with custom CSS it, too, becomes `classic`.
+ * A look an admin chose (`theme.look: 'classic'` or `'intrafind'`, as nightly
+ * and demo installs could) is kept, with or without custom CSS.
+ * `server/defaults/config/ui.json` ships no `theme.look`, and a missing look
+ * means IntraFind (`resolveLook()` in shared/looks.js).
+ *
+ * `theme.lookSetBy: 'migration'` marks a Classic look this function chose, so
+ * Theme & styles can say why the install is on Classic. The Style Editor drops
+ * the marker when an admin picks a look.
  *
  * @module migrations/support/intrafindLookMigration
  */
@@ -60,29 +62,35 @@ export const STOCK_HEADER_COLOR = 'rgb(0, 53, 87)';
 
 /**
  * @typedef {Object} MigrationAction
- * @property {'removed-stock'|'kept-custom'|'header-to-primary'|'look-classic'} type
+ * @property {'removed-stock'|'kept-custom'|'header-to-primary'|'header-to-css-variable'|'skipped-header-colour'|'look-classic'} type
  * @property {string} path - The `ui.json` path the action concerns, e.g. `theme.primaryColor`
  * @property {string} [value] - The value written (for `header-to-primary`, `look-classic`)
  */
 
 /**
- * A colour as lowercase `#rrggbb` when it is a hex or `rgb()` colour, else
- * its trimmed lowercase text without spaces. Two spellings of one colour
- * compare equal.
+ * A colour as lowercase `#rrggbb` when it is a hex or an opaque `rgb()`
+ * colour (comma or space syntax, optional alpha of 1), else its trimmed
+ * lowercase text with the spaces around `,`, `/` and parentheses removed and
+ * other runs of spaces collapsed. Two spellings of one colour compare equal:
+ * `rgb(0, 53, 87)`, `rgb(0 53 87)`, `rgb(0 53 87 / 100%)` and `#003557`.
  *
  * @param {unknown} value
  * @returns {string} '' for a non-string or empty value
  */
 export function canonicalColour(value) {
   if (typeof value !== 'string') return '';
-  const text = value.trim().toLowerCase().replaceAll(/\s+/g, '');
+  const text = value
+    .trim()
+    .toLowerCase()
+    .replaceAll(/\s*([,()/])\s*/g, '$1')
+    .replaceAll(/\s+/g, ' ');
   if (!text) return '';
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
   if (hex) {
     const digits = hex[1].length === 3 ? [...hex[1]].map(d => d + d).join('') : hex[1];
     return `#${digits}`;
   }
-  const rgb = /^rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:,(1|1\.0+|100%))?\)$/.exec(text);
+  const rgb = /^rgba?\((\d{1,3})[, ](\d{1,3})[, ](\d{1,3})(?:[,/](1|1\.0+|100%))?\)$/.exec(text);
   if (rgb) {
     const channels = rgb.slice(1, 4).map(Number);
     if (channels.every(c => c <= 255)) {
@@ -90,6 +98,22 @@ export function canonicalColour(value) {
     }
   }
   return text;
+}
+
+/**
+ * Whether a header colour is safe to copy into `theme.primaryColor`: a hex
+ * colour, a named colour, or one `rgb()`/`hsl()` function of numbers. A
+ * frozen, self-contained subset of `isSafeCssColor()` (shared/theme/contrast.js),
+ * so this snapshot imports nothing.
+ *
+ * @param {string} canonical - From {@link canonicalColour}
+ * @returns {boolean}
+ */
+export function isCopyableColour(canonical) {
+  if (/^#[0-9a-f]{6}$/.test(canonical)) return true;
+  if (/^[a-z]{3,20}$/.test(canonical))
+    return !['inherit', 'initial', 'unset', 'currentcolor'].includes(canonical);
+  return /^(rgba?|hsla?)\([0-9.,% /deg]+\)$/.test(canonical);
 }
 
 /** Whether `value` is set and differs from `stock`. */
@@ -139,6 +163,8 @@ export function migrateUiToIntrafindLook(uiConfig) {
   const actions = [];
 
   const theme = isObject(config.theme) ? config.theme : {};
+  // Read before the stock values go: whether the admin changed the primary.
+  const primaryChanged = isChanged(theme.primaryColor, STOCK_THEME.light.primaryColor);
   removeStockValues(theme, 'light', 'theme', actions);
   if (isObject(theme.darkMode)) {
     removeStockValues(theme.darkMode, 'dark', 'theme.darkMode', actions);
@@ -148,23 +174,35 @@ export function migrateUiToIntrafindLook(uiConfig) {
   // The header colour was the only colour that took effect before the token
   // layer. A changed one is the customer's brand: it becomes the primary.
   const headerColour = config.header?.defaultColor;
-  if (
-    isChanged(headerColour, STOCK_HEADER_COLOR) &&
-    !isChanged(theme.primaryColor, STOCK_THEME.light.primaryColor)
-  ) {
+  if (isChanged(headerColour, STOCK_HEADER_COLOR) && !primaryChanged) {
     const canonical = canonicalColour(headerColour);
-    theme.primaryColor = canonical.startsWith('#') ? canonical : headerColour.trim();
-    actions.push({
-      type: 'header-to-primary',
-      path: 'theme.primaryColor',
-      value: theme.primaryColor
-    });
+    if (!isCopyableColour(canonical)) {
+      actions.push({ type: 'skipped-header-colour', path: 'header.defaultColor' });
+    } else if (canonical === canonicalColour(STOCK_THEME.light.primaryColor)) {
+      // The stock primary as `primaryColor` would mean "not customised", and
+      // the look's colour would show. Keep the brand through the CSS variable
+      // the primary token reads, which a second run sees and leaves alone.
+      const variables = isObject(theme.cssVariables) ? theme.cssVariables : {};
+      if (!Object.hasOwn(variables, 'ih-primary') && !Object.hasOwn(variables, '--ih-primary')) {
+        theme.cssVariables = { ...variables, 'ih-primary': canonical };
+        actions.push({
+          type: 'header-to-css-variable',
+          path: 'theme.cssVariables.ih-primary',
+          value: canonical
+        });
+      }
+    } else {
+      theme.primaryColor = canonical;
+      actions.push({ type: 'header-to-primary', path: 'theme.primaryColor', value: canonical });
+    }
   }
 
   // Custom CSS was written for the Classic look; keep the install on it.
   const css = config.customStyles?.css;
-  if (typeof css === 'string' && css.trim() !== '' && theme.look !== 'classic') {
+  const lookChosen = theme.look === 'classic' || theme.look === 'intrafind';
+  if (typeof css === 'string' && css.trim() !== '' && !lookChosen) {
     theme.look = 'classic';
+    theme.lookSetBy = 'migration';
     actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });
   }
 

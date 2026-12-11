@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import StyleEditor from '../../../client/src/features/admin/components/StyleEditor';
 
@@ -22,12 +22,6 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildAssetUrl: path => path,
   buildUploadUrl: path => path,
   buildApiUrl: path => path
-}));
-
-// The internal switch of the IntraFind look; each test sets it.
-let mockLookFlagOn = false;
-jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
-  useFeatureFlags: () => ({ isEnabled: id => id === 'intrafindLook' && mockLookFlagOn })
 }));
 
 const t = (key, fallback, options) => {
@@ -64,18 +58,8 @@ describe('StyleEditor colour fields', () => {
   });
 });
 
-describe('StyleEditor look picker (features.intrafindLook)', () => {
-  afterEach(() => {
-    mockLookFlagOn = false;
-  });
-
-  it('is not there while the switch is off', () => {
-    render(<StyleEditor config={{ theme: {} }} onUpdate={() => {}} t={t} />);
-    expect(screen.queryByRole('radiogroup', { name: 'Look' })).not.toBeInTheDocument();
-  });
-
+describe('StyleEditor look picker', () => {
   it('offers IntraFind and Classic, IntraFind checked without theme.look, and saves a choice', () => {
-    mockLookFlagOn = true;
     const onUpdate = jest.fn();
     render(<StyleEditor config={{ title: {}, theme: {} }} onUpdate={onUpdate} t={t} />);
     const group = screen.getByRole('radiogroup', { name: 'Look' });
@@ -89,5 +73,58 @@ describe('StyleEditor look picker (features.intrafindLook)', () => {
     expect(
       screen.getByTestId('look-preview').querySelector('[data-look="intrafind"]')
     ).not.toBeNull();
+  });
+});
+
+describe('StyleEditor custom CSS hint (iHub 6)', () => {
+  it('suggests IntraFind when the upgrade chose Classic, and opens the CSS', () => {
+    render(
+      <StyleEditor
+        config={{
+          theme: { look: 'classic', lookSetBy: 'migration' },
+          customStyles: { css: 'header { color: red; }' }
+        }}
+        onUpdate={() => {}}
+        t={t}
+      />
+    );
+    expect(screen.getByTestId('look-custom-css-hint')).toHaveTextContent(
+      'stays on the Classic look because it has custom CSS'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show custom CSS' }));
+    expect(screen.queryByRole('radiogroup', { name: 'Look' })).not.toBeInTheDocument();
+  });
+
+  it('drops the upgrade marker when the admin picks a look', () => {
+    const onUpdate = jest.fn();
+    render(
+      <StyleEditor
+        config={{ theme: { look: 'classic', lookSetBy: 'migration' } }}
+        onUpdate={onUpdate}
+        t={t}
+      />
+    );
+    fireEvent.click(screen.getByTestId('look-option-intrafind'));
+    expect(onUpdate).toHaveBeenCalledWith({ theme: { look: 'intrafind' } });
+  });
+
+  it('says nothing for a look an admin chose', () => {
+    const { unmount } = render(
+      <StyleEditor
+        config={{ theme: {}, customStyles: { css: 'header { color: red; }' } }}
+        onUpdate={() => {}}
+        t={t}
+      />
+    );
+    expect(screen.queryByTestId('look-custom-css-hint')).not.toBeInTheDocument();
+    unmount();
+    render(
+      <StyleEditor
+        config={{ theme: { look: 'classic' }, customStyles: { css: 'header { color: red; }' } }}
+        onUpdate={() => {}}
+        t={t}
+      />
+    );
+    expect(screen.queryByTestId('look-custom-css-hint')).not.toBeInTheDocument();
   });
 });

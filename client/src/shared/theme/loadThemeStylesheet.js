@@ -12,8 +12,8 @@
  *   <link id="ih-theme-css">      /api/theme.css — the `--ih-*` variables
  *   <style id="admin-custom-styles"> customStyles.css from ui.json
  *
- * Both elements are (re)appended at the end of `<head>` on every call, so
- * they stay behind stylesheets that were added in the meantime. The theme
+ * Both elements are (re)appended at the end of `<head>` on every call, and a
+ * MutationObserver keeps the custom CSS behind stylesheets added later. The theme
  * variables do not depend on the order (they use higher-specificity
  * selectors, see server/routes/themeRoutes.js); the custom CSS does, and
  * coming last is also what lets its own `@import` rules work.
@@ -24,7 +24,7 @@
  * @module shared/theme/loadThemeStylesheet
  */
 
-import { buildApiUrl } from '../../utils/runtimeBasePath';
+import { buildApiUrl, buildAssetUrl } from '../../utils/runtimeBasePath';
 import { applyLookFromUiConfig, applyLookToDocument, getStoredLook } from '../../utils/look';
 import { applyStoredContrast } from '../../utils/contrastPreference';
 
@@ -47,12 +47,16 @@ export function themeStylesheetUrl(version) {
 /**
  * Creates or updates the theme `<link>` and moves it to the end of `<head>`.
  *
- * @param {string} [href] - Stylesheet URL; defaults to `themeStylesheetUrl()`
+ * Without `href`, an existing link keeps its URL (the one the inline script in
+ * `client/index.html` adds, or one added earlier), so the stylesheet is not fetched
+ * twice; a new link gets `themeStylesheetUrl()`.
+ *
+ * @param {string} [href] - Stylesheet URL
  * @returns {HTMLLinkElement|null} the link, or null outside a browser
  * @example
  * ensureThemeStylesheet(); // Office task pane, before the UI config is loaded
  */
-export function ensureThemeStylesheet(href = themeStylesheetUrl()) {
+export function ensureThemeStylesheet(href) {
   if (typeof document === 'undefined') return null;
   let link = document.getElementById(THEME_STYLESHEET_ID);
   if (!link) {
@@ -60,14 +64,50 @@ export function ensureThemeStylesheet(href = themeStylesheetUrl()) {
     link.id = THEME_STYLESHEET_ID;
     link.rel = 'stylesheet';
   }
-  if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+  const target = href ?? (link.getAttribute('href') ? null : themeStylesheetUrl());
+  if (target && link.getAttribute('href') !== target) link.setAttribute('href', target);
   document.head.appendChild(link);
+  keepCustomStylesLast();
   return link;
+}
+
+let headObserver = null;
+
+/**
+ * Moves the custom CSS `<style>` back to the end of `<head>` when it is no
+ * longer last. Moving an element that is already last is skipped, so the
+ * observer below never reacts to its own move.
+ */
+function keepCustomStylesLast() {
+  const style = document.getElementById(CUSTOM_STYLES_ID);
+  if (style && document.head.lastElementChild !== style) document.head.appendChild(style);
+}
+
+/**
+ * Watches `<head>` for stylesheets added later (lazy chunks, libraries) and
+ * keeps the custom CSS behind them, so it still wins for equal specificity.
+ * One observer per document; it reacts only to added `<style>` and
+ * `<link rel="stylesheet">` elements other than the custom CSS itself.
+ */
+function watchHead() {
+  if (headObserver || typeof MutationObserver === 'undefined') return;
+  headObserver = new MutationObserver(records => {
+    const stylesheetAdded = records.some(record =>
+      [...record.addedNodes].some(
+        node =>
+          node.id !== CUSTOM_STYLES_ID &&
+          (node.nodeName === 'STYLE' ||
+            (node.nodeName === 'LINK' && /\bstylesheet\b/i.test(node.rel || '')))
+      )
+    );
+    if (stylesheetAdded) keepCustomStylesLast();
+  });
+  headObserver.observe(document.head, { childList: true });
 }
 
 /**
  * Sets the admin's custom CSS as the last `<style>` in `<head>`, or removes
- * it when there is none.
+ * it when there is none. It stays last while other stylesheets are added.
  *
  * @param {string|null|undefined} css - `ui.json` `customStyles.css`
  * @returns {HTMLStyleElement|null} the style element, or null when removed
@@ -83,6 +123,7 @@ export function applyCustomStyles(css) {
   style.id = CUSTOM_STYLES_ID;
   if (style.textContent !== css) style.textContent = css;
   document.head.appendChild(style);
+  watchHead();
   return style;
 }
 
@@ -96,6 +137,28 @@ export function applyCustomStyles(css) {
 export function applyThemeStyles(uiConfig, version) {
   ensureThemeStylesheet(themeStylesheetUrl(version));
   applyCustomStyles(uiConfig?.customStyles?.css);
+}
+
+/** Id of the `<link>` that declares the Lato faces of the IntraFind look. */
+export const LOOK_FONT_STYLESHEET_ID = 'ih-lato-css';
+
+/**
+ * Declares the Lato faces (`public/fonts/Lato/lato.css`) on a surface whose
+ * HTML does not link them (Office, extension, Nextcloud). Declaring costs
+ * nothing: a browser downloads a face only when a page uses it.
+ *
+ * @returns {HTMLLinkElement|null} the link, or null outside a browser
+ */
+export function ensureLookFontStylesheet() {
+  if (typeof document === 'undefined') return null;
+  let link = document.getElementById(LOOK_FONT_STYLESHEET_ID);
+  if (link) return link;
+  link = document.createElement('link');
+  link.id = LOOK_FONT_STYLESHEET_ID;
+  link.rel = 'stylesheet';
+  link.href = buildAssetUrl('/fonts/Lato/lato.css');
+  document.head.appendChild(link);
+  return link;
 }
 
 /**
@@ -129,16 +192,20 @@ export function markSurface(surface) {
  */
 export async function loadEmbeddedTheme(fetchUiConfig) {
   ensureThemeStylesheet();
-  // These surfaces have no pre-paint script: start with the cached look and the
-  // stored contrast choice, then take the look the server resolved.
-  const cachedLook = getStoredLook();
-  if (cachedLook) applyLookToDocument(cachedLook);
+  ensureLookFontStylesheet();
+  // These surfaces have no pre-paint script: start with the cached look (the
+  // default look when none is cached) and the stored contrast choice, then take
+  // the look the server resolved.
+  applyLookToDocument(getStoredLook());
   applyStoredContrast();
   try {
     const uiConfig = await fetchUiConfig();
     applyLookFromUiConfig(uiConfig);
     applyCustomStyles(uiConfig?.customStyles?.css);
   } catch (error) {
-    console.warn('Could not load the custom CSS of the theme:', error);
+    // Only a status or code: the error object of a failed request can carry
+    // the request headers, including the Authorization header.
+    const reason = error?.response?.status ?? error?.status ?? error?.code ?? error?.name;
+    console.warn(`Could not load the custom CSS of the theme (${reason ?? 'unknown error'}).`);
   }
 }

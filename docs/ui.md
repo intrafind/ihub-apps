@@ -114,7 +114,7 @@ The `header` section controls the appearance and content of the application head
 | `logo.alt`                 | Object  | Localized alt text for the logo              |
 | `logo.containerStyle`      | Object  | Optional inline style for the logo container |
 | `logo.imageStyle`          | Object  | Optional inline style for the logo image     |
-| `links`                    | Array   | Navigation links, shown in the sidebar (and in the classic header where that is used) |
+| `links`                    | Array   | Navigation links: external URLs in the rail, internal ones in the Chat panel (and all in the classic header where that is used). Optional `icon` per link |
 | `languageSelector.enabled` | Boolean | Show the language selector (default: true)   |
 
 The `titleLight` and `titleBold` fields split the application name into two typographic weights. `titleLight` renders in a lighter font weight while `titleBold` renders in a heavier weight, together forming the full brand name shown in the header. Example:
@@ -129,33 +129,50 @@ The `titleLight` and `titleBold` fields split the application name into two typo
 
 ## Navigation Sidebar
 
-On regular pages the top header is replaced by a collapsible left sidebar (284 px wide, or a
-72 px icon rail when collapsed; the collapsed state is remembered per browser). It shows:
+Every regular page, and the admin, uses the same frame: a 72 px **rail** on the left, then a
+280 px **area panel** for the area you are in, then the page.
 
-- the brand mark built from `header.logo`, `header.titleLight` / `header.titleBold` and
-  `header.tagline`,
-- a **New chat** button that leads to the [start page](#start-page-configuration) and a search
-  over the user's apps,
-- between the two a **Create** button (+) with a menu of what the user may create: **App** (a
-  [personal app](personal-apps.md), `/apps/new`), **Project** (opens the create dialog of
-  `/projects`), **Skill** and **Prompt** (open the editor of the library at `/prompts`) and
-  **Scheduled task** (`/tasks/new`). Each entry follows the rules of its own page — the feature
-  or setting is on, the user is signed in, and, for apps and scheduled tasks, the user's groups
-  have the permission; **Project** is also hidden once the user has reached the project limit —
-  and the button is hidden when no entry is left, for example for anonymous visitors. Workflows and agents have no entry:
-  only administrators create them, under **Admin**,
-- the configured `header.links` — entries pointing to `/` and `/apps` are represented by the
-  dedicated **Home** and **Browse all apps** buttons and are not repeated; `/pages/*` links honour
-  the page's `authRequired` / `allowedGroups`, and links to feature-gated routes disappear with
-  the feature,
-- the user's apps with favorites first (the star marks an app as favorite; favorites are stored
-  per browser and shared with the start page and the apps browser),
-- with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
-  (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
-- the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
-  toggle.
+![The rail and the Chat panel on the home page](assets/screenshots/shell-home.png)
 
-On small screens the sidebar becomes a drawer opened from a slim top bar.
+**The rail** shows, from top to bottom:
+
+- the brand mark from `header.logo` (it leads to the home page),
+- **Home**, **Chat**, **Projects**, **Scheduled tasks** and **Library**. Projects, scheduled tasks
+  and the library appear only where their feature is on for the user. **Chat** returns to the
+  last app or chat opened in this browser tab, else to **All chats**,
+- the **family links**: every entry of `header.links` with an absolute URL (`https://…` or
+  `mailto:`), such as a link to iFinder Search. They open in a new tab. An optional `icon` on a
+  link sets its icon (default: a globe),
+- at the bottom **Administration** (admins and content admins) and **Help** (full admins; it
+  opens **Admin → Documentation**), **Notifications** (scheduled-task runs that finished while the user
+  was away), the dark-mode switch, the language selector (`header.languageSelector.enabled`) and
+  the account menu. **Enhanced contrast** stays in the account menu.
+
+**The area panel** shows the content of the current area:
+
+- **Chat** (also on Home, Projects, Library and the other pages): **New chat**, which leads to the
+  [start page](#start-page-configuration), the **Create** button (+), a search over the user's apps
+  and chats, the apps (favorites first, `startPage.sidebarAppsCount`), with
+  [chat history](chat-persistence.md) on the recent chats grouped by **Today**, **Yesterday**,
+  **Last 7 days** and **Older** (`startPage.sidebarChatsCount`, default 5) and **All chats**, and
+  at the bottom the internal entries of `header.links` (FAQ, prompts, CMS pages). `/pages/*`
+  links honour the page's `authRequired` / `allowedGroups`, and links to feature-gated routes
+  disappear with the feature.
+- **Administration**: the admin navigation with the admin search (Cmd+K / Ctrl+K).
+- **Scheduled tasks** has no panel.
+
+The **Create** button (+) lists what the user may create: **App** (a
+[personal app](personal-apps.md), `/apps/new`), **Project**, **Skill** and **Prompt**, and
+**Scheduled task** (`/tasks/new`). Each entry follows the rules of its own page, and the button is
+hidden when no entry is left, for example for anonymous visitors.
+
+The panel button (top right of the panel) hides the panel; **Show panel** at the top of the page
+brings it back. The choice is remembered per panel (Chat, Administration) in the browser. Between
+768 and 1089 px the panel is hidden by default and opens over the page; Escape or a click beside
+it closes it. Below 768 px a top bar with a menu button opens the rail and the panel as a drawer.
+
+Keyboard: the first Tab stop is **Skip to main content**. F6 and Shift+F6 move between the rail,
+the panel and the page (on a chat page: the messages, the input and the workspace pane).
 
 The classic top header (with `header.defaultColor`) is still used where the sidebar is not: in
 Microsoft Teams, Office add-ins and Nextcloud, in iframes opened with `?header=false`, and when
@@ -450,9 +467,10 @@ The same `categories` structure is also available under `promptsList.categories`
 ## Start Page Configuration
 
 The start page at `/start` is a personalized landing view: a time-based greeting, the chat input
-of a default app so users can start a conversation immediately, a grid of app shortcuts and a
-link to the full apps browser at `/apps`. It is where
-`/` sends users by default, and where the sidebar's **New chat** button always goes. Messages
+of a default app so users can start a conversation immediately, then starter cards: **Apps** (the
+app shortcuts and **Browse all apps**), **Recent chats** (the five newest chats and **All chats**,
+shown with [chat history](chat-persistence.md) on) and, when configured, **Search with iFinder**.
+It is where `/` sends users by default, and where the Chat panel's **New chat** button always goes. Messages
 typed on the start page open the app at `/apps/{appId}` and are sent right away; attachments
 added on the start page are carried into the chat. The input follows the default app's model settings: the
 model selector appears unless the app disables it, lists the models the current user may use
@@ -508,13 +526,21 @@ Start Page**; existing installations receive the defaults through a configuratio
 | `subtitle`         | Object  | Localized line shown under the greeting (overrides the translation value).                                                                                             |
 | `appsMode`         | String  | How apps that are neither favorites nor default apps rank in both app-shortcut lists: `order` (default) or `recent`. See [App shortcuts](#app-shortcuts).               |
 | `appsCount`        | Number  | How many apps the start-page grid shows (0–12, default `4`). `0` hides the grid.                                                                                        |
-| `sidebarAppsCount` | Number  | How many apps the sidebar's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
-| `sidebarChatsCount` | Number | How many chats the sidebar's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
+| `sidebarAppsCount` | Number  | How many apps the Chat panel's Apps section shows (0–12, default `5`). `0` hides the list.                                                                                 |
+| `sidebarChatsCount` | Number | How many chats the Chat panel's Recents section shows (0–12, default `5`). `0` leaves only the **All chats** link. Applies when [chat history](chat-persistence.md) is on. |
 | `featuredAppIds`   | Array   | Ids of the default apps, shown in this order right after each user's favorites. Empty by default.                                                                       |
+| `searchCard`       | Object  | Optional. Shows the **Search with iFinder** card: `url` (an absolute `https://` URL, opened in a new tab) and an optional localized `description`. Without it there is no card. |
+
+```json
+"searchCard": {
+  "url": "https://search.example.com/ifinder/",
+  "description": { "en": "Find documents in iFinder.", "de": "Dokumente in iFinder finden." }
+}
+```
 
 ### App shortcuts
 
-The start-page grid and the sidebar's **Apps** section are the same list of shortcuts in two
+The start page's **Apps** card and the Chat panel's **Apps** section are the same list of shortcuts in two
 places, so they share one ranking and one set of settings. The ranking is always:
 
 1. **The user's favorites** — the apps they starred, which no configuration can push off the list.
@@ -528,8 +554,8 @@ user may not access are filtered out before ranking, so a default app that is di
 the user's groups is simply skipped.
 
 `appsCount` and `sidebarAppsCount` then cut the ranked list to length; because they are separate,
-the start page can show a wide grid while the sidebar stays short. Setting either to `0` hides
-that list. The collapsed sidebar rail shows the same ranking, trimmed to the icons that fit.
+the start page can show a long list while the Chat panel stays short. Setting either to `0` hides
+that list.
 
 Two related settings live elsewhere:
 
@@ -579,7 +605,7 @@ configured `title` only covers the languages you write into it (other languages 
 
 `/` is a pointer, not a page of its own: it redirects to one of the views below — after signing
 in, and whenever a user clicks the logo. `defaultPage` picks which. Every view keeps its own
-route either way, so the URL bar, the sidebar's active item, the document title and bookmarks
+route either way, so the URL bar, the rail's active item, the document title and bookmarks
 always agree with what is on screen.
 
 | Value   | `/` opens                           | Route         |
@@ -599,7 +625,7 @@ always agree with what is on screen.
 Notes:
 
 - **The start page stays reachable.** `/start` renders it whatever `defaultPage` is set to, and
-  the sidebar's *New chat* button always links there.
+  the Chat panel's *New chat* button always links there.
 - **Access still applies.** A content page with `authRequired` or `allowedGroups`, or an app a
   user's groups do not permit, shows the usual access-denied screen. Pick a target everyone who
   reaches `/` can open.
@@ -701,8 +727,8 @@ The values above are the values iHub ships with. **A shipped value means "not cu
 | `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
 | `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
 | `backgroundColor` | The page background. |
-| `surfaceColor` | Cards, panels and dialogs. |
-| `textColor` | Body text. |
+| `surfaceColor` | Menus, dialogs, search and notifications. iHub derives the fills, input fields and borders on them from this colour and `textColor`. |
+| `textColor` | Body text on the page and on the surfaces. Set it together with `backgroundColor` and `surfaceColor`, so text stays readable. |
 | `textMutedColor` | Secondary text, such as descriptions and hints. |
 | `darkMode` | The same keys for dark mode. |
 
@@ -711,11 +737,9 @@ In dark mode, a key you do not set in `darkMode` works like this:
 - `primaryColor`, `primaryDark` and `accentColor` use the light value.
 - `backgroundColor`, `surfaceColor`, `textColor` and `textMutedColor` use the standard dark look, so a light page colour never appears in dark mode.
 
-In the editor, enter hex colours such as `#e30613`.
+Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. iHub refuses to save a value that is not a colour, such as `e30613` without `#`.
 
 ### Look
-
-> Preview: the look picker appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`). With it off, iHub always shows the Classic look.
 
 At the top of **Theme & styles**, **Look** chooses how iHub looks:
 
@@ -730,13 +754,15 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 }
 ```
 
-`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind while the preview feature is on.
+`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
 
-With the IntraFind look, every user also finds **Enhanced contrast** in the account menu. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in the IntraFind look, then choose **IntraFind** and save. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+
+In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": installs before iHub 6 stored them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
+
+With the IntraFind look, every user also finds **Enhanced contrast** in the account menu and next to the light/dark switch at the bottom of the sidebar. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
 
 ### Import your iFinder theme
-
-> Preview: **Import iFinder theme** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`).
 
 If you changed iFinder's colours, you can take them into iHub, so both products look the same. You need your iFinder theme file: `custom-overrides.scss` from the theme project, or the compiled `custom.css`.
 
@@ -745,7 +771,7 @@ If you changed iFinder's colours, you can take them into iHub, so both products 
 3. Check the result:
    - **Values iHub takes** lists each colour with a swatch, the iHub token it sets and the iFinder token it comes from.
    - **Skipped values** lists the iFinder values iHub refuses, with the reason. iHub refuses `url()`, braces, semicolons and anything that is not a colour, a length or an allowed font.
-   - A warning lists colours that would make text hard to read. iHub keeps its own value for them.
+   - A warning lists colours that would make text, links, status messages, the focus ring or field borders hard to read. iHub keeps its own value for them, and the list marks them as not imported.
    - The **Preview** shows the result in light mode.
 4. Select **Apply**, then **Save** the page.
 
@@ -767,11 +793,11 @@ iHub stores the import as `theme.imported`:
 }
 ```
 
-The server checks every token again when you save. A refused token makes the save fail with an error that names it. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
+The server checks every token and its contrast again when you save. A refused token makes the save fail with an error that names it. The import applies in both looks. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
 
 ### Sync your colours from iFinder
 
-> Preview: **Sync from iFinder** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`), and only when the iFinder integration is set up (**Admin → Integrations**).
+**Sync from iFinder** appears only when the iFinder integration is set up (**Admin → Integrations**).
 
 **For:** admins. With iFinder 6.10 or later, iHub can take your colours straight from iFinder and keep them current. You brand iFinder once, and iHub follows.
 
@@ -792,11 +818,13 @@ iHub stores the result as `theme.imported` with `"source": "ifinder-sync"` and t
 
 ### Check the contrast
 
-Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.
+Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too.
 
 ### CSS variables and custom CSS
 
-**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. The token names are listed in [Design tokens](design-tokens.md).
+**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. `theme.cssVariables` applies in light mode only and `theme.darkMode.cssVariables` in dark mode only, so set a variable in both when it should apply in both. The token names are listed in [Design tokens](design-tokens.md). To change the primary colour, use **Primary Color**: it moves every shade, in both modes.
+
+Custom CSS that reads `var(--ih-primary)` or another `--ih-*` variable gets nothing while the colour has its shipped value. Read the `--if-*` tokens instead, such as `var(--if-primary)`: they always exist.
 
 **Theme & styles → Custom CSS** (`customStyles.css`) is added as the last stylesheet of every page, including the Outlook add-in, the browser extension and the Nextcloud embed. To limit a rule to one of them, start the selector with `[data-surface='office']`, `[data-surface='extension']` or `[data-surface='nextcloud']`.
 

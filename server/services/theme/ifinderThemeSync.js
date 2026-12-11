@@ -7,8 +7,7 @@
  *
  * What it does, in order:
  *
- * 1. Checks that the internal switch `features.intrafindLook` is on and the
- *    iFinder integration is set up (`ifinderConfig.js`).
+ * 1. Checks that the iFinder integration is set up (`ifinderConfig.js`).
  * 2. Signs in to iFinder the way every other iHub → iFinder call does
  *    (`iFinderTokenProvider.getAuthorizationHeader`): an iHub-signed JWT, or
  *    the shared OIDC provider's token exchange. iFinder's token address needs
@@ -45,14 +44,13 @@ import configCache from '../../configCache.js';
 import configStore from '../config/ConfigStore.js';
 import { httpFetch } from '../../utils/httpConfig.js';
 import logger from '../../utils/logger.js';
-import { isFeatureEnabled } from '../../featureRegistry.js';
 import { getIFinderConfig, isIFinderConfigured } from '../integrations/ifinderConfig.js';
 import iFinderTokenProvider from '../integrations/iFinderTokenProvider.js';
 import { ownerSnapshot, resolveOwnerPrincipal } from '../scheduler/tasks/ownerPrincipal.js';
 import { isAbortedRequest, networkErrorClass } from '../../telemetry/networkErrors.js';
 import { recordThemeSync } from '../../telemetry/metrics.js';
 import { withThemeSyncSpan } from '../../telemetry/traces.js';
-import { LOOK_FEATURE_ID, resolveLook } from '../../../shared/looks.js';
+import { resolveLook } from '../../../shared/looks.js';
 import { guardContrast, validateIfinderTokens } from '../../../shared/theme/ifinderTokens.js';
 import { IMPORT_SOURCE_SYNC } from '../../../shared/theme/ifinderThemeImport.js';
 import {
@@ -298,8 +296,6 @@ async function writeOutcome({ status, reason, tokens, at, requireEnabled }) {
  */
 async function runSync({ trigger, user, now }) {
   const scheduled = trigger === 'schedule';
-  const features = configCache.getFeatures?.() || {};
-  if (!isFeatureEnabled(LOOK_FEATURE_ID, features)) return { outcome: 'disabled', theme: null };
   const ui = configCache.getUI?.()?.data || {};
   if (scheduled && ui.theme?.sync?.enabled !== true) return { outcome: 'disabled', theme: null };
 
@@ -376,7 +372,7 @@ async function runSync({ trigger, user, now }) {
   if (Object.keys(accepted).length === 0) {
     return fail(new ThemeSyncError('invalid', 'no_tokens'));
   }
-  const look = resolveLook(true, ui.theme);
+  const look = resolveLook(ui.theme);
   const guarded = guardContrast(accepted, look);
   const { written, theme } = await writeOutcome({
     status: 'synced',
@@ -455,16 +451,13 @@ export function syncThemeFromIfinder({
  *
  * @param {Object} [options]
  * @param {Object} [options.ui] - `ui.json`
- * @param {Object} [options.features] - `features.json`
  * @param {Object} [options.ifinder] - `getIFinderConfig()`
  * @returns {number|null} epoch milliseconds; 0 when it has never run
  */
 export function nextSyncAt({
   ui = configCache.getUI?.()?.data,
-  features = configCache.getFeatures?.() || {},
   ifinder = getIFinderConfig()
 } = {}) {
-  if (!isFeatureEnabled(LOOK_FEATURE_ID, features)) return null;
   const sync = ui?.theme?.sync;
   if (sync?.enabled !== true || !isIFinderConfigured(ifinder)) return null;
   const last = Date.parse(sync.lastAttemptAt || '');

@@ -41,8 +41,8 @@ const formatDate = value => (value ? new Date(value).toLocaleString() : '–');
  * day. **Sync now** syncs at once. The box shows when iHub last synced, how the
  * last attempt went, and as whom the daily sync signs in to iFinder.
  *
- * Shown only while the internal switch `features.intrafindLook` is on and an
- * iFinder integration is set up (the server says so in `available`).
+ * Shown only while an iFinder integration is set up (the server says so in
+ * `available`).
  *
  * @param {Object} props
  * @param {Object} props.config - The draft `ui.json`

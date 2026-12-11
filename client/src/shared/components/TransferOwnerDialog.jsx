@@ -8,9 +8,9 @@ import Icon from './Icon';
 
 // The look of the project dialogs this one came from.
 const INPUT_CLASS =
-  'w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500';
+  'w-full border border-line-control rounded-lg px-3 py-2 bg-control text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500';
 const SECONDARY_BUTTON =
-  'px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50';
+  'px-3 py-2 text-sm font-medium rounded-lg border border-line-control bg-control text-fg-secondary-strong hover:bg-control-hover disabled:opacity-50';
 const PRIMARY_BUTTON =
   'px-4 py-2 text-sm font-medium rounded-lg bg-primary hover:bg-primary-hover text-white disabled:opacity-50 flex items-center';
 const DANGER_BUTTON =
@@ -142,7 +142,13 @@ function TransferOwnerDialog({
   );
 
   return (
-    <Modal isOpen onClose={onClose} labelledBy={titleId} initialFocusRef={searchRef}>
+    <Modal
+      isOpen
+      onClose={onClose}
+      labelledBy={titleId}
+      surfaceClassName="bg-surface"
+      initialFocusRef={searchRef}
+    >
       {confirming && selected ? (
         <>
           <div className="px-6 pt-5 pb-4 space-y-3">
@@ -150,9 +156,9 @@ function TransferOwnerDialog({
               {labels.confirmTitle(selected)}
             </h2>
             {labels.confirmIntro && (
-              <p className="text-sm text-gray-600 dark:text-gray-400">{labels.confirmIntro}</p>
+              <p className="text-sm text-fg-tertiary">{labels.confirmIntro}</p>
             )}
-            <ul className="list-disc pl-5 space-y-1 text-sm text-gray-700 dark:text-gray-300">
+            <ul className="list-disc pl-5 space-y-1 text-sm text-fg-secondary">
               {labels.lines(selected).map(line => (
                 <li key={line}>{line}</li>
               ))}
@@ -189,7 +195,7 @@ function TransferOwnerDialog({
             <h2 id={titleId} className="text-lg font-semibold text-fg">
               {labels.title}
             </h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{labels.hint}</p>
+            <p className="text-sm text-fg-tertiary">{labels.hint}</p>
             <input
               ref={searchRef}
               type="search"
@@ -203,7 +209,7 @@ function TransferOwnerDialog({
               className={INPUT_CLASS}
             />
             {users.length > 0 && (
-              <ul className="max-h-48 overflow-y-auto border border-line rounded-md divide-y divide-gray-100 dark:divide-gray-700">
+              <ul className="max-h-48 overflow-y-auto border border-line rounded-md divide-y divide-line-subtle">
                 {users.map(user => (
                   <li key={user.id}>
                     <button
@@ -211,9 +217,7 @@ function TransferOwnerDialog({
                       aria-pressed={selected?.id === user.id}
                       onClick={() => setSelected(user)}
                       className={`w-full text-left px-3 py-2 flex items-center gap-2 text-sm ${
-                        selected?.id === user.id
-                          ? 'bg-primary-subtle'
-                          : 'hover:bg-gray-50 dark:hover:bg-gray-700'
+                        selected?.id === user.id ? 'bg-primary-subtle' : 'hover:bg-surface-muted'
                       }`}
                     >
                       <Icon name="user" size="sm" className="text-gray-500" />

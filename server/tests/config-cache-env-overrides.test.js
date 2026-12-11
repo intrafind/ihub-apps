@@ -44,10 +44,18 @@ describe('IHUB_* overrides in the config cache', () => {
   });
 
   it('switches a feature with IHUB_FEATURES__<ID> (nightly, demo and test builds)', () => {
-    setEnv('IHUB_FEATURES__INTRAFIND_LOOK', 'true');
+    setEnv('IHUB_FEATURES__STEERING', 'true');
     setEnv('IHUB_FEATURES__TOOLS', 'false');
     const { data } = configCache._resolveEntry('config/features.json', { tools: true });
-    assert.deepEqual(data, { tools: false, intrafindLook: true });
+    assert.deepEqual(data, { tools: false, steering: true });
+  });
+
+  it('ignores a feature override that is not a boolean word', () => {
+    setEnv('IHUB_FEATURES__STEERING', 'please');
+    setEnv('IHUB_FEATURES__TOOLS', 'YES');
+    setEnv('IHUB_FEATURES__TOOLS__NESTED', 'true');
+    const { data } = configCache._resolveEntry('config/features.json', {});
+    assert.deepEqual(data, { tools: true });
   });
 
   it('applies only the prefix of the config being resolved', () => {

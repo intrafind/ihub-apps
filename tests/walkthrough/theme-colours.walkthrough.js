@@ -70,18 +70,20 @@ defineWalkthrough({
     await d.click(stylesTab);
     await expect(page).toHaveURL(/\/admin\/ui\?tab=styles$/);
     const primaryField = page.locator('#theme-color-primaryColor');
-    await expect(primaryField).toHaveValue('#4f46e5');
+    // Classic shows the shipped #4f46e5; the IntraFind look (on in the test stack)
+    // leaves the field empty and shows its own green as the placeholder.
+    await expect(primaryField).toHaveValue(/^(#4f46e5)?$/);
     const contrast = page.getByRole('region', { name: t('admin.ui.styles.contrast.title') });
     await expect(contrast).toBeVisible();
     await expect(
       contrast.getByText(t('admin.ui.styles.contrast.pass'), { exact: true })
-    ).toHaveCount(4);
+    ).toHaveCount(6);
     await d.pause();
     await d.shot({
       slug: '01-theme-and-styles',
       title: 'Theme & styles',
       description:
-        'The theme colours of light and dark mode, the primary colour first, with the stock indigo #4f46e5.'
+        'The theme colours of light and dark mode, the primary colour first, with the stock colour of the look.'
     });
 
     // 2 · A pale yellow fails the contrast check.
@@ -139,7 +141,7 @@ defineWalkthrough({
     // 5 · The apps page in the brand colour.
     await d.step(5, 'The apps page shows the brand colour');
     await page.goto('/apps');
-    const chatApp = page.getByRole('main').getByRole('button', { name: 'Chat', exact: true });
+    const chatApp = page.getByRole('main').getByRole('link', { name: 'Chat', exact: true });
     await expect(chatApp).toBeVisible();
     const newChat = page
       .getByRole('link', { name: t('sidebar.newChat'), exact: true })

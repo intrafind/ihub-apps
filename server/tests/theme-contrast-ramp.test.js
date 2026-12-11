@@ -49,8 +49,23 @@ describe('parseColor', () => {
     assert.equal(hsla.a, 0.5);
   });
 
+  it('parses the CSS named colours', () => {
+    assert.deepEqual(parseColor('White'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('rebeccapurple'), { r: 102, g: 51, b: 153, a: 1 });
+    assert.deepEqual(parseColor('transparent'), { r: 0, g: 0, b: 0, a: 0 });
+  });
+
+  it('converts hue units to degrees', () => {
+    const turn = parseColor('hsl(0.75turn 100% 50%)');
+    assert.deepEqual([turn.r, turn.g, turn.b].map(Math.round), [128, 0, 255]);
+    const rad = parseColor(`hsl(${Math.PI}rad 100% 50%)`);
+    assert.deepEqual([rad.r, rad.g, rad.b].map(Math.round), [0, 255, 255]);
+    const grad = parseColor('hsl(200grad 100% 50%)');
+    assert.deepEqual([grad.r, grad.g, grad.b].map(Math.round), [0, 255, 255]);
+  });
+
   it('returns null for what it does not understand', () => {
-    for (const value of ['red', 'oklch(50% 0.1 20)', '#12', 'rgb(1,2)', '', null, 42]) {
+    for (const value of ['oklch(50% 0.1 20)', 'currentcolor', '#12', 'rgb(1,2)', '', null, 42]) {
       assert.equal(parseColor(value), null, String(value));
     }
   });
@@ -133,7 +148,7 @@ describe('themeDefaults', () => {
 describe('getThemeContrastChecks', () => {
   it('passes everywhere for the Classic theme', () => {
     const checks = getThemeContrastChecks({ primaryColor: '#4f46e5', backgroundColor: '#f5f7f8' });
-    assert.equal(checks.length, 4);
+    assert.equal(checks.length, 6);
     assert.ok(
       checks.every(check => check.passes),
       JSON.stringify(checks)
@@ -162,22 +177,184 @@ describe('getThemeContrastChecks', () => {
     assert.equal(fixed.passes, true);
   });
 
-  it('skips colours it cannot parse', () => {
-    const checks = getThemeContrastChecks({ primaryColor: 'oklch(50% 0.1 20)' });
-    // The value is customised but not parseable: no check for it.
-    assert.ok(checks.every(check => check.background !== 'oklch(50% 0.1 20)'));
+  it('checks white text on what a translucent primary shows over the page', () => {
+    const checks = getThemeContrastChecks({ primaryColor: 'rgba(0 0 0 / 0)' });
+    const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(lightFill.background, '#ffffff');
+    assert.equal(lightFill.passes, false);
+  });
+
+  it('checks a named primary colour', () => {
+    const checks = getThemeContrastChecks({ primaryColor: 'white' });
+    const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(lightFill.passes, false);
+  });
+
+  it('warns for text that does not stand out from the surface colour', () => {
+    const checks = getThemeContrastChecks({ surfaceColor: '#111827' });
+    const light = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(light.passes, false);
+    const fixed = getThemeContrastChecks({ surfaceColor: '#111827', textColor: '#ffffff' }).find(
+      c => c.mode === 'light' && c.id === 'textOnSurface'
+    );
+    assert.equal(fixed.passes, true);
+    // Dark mode keeps the Classic dark surface and text.
+    assert.equal(checks.find(c => c.mode === 'dark' && c.id === 'textOnSurface').passes, true);
+  });
+
+  it('reports pairs it cannot parse as not checked', () => {
+    const checks = getThemeContrastChecks({ surfaceColor: 'oklch(100% 0 0)' });
+    assert.equal(checks.length, 6);
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(surface.ratio, null);
+    assert.equal(surface.passes, null);
+    // The other pairs are still measured.
+    assert.ok(checks.filter(c => c.passes === null).length === 1);
+  });
+
+  it('measures text on a translucent surface over the page', () => {
+    const checks = getThemeContrastChecks({
+      backgroundColor: '#000000',
+      surfaceColor: 'rgba(255 255 255 / 0)',
+      textColor: '#000000'
+    });
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(surface.background, '#000000');
+    assert.equal(surface.passes, false);
+  });
+});
+
+describe('isSafeCssColor and theme validation', () => {
+  it('accepts CSS colours and rejects anything else', async () => {
+    const { isSafeCssColor } = await import('../../shared/theme/contrast.js');
+    for (const ok of [
+      '#e30613',
+      '#E36',
+      '#e3061380',
+      'rgb(227, 6, 19)',
+      'rgba(227 6 19 / 50%)',
+      'hsl(357 95% 46%)',
+      'hsla(357, 95%, 46%, .5)',
+      'oklch(62.8% 0.25 29.2)',
+      'oklab(0.6 0.2 0.1 / 0.5)',
+      'lab(50% 40 59.5)',
+      'lch(52.2% 72.2 50)',
+      'Tomato',
+      'transparent',
+      'rgb(1 2 3)',
+      'rgb(10% 20% 30% / .5)',
+      'rgb(none 2 3)',
+      'hsl(0.75turn 100% 50%)',
+      'hwb(120 10% 20%)',
+      'color(display-p3 1 0 0)',
+      'color(srgb 0.1 0.2 0.3 / 50%)'
+    ]) {
+      assert.equal(isSafeCssColor(ok), true, ok);
+    }
+    for (const bad of [
+      'e30613',
+      '#12345',
+      'var(--x)',
+      'color-mix(in oklab, red, blue)',
+      'red; }',
+      'rgb(1, 2)',
+      'oklch(50% 0.1)',
+      'rgb(1px 2 3)',
+      'rgb(1 2 3px)',
+      'rgb(1, 2 3)',
+      'rgb(1, 2, 3 / 0.5)',
+      'rgb(1, 2%, 3)',
+      'rgb(1 2 3 4)',
+      'rgb(none, 2, 3)',
+      'rgba(1, 2, 3, .5px)',
+      'hsl(10px 50% 50%)',
+      'hsl(10, 50, 50)',
+      'oklch(50px 0.1 120)',
+      'lab(1deg 2 3)',
+      'color(display-p3 1px 0 0)',
+      'color(unknown 1 0 0)',
+      'notacolour',
+      '',
+      null
+    ]) {
+      assert.equal(isSafeCssColor(bad), false, String(bad));
+    }
+  });
+
+  it('checks cssVariables that override a theme colour, and only those', async () => {
+    const { findInvalidThemeColors } = await import('../../shared/theme/themeValidation.js');
+    const problems = findInvalidThemeColors({
+      cssVariables: { 'ih-primary': 'e30613', brand: 'anything goes' },
+      darkMode: { cssVariables: { '--IH-Text': 'nope', '--ih-bg': '#111111' } }
+    });
+    assert.deepEqual(
+      problems.map(problem => problem.pointer),
+      ['/theme/cssVariables/ih-primary', '/theme/darkMode/cssVariables/--IH-Text']
+    );
+  });
+
+  it('accepts a var() reference for a cssVariables colour override', async () => {
+    const { findInvalidThemeColors, isValidThemeColorOverride } =
+      await import('../../shared/theme/themeValidation.js');
+    assert.deepEqual(
+      findInvalidThemeColors({
+        cssVariables: { brand: '#e30613', 'ih-primary': 'var(--brand)' },
+        darkMode: { cssVariables: { 'ih-text': 'var(--fg, #ffffff)' } }
+      }),
+      []
+    );
+    assert.equal(isValidThemeColorOverride('var(--brand, nope)'), false);
+    assert.equal(isValidThemeColorOverride('var(brand)'), false);
+    assert.equal(isValidThemeColorOverride('calc(1px)'), false);
+  });
+
+  it('lists invalid theme colours with JSON pointers', async () => {
+    const { findInvalidThemeColors, isAppliedThemeValue } =
+      await import('../../shared/theme/themeValidation.js');
+    assert.deepEqual(findInvalidThemeColors({ primaryColor: '#e30613', darkMode: {} }), []);
+    const problems = findInvalidThemeColors({
+      primaryColor: 'e30613',
+      darkMode: { surfaceColor: 'nope' }
+    });
+    assert.deepEqual(
+      problems.map(p => p.pointer),
+      ['/theme/primaryColor', '/theme/darkMode/surfaceColor']
+    );
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', 'e30613'), false);
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', '#4f46e5'), false);
+    assert.equal(isAppliedThemeValue('light', 'primaryColor', '#e30613'), true);
+  });
+
+  it('previews dark mode with the light primary when dark is stock', async () => {
+    const { getEffectiveThemeColors } = await import('../../shared/theme/themeContrast.js');
+    const colors = getEffectiveThemeColors({
+      primaryColor: '#e30613',
+      backgroundColor: '#fafafa',
+      darkMode: { primaryColor: '#4f46e5', backgroundColor: '#1a1a2e' }
+    });
+    assert.equal(colors.dark.primaryColor, '#e30613');
+    assert.equal(colors.dark.backgroundColor, '#101828');
+    assert.equal(colors.light.backgroundColor, '#fafafa');
   });
 });
 
 describe('getThemeContrastChecks with an imported iFinder theme', () => {
-  const imported = { tokens: { '--if-primary': '#ffe066', '--if-bg': '#ffffff' } };
+  const imported = { tokens: { '--if-primary': '#0060a0', '--if-bg': '#ffffff' } };
 
   it('checks the imported primary when the admin kept the stock primary', () => {
     const onPrimary = getThemeContrastChecks({ imported }, 'intrafind').find(
       check => check.id === 'onPrimary' && check.mode === 'light'
     );
-    assert.equal(onPrimary.background, '#ffe066');
-    assert.equal(onPrimary.passes, false);
+    assert.equal(onPrimary.background, '#0060a0');
+    assert.equal(onPrimary.passes, true);
+  });
+
+  it('does not check an imported primary the contrast guard drops', () => {
+    const pale = { tokens: { '--if-primary': '#ffe066' } };
+    const onPrimary = getThemeContrastChecks({ imported: pale }, 'intrafind').find(
+      check => check.id === 'onPrimary' && check.mode === 'light'
+    );
+    assert.equal(onPrimary.background, '#2e843d');
   });
 
   it('checks the admin’s own primary, which wins over the import', () => {

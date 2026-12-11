@@ -27,6 +27,8 @@
 
 import { guardContrast, validateIfinderTokens } from '../../../../shared/theme/ifinderTokens.js';
 import { buildPrimaryRamp } from '../../../../shared/theme/primaryRamp.js';
+import { buildThemeVariables } from '../../../../shared/theme/themeCss.js';
+import { IMPORTED_THEME_KEYS } from '../../../../shared/theme/importedTheme.js';
 import { canonicalHostOrigin } from './hostThemeRequest';
 
 /** The protocol version this iHub speaks. */
@@ -192,7 +194,11 @@ export function evaluateHostThemeMessage(event, context) {
  * Each value is either a value the validator accepted, unchanged, or a constant expression that
  * refers to other tokens by `var()`: host values are never pasted into CSS text.
  *
- * - **Light, standard contrast:** every token. With a primary colour, the derived primary ramp
+ * - **Light, standard contrast:** the host's colours also feed the customer-theme inputs
+ *   (`--ih-primary`, `--ih-bg`, `--ih-surface`, `--ih-text`, …) and what `/api/theme.css` derives
+ *   from them (`buildThemeVariables()`, shared/theme/themeCss.js): the fills on the host surface,
+ *   a control border with 3:1, and muted and secondary text with 4.5:1. Then every token the host
+ *   sent, which wins over a derived one. With a primary colour, the derived primary ramp
  *   (`--if-primary-50 … 950`, `buildPrimaryRamp('--if-primary')`) and, unless the host sent its
  *   own, the hover colour, so `indigo-*` classes and the hover follow the host in both looks.
  * - **Enhanced contrast (light):** the font, the radius and the primary, darkened like the
@@ -228,6 +234,16 @@ export function buildHostThemeDeclarations(tokens, { dark = false, moreContrast 
     Object.assign(declarations, rampWithoutRefs());
     return declarations;
   }
+
+  // The host's colours as a customer theme, so the paired tokens follow them.
+  const theme = {};
+  for (const [token, key] of Object.entries(IMPORTED_THEME_KEYS)) {
+    if (typeof source[token] === 'string') theme[key] = source[token];
+  }
+  for (const [name, value] of buildThemeVariables(theme, 'light')) declarations[name] = value;
+  // Steps 600 and 700 are the primary and its hover in tokens.css already.
+  delete declarations['--if-primary-600'];
+  delete declarations['--if-primary-700'];
 
   for (const [token, value] of Object.entries(source)) {
     if (typeof value === 'string' && !ALL_MODE_TOKENS.includes(token)) {

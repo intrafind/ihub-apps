@@ -229,7 +229,8 @@
   "chatActions": {
     "menu": "Actions menu",
     "quickActions": "Quick Actions",
-    "attachFile": "Attach File"
+    "attachFile": "Attach File",
+    "undoMagicPrompt": "Undo magic prompt"
   },
   "websearch": {
     "title": "Web Search",
@@ -4220,9 +4221,9 @@
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
         "feedback": "Response Feedback",
-        "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
+        "feedbackDesc": "Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment",
         "enableFeedback": "Enable response feedback",
-        "feedbackNote": "When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
+        "feedbackNote": "When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
         "platformDefaultService": "Platform default ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Rows in a new chat",
@@ -4616,7 +4617,11 @@
         "recognizeTextDefault": "Installation default",
         "recognizeTextOn": "On",
         "recognizeTextOff": "Off",
-        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set."
+        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set.",
+        "feedbackStyle": "Rating",
+        "feedbackStyleThumbs": "Thumbs up and down",
+        "feedbackStyleStars": "Five stars",
+        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5090,7 +5095,8 @@
         "unavailableOption": "{{model}} (not available)",
         "help": "The description of a new app is sent to this model, for admin apps and personal apps. It is used only for people whose groups may use it; everyone else gets the automatic choice: the standard chat model among the models they may use.",
         "unavailable": "The model {{model}} is not an enabled chat model. Drafts use the automatic choice until you pick another model."
-      }
+      },
+      "envForced": "Set by the server"
     },
     "iFinder": {
       "testResults": {
@@ -6291,15 +6297,9 @@
       }
     },
     "sidebar": {
-      "backToApp": "Back to $t(product.nameShort)",
-      "adminPanel": "Admin Panel",
-      "expand": "Expand sidebar",
-      "collapse": "Collapse sidebar",
       "search": "Search admin...",
       "searchPlaceholder": "Search admin... Cmd+K",
       "navLabel": "Admin navigation",
-      "openMenu": "Open menu",
-      "closeMenu": "Close menu",
       "sections": {
         "overview": "Overview",
         "aiWorkspace": "AI Workspace",
@@ -6579,18 +6579,25 @@
           "modeDark": "Dark mode",
           "onPrimary": "white text on the primary colour",
           "primaryOnBackground": "primary-coloured text on the page",
+          "textOnSurface": "text on cards, menus and dialogs",
           "pair": "{{mode}}: {{pair}}",
           "warningTitle": "Some text may be hard to read",
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
           "pass": "Readable",
-          "fail": "Too low"
+          "fail": "Too low",
+          "unchecked": "Not checked: this colour format cannot be measured"
         },
         "look": {
           "title": "Look",
           "intrafind": "IntraFind",
           "intrafindHint": "Colours, font and shapes of iFinder",
           "classic": "Classic",
-          "classicHint": "The look of earlier versions"
+          "classicHint": "The look of earlier versions",
+          "fromLook": "From the IntraFind look",
+          "fromLight": "From the light mode colour",
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead.",
+          "customCssHint": "This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.",
+          "customCssShow": "Show custom CSS"
         },
         "ifinderImport": {
           "title": "Import iFinder theme",
@@ -6631,15 +6638,39 @@
             "invalid-colour": "Not a valid colour",
             "invalid-length": "Not a valid length",
             "font-not-allowed": "A font iHub does not allow",
-            "unresolved": "Refers to a value the file does not define"
+            "unresolved": "Refers to a value the file does not define",
+            "unmeasurable": "Not a colour iHub can check for contrast (use hex, rgb() or hsl(), fully opaque)",
+            "read-failed": "The file could not be read",
+            "contrast": "Too little contrast"
           },
           "pair": {
             "text-on-bg": "Body text on the page",
+            "text-on-surface": "Body text on cards and panels",
+            "text-on-subtle": "Body text on grey panels",
+            "strong-on-bg": "Headings on the page",
+            "muted-on-bg": "Secondary text on the page",
+            "placeholder-on-bg": "Placeholder text on the page",
             "on-primary": "White text on the primary colour",
+            "on-primary-hover": "White text on the hover colour",
+            "on-primary-pressed": "White text on the pressed colour",
+            "primary-fg-on-bg": "Primary-coloured text on the page",
             "primary-fg-on-subtle": "Primary-coloured text on the light tint",
-            "focus-on-bg": "Focus ring on the page"
+            "text-on-primary-subtle": "Body text on the light tint",
+            "link-on-bg": "Links on the page",
+            "link-visited-on-bg": "Visited links on the page",
+            "success-on-bg": "Success text on the page",
+            "success-on-tint": "Success text on its tint",
+            "info-on-bg": "Information text on the page",
+            "info-on-tint": "Information text on its tint",
+            "warning-on-bg": "Warning text on the page",
+            "warning-on-tint": "Warning text on its tint",
+            "danger-on-bg": "Error text on the page",
+            "danger-on-tint": "Error text on its tint",
+            "focus-on-bg": "Focus ring on the page",
+            "control-border-on-bg": "Field borders on the page"
           },
-          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import."
+          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.",
+          "droppedForContrast": "Not imported: too little contrast, iHub keeps its own value"
         },
         "ifinderSync": {
           "title": "Sync from iFinder",
@@ -6687,7 +6718,8 @@
       "remove": "Remove",
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
-      "backup": "Backup Config"
+      "backup": "Backup Config",
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",
@@ -9934,7 +9966,6 @@
       "actionRunBackup": "Run Backup",
       "actionCheckUpdates": "Check for Updates"
     },
-    "skipToContent": "Skip to content",
     "checkingAuth": "Checking authentication...",
     "accessRequired": "Admin Access Required",
     "accessRequiredDesc": "Admin access requires authentication with admin privileges.",
@@ -10298,7 +10329,17 @@
     "rated": "Rated",
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
-    "sending": "Sending..."
+    "sending": "Sending...",
+    "commentLabel": "Comment",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "whatWentWrong": "What went wrong?",
+    "commentOptional": "Optional comment",
+    "send": "Send",
+    "cancel": "Cancel",
+    "thanks": "Thanks for your feedback.",
+    "failed": "Your feedback could not be sent. Try again.",
+    "recordedDown": "Recorded: not helpful"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10679,7 +10720,17 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "senderLabel": {
+      "user": "You said:",
+      "assistant": "AI-generated answer:"
+    },
+    "toolbar": {
+      "label": "Answer actions"
+    },
+    "copyAnswer": "Copy answer",
+    "copyOptions": "More copy options",
+    "moreActions": "More actions"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11632,7 +11683,7 @@
     "darkModeSectionHint": "Override colors for dark mode. Leave empty to use light mode values.",
     "preview": "Preview",
     "resetToDefaults": "Reset to Defaults",
-    "colorInvalid": "Please enter a valid hex color (e.g., #4f46e5)"
+    "colorInvalid": "Please enter a valid CSS colour (e.g., #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11767,8 +11818,8 @@
     "resultsList": "Search results"
   },
   "starRating": {
-    "rate": "Rate {{count}} star",
-    "rate_plural": "Rate {{count}} stars",
+    "rate_one": "Rate {{count}} star",
+    "rate_other": "Rate {{count}} stars",
     "poor": "Poor",
     "fair": "Fair",
     "good": "Good",
@@ -11919,19 +11970,32 @@
     "openApp": "Open full app",
     "jumpIntoApp": "Jump into an app",
     "browseAllApps": "Browse all apps",
-    "pickUpWhereYouLeftOff": "Pick up where you left off",
     "inputUnavailable": "The chat input could not be loaded. Open the app to start a conversation.",
     "appsUnavailable": "Apps could not be loaded. Please try again later.",
     "noApps": "No apps are available for your account yet.",
     "greetingWithName": "{{greeting}}, {{name}}!",
-    "greetingNoName": "{{greeting}}!"
+    "greetingNoName": "{{greeting}}!",
+    "cards": {
+      "helpLabel": "About {{title}}",
+      "apps": {
+        "title": "Apps",
+        "help": "Your favourite and featured apps."
+      },
+      "recent": {
+        "title": "Recent chats",
+        "allChats": "All chats"
+      },
+      "search": {
+        "title": "Search with iFinder",
+        "open": "Open iFinder Search",
+        "description": "Find documents, people and answers across your organisation."
+      }
+    }
   },
   "sidebar": {
-    "navigation": "Navigation",
     "newChat": "New chat",
     "prompts": "Prompts",
     "library": "Library",
-    "browseApps": "Browse all apps",
     "apps": "Apps",
     "recents": "Recents",
     "allApps": "All apps",
@@ -11939,15 +12003,11 @@
     "search": "Search",
     "searchPlaceholder": "Search chats & apps",
     "searchChatsApps": "Search chats & apps",
-    "collapse": "Collapse sidebar",
-    "expand": "Expand sidebar",
-    "home": "Home",
     "loadingApps": "Loading…",
     "noAppsMatch": "No apps match",
     "openMenu": "Open navigation",
     "closeMenu": "Close navigation",
     "noApps": "No apps available",
-    "label": "Sidebar",
     "searchApps": "Search apps",
     "appsUnavailable": "Apps could not be loaded",
     "loadingChats": "Loading…",
@@ -12061,8 +12121,8 @@
     "title": "Document preview",
     "loading": "Loading document…",
     "textOnly": "Extracted text (the original is not kept)",
-    "pageCount": "{{count}} page",
-    "pageCount_plural": "{{count}} pages",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
     "matchPosition": "{{current}} of {{total}}",
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",
@@ -14937,5 +14997,51 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "shell": {
+    "rail": {
+      "label": "Product navigation",
+      "home": "Home",
+      "chat": "Chat",
+      "admin": "Administration",
+      "help": "Help",
+      "notifications": "Notifications",
+      "newTab": "(opens in a new tab)",
+      "brandLink": "$t(product.nameShort) home"
+    },
+    "panel": {
+      "hide": "Hide panel",
+      "show": "Show panel"
+    },
+    "drawer": {
+      "label": "Navigation"
+    }
+  },
+  "appCard": {
+    "info": "About {{name}}"
+  },
+  "commandMenu": {
+    "label": "Commands",
+    "filter": "Filter commands",
+    "sections": {
+      "attach": "Attach",
+      "tools": "Tools and integrations",
+      "context": "Message context",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "All prompts ({{count}})",
+    "allSkills": "All skills ({{count}})",
+    "back": "Back",
+    "empty": "No matching commands",
+    "connect": "Connect {{name}}",
+    "integrationSettings": "Scopes and more settings"
+  },
+  "chatHeader": {
+    "editTitle": "Rename chat",
+    "sources": "Sources",
+    "more": "More chat actions",
+    "deleteChat": "Delete chat",
+    "parameters": "Parameters"
   }
 }

@@ -1,14 +1,54 @@
 # Breaking Changes — Unreleased
 
+## iHub 6: the IntraFind look is the standard for every install
+
+**For:** admins · **Action:** recommended after upgrading, required if you use custom CSS
+
+**Affects you if:** you upgrade an existing iHub. If you set custom CSS under **Admin → UI
+Customization → Theme & styles → Custom CSS** (`customStyles.css`), read the steps below.
+
+![Theme & styles of an install with custom CSS: Classic is chosen, and a note explains how to switch](../../assets/screenshots/releases/ihub6-classic-custom-css.png)
+
+iHub now looks like iFinder: its colours, the Lato font and its shapes, in light mode, dark mode
+and with enhanced contrast. Answers name the app and say *AI-generated*, are rated with thumbs, and
+`+` and `/` open one menu. The upgrade adjusts your theme once:
+
+- Shipped colours are removed, so the IntraFind colours show. Colours you changed stay and apply.
+- A changed header colour becomes your primary colour, so your brand carries over.
+- An install with custom CSS stays on **Classic**, the earlier look, unless an admin already chose
+  a look. **Theme & styles → Look** says so and offers **Show custom CSS**.
+- **Import iFinder theme** takes your iFinder colours into iHub. Inside iFinder, iHub takes
+  iFinder's colours on its own.
+
+**What to do:**
+
+1. Open iHub in light and dark mode and check your colours.
+2. With custom CSS, check it in the IntraFind look on a test install. Look for these rules:
+   - colours on `header`, `.bg-indigo-*` or `.text-indigo-*`
+   - `font-family` on `body` or `*`
+   - `border-radius` or `box-shadow` on cards, buttons and inputs
+   - global rules for `input` and `select`
+
+   Then choose **Look → IntraFind** and save.
+3. To keep stars for an app, choose **Admin → Apps → (app) → Response Feedback → Rating → Five
+   stars**.
+4. Remove `IHUB_FEATURES__INTRAFIND_LOOK` from your deployment. It has no effect any more.
+
+**If you do nothing:** iHub shows the IntraFind look and thumbs. An install with custom CSS keeps
+the Classic look until you switch.
+
+**Learn more:** [Look](../../ui.md#look) · [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
 ## Theme: the colours under Theme & styles now take effect
 
 **For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
 
-**Affects you if:** you changed a colour under **Admin → UI Customization → Theme & styles**
-(`theme` in `ui.json`). If all colours still have their shipped values, nothing changes for you.
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
 
 Until now these colours had no visible effect, except in the theme preview. iHub now applies them
-to buttons, links, selected items, the page and the text, in light and dark mode. Shipped values
+to buttons, links, selected items, the page, menus, dialogs and the text, in light and dark mode. Shipped values
 still mean "not customised", so iHub keeps its standard look for them. The editor now warns when
 text on your colours is hard to read.
 
@@ -17,8 +57,48 @@ text on your colours is hard to read.
 1. Open iHub in light and in dark mode and check your colours.
 2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
 
-**If you do nothing:** your colours apply as you set them.
+3. If your custom CSS reads `var(--ih-primary)` or another `--ih-*` variable, change it to the
+   matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only
+   for a colour you changed.
+4. If **Theme & styles** marks a colour as invalid, such as `e30613` without `#`, correct it or
+   clear it. iHub no longer saves the UI settings while a colour is invalid, even when you change
+   something else, such as the site title.
+5. If custom CSS uses one of your **CSS Variables** in dark mode, add the variable under the
+   dark mode CSS variables as well. A variable now applies only in the mode you set it for. Keep
+   the dark values you already have.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable for a colour with its shipped value gets no colour. You cannot save the UI settings until
+you correct an invalid colour. A CSS variable you set only for light mode has no value in dark
+mode.
 **Learn more:** [UI Configuration](../../ui.md#theme-configuration)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
 
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 

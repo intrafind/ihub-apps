@@ -173,7 +173,6 @@ beforeEach(() => {
   state.logs = [];
   state.ifinder = { enabled: true, baseUrl: `${ifinder.baseUrl}/` };
   getAuthorizationHeader.mockClear();
-  configCache.setCacheEntry('config/features.json', { intrafindLook: true });
   configCache.setCacheEntry('config/platform.json', {});
   setUi({ title: { en: 'iHub' }, header: {}, footer: {}, theme: { sync: { enabled: true } } });
   meter = fakeMeter();
@@ -429,16 +428,6 @@ describe('syncThemeFromIfinder', () => {
     expect(JSON.stringify(state.logs)).not.toContain('secret-thing');
   });
 
-  test('with the internal switch off nothing runs', async () => {
-    configCache.setCacheEntry('config/features.json', { intrafindLook: false });
-    const result = await syncThemeFromIfinder({ user: admin });
-    expect(result.outcome).toBe('disabled');
-    expect(ifinder.requests).toHaveLength(0);
-    expect(syncs()).toEqual([
-      { 'ui.theme_sync.outcome': 'disabled', 'ui.theme_sync.trigger': 'manual' }
-    ]);
-  });
-
   test('the sign-in is never logged', async () => {
     await syncThemeFromIfinder({ user: admin });
     ifinder.reply = (req, res) => {
@@ -481,29 +470,23 @@ describe('the daily run', () => {
 
   test('is due 24 hours after an attempt, 1 hour after a failed one, never while off', () => {
     const ui = lastAttempt => ({ theme: { sync: { enabled: true, ...lastAttempt } } });
-    const features = { intrafindLook: true };
     const cfg = state.ifinder;
     const at = Date.parse('2026-12-11T08:00:00.000Z');
-    expect(nextSyncAt({ ui: ui({}), features, ifinder: cfg })).toBe(0);
+    expect(nextSyncAt({ ui: ui({}), ifinder: cfg })).toBe(0);
     expect(
       nextSyncAt({
         ui: ui({ lastAttemptAt: '2026-12-11T08:00:00.000Z', lastStatus: 'synced' }),
-        features,
         ifinder: cfg
       })
     ).toBe(at + 24 * 3600_000);
     expect(
       nextSyncAt({
         ui: ui({ lastAttemptAt: '2026-12-11T08:00:00.000Z', lastStatus: 'failed' }),
-        features,
         ifinder: cfg
       })
     ).toBe(at + 3600_000);
-    expect(
-      nextSyncAt({ ui: { theme: { sync: { enabled: false } } }, features, ifinder: cfg })
-    ).toBe(null);
-    expect(nextSyncAt({ ui: ui({}), features: {}, ifinder: cfg })).toBe(null);
-    expect(nextSyncAt({ ui: ui({}), features, ifinder: { enabled: false } })).toBe(null);
+    expect(nextSyncAt({ ui: { theme: { sync: { enabled: false } } }, ifinder: cfg })).toBe(null);
+    expect(nextSyncAt({ ui: ui({}), ifinder: { enabled: false } })).toBe(null);
   });
 
   test('the scheduler source starts a sync only when it is due, one at a time', async () => {

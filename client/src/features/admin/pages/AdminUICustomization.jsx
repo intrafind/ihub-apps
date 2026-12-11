@@ -25,11 +25,10 @@ import { CALLOUT_CLASS, SECONDARY_BUTTON_CLASS } from '../components/formStyles'
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
-import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
-import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
 import { syncThemeNow, syncsOnSave, withServerSync } from '../utils/ifinderSync';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { PRODUCT_NAME_REF } from '../../../../../shared/translationRefs.js';
+import { findInvalidThemeColors } from '../../../../../shared/theme/themeValidation.js';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 
 /** What the server requires of every saved configuration (server/routes/admin/ui.js). */
@@ -121,7 +120,6 @@ function AdminUICustomization() {
   // save sends exactly this as If-Match, whatever other reads in the tab saw.
   const revisionRef = useRef(null);
   latestConfigRef.current = config;
-  const lookEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
 
   // What the server stored after an iFinder theme sync goes into the saved and
   // the draft configuration alike, so it is not an unsaved change (#4233).
@@ -171,6 +169,18 @@ function AdminUICustomization() {
       );
       return;
     }
+    const invalidColors = findInvalidThemeColors(toSave.theme);
+    if (invalidColors.length > 0) {
+      // The server refuses these (400); the fields show the problem inline.
+      setError(
+        t(
+          'admin.ui.invalidThemeColors',
+          'Fix the colours marked under Theme & styles before saving: {{keys}}.',
+          { keys: invalidColors.map(problem => problem.pointer.slice(1)).join(', ') }
+        )
+      );
+      return;
+    }
     try {
       setSaving(true);
       setError(null);
@@ -201,7 +211,7 @@ function AdminUICustomization() {
       setSuccessMessage(t('admin.ui.saved', 'UI configuration saved successfully'));
       // With the iFinder sync on, a save syncs (#4233). Its outcome shows in
       // Theme & styles; a failed sync does not fail the save.
-      if (lookEnabled && syncsOnSave(toSave)) {
+      if (syncsOnSave(toSave)) {
         try {
           const result = await syncThemeNow();
           if (result.theme) applyServerSync(result.theme);
