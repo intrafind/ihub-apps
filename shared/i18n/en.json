@@ -10551,8 +10551,6 @@
     },
     "answerBasis": {
       "title": "About this answer",
-      "chipLabel": "AI-generated, based on {{what}}. About this answer",
-      "chipLabelWorkflow": "AI-generated in a workflow. About this answer",
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
