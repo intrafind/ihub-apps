@@ -25,6 +25,9 @@ export const ADMIN_MAIN_ID = 'admin-main-content';
  *   <LoadingSpinner />
  * </AdminMain>
  */
+// The admin's page background, moved unchanged from AdminLayout.
+const ADMIN_MAIN_BACKGROUND = 'bg-gray-50 dark:bg-gray-950'; // palette-ok: no semantic token has gray-950
+
 export default function AdminMain({ className = '', ref, children }) {
   return (
     <main
@@ -32,7 +35,7 @@ export default function AdminMain({ className = '', ref, children }) {
       id={ADMIN_MAIN_ID}
       data-f6-region="main"
       tabIndex={-1}
-      className={`flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden ${className}`}
+      className={`flex-1 min-h-0 overflow-y-auto ${ADMIN_MAIN_BACKGROUND} focus:outline-hidden ${className}`}
     >
       {children}
     </main>
