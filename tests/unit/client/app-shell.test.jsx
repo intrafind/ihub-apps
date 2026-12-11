@@ -89,16 +89,23 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 
 const AppShell = require('../../../client/src/shared/components/shell/AppShell').default;
 const { PANEL_STATE_KEY } = require('../../../client/src/shared/components/shell/areas');
+const {
+  SIDEBAR_SESSION_KEY,
+  WORKSPACE_PANE_EVENT
+} = require('../../../client/src/features/workspace/utils/workspaceState');
 
-function renderShell({ path = '/apps', area = 'chat', panelKey = 'chat', showRail = true } = {}) {
+const defaultPanel = () => <a href="/x">Panel link</a>;
+
+function renderShell({
+  path = '/apps',
+  area = 'chat',
+  panelKey = 'chat',
+  showRail = true,
+  renderPanel = defaultPanel
+} = {}) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AppShell
-        area={area}
-        panelKey={panelKey}
-        showRail={showRail}
-        renderPanel={() => <a href="/x">Panel link</a>}
-      >
+      <AppShell area={area} panelKey={panelKey} showRail={showRail} renderPanel={renderPanel}>
         <main data-f6-region="main">Content</main>
       </AppShell>
     </MemoryRouter>
@@ -245,6 +252,37 @@ describe('the area panel', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show panel' }));
   });
 
+  test('Escape leaves the overlay open while a dialog opened from it has the key', () => {
+    mockWide = false;
+    renderShell({
+      renderPanel: () => (
+        <div role="alertdialog" aria-modal="true" aria-label="Delete chat">
+          Delete?
+        </div>
+      )
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show panel' }));
+    act(() => {
+      fireEvent.keyDown(document, { key: 'Escape' });
+    });
+    expect(screen.getByTestId('area-panel')).not.toHaveAttribute('hidden');
+  });
+
+  test('a dialog from the overlay closes only the phone drawer, not the overlay', () => {
+    mockWide = false;
+    renderShell({
+      renderPanel: (_close, { closeDrawer }) => (
+        <button type="button" onClick={closeDrawer}>
+          Delete chat
+        </button>
+      )
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Show panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }));
+    expect(screen.getByTestId('area-panel')).not.toHaveAttribute('hidden');
+    expect(screen.getByTestId('shell-content')).toHaveAttribute('inert');
+  });
+
   test('is not shown for an area without a panel (Tasks)', () => {
     renderShell({ path: '/tasks', area: 'tasks', panelKey: null });
     expect(screen.queryByTestId('area-panel')).toBeNull();
@@ -252,7 +290,51 @@ describe('the area panel', () => {
   });
 });
 
+describe('the workspace pane', () => {
+  const openPane = onCollapsed =>
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(WORKSPACE_PANE_EVENT, { detail: { open: true, onCollapsed } })
+      );
+    });
+
+  test('folds the docked panel below 1280 px, once per tab', () => {
+    window.innerWidth = 1200;
+    renderShell();
+    const onCollapsed = jest.fn();
+    openPane(onCollapsed);
+    expect(screen.getByTestId('area-panel')).toHaveAttribute('hidden');
+    expect(onCollapsed).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(SIDEBAR_SESSION_KEY)).toBe('true');
+  });
+
+  test('leaves the overlay (768–1089 px) alone: nothing announced, the once-per-tab fold kept', () => {
+    mockWide = false;
+    window.innerWidth = 1000;
+    renderShell();
+    const onCollapsed = jest.fn();
+    openPane(onCollapsed);
+    expect(onCollapsed).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(SIDEBAR_SESSION_KEY)).toBeNull();
+  });
+});
+
 describe('the phone drawer', () => {
+  test('a dialog from the panel closes the drawer first', () => {
+    mockPhone = true;
+    mockWide = false;
+    renderShell({
+      renderPanel: (_close, { closeDrawer }) => (
+        <button type="button" onClick={closeDrawer}>
+          Delete chat
+        </button>
+      )
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete chat' }));
+    expect(screen.getByTestId('shell-drawer')).toHaveAttribute('hidden');
+  });
+
   test('opens from the top bar as a modal dialog with the rail and the panel; Escape closes it', () => {
     mockPhone = true;
     mockWide = false;
@@ -265,6 +347,8 @@ describe('the phone drawer', () => {
     fireEvent.click(menu);
     const dialog = screen.getByRole('dialog', { name: 'Navigation' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
+    // Marked as the shell's own: F6 and the overlay's Escape still work while it is open.
+    expect(dialog).toHaveAttribute('data-shell-drawer');
     expect(within(dialog).getByTestId('drawer-rail')).toBeInTheDocument();
     expect(within(dialog).getByRole('link', { name: 'Panel link' })).toBeInTheDocument();
     expect(screen.getByTestId('shell-content')).toHaveAttribute('inert');

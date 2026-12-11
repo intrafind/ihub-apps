@@ -131,6 +131,37 @@ describe('pressing F6', () => {
     expect(document.activeElement).toBe(getByText('Chat'));
   });
 
+  test('an open modal dialog keeps the key: F6 does not lead out of it', () => {
+    const { getByText } = render(
+      <>
+        <PlainPage />
+        <div role="dialog" aria-modal="true" aria-label="Disclaimer">
+          <button type="button">Accept</button>
+        </div>
+      </>
+    );
+    getByText('Accept').focus();
+    const event = new KeyboardEvent('keydown', { key: 'F6', bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(getByText('Accept'));
+  });
+
+  test("a hidden dialog and the shell's own drawer do not stop the cycle", () => {
+    const { getByText } = render(
+      <>
+        <div role="dialog" aria-modal="true" data-shell-drawer="">
+          <PlainPage />
+        </div>
+        <div hidden>
+          <div role="dialog" aria-modal="true" aria-label="Closed" />
+        </div>
+      </>
+    );
+    fireEvent.keyDown(document.body, { key: 'F6' });
+    expect(document.activeElement).toBe(getByText('Chat'));
+  });
+
   test('two mounted users still move the focus one region per press', () => {
     const { getByText } = render(
       <Harness>

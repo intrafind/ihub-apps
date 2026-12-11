@@ -213,6 +213,18 @@ describe('shellPlan', () => {
     ).toBeNull();
   });
 
+  test('hosted mode in the admin without admin rights: the Chat panel, so there is a way out', () => {
+    const plan = shellPlan({
+      ...base,
+      showSidebar: false,
+      adminProvidesOwnMain: true,
+      hostedMode: true,
+      canAccessAdmin: false,
+      pathname: '/admin'
+    });
+    expect(plan).toMatchObject({ showRail: false, panelKey: 'chat', panelAreaLinks: true });
+  });
+
   test('outside the shell (classic header layouts) nothing applies', () => {
     expect(shellPlan({ ...base, showSidebar: false, pathname: '/apps' }).useShell).toBe(false);
   });

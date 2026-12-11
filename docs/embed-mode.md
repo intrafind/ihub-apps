@@ -259,8 +259,10 @@ iFinder opens iHub with these parameters:
 **Hosted mode** (`mode=family`). iFinder's app bar is already on the page, so iHub hides its own
 rail with the logo, the account menu and the language and dark-mode buttons. The Chat panel stays:
 people reach **New chat**, their apps, their recent chats, **Projects**, **Scheduled tasks** and
-**Library** (where they are on) and the links from `header.links`. This also holds in the admin. iHub uses its light colours. Other embeds
-work as before: `header=false` still hides the panel there.
+**Library** (where they are on) and the links from `header.links`. In the admin the Admin panel
+takes its place, with **Home** and **Chat** at the top as the way back. People without admin rights
+who open an admin address see the Chat panel there. iHub uses its light colours. Other embeds work
+as before: `header=false` still hides the panel there.
 
 **iFinder's colours** (`hostTheme=1`). iFinder sends its current colours, its font and its
 **Enhanced Accessibility** setting to iHub, and sends them again when they change. iHub uses them at
