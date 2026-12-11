@@ -136,6 +136,16 @@ describe('generateThemeCSS', () => {
     assert.match(variables, /--brand: e30613;/);
   });
 
+  it('keeps a cssVariables colour override that references another variable', () => {
+    const theme = {
+      cssVariables: { brand: '#e30613', 'ih-primary': 'var(--brand)', 'ih-text': 'var(--x, red)' }
+    };
+    const variables = ruleBody(generateThemeCSS(theme), CSS_VARIABLE_SELECTORS.light);
+    assert.match(variables, /--ih-primary: var\(--brand\);/);
+    assert.match(variables, /--ih-text: var\(--x, red\);/);
+    assert.match(variables, /--if-primary-50: /);
+  });
+
   it('derives the fills of a customised surface and resets them in dark mode', () => {
     const css = generateThemeCSS({ surfaceColor: '#111827', textColor: '#ffffff' });
     const light = ruleBody(css, 'html:root');
@@ -233,6 +243,32 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
     assert.ok(contrastRatio(muted, surfaceColor) >= 4.5);
     assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+  });
+
+  it('derives muted text from a customised surface alone, and resets it in dark mode', () => {
+    const theme = { surfaceColor: '#cccccc' };
+    const css = generateThemeCSS(theme);
+    const percent = percentOf(ruleBody(css, 'html:root'), '--ih-text-muted', '--if-fg', 100);
+    const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).light;
+    const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
+    assert.ok(contrastRatio(muted, surfaceColor) >= 4.5, `${muted} on ${surfaceColor}`);
+    assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+    assert.equal(getEffectiveThemeColors(theme).light.textMutedColor, muted);
+    assert.match(ruleBody(css, 'html[data-theme="dark"]'), /--ih-text-muted: initial;/);
+  });
+
+  it('sizes the muted text of a translucent text colour by what the screen shows', () => {
+    const theme = { textColor: 'rgba(0 0 0 / .6)' };
+    const percent = percentOf(
+      ruleBody(generateThemeCSS(theme), 'html:root'),
+      '--ih-text-muted',
+      '--if-fg',
+      100
+    );
+    // color-mix() keeps alpha (premultiplied); the text shows over white.
+    const muted = mixOklab('rgba(0 0 0 / .6)', '#ffffff', percent / 100);
+    assert.ok(muted.a < 1);
+    assert.ok(contrastRatio(muted, '#ffffff') >= 4.5, `${toHex(muted)} on white`);
   });
 
   it('keeps an own muted colour and derives nothing on a stock theme', () => {
