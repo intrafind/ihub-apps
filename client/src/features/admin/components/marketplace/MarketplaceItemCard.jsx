@@ -208,7 +208,7 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
                 ? 'border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/20'
                 : hasUpdate
                   ? 'bg-orange-700 text-white hover:bg-orange-800'
-                  : 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50'
+                  : 'bg-action text-white hover:bg-action-hover disabled:opacity-50'
           }`}
         >
           {installing

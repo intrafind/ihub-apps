@@ -87,6 +87,48 @@ describe('reading order', () => {
   test('docsRoute encodes each path segment and keeps the fragment', () => {
     expect(docsRoute('sub/a b.md', 'x')).toBe('/admin/docs/sub/a%20b.md#x');
   });
+
+  test('docsRoute takes the route of another viewer', () => {
+    expect(docsRoute('user-guide.md', 'chats', '/help')).toBe('/help/user-guide.md#chats');
+  });
+});
+
+describe('rewriteDocsHtml in Help', () => {
+  const render = html => {
+    const out = document.createElement('div');
+    out.innerHTML = rewriteDocsHtml(html, 'user-guide.md', {
+      routeBase: '/help',
+      assetBase: 'help',
+      pages: new Set(['user-guide.md', 'compare-mode.md'])
+    });
+    return out;
+  };
+
+  test('a link to another Help page stays in Help', () => {
+    const link = render('<p><a href="compare-mode.md#use">Compare</a></p>').querySelector('a');
+    expect(link.getAttribute('href')).toBe('/ihub/help/compare-mode.md#use');
+    expect(link.dataset.docsLink).toBe('/help/compare-mode.md#use');
+  });
+
+  test('a link to a page Help does not have, or to release notes, becomes text', () => {
+    const out = render(
+      '<p>See <a href="projects.md#x">Projects</a> and <a href="releases/6.0.0/features.md">notes</a>.</p>'
+    );
+    expect(out.querySelector('a')).toBeNull();
+    expect(out.textContent).toBe('See Projects and notes.');
+  });
+
+  test('images load from the Help assets', () => {
+    const img = render('<p><img src="assets/screenshots/chat.png" alt=""></p>').querySelector(
+      'img'
+    );
+    expect(img.getAttribute('src')).toBe('/ihub/api/help/assets/screenshots/chat.png');
+  });
+
+  test('an in-page #link stays on the Help page', () => {
+    const link = render('<p><a href="#chats">Chats</a></p>').querySelector('a');
+    expect(link.dataset.docsLink).toBe('/help/user-guide.md#chats');
+  });
 });
 
 describe('rewriteDocsHtml docs components', () => {

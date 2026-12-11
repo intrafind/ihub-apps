@@ -70,6 +70,8 @@ Interactive elements follow a logical tab order that matches the visual reading 
 | `Tab` | Move focus to the next interactive element |
 | `Shift + Tab` | Move focus to the previous interactive element |
 
+A panel that is hidden or off-screen is `inert`, so Tab never lands in it and a screen reader does not read it: the closed admin menu on phones, the chat while the workspace pane is full screen, a hidden workspace sheet, and a closed drawer. Visible panels are never inert.
+
 ### Menus and Dropdowns
 
 | Key | Action |
@@ -95,6 +97,10 @@ Interactive elements follow a logical tab order that matches the visual reading 
 | `Tab` | Move between message input, send button, and other controls |
 | `Enter` | Send the current message (when the input is focused) |
 | `Shift + Enter` | Insert a newline in the message input |
+
+Each message starts with a visually hidden sender label, so a screen reader says who speaks: "You said:" before your messages and "AI-generated answer:" before the assistant's. Every icon button under a message (copy, copy options, download, edit, resend, copy link, delete) and in the message box (attach, magic prompt, undo, record) has an accessible name, not only a tooltip.
+
+The rating dialog that opens after you rate an answer is a modal dialog named "Rate this response". The focus moves into the comment field, Escape closes the dialog, and the focus returns to the star you pressed. If sending fails, the error appears in the dialog and is read out; the dialog stays open.
 
 ### Workflow Editor
 
@@ -167,7 +173,7 @@ The application uses semantic HTML elements where possible:
 
 ### Shared Components
 
-Four components in `client/src/shared/components/` carry the keyboard and screen-reader behaviour
+Five components in `client/src/shared/components/` carry the keyboard and screen-reader behaviour
 of common controls. Use them instead of building the markup again; `role="switch"` appears
 nowhere in `client/src` outside `Switch.jsx`, and there is no checkbox styled as a switch
 (`sr-only peer`) left.
@@ -177,6 +183,7 @@ nowhere in `client/src` outside `Switch.jsx`, and there is no checkbox styled as
 | `Switch` | Any on/off setting | Native `<button role="switch" aria-checked>`: in the tab order, Space and Enter toggle it, disabled by `disabled` or an enclosing `<fieldset disabled>`. Sizes `sm` and `md`, dark mode. |
 | `Badge` | Short status or kind labels ("Preview", "Installed", "Read and write") | Tones `neutral`, `info`, `success`, `warning`, `danger`, `accent`, `highlight` in `soft` or `outline`; every light and dark pair keeps 4.5:1 text contrast. The text carries the meaning. |
 | `StatusDot` | The health of an integration, connection or server | Statuses `ok`, `warn`, `degraded`, `error`, `off`. The status is always in text as well: visually hidden by default, next to the dot with `showLabel`. `off` is a hollow ring. |
+| `Button` | Every button | Variants `primary`, `secondary`, `ghost`, `danger` and sizes `sm`, `md` (at least 36px), `icon`, all from design tokens. A 2px focus ring with offset; `disabled` sets `disabled` and `aria-disabled`; `loading` sets `aria-busy`, shows a spinner and keeps the label. An `icon` button without `aria-label` logs a warning in development. See [Design tokens](design-tokens.md#buttons). |
 | `Drawer` | A panel that slides in from the right (details, history) | `role="dialog"` with `aria-modal`, named by its `title`; focus moves in on open, Tab stays inside, Escape and the backdrop close it, focus returns to the opener, the page does not scroll behind it, full width on phones. A dialog stacked on top (with its own `aria-modal`) keeps Escape and Tab. |
 
 A switch needs a name. Give it one of `label` (rendered by the switch, with an optional
@@ -332,6 +339,10 @@ Normal text needs 4.5:1 (3:1 for large text and for icons or borders that carry 
 | white on `bg-{green,orange,emerald,teal,amber}-600` | | all of them (about 3.2–3.7:1); use `-700` |
 | `text-{green,amber,orange,yellow}-600` | | on white and tinted panels; use `-700` |
 
+Placeholders and the end-user field borders come from design tokens that pass in both modes. The base placeholder style uses `--if-fg-placeholder`: gray-500 in light mode (4.84:1 on white, 4.63:1 on gray-50) and a gray-400/gray-300 mix in dark mode (4.7:1 on gray-700, the input background), clearly lighter than typed text. A customised muted text colour replaces both. The `placeholder-fg-subtle` utility uses `--if-fg-subtle` instead: gray-500 in light mode and gray-400 in dark mode (5.64:1 on gray-800). Field borders use `border-line-control`: gray-500 in light mode (4.84:1 on white) and gray-400 in dark mode (5.64:1 on gray-800). The chat's message box uses it.
+
+Use `text-xs` (12px) as the smallest text size. No arbitrary size class (`text-[11px]`, `text-[.625rem]`) and no `font-size` in a stylesheet, `<style>` block or inline style of the client sets a smaller size; `tests/unit/client/a11y-contrast-and-hidden-panels.test.jsx` checks `client/src`, `client/office`, `client/extension` and `client/nextcloud`. Sizes set from JavaScript (`style={{ fontSize }}`, SVG text in charts) are not checked.
+
 ### Admin form fields
 
 A field's boundary is a control boundary under WCAG 1.4.11 and needs 3:1 against the background. Light gray borders do not reach it (`border-gray-300` on white is 1.47:1), so admin fields use the class strings in `client/src/features/admin/components/formStyles.js`:
@@ -347,7 +358,7 @@ Tailwind 4 sets every border width to 0, so a class string that only names a bor
 
 `tests/unit/client/admin-class-hygiene.test.jsx` counts, per admin file, border colours without a border width, `*-primary-*` classes (there is no `primary` colour ramp), `text-gray-600`…`-900` without a `dark:text-*` variant, and text fields, selects and textareas whose class sets a border below 3:1 (`border-gray-100`…`-300`, `dark:border-gray-500`…`-700`; use `border-admin-control-border dark:border-admin-control-border-dark`); the counts may only go down. `tests/e2e/admin-controls-visible.spec.js` measures the fields on the main editor pages and on one list page (`/admin/apps`) in light and dark.
 
-Use `rem`-based text sizes (`text-xs`, `text-[0.6875rem]`), not `text-[11px]`, so text follows the browser's text-size setting. Do not rely on colour alone: status badges carry their status as text.
+Use `rem`-based text sizes (`text-xs` or larger), not `text-[11px]`, so text follows the browser's text-size setting. Do not rely on colour alone: status badges carry their status as text.
 
 ## Known Limitations
 
