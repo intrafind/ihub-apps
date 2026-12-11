@@ -70,7 +70,7 @@ defineWalkthrough({
       slug: '01-answer',
       title: 'The answer with its toolbar',
       description:
-        'The question in a tinted bubble on the right. At the end of the answer, as in the Classic look: "AI-generated" and what it is based on. Under it the toolbar: copy, thumbs up, thumbs down, read aloud where offered, and more actions.'
+        'The question in a tinted bubble on the right. At the end of the answer, as in the Classic look: the AI label and what the answer is based on ("Model knowledge"). Under it the toolbar: copy, thumbs up, thumbs down, read aloud where offered, and more actions.'
     });
 
     // 3 · Thumbs up.
