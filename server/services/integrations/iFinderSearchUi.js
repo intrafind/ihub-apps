@@ -57,7 +57,7 @@ function isPlainBaseUrl(url) {
  * Where the browser loads the iFinder web UI from, or null while the page is
  * off.
  * @param {Object} [cfg] - `getIFinderConfig()`
- * @returns {{url: string, scriptUrl: string, configUrl: string}|null}
+ * @returns {{url: string, scriptUrl: string, configUrl: string, colors: 'ihub'|'ifinder'}|null}
  */
 export function getSearchUiSettings(cfg = getIFinderConfig()) {
   if (!isIFinderSearchUiEnabled(cfg)) return null;
@@ -67,7 +67,9 @@ export function getSearchUiSettings(cfg = getIFinderConfig()) {
     url,
     // The paths the iFinder webapp serves its searchbar under.
     scriptUrl: `${url}/js/entrypoint.js`,
-    configUrl: `${url}/configs/config.json`
+    configUrl: `${url}/configs/config.json`,
+    // `ihub`: the page maps iHub's theme onto iFinder's colour variables.
+    colors: cfg.searchUi?.colors === 'ifinder' ? 'ifinder' : 'ihub'
   };
 }
 

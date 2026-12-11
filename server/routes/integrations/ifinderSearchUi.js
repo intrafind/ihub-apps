@@ -60,6 +60,10 @@ function settingsFor(user) {
  *                 url: { type: string }
  *                 scriptUrl: { type: string }
  *                 configUrl: { type: string }
+ *                 colors:
+ *                   type: string
+ *                   enum: [ihub, ifinder]
+ *                   description: Whose colours the page shows, iHub's theme or iFinder's own
  *       401:
  *         description: Not signed in (AUTH_REQUIRED)
  *       403:

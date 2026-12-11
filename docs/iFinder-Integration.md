@@ -109,6 +109,7 @@ Advanced fields are folded away in the wizard.
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
 | Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
 | Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder tool call (advanced) |
@@ -832,8 +833,25 @@ Check these if they apply to you:
   sign-in. It must also pass calls that carry an `Authorization: Bearer` header to iFinder.
 - **Links that open iFinder in a new tab.** The new tab has no token from iHub. It needs
   iFinder's own sign-in, as before.
-- **Colours.** The search page uses iFinder's theme, not iHub's. To match them, import the
-  iFinder theme in iHub, see [Import your iFinder theme](ui.md#import-your-ifinder-theme).
+
+### Colours of the search page
+
+By default the search page shows iHub's colours, font and corners, so it looks like the rest of
+iHub. You customize it in iHub: change the theme under **Admin → UI Customization → Theme &
+styles**, and the search page follows at once. To keep iFinder's own theme, set **Colours of the
+search page** to *iFinder's colours* on the iFinder installation (`searchUiColors: "ifinder"`).
+
+With iHub's colours, iHub sets iFinder's theme variables (`--ifs-primary-color` and 27 more) to
+its own theme. This is the mapping of [Import your iFinder theme](ui.md#import-your-ifinder-theme),
+used the other way round. It changes nothing in iFinder and only applies while the page is open.
+
+Limits:
+
+- **Light mode only.** In dark mode the page keeps iFinder's colours: iFinder has no dark colours.
+- **Not every colour.** iHub sets the main colours: primary, text, background, borders, focus,
+  links, highlight and the status colours. Some shades, shadows, the date picker and the loading
+  placeholders keep iFinder's colours.
+- **iFinder themes that force their colours** with `!important` keep them.
 
 ### Troubleshooting the search page
 

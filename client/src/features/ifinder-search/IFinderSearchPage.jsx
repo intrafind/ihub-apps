@@ -8,6 +8,7 @@ import { useViewerKey } from '../../shared/contexts/authContextValue';
 import { useScreenTitle } from '../admin/components/app-create/useScreenTitle';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
 import { createTokenProvider, startSearchbar } from './searchbarLoader';
+import { applySearchPageColors } from './searchPageColors';
 
 /**
  * One token provider for the page load: the bundle keeps the callback it was
@@ -35,7 +36,11 @@ export default function IFinderSearchPage() {
     if (viewerKey === null) return undefined;
     let cancelled = false;
     fetchIFinderSearchUi()
-      .then(settings => startSearchbar(settings, jwtTokenProvider, viewerKey))
+      .then(settings => {
+        // Before the elements render, so the page never flashes iFinder's colours.
+        if (!cancelled) applySearchPageColors(settings.colors);
+        return startSearchbar(settings, jwtTokenProvider, viewerKey);
+      })
       .then(() => {
         if (!cancelled) setStatus('ready');
       })
@@ -53,6 +58,9 @@ export default function IFinderSearchPage() {
       cancelled = true;
     };
   }, [viewerKey, attempt, announce, t]);
+
+  // iHub's colours belong to this page only.
+  useEffect(() => () => applySearchPageColors(null), []);
 
   useEffect(() => {
     const host = hostRef.current;
