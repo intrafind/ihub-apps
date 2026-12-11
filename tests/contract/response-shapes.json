@@ -1570,7 +1570,9 @@
     "shape": {
       "active": "boolean",
       "allowedHostOrigins": [],
-      "enabled": "boolean"
+      "enabled": "boolean",
+      "hostTheme": "string",
+      "hostThemeFonts": []
     }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
@@ -3922,22 +3924,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -5240,6 +5227,11 @@
         "context": "string",
         "variables": {}
       },
+      "hostTheme": {
+        "allowedOrigins": [],
+        "follow": "boolean",
+        "fontAllowlist": []
+      },
       "pdfExport": {
         "defaultTemplate": "string",
         "templates": {
@@ -5526,6 +5518,7 @@
           "en": "string"
         }
       },
+      "look": "string",
       "pages": {
         "faq": {
           "filePath": "object",
@@ -5583,22 +5576,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -5679,6 +5657,31 @@
       },
       "timestamp": "string",
       "version": "string"
+    }
+  },
+  "GET /api/help/pages/:pageName": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/help/search": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "query": "string"
+    }
+  },
+  "GET /api/help/toc": {
+    "status": 200,
+    "shape": {
+      "toc": [
+        {
+          "children": [],
+          "description?": "string",
+          "part?": "boolean",
+          "path": "null|string",
+          "title": "string"
+        }
+      ],
+      "unlisted": []
     }
   },
   "GET /api/inference/v1/conversations/:conversationId": {

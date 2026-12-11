@@ -405,7 +405,7 @@ function AdminSkillsPage() {
                     </div>
                     <input
                       type="text"
-                      className="block w-full pl-10 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md leading-5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                      className="block w-full pl-10 pr-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md leading-5 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-fg-subtle focus:outline-hidden focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                       placeholder={t('admin.skills.searchPlaceholder', 'Search skills...')}
                       value={searchTerm}
                       onChange={e => setSearchTerm(e.target.value)}
