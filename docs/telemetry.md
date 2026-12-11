@@ -434,7 +434,8 @@ Security:
 - `ihub.auth.events` - now also for OIDC, NTLM, Teams (`login_success`, `login_failure`) and
   proxy authentication (`token_validated`; `token_invalid` for a JWT no provider accepts,
   `login_failure` for a user the platform refuses), and the tokens the iFinder search page
-  gets (`auth.provider` `ifinder`, `token_issued` / `token_issue_failed`). `auth.provider`
+  gets (`auth.provider` `ifinder`, `token_issued` / `token_issue_failed`, and `token_denied` when the user's groups do not
+  grant iFinder). `auth.provider`
   and `auth.event` are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,

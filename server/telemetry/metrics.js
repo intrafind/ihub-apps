@@ -820,7 +820,8 @@ const AUTH_EVENTS = new Set([
   'token_expired',
   'embed_login_success',
   'token_issued',
-  'token_issue_failed'
+  'token_issue_failed',
+  'token_denied'
 ]);
 
 /**

@@ -107,7 +107,13 @@ router.get('/', authenticatedOnly, (req, res) => {
  *         description: The search page is off or iFinder is not set up (INTEGRATION_NOT_CONFIGURED)
  */
 router.post('/_token', authenticatedOnly, async (req, res) => {
-  settingsFor(req.user);
+  try {
+    settingsFor(req.user);
+  } catch (error) {
+    // The audit middleware writes the failed request (403) to the audit log.
+    if (error.code === 'INTEGRATION_NOT_GRANTED') recordAuthEvent('ifinder', 'token_denied');
+    throw error;
+  }
   let result;
   try {
     result = await issueSearchUiToken(req.user);

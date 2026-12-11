@@ -298,16 +298,17 @@ describe('POST /api/integrations/ifinder/search-ui/_token', () => {
     const res = await request(buildApp()).post('/api/integrations/ifinder/search-ui/_token');
     expectProblem(res, 404, 'INTEGRATION_NOT_CONFIGURED');
     expect(generateIFinderJWT).not.toHaveBeenCalled();
+    expect(authEvents).toEqual([]);
   });
 
-  test('returns 403 INTEGRATION_NOT_GRANTED when the groups do not grant iFinder, and signs nothing', async () => {
+  test('returns 403 INTEGRATION_NOT_GRANTED when the groups do not grant iFinder, signs nothing and counts the denial', async () => {
     const res = await request(buildApp(UNGRANTED)).post(
       '/api/integrations/ifinder/search-ui/_token'
     );
 
     expectProblem(res, 403, 'INTEGRATION_NOT_GRANTED');
     expect(generateIFinderJWT).not.toHaveBeenCalled();
-    expect(authEvents).toEqual([]);
+    expect(authEvents).toEqual([['ifinder', 'token_denied']]);
   });
 
   test('keeps the status of a refused exchange and counts the failure', async () => {
