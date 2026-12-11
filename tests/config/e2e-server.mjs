@@ -68,7 +68,13 @@ const server = spawn(
   {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'development', WORKERS: '1', CONTENTS_DIR, ...portEnv }
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      WORKERS: '1',
+      CONTENTS_DIR,
+      ...portEnv
+    }
   }
 );
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));

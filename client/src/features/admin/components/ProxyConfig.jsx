@@ -365,7 +365,7 @@ function ProxyConfig({ onDirtyChange }) {
   }
 
   const inputClass =
-    'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-gray-100 text-sm';
+    'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:ring-action-ring focus:border-action-ring dark:bg-gray-700 dark:text-gray-100 text-sm';
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
@@ -458,7 +458,7 @@ function ProxyConfig({ onDirtyChange }) {
             type="checkbox"
             checked={config.enabled}
             onChange={e => setConfig(prev => ({ ...prev, enabled: e.target.checked }))}
-            className="mt-1 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+            className="mt-1 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-action-ring"
             aria-describedby="proxy-enabled-hint"
           />
           <div className="ml-3">
@@ -552,7 +552,7 @@ function ProxyConfig({ onDirtyChange }) {
           <button
             onClick={addNoProxyEntry}
             disabled={!newNoProxy.trim()}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:bg-gray-400 disabled:cursor-not-allowed whitespace-nowrap"
           >
             <Icon name="PlusIcon" className="w-4 h-4 mr-1" />
             {t('admin.system.proxy.addEntry', 'Add')}
@@ -623,7 +623,7 @@ function ProxyConfig({ onDirtyChange }) {
           <button
             onClick={addPattern}
             disabled={!newPattern.trim() || !isValidRegex(newPattern.trim())}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:bg-gray-400 disabled:cursor-not-allowed whitespace-nowrap"
           >
             <Icon name="PlusIcon" className="w-4 h-4 mr-1" />
             {t('admin.system.proxy.addEntry', 'Add')}

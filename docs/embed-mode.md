@@ -31,19 +31,20 @@ open it directly.
 | Parameter | Values                        | Effect                                                                                                        |
 | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `embed`   | `true`                        | Switches embed mode on for this tab. Any other value is ignored.                                              |
-| `mode`    | `light`, `dark`, `auto`       | Colour mode. `auto` follows the system setting. Any other value is ignored.                                   |
+| `mode`    | `light`, `dark`, `auto`, `family` | Colour mode. `auto` follows the system setting. `family` is the [hosted mode](#ihub-inside-ifinder-hosted-mode-and-colours): light, and the chat panel without iHub's own header. Any other value is ignored. |
 | `header`  | `false` / `true`              | Hide / show iHub's header. The sidebar is part of it: `header=false` hides both.                              |
 | `sidebar` | `false` / `true`              | Hide / show the left navigation sidebar (the classic top header is used instead when it is off).              |
 | `footer`  | `false` / `true`              | Hide / show the footer.                                                                                       |
 | `language`| `en`, `de`                    | UI language. The built-in languages are accepted (`de-DE` selects `de`); any other value is ignored.          |
+| `hostTheme`, `hostOrigin` | `1`, the host page's origin | The host sends its colours; see [iHub inside iFinder](#ihub-inside-ifinder-hosted-mode-and-colours). |
 
 `embed` and `mode` are read when the page loads. `header`, `footer`, `sidebar` and `language` are
 also read when the page changes inside iHub. The values are case-insensitive for `mode` and
 `language`.
 
 **An embed starts without iHub's chrome.** Header, footer and sidebar are all off until the host
-turns a part on with `header=true`, `footer=true` or `sidebar=true` (the sidebar needs the header
-too). So `?embed=true` alone gives the bare page; the host does not have to pass `=false` for each
+turns a part on with `header=true`, `footer=true` or `sidebar=true` (the sidebar needs the header,
+except in the hosted mode `mode=family`). So `?embed=true` alone gives the bare page; the host does not have to pass `=false` for each
 part.
 
 ## What stays in the tab
@@ -102,13 +103,41 @@ dark-mode toggle (`ih-dark-mode`).
 The [AI-use acknowledgement](ai-act.md#ai-use-acknowledgement) dialog appears in embed mode as everywhere
 else (not while the [EU AI Act features are switched off](ai-act.md#switching-the-features-off)). Signed-in users confirm once for the account, in any client. Two limits to know:
 
-- **Anonymous guests in a frame of another site.** A guest's confirmation is a cookie
-  (`SameSite=Lax`). A browser that blocks third-party cookies drops it in a cross-site frame, so the
-  confirmation does not stick. After **Confirm** the dialog then says so and offers **Open iHub in the
-  browser**, where the confirmation works. Authenticated embeds do not have this limit.
+- **Anonymous guests in a frame of another site.** A guest's confirmation and guest identity are
+  kept in cookies; the guest's chats are stored on the server, under that identity. Behind HTTPS they also work in a frame of another site: each cookie has a partitioned
+  twin (see [Guests in a frame of another site](#guests-in-a-frame-of-another-site)). Behind plain
+  HTTP, or in a browser that drops partitioned cookies, the confirmation does not stick. After
+  **Confirm** the dialog then says so and offers **Open iHub in the browser**, where the
+  confirmation works. Authenticated embeds do not have this limit.
 - **Evidence quality depends on the host.** The confirmation is bound to the user (or guest), not to the frame,
   but the frame is where the user reads the text. Pin `frame-ancestors` to the hosts you trust (see below)
   so the dialog cannot be shown inside an untrusted page.
+
+### Guests in a frame of another site
+
+A guest has two cookies: `ihubGuest`, the guest identity that owns its chats, and `ihubAiAck`, its
+AI-use confirmation. Both are `SameSite=Lax`, which a browser never sends while another site frames
+iHub. So behind HTTPS, iHub sets a twin of each, with the same value:
+
+```text
+ihubGuestEmbed=…; Path=/; HttpOnly; Secure; SameSite=None; Partitioned
+ihubAiAckEmbed=…; Path=/; HttpOnly; Secure; SameSite=None; Partitioned
+```
+
+- **Partitioned:** the browser keeps the twin per site that frames iHub, and sends it only while
+  that same site frames iHub. A site is the scheme plus the registrable domain, so
+  `portal.example.com` and `intranet.example.com` are one site. A guest in a frame of
+  `portal.example.com` is a different guest from one in a frame of `intranet.example.org`, or on
+  iHub opened directly, and is asked once per site.
+- **Only for the iHub page:** iHub reads and sets a twin only for requests its own page made
+  (`Sec-Fetch-Site: same-origin`, or a matching `Origin`), as for the framed session cookie below.
+  Another site cannot make the browser send a twin, or replace it.
+- **HTTPS only:** a browser refuses `SameSite=None` without `Secure`, so behind plain HTTP no twin
+  is set.
+- Where both arrive (iHub opened directly), the `Lax` cookie counts.
+
+Nothing needs to be configured. To limit which sites may frame iHub at all, set
+`embedAuth.allowedHostOrigins` (see [Set it up](#set-it-up)).
 
 ---
 
@@ -213,6 +242,50 @@ sequenceDiagram
   tab of their own.
 - Signing out in iHub in its own tab does not end the session of a frame. It ends when it expires
   or at **Sign out** in the frame.
+
+---
+
+## iHub inside iFinder: hosted mode and colours
+
+From iFinder 6.10, iHub inside iFinder keeps its chat panel and shows iFinder's colours. You do not
+need to set anything in iHub for it, unless you want iHub to keep its own colours.
+
+iFinder opens iHub with these parameters:
+
+```text
+?embed=true&mode=family&sidebar=true&header=false&footer=false&hostTheme=1&hostOrigin=https://ifinder.example.com
+```
+
+**Hosted mode** (`mode=family`). iFinder's app bar is already on the page, so iHub hides its own
+header, logo and account menu, and its language and dark-mode buttons. The chat panel stays: people
+reach **New chat**, their apps and their recent chats. iHub uses its light colours. Other embeds
+work as before: `header=false` still hides the panel there.
+
+**iFinder's colours** (`hostTheme=1`). iFinder sends its current colours and its font to iHub,
+and sends them again when they change. iHub uses them at
+once, without a reload. Until they arrive, iHub shows neutral greys for at most one second.
+
+- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**,
+  while that switch is on. Without that list, iHub takes them only from its own address, for example
+  when a reverse proxy serves iFinder and iHub under one host name.
+- If a colour would make text hard to read, iHub keeps its own colour for that part.
+- Values you set under **Admin → UI Customization → Theme & styles → CSS variables**
+  (`theme.cssVariables`) still win over iFinder's colours.
+
+### Settings
+
+Open **Admin → Integrations → iHub in another site**, section **Colours of the site**:
+
+| Setting | Key in `platform.json` | Default |
+| --- | --- | --- |
+| **Take the colours of the site that shows iHub** | `embedAuth.hostTheme`: `follow` or `ignore` | `follow` |
+| **Other fonts the site may use** | `embedAuth.hostThemeFonts`: font names | none: Lato, Inter, Arial and Helvetica are always allowed |
+
+A change to these two settings reaches an iHub that is already open in the site when it loads
+next, for example after a reload. A font the site asks for must also load in iHub, for example
+through custom CSS. With an older
+iFinder that sends no colours, iHub shows its own colours after one second. The message format for
+developers is in [Design tokens](design-tokens.md#host-theme-bridge).
 
 ---
 
