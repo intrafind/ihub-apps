@@ -93,7 +93,7 @@
 }
 
 .office-start-heading {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -134,7 +134,7 @@
 
 .office-start-shortcut-desc {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .office-start-status {

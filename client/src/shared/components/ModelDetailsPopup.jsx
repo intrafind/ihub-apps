@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../utils/localizeContent';
 import Icon from './Icon';
+import Button from './Button';
 import Modal from './Modal';
 import { DetailsPopupHeader, DetailsPopupFooter } from './DetailsPopup';
 import { fetchAdminApps } from '../../api/adminApi';
@@ -320,16 +321,16 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
       </div>
 
       <DetailsPopupFooter>
-        <button
+        <Button
           onClick={() => {
             navigate(`/admin/models/${model.id}`);
             onClose();
           }}
-          className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary hover:bg-primary-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
         >
-          <Icon name="pencil" className="w-4 h-4 mr-2" />
+          <Icon name="pencil" className="w-4 h-4" />
           {t('admin.models.details.editModel')}
-        </button>
+        </Button>
+        {/* Not a Button yet: its Classic dark look (gray-600) differs from the secondary variant. */}
         <button
           onClick={onClose}
           className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md hover:bg-gray-50 dark:hover:bg-gray-500 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"

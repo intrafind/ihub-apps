@@ -134,6 +134,12 @@
   --color-danger: var(--if-danger);
   --color-danger-strong: var(--if-danger-strong);
   --color-danger-subtle: var(--if-danger-subtle);
+  --color-danger-fill: var(--if-danger-fill);
+  --color-danger-fill-hover: var(--if-danger-fill-hover);
+  --color-button-secondary: var(--if-button-secondary-bg);
+  --color-button-secondary-hover: var(--if-button-secondary-bg-hover);
+  --color-button-secondary-fg: var(--if-button-secondary-fg);
+  --color-button-secondary-border: var(--if-button-secondary-border);
   --color-scrim: var(--if-scrim);
   --color-star: var(--if-star);
 
@@ -200,10 +206,13 @@
     border-color: var(--color-gray-200, currentcolor);
   }
 
-  /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3. */
+  /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3.
+     The token (--if-fg-placeholder) is gray-500 in light mode and a
+     gray-400/gray-300 mix in dark mode (or the muted text colour), so a
+     placeholder reaches 4.5:1 (WCAG 1.4.3) on white, gray-50 and gray-700. */
   input::placeholder,
   textarea::placeholder {
-    color: var(--color-gray-400);
+    color: var(--if-fg-placeholder);
   }
 
   /* Buttons: `cursor: default` in v4, `cursor: pointer` in v3. */

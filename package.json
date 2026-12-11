@@ -126,6 +126,7 @@
     "format:fix": "prettier --write .",
     "lint-format:fix": "npm run lint:fix && npm run format:fix",
     "lint:config-access": "node scripts/check-config-fs-access.js",
+    "lint:palette": "node scripts/check-palette-classes.mjs",
     "// === SECURITY ===": "",
     "security:audit": "node scripts/audit-admin-endpoints.js"
   },

@@ -229,7 +229,8 @@
   "chatActions": {
     "menu": "Actions menu",
     "quickActions": "Quick Actions",
-    "attachFile": "Attach File"
+    "attachFile": "Attach File",
+    "undoMagicPrompt": "Undo magic prompt"
   },
   "websearch": {
     "title": "Web Search",
@@ -10207,7 +10208,8 @@
     "rated": "Rated",
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
-    "sending": "Sending..."
+    "sending": "Sending...",
+    "commentLabel": "Comment"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10588,7 +10590,11 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "senderLabel": {
+      "user": "You said:",
+      "assistant": "AI-generated answer:"
+    }
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11676,8 +11682,8 @@
     "resultsList": "Search results"
   },
   "starRating": {
-    "rate": "Rate {{count}} star",
-    "rate_plural": "Rate {{count}} stars",
+    "rate_one": "Rate {{count}} star",
+    "rate_other": "Rate {{count}} stars",
     "poor": "Poor",
     "fair": "Fair",
     "good": "Good",
@@ -11970,8 +11976,8 @@
     "title": "Document preview",
     "loading": "Loading document…",
     "textOnly": "Extracted text (the original is not kept)",
-    "pageCount": "{{count}} page",
-    "pageCount_plural": "{{count}} pages",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
     "matchPosition": "{{current}} of {{total}}",
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",

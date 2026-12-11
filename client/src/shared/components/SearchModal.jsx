@@ -179,7 +179,7 @@ const SearchModal = ({
               >
                 {showHeader && (
                   <div
-                    className={`px-3 pt-2 text-[0.6875rem] font-semibold uppercase tracking-wide ${
+                    className={`px-3 pt-2 text-xs font-semibold uppercase tracking-wide ${
                       selected ? 'text-gray-500 dark:text-gray-400' : 'text-fg-muted'
                     }`}
                   >
