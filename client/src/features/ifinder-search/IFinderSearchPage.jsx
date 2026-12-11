@@ -75,9 +75,9 @@ export default function IFinderSearchPage() {
     <div className="flex flex-col h-full min-h-0">
       <h1 className="sr-only">{title}</h1>
       {status === 'loading' && (
-        <div className="flex flex-1 items-center justify-center gap-3 p-8 text-gray-600 dark:text-gray-300">
+        <div className="flex flex-1 items-center justify-center gap-3 p-8 text-fg-muted-strong">
           <span
-            className="animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600"
+            className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary"
             aria-hidden="true"
           />
           {t('ifinderSearch.loading', 'Loading the iFinder search…')}
@@ -86,10 +86,10 @@ export default function IFinderSearchPage() {
       {status === 'error' && (
         <div className="flex flex-1 items-center justify-center p-8">
           <div className="max-w-md text-center">
-            <p className="text-base font-medium text-gray-900 dark:text-gray-100">
+            <p className="text-base font-medium text-fg">
               {t('ifinderSearch.errorTitle', 'The iFinder search could not be loaded')}
             </p>
-            <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
+            <p className="mt-2 text-sm text-fg-muted-strong">
               {t(
                 'ifinderSearch.errorHint',
                 'iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.'
@@ -101,7 +101,7 @@ export default function IFinderSearchPage() {
                 setStatus('loading');
                 setAttempt(value => value + 1);
               }}
-              className="mt-4 inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+              className="mt-4 inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             >
               {t('ifinderSearch.retry', 'Try again')}
             </button>
