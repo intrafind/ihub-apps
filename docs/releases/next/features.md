@@ -63,6 +63,23 @@ change anything.
 
 **Learn more:** [UI Configuration → Navigation](../../ui.md#navigation-sidebar)
 
+## UI: iHub takes its colours from iFinder and keeps them current
+
+**For:** admins · **Available:** on by default, with iFinder 6.10 or later
+
+You brand iFinder once, and iHub follows. iHub fetches your colours from iFinder when you select
+**Sync now**, when you save with the sync on, and once a day. They apply at once, without a Save.
+
+![Sync from iFinder in Theme & styles, with the time of the last sync](../../assets/screenshots/releases/ui-sync-colours-from-ifinder.png)
+
+- The box shows when iHub last synced and how many values are in use.
+- If iFinder cannot be reached, the box says why, and iHub keeps the colours of the last sync.
+- The box appears only when the iFinder integration is set up under **Admin → Integrations**.
+
+**Where:** **Admin → UI Customization → Theme & styles → Sync from iFinder** (**Admin →
+UI-Anpassung → …**).
+**Learn more:** [Sync your colours from iFinder](../../ui.md#sync-your-colours-from-ifinder)
+
 ## Deployment: switch features on or off with environment variables
 
 **For:** operators · **Available:** on by default
