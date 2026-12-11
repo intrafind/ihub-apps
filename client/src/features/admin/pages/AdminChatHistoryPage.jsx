@@ -220,7 +220,7 @@ function CheckboxField({ id, label, help, checked, onChange, disabled = false })
           checked={!!checked}
           disabled={disabled}
           onChange={e => onChange(e.target.checked)}
-          className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+          className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
         />
         <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">{label}</span>
       </label>

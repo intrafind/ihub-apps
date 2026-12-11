@@ -11,6 +11,10 @@ import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigati
 import Icon from '../../../shared/components/Icon';
 import { Link } from 'react-router-dom';
 
+// The hover of the menu's items: the menu sits on a fixed white / gray-800 surface, where
+// bg-sunken-hover (gray-800 in dark mode) would not show.
+const MENU_ITEM_HOVER = 'hover:bg-gray-100 dark:hover:bg-gray-700'; // palette-ok: as the other items on the fixed menu surface
+
 /**
  * UserAuthMenu component - A unified user authentication menu that supports multiple variants
  * @param {Object} props - Component props
@@ -28,10 +32,15 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  /** Handles selecting a menu item via keyboard (Enter/Space) */
-  const handleMenuSelect = useCallback(index => {
-    const items = menuRef.current?.querySelectorAll('[role="menuitem"]');
-    items?.[index]?.click();
+  /**
+   * Handles selecting a menu item via keyboard (Enter/Space): activates the
+   * element that has the focus. The index the navigation hook passes counts
+   * every focusable element (the "+N more" groups button too), so looking it up
+   * in the list of menu items could press a different item, such as Sign Out.
+   */
+  const handleMenuSelect = useCallback(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && menuRef.current?.contains(focused)) focused.click();
   }, []);
 
   /** Handles closing the dropdown via Escape key */
@@ -146,6 +155,24 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const isContentAdmin = user?.permissions?.contentAdmin === true;
   const canAccessAdmin = isAdmin || isContentAdmin;
 
+  // Help (`/help`): the user pages of the documentation, for every viewer while the feature is on.
+  // Admins find every page under Admin → Documentation.
+  const helpItem = featureFlags.isEnabled('help', true) ? (
+    <Link
+      to="/help"
+      role="menuitem"
+      tabIndex={-1}
+      className={`flex items-center px-4 py-2 text-sm text-fg-secondary ${MENU_ITEM_HOVER}`}
+      onClick={() => {
+        setShowDropdown(false);
+        setShowAllGroups(false);
+      }}
+    >
+      <Icon name="question-mark-circle" size="sm" className="mr-3 text-fg-muted" />
+      {t('auth.menu.help', 'Help')}
+    </Link>
+  ) : null;
+
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
       {/* User menu button */}
@@ -154,7 +181,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
         className={
           variant === 'header'
             ? 'flex items-center space-x-2 text-white hover:text-white/80 focus:outline-hidden'
-            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500 transition-colors w-full min-w-0'
+            : 'flex items-center space-x-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-action-ring transition-colors w-full min-w-0'
         }
         aria-expanded={showDropdown}
         aria-haspopup="true"
@@ -177,7 +204,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     An aria-label that paraphrased them would not contain the
                     visible text (WCAG 2.5.3, axe label-content-name-mismatch). */}
                 <span className="sr-only">{t('auth.userMenu', 'User menu')}: </span>
-                <div className="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium flex-none">
+                <div className="w-8 h-8 bg-action text-action-fg rounded-full flex items-center justify-center text-sm font-medium flex-none">
                   {initials}
                 </div>
                 {collapsed && <span className="sr-only">{displayName}</span>}
@@ -253,7 +280,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     {(showAllGroups ? user.groups : user.groups.slice(0, 3)).map((group, index) => (
                       <span
                         key={index}
-                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-200"
+                        className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-chip text-chip-fg"
                       >
                         {group}
                       </span>
@@ -347,6 +374,9 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                   </Link>
                 )}
 
+                {/* Help: the user guide, for everyone (Admin → Features → Help). */}
+                {helpItem}
+
                 {/* Logout */}
                 <button
                   role="menuitem"
@@ -385,6 +415,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                 <Icon name="login" size="sm" className="mr-3 text-gray-500 dark:text-gray-400" />
                 {t('auth.menu.signIn', 'Sign In')}
               </button>
+              {helpItem}
             </>
           )}
         </div>
