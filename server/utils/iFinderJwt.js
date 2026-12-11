@@ -297,10 +297,11 @@ export function generateIFinderJWT(user, options = {}) {
     if (kid) signOptions.keyid = kid;
   }
 
-  logger.debug('iFinder JWT payload and sign options', {
+  logger.debug('iFinder JWT claims and sign options', {
     component: 'iFinderJwt',
-    // The payload without the claims that name the user (sub, name).
-    payload: { iat: payload.iat, scope: payload.scope },
+    // Claim names only: the values of sub and name identify the user.
+    claims: Object.keys(payload),
+    scope: payload.scope,
     ...userLogFields(payload.sub, 'subject'),
     signOptions: {
       algorithm: signOptions.algorithm,
