@@ -275,7 +275,7 @@ function AdminRunsPage() {
         run.taskId ? (
           <div className="min-w-0">
             <span className="block">{runKindLabel(t, 'scheduled')}</span>
-            <span className="block truncate font-mono text-xs text-gray-600 dark:text-gray-400">
+            <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {run.taskId}
             </span>
           </div>
@@ -286,7 +286,7 @@ function AdminRunsPage() {
                 ? t('admin.runs.target.chatInApp', 'Chat in {{app}}', { app: run.appId })
                 : t('admin.runs.target.chat', 'Chat')}
             </span>
-            <span className="block truncate font-mono text-xs text-gray-600 dark:text-gray-400">
+            <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {run.chatId}
             </span>
           </div>
@@ -361,7 +361,11 @@ function AdminRunsPage() {
   ];
 
   return (
-    <div className="bg-gray-50 dark:bg-gray-950 min-h-screen">
+    <div
+      className={
+        'bg-gray-50 dark:bg-gray-950 min-h-screen' /* palette-ok: admin page background gray-50/950 as AdminLayout; bg-sunken is gray-900 in dark and no admin role matches */
+      }
+    >
       <div className="max-w-7xl mx-auto py-8 px-4">
         <AdminBreadcrumb
           crumbs={[
@@ -374,25 +378,27 @@ function AdminRunsPage() {
             <h1
               ref={headingRef}
               tabIndex={-1}
-              className="text-2xl font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden"
+              className="text-2xl font-semibold text-admin-fg dark:text-admin-fg-dark focus:outline-hidden"
             >
               {t('admin.runs.title', 'Runs')}
             </h1>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            <p className="mt-1 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(
                 'admin.runs.intro',
                 'Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.'
               )}
             </p>
             {showLegacyLink && (
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+              <p className="mt-1 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                 {t(
                   'admin.runs.legacyIntro',
                   'Workflow runs of the old engine are not listed here.'
                 )}{' '}
                 <Link
                   to="/admin/workflows/executions"
-                  className="font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                  className={
+                    'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                  }
                 >
                   {t('admin.runs.legacyLink', 'Workflow executions (legacy)')}
                 </Link>
@@ -414,7 +420,9 @@ function AdminRunsPage() {
         {notice && (
           <p
             data-testid="runs-notice"
-            className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200"
+            className={
+              'mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200' /* palette-ok: success notice green-50/900-20 with green-200/800 border and green-800/200 text; bg-success-subtle is green-900 at 30 % and text-success green-700/400 */
+            }
           >
             {notice}
           </p>
@@ -423,7 +431,9 @@ function AdminRunsPage() {
         <div
           role="group"
           aria-label={t('admin.runs.filters.label', 'Filter runs')}
-          className="mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800"
+          className={
+            'mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800' /* palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them */
+          }
         >
           <FilterSelect
             label={t('admin.runs.filters.kind', 'Kind')}
@@ -443,7 +453,7 @@ function AdminRunsPage() {
             placeholder={t('admin.runs.filters.userPlaceholder', 'User ID')}
             ariaLabel={t('admin.runs.filters.user', 'Only runs of the user with this ID')}
           />
-          <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+          <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
             <input
               type="checkbox"
               className={CHECKBOX_CLASS}
@@ -456,7 +466,9 @@ function AdminRunsPage() {
             <button
               type="button"
               onClick={() => setMany({ kind: null, state: null, user: null, needsAttention: null })}
-              className="ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+              className={
+                'ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+              }
             >
               {t('admin.runs.filters.clear', 'Clear filters')}
             </button>

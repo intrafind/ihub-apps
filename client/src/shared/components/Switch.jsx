@@ -36,7 +36,7 @@ const SIZES = {
 function trackClassName(isOn, dimensions) {
   return `relative inline-flex ${dimensions.track} shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out motion-reduce:transition-none ${
     isOn
-      ? 'bg-indigo-600'
+      ? 'bg-primary'
       : 'bg-gray-200 inset-ring-1 inset-ring-gray-500 dark:bg-gray-600 dark:inset-ring-gray-400'
   }`;
 }

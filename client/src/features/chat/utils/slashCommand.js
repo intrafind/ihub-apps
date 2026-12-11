@@ -102,3 +102,46 @@ export function insertSkillAtSlash(value, anchor, name) {
   const following = current.slice(anchor + (hasSlash ? 1 : 0));
   return insertAtSlash(current, anchor, skillToken(name, following));
 }
+
+/**
+ * Insert a prompt or skill picked from the command menu's "+" at the caret
+ * (iAssistant patterns). Unlike {@link insertAtSlash} nothing at the caret is
+ * consumed — "+" typed no `/` — and the text is kept apart from the words
+ * around it by a space on each side that has none.
+ *
+ * @param {string} value - The input's text now.
+ * @param {number|null} caret - Where the caret was when "+" opened the menu; null: an empty input.
+ * @param {string} text - The text to insert.
+ * @param {number|null} [caretInText=null] - Where the caret goes inside `text`; default its end.
+ * @param {{ trailingSpace?: boolean }} [options] - `trailingSpace`: always end with a space
+ *   (a skill token, so the user keeps typing after it).
+ * @returns {{ value: string, caret: number }}
+ *
+ * @example
+ * insertAtCaret('see', 3, 'Summarize'); // { value: 'see Summarize', caret: 13 }
+ * insertAtCaret('a/b', 1, 'X');         // { value: 'a X /b', caret: 3 }
+ */
+export function insertAtCaret(value, caret, text, caretInText = null, options = {}) {
+  const current = typeof value === 'string' ? value : '';
+  if (typeof caret !== 'number' || current === '') {
+    const insert = options.trailingSpace ? `${text} ` : text;
+    const offset =
+      typeof caretInText === 'number'
+        ? Math.min(Math.max(caretInText, 0), text.length)
+        : insert.length;
+    return { value: insert, caret: offset };
+  }
+  const at = Math.min(Math.max(caret, 0), current.length);
+  const before = current.slice(0, at);
+  const after = current.slice(at);
+  const lead = before && !/\s$/.test(before) ? ' ' : '';
+  const trail = (after && !/^\s/.test(after)) || (options.trailingSpace && !after) ? ' ' : '';
+  const offset =
+    typeof caretInText === 'number'
+      ? Math.min(Math.max(caretInText, 0), text.length)
+      : text.length + trail.length;
+  return {
+    value: before + lead + text + trail + after,
+    caret: before.length + lead.length + offset
+  };
+}

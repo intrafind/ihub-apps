@@ -41,46 +41,6 @@ function onActivateKey(action) {
 }
 
 /**
- * The search field of the picker. Rendered above the menu list, outside it,
- * so the list's arrow-key handling does not take the keys typed here;
- * ArrowDown moves into the list, Escape closes the menu.
- */
-export function IntegrationPickerSearch({ value, onChange, onArrowDown, onClose, inputRef }) {
-  const { t } = useTranslation();
-  return (
-    <div className="border-b border-gray-200 p-2 dark:border-gray-700">
-      <label className="relative block">
-        <span className="sr-only">{t('integrationPicker.search', 'Search integrations')}</span>
-        <Icon
-          name="search"
-          size="sm"
-          aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-gray-400"
-        />
-        <input
-          ref={inputRef}
-          type="search"
-          value={value}
-          onChange={event => onChange(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              onArrowDown?.();
-            } else if (event.key === 'Escape' && onClose) {
-              // The menu list's Escape handling does not see this field.
-              event.preventDefault();
-              onClose();
-            }
-          }}
-          placeholder={t('integrationPicker.searchPlaceholder', 'Search integrations…')}
-          className="w-full rounded-md border border-gray-300 bg-white py-1.5 pl-8 pr-2 text-sm text-gray-900 placeholder-gray-400 focus:border-indigo-500 focus:outline-hidden focus:ring-1 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
-        />
-      </label>
-    </div>
-  );
-}
-
-/**
  * The scope line of a row and its submenu (#3050): where the integration
  * searches or whom it asks, changed per chat.
  */

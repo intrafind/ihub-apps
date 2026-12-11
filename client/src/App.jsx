@@ -21,6 +21,7 @@ const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDe
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
+const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
 const WorkflowsPage = lazyWithRetry(() => import('./features/workflows/pages/WorkflowsPage'));
 const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
@@ -512,6 +513,9 @@ function App() {
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
+          {/* Help: the user pages of the documentation. The page itself shows the
+              not-found page when Help is switched off (Admin → Features). */}
+          <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />
           {uiConfig?.promptsList?.enabled !== false &&
             featureFlags.isEnabled('promptsLibrary', true) && (
               <Route path="prompts" element={<SafePromptsList />} />
