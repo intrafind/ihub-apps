@@ -65,6 +65,8 @@ tests/load/fixtures/corpus/
 *.tsbuildinfo
 
 # Test screenshots and videos
+# Walkthrough screens and videos (tests/walkthrough/kit.js); CI uploads them as an artifact
+tests/walkthrough/output/
 test-results/**/*.png
 test-results/**/*.webm
 

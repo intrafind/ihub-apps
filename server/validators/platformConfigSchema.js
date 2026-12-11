@@ -1272,7 +1272,23 @@ export const platformConfigSchema = z
     embedAuth: z
       .object({
         enabled: z.boolean().optional(),
-        allowedHostOrigins: z.array(z.string()).optional()
+        allowedHostOrigins: z.array(z.string()).optional(),
+        /**
+         * The host theme bridge (iHub inside iFinder takes iFinder's colours): `follow` takes the
+         * colours a host from `allowedHostOrigins` sends, `ignore` keeps iHub's own. Absent means
+         * `follow`, so no migration adds it.
+         */
+        hostTheme: z.enum(['follow', 'ignore']).optional(),
+        /** Extra font names a host may ask for, besides Lato, Inter, Arial and Helvetica. */
+        hostThemeFonts: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/)
+          )
+          .max(20)
+          .optional()
       })
       .passthrough()
       .optional(),
