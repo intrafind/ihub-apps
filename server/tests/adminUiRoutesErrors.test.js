@@ -168,6 +168,18 @@ describe('UI administration routes: errors', () => {
     expect(state.written).toBeNull();
   });
 
+  it('refuses a cssVariables theme colour whose name only matches after sanitising', async () => {
+    const res = await request(app)
+      .post('/api/admin/ui/config')
+      .send({ config: { ...VALID_CONFIG, theme: { cssVariables: { 'ih-primary:': 'e30613' } } } })
+      .expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map(error => error.pointer)).toEqual([
+      '/theme/cssVariables/ih-primary:'
+    ]);
+    expect(state.written).toBeNull();
+  });
+
   it('refuses a malformed functional colour such as rgb(1px 2 3)', async () => {
     const res = await request(app)
       .post('/api/admin/ui/config')

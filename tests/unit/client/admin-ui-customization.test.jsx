@@ -18,9 +18,10 @@ import { makeAdminApiCall } from '../../../client/src/api/adminApi';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key, fallback) => {
+    t: (key, fallback, options) => {
       if (key === 'product.name') return 'Acme AI';
-      return typeof fallback === 'string' ? fallback : key;
+      if (typeof fallback !== 'string') return key;
+      return fallback.replaceAll(/\{\{(\w+)\}\}/g, (match, name) => options?.[name] ?? match);
     },
     i18n: { language: 'en' }
   })
@@ -70,10 +71,10 @@ async function flush() {
   });
 }
 
-async function renderPage() {
+async function renderPage(stored = STORED) {
   makeAdminApiCall.mockImplementation(async (url, options = {}) => {
     if (url === '/admin/ui/config' && !options.method) {
-      return { data: JSON.parse(JSON.stringify(STORED)) };
+      return { data: JSON.parse(JSON.stringify(stored)) };
     }
     return { data: {} };
   });
@@ -205,6 +206,40 @@ describe('AdminUICustomization', () => {
     expect(saves[1][1].body.config.pages).toEqual({
       news: { title: { en: 'News' }, contentType: 'markdown' }
     });
+  });
+
+  it('names the invalid colours the Style Editor has no field for, and sends nothing', async () => {
+    await renderPage({
+      ...STORED,
+      theme: {
+        primaryColor: 'e30613',
+        darkMode: { accentColor: 'nope', cssVariables: { 'ih-text': 'nope' } }
+      }
+    });
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await flush();
+
+    const alert = screen.getAllByRole('alert')[0];
+    expect(alert).toHaveTextContent(
+      'Fix these colours before saving: theme/primaryColor, theme/darkMode/accentColor, theme/darkMode/cssVariables/ih-text.'
+    );
+    expect(alert).toHaveTextContent(
+      'no field under Theme & styles, so correct or remove them in ui.json: theme/darkMode/accentColor, theme/darkMode/cssVariables/ih-text.'
+    );
+    expect(makeAdminApiCall.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(
+      false
+    );
+  });
+
+  it('points at the marked fields when every invalid colour has one', async () => {
+    await renderPage({ ...STORED, theme: { primaryColor: 'e30613' } });
+    fireEvent.click(siteTitle().getByLabelText('Custom text per language'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await flush();
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(
+      'Fix the colours marked under Theme & styles before saving: theme/primaryColor.'
+    );
   });
 
   it('marks the tab that holds unsaved changes', async () => {

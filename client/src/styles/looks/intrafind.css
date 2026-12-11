@@ -277,9 +277,22 @@
 /* ------------------------------------------------------------------ */
 /* Enhanced contrast (<html data-contrast="more">): 7:1 for text,      */
 /* 4.5:1 for control borders. The user's choice wins over customer     */
-/* text colours; a customer primary is darkened, not replaced.         */
+/* page, surface and text colours, which come as one pair: dark text   */
+/* on a customer's dark surface would be unreadable. The fills derived */
+/* from a customer colour (`--ih-*`) mix the pinned page and text, so  */
+/* they follow. A customer primary is darkened, not replaced.          */
 /* ------------------------------------------------------------------ */
 [data-look='intrafind']:where([data-contrast='more']:not([data-theme='dark'])) {
+  --if-bg: #ffffff;
+  --if-surface: #ffffff;
+  /* The active sidebar row: the look's own pair. /api/theme.css picks the
+     row text for the customer page colour, which is not shown here. */
+  --if-nav-active: var(--if-primary-subtle);
+  --if-fg-nav-active: var(--if-gray-700);
+  --if-nav-active-strong: var(--if-primary-subtle-strong);
+  --if-nav-active-primary: var(--if-primary-fg);
+  --if-nav-active-primary-strong: var(--if-primary-text-700);
+  --if-nav-active-primary-badge: var(--if-primary-text-700);
   --if-fg: #14171a;
   --if-fg-strong: #14171a;
   --if-fg-emphasis: #14171a;
@@ -323,6 +336,13 @@
   --if-surface: #121518;
   --if-surface-raised: #1b1f22;
   --if-sunken: #0b0d0f;
+  /* The active sidebar row: the look's own pair, as in light. */
+  --if-nav-active: var(--if-primary-subtle);
+  --if-fg-nav-active: var(--if-gray-300);
+  --if-nav-active-strong: var(--if-primary-subtle-strong);
+  --if-nav-active-primary: var(--if-primary-fg);
+  --if-nav-active-primary-strong: var(--if-primary-text-300);
+  --if-nav-active-primary-badge: var(--if-primary-text-300);
   --if-fg: #ffffff;
   --if-fg-strong: #ffffff;
   --if-fg-emphasis: #ffffff;

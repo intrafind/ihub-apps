@@ -10,7 +10,8 @@
  *
  * The CSS itself is built by `generateThemeCSS()` in shared/theme/themeCss.js
  * (also used by the Style Editor's preview): only values an admin changed and
- * that are valid colours, the derived primary ramp, and `cssVariables`.
+ * that are valid colours, the derived primary ramp, and `cssVariables`. The
+ * derived shares are sized for the resolved look (`resolveLook`).
  *
  * Specificity layers, so the order of the stylesheets no longer matters:
  *
@@ -36,6 +37,7 @@ import crypto from 'node:crypto';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
+import { resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
 import {
   CSS_VARIABLE_SELECTORS,
@@ -85,7 +87,10 @@ export default function registerThemeRoutes(app) {
       // page through one channel, a <style> the client appends last in <head>
       // (client/src/shared/theme/useThemeStyles.js), where its own @import
       // rules work and it wins over the app CSS.
-      const fullCSS = generateThemeCSS(theme);
+      // Sized for the look the page shows, as index.html and /api/configs/ui
+      // resolve it (resolveLook in shared/looks.js: IntraFind unless
+      // `theme.look` is 'classic'); the ETag below follows the CSS.
+      const fullCSS = generateThemeCSS(theme, { look: resolveLook(theme) });
 
       // Generate ETag for caching
       const etag = generateETag(fullCSS);

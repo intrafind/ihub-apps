@@ -129,7 +129,7 @@ function ImportPreview({ look, theme, t }) {
       data-testid="ifinder-import-preview"
       className="p-4 border space-y-3"
       style={{
-        ...previewThemeVariables(theme, 'light'),
+        ...previewThemeVariables(theme, 'light', look),
         backgroundColor: 'var(--if-bg)',
         color: 'var(--if-fg)',
         borderColor: 'var(--if-border)',
