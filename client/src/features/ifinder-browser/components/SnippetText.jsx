@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 
 /** The highlight of a matched word, light and dark (frontend.md 1.12). */
 export const MATCH_CLASS =
-  'rounded-sm bg-yellow-200 px-0.5 font-semibold text-gray-900 dark:bg-yellow-500/30 dark:text-yellow-100';
+  'rounded-sm bg-yellow-200 px-0.5 font-semibold text-gray-900 dark:bg-yellow-500/30 dark:text-yellow-100'; // palette-ok: fixed text on a fixed yellow mark; no token has these pairs (bg-highlight is amber-100/amber-700 at 40 %)
 
 /**
  * One snippet's segments as text: a matched segment inside `<mark>`, every
@@ -47,7 +47,7 @@ export function SegmentText({ segments }) {
 export default function SnippetText({ snippets }) {
   if (!Array.isArray(snippets) || snippets.length === 0) return null;
   return (
-    <p className="line-clamp-2 text-sm text-gray-700 [overflow-wrap:anywhere] dark:text-gray-300">
+    <p className="line-clamp-2 text-sm text-fg-secondary [overflow-wrap:anywhere]">
       {snippets.map((segments, index) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key
         <Fragment key={index}>

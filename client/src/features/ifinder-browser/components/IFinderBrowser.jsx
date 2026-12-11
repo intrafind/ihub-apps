@@ -741,7 +741,7 @@ function IFinderBrowserForUser({
   return (
     // Below a usable height (400 % zoom) the browser scrolls as one page; the
     // list keeps a floor of 12rem instead of shrinking to nothing.
-    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100">
+    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-surface text-fg">
       <div inert={previewLayer || undefined} className="flex min-h-0 flex-1 flex-col">
         {listingKind ? (
           <div className="p-4">
@@ -755,7 +755,7 @@ function IFinderBrowserForUser({
           </div>
         ) : (
           <>
-            <div className="border-b border-gray-200 p-3 dark:border-gray-700">
+            <div className="border-b border-line p-3">
               {listing && (
                 <IFinderQueryBar
                   listing={listing}
@@ -774,7 +774,7 @@ function IFinderBrowserForUser({
             </div>
             <div className="flex min-h-48 flex-1">
               {railShown && facetPanel && (
-                <aside className="min-h-0 w-62 shrink-0 overflow-y-auto border-r border-gray-200 p-3 dark:border-gray-700">
+                <aside className="min-h-0 w-62 shrink-0 overflow-y-auto border-r border-line p-3">
                   {facetPanel}
                 </aside>
               )}
@@ -799,10 +799,7 @@ function IFinderBrowserForUser({
                   />
                 )}
                 {!railShown && filtersOpen && facetPanel && (
-                  <div
-                    id={filtersPanelId}
-                    className="border-y border-gray-200 p-3 dark:border-gray-700"
-                  >
+                  <div id={filtersPanelId} className="border-y border-line p-3">
                     {facetPanel}
                   </div>
                 )}
@@ -816,7 +813,7 @@ function IFinderBrowserForUser({
                   onFocusQuery={() => queryRef.current?.focus()}
                 />
                 {search.slow && (
-                  <div className="mx-3 mb-2 flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <div className="mx-3 mb-2 flex items-center gap-2 text-sm text-fg-secondary">
                     <span>{t('ifinderBrowser.states.slow')}</span>
                     <button
                       type="button"
@@ -846,7 +843,7 @@ function IFinderBrowserForUser({
                   </div>
                 )}
                 {search.ran && search.status === 'ready' && search.total === 0 && (
-                  <p className="px-3 py-6 text-center font-medium text-gray-900 dark:text-gray-100">
+                  <p className="px-3 py-6 text-center font-medium text-fg">
                     {noResultsTextOf(t, search.ran.q, profileName ?? '')}
                   </p>
                 )}

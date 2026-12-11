@@ -5,6 +5,16 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
+import { PRIMARY_TINT_CLASS } from './toneClasses';
+
+/** The note that filters were left out on a profile switch: amber-900 on amber-50, amber-100 on amber-900 at 30 % in dark mode. */
+const SWITCH_NOTE_CLASS = 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100'; // palette-ok: no token has these pairs (bg-warning-subtle is amber-900 at 20 % in dark mode)
+
+/** A filter chip's text and edge, on {@link PRIMARY_TINT_CLASS}. */
+const CHIP_TEXT_CLASS = 'text-indigo-900 ring-indigo-200 dark:text-indigo-100 dark:ring-indigo-800'; // palette-ok: no token has primary-900/primary-100 text or a primary-200/primary-800 edge
+
+/** The hover fill of a chip's remove button. */
+const CHIP_REMOVE_HOVER_CLASS = 'hover:bg-indigo-100 dark:hover:bg-indigo-900'; // palette-ok: no token has primary-100 with an opaque primary-900 dark step (bg-primary-subtle-strong is primary-900 at 50 %)
 
 /**
  * The i18n keys of the date presets the browser knows (E2 `presets`). Picked,
@@ -90,7 +100,9 @@ export default function IFinderFilterChips({
   return (
     <div className="space-y-2 px-3 pb-2">
       {switchNote && (
-        <p className="flex flex-wrap items-center gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+        <p
+          className={`flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm ${SWITCH_NOTE_CLASS}`}
+        >
           <Icon name="information-circle" size="sm" aria-hidden="true" />
           <span>
             {t('ifinderBrowser.facets.removedOnSwitch', {
@@ -109,14 +121,16 @@ export default function IFinderFilterChips({
             const label = chipLabelOf(t, chip, facetLabelOf);
             return (
               <li key={`${chip.facet}\u0000${chip.value ?? chip.preset}`}>
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pr-1 pl-3 text-sm text-indigo-900 ring-1 ring-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-100 dark:ring-indigo-800">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-3 text-sm ring-1 ${PRIMARY_TINT_CLASS} ${CHIP_TEXT_CLASS}`}
+                >
                   {label}
                   <button
                     type="button"
                     data-chip
                     onClick={() => remove(index)}
                     aria-label={t('ifinderBrowser.chips.remove', { label })}
-                    className="rounded-full p-0.5 hover:bg-indigo-100 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:hover:bg-indigo-900"
+                    className={`rounded-full p-0.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${CHIP_REMOVE_HOVER_CLASS}`}
                   >
                     <Icon name="x-mark" size="xs" aria-hidden="true" />
                   </button>

@@ -156,18 +156,18 @@ export default function IFinderResultList({
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <div
               key={index}
-              className="h-16 animate-pulse bg-gray-100 motion-reduce:animate-none dark:bg-gray-700/50"
+              className="h-16 animate-pulse bg-subtle motion-reduce:animate-none dark:bg-subtle/50"
             />
           ))}
         </div>
       )}
       {showBusyText && (
-        <p className="px-3 py-1 text-sm text-gray-700 dark:text-gray-300">
+        <p className="px-3 py-1 text-sm text-fg-secondary">
           {t('ifinderBrowser.states.searching')}
         </p>
       )}
       {hits.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 px-3 py-2 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-sm text-fg-secondary">
           <span className="tabular-nums">
             {t('ifinderBrowser.results.showing', { from: 1, to: hits.length, total })}
           </span>
@@ -181,13 +181,13 @@ export default function IFinderResultList({
               {t('ifinderBrowser.results.loadMore', { count: Math.min(PAGE_SIZE, remaining) })}
             </button>
           )}
-          <span className="text-xs text-gray-600 dark:text-gray-400">
+          <span className="text-xs text-fg-tertiary">
             {t('ifinderBrowser.results.selectionKept')}
           </span>
         </div>
       )}
       {truncated && !hasMore && hits.length > 0 && (
-        <p className="px-3 pb-2 text-sm text-gray-700 dark:text-gray-300">
+        <p className="px-3 pb-2 text-sm text-fg-secondary">
           {t('ifinderBrowser.results.truncated', { max: MAX_RESULTS })}
         </p>
       )}
