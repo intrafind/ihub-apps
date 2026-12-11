@@ -6,7 +6,6 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../Icon';
 import DarkModeToggle from '../DarkModeToggle';
-import ContrastToggle from '../ContrastToggle';
 import LanguageSelector from '../LanguageSelector';
 import UserAuthMenu from '../../../features/auth/components/UserAuthMenu';
 import { getLocalizedContent } from '../../../utils/localizeContent';
@@ -254,7 +253,6 @@ export default function FamilyRail({ area, compact = false, onNavigate, lastChat
       </nav>
 
       <div className="flex flex-col items-center gap-1.5 pt-2">
-        <ContrastToggle variant="rail" />
         <DarkModeToggle variant="rail" />
         {showLanguage && <LanguageSelector variant="rail" />}
         <UserAuthMenu variant="rail" />

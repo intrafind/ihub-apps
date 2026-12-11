@@ -146,7 +146,7 @@ Every regular page, and the admin, uses the same frame: a 72 px **rail** on the 
 - at the bottom **Administration** (admins and content admins) and **Help** (full admins; it
   opens **Admin → Documentation**), **Notifications** (scheduled-task runs that finished while the user
   was away), the dark-mode switch, the language selector (`header.languageSelector.enabled`) and
-  the account menu. **Enhanced contrast** stays in the account menu.
+  the account menu.
 
 **The area panel** shows the content of the current area:
 
