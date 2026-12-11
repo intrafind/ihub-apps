@@ -15,6 +15,7 @@ import AreaPanel from './AreaPanel';
 import {
   DOCKED_FROM,
   DRAWER_BELOW,
+  readLastChatRoute,
   readPanelState,
   rememberChatRoute,
   writePanelState
@@ -118,12 +119,21 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
     setDockedOpen(storedOpen(panelKey));
   }, [panelKey]);
 
+  // The rail's Chat item returns to the last chat-area route of this tab. On a chat route that
+  // is the current one (no lag behind the render); elsewhere the one kept in state.
+  const currentRoute = `${location.pathname}${location.search}`;
+  const [storedChatRoute, setStoredChatRoute] = useState(() => readLastChatRoute());
+  const lastChatRoute = area === 'chat' ? currentRoute : storedChatRoute;
+
   // A route change closes the overlay and the drawer, and remembers chat routes for the rail.
   useEffect(() => {
     setOverlayOpen(false);
     setDrawerOpen(false);
-    rememberChatRoute(`${location.pathname}${location.search}`);
-  }, [location.pathname, location.search]);
+    if (area === 'chat') {
+      rememberChatRoute(currentRoute);
+      setStoredChatRoute(currentRoute);
+    }
+  }, [area, currentRoute]);
 
   // Leaving a width closes what belongs to it.
   useEffect(() => {
@@ -298,7 +308,14 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
             : 'contents'
         }
       >
-        {showRail && <FamilyRail area={area} compact={isPhone} onNavigate={closeTransient} />}
+        {showRail && (
+          <FamilyRail
+            area={area}
+            compact={isPhone}
+            onNavigate={closeTransient}
+            lastChatRoute={lastChatRoute}
+          />
+        )}
         {hasPanel && (
           <AreaPanel
             ref={hideButtonRef}
@@ -319,7 +336,8 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
         <div
           className={`absolute inset-y-0 right-0 z-30 bg-scrim ${showRail ? 'left-18' : 'left-0'}`}
           aria-hidden="true"
-          onClick={() => setOverlayOpen(false)}
+          data-testid="overlay-scrim"
+          onClick={hidePanel}
         />
       )}
 

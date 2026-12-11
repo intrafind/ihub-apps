@@ -339,16 +339,23 @@ function AppsList() {
     const headerHeight = gridRect.top - containerRect.top;
     const availableHeight = window.innerHeight - headerHeight - 120; // 120px for load more button and padding
 
-    // Approximate height of each compact app row (including the 12px grid gap).
-    const appCardHeight = 78;
+    // Height of one row of cards plus the 12px gap: measured on a rendered card, else the
+    // height of a card with a two-line description (AppCard tile, p-4).
+    const firstCard = gridRef.current.firstElementChild;
+    const measured = firstCard ? firstCard.getBoundingClientRect().height : 0;
+    const appCardHeight = (measured > 0 ? measured : 88) + 12;
 
     // Calculate visible rows based on available height (with a little buffer).
     const visibleRows = Math.max(1, Math.floor(availableHeight / appCardHeight) + 1);
 
-    // Columns follow the auto-fill grid (min 320px per column) within the
-    // available grid width, so the count matches what's actually rendered.
-    const gridWidth = gridRect.width || containerRect.width;
-    const columns = Math.max(1, Math.floor(gridWidth / 320));
+    // Columns as rendered (`grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`); without layout
+    // information (no computed tracks) from the same breakpoints.
+    const tracks = window
+      .getComputedStyle(gridRef.current)
+      .gridTemplateColumns?.split(' ')
+      .filter(track => track && track !== 'none').length;
+    const columns =
+      tracks > 0 ? tracks : window.innerWidth >= 1280 ? 3 : window.innerWidth >= 640 ? 2 : 1;
 
     return visibleRows * columns;
   }, []);

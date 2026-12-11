@@ -143,8 +143,8 @@ Every regular page, and the admin, uses the same frame: a 72 px **rail** on the 
 - the **family links**: every entry of `header.links` with an absolute URL (`https://…` or
   `mailto:`), such as a link to iFinder Search. They open in a new tab. An optional `icon` on a
   link sets its icon (default: a globe),
-- at the bottom **Administration** and **Help** (admins and content admins; Help opens
-  **Admin → Documentation**), **Notifications** (scheduled-task runs that finished while the user
+- at the bottom **Administration** (admins and content admins) and **Help** (full admins; it
+  opens **Admin → Documentation**), **Notifications** (scheduled-task runs that finished while the user
   was away), the dark-mode switch, the language selector (`header.languageSelector.enabled`) and
   the account menu. **Enhanced contrast** stays in the account menu.
 

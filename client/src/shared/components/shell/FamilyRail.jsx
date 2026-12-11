@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../Icon';
@@ -13,6 +13,9 @@ import useRailItems from './useRailItems';
 import BrandMark from './BrandMark';
 import { ACTIVE_MARKER } from './navStyles';
 
+/** How long a tooltip stays after the pointer left its item, so it can reach the tooltip. */
+const TOOLTIP_HIDE_DELAY_MS = 300;
+
 /**
  * The tooltip of a rail item: shown on hover and keyboard focus, on the right,
  * `position: fixed` so the rail's scrolling list does not clip it, and
@@ -22,17 +25,23 @@ import { ACTIVE_MARKER } from './navStyles';
  * @param {Object} props
  * @param {string} props.id - The tooltip's id.
  * @param {{top: number, left: number}|null} props.position - Where to show it; null hides it.
+ * @param {() => void} [props.onMouseEnter] - The pointer reached the tooltip (keeps it).
+ * @param {() => void} [props.onMouseLeave] - The pointer left it (hides it after a delay).
  * @param {React.ReactNode} props.children
  * @returns {JSX.Element}
  */
-function RailTooltip({ id, position, children }) {
+function RailTooltip({ id, position, onMouseEnter, onMouseLeave, children }) {
   return (
     <span
       id={id}
       role="tooltip"
+      data-testid="rail-tooltip"
       style={position ? { top: position.top, left: position.left } : undefined}
-      className={`fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-fg px-2 py-1 text-xs font-medium text-bg shadow-md pointer-events-none transition-opacity ${
-        position ? 'opacity-100' : 'opacity-0 top-0 left-0'
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      // Hoverable while shown (WCAG 1.4.13): the pointer may move onto it without it vanishing.
+      className={`fixed z-50 -translate-y-1/2 whitespace-nowrap rounded-md bg-fg px-2 py-1 text-xs font-medium text-bg shadow-md transition-opacity ${
+        position ? 'opacity-100' : 'opacity-0 top-0 left-0 pointer-events-none'
       }`}
     >
       {children}
@@ -59,12 +68,28 @@ function RailItem({ item, compact = false, onNavigate }) {
   const newInTab = item.external ? t('shell.rail.newTab', '(opens in a new tab)') : '';
   const badgeText = item.badge ? `, ${item.badge}` : '';
 
+  // A pointer leaving the item hides the tooltip after a short delay, so it can cross the gap
+  // onto the tooltip; entering the tooltip cancels the hide (WCAG 1.4.13, hoverable).
+  const hideTimerRef = useRef(null);
+  const cancelHide = useCallback(() => {
+    clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = null;
+  }, []);
   const show = useCallback(() => {
+    cancelHide();
     if (compact || !linkRef.current) return;
     const rect = linkRef.current.getBoundingClientRect();
     setPosition({ top: rect.top + rect.height / 2, left: rect.right + 8 });
-  }, [compact]);
-  const hide = useCallback(() => setPosition(null), []);
+  }, [compact, cancelHide]);
+  const hide = useCallback(() => {
+    cancelHide();
+    setPosition(null);
+  }, [cancelHide]);
+  const hideSoon = useCallback(() => {
+    cancelHide();
+    hideTimerRef.current = setTimeout(() => setPosition(null), TOOLTIP_HIDE_DELAY_MS);
+  }, [cancelHide]);
+  useEffect(() => cancelHide, [cancelHide]);
 
   // A scroll of the rail or a resize would leave the tooltip behind its item.
   useLayoutEffect(() => {
@@ -112,7 +137,7 @@ function RailItem({ item, compact = false, onNavigate }) {
       onNavigate?.();
     },
     onMouseEnter: show,
-    onMouseLeave: hide,
+    onMouseLeave: hideSoon,
     onFocus: event => {
       // Only a keyboard focus shows it; a click focuses too.
       if (event.target.matches(':focus-visible')) show();
@@ -142,7 +167,12 @@ function RailItem({ item, compact = false, onNavigate }) {
         </Link>
       )}
       {!compact && (
-        <RailTooltip id={tooltipId} position={position}>
+        <RailTooltip
+          id={tooltipId}
+          position={position}
+          onMouseEnter={cancelHide}
+          onMouseLeave={hideSoon}
+        >
           {/* One text node for the name, so it reads "Tasks, 2 new" without stray spaces. */}
           <span aria-hidden="true">{item.label}</span>
           <span className="sr-only">{`${item.label}${badgeText}${newInTab ? ` ${newInTab}` : ''}`}</span>
@@ -167,11 +197,12 @@ function RailItem({ item, compact = false, onNavigate }) {
  * @param {string} props.area - The current area (`areaForPath`).
  * @param {boolean} [props.compact=false] - The 56 px rail of the phone drawer.
  * @param {() => void} [props.onNavigate] - Called after an item was followed.
+ * @param {string|null} [props.lastChatRoute] - The last chat-area route of this tab (the Chat item's target).
  * @returns {JSX.Element}
  */
-export default function FamilyRail({ area, compact = false, onNavigate }) {
+export default function FamilyRail({ area, compact = false, onNavigate, lastChatRoute = null }) {
   const { t, i18n } = useTranslation();
-  const { primary, family, bottom, showLanguage } = useRailItems(area);
+  const { primary, family, bottom, showLanguage } = useRailItems(area, { lastChatRoute });
 
   return (
     <div

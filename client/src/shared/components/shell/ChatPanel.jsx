@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useUIConfig } from '../../contexts/UIConfigContext';
@@ -26,7 +27,7 @@ import { CHAT_GROUPS, chatRecencyGroup } from '../../../utils/chatGroups';
 import { deleteChat, renameChat } from '../../../api';
 import ChatTitleEditor from '../../../features/chat/components/ChatTitleEditor';
 import { ACTIVE_MARKER, ACTIVE_ROW_WEIGHT } from './navStyles';
-import { useConfiguredLinks } from './useRailItems';
+import useRailItems, { useConfiguredLinks } from './useRailItems';
 import { isExternalLink } from './areas';
 
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
@@ -60,6 +61,57 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
 }
 
 /**
+ * The rail's area items as panel rows, for the hosted mode, where the host's
+ * rail replaces iHub's: Projects, Scheduled tasks (with the number of new runs)
+ * and Library, each only where its feature is on for the viewer.
+ *
+ * @param {Object} props
+ * @param {string} [props.area] - The current area.
+ * @param {() => void} props.onNavigate
+ * @returns {JSX.Element|null}
+ */
+function AreaLinks({ area, onNavigate }) {
+  const { primary, bottom } = useRailItems(area);
+  const newRuns = bottom.find(item => item.id === 'notifications')?.badge || null;
+  const items = primary.filter(item => ['projects', 'tasks', 'library'].includes(item.id));
+  if (items.length === 0) return null;
+  return (
+    <ul className="px-2 pb-1" data-testid="chat-panel-areas">
+      {items.map(item => {
+        const badge = item.id === 'tasks' ? newRuns : null;
+        return (
+          <li key={item.id}>
+            <Link
+              to={item.to}
+              onClick={onNavigate}
+              aria-current={item.active ? 'page' : undefined}
+              className={`flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
+                item.active
+                  ? `bg-primary-subtle text-primary-fg ${ACTIVE_ROW_WEIGHT} ${ACTIVE_MARKER}`
+                  : 'font-medium text-fg-secondary hover:bg-sunken-hover'
+              }`}
+            >
+              <Icon
+                name={item.icon}
+                size="sm"
+                className={item.active ? 'text-primary-fg' : 'text-fg-muted'}
+              />
+              <span className="flex-1 min-w-0 truncate">{item.label}</span>
+              {badge && (
+                <span className="text-xs font-semibold text-primary-fg bg-primary-subtle rounded px-1.5">
+                  <span className="sr-only">, </span>
+                  {badge}
+                </span>
+              )}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
  * The Chat panel of the shell (concept "AreaPanel", Chat area): New chat and
  * Create, the search over apps and chats, the favourite and featured apps,
  * the recent chats grouped by date, All chats, and the internal links an admin
@@ -70,18 +122,20 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
  *
  * @param {Object} props
  * @param {() => void} [props.onNavigate] - Called when a link was followed (closes the drawer or the overlay).
- * @param {boolean} [props.withExternalLinks=false] - Also list the external links (the hosted
- *   mode has no rail, whose family links would show them).
+ * @param {string} [props.area] - The current area (marks the current area link).
+ * @param {boolean} [props.withRailLinks=false] - The rail is hidden (the hosted mode): list what
+ *   it would have offered, the gated areas (Projects, Scheduled tasks with its new runs, Library)
+ *   and the external links.
  * @returns {JSX.Element}
  */
-export default function ChatPanel({ onNavigate = () => {}, withExternalLinks = false }) {
+export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks = false }) {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
   const { uiConfig } = useUIConfig();
   const location = useLocation();
   const navigate = useNavigate();
   const { internal, external } = useConfiguredLinks();
-  const configuredLinks = withExternalLinks ? [...internal, ...external] : internal;
+  const configuredLinks = withRailLinks ? [...internal, ...external] : internal;
 
   const { apps, loading: appsLoading, error: appsError } = useApps();
   // Durable chats. The capability — a store is configured and this viewer can
@@ -472,6 +526,8 @@ export default function ChatPanel({ onNavigate = () => {}, withExternalLinks = f
 
         {/* Scrollable middle */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col pb-2">
+          {withRailLinks && <AreaLinks area={area} onNavigate={onNavigate} />}
+
           {/* Apps */}
           <SectionHeader
             label={t('sidebar.apps', 'Apps')}
@@ -682,18 +738,31 @@ export default function ChatPanel({ onNavigate = () => {}, withExternalLinks = f
         onDeny={() => setConfirmDialog(null)}
       />
 
-      {/* Out here too: deleting from the drawer closes it before the confirmation opens. */}
-      <span role="status" aria-live="polite" className="sr-only">
-        {chatActionStatus}
-      </span>
-      {chatActionError && (
-        <div
-          role="alert"
-          className="fixed bottom-4 left-4 z-50 max-w-xs rounded-lg border border-danger bg-danger-subtle px-3 py-2 text-xs text-danger-strong shadow-lg"
-        >
-          {chatActionError}
-        </div>
-      )}
+      {/* Portalled out of the panel: deleting from the drawer or the overlay closes it (hidden
+          and inert) before the confirmation opens, and a live region or alert inside a hidden
+          panel would never be read. */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <>
+            <span
+              role="status"
+              aria-live="polite"
+              className="sr-only"
+              data-testid="chat-panel-status"
+            >
+              {chatActionStatus}
+            </span>
+            {chatActionError && (
+              <div
+                role="alert"
+                className="fixed bottom-4 left-4 z-50 max-w-xs rounded-lg border border-danger bg-danger-subtle px-3 py-2 text-xs text-danger-strong shadow-lg"
+              >
+                {chatActionError}
+              </div>
+            )}
+          </>,
+          document.body
+        )}
     </>
   );
 }

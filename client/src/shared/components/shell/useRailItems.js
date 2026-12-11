@@ -52,6 +52,7 @@ export function useConfiguredLinks() {
  * The items of the family rail for the current area, with their gates.
  *
  * @param {string} area - The current area (`areaForPath`).
+ * @param {{ lastChatRoute?: string|null }} [options] - The last chat-area route of this tab.
  * @returns {{
  *   primary: Array<{id: string, icon: string, label: string, to: string, active: boolean, badge?: string}>,
  *   family: Array<{id: string, icon: string, name: Object|string, to: string, external: true}>,
@@ -59,7 +60,7 @@ export function useConfiguredLinks() {
  *   showLanguage: boolean
  * }}
  */
-export default function useRailItems(area) {
+export default function useRailItems(area, { lastChatRoute = null } = {}) {
   const { t } = useTranslation();
   const { uiConfig } = useUIConfig();
   const { user } = useAuth();
@@ -76,14 +77,15 @@ export default function useRailItems(area) {
   const promptsEnabled =
     uiConfig?.promptsList?.enabled !== false && featureFlags.isEnabled('promptsLibrary', true);
   // Content admins manage apps, prompts and projects in the admin (#1923).
-  const canAccessAdmin = user?.isAdmin === true || user?.permissions?.contentAdmin === true;
+  const isFullAdmin = user?.isAdmin === true;
+  const canAccessAdmin = isFullAdmin || user?.permissions?.contentAdmin === true;
   const unseenLabel =
     unseenTaskRuns > 0
       ? t('sidebar.unseenBadge', '{{count}} new', { count: unseenTaskRuns })
       : null;
 
-  // Read on every render: the target follows the chat routes of this tab.
-  const chatTarget = chatRailTarget({ chatsEnabled });
+  // The last chat route of this tab, kept in state by the shell.
+  const chatTarget = chatRailTarget({ chatsEnabled, lastRoute: lastChatRoute });
 
   const primary = [
     { id: 'home', icon: 'home', label: t('shell.rail.home', 'Home'), to: '/' },
@@ -132,9 +134,9 @@ export default function useRailItems(area) {
       to: '/admin',
       active: area === 'admin'
     },
-    // The documentation lives in the admin (Admin → Documentation), so Help is
-    // offered to those who can open it.
-    canAccessAdmin && {
+    // The documentation lives in the admin (Admin → Documentation), which is open to full
+    // admins only (adminAuth): a content admin would get a 403, so Help is offered to full admins.
+    isFullAdmin && {
       id: 'help',
       icon: 'question-mark-circle',
       label: t('shell.rail.help', 'Help'),

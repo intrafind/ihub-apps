@@ -150,6 +150,26 @@ describe('the family rail', () => {
     expect(screen.queryByRole('link', { name: 'Administration' })).toBeNull();
   });
 
+  test('offers Help to full admins only: the documentation refuses content admins', () => {
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/admin/docs');
+  });
+
+  test('a content admin gets Administration but no Help', () => {
+    mockUser = { id: 'u3', isAdmin: false, permissions: { contentAdmin: true } };
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Administration' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Help' })).toBeNull();
+  });
+
+  test('Chat follows the chat route without a lag, and keeps it when the area changes', () => {
+    const { unmount } = renderShell({ path: '/apps/legal/c/42' });
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/apps/legal/c/42');
+    unmount();
+    renderShell({ path: '/projects', area: 'projects' });
+    expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/apps/legal/c/42');
+  });
+
   test('is absent in the hosted mode, while the panel stays', () => {
     renderShell({ showRail: false });
     expect(screen.queryByRole('navigation', { name: 'Product navigation' })).toBeNull();
@@ -211,8 +231,18 @@ describe('the area panel', () => {
     });
     expect(panel).toHaveAttribute('hidden');
     expect(screen.getByTestId('shell-content')).not.toHaveAttribute('inert');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show panel' }));
     // Never stored: the overlay is a passing state.
     expect(localStorage.getItem(PANEL_STATE_KEY)).toBeNull();
+  });
+
+  test('a click beside the overlay closes it and hands the focus back to Show panel', () => {
+    mockWide = false;
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Show panel' }));
+    fireEvent.click(screen.getByTestId('overlay-scrim'));
+    expect(screen.getByTestId('area-panel')).toHaveAttribute('hidden');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Show panel' }));
   });
 
   test('is not shown for an area without a panel (Tasks)', () => {

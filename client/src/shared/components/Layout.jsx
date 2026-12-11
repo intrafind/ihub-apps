@@ -25,7 +25,7 @@ import { useOAuthCallbackCleanup } from '../hooks/useOAuthCallbackCleanup';
 import { canAccessLink as canAccessLinkShared, FEATURE_ROUTES } from '../../utils/pageAccess';
 import AppShell from './shell/AppShell';
 import ChatPanel from './shell/ChatPanel';
-import { areaForPath, panelForArea } from './shell/areas';
+import { shellPlan } from './shell/areas';
 import useRegionCycle from '../hooks/useRegionCycle';
 import SkipLink from './SkipLink';
 import { AnnouncerProvider } from '../announce/AnnouncerProvider';
@@ -76,9 +76,6 @@ function LayoutShell() {
 
   // Clean up OAuth callback query parameters globally
   useOAuthCallbackCleanup();
-
-  // F6 / Shift+F6 cycle through the rail, the panel and the content (all layouts).
-  useRegionCycle();
 
   // Map navigation URLs to feature IDs for gating
   const featureRoutes = FEATURE_ROUTES;
@@ -151,16 +148,22 @@ function LayoutShell() {
     // `mode=family`) is the exception: the host brings the app bar, iHub keeps its chat panel.
     (showHeader || hostedMode) &&
     sidebarSetting !== false; // respect sidebar=false to disable the left bar
-  // In the hosted mode the shell shows no rail, no brand and no account controls: the host has
-  // them. The area panel stays.
-  const hostedShell = hostedMode && showSidebar;
-  // The admin uses the same shell; the full-screen workflow editor stays outside it.
-  const useShell = showSidebar || adminProvidesOwnMain;
-  const area = areaForPath(location.pathname);
   // Content admins reach the admin too (#1923); others see no admin panel.
   const canAccessAdmin = user?.isAdmin === true || user?.permissions?.contentAdmin === true;
-  const areaPanel = panelForArea(area);
-  const panelKey = areaPanel === 'admin' && !canAccessAdmin ? null : areaPanel;
+  // The shell (standard pages and the admin; the full-screen workflow editor stays outside).
+  // In the hosted mode it shows no rail, no brand and no account controls (the host has them)
+  // on any page, the admin included; the area panel stays and carries the area links.
+  const { useShell, showRail, area, panelKey, panelAreaLinks } = shellPlan({
+    pathname: location.pathname,
+    showSidebar,
+    adminProvidesOwnMain,
+    hostedMode,
+    canAccessAdmin
+  });
+  // F6 / Shift+F6 cycle through the rail, the panel and the content — in the shell only: the
+  // classic header layouts (Teams, Nextcloud, `header=false` embeds) keep F6 for their host
+  // (a chat page there still cycles its own regions through the workspace).
+  useRegionCycle(useShell);
 
   // Store integration settings in localStorage for use by other components
   useEffect(() => {
@@ -264,7 +267,7 @@ function LayoutShell() {
         <AppShell
           area={area}
           panelKey={panelKey}
-          showRail={!hostedShell}
+          showRail={showRail}
           renderPanel={
             panelKey === 'admin'
               ? close => (
@@ -273,7 +276,9 @@ function LayoutShell() {
                   </Suspense>
                 )
               : panelKey === 'chat'
-                ? close => <ChatPanel onNavigate={close} withExternalLinks={hostedShell} />
+                ? close => (
+                    <ChatPanel onNavigate={close} area={area} withRailLinks={panelAreaLinks} />
+                  )
                 : null
           }
         >

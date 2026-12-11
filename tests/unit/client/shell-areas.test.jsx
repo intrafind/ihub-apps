@@ -9,8 +9,10 @@ import {
   chatRailTarget,
   isExternalLink,
   panelForArea,
+  readLastChatRoute,
   readPanelState,
   rememberChatRoute,
+  shellPlan,
   writePanelState
 } from '../../../client/src/shared/components/shell/areas';
 
@@ -128,8 +130,10 @@ describe('the stored panel state', () => {
 
 describe("the rail's Chat item", () => {
   test('goes to the chat list, or to the apps without stored chats', () => {
-    expect(chatRailTarget({ chatsEnabled: true, store: memoryStore() })).toBe('/chats');
-    expect(chatRailTarget({ chatsEnabled: false, store: memoryStore() })).toBe('/apps');
+    expect(chatRailTarget({ chatsEnabled: true })).toBe('/chats');
+    expect(chatRailTarget({ chatsEnabled: false, lastRoute: null })).toBe('/apps');
+    // A stored route outside the chat area does not count.
+    expect(chatRailTarget({ chatsEnabled: true, lastRoute: '/admin' })).toBe('/chats');
   });
 
   test('goes back to the last chat route of the tab', () => {
@@ -137,7 +141,10 @@ describe("the rail's Chat item", () => {
     rememberChatRoute('/apps/chat/c/42?x=1', store);
     rememberChatRoute('/admin/models', store);
     expect(store.getItem(LAST_CHAT_ROUTE_KEY)).toBe('/apps/chat/c/42?x=1');
-    expect(chatRailTarget({ chatsEnabled: true, store })).toBe('/apps/chat/c/42?x=1');
+    expect(readLastChatRoute(store)).toBe('/apps/chat/c/42?x=1');
+    expect(chatRailTarget({ chatsEnabled: true, lastRoute: readLastChatRoute(store) })).toBe(
+      '/apps/chat/c/42?x=1'
+    );
   });
 });
 
@@ -151,5 +158,62 @@ describe('isExternalLink', () => {
     [undefined, false]
   ])('%s → %s', (url, external) => {
     expect(isExternalLink(url)).toBe(external);
+  });
+});
+
+describe('shellPlan', () => {
+  const base = {
+    showSidebar: true,
+    adminProvidesOwnMain: false,
+    hostedMode: false,
+    canAccessAdmin: true
+  };
+
+  test('a standard page: the shell with the rail and the Chat panel', () => {
+    expect(shellPlan({ ...base, pathname: '/apps' })).toEqual({
+      useShell: true,
+      showRail: true,
+      area: 'chat',
+      panelKey: 'chat',
+      panelAreaLinks: false
+    });
+  });
+
+  test('Tasks has no panel of its own while the rail is there', () => {
+    expect(shellPlan({ ...base, pathname: '/tasks' }).panelKey).toBeNull();
+  });
+
+  test('hosted mode: no rail; the panel carries the area links, Tasks shows the Chat panel', () => {
+    const plan = shellPlan({ ...base, hostedMode: true, pathname: '/tasks' });
+    expect(plan.showRail).toBe(false);
+    expect(plan.panelKey).toBe('chat');
+    expect(plan.panelAreaLinks).toBe(true);
+  });
+
+  test('hosted mode in the admin: no rail either, the admin panel stays', () => {
+    const plan = shellPlan({
+      ...base,
+      showSidebar: false,
+      adminProvidesOwnMain: true,
+      hostedMode: true,
+      pathname: '/admin/models'
+    });
+    expect(plan).toMatchObject({ useShell: true, showRail: false, panelKey: 'admin' });
+  });
+
+  test('no admin panel without admin rights', () => {
+    expect(
+      shellPlan({
+        ...base,
+        showSidebar: false,
+        adminProvidesOwnMain: true,
+        canAccessAdmin: false,
+        pathname: '/admin'
+      }).panelKey
+    ).toBeNull();
+  });
+
+  test('outside the shell (classic header layouts) nothing applies', () => {
+    expect(shellPlan({ ...base, showSidebar: false, pathname: '/apps' }).useShell).toBe(false);
   });
 });

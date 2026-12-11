@@ -83,6 +83,41 @@ export function panelForArea(area) {
 }
 
 /**
+ * What the shell shows for a route: whether the shell is used at all, whether
+ * the rail is shown, the area and its panel.
+ *
+ * In the hosted mode (`mode=family`, iHub inside iFinder) the host brings the
+ * rail, so iHub shows none, on every page of the shell including the admin;
+ * the panel then has to carry the area links the rail would have had, and an
+ * area without a panel of its own (Tasks) shows the Chat panel instead, so no
+ * page is left without navigation.
+ *
+ * @param {Object} options
+ * @param {string} options.pathname
+ * @param {boolean} options.showSidebar - The standard pages' shell is on (not an embed, not `sidebar=false`).
+ * @param {boolean} options.adminProvidesOwnMain - An admin page inside the shell (not the workflow editor).
+ * @param {boolean} options.hostedMode - `embed=true&mode=family`.
+ * @param {boolean} options.canAccessAdmin - Full or content admin.
+ * @returns {{ useShell: boolean, showRail: boolean, area: string,
+ *   panelKey: 'chat'|'admin'|null, panelAreaLinks: boolean }}
+ */
+export function shellPlan({
+  pathname,
+  showSidebar,
+  adminProvidesOwnMain,
+  hostedMode,
+  canAccessAdmin
+}) {
+  const useShell = Boolean(showSidebar || adminProvidesOwnMain);
+  const hosted = Boolean(hostedMode) && useShell;
+  const area = areaForPath(pathname);
+  let panelKey = panelForArea(area);
+  if (panelKey === 'admin' && !canAccessAdmin) panelKey = null;
+  if (hosted && panelKey === null && area !== 'admin') panelKey = 'chat';
+  return { useShell, showRail: !hosted, area, panelKey, panelAreaLinks: hosted };
+}
+
+/**
  * Safe access to a Web Storage area (private windows and blocked storage throw).
  *
  * @param {'localStorage'|'sessionStorage'} name
@@ -167,20 +202,30 @@ export function rememberChatRoute(pathWithSearch, store = storage('sessionStorag
 }
 
 /**
- * The target of the rail's Chat item: the last chat-area route of this tab,
- * else the chat list, else (without stored chats) the apps.
+ * The last chat-area route of this tab, as stored by {@link rememberChatRoute}.
  *
- * @param {{ chatsEnabled: boolean, store?: Storage|null }} options
+ * @param {Storage|null} [store] - Defaults to `sessionStorage`.
+ * @returns {string|null}
+ */
+export function readLastChatRoute(store = storage('sessionStorage')) {
+  try {
+    const last = store?.getItem(LAST_CHAT_ROUTE_KEY) || null;
+    return last && areaForPath(last.split('?')[0]) === 'chat' ? last : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The target of the rail's Chat item: the last chat-area route of this tab
+ * (the shell keeps it in state, so the rail follows without a lag), else the
+ * chat list, else (without stored chats) the apps.
+ *
+ * @param {{ chatsEnabled: boolean, lastRoute?: string|null }} options
  * @returns {string}
  */
-export function chatRailTarget({ chatsEnabled, store = storage('sessionStorage') }) {
-  let last = null;
-  try {
-    last = store?.getItem(LAST_CHAT_ROUTE_KEY) || null;
-  } catch {
-    last = null;
-  }
-  if (last && areaForPath(last.split('?')[0]) === 'chat') return last;
+export function chatRailTarget({ chatsEnabled, lastRoute = null }) {
+  if (lastRoute && areaForPath(lastRoute.split('?')[0]) === 'chat') return lastRoute;
   return chatsEnabled ? '/chats' : '/apps';
 }
 

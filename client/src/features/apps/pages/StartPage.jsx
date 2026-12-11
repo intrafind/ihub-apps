@@ -12,6 +12,7 @@ import useFavorites from '../../../shared/hooks/useFavorites';
 import IHubLogo from '../../../shared/components/IHubLogo';
 import AppCard from '../../../shared/components/AppCard';
 import StarterCard from '../../../shared/components/StarterCard';
+import { isUserApp } from '../components/UserAppBadge';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { localizeUiText } from '../../../utils/translationRefs';
 import { rankAppShortcuts, readAppShortcutConfig } from '../../../utils/appShortcuts';
@@ -36,7 +37,7 @@ export default function StartPage() {
   // Durable chats — inert (no request, empty list) when the capability is off
   // or the viewer cannot own chats.
   const chatsEnabled = useChatPersistence();
-  const { chats } = useChats();
+  const { chats, loading: chatsLoading } = useChats();
   const {
     favorites: favoriteAppIds,
     isFavorite,
@@ -224,7 +225,12 @@ export default function StartPage() {
                       <AppCard
                         app={app}
                         language={currentLanguage}
-                        to={`/apps/${app.id}`}
+                        // An app offered to the viewer opens where the offer is answered.
+                        to={
+                          isUserApp(app) && app.permissions?.canAcceptOffer === true
+                            ? `/apps/${encodeURIComponent(app.id)}/edit`
+                            : `/apps/${app.id}`
+                        }
                         isFavorite={isFavorite(app.id)}
                         onToggleFavorite={(_event, appId) => toggleFavorite(appId)}
                       />
@@ -242,7 +248,11 @@ export default function StartPage() {
                 testId="starter-card-recent"
               >
                 {recentChats.length === 0 ? (
-                  <p className="text-sm text-fg-muted">{t('sidebar.noChats', 'No chats yet')}</p>
+                  <p className="text-sm text-fg-muted">
+                    {chatsLoading
+                      ? t('sidebar.loadingChats', 'Loading…')
+                      : t('sidebar.noChats', 'No chats yet')}
+                  </p>
                 ) : (
                   <ul className="grid gap-1">
                     {recentChats.map(chat => (
