@@ -102,8 +102,11 @@ let bypassLogged = false;
 /**
  * Whether chat turns, scheduled runs and the app turns of the inference API
  * run on the run service: the internal kill switch
- * `platform.runs.chatOnRunService` (default on; a platform change needs a
- * server restart). Off, a turn runs on the agent loop directly, as before it
+ * `platform.runs.chatOnRunService` (default on). It is read from the cached
+ * platform config on every call, so a refresh of `platform.json` applies from
+ * the next turn or run; each caller reads it once and keeps its answer for the
+ * turn or run it starts. The documented way to change it is an edit and a
+ * server restart. Off, a turn runs on the agent loop directly, as before it
  * moved onto the run service, and its callers keep the request's principal as
  * it is. Not in Admin → Features; removed one release after it shipped.
  *

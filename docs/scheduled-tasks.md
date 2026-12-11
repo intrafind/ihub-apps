@@ -21,7 +21,11 @@ at the start of a run, and tells you only what is new
 works, so the owner's admin flag does not count: a scheduled task of an admin is offered only the
 workflows its owner's groups grant, and reaches only the projects its owner owns or is a member of
 (directly or through a group), like a task of any other user; the admin's compliance access to
-every project does not count.
+every project does not count. An enabled admin project stays usable when an app, workflow or agent
+that the owner may use links it.
+This holds while runs are on the run service (the default). With the kill switch
+`platform.runs.chatOnRunService` off, a run keeps its owner's admin rights, as before (see
+[Agent loop](agent-loop.md#the-run-service), "Kill switch").
 The task form's **Tools** list shows the same tools a run gets, so an admin is not offered a
 workflow the run could not start. Every tool call is checked again when it is made; a call to an
 integration whose installation was disabled or removed since the run started is refused and
