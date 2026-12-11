@@ -3,12 +3,12 @@
 
 /**
  * The status badge of an unavailable row ("Already linked", "Already added").
- * Dark text on a light grey pill and light text on a dark grey pill: about
- * 9.4:1 (gray-700 on gray-100) and 8.3:1 (gray-200 on gray-700), well above
- * the 4.5:1 that WCAG 1.4.3 asks for.
+ * Dark text on a light grey pill and light text on a dark grey pill. In the
+ * Classic look the tokens are gray-700 on gray-100 (about 9.4:1) and gray-200
+ * on gray-700 (8.3:1), well above the 4.5:1 that WCAG 1.4.3 asks for.
  */
 const STATUS_BADGE =
-  'shrink-0 inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200';
+  'shrink-0 inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full bg-subtle text-fg-secondary-strong';
 
 /**
  * A scrolling list of rows with a checkbox each, as the "Add item" dialog

@@ -748,7 +748,7 @@ describe('ProjectPage – the Documents heading as a focus target', () => {
     act(() => heading.focus());
     expect(heading).toHaveFocus();
     // A visible ring for keyboard users, in both themes.
-    expect(heading).toHaveClass('focus-visible:ring-2', 'dark:focus-visible:ring-offset-gray-800');
+    expect(heading).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-offset-surface');
 
     // Tabbing through the whole page never lands on it.
     act(() => document.body.focus());

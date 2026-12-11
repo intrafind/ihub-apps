@@ -96,6 +96,7 @@ iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
+
 ## Chat: placeholders, the message box and the rating dialog meet WCAG AA
 
 **For:** users
