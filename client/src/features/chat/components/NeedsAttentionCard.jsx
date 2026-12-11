@@ -53,9 +53,9 @@ async function rereadWhenDecided(err, onChanged) {
 }
 
 const SECONDARY =
-  'inline-flex items-center rounded-md border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+  'inline-flex items-center rounded-md border border-gray-400 dark:border-gray-500 bg-surface px-3 py-1.5 text-sm font-medium text-fg-item hover:bg-surface-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800'; // palette-ok: border gray-400/500 and blue-500 focus ring have no token; ring offset matches the card's fixed gray-800 dark fill
 const PRIMARY =
-  'inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+  'inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800'; // palette-ok: blue-700/800 action and blue-500 ring are not the primary token; ring offset matches the card's fixed gray-800 dark fill
 
 /**
  * One card: what was in flight, why nothing was repeated, what the person can
@@ -203,13 +203,17 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       aria-labelledby={titleId}
       aria-describedby={reasonId}
       data-testid="needs-attention-card"
-      className="mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100"
+      className={
+        'mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100' /* palette-ok: warning card amber-50/gray-800 with amber-300/700 border matches no token (warning-subtle is amber-900/20 in dark); its text keeps the fixed pair */
+      }
     >
       <Heading id={titleId} className="flex items-center gap-2 font-semibold">
         <Icon
           name="exclamation-triangle"
           size="sm"
-          className="text-amber-700 dark:text-amber-300"
+          className={
+            'text-amber-700 dark:text-amber-300' /* palette-ok: amber-700/300 icon; text-warning is amber-400 in dark */
+          }
           aria-hidden="true"
         />
         {t('needsAttention.title', 'Needs attention')}
@@ -218,13 +222,21 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
         {reason}
       </p>
       <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1">
-        <dt className="font-medium text-gray-700 dark:text-gray-300">
+        <dt
+          className={
+            'font-medium text-gray-700 dark:text-gray-300' /* palette-ok: on the card's fixed amber-50/gray-800 fill */
+          }
+        >
           {t('needsAttention.inFlight.action', 'Action')}
         </dt>
         <dd data-testid="needs-attention-action">{action}</dd>
         {inFlight.target && (
           <>
-            <dt className="font-medium text-gray-700 dark:text-gray-300">
+            <dt
+              className={
+                'font-medium text-gray-700 dark:text-gray-300' /* palette-ok: on the card's fixed amber-50/gray-800 fill */
+              }
+            >
               {t('needsAttention.inFlight.target', 'Where')}
             </dt>
             <dd data-testid="needs-attention-target">{inFlight.target}</dd>
@@ -232,7 +244,11 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
         )}
         {at && (
           <>
-            <dt className="font-medium text-gray-700 dark:text-gray-300">
+            <dt
+              className={
+                'font-medium text-gray-700 dark:text-gray-300' /* palette-ok: on the card's fixed amber-50/gray-800 fill */
+              }
+            >
               {t('needsAttention.inFlight.startedAt', 'Started')}
             </dt>
             <dd>
@@ -243,10 +259,14 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       </dl>
       {inFlight.args !== undefined && (
         <details className="mt-2">
-          <summary className="cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-300">
+          <summary
+            className={
+              'cursor-pointer text-xs font-semibold text-gray-700 dark:text-gray-300' /* palette-ok: on the card's fixed amber-50/gray-800 fill */
+            }
+          >
             {t('needsAttention.inFlight.details', 'Called with')}
           </summary>
-          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 font-mono text-xs text-gray-800 dark:text-gray-200">
+          <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg-emphasis">
             {formatApprovalArgs(inFlight.args)}
           </pre>
         </details>
@@ -258,7 +278,9 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
       )}
       {resolutionText && (
         <p
-          className="mt-3 text-gray-700 dark:text-gray-300"
+          className={
+            'mt-3 text-gray-700 dark:text-gray-300' /* palette-ok: on the card's fixed amber-50/gray-800 fill */
+          }
           data-testid="needs-attention-resolution"
         >
           {resolutionText}
@@ -270,7 +292,12 @@ function AttentionCard({ runId, card, onChanged, onRunAgain, headingLevel, takeF
         </p>
       )}
       {error && !confirming && (
-        <p className="mt-3 text-red-700 dark:text-red-300" data-testid="needs-attention-error">
+        <p
+          className={
+            'mt-3 text-red-700 dark:text-red-300' /* palette-ok: red-700/300 on the card's fixed amber-50/gray-800 fill; text-danger is red-600/400 */
+          }
+          data-testid="needs-attention-error"
+        >
           {error}
         </p>
       )}
@@ -376,7 +403,11 @@ function NeedsAttentionCard({
   if (!runId || failed) return null;
   if (cards === null) {
     return (
-      <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+      <p
+        className={
+          'mt-2 text-xs text-gray-600 dark:text-gray-400' /* palette-ok: also shown on the task detail's fixed white/gray-800 run card */
+        }
+      >
         {t('needsAttention.loading', 'Loading what this answer needs…')}
       </p>
     );

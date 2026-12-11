@@ -433,7 +433,7 @@ function AnswerSourceRow({ source, messageKey, active }) {
         ref={openerRef}
         type="button"
         onClick={showInPanel}
-        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-[0.625rem] font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:bg-indigo-900/60 dark:text-indigo-200 dark:hover:bg-indigo-500"
+        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-600 hover:text-white dark:bg-indigo-900/60 dark:text-indigo-200 dark:hover:bg-indigo-500"
         aria-label={t('sources.showInPanel', 'Show source {{n}} in the sources panel', {
           n: source.n
         })}
@@ -1027,7 +1027,7 @@ function SourceCard({ source, messageKey, active, host, attachEnabled, onAction 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
             {source.n && (
-              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-[0.625rem] font-semibold text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
+              <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 px-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/60 dark:text-indigo-200">
                 {source.n}
               </span>
             )}
@@ -1409,7 +1409,7 @@ function SourceIcon({ source, className = '' }) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center rounded-full text-[0.5625rem] font-semibold text-white ${avatarColor(
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${avatarColor(
         site
       )} ${className}`}
     >

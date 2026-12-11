@@ -5,6 +5,7 @@ import { test, expect, request as playwrightRequest } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import http from 'node:http';
 import crypto from 'node:crypto';
+import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/commandMenu.js';
 
 /**
  * The one connect flow end to end (#2917, #2923), with a per-user MCP server:
@@ -746,9 +747,11 @@ test('picker → Connect → consent in a new tab → back in the same chat → 
   expect(disconnected.ok(), await disconnected.text()).toBeTruthy();
 
   await page.goto(`${BASE}/apps/${APP_ID}`);
-  await page.getByRole('button', { name: 'Actions menu' }).first().click();
-  const row = page.getByRole('menu').getByRole('menuitem', { name: /E2E directory/ });
-  await expect(row).toContainText('Connect →');
+  const commands = await openCommandMenu(page);
+  const row = commandRow(commands, /^Connect E2E directory/);
+  await expect(row).toBeVisible();
+  // Disconnected, there is no on/off row for it, only "Connect".
+  await expect(row).not.toHaveAttribute('aria-checked');
   const chatPath = new URL(page.url()).pathname;
 
   // The consent opens in a new tab and comes back to the same chat there.
@@ -758,21 +761,22 @@ test('picker → Connect → consent in a new tab → back in the same chat → 
   // has read the result; closing it earlier would cut that short. The row is
   // on in that tab too.
   await consent.waitForLoadState('networkidle');
-  await consent.getByRole('button', { name: 'Actions menu' }).first().click();
-  await expect(
-    consent.getByRole('menu').getByRole('menuitemcheckbox', { name: /E2E directory/ })
-  ).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+  const consentCommands = await openCommandMenu(consent);
+  await expect(commandRow(consentCommands, /^E2E directory/)).toHaveAttribute(
+    'aria-checked',
+    'true',
+    { timeout: 30_000 }
+  );
   await consent.close();
 
-  // Back in the first tab: the row is on in this chat.
+  // Back in the first tab: the row is on in this chat, and "Connect" is gone.
   await page.bringToFront();
-  // Connect leaves the menu open; open it only when it is closed.
-  const trigger = page.getByRole('button', { name: 'Actions menu' }).first();
-  if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
-  await expect(
-    page.getByRole('menu').getByRole('menuitemcheckbox', { name: /E2E directory/ })
-  ).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
-  await page.keyboard.press('Escape');
+  const backCommands = await openCommandMenu(page);
+  await expect(commandRow(backCommands, /^E2E directory/)).toHaveAttribute('aria-checked', 'true', {
+    timeout: 30_000
+  });
+  await expect(commandRow(backCommands, /^Connect E2E directory/)).toHaveCount(0);
+  await closeCommandMenu(page);
 
   const calls = vendor.toolCalls;
   await page.getByRole('textbox').first().fill(QUESTION);

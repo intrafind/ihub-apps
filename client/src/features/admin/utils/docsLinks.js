@@ -64,14 +64,15 @@ export function resolveDocsReference(reference, sourcePath) {
 }
 
 /**
- * The admin route (without base path) a documentation link points to, or `null` when it is not a
- * link to another Markdown file (external URL, in-page fragment, mailto:, …).
+ * The documentation page a link points to: the resolved path relative to docs/ and the fragment
+ * (with `#`), or `null` when it is not a link to another Markdown file (external URL, in-page
+ * fragment, mailto:, …) or leaves docs/.
  *
  * @param {string} href as written in the Markdown
  * @param {string} sourcePath the file the link appears in, relative to docs/
- * @returns {string|null}
+ * @returns {{ path: string, fragment: string }|null}
  */
-export function docsLinkTarget(href, sourcePath) {
+export function docsLinkPage(href, sourcePath) {
   if (typeof href !== 'string' || !href || href.startsWith('#')) return null;
   const hashAt = href.indexOf('#');
   const reference = hashAt === -1 ? href : href.slice(0, hashAt);
@@ -84,13 +85,28 @@ export function docsLinkTarget(href, sourcePath) {
   } catch {
     resolved = resolveDocsReference(reference, sourcePath);
   }
-  if (!resolved) return null;
+  return resolved ? { path: resolved, fragment } : null;
+}
 
-  const release = /^releases\/([^/]+)\/[^/]+\.md$/i.exec(resolved);
+/**
+ * The route (without base path) a documentation link points to, or `null` when it is not a
+ * link to another Markdown file (external URL, in-page fragment, mailto:, …). Release notes open
+ * Admin → What's New; other pages open in the viewer at `routeBase` (Admin → Documentation unless
+ * another is given).
+ *
+ * @param {string} href as written in the Markdown
+ * @param {string} sourcePath the file the link appears in, relative to docs/
+ * @param {string} [routeBase]
+ * @returns {string|null}
+ */
+export function docsLinkTarget(href, sourcePath, routeBase = '/admin/docs') {
+  const page = docsLinkPage(href, sourcePath);
+  if (!page) return null;
+  const release = /^releases\/([^/]+)\/[^/]+\.md$/i.exec(page.path);
   if (release) {
-    return `/admin/changelog?version=${encodeURIComponent(release[1])}${fragment}`;
+    return `/admin/changelog?version=${encodeURIComponent(release[1])}${page.fragment}`;
   }
-  return `/admin/docs/${resolved.split('/').map(encodeURIComponent).join('/')}${fragment}`;
+  return `${routeBase}/${page.path.split('/').map(encodeURIComponent).join('/')}${page.fragment}`;
 }
 
 /**
@@ -123,8 +139,13 @@ export function repositoryLinkTarget(href, sourcePath) {
  *
  * @param {string} html
  * @param {string} sourcePath the file the HTML was rendered from, relative to docs/
+ * `routeBase` and `assetBase` name the viewer (Admin → Documentation unless given). With `pages`,
+ * the viewer has only those pages: a link to any other page (or to release notes, or to a file
+ * outside docs/) keeps its text but stops being a link.
+ *
  * @param {{ headingIds?: boolean, docsComponents?: boolean, dropLeadingH1?: boolean,
- *   anchorLabel?: string, tableLabel?: string }} [options] `docsComponents` turns GitHub alerts
+ *   anchorLabel?: string, tableLabel?: string, routeBase?: string, assetBase?: string,
+ *   pages?: Set<string>|null }} [options] `docsComponents` turns GitHub alerts
  *   into callouts, wraps tables in a scroll frame (a focusable region named `tableLabel`, so a
  *   keyboard can scroll a wide table), makes code blocks focusable for the same reason and adds `#` links to h2–h4 (needs `headingIds`);
  *   `dropLeadingH1` removes an H1 that opens the page.
@@ -138,7 +159,10 @@ export function rewriteDocsHtml(
     docsComponents = false,
     dropLeadingH1 = false,
     anchorLabel = 'Link to this section',
-    tableLabel = 'Table'
+    tableLabel = 'Table',
+    routeBase = '/admin/docs',
+    assetBase = 'admin/docs',
+    pages = null
   } = {}
 ) {
   if (typeof document === 'undefined' || !html) return html;
@@ -147,7 +171,7 @@ export function rewriteDocsHtml(
   const root = template.content;
   // The route of the page itself: an in-page `#fragment` link must stay on it. Rendered as-is it
   // resolves against the document's <base href> and leaves the admin UI.
-  const pageRoute = docsLinkTarget(sourcePath.split('/').pop(), sourcePath);
+  const pageRoute = docsLinkTarget(sourcePath.split('/').pop(), sourcePath, routeBase);
 
   for (const anchor of root.querySelectorAll('a[href]')) {
     const href = anchor.getAttribute('href');
@@ -163,6 +187,14 @@ export function rewriteDocsHtml(
     const dropRawTooltip = () => {
       if (anchor.getAttribute('title') === href) anchor.removeAttribute('title');
     };
+    if (pages) {
+      const linked = docsLinkPage(href, sourcePath);
+      const outsideDocs = repositoryLinkTarget(href, sourcePath);
+      if (outsideDocs || (linked && !pages.has(linked.path))) {
+        anchor.replaceWith(...anchor.childNodes);
+        continue;
+      }
+    }
     const outside = repositoryLinkTarget(href, sourcePath);
     if (outside) {
       anchor.setAttribute('href', outside);
@@ -171,7 +203,7 @@ export function rewriteDocsHtml(
       dropRawTooltip();
       continue;
     }
-    const target = docsLinkTarget(href, sourcePath);
+    const target = docsLinkTarget(href, sourcePath, routeBase);
     if (!target) continue;
     dropRawTooltip();
     anchor.setAttribute('href', buildPath(target));
@@ -186,7 +218,7 @@ export function rewriteDocsHtml(
     if (resolved?.startsWith('assets/')) {
       image.setAttribute(
         'src',
-        buildApiUrl(`admin/docs/${resolved.split('/').map(encodeURIComponent).join('/')}`)
+        buildApiUrl(`${assetBase}/${resolved.split('/').map(encodeURIComponent).join('/')}`)
       );
     }
   }
