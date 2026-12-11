@@ -42,7 +42,7 @@ function NavBadge({ item, isCollapsed }) {
     <span
       className={
         isCollapsed
-          ? `absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full ${tone} text-[0.625rem] leading-4 text-center font-semibold`
+          ? `absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full ${tone} text-xs leading-4 text-center font-semibold`
           : `ml-auto min-w-5 h-5 px-1.5 rounded-full ${tone} text-xs leading-5 text-center font-semibold`
       }
       data-testid={`nav-badge-${item.key}`}
@@ -327,7 +327,7 @@ export default function AdminSidebar({ onMobileToggle }) {
               <div className="text-base text-gray-900 dark:text-gray-100 truncate">
                 <BrandTitle uiConfig={uiConfig} currentLanguage={currentLanguage} />
               </div>
-              <div className="text-[0.625rem] text-gray-500 dark:text-gray-400 tracking-wide uppercase">
+              <div className="text-xs text-gray-500 dark:text-gray-400 tracking-wide uppercase">
                 {t('admin.sidebar.adminPanel', 'Admin Panel')}
               </div>
             </div>
@@ -423,6 +423,9 @@ export default function AdminSidebar({ onMobileToggle }) {
           isMobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         aria-label={t('admin.sidebar.navLabel', 'Admin navigation')}
+        // Off-screen while closed: inert keeps its links out of the Tab order
+        // and the accessibility tree (on desktop it is display: none anyway).
+        inert={!isMobileOpen}
       >
         {/* Mobile drawer header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-700">

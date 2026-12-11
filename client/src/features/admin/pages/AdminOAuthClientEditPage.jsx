@@ -550,7 +550,7 @@ function AdminOAuthClientEditPage() {
                     required
                     value={formData.name}
                     onChange={handleInputChange}
-                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                   />
                 </div>
 
@@ -567,7 +567,7 @@ function AdminOAuthClientEditPage() {
                     rows={3}
                     value={formData.description}
                     onChange={handleInputChange}
-                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                   />
                 </div>
 
@@ -586,7 +586,7 @@ function AdminOAuthClientEditPage() {
                     max="1440"
                     value={formData.tokenExpirationMinutes}
                     onChange={handleInputChange}
-                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                   />
                   <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                     {t(
@@ -603,7 +603,7 @@ function AdminOAuthClientEditPage() {
                     name="active"
                     checked={formData.active}
                     onChange={handleInputChange}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                    className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
                   />
                   <label
                     htmlFor="active"
@@ -730,7 +730,7 @@ function AdminOAuthClientEditPage() {
                     name="clientType"
                     value={formData.clientType}
                     onChange={handleInputChange}
-                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                    className="mt-1 block w-full border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                   >
                     <option value="confidential">
                       {t(
@@ -769,7 +769,7 @@ function AdminOAuthClientEditPage() {
                           type="checkbox"
                           checked={(formData.grantTypes || []).includes(grant)}
                           onChange={() => handleGrantTypeToggle(grant)}
-                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                          className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
                         />
                         <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                           {grant === 'client_credentials' &&
@@ -827,7 +827,7 @@ function AdminOAuthClientEditPage() {
                               'admin.auth.oauth.redirectUriPlaceholder',
                               'https://yourapp.com/callback'
                             )}
-                            className="flex-1 border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                            className="flex-1 border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                             onKeyDown={e => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -901,7 +901,7 @@ function AdminOAuthClientEditPage() {
                               'admin.auth.oauth.postLogoutUriPlaceholder',
                               'https://yourapp.com/logged-out'
                             )}
-                            className="flex-1 border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
+                            className="flex-1 border border-admin-control-border rounded-md shadow-xs py-2 px-3 focus:outline-hidden focus:ring-action-ring focus:border-action-ring sm:text-sm"
                             onKeyDown={e => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -947,7 +947,7 @@ function AdminOAuthClientEditPage() {
                           name="consentRequired"
                           checked={formData.consentRequired}
                           onChange={handleInputChange}
-                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                          className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
                         />
                         <label
                           htmlFor="consentRequired"
@@ -963,7 +963,7 @@ function AdminOAuthClientEditPage() {
                           name="trusted"
                           checked={formData.trusted}
                           onChange={handleInputChange}
-                          className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                          className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
                         />
                         <label
                           htmlFor="trusted"
