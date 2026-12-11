@@ -11,6 +11,10 @@ import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigati
 import Icon from '../../../shared/components/Icon';
 import { Link } from 'react-router-dom';
 
+// The hover of the menu's items: the menu sits on a fixed white / gray-800 surface, where
+// bg-sunken-hover (gray-800 in dark mode) would not show.
+const MENU_ITEM_HOVER = 'hover:bg-gray-100 dark:hover:bg-gray-700'; // palette-ok: as the other items on the fixed menu surface
+
 /**
  * UserAuthMenu component - A unified user authentication menu that supports multiple variants
  * @param {Object} props - Component props
@@ -150,6 +154,24 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
   const isAdmin = user?.isAdmin === true;
   const isContentAdmin = user?.permissions?.contentAdmin === true;
   const canAccessAdmin = isAdmin || isContentAdmin;
+
+  // Help (`/help`): the user pages of the documentation, for every viewer while the feature is on.
+  // Admins find every page under Admin → Documentation.
+  const helpItem = featureFlags.isEnabled('help', true) ? (
+    <Link
+      to="/help"
+      role="menuitem"
+      tabIndex={-1}
+      className={`flex items-center px-4 py-2 text-sm text-fg-secondary ${MENU_ITEM_HOVER}`}
+      onClick={() => {
+        setShowDropdown(false);
+        setShowAllGroups(false);
+      }}
+    >
+      <Icon name="question-mark-circle" size="sm" className="mr-3 text-fg-muted" />
+      {t('auth.menu.help', 'Help')}
+    </Link>
+  ) : null;
 
   return (
     <div className={`relative ${className}`} ref={dropdownRef}>
@@ -352,6 +374,9 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                   </Link>
                 )}
 
+                {/* Help: the user guide, for everyone (Admin → Features → Help). */}
+                {helpItem}
+
                 {/* Logout */}
                 <button
                   role="menuitem"
@@ -390,6 +415,7 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                 <Icon name="login" size="sm" className="mr-3 text-gray-500 dark:text-gray-400" />
                 {t('auth.menu.signIn', 'Sign In')}
               </button>
+              {helpItem}
             </>
           )}
         </div>

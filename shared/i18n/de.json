@@ -10828,9 +10828,16 @@
       "signIn": "Anmelden",
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
-      "integrations": "Integrationen"
+      "integrations": "Integrationen",
+      "help": "Hilfe"
     },
     "userMenu": "Benutzermenü"
+  },
+  "help": {
+    "title": "Hilfe",
+    "backHome": "Zur Startseite der Hilfe",
+    "searchLabel": "Hilfe durchsuchen",
+    "searchPlaceholder": "Hilfe durchsuchen..."
   },
   "widget": {
     "fallback": {
@@ -14933,6 +14940,9 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "appCard": {
+    "info": "Über {{name}}"
   },
   "commandMenu": {
     "label": "Befehle",

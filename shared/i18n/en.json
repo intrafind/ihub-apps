@@ -715,9 +715,16 @@
       "signIn": "Sign In",
       "closeLogin": "Close login dialog",
       "usage": "Usage",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "help": "Help"
     },
     "userMenu": "User menu"
+  },
+  "help": {
+    "title": "Help",
+    "backHome": "Go to the Help start page",
+    "searchLabel": "Search Help",
+    "searchPlaceholder": "Search Help..."
   },
   "widget": {
     "fallback": {
@@ -14934,6 +14941,9 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "appCard": {
+    "info": "About {{name}}"
   },
   "commandMenu": {
     "label": "Commands",

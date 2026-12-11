@@ -102,13 +102,19 @@ function LayoutShell() {
       !pathnameEquals(location.pathname, '/apps/'),
     [location.pathname]
   );
+  // Help brings its own scroller (sticky contents, search and outline), so it
+  // fills the height like an app chat in every layout.
+  const isHelpPage =
+    pathnameEquals(location.pathname, '/help') || pathnameStartsWith(location.pathname, '/help/');
+  // Pages that fill the shell's height and scroll inside themselves.
+  const fillsShell = isAppPage || isHelpPage;
   // Pages that bring their own full-height layout and padding; everything
   // else (prompts, CMS pages, workflows, settings) keeps the classic centered
   // container it had under the old header. All of them sit on the shell's
   // white (dark: gray-900) surface, the same as the chat.
   const isFullBleedPage = useMemo(
     () =>
-      isAppPage ||
+      fillsShell ||
       pathnameEquals(location.pathname, '/') ||
       pathnameEquals(location.pathname, '/start') ||
       pathnameEquals(location.pathname, '/apps') ||
@@ -116,7 +122,7 @@ function LayoutShell() {
       pathnameStartsWith(location.pathname, '/chats') ||
       pathnameStartsWith(location.pathname, '/tasks') ||
       pathnameStartsWith(location.pathname, '/projects'),
-    [isAppPage, location.pathname]
+    [fillsShell, location.pathname]
   );
 
   // Show the sidebar on all non-admin, non-special pages. Embedded hosts are
@@ -183,7 +189,7 @@ function LayoutShell() {
   // region and scrolls away after the content (matching #2289's intent for
   // the classic layout).
   const slimFooter =
-    uiConfig?.footer?.enabled !== false && showFooter && !isAppPage ? (
+    uiConfig?.footer?.enabled !== false && showFooter && !fillsShell ? (
       <footer className="flex-none border-t border-gray-200 dark:border-gray-800 bg-bg">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2.5 text-xs text-fg-muted">
           <span className="truncate">{footerText}</span>
@@ -229,7 +235,7 @@ function LayoutShell() {
   // has no clipping and is meant to scroll the document.
   return (
     <div
-      className={`relative flex flex-col w-full bg-bg text-fg transition-colors duration-200 ${showSidebar || isAdminRoute || isAppPage ? 'h-shell overflow-hidden' : 'min-h-screen'}`}
+      className={`relative flex flex-col w-full bg-bg text-fg transition-colors duration-200 ${showSidebar || isAdminRoute || fillsShell ? 'h-shell overflow-hidden' : 'min-h-screen'}`}
     >
       {!adminProvidesOwnMain && (
         <SkipLink
@@ -455,16 +461,16 @@ function LayoutShell() {
           <main
             id="main-content"
             tabIndex={-1}
-            className={`grow w-full min-h-0 focus:outline-hidden ${isAppPage ? 'flex flex-col overflow-hidden' : ''}`}
+            className={`grow w-full min-h-0 focus:outline-hidden ${fillsShell ? 'flex flex-col overflow-hidden' : ''}`}
           >
             <div
-              className={`container mx-auto ${isAppPage ? 'flex flex-col flex-1 min-h-0' : 'px-4'}`}
+              className={`container mx-auto ${fillsShell ? 'flex flex-col flex-1 min-h-0' : 'px-4'}`}
             >
               <Outlet />
             </div>
           </main>
 
-          {uiConfig?.footer?.enabled !== false && showFooter && !isAppPage && (
+          {uiConfig?.footer?.enabled !== false && showFooter && !fillsShell && (
             <footer className="bg-gray-800 dark:bg-gray-950 text-white py-4">
               <div className="container mx-auto px-4">
                 <div className="flex flex-col md:flex-row justify-between items-center">

@@ -44,7 +44,8 @@ After signing in you land on the start page.
 - **Recents** — your latest chats, with a dot on chats that have news you have not read yet (for
   example a scheduled run). **All chats** opens the full chat history with search.
 - At the bottom: your account, the interface language and the theme (system, light or dark). The
-  arrow at the top collapses the sidebar to icons.
+  arrow at the top collapses the sidebar to icons. Your account menu also has **Help**, which
+  opens this guide.
 
 iHub works on phones and tablets as well — the sidebar becomes a menu behind the ☰ button — and can
 be installed as an app from the browser (PWA).
@@ -57,9 +58,10 @@ be installed as an app from the browser (PWA).
 
 ## Finding an app
 
-**Browse all apps** lists every app you may use. Search by name or description, filter by category
-and sort by relevance (your most recently used apps first) or by name. Click an app to start
-a chat in it.
+**Browse all apps** lists every app you may use, as cards in up to three columns. Each card shows
+the app's icon, its name and up to two lines of description. Search by name or description, filter
+by category and sort by relevance (your most recently used apps first) or by name. Click a card to
+start a chat in the app; the star on the card makes the app a favorite.
 
 ![The apps browser with categories and search](assets/screenshots/apps-browser.png)
 
@@ -357,8 +359,14 @@ answer.
 
 ## Getting help
 
+Choose **Help** in the account menu to open this guide and the FAQ. Use the search at the top to
+find a topic. The list on the left (**Contents** on small screens) shows all Help pages. If you do
+not see **Help**, your administrator has turned it off.
+
 The **iHub Support Bot** app answers questions about iHub itself, including what changed in each
-release. The **Documentation** link in the sidebar opens this documentation.
+release. The **Documentation** link in the sidebar opens the online documentation, if your
+administrator kept it. Administrators find the full documentation, including configuration, under
+**Admin → Documentation**.
 
 ## Next steps
 

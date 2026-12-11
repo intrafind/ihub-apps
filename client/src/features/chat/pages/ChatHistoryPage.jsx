@@ -130,7 +130,9 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
         <span
           className="flex-none text-xs font-semibold rounded-full px-2 py-0.5"
           style={{
-            color: chat.appColor,
+            // The app colour mixed towards the text colour, so the label
+            // reaches 4.5:1 on the light tint (a pure app colour often does not).
+            color: `color-mix(in oklab, ${chat.appColor} 30%, var(--if-fg))`,
             backgroundColor: hexToRgba(chat.appColor, 0.12)
           }}
         >
@@ -273,7 +275,9 @@ function SharedRow({ share, timeLabel }) {
           <span
             className="flex-none text-xs font-semibold rounded-full px-2 py-0.5"
             style={{
-              color: share.appColor,
+              // The app colour mixed towards the text colour, so the label
+              // reaches 4.5:1 on the light tint (a pure app colour often does not).
+              color: `color-mix(in oklab, ${share.appColor} 30%, var(--if-fg))`,
               backgroundColor: hexToRgba(share.appColor, 0.12)
             }}
           >
