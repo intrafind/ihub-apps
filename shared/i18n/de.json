@@ -11985,7 +11985,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe"
-    }
+    },
+    "ifinderSearch": "Dokumentensuche"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -14957,6 +14958,13 @@
       "newestFirst": "Neueste zuerst",
       "oldestFirst": "Älteste zuerst"
     }
+  },
+  "ifinderSearch": {
+    "title": "Dokumentensuche",
+    "loading": "Die iFinder-Suche wird geladen…",
+    "errorTitle": "Die iFinder-Suche konnte nicht geladen werden",
+    "errorHint": "iFinder ist gerade vielleicht nicht erreichbar. Versuchen Sie es gleich noch einmal. Wenn es weiter fehlschlägt, wenden Sie sich an Ihren Administrator.",
+    "retry": "Erneut versuchen"
   },
   "appCard": {
     "info": "Über {{name}}"
