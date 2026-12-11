@@ -86,28 +86,70 @@ export function writeHostRule(doc, declarations) {
   for (const [name, value] of Object.entries(declarations)) style.setProperty(name, value);
 }
 
+/** sRGB transfer function: a linear channel 0–1 to its encoded value 0–1. */
+const encodeSrgb = c =>
+  Math.abs(c) <= 0.0031308 ? 12.92 * c : Math.sign(c) * (1.055 * Math.abs(c) ** (1 / 2.4) - 0.055);
+
+/** The inverse: an encoded channel 0–1 (sRGB and Display P3 share it) to linear. */
+const decodeSrgb = c =>
+  Math.abs(c) <= 0.04045 ? c / 12.92 : Math.sign(c) * ((Math.abs(c) + 0.055) / 1.055) ** 2.4;
+
+/** Linear Display P3 → linear sRGB (both D65). */
+const P3_TO_SRGB = [
+  [1.2249401763, -0.2249401763, 0],
+  [-0.0420569547, 1.0420569547, 0],
+  [-0.0196375546, -0.0786360456, 1.0982736002]
+];
+
+/** XYZ (D65) → linear sRGB. */
+const XYZ_D65_TO_SRGB = [
+  [3.2409699419, -1.5373831776, -0.4986107603],
+  [-0.9692436363, 1.8759675015, 0.0415550574],
+  [0.0556300797, -0.2039769589, 1.0569715142]
+];
+
+const times = (matrix, [x, y, z]) => matrix.map(([a, b, c]) => a * x + b * y + c * z);
+
+/** Each `color()` space a browser may compute that iHub converts: channels → linear sRGB. */
+const COLOR_SPACES = {
+  srgb: channels => channels.map(decodeSrgb),
+  'srgb-linear': channels => channels,
+  'display-p3': channels => times(P3_TO_SRGB, channels.map(decodeSrgb)),
+  xyz: channels => times(XYZ_D65_TO_SRGB, channels),
+  'xyz-d65': channels => times(XYZ_D65_TO_SRGB, channels)
+};
+
+const COLOR_FUNCTION_RE =
+  /^color\(([a-z0-9-]+) ([\d.e+-]+|none) ([\d.e+-]+|none) ([\d.e+-]+|none)(?: \/ ([\d.e+-]+|none))?\)$/;
+
 /**
- * `color(srgb r g b)`, how a browser gives a `color-mix(in srgb, …)`, as `rgb()`, which the
- * contrast guard can measure; every other value unchanged.
+ * A computed `color()` value as `rgb()`, which the contrast guard can measure: how a browser
+ * gives a `color-mix(in srgb, …)` (`color(srgb …)`) or a wide-gamut colour such as
+ * `color(display-p3 1 1 1)`. A colour outside sRGB is clipped per channel. Every other value is
+ * returned unchanged; a `color()` space not listed in {@link COLOR_SPACES} stays as it is, and the
+ * guard then counts the role as one it cannot measure.
  * @param {string} value
  * @returns {string}
  */
-function srgbAsRgb(value) {
-  const match = /^color\(srgb ([\d.e+-]+) ([\d.e+-]+) ([\d.e+-]+)(?: \/ ([\d.e+-]+))?\)$/.exec(
-    value
-  );
-  if (!match) return value;
-  const channel = index => Math.round(Math.min(1, Math.max(0, Number(match[index]))) * 255);
-  const alpha = match[4] === undefined ? '' : ` / ${match[4]}`;
-  return `rgb(${channel(1)} ${channel(2)} ${channel(3)}${alpha})`;
+export function colorFunctionAsRgb(value) {
+  const match = COLOR_FUNCTION_RE.exec(value);
+  if (!match || !Object.hasOwn(COLOR_SPACES, match[1])) return value;
+  const numbers = [match[2], match[3], match[4]].map(n => (n === 'none' ? 0 : Number(n)));
+  if (numbers.some(n => !Number.isFinite(n))) return value;
+  const channel = linear => Math.round(Math.min(1, Math.max(0, encodeSrgb(linear))) * 255);
+  const [r, g, b] = COLOR_SPACES[match[1]](numbers).map(channel);
+  const alpha = match[5] === undefined ? '' : ` / ${match[5] === 'none' ? 0 : match[5]}`;
+  return `rgb(${r} ${g} ${b}${alpha})`;
 }
 
 /**
  * The colours the page shows for the roles the contrast guard measures, without the host rule
  * and the neutral wait: the look, the customer theme (`/api/theme.css`) and the admin's
  * `cssVariables`, as the browser computes them. Each role is resolved through `color` on a hidden
- * probe, so `var()` and `color-mix()` arrive as one colour. A role the browser cannot resolve
- * into a colour iHub can measure is left out, and the guard uses the look's value for it.
+ * probe, so `var()` and `color-mix()` arrive as one colour, and `color()` values are converted
+ * ({@link colorFunctionAsRgb}). A role the page leaves empty is left out, and the guard uses the
+ * look's value for it; a colour iHub still cannot measure is passed on, and the guard refuses a
+ * host colour paired with it.
  *
  * @param {Window} win
  * @returns {Record<string, string>|null} role → colour, or null without `getComputedStyle`
@@ -130,7 +172,8 @@ export function readPageColors(win) {
       probe.style.color = '';
       probe.style.color = `var(${role})`;
       const value = win.getComputedStyle(probe).color;
-      if (typeof value === 'string' && value.trim() !== '') colors[role] = srgbAsRgb(value.trim());
+      if (typeof value === 'string' && value.trim() !== '')
+        colors[role] = colorFunctionAsRgb(value.trim());
     }
   } finally {
     probe.remove();
