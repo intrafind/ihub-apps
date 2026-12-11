@@ -8,6 +8,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { responseEtag } from '../../utils/etag.js';
 import { isValidLanguageCode } from '../../utils/pathSecurity.js';
 import { resolveFeatures } from '../../featureRegistry.js';
+import { resolveLook } from '../../../shared/looks.js';
 import { resolveVoiceModeSettings } from '../../../shared/voiceMode.js';
 import {
   chatRetentionSettings,
@@ -27,6 +28,7 @@ import { getProjectRepository } from '../../services/projects/ProjectRepository.
 import { uploadsClientConfig } from '../../services/chatFiles/chatFilePolicy.js';
 import { getChatFileRepository } from '../../services/chatFiles/ChatFileRepository.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
@@ -597,6 +599,9 @@ export default function registerDataRoutes(app) {
    *       Retrieves the UI configuration including branding, theme, layout preferences,
    *       and feature flags that control the appearance and behavior of the user interface.
    *
+   *       The response adds `look` (`intrafind` or `classic`): the look every client
+   *       surface shows, resolved from `theme.look`. A missing look means `intrafind`.
+   *
    *       **ETag Support:**
    *       - Response includes ETag header for efficient caching
    *       - Clients can use conditional requests to minimize bandwidth
@@ -686,14 +691,21 @@ export default function registerDataRoutes(app) {
       : {};
 
     // Enhance UI config with additional platform fields needed by frontend
+    // The look every client surface shows: IntraFind or Classic, from
+    // `theme.look` (shared/looks.js). Resolved here so the Outlook add-in, the
+    // extension and Nextcloud resolve it the same way.
+    const look = resolveLook(uiConfig.theme);
+
     const enhancedUiConfig = {
       ...uiConfig,
       version: appVersion,
       computedRefreshSalt: computedSalt,
       defaultLanguage: platform.defaultLanguage,
-      admin: sanitizedAdmin
+      admin: sanitizedAdmin,
+      look
     };
 
+    // The look follows ui.json alone, so the ui.json ETag covers it.
     res.setHeader('ETag', responseEtag(uiConfigEtag));
     res.json(enhancedUiConfig);
   });
@@ -926,6 +938,11 @@ export default function registerDataRoutes(app) {
         enabled: getAcknowledgementSettings(platform).enabled,
         enforce: platform.aiAcknowledgement?.enforce !== false
       },
+      // The host theme bridge (iHub inside iFinder takes iFinder's colours): whether to follow a
+      // host's colours, the origins a host may send them from, and extra font names. Not secret:
+      // the origins are in the `frame-ancestors` policy of every app page too. Empty origins mean
+      // no list is in force; the browser then accepts only iHub's own origin.
+      hostTheme: hostThemeClientConfig(platform),
       // App drafts with AI: the model an administrator chose, so the create
       // page names the model a description is sent to. Only the ID; the
       // caller's /api/models list says whether they may use it (if not, the

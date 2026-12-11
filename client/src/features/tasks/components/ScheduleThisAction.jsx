@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useCanCreateScheduledTasks, useScheduledTasksAvailable } from '../hooks/useScheduledTasks';
 
-function ScheduleThisButton({ content, appId, enabledTools, integrationScopes }) {
+function ScheduleThisButton({ content, appId, enabledTools, integrationScopes, websearchEnabled }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
@@ -23,6 +23,8 @@ function ScheduleThisButton({ content, appId, enabledTools, integrationScopes })
               instructions: content,
               ...(appId ? { appId } : {}),
               ...(Array.isArray(enabledTools) ? { enabledTools } : {}),
+              // The chat's web search switch, when the app offers web search.
+              ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
               // Where the chat searches now: the task keeps it (#3057).
               ...(integrationScopes && Object.keys(integrationScopes).length > 0
                 ? { integrationScopes }
@@ -42,7 +44,8 @@ function ScheduleThisButton({ content, appId, enabledTools, integrationScopes })
 
 /**
  * "Schedule this…" on a sent message: opens the task form pre-filled with
- * the message, the current app, its tools and the chat's integration scopes
+ * the message, the current app, its tools, its web search switch and the
+ * chat's integration scopes
  * (the iFinder search profile, the iAssistant), which the task keeps however
  * the chat changes later. Renders nothing (and touches no router) unless
  * scheduled tasks are available to the viewer.

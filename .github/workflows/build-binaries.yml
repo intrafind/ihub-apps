@@ -48,8 +48,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
-          check-latest: true # runner tool-cache can lag a patch release; force the real latest 24.x
+          node-version: '26'
+          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
           cache: 'npm' # zizmor: ignore[cache-poisoning] PR/push check only; release jobs restore no cache
 
       - name: Setup mdBook and Rust
@@ -116,8 +116,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           package-manager-cache: false
-          node-version: '24'
-          check-latest: true # runner tool-cache can lag a patch release; force the real latest 24.x
+          node-version: '26'
+          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
 
       - name: Setup mdBook and Rust
         uses: ./.github/actions/setup-mdbook-rust
@@ -346,8 +346,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           package-manager-cache: false
-          node-version: '24'
-          check-latest: true # runner tool-cache can lag a patch release; force the real latest 24.x
+          node-version: '26'
+          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
@@ -499,8 +499,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           package-manager-cache: false
-          node-version: '24'
-          check-latest: true # runner tool-cache can lag a patch release; force the real latest 24.x
+          node-version: '26'
+          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
 
       # The updater verifies the downloaded archive against checksums.sha256 and
       # trusts it when the signature on that file verifies (offline installs

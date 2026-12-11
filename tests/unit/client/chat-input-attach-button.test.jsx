@@ -47,7 +47,10 @@ jest.mock('../../../client/src/features/upload/components', () => ({
   CloudStoragePicker: () => null,
   AttachedFilesList: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => () => (
+  <button type="button">+</button>
+));
 jest.mock('../../../client/src/features/prompts/hooks/usePromptLauncher', () => () => ({
   launch: async () => null,
   dialog: null
@@ -99,10 +102,10 @@ const desktopAttachButtons = () =>
   screen.queryAllByTitle('Attach File').filter(button => shownOnDesktop(button));
 
 describe('the paper clip on a desktop', () => {
-  test('upload as the only action: one paper clip, no menu', () => {
+  test('upload as the only action: one paper clip beside the "+" menu', async () => {
     renderInput();
+    expect(await screen.findByRole('button', { name: '+' })).toBeInTheDocument();
     expect(desktopAttachButtons()).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'Actions menu' })).toBeNull();
   });
 
   test('with web search on the app it stays beside the "+" menu', () => {
@@ -124,7 +127,7 @@ describe('the paper clip on a desktop', () => {
     expect(desktopAttachButtons()).toHaveLength(1);
   });
 
-  test('in a host with context toggles (browser extension) it stays beside the "+" menu', () => {
+  test('in a host with context toggles (browser extension) it stays beside the "+" menu', async () => {
     const host = {
       kind: 'extension',
       contextToggles: [{ key: 'pageText', label: 'Include page', defaultEnabled: true }]
@@ -144,7 +147,7 @@ describe('the paper clip on a desktop', () => {
         />
       </EmbeddedHostProvider>
     );
-    expect(screen.getByRole('button', { name: 'Actions menu' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '+' })).toBeInTheDocument();
     expect(desktopAttachButtons()).toHaveLength(1);
   });
 });

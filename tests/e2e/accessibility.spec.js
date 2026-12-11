@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
+import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
 import { openProjectWithIFinder } from './helpers/ifinderBrowserProject.js';
 import { loadFixture as loadIFinderFixture } from './helpers/ifinderBrowserRoutes.js';
 
@@ -709,6 +710,78 @@ test.describe('Accessibility — the iFinder browser', () => {
   });
 });
 
+// The iFinder search page (/search): only offered with an iFinder installation
+// whose search page is on, so a plain load of the route would scan the 404.
+// The installation points at the iFinder stand-in, and the page is scanned once
+// iFinder's web UI has loaded into it.
+//
+// The installation (id `ifinder`) and the stand-in's port are one per server, so
+// the browser projects, which run in parallel workers outside CI, take turns.
+// The stand-in's port is the lock: only one worker can listen on it, the others
+// wait until it is free, and the system frees it when a worker dies. Nothing
+// has to decide whether a lock is stale.
+async function startIFinderStubWhenFree(options) {
+  const deadline = Date.now() + 240_000;
+  for (;;) {
+    try {
+      return await startIFinderStub(options);
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      if (Date.now() > deadline) throw new Error('Another browser holds the iFinder stand-in');
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+}
+
+test.describe('Accessibility — the iFinder search page', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  test('/search should not have critical or serious accessibility violations', async ({ page }) => {
+    test.setTimeout(360_000);
+    await scanIFinderSearchPage(page);
+  });
+});
+
+async function scanIFinderSearchPage(page) {
+  const serverPort = Number(process.env.E2E_SERVER_PORT) || 3000;
+  const stub = await startIFinderStubWhenFree({
+    port: Number(process.env.E2E_IFINDER_PORT) || 8989,
+    ihubUrl: `http://localhost:${serverPort}`
+  });
+  let installed = false;
+  try {
+    // Holding the port, this worker owns the installation: remove what a worker
+    // that died during its scan left behind.
+    await page.request.delete('/api/admin/integrations/installed/ifinder');
+    const response = await page.request.post('/api/admin/integrations/installed', {
+      data: {
+        id: 'ifinder',
+        definition: 'com.intrafind/ifinder',
+        enabled: true,
+        values: {
+          baseUrl: stub.url,
+          authMode: 'ihubSigned',
+          useOidcKeyPair: true,
+          jwtSubjectField: 'email',
+          defaultSearchProfile: 'searchprofile-standard',
+          searchUiEnabled: true
+        }
+      }
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    installed = true;
+    await gotoSettled(page, '/search');
+    expect(new URL(page.url()).pathname).toBe('/search');
+    await expect(page.getByTestId('ifinder-search-host').getByRole('searchbox')).toBeVisible();
+    await expectNoBlockingViolations(page, 'iFinder search page');
+  } finally {
+    if (installed) await page.request.delete('/api/admin/integrations/installed/ifinder');
+    await stub.close();
+  }
+}
+
 // The action detail of an installed integration (#2974): the drawer over the
 // installation page, opened by its `?action=` link on a built-in installation
 // a fresh contents/ ships, with every section (schema table, overrides, the
@@ -1325,6 +1398,50 @@ test.describe('Accessibility — personal apps', () => {
       if (companyAppId) await page.request.delete(`/api/admin/apps/${companyAppId}`);
       await setPublish(settingsBefore?.sharing?.allowPublish === true);
     }
+  });
+});
+
+// The answer patterns (#4224, #4225): an answer with its header and toolbar,
+// the thumbs-down popover open, and the command menu open from "/" and from "+".
+// The model is the stack's stub, so a turn runs without a key.
+test.describe('Accessibility — the answer patterns', () => {
+  test('has no critical or serious violations: answer, thumbs popover, command menu', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await signInAsAdmin(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
+    await gotoSettled(page, '/apps/chat');
+    await page.waitForFunction(() => {
+      const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
+      return Boolean(saved && JSON.parse(saved).selectedModel);
+    });
+    const input = page.getByRole('textbox', { name: 'Type your message' }).first();
+    await input.fill('Accessibility check');
+    await input.press('Enter');
+    const toolbar = page
+      .getByRole('toolbar', { name: 'Answer actions' })
+      .filter({ visible: true })
+      .last();
+    await expect(toolbar).toBeVisible({ timeout: 30_000 });
+    await expectNoBlockingViolations(page, 'Answer patterns — answer and toolbar');
+
+    await toolbar.getByRole('button', { name: 'Not helpful', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'What went wrong?' })).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — thumbs-down popover');
+    await page.keyboard.press('Escape');
+
+    await input.click();
+    await page.keyboard.press('/');
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "/"');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Commands' }).click();
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "+"');
   });
 });
 
