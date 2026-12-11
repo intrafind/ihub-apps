@@ -189,6 +189,21 @@ describe('row 4: custom CSS', () => {
     });
   });
 
+  it('keeps the Classic indigo: a changed header colour does not become the primary', () => {
+    const ui = releaseUi();
+    ui.header.defaultColor = '#e30613';
+    ui.customStyles = { css: '.x { color: red; }' };
+    const { config, actions } = migrateUiToIntrafindLook(ui);
+    assert.equal(config.theme.look, 'classic');
+    assert.equal(config.theme.primaryColor, undefined);
+    assert.equal(config.theme.cssVariables?.['ih-primary'], undefined);
+    assert.equal(config.header.defaultColor, '#e30613');
+    assert.ok(!actions.some(action => action.type.startsWith('header-to')));
+    // A second run reads the look it wrote and still leaves the primary alone.
+    const second = migrateUiToIntrafindLook(config);
+    assert.equal(second.config.theme.primaryColor, undefined);
+  });
+
   it('treats the shipped look value as unset (no admin can pick it in a release)', () => {
     const { config } = migrateUiToIntrafindLook({
       theme: { look: 'intrafind' },
