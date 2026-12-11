@@ -9,6 +9,10 @@ import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
 const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
 
+/** The offer to restore a stored selection: primary-950 text on primary-50, primary-100 on primary-950 at 40 % in dark mode. */
+const RESTORE_NOTE_CLASS =
+  'bg-indigo-50 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100'; // palette-ok: no token has these pairs (bg-primary-subtle is primary-900 at 30 % in dark mode)
+
 /**
  * The footer of the browser (frontend.md 1.2; mockup s2 ⑥): what is selected
  * ("12 selected · from 2 profiles"), View, Clear with Undo, the destination's
@@ -108,9 +112,11 @@ export default function IFinderSelectionBar({
   };
 
   return (
-    <div className="relative border-t border-gray-200 bg-white px-3 py-2 dark:border-gray-700 dark:bg-gray-800">
+    <div className="relative border-t border-line bg-surface px-3 py-2">
       {restoreOffer && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-indigo-50 px-3 py-2 text-sm text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100">
+        <div
+          className={`mb-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm ${RESTORE_NOTE_CLASS}`}
+        >
           <Icon name="information-circle" size="sm" aria-hidden="true" />
           <span className="flex-1">
             {t('ifinderBrowser.selection.restore', { count: restoreOffer.count })}
@@ -137,7 +143,7 @@ export default function IFinderSelectionBar({
         </div>
       )}
       {restoreMessages.length > 0 && (
-        <ul className="mb-2 space-y-1 text-sm text-gray-700 dark:text-gray-300">
+        <ul className="mb-2 space-y-1 text-sm text-fg-secondary">
           {restoreMessages.map(message => (
             <li key={message}>{message}</li>
           ))}
@@ -151,7 +157,7 @@ export default function IFinderSelectionBar({
               <span
                 ref={countRef}
                 tabIndex={-1}
-                className="text-sm text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300"
+                className="text-sm text-fg-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 {t('ifinderBrowser.selection.cleared')}
               </span>
@@ -172,13 +178,13 @@ export default function IFinderSelectionBar({
               <span
                 ref={countRef}
                 tabIndex={-1}
-                className="text-sm text-gray-900 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+                className="text-sm text-fg tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span className="font-semibold">
                   {t('ifinderBrowser.selection.count', { count })}
                 </span>
                 {count > 0 && (
-                  <span className="text-gray-600 dark:text-gray-400">
+                  <span className="text-fg-tertiary">
                     {' · '}
                     {t('ifinderBrowser.selection.fromProfiles', { count: profileCount })}
                   </span>

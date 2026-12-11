@@ -6,7 +6,18 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
 import SnippetText from './SnippetText';
+import { WARNING_TEXT_CLASS } from './toneClasses';
 import { displayTitleOf, formatBytes, formatDate, shortPathOf } from '../format';
+
+/** The text and edge of the "In project" badge, on `bg-success-subtle`. */
+const IN_PROJECT_TEXT_CLASS =
+  'text-green-800 ring-green-600/30 dark:text-green-200 dark:ring-green-400/30'; // palette-ok: no token has green-800/green-200 text (text-success is green-700/green-400) or this edge
+
+/** The tint of a chosen row: primary-50 at 60 %, primary-950 at 40 % in dark mode. */
+const SELECTED_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/40'; // palette-ok: no token has this tint (bg-primary-subtle is primary-50, primary-900 at 30 %)
+
+/** The fill of a ticked box: primary-600, primary-500 in dark mode, where it sits on the dark row tint. */
+const CHECKED_BOX_FILL_CLASS = 'bg-indigo-600 dark:bg-indigo-500'; // palette-ok: no fill token has primary-600/primary-500 (bg-primary is 600 in both modes)
 
 /**
  * "In project": the one wording and look of a document that is already in
@@ -18,7 +29,9 @@ import { displayTitleOf, formatBytes, formatDate, shortPathOf } from '../format'
 export function InProjectBadge() {
   const { t } = useTranslation();
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800 ring-1 ring-green-600/30 ring-inset dark:bg-green-900/30 dark:text-green-200 dark:ring-green-400/30">
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-success-subtle px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${IN_PROJECT_TEXT_CLASS}`}
+    >
       <Icon name="check-circle" size="xs" aria-hidden="true" />
       {t('ifinderBrowser.results.inProject')}
     </span>
@@ -110,11 +123,9 @@ function IFinderResultRow({
       onFocus={() => onOptionFocus(index)}
       onClick={event => onClick(index, event)}
       className={[
-        'relative flex cursor-pointer gap-3 border-b border-gray-200 px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-inset pointer-coarse:min-h-11 dark:border-gray-700',
-        checked
-          ? 'bg-indigo-50/60 dark:bg-indigo-950/40'
-          : 'hover:bg-gray-50 dark:hover:bg-gray-700/50',
-        previewed ? 'shadow-[inset_3px_0_0_0] shadow-indigo-600 dark:shadow-indigo-400' : '',
+        'relative flex cursor-pointer gap-3 border-b border-line px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset pointer-coarse:min-h-11',
+        checked ? SELECTED_ROW_CLASS : 'hover:bg-surface-muted dark:hover:bg-surface-muted/50',
+        previewed ? 'shadow-[inset_3px_0_0_0] shadow-primary-fg' : '',
         disabledReason ? 'cursor-default' : ''
       ].join(' ')}
     >
@@ -123,8 +134,8 @@ function IFinderResultRow({
         className={[
           'mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded border',
           checked
-            ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500'
-            : 'border-gray-500 bg-white dark:border-gray-400 dark:bg-gray-800',
+            ? `border-primary-fg text-on-primary ${CHECKED_BOX_FILL_CLASS}`
+            : 'border-line-control bg-surface',
           disabledReason === 'inProject' ? 'opacity-70' : '',
           disabledReason === 'notSelectable' ? 'border-dashed opacity-50' : ''
         ].join(' ')}
@@ -134,14 +145,12 @@ function IFinderResultRow({
       <FileTypeTile fileType={hit.fileType} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium break-words text-gray-900 dark:text-gray-100">{title}</span>
+          <span className="font-medium break-words text-fg">{title}</span>
           {disabledReason === 'inProject' && <InProjectBadge />}
         </div>
-        {path.length > 0 && (
-          <p className="truncate text-xs text-gray-600 dark:text-gray-400">{path.join(' › ')}</p>
-        )}
+        {path.length > 0 && <p className="truncate text-xs text-fg-tertiary">{path.join(' › ')}</p>}
         <SnippetText snippets={hit.snippets} />
-        <p className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
+        <p className="text-xs text-fg-tertiary tabular-nums">
           <span className="sr-only">
             {fileTypeLabelOf(t, hit.fileType)}
             {meta ? ' · ' : ''}
@@ -149,12 +158,12 @@ function IFinderResultRow({
           {meta}
         </p>
         {disabledReason === 'notSelectable' && (
-          <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+          <p className="text-xs font-medium text-fg-secondary">
             {t('ifinderBrowser.results.notSelectable')}
           </p>
         )}
         {disabledReason === 'noRoom' && (
-          <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+          <p className={`text-xs font-medium ${WARNING_TEXT_CLASS}`}>
             {t('ifinderBrowser.results.noRoom')}
           </p>
         )}
@@ -167,7 +176,7 @@ function IFinderResultRow({
           event.stopPropagation();
           onPreview(index);
         }}
-        className="inline-flex items-center justify-center self-start rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+        className="inline-flex items-center justify-center self-start rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg-item pointer-coarse:min-h-11 pointer-coarse:min-w-11"
       >
         <Icon name="eye" size="sm" />
       </span>

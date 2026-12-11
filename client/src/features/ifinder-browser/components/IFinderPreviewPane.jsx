@@ -10,6 +10,7 @@ import { getHttpUrl } from '../../../utils/httpUrl';
 import useOverlayStack, { OverlayOwner } from '../../../shared/hooks/useOverlayStack';
 import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { PRIMARY_TINT_CLASS, WARNING_TEXT_CLASS } from './toneClasses';
 import { InProjectBadge } from './IFinderResultRow';
 import { SegmentText } from './SnippetText';
 import { displayTitleOf, formatBytes, formatDate, snippetTextOf } from '../format';
@@ -159,16 +160,16 @@ export default function IFinderPreviewPane({
   return (
     <section
       aria-labelledby={headingId}
-      className="flex min-h-0 w-full flex-col border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+      className="flex min-h-0 w-full flex-col border-l border-line bg-surface"
     >
-      <div className="flex items-start gap-3 border-b border-gray-200 p-4 dark:border-gray-700">
+      <div className="flex items-start gap-3 border-b border-line p-4">
         <FileTypeTile fileType={hit.fileType} />
         <div className="min-w-0 flex-1 space-y-2">
           <h3
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-semibold break-words text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+            className="font-semibold break-words text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {title}
           </h3>
@@ -178,7 +179,7 @@ export default function IFinderPreviewPane({
           type="button"
           onClick={onClose}
           aria-label={t('ifinderBrowser.preview.close')}
-          className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+          className="rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg-item pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           <Icon name="x-mark" size="md" aria-hidden="true" />
         </button>
@@ -188,15 +189,15 @@ export default function IFinderPreviewPane({
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             {meta.map(([key, value]) => (
               <div key={key} className="contents">
-                <dt className="text-gray-600 dark:text-gray-400">{t(PREVIEW_META_KEYS[key])}</dt>
-                <dd className="break-words text-gray-900 dark:text-gray-100">{value}</dd>
+                <dt className="text-fg-tertiary">{t(PREVIEW_META_KEYS[key])}</dt>
+                <dd className="break-words text-fg">{value}</dd>
               </div>
             ))}
           </dl>
         )}
         {hit.snippets.length > 0 && (
           <div>
-            <h4 className="mb-2 text-xs font-semibold tracking-wide text-gray-700 uppercase dark:text-gray-300">
+            <h4 className="mb-2 text-xs font-semibold tracking-wide text-fg-secondary uppercase">
               {t('ifinderBrowser.preview.matches')}
             </h4>
             <ul className="space-y-2">
@@ -209,9 +210,9 @@ export default function IFinderPreviewPane({
                     onClick={() => setPassage(current => (current === index ? -1 : index))}
                     className={`w-full rounded-md border px-3 py-2 text-left text-sm [overflow-wrap:anywhere] pointer-coarse:min-h-11 ${
                       passage === index
-                        ? 'border-indigo-600 bg-indigo-50 dark:border-indigo-400 dark:bg-indigo-950/50'
-                        : 'border-gray-200 hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700/50'
-                    } text-gray-800 dark:text-gray-200`}
+                        ? `border-primary-fg ${PRIMARY_TINT_CLASS}`
+                        : 'border-subtle-strong hover:bg-surface-muted dark:hover:bg-surface-muted/50'
+                    } text-fg-emphasis`}
                   >
                     <SegmentText segments={segments} />
                   </button>
@@ -221,7 +222,7 @@ export default function IFinderPreviewPane({
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-gray-200 p-3 dark:border-gray-700">
+      <div className="flex flex-wrap gap-2 border-t border-line p-3">
         <button
           type="button"
           onClick={() => setDocumentOpen(true)}
@@ -257,9 +258,7 @@ export default function IFinderPreviewPane({
           <p
             id={blockedReasonId}
             className={`self-center text-sm ${
-              disabledReason === 'noRoom'
-                ? 'text-amber-800 dark:text-amber-300'
-                : 'text-gray-700 dark:text-gray-300'
+              disabledReason === 'noRoom' ? WARNING_TEXT_CLASS : 'text-fg-secondary'
             }`}
           >
             {blockedReason}
