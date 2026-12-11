@@ -520,6 +520,25 @@ function measurablePage(page) {
 }
 
 /**
+ * The measurable page for a set of tokens: the same colours for every set
+ * when `page` is an object, or `page(tokens)` measured once per distinct set.
+ * @param {unknown} page
+ * @returns {(tokens: Record<string, string>) => Record<string, string>}
+ */
+function pageForTokens(page) {
+  if (typeof page !== 'function') {
+    const shown = measurablePage(page);
+    return () => shown;
+  }
+  const measured = new Map();
+  return tokens => {
+    const key = JSON.stringify(Object.entries(tokens).sort(([a], [b]) => a.localeCompare(b)));
+    if (!measured.has(key)) measured.set(key, measurablePage(page({ ...tokens })));
+    return measured.get(key);
+  };
+}
+
+/**
  * @typedef {Object} ContrastFallback
  * @property {string} pair - The pair that fails, an id of {@link GUARDED_PAIRS}
  * @property {string} token - The first imported token dropped for it
@@ -554,14 +573,18 @@ function measurablePage(page) {
  * `options.page` checks against the colours a page shows (the host theme
  * bridge reads them from the document, customer theme included) instead of
  * the look's stock values: a host background is then measured against the
- * customer's text colour, and a refused one leaves the customer's pair.
+ * customer's text colour, and a refused one leaves the customer's pair. As a
+ * function it is called with each set of tokens the guard tries and returns
+ * the page with those tokens applied, so a role that follows one of them
+ * (strong text follows the host text) is measured as it will show.
  *
  * @param {Record<string, string>} accepted - From {@link validateIfinderTokens}
  * @param {'intrafind'|'classic'|Array<'intrafind'|'classic'>} [looks] - The looks to check; both by default
  * @param {Object} [options]
- * @param {Record<string, string>|null} [options.page] - Role → colour the page shows without
- *   `accepted`; roles missing or translucent keep the look's value, and a colour that cannot be
- *   parsed fails every pair it is in
+ * @param {Record<string, string>|((tokens: Record<string, string>) => Record<string, string>|null)|null} [options.page]
+ *   Role → colour the page shows without `accepted`, or a function that returns the page with
+ *   the given tokens applied; roles missing or translucent keep the look's value, and a colour
+ *   that cannot be parsed fails every pair it is in
  * @returns {{ fallbacks: ContrastFallback[], tokens: Record<string, string> }}
  *   the failing pairs, and `accepted` without the dropped roles
  * @example
@@ -569,7 +592,7 @@ function measurablePage(page) {
  */
 export function guardContrast(accepted = {}, looks = ALL_LOOKS, { page = null } = {}) {
   const lookList = Array.isArray(looks) ? looks : [looks];
-  const shown = measurablePage(page);
+  const shownFor = pageForTokens(page);
   const tokens = { ...accepted };
   const fallbacks = [];
 
@@ -583,9 +606,10 @@ export function guardContrast(accepted = {}, looks = ALL_LOOKS, { page = null } 
     const [, fg, bg, minimum] = pair;
     const own = [fg, bg].filter(role => Object.hasOwn(set, role));
     for (const look of lookList) {
-      const roles = effectiveRoles(set, look, shown);
+      const roles = effectiveRoles(set, look, shownFor(set));
       const ratio = contrastRatio(roles[fg], roles[bg]);
-      const baseRoles = effectiveRoles(without(set, own), look, shown);
+      const baseSet = without(set, own);
+      const baseRoles = effectiveRoles(baseSet, look, shownFor(baseSet));
       const baseline = contrastRatio(baseRoles[fg], baseRoles[bg]);
       // Where the look's own pair is below the minimum (Classic's placeholder
       // grey and control border), an imported background is not blamed for it:
