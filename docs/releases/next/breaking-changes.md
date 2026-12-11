@@ -96,8 +96,11 @@ pause unattended runs, let them drain, upgrade, resume.
 **Affects you if:** an admin owns scheduled tasks that use workflows or projects (check **Admin →
 Scheduled Tasks** or `GET /api/admin/scheduled-tasks`).
 
-A scheduled run now gets only the workflows its owner's groups grant and the projects the owner
-owns or is a member of, also when the owner is an admin. Runs started by a person are unchanged.
+A scheduled run now gets only the workflows its owner's groups grant, also when the owner is an
+admin. It loses the admin's compliance access to other people's projects: it reaches the projects
+the owner owns or is a member of. An enabled admin project stays usable when an app, workflow or
+agent that the owner may use links it. This also holds for a run started with **Run now**. Chats
+are unchanged.
 
 **What to do:**
 
@@ -105,6 +108,9 @@ owns or is a member of, also when the owner is an admin. Runs started by a perso
 2. Add the owner to the projects.
 3. (Optional, this release only) set `"runs": { "chatOnRunService": false }` in `platform.json`
    and restart the server to get the old behaviour back.
+4. Resume each task that already paused with `TOOL_NOT_AVAILABLE` (**Admin → Scheduled Tasks**).
+   A paused task has no next run, so steps 1 to 3 alone do not start it again. Done before the
+   upgrade, they prevent the pause.
 
 **If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
 projects.

@@ -3,7 +3,7 @@
 
 /**
  * No input runs as code on the server: a file that loads `node:vm`, or calls
- * `eval(` or `new Function(`, is an entry of `dynamicCodeAllowList.json` with
+ * `eval(`, `new Function(` or `Function(`, is an entry of `dynamicCodeAllowList.json` with
  * its reason. A new one fails here until it is listed with a reason a
  * reviewer accepts; an entry whose file no longer does it fails too.
  *
@@ -77,12 +77,14 @@ export const RULES = Object.freeze({
         node.callee.type === 'Identifier' &&
         node.callee.name === 'eval'
     ),
+  // `new Function(…)` and `Function(…)`, which builds a function the same way;
+  // not a reference such as `Function.prototype` or `x instanceof Function`.
   'new Function': (code, context) =>
     hasNode(
       code,
       context,
       node =>
-        node.type === 'NewExpression' &&
+        (node.type === 'NewExpression' || node.type === 'CallExpression') &&
         node.callee.type === 'Identifier' &&
         node.callee.name === 'Function'
     )
@@ -120,6 +122,10 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('eval', '// no eval( here'), false);
   assert.equal(breaks('new Function', "const f = new Function('a', 'return a');"), true);
   assert.equal(breaks('new Function', '/** No `new Function()` */'), false);
+  assert.equal(breaks('new Function', "const f = Function('a', 'return a');"), true);
+  assert.equal(breaks('new Function', 'const p = Function.prototype;'), false);
+  assert.equal(breaks('new Function', 'const ok = x instanceof Function;'), false);
+  assert.equal(breaks('new Function', 'const f = factory.Function(source);'), false);
   // A `//` inside a string is not a comment, and a block comment still parts tokens.
   assert.equal(breaks('eval', 'const marker = " //"; eval(source);'), true);
   assert.equal(breaks('eval', 'const pattern = /\\/\\//; eval(source);'), true);
@@ -146,6 +152,28 @@ test('the check sees vm, eval and new Function, and not a mention', () => {
   assert.equal(breaks('vm', 'const hint = "never require(\'vm\') here";'), false);
   assert.equal(breaks('vm', "const hint = `import vm from 'node:vm'`;"), false);
   assert.equal(breaks('vm', "export { Script } from 'node:vm';"), true);
+});
+
+test('a block comment keeps every line terminator it held, so a statement it ends stays ended', () => {
+  for (const terminator of ['\n', '\r', '\u2028', '\u2029']) {
+    const code = codeOf(`const x = 1/*${terminator}*/const y = 2;`);
+    assert.equal(code, `const x = 1 ${terminator}const y = 2;`);
+    assert.equal(treeOf(code).body.length, 2);
+  }
+  assert.equal(codeOf('typeof/* x */x;'), 'typeof x;');
+});
+
+test('an allow-list may be empty once the last exception is gone, and must be an array', () => {
+  assert.deepEqual(allowListProblems([], Object.keys(RULES), { removalRequired: false }), []);
+  assert.deepEqual(allowListProblems(undefined, Object.keys(RULES)), [
+    'the allow-list has no entries array'
+  ]);
+  assert.deepEqual(
+    allowListProblems([{ path: 'x.js', rules: [], reason: 'short' }], Object.keys(RULES), {
+      removalRequired: false
+    }),
+    ['x.js: the rules it may break', 'x.js: a reason']
+  );
 });
 
 test('a file is read as a module, a .cjs file as a script, and one that cannot be read fails the scan', async t => {
