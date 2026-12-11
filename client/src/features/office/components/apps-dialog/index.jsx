@@ -93,25 +93,26 @@ export default function ItemSelectorDialog({ items, isOpen, onSelect, onClose })
           </div>
         </div>
         <div className="overflow-y-auto p-3 sm:p-4">
-          <div className="grid gap-2 sm:gap-3 grid-cols-1">
-            {sortedItems.length ? (
-              sortedItems.map(item => (
-                <AppCard
-                  key={item.id}
-                  app={item}
-                  variant="compact"
-                  onClick={onSelect}
-                  language={officeLocale}
-                  isFavorite={favorites.includes(item.id)}
-                  onToggleFavorite={handleToggleFavorite}
-                />
-              ))
-            ) : (
-              <p className="px-4 py-2 text-sm text-slate-400 dark:text-slate-500">
-                {favoritesOnly ? 'No favourite apps yet' : 'No apps available'}
-              </p>
-            )}
-          </div>
+          {sortedItems.length ? (
+            <ul className="grid gap-2 sm:gap-3 grid-cols-1">
+              {sortedItems.map(item => (
+                <li key={item.id}>
+                  <AppCard
+                    app={item}
+                    variant="row"
+                    onSelect={onSelect}
+                    language={officeLocale}
+                    isFavorite={favorites.includes(item.id)}
+                    onToggleFavorite={handleToggleFavorite}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-4 py-2 text-sm text-slate-400 dark:text-slate-500">
+              {favoritesOnly ? 'No favourite apps yet' : 'No apps available'}
+            </p>
+          )}
         </div>
       </div>
     </div>
