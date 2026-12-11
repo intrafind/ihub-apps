@@ -12,7 +12,8 @@ keep iHub's chat panel there, so they reach New chat, their apps and their recen
   and only while **Allow sign-in when iHub is shown in another site** is on there.
 - If a colour would make text hard to read, iHub keeps its own colour for that part.
 - To keep iHub's own colours, switch off **Take the colours of the site that shows iHub**
-  (`embedAuth.hostTheme`).
+  (`embedAuth.hostTheme`). An iHub that is already open in iFinder picks this up when it loads
+  next.
 
 **Learn more:** [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
 

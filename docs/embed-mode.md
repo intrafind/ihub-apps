@@ -281,7 +281,9 @@ Open **Admin → Integrations → iHub in another site**, section **Colours of t
 | **Take the colours of the site that shows iHub** | `embedAuth.hostTheme`: `follow` or `ignore` | `follow` |
 | **Other fonts the site may use** | `embedAuth.hostThemeFonts`: font names | none: Lato, Inter, Arial and Helvetica are always allowed |
 
-A font the site asks for must also load in iHub, for example through custom CSS. With an older
+A change to these two settings reaches an iHub that is already open in the site when it loads
+next, for example after a reload. A font the site asks for must also load in iHub, for example
+through custom CSS. With an older
 iFinder that sends no colours, iHub shows its own colours after one second. The message format for
 developers is in [Design tokens](design-tokens.md#host-theme-bridge).
 

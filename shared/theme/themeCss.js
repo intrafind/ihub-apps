@@ -99,6 +99,11 @@ export function sanitizeCSSValue(value) {
  * admin-layer rules of `/api/theme.css` as `[name, value]` pairs, for a
  * caller that sets them elsewhere (the host theme bridge).
  *
+ * In light mode every colour given is explicit, even one equal to the shipped
+ * stock value: the caller's values sit above a customer theme, which they must
+ * replace (host text `#1a1a2e` over an admin's white text). Only
+ * `/api/theme.css` leaves stock values out.
+ *
  * @param {Object} theme - `ui.json`-shaped `theme`
  * @param {'light'|'dark'} [mode='light']
  * @returns {Array<[string, string]>}
@@ -109,7 +114,13 @@ export function sanitizeCSSValue(value) {
 export function buildThemeVariables(theme, mode = 'light') {
   if (!theme || typeof theme !== 'object') return [];
   const values = mode === 'dark' ? theme.darkMode || {} : theme;
-  return buildThemeDeclarations(mode, values, theme);
+  const explicit = {};
+  if (mode === 'light') {
+    for (const key of Object.keys(THEME_KEY_VARIABLES)) {
+      if (typeof theme[key] === 'string' && theme[key].trim() !== '') explicit[key] = theme[key];
+    }
+  }
+  return buildThemeDeclarations(mode, values, theme, FALLBACK_LOOK, explicit);
 }
 
 /**

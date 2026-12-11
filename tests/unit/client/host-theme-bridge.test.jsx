@@ -25,6 +25,7 @@ import {
 import {
   HOST_THEME_STYLE_ID,
   connectHostTheme,
+  readPageColors,
   startHostThemeBridge
 } from '../../../client/src/features/embed/hostThemeBridge';
 import {
@@ -280,6 +281,39 @@ describe('evaluateHostThemeMessage', () => {
     }
   });
 
+  test('contrast guard: a host page colour is checked against the customer text that stays', () => {
+    const parent = makeParent();
+    const message = {
+      data: themeMessage({ '--ifs-page-color-background': '#ffffff' }),
+      origin: HOST,
+      source: parent
+    };
+    for (const look of ['intrafind', 'classic']) {
+      // Classic light customised to white text on #111: a white page would hide the text.
+      const customer = evaluateHostThemeMessage(message, {
+        ...context(parent),
+        look,
+        pageColors: { '--if-fg': '#ffffff', '--if-bg': '#111111', '--if-surface': '#111111' }
+      });
+      expect(customer.outcome).toBe('contrast_fallback');
+      expect(customer.tokens).toEqual({});
+      expect(customer.accepted).toEqual({ '--if-bg': '#ffffff', '--if-surface': '#ffffff' });
+
+      // Stock dark text on the same white page is taken.
+      const stock = evaluateHostThemeMessage(message, {
+        ...context(parent),
+        look,
+        pageColors: {
+          '--if-fg': 'rgb(16, 24, 40)',
+          '--if-bg': '#f5f7f8',
+          '--if-surface': '#ffffff'
+        }
+      });
+      expect(stock.outcome).toBe('applied');
+      expect(stock.tokens).toEqual({ '--if-bg': '#ffffff', '--if-surface': '#ffffff' });
+    }
+  });
+
   test('every outcome is one of the closed set', () => {
     expect(HOST_THEME_OUTCOMES).toEqual([
       'applied',
@@ -352,6 +386,18 @@ describe('buildHostThemeDeclarations', () => {
         '--if-primary-hover'
       ]
     ).toBe('#002a45');
+  });
+
+  test('a host colour equal to the stock value still replaces the customer theme', () => {
+    // #1a1a2e is the shipped light text colour; over an admin's white text it must still win.
+    const declarations = buildHostThemeDeclarations({
+      '--if-fg': '#1a1a2e',
+      '--if-bg': '#ffffff',
+      '--if-surface': '#ffffff'
+    });
+    expect(declarations['--ih-text']).toBe('#1a1a2e');
+    expect(declarations['--ih-surface']).toBe('#ffffff');
+    expect(declarations['--ih-bg']).toBe('#ffffff');
   });
 
   test('dark: only the font and the radius', () => {
@@ -434,6 +480,82 @@ describe('connectHostTheme', () => {
     expect(outcomes).toEqual(['applied', 'applied']);
     stop();
     expect(document.getElementById(HOST_THEME_STYLE_ID)).toBeNull();
+  });
+
+  test('a host page colour the customer text cannot be read on keeps the customer pair', () => {
+    const parent = makeParent();
+    const win = makeWin(parent);
+    const customer = { '--if-fg': '#ffffff', '--if-bg': '#111111', '--if-surface': '#111111' };
+    const outcomes = [];
+    const stop = connectHostTheme({
+      win,
+      hostOrigin: HOST,
+      allowedOrigins: [HOST],
+      onOutcome: outcome => outcomes.push(outcome),
+      pageColors: () => customer
+    });
+    win.dispatch({
+      data: themeMessage({
+        '--ifs-page-color-background': '#ffffff',
+        '--ifs-primary-color': NAVY
+      }),
+      origin: HOST,
+      source: parent
+    });
+    expect(outcomes).toEqual(['contrast_fallback']);
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('');
+    expect(hostRuleStyle().getPropertyValue('--if-surface')).toBe('');
+    expect(hostRuleStyle().getPropertyValue('--ih-surface')).toBe('');
+    expect(hostRuleStyle().getPropertyValue('--if-primary')).toBe(NAVY);
+    stop();
+  });
+
+  test('the same white page is taken over stock dark text', () => {
+    const parent = makeParent();
+    const win = makeWin(parent);
+    const stop = connectHostTheme({
+      win,
+      hostOrigin: HOST,
+      allowedOrigins: [HOST],
+      onOutcome: () => {},
+      pageColors: () => ({ '--if-fg': '#101828', '--if-bg': '#f5f7f8', '--if-surface': '#ffffff' })
+    });
+    win.dispatch({
+      data: themeMessage({ '--ifs-page-color-background': '#ffffff' }),
+      origin: HOST,
+      source: parent
+    });
+    expect(hostRuleStyle().getPropertyValue('--if-bg')).toBe('#ffffff');
+    expect(hostRuleStyle().getPropertyValue('--ih-bg')).toBe('#ffffff');
+    stop();
+  });
+
+  test('readPageColors reads each role without the host rule and the neutral wait', () => {
+    const root = document.documentElement;
+    root.setAttribute('data-host-theme', '');
+    root.setAttribute(HOST_THEME_PENDING_ATTRIBUTE, '');
+    const seen = [];
+    const win = {
+      document,
+      getComputedStyle: element => {
+        seen.push([
+          root.hasAttribute('data-host-theme'),
+          root.hasAttribute(HOST_THEME_PENDING_ATTRIBUTE)
+        ]);
+        if (element.style.color === 'var(--if-fg)') return { color: 'rgb(255, 255, 255)' };
+        // How Chromium gives a color-mix() in srgb.
+        if (element.style.color === 'var(--if-bg)') return { color: 'color(srgb 0 0 0.5)' };
+        return { color: '' };
+      }
+    };
+    const colors = readPageColors(win);
+    expect(colors).toEqual({ '--if-fg': 'rgb(255, 255, 255)', '--if-bg': 'rgb(0 0 128)' });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(([host, pending]) => !host && !pending)).toBe(true);
+    expect(root.hasAttribute('data-host-theme')).toBe(true);
+    expect(root.hasAttribute(HOST_THEME_PENDING_ATTRIBUTE)).toBe(true);
+    expect(document.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(0);
+    expect(readPageColors({ document })).toBeNull();
   });
 
   test('ignores a theme from another origin or window and leaves the page as it was', () => {
@@ -585,6 +707,36 @@ describe('startHostThemeBridge', () => {
     });
     expect(stop).toBeNull();
     expect(parent.postMessage).not.toHaveBeenCalled();
+  });
+
+  test('a failed settings request keeps iHub’s own theme and ends the wait', async () => {
+    rememberHostThemeRequest(`hostTheme=1&hostOrigin=${HOST}`, true);
+    markHostThemePending();
+    jest.spyOn(console, 'debug').mockImplementation(() => {});
+    const parent = makeParent();
+    const stop = await startHostThemeBridge({
+      loadSettings: async () => {
+        throw new Error('offline');
+      },
+      win: { ...framedWin(parent), location: { origin: HOST } }
+    });
+    expect(stop).toBeNull();
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    expect(document.documentElement.hasAttribute(HOST_THEME_PENDING_ATTRIBUTE)).toBe(false);
+  });
+
+  test('a response without hostTheme (an older server) still follows', async () => {
+    rememberHostThemeRequest(`hostTheme=1&hostOrigin=${HOST}`, true);
+    const parent = makeParent();
+    const stop = await startHostThemeBridge({
+      loadSettings: async () => undefined,
+      win: { ...framedWin(parent), location: { origin: HOST } }
+    });
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      { type: 'ihub:host-theme-ready', version: 1 },
+      HOST
+    );
+    stop();
   });
 
   test('posts ready to an allowed host', async () => {
