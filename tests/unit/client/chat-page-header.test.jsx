@@ -1,0 +1,188 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import ChatPageHeader, {
+  chatHeaderMenuItems
+} from '../../../client/src/features/chat/components/ChatPageHeader';
+import { renameChat } from '../../../client/src/api/endpoints/chats';
+
+/**
+ * The calm chat header of the iAssistant patterns (#4225): the title renamed
+ * in place, Share and Sources as ghost buttons, and every other action of
+ * today's header in the "More chat actions" menu.
+ */
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, fallback) => (typeof fallback === 'string' ? fallback : fallback?.defaultValue || key),
+    i18n: { language: 'en' }
+  })
+}));
+const mockNavigate = jest.fn();
+jest.mock('react-router-dom', () => ({ useNavigate: () => mockNavigate }));
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', isAdmin: false } })
+}));
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isBothEnabled: () => true, isEnabled: () => true })
+}));
+jest.mock('../../../client/src/features/apps/utils/appEditTarget', () => ({
+  appEditPath: () => '/admin/apps/chat'
+}));
+jest.mock('../../../client/src/features/chat/components/ExportDialog', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/shared/components/ConfirmDialog', () => ({
+  __esModule: true,
+  default: ({ isOpen, title }) => (isOpen ? <div role="alertdialog" aria-label={title} /> : null)
+}));
+jest.mock('../../../client/src/api/endpoints/chats', () => ({
+  renameChat: jest.fn(),
+  deleteChat: jest.fn()
+}));
+jest.mock('../../../client/src/shared/hooks/chatListStore', () => ({
+  invalidateChatsCache: jest.fn(),
+  patchChatInCache: jest.fn(),
+  removeChatFromCache: jest.fn()
+}));
+
+const t = (_key, fallback) => fallback;
+
+const baseProps = {
+  app: { id: 'chat', name: 'Chat' },
+  title: 'Chat',
+  description: 'Ask anything',
+  appId: 'chat',
+  chatId: 'c1',
+  chatStored: true,
+  conversationTitle: 'Trip to Paris',
+  showClearButton: true,
+  showShareButton: true,
+  showSourcesButton: true,
+  messages: [{ id: 'm', role: 'user', content: 'hi' }],
+  onShare: jest.fn(),
+  onToggleSources: jest.fn(),
+  onClearChat: jest.fn(),
+  onToggleConfig: jest.fn()
+};
+
+beforeEach(() => {
+  renameChat.mockReset();
+  mockNavigate.mockReset();
+});
+
+describe('chatHeaderMenuItems', () => {
+  it('keeps the order and drops what the page does not offer', () => {
+    const items = chatHeaderMenuItems({
+      t,
+      show: { newChat: true, compare: true, settings: true, deleteChat: true, share: false },
+      checked: { compare: true },
+      disabled: { compare: false },
+      handlers: {}
+    });
+    expect(items.map(item => item.id)).toEqual(['newChat', 'compare', 'settings', 'deleteChat']);
+    expect(items[1]).toMatchObject({ checked: true });
+    expect(items[0].checked).toBeUndefined();
+  });
+});
+
+describe('ChatPageHeader', () => {
+  it('shows the chat title, the app name, Share and Sources', () => {
+    render(<ChatPageHeader {...baseProps} sourcesOpen />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Trip to Paris' })).toBeInTheDocument();
+    expect(screen.getByTestId('chat-header-app')).toHaveTextContent('Chat');
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+    const sources = screen.getByRole('button', { name: 'Sources' });
+    expect(sources).toHaveAttribute('aria-expanded', 'true');
+    expect(sources).toHaveAttribute('aria-controls', 'workspace-pane');
+    fireEvent.click(sources);
+    expect(baseProps.onToggleSources).toHaveBeenCalled();
+  });
+
+  it('falls back to the app name before the chat has a title', () => {
+    render(<ChatPageHeader {...baseProps} conversationTitle={null} chatStored={false} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Chat' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename chat' })).not.toBeInTheDocument();
+  });
+
+  it('renames the chat on Enter and shows the stored title', async () => {
+    renameChat.mockResolvedValue({ title: 'Trip to Rome' });
+    render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+    const field = screen.getByRole('textbox', { name: 'Rename chat' });
+    fireEvent.change(field, { target: { value: 'Trip to Rome ' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Trip to Rome' })).toBeInTheDocument()
+    );
+    expect(renameChat).toHaveBeenCalledWith('c1', 'Trip to Rome');
+  });
+
+  it('keeps the title when the rename is cancelled with Escape', () => {
+    render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rename chat' }));
+    const field = screen.getByRole('textbox', { name: 'Rename chat' });
+    fireEvent.change(field, { target: { value: 'Something else' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(renameChat).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 1, name: 'Trip to Paris' })).toBeInTheDocument();
+  });
+
+  it('lists the other actions in the menu, following the props', () => {
+    render(
+      <ChatPageHeader
+        {...baseProps}
+        showCompareModeToggle
+        compareModeActive
+        showParametersButton
+        parametersVisible={false}
+      />
+    );
+    const more = screen.getByRole('button', { name: 'More chat actions' });
+    fireEvent.click(more);
+    const menu = screen.getByRole('menu', { name: 'More chat actions' });
+    const names = Array.from(menu.querySelectorAll('[role^="menuitem"]')).map(
+      item => item.textContent
+    );
+    expect(names).toEqual([
+      'New Chat',
+      'Export',
+      'Compare Mode',
+      'Parameters',
+      'Settings',
+      'Edit App',
+      'Back to apps list',
+      'Delete chat'
+    ]);
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Compare Mode' })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    expect(screen.getByRole('menuitem', { name: 'New Chat' })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Export' })).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+  });
+
+  it('runs an item and asks before deleting the chat', () => {
+    render(<ChatPageHeader {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' }));
+    expect(baseProps.onToggleConfig).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'More chat actions' }));
+    act(() => {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Delete chat' }));
+    });
+    expect(screen.getByRole('alertdialog', { name: 'Delete chat' })).toBeInTheDocument();
+  });
+});

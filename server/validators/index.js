@@ -40,7 +40,12 @@ export const feedbackSchema = {
     feedback: z.string().nullish(),
     modelId: z.string().nullish(),
     /** Run the rated message belongs to — records a `human/event` on its ledger. */
-    runId: z.string().nullish()
+    runId: z.string().nullish(),
+    /**
+     * How the user rated: thumbs (up = 5, down = 1) or stars. Only changes the
+     * rating an iAssistant answer reaches iFinder with (thumbs: ±100).
+     */
+    scale: z.enum(['thumbs', 'stars']).nullish()
   })
 };
 

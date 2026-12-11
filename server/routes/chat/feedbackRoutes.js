@@ -22,6 +22,7 @@ import runLog, { isValidRunId } from '../../services/loop/RunLog.js';
 import { resolveActorId } from '../../services/loop/runIdentity.js';
 import { authorizeRun } from '../../services/loop/runAccess.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { toIfinderRating } from '../../utils/ifinderFeedbackRating.js';
 
 /**
  * Per-app opt-out for response feedback.
@@ -125,6 +126,14 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
    *                 type: string
    *                 description: ID of the model that generated the response
    *                 example: "gpt-4o"
+   *               scale:
+   *                 type: string
+   *                 enum: [thumbs, stars]
+   *                 description: |
+   *                   How the user rated. Thumbs send 5 (up) or 1 (down); an
+   *                   iAssistant answer then reaches iFinder as +100 or -100.
+   *                   Absent means stars. The stored rating stays 0.5–5.
+   *                 example: "thumbs"
    *     responses:
    *       200:
    *         description: Feedback recorded successfully
@@ -162,7 +171,7 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
     validate(feedbackSchema),
     requireAppFeedbackEnabled,
     async (req, res) => {
-      const { messageId, appId, chatId, messageContent, rating, feedback, modelId, runId } =
+      const { messageId, appId, chatId, messageContent, rating, feedback, modelId, runId, scale } =
         req.body;
       const defaultLang = configCache.getPlatform()?.defaultLanguage || 'en';
       const language = req.headers['accept-language']?.split(',')[0] || defaultLang;
@@ -238,20 +247,8 @@ export default function registerFeedbackRoutes(app, { getLocalizedError }) {
           const baseUrl = state?.baseUrl || serviceConfig?.baseUrl;
 
           if (baseUrl && req.user && req.user.id !== 'anonymous') {
-            // Convert rating from 0.5-5 scale to -100 to +100 scale
-            // 0.5-2.5 = negative (-100 to -20)
-            // 2.5 = neutral (0)
-            // 2.5-5 = positive (20 to 100)
-            let ifinderRating;
-            if (rating < 2.5) {
-              // Map 0.5-2.5 to -100 to 0
-              ifinderRating = Math.round(((rating - 2.5) / 2) * 100);
-            } else if (rating === 2.5) {
-              ifinderRating = 0;
-            } else {
-              // Map 2.5-5 to 0 to 100
-              ifinderRating = Math.round(((rating - 2.5) / 2.5) * 100);
-            }
+            // 0.5–5 to −100…+100; thumbs are ±100 (utils/ifinderFeedbackRating.js)
+            const ifinderRating = toIfinderRating(rating, scale);
 
             // Send feedback to iFinder API
             await conversationApiService.sendFeedback(conversationId, ifinderMessageId, {

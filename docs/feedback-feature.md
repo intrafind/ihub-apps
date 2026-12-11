@@ -57,6 +57,32 @@ The feedback feature allows users to rate AI-generated responses and provide opt
 6. **User submits feedback** or closes the modal
 7. **System stores feedback** and confirms submission
 
+### Thumbs Up and Down
+
+In the IntraFind look (an internal switch while the look is built), answers are rated with thumbs
+by default:
+
+- **Helpful** (thumbs up) is stored as rating **5**, at once.
+- **Not helpful** (thumbs down) asks *What went wrong?* and is stored as rating **1** with the
+  optional comment when the user chooses **Send**. **Cancel** stores nothing.
+- A user who changes from up to down sends a second entry for the same message.
+
+The stored rating stays on the 0.5–5 scale, so the reports compare thumbs and stars. To keep the
+stars for an app, choose **Rating → Five stars** under **Admin → Apps → (app) → Response Feedback**
+(`features.feedbackStyle: "stars"`):
+
+```json
+{
+  "id": "compliance-assistant",
+  "features": {
+    "feedbackStyle": "stars"
+  }
+}
+```
+
+**Default**: absent, which means thumbs in the IntraFind look. Without the IntraFind look every app
+shows stars.
+
 ### Technical Flow
 
 ```mermaid
@@ -96,7 +122,10 @@ Users provide ratings on a 0.5 to 5 star scale:
 | 4.5 | Excellent | 80 |
 | 5.0 | Outstanding | 100 |
 
-**Note**: For iAssistant integration, ratings are converted to iFinder's -100 to +100 scale using the formula:
+**Thumbs**: the client sends `scale: "thumbs"` with the rating. iFinder then receives **+100** for
+thumbs up and **-100** for thumbs down; the star formula below would turn thumbs down (1) into -75.
+
+**Note**: For iAssistant integration, star ratings are converted to iFinder's -100 to +100 scale using the formula:
 - Ratings < 2.5: `Math.round(((rating - 2.5) / 2) * 100)`
 - Rating = 2.5: `0`
 - Ratings > 2.5: `Math.round(((rating - 2.5) / 2.5) * 100)`

@@ -48,6 +48,20 @@
   color: #e5e7eb; /* gray-200 */
 }
 
+/*
+ * iAssistant patterns (features.intrafindLook, <html data-patterns="family">):
+ * the question is a primary-tinted bubble with a small corner towards the
+ * input, and reads with the prose leading. The tokens follow light and dark.
+ */
+[data-patterns='family'] .chat-widget-message.user .chat-widget-message-content,
+[data-patterns='family'][data-theme='dark'] .chat-widget-message.user .chat-widget-message-content {
+  background-color: var(--if-primary-subtle);
+  color: var(--if-fg);
+  border-radius: 16px 16px 4px 16px;
+  line-height: var(--if-leading-prose);
+  max-width: min(100%, max(60%, 520px));
+}
+
 /* Answer: no bubble. */
 .chat-widget-message.assistant .chat-widget-message-content:not(.error) {
   display: block;

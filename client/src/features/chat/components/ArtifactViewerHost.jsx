@@ -159,7 +159,9 @@ function focusRegion(name, element) {
  * @param {(dock: Object) => import('react').ReactNode} [props.renderFullScreenChat] - The chat
  *   of the full-screen pane (the composer dock).
  * @param {import('react').Ref} [props.controllerRef] - Receives `{ openArtifact, openFile,
- *   openFiles, close }` for the page that renders the host.
+ *   openFiles, toggleFiles, close }` for the page that renders the host.
+ * @param {(open: boolean) => void} [props.onOpenChange] - Told when the pane shows or hides
+ *   (the chat header's Sources button, iAssistant patterns)
  */
 export default function ArtifactViewerHost({
   children,
@@ -176,7 +178,8 @@ export default function ArtifactViewerHost({
   onQuote = null,
   promptHost = null,
   renderFullScreenChat = null,
-  controllerRef = null
+  controllerRef = null,
+  onOpenChange = null
 }) {
   const { t } = useTranslation();
   const customFetch = useArtifactFetcher();
@@ -557,12 +560,28 @@ export default function ArtifactViewerHost({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [inline, toggle, isOpen, split, full, setFull]);
 
-  useImperativeHandle(controllerRef, () => ({ openArtifact, openFile, openFiles, close }), [
-    openArtifact,
-    openFile,
-    openFiles,
-    close
-  ]);
+  // The chat header's Sources button (iAssistant patterns): open the files on a
+  // tab (Sources where the pane splits), or close the pane on show.
+  const toggleFiles = useCallback(
+    tab => {
+      if (isOpen && !sheetHidden) close();
+      else openFiles(split ? tab : null);
+    },
+    [isOpen, sheetHidden, close, openFiles, split]
+  );
+
+  const paneShown = isOpen && !sheetHidden;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  useEffect(() => {
+    onOpenChangeRef.current?.(paneShown);
+  }, [paneShown]);
+
+  useImperativeHandle(
+    controllerRef,
+    () => ({ openArtifact, openFile, openFiles, toggleFiles, close }),
+    [openArtifact, openFile, openFiles, toggleFiles, close]
+  );
 
   const activeId = target && target.kind !== 'files' ? target.id : null;
   const context = useMemo(

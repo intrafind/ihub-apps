@@ -905,6 +905,7 @@ When a setting is disabled (`false`), the corresponding UI element will be hidde
 - `fileUpload` – allow users to upload text or PDF files (see [File Upload Feature](file-upload-feature.md))
 - `compareMode` – enable side-by-side comparison of two different models (see [Compare Mode](compare-mode.md))
 - `feedback` – set to `false` to hide the star rating under this app's responses and reject feedback submissions for it (see [Feedback Feature](feedback-feature.md))
+- `feedbackStyle` – how users rate answers in the IntraFind look: `"thumbs"` (default) or `"stars"`. Without the IntraFind look every app shows stars. **Admin → Apps → (app) → Response Feedback → Rating** (see [Feedback Feature](feedback-feature.md#thumbs-up-and-down))
 
 #### Input Mode
 
