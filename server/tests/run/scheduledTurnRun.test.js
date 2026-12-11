@@ -34,6 +34,7 @@ import {
 import { openaiText } from '../loop/helpers/llmFixtures.js';
 import * as tasks from '../../services/scheduler/tasks/taskService.js';
 import * as taskExecution from '../../services/scheduler/tasks/taskExecution.js';
+import { offeredToolsOf } from '../../services/scheduler/tasks/taskTools.js';
 import { RunService } from '../../services/run/RunService.js';
 import { isRunContext } from '../../services/run/RunContext.js';
 import { TOOL_REFUSAL_CODES } from '../../services/run/ToolRunner.js';
@@ -177,5 +178,19 @@ describe('the task editor offers the tools a scheduled run gets', () => {
     setPlatform({ runs: { chatOnRunService: false } });
     assert.ok((await ids(admin())).includes(`workflow_${WORKFLOW.id}`));
     await cleanup(admin());
+  });
+
+  it("checks a run's tools with the principal the run acts as, whatever the switch reads now", async t => {
+    t.after(() => setPlatform({}));
+    const asRun = async user =>
+      (await offeredToolsOf(app(), user, 'en', { asRunPrincipal: true })).map(tool => tool.id);
+    // A run that started with the switch off keeps the owner's admin rights:
+    // the switch turned on since does not take them from its tool check.
+    assert.ok((await asRun(admin())).includes(`workflow_${WORKFLOW.id}`));
+    // A run that started on the run service acts without them: the switch
+    // turned off since does not give them back.
+    setPlatform({ runs: { chatOnRunService: false } });
+    const { withoutAdminRights } = await import('../../services/run/principalResolver.js');
+    assert.ok(!(await asRun(withoutAdminRights(admin()))).includes(`workflow_${WORKFLOW.id}`));
   });
 });
