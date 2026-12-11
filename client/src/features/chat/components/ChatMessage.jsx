@@ -365,6 +365,14 @@ function ChatMessage({
   const thoughtsId = useId();
   const messageRef = useRef(null); // Ref to scope DOM queries to this specific message
   const [showCopyMenu, setShowCopyMenu] = useState(false);
+  // The copy options are a disclosure: Escape closes them, back on the chevron.
+  const closeCopyMenuOnEscape = event => {
+    if (event.key === 'Escape' && showCopyMenu) {
+      event.stopPropagation();
+      setShowCopyMenu(false);
+      copyOptionsRef.current?.focus();
+    }
+  };
   const copyMenuRef = useRef(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
 
@@ -1486,18 +1494,7 @@ function ChatMessage({
               actionsVisible ? 'opacity-100' : 'opacity-0'
             }`}
           >
-            <div
-              className="relative inline-flex items-center"
-              ref={copyMenuRef}
-              onKeyDown={event => {
-                // The copy options are a disclosure: Escape closes them, back on the chevron.
-                if (event.key === 'Escape' && showCopyMenu) {
-                  event.stopPropagation();
-                  setShowCopyMenu(false);
-                  copyOptionsRef.current?.focus();
-                }
-              }}
-            >
+            <div className="relative inline-flex items-center" ref={copyMenuRef}>
               <button
                 type="button"
                 data-toolbar-item
@@ -1512,6 +1509,7 @@ function ChatMessage({
                 type="button"
                 data-toolbar-item
                 onClick={() => setShowCopyMenu(!showCopyMenu)}
+                onKeyDown={closeCopyMenuOnEscape}
                 ref={copyOptionsRef}
                 className={COPY_OPTIONS_BUTTON_CLASS}
                 title={t('chatMessage.copyOptions', 'More copy options')}
@@ -1527,6 +1525,7 @@ function ChatMessage({
                       key={format}
                       type="button"
                       onClick={() => handleCopy(format)}
+                      onKeyDown={closeCopyMenuOnEscape}
                       className="block w-full whitespace-nowrap px-3 py-1 text-start text-sm hover:bg-subtle"
                     >
                       {format === 'text'
@@ -1608,15 +1607,9 @@ function ChatMessage({
                 <Icon name="chevron-down" size="sm" />
               </button>
               {showCopyMenu && (
-                /*
-                Anchor the menu on the side that has room. Assistant rows are
-                left-aligned, so the copy button sits at the pane's left edge and a
-                right-anchored menu would grow leftward out of the pane (clipped in
-                the narrow Outlook task pane, issue #2592). User rows are
-                right-aligned, so there the menu must open leftward instead.
-              */
+                /* User rows are right-aligned: the menu opens leftward (issue #2592). */
                 <div
-                  className={`absolute ${isUser ? 'right-0' : 'left-0'} mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
+                  className={`absolute right-0 mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
                 >
                   <button
                     onClick={() => handleCopy('text')}
@@ -1656,29 +1649,6 @@ function ChatMessage({
                 text={speechText}
                 playback={readAloudPlayback}
               />
-            )}
-
-            {/* Open in Canvas button for assistant messages */}
-            {!isUser && !isError && canvasEnabled && onOpenInCanvas && (
-              <button
-                onClick={() => onOpenInCanvas(message.content)}
-                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                title={t('chatMessage.openInCanvas', 'Open in Canvas')}
-                aria-label={t('chatMessage.openInCanvas', 'Open in Canvas')}
-              >
-                <Icon name="document-text" size="sm" />
-              </button>
-            )}
-
-            {!isUser && !isError && onInsert && insertAction?.variant !== 'primary' && (
-              <button
-                onClick={() => onInsert(message.content)}
-                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                title={t('canvas.insertIntoDocument', 'Insert into document')}
-                aria-label={t('canvas.insertIntoDocument', 'Insert into document')}
-              >
-                <Icon name="arrow-right" size="sm" />
-              </button>
             )}
 
             {isUser && editable && (
@@ -1751,23 +1721,6 @@ function ChatMessage({
               >
                 <Icon name="trash" size="sm" />
               </button>
-            )}
-
-            {/* Add star rating for AI responses only */}
-            {feedbackEnabled && !readOnly && !isUser && !isError && !message.loading && (
-              <>
-                {!compact && <div className="mx-2 h-4 border-l border-gray-300"></div>}
-                <div className="flex items-center gap-2">
-                  <StarRating
-                    rating={activeFeedback}
-                    onRatingChange={handleStarRatingClick}
-                    allowHalfStars
-                    size="w-4 h-4"
-                    showTooltip
-                    className="shrink-0"
-                  />
-                </div>
-              </>
             )}
           </div>
         </div>

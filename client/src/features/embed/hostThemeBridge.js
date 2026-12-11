@@ -139,6 +139,9 @@ export function connectHostTheme({
     if (result.outcome === null) return;
     onOutcome(result.outcome, result);
     if (result.outcome === 'rejected_origin' || result.outcome === 'rejected_shape') return;
+    // evaluateHostThemeMessage checked the sender already; repeated here, where the message
+    // arrives, so nothing below can run for another window or origin.
+    if (event.source !== win.parent || !isAllowedHostOrigin(event.origin, allowedOrigins)) return;
 
     // The scheme and the contrast first: the declarations depend on them.
     if (result.colorScheme && getThemeSnapshot().preference !== result.colorScheme) {

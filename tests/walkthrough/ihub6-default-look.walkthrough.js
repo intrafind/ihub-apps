@@ -9,7 +9,7 @@ import { defineWalkthrough } from './kit.js';
  * in it without any switch: the apps page, a chat whose answer has its header
  * and thumbs, and Theme & styles with IntraFind chosen. Then an install with
  * custom CSS, as the upgrade leaves it (`V276__intrafind_look.js`: the CSS
- * kept, `theme.look: "classic"`): it shows Classic, and Theme & styles says why
+ * kept, `theme.look: "classic"`, `theme.lookSetBy: "migration"`): it shows Classic, and Theme & styles says why
  * and how to switch; the admin checks the CSS and switches.
  *
  * That install is seeded through the admin API in the journey, and the
@@ -169,7 +169,7 @@ defineWalkthrough({
     await d.step(4, 'An install with custom CSS stays on Classic');
     await updateUiConfig(page.request, current => ({
       ...current,
-      theme: { ...(current.theme || {}), look: 'classic' },
+      theme: { ...(current.theme || {}), look: 'classic', lookSetBy: 'migration' },
       customStyles: { ...(current.customStyles || {}), css: CUSTOM_CSS }
     }));
     await page.reload();

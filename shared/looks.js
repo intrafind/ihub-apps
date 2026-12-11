@@ -30,10 +30,11 @@ export const LOOKS = Object.freeze(['intrafind', 'classic']);
 export const DEFAULT_LOOK = 'intrafind';
 
 /**
- * The look of a page that has no valid look yet (no `data-look`, a response
- * without `look`): the token defaults in tokens.css.
+ * The look of a page that has no valid look yet (no cached look, a response
+ * without `look`, an unknown value): the default look, so an embedded surface
+ * never paints Classic first or stays Classic when `/api/configs/ui` fails.
  */
-export const FALLBACK_LOOK = 'classic';
+export const FALLBACK_LOOK = DEFAULT_LOOK;
 
 /**
  * Normalises a stored or received look name.

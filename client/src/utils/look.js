@@ -27,7 +27,7 @@ export const LOOK_STORAGE_KEY = 'ih-look';
 /**
  * The look a UI configuration asks for.
  * @param {{ look?: string }|null|undefined} uiConfig - The `/api/configs/ui` response
- * @returns {'intrafind'|'classic'} Classic when the response carries no valid look
+ * @returns {'intrafind'|'classic'} IntraFind when the response carries no valid look
  */
 export function lookFromUiConfig(uiConfig) {
   return parseLook(uiConfig?.look) ?? FALLBACK_LOOK;
@@ -60,7 +60,7 @@ export function storeLook(look) {
   try {
     localStorage.setItem(LOOK_STORAGE_KEY, look);
   } catch {
-    // localStorage may be unavailable; the next visit starts Classic until the config loads.
+    // localStorage may be unavailable; the next visit starts with the default look.
   }
 }
 

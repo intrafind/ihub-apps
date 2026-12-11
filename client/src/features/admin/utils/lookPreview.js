@@ -48,31 +48,37 @@ export function draftLook(theme) {
   return parseLook(theme?.look) ?? DEFAULT_LOOK;
 }
 
+/** The `theme.lookSetBy` value of a Classic look the iHub 6 upgrade chose (V276). */
+export const LOOK_SET_BY_MIGRATION = 'migration';
+
 /**
- * Whether Theme & styles suggests the IntraFind look: the draft is on Classic
- * and has custom CSS. Since iHub 6 an install with custom CSS starts on
- * Classic (the upgrade keeps it there, because the CSS was written for it);
- * the admin switches once the CSS is checked.
+ * Whether Theme & styles suggests the IntraFind look: the upgrade to iHub 6
+ * put the install on Classic because of its custom CSS (`theme.lookSetBy:
+ * 'migration'`, written by V276), and no admin has picked a look since. A
+ * Classic look an admin chose gets no note.
  *
  * @param {Object|null|undefined} config - The draft `ui.json`
  * @returns {boolean}
  * @example
- * suggestsIntrafindLook({ theme: { look: 'classic' }, customStyles: { css: 'header{}' } }); // true
+ * suggestsIntrafindLook({ theme: { look: 'classic', lookSetBy: 'migration' } }); // true
+ * suggestsIntrafindLook({ theme: { look: 'classic' } });                         // false
  */
 export function suggestsIntrafindLook(config) {
-  const css = config?.customStyles?.css;
-  return draftLook(config?.theme) === 'classic' && typeof css === 'string' && css.trim() !== '';
+  const theme = config?.theme;
+  return draftLook(theme) === 'classic' && theme?.lookSetBy === LOOK_SET_BY_MIGRATION;
 }
 
 /**
- * The draft configuration with another look.
+ * The draft configuration with another look. The admin's choice replaces one
+ * the upgrade made, so `theme.lookSetBy` goes.
  *
  * @param {Object} config - The draft `ui.json`
  * @param {'intrafind'|'classic'} look
  * @returns {Object} a new configuration object; `config` is not changed
  */
 export function withLook(config, look) {
-  return { ...config, theme: { ...(config?.theme || {}), look } };
+  const { lookSetBy: _upgradeMarker, ...theme } = config?.theme || {};
+  return { ...config, theme: { ...theme, look } };
 }
 
 /**

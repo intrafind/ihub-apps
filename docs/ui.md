@@ -756,7 +756,7 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 `theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
 
-Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) before the upgrade starts on **Classic**, because its CSS was written for it. **Look** then shows a note with **Show custom CSS**. Check your CSS in the IntraFind look, then choose **IntraFind** and save. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in the IntraFind look, then choose **IntraFind** and save. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
 
 In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": installs before iHub 6 stored them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
 

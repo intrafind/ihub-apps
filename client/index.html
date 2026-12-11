@@ -146,9 +146,13 @@
           }
           // The server writes the look into <html data-look> (production); the cache is for
           // the dev server, which serves this file as it is.
+          // Without a valid cached look, the default look (shared/looks.js FALLBACK_LOOK).
           var served = document.documentElement.getAttribute('data-look');
-          if (!served && (look === 'intrafind' || look === 'classic')) {
-            document.documentElement.setAttribute('data-look', look);
+          if (!served) {
+            document.documentElement.setAttribute(
+              'data-look',
+              look === 'intrafind' || look === 'classic' ? look : 'intrafind'
+            );
           }
           var more =
             contrast === 'more' ||
