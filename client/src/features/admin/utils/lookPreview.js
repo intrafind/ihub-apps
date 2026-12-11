@@ -133,18 +133,21 @@ const PREVIEW_IH_VARIABLES = [
  *
  * @param {Object|null|undefined} theme - The draft `ui.json` `theme`
  * @param {'light'|'dark'} mode
+ * @param {'intrafind'|'classic'} look - The look of the preview box: the
+ *   derived shares are sized for it, as `/api/theme.css` sizes them for the
+ *   look the page shows
  * @returns {Record<string, string>} an inline style object, e.g. `{ '--ih-primary': '#e30613', '--ih-bg': 'initial', … }`
  * @example
- * <div data-look="intrafind" style={previewThemeVariables(config.theme, 'light')}>…</div>
+ * <div data-look="intrafind" style={previewThemeVariables(config.theme, 'light', 'intrafind')}>…</div>
  */
-export function previewThemeVariables(theme, mode) {
+export function previewThemeVariables(theme, mode, look) {
   const light = theme && typeof theme === 'object' ? theme : {};
   const dark = light.darkMode && typeof light.darkMode === 'object' ? light.darkMode : {};
   const imported = importedThemeLayers(theme);
   const style = Object.fromEntries(PREVIEW_IH_VARIABLES.map(name => [name, 'initial']));
-  const rules = [buildThemeDeclarations('light', light, light, imported.themeValues)];
+  const rules = [buildThemeDeclarations('light', light, light, look, imported.themeValues)];
   if (mode === 'dark') {
-    rules.push(buildThemeDeclarations('dark', dark, light, imported.themeValues));
+    rules.push(buildThemeDeclarations('dark', dark, light, look, imported.themeValues));
   }
   for (const declarations of rules) {
     for (const [name, value] of declarations) style[name] = value;
