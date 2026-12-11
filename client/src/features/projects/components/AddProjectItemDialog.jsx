@@ -45,7 +45,10 @@ const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
 
 /** Focus ring of the kind tabs, as `AdminTabs` draws it (WCAG 2.4.7). */
 const TAB_FOCUS_RING =
-  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800';
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
+
+/** The title's text colour, as on main: the Modal's panel keeps its fixed white / gray-800. */
+const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
 
 /**
  * @typedef {Object} ProjectItemApi
@@ -325,8 +328,8 @@ function AddProjectItemDialog({
               id={TITLE_ID}
               className={
                 layout.compact
-                  ? 'min-w-0 shrink truncate text-base font-medium text-gray-900 dark:text-gray-100'
-                  : 'text-lg font-medium text-gray-900 dark:text-gray-100'
+                  ? `min-w-0 shrink truncate text-base font-medium ${TITLE_TEXT}`
+                  : `text-lg font-medium ${TITLE_TEXT}`
               }
             >
               {t('projects.addItem.title', 'Add item')}
@@ -394,7 +397,7 @@ function AddProjectItemDialog({
             tabIndex={panelIsTabStop ? 0 : undefined}
             className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''} ${
               panelIsTabStop
-                ? 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500'
+                ? 'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus'
                 : ''
             }`}
           >

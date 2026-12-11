@@ -640,6 +640,7 @@ function AdminPromptsPage() {
                     columns={columns}
                     data={filteredPrompts}
                     getRowId={p => p.id}
+                    persistKey="admin.prompts"
                     actions={actions}
                     loading={loading}
                     error={loadError}

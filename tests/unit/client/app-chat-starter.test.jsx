@@ -91,11 +91,22 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   KNOWN_ROUTES: []
 }));
 
+// The server's integration default answers at once with none; unmocked, its request to
+// a server that is not there settles at a time of its own, and a send before that does nothing.
+jest.mock('../../../client/src/features/integrations/picker/useIntegrationDefaults', () => ({
+  ...jest.requireActual('../../../client/src/features/integrations/picker/useIntegrationDefaults'),
+  __esModule: true,
+  default: () => ({ loading: false, preferences: null, stored: false })
+}));
+
 // Leaf components that reach for browser APIs jsdom does not provide.
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => () => (
+  <button type="button">+</button>
+));
 jest.mock('../../../client/src/features/chat/components/WorkflowMentionSearch', () => () => null);
 jest.mock('../../../client/src/features/upload/components', () => ({
   UnifiedUploader: () => null,

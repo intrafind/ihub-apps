@@ -15,7 +15,7 @@
  * still shows in forced-colors mode (WCAG 2.4.7).
  */
 export const DOCUMENT_TEXT_REGION_FOCUS_CLASS =
-  'focus:outline-hidden focus-visible:ring-2 ring-inset ring-indigo-500';
+  'focus:outline-hidden focus-visible:ring-2 ring-inset ring-focus';
 
 /**
  * The attributes that make a viewer's scroll container a named region that
