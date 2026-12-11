@@ -89,8 +89,9 @@ export function sourceTypeOf(rel) {
  * division or a regular expression by the grammar, not by a guess from the
  * token before it (the tokenizer alone guesses, and can guess wrong).
  * Everything else is copied through unchanged; a line comment is dropped (its
- * line break stays), a block comment becomes one space plus the line breaks it
- * held, so tokens stay apart and lines keep their numbers.
+ * line break stays), a block comment becomes one space plus the line
+ * terminators it held, so tokens stay apart, a statement that a line break
+ * ends stays ended, and lines keep their numbers.
  *
  * Source acorn cannot parse throws: a file the guards cannot read fails
  * them instead of being scanned wrongly.
@@ -113,7 +114,8 @@ export function codeOf(source, { sourceType = 'module' } = {}) {
   let from = 0;
   for (const { block, start, end } of comments) {
     out += source.slice(from, start);
-    if (block) out += ' ' + source.slice(start, end).replace(/[^\n]/g, '');
+    // Every line terminator stays (LF, CR, U+2028, U+2029): it can end a statement.
+    if (block) out += ' ' + source.slice(start, end).replace(/[^\n\r\u2028\u2029]/g, '');
     from = end;
   }
   return out + source.slice(from);
@@ -240,10 +242,10 @@ export function compareWithAllowList(found, entries) {
 }
 
 /**
- * What is wrong with the entries of an allow-list: every entry names a file
- * once, the rules it may break (known ones), a reason, and the issue that
- * removes it (`#<number>`) or, where `removal` is null, a reason that says why
- * it stays.
+ * What is wrong with the entries of an allow-list: an array (empty once the
+ * last exception is gone) whose every entry names a file once, the rules it
+ * may break (known ones), a reason, and the issue that removes it
+ * (`#<number>`) or, where `removal` is null, a reason that says why it stays.
  *
  * @param {Array<Object>} entries
  * @param {string[]} knownRules
@@ -254,7 +256,7 @@ export function compareWithAllowList(found, entries) {
 export function allowListProblems(entries, knownRules, { removalRequired = true } = {}) {
   const problems = [];
   const seen = new Set();
-  if (!Array.isArray(entries) || entries.length === 0) return ['the allow-list has no entries'];
+  if (!Array.isArray(entries)) return ['the allow-list has no entries array'];
   for (const entry of entries) {
     const name = typeof entry?.path === 'string' ? entry.path : JSON.stringify(entry);
     if (typeof entry?.path !== 'string') problems.push(`${name}: a path`);

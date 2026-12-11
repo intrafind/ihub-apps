@@ -68,15 +68,24 @@ async function scheduledRunPrincipalOf(user) {
  * tools and without web search, which a task switches with `websearchEnabled`.
  *
  * @param {Object} app
- * @param {Object} user - the owner (a run's principal already has no admin rights)
+ * @param {Object} user - the owner, or with `asRunPrincipal` a run's principal
  * @param {string} language
  * @param {Object} [options]
  * @param {boolean} [options.websearchEnabled=false] - Include the web search tools
+ * @param {boolean} [options.asRunPrincipal=false] - `user` is the principal a
+ *   run already acts as (`taskExecution.runPrincipalOf`): used as it is, so the
+ *   run's tools are checked with the rights it runs with, whatever the kill
+ *   switch reads now
  * @returns {Promise<Object[]>}
  */
-export async function offeredToolsOf(app, user, language, { websearchEnabled = false } = {}) {
+export async function offeredToolsOf(
+  app,
+  user,
+  language,
+  { websearchEnabled = false, asRunPrincipal = false } = {}
+) {
   const { getToolsForApp } = await import('../../tools/appTools.js');
-  const runPrincipal = await scheduledRunPrincipalOf(user);
+  const runPrincipal = asRunPrincipal ? user : await scheduledRunPrincipalOf(user);
   const tools = await getToolsForApp(app, language, {
     user: runPrincipal,
     language,
@@ -100,11 +109,16 @@ export async function offeredToolsOf(app, user, language, { websearchEnabled = f
  * @param {Object} app
  * @param {Object} user
  * @param {string} language
+ * @param {Object} [options]
+ * @param {boolean} [options.asRunPrincipal=false] - As in {@link offeredToolsOf}
  * @returns {Promise<Set<string>>}
  */
-export async function webSearchToolIds(app, user, language) {
+export async function webSearchToolIds(app, user, language, { asRunPrincipal = false } = {}) {
   if (!app?.websearch?.enabled) return new Set();
-  const tools = await offeredToolsOf(app, user, language, { websearchEnabled: true });
+  const tools = await offeredToolsOf(app, user, language, {
+    websearchEnabled: true,
+    asRunPrincipal
+  });
   return new Set(tools.filter(isWebSearchTool).map(tool => tool.id));
 }
 
