@@ -245,30 +245,32 @@ function parseScalar(token, percentScale) {
  * `lch()` C 100 % = 150; `oklab()`/`oklch()` L 100 % = 1, a/b/C 100 % = 0.4;
  * `hwb()` whiteness/blackness are percentages or numbers 0–100.
  */
-const SPACE_SYNTAX_PARSERS = {
-  lab: ([l, a, b]) => {
-    const L = clamp(parseScalar(l, 100), 0, 100);
-    return labToRgb(L, parseScalar(a, 125), parseScalar(b, 125));
-  },
-  lch: ([l, c, h]) => {
-    const L = clamp(parseScalar(l, 100), 0, 100);
-    return labToRgb(...polarToRectangular(L, parseScalar(c, 150), parseHue(h, true)));
-  },
-  oklab: ([l, a, b]) => {
-    const L = clamp(parseScalar(l, 1), 0, 1);
-    return oklabToRgb([L, parseScalar(a, 0.4), parseScalar(b, 0.4)]);
-  },
-  oklch: ([l, c, h]) => {
-    const L = clamp(parseScalar(l, 1), 0, 1);
-    return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
-  },
-  hwb: ([h, w, b]) =>
-    hwbToRgb(
-      parseHue(h, true),
-      clamp(parseScalar(w, 100) / 100, 0, 1),
-      clamp(parseScalar(b, 100) / 100, 0, 1)
-    )
-};
+const SPACE_SYNTAX_PARSERS = new Map(
+  Object.entries({
+    lab: ([l, a, b]) => {
+      const L = clamp(parseScalar(l, 100), 0, 100);
+      return labToRgb(L, parseScalar(a, 125), parseScalar(b, 125));
+    },
+    lch: ([l, c, h]) => {
+      const L = clamp(parseScalar(l, 100), 0, 100);
+      return labToRgb(...polarToRectangular(L, parseScalar(c, 150), parseHue(h, true)));
+    },
+    oklab: ([l, a, b]) => {
+      const L = clamp(parseScalar(l, 1), 0, 1);
+      return oklabToRgb([L, parseScalar(a, 0.4), parseScalar(b, 0.4)]);
+    },
+    oklch: ([l, c, h]) => {
+      const L = clamp(parseScalar(l, 1), 0, 1);
+      return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
+    },
+    hwb: ([h, w, b]) =>
+      hwbToRgb(
+        parseHue(h, true),
+        clamp(parseScalar(w, 100) / 100, 0, 1),
+        clamp(parseScalar(b, 100) / 100, 0, 1)
+      )
+  })
+);
 
 /**
  * Parses `lab()`, `lch()`, `oklab()`, `oklch()` or `hwb()` (space syntax only,
@@ -279,7 +281,9 @@ const SPACE_SYNTAX_PARSERS = {
  * @returns {RgbColor|null}
  */
 function parseSpaceSyntaxColor(name, args) {
-  if (args.includes(',')) return null;
+  // A Map, so a name from the input can never reach an inherited method.
+  const parse = SPACE_SYNTAX_PARSERS.get(name);
+  if (!parse || args.includes(',')) return null;
   const split = splitFunctionArgs(args);
   if (!split) return null;
   const { parts } = split;
@@ -290,7 +294,7 @@ function parseSpaceSyntaxColor(name, args) {
     i === hueIndex ? !Number.isNaN(parseHue(token, true)) : !Number.isNaN(parseScalar(token, 1))
   );
   if (!valid) return null;
-  const color = SPACE_SYNTAX_PARSERS[name](channels);
+  const color = parse(channels);
   color.a = parseAlpha(parts[3], true);
   if ([color.r, color.g, color.b, color.a].some(Number.isNaN)) return null;
   return color;
