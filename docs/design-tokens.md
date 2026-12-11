@@ -52,7 +52,7 @@ The standard ("Classic") values equal what the shared components used before the
 | `--if-fg-muted-strong` | `text-fg-muted-strong` | gray-600 | gray-300 | `textMutedColor` |
 | `--if-fg-tertiary` | `text-fg-tertiary` | gray-600 | gray-400 | `textMutedColor` |
 | `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
-| `--if-fg-placeholder` | `placeholder-fg-placeholder` | gray-500 | gray-300 | `textMutedColor` |
+| `--if-fg-placeholder` | `placeholder-fg-placeholder` | gray-500 | between gray-400 and gray-300 (4.7:1 on a gray-700 field) | `textMutedColor` |
 | `--if-fg-subtle` | `text-fg-subtle` | gray-400 | gray-400 | |
 | `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
 | `--if-border` | `border-line` | gray-200 | gray-700 | derived from `surfaceColor` |
