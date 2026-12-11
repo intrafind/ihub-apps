@@ -23,7 +23,11 @@ import {
   derivedHoverExpression
 } from '../../shared/theme/primaryRamp.js';
 import { isCustomisedThemeValue, normalizeThemeValue } from '../../shared/theme/themeDefaults.js';
-import { getThemeContrastChecks, estimateRampStep } from '../../shared/theme/themeContrast.js';
+import {
+  getThemeContrastChecks,
+  estimateRampStep,
+  formatContrastRatio
+} from '../../shared/theme/themeContrast.js';
 
 const near = (actual, expected, tolerance = 0.02) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≉ ${expected}`);
@@ -88,6 +92,12 @@ describe('parseColor', () => {
     assert.equal(toHex(parseColor(`hwb(${Math.PI}rad 0% 0%)`)), '#00ffff');
     // Whiteness + blackness ≥ 100 %: a grey.
     assert.equal(toHex(parseColor('hwb(200 60% 60%)')), '#808080');
+    // Above 100 %, the ratio still counts (CSS normalises w / (w + b)): 1:2 is a third.
+    assert.equal(toHex(parseColor('hwb(0 100% 200%)')), '#555555');
+    assert.equal(toHex(parseColor('hwb(0 300% 100%)')), '#bfbfbf');
+    // A negative value counts as 0; in-range values are unchanged.
+    assert.equal(toHex(parseColor('hwb(0 -20% 0%)')), '#ff0000');
+    assert.equal(toHex(parseColor('hwb(0 20% 30%)')), '#b33333');
     assert.equal(toHex(parseColor('lab(100% 0 0)')), '#ffffff');
     assert.equal(toHex(parseColor('oklch(0% 0 0)')), '#000000');
     // `none` is 0; an achromatic oklch() has no hue.
@@ -120,6 +130,10 @@ describe('parseColor', () => {
       'lch(50% 30 20%)',
       'hwb(10% 0 0)',
       'lab(50 1 2 3)',
+      // A decimal point needs a digit after it: CSS reads `100.` as `100` and `.`.
+      'lab(100. 0 0)',
+      'rgb(100. 0 0)',
+      'hsl(10. 50% 50%)',
       'currentcolor',
       '#12',
       'rgb(1,2)',
@@ -288,6 +302,65 @@ describe('getThemeContrastChecks', () => {
     assert.ok(checks.filter(c => c.passes === null).length === 1);
   });
 
+  it('marks a ratio as not checked for a colour format it cannot read', () => {
+    const checks = getThemeContrastChecks({ surfaceColor: 'color(srgb 1 1 1)' });
+    const surface = checks.find(c => c.mode === 'light' && c.id === 'textOnSurface');
+    assert.equal(surface.unchecked, 'format');
+  });
+
+  it('checks a cssVariables override of a theme colour in its own mode', () => {
+    const checks = getThemeContrastChecks({ cssVariables: { 'ih-primary': '#ffffff' } });
+    const light = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(light.background, '#ffffff');
+    assert.equal(light.passes, false);
+    // The light override rule does not apply in dark mode.
+    const dark = checks.find(c => c.mode === 'dark' && c.id === 'onPrimary');
+    assert.equal(dark.passes, true);
+    // A dark override is checked in dark mode only.
+    const darkChecks = getThemeContrastChecks({
+      darkMode: { cssVariables: { '--ih-surface': '#f3f4f6' } }
+    });
+    const darkSurface = darkChecks.find(c => c.mode === 'dark' && c.id === 'textOnSurface');
+    assert.equal(darkSurface.passes, false);
+    assert.equal(darkChecks.find(c => c.mode === 'light' && c.id === 'textOnSurface').passes, true);
+  });
+
+  it('ignores overrides the browser does not apply', () => {
+    // Custom properties are case-sensitive, and an invalid value is not emitted.
+    for (const cssVariables of [{ '--IH-Primary': '#ffffff' }, { 'ih-primary': 'ffffff' }]) {
+      const light = getThemeContrastChecks({ cssVariables }).find(
+        c => c.mode === 'light' && c.id === 'onPrimary'
+      );
+      assert.equal(light.passes, true, JSON.stringify(cssVariables));
+    }
+  });
+
+  it('reports a var() override as not checked', () => {
+    const checks = getThemeContrastChecks({
+      cssVariables: { 'ih-primary': 'var(--brand, #ffffff)' }
+    });
+    const light = checks.filter(c => c.mode === 'light' && c.id !== 'textOnSurface');
+    for (const check of light) {
+      assert.equal(check.ratio, null, check.id);
+      assert.equal(check.passes, null, check.id);
+      assert.equal(check.unchecked, 'reference', check.id);
+    }
+    assert.ok(checks.filter(c => c.mode === 'dark').every(c => c.passes === true));
+  });
+
+  it('formats a failing ratio that rounds up to the minimum as below it', () => {
+    const check = getThemeContrastChecks({ primaryColor: 'rgb(118.66 118.66 118.66)' }).find(
+      c => c.mode === 'light' && c.id === 'onPrimary'
+    );
+    assert.ok(check.ratio < 4.5 && check.ratio.toFixed(2) === '4.50');
+    assert.equal(check.passes, false);
+    assert.equal(formatContrastRatio(check), '<4.50');
+    assert.equal(formatContrastRatio({ ratio: 4.5, passes: true }), '4.50');
+    assert.equal(formatContrastRatio({ ratio: 4.494, passes: false }), '4.49');
+    assert.equal(formatContrastRatio({ ratio: 6.2875, passes: true }), '6.29');
+    assert.equal(formatContrastRatio({ ratio: null, passes: null }), null);
+  });
+
   it('measures text on a translucent surface over the page', () => {
     const checks = getThemeContrastChecks({
       backgroundColor: '#000000',
@@ -325,7 +398,10 @@ describe('isSafeCssColor and theme validation', () => {
       'hwb(none 10 20 / none)',
       'lch(52.2% 72.2 0.5turn / 50%)',
       'color(display-p3 1 0 0)',
-      'color(srgb 0.1 0.2 0.3 / 50%)'
+      'color(srgb 0.1 0.2 0.3 / 50%)',
+      'lab(100 0 0)',
+      'lab(100.0 0 0)',
+      'lab(.5 0 0)'
     ]) {
       assert.equal(isSafeCssColor(ok), true, ok);
     }
@@ -354,6 +430,9 @@ describe('isSafeCssColor and theme validation', () => {
       'oklab(0.5, 0.1, 0.1)',
       'color(display-p3 1px 0 0)',
       'color(unknown 1 0 0)',
+      'lab(100. 0 0)',
+      'color(srgb 1. 0 0)',
+      'oklch(50% 0.1 120. / 1)',
       'notacolour',
       '',
       null
@@ -385,6 +464,11 @@ describe('isSafeCssColor and theme validation', () => {
       []
     );
     assert.equal(isValidThemeColorOverride('var(--brand, nope)'), false);
+    // The function name is case-insensitive in CSS; the fallback is still checked.
+    assert.equal(isValidThemeColorOverride('VAR(--brand)'), true);
+    assert.equal(isValidThemeColorOverride('Var(--Brand, #E30613)'), true);
+    assert.equal(isValidThemeColorOverride('VAR(--brand, nope)'), false);
+    assert.equal(isValidThemeColorOverride('VARS(--brand)'), false);
     assert.equal(isValidThemeColorOverride('var(brand)'), false);
     assert.equal(isValidThemeColorOverride('calc(1px)'), false);
   });
