@@ -1452,13 +1452,13 @@ function ChatMessage({
 
       {!isUser && message.resumedAfterRestart && (
         <div
-          className="mb-1 flex items-start gap-1.5 text-xs text-gray-600 dark:text-gray-300"
+          className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
           data-testid="answer-resumed"
         >
           <Icon
             name="refresh"
             size="sm"
-            className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+            className="mt-0.5 shrink-0 text-fg-muted"
             aria-hidden="true"
           />
           <span>
