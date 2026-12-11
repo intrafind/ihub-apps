@@ -5,7 +5,9 @@
  * The "pending document" contract: a link such as
  * `/apps?documentId=<id>&integration=ifinder[&searchProfile=<id>][&prefill=…]` opens the app
  * picker with a document waiting to be attached; the app the user picks gets the same
- * parameters and the chat attaches the document and strips them.
+ * parameters and the chat attaches the document and strips them. `documentId` may repeat
+ * (`documentId=a&documentId=b`, at most {@link MAX_PENDING_DOCUMENTS}): the documents share the
+ * integration and the search profile, and each is attached as a file of its own.
  *
  * `integration` is the id of an installed integration that hands documents over by reference
  * (the `files` capability, `GET /api/integrations/:integration/files/*`). Kept in one place so the picker,
@@ -37,8 +39,16 @@ export const PENDING_DOCUMENT_PARAMS = Object.freeze([
   DOCUMENT_PREFILL_PARAM
 ]);
 
+/**
+ * The most documents one link hands over; further ids are ignored. iFinder, which builds these
+ * links, caps a selection at the same number.
+ */
+export const MAX_PENDING_DOCUMENTS = 20;
+
 const INTEGRATION_PATTERN = /^[a-zA-Z0-9._-]{1,64}$/;
 const MAX_ID_CHARS = 1024;
+// The server refuses control characters in an id or a scope; the key below relies on it too.
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const MAX_SCOPE_CHARS = 256;
 const MAX_PREFILL_CHARS = 2000;
 
@@ -47,37 +57,48 @@ export const isValidIntegrationId = integration =>
   typeof integration === 'string' && INTEGRATION_PATTERN.test(integration);
 
 /**
- * The pending document a URL carries, or `null` when it carries none or an unusable one.
+ * The pending documents a URL carries, or `null` when it carries none or no usable one. An id past
+ * the server's limit is skipped, a repeated one counted once, and ids beyond
+ * {@link MAX_PENDING_DOCUMENTS} are ignored.
  *
  * @param {URLSearchParams} searchParams
- * @returns {{documentId: string, integration: string, searchProfile: string, prefill: string}|null}
+ * @returns {{documentIds: string[], integration: string, searchProfile: string, prefill: string}|null}
  */
 export function readPendingDocument(searchParams) {
   if (!searchParams) return null;
-  const documentId = searchParams.get(DOCUMENT_ID_PARAM);
+  const documentIds = [
+    ...new Set(
+      searchParams
+        .getAll(DOCUMENT_ID_PARAM)
+        .filter(id => id && id.length <= MAX_ID_CHARS && !CONTROL_CHARS.test(id))
+    )
+  ].slice(0, MAX_PENDING_DOCUMENTS);
   const integration = searchParams.get(DOCUMENT_INTEGRATION_PARAM);
-  if (!documentId || documentId.length > MAX_ID_CHARS) return null;
+  if (documentIds.length === 0) return null;
   if (!isValidIntegrationId(integration)) return null;
 
   const searchProfile = searchParams.get(DOCUMENT_SCOPE_PARAM) || '';
   return {
-    documentId,
+    documentIds,
     integration,
-    searchProfile: searchProfile.length <= MAX_SCOPE_CHARS ? searchProfile : '',
+    searchProfile:
+      searchProfile.length <= MAX_SCOPE_CHARS && !CONTROL_CHARS.test(searchProfile)
+        ? searchProfile
+        : '',
     prefill: (searchParams.get(DOCUMENT_PREFILL_PARAM) || '').slice(0, MAX_PREFILL_CHARS)
   };
 }
 
 /**
- * The query string that hands a pending document to the next page (no leading `?`).
+ * The query string that hands pending documents to the next page (no leading `?`).
  *
- * @param {{documentId: string, integration: string, searchProfile?: string, prefill?: string}} doc
+ * @param {{documentIds: string[], integration: string, searchProfile?: string, prefill?: string}} doc
  * @returns {string}
  */
 export function pendingDocumentQuery(doc) {
-  if (!doc) return '';
+  if (!doc?.documentIds?.length) return '';
   const params = new URLSearchParams();
-  params.set(DOCUMENT_ID_PARAM, doc.documentId);
+  doc.documentIds.forEach(id => params.append(DOCUMENT_ID_PARAM, id));
   params.set(DOCUMENT_INTEGRATION_PARAM, doc.integration);
   if (doc.searchProfile) params.set(DOCUMENT_SCOPE_PARAM, doc.searchProfile);
   if (doc.prefill) params.set(DOCUMENT_PREFILL_PARAM, doc.prefill);
@@ -94,6 +115,43 @@ export function withoutPendingDocument(searchParams) {
   const next = new URLSearchParams(searchParams);
   PENDING_DOCUMENT_PARAMS.forEach(key => next.delete(key));
   return next;
+}
+
+/**
+ * The single documents of a pending link, each with the integration, search profile and prefill
+ * they share: what the check and the attach work on one by one.
+ *
+ * @param {{documentIds: string[], integration: string, searchProfile?: string, prefill?: string}|null} pending
+ * @returns {{documentId: string, integration: string, searchProfile?: string, prefill?: string}[]}
+ */
+export function pendingDocumentsOf(pending) {
+  if (!pending?.documentIds) return [];
+  const { documentIds, ...shared } = pending;
+  return documentIds.map(documentId => ({ ...shared, documentId }));
+}
+
+/**
+ * What identifies the pending documents of a link: the system they come from, their ids and their
+ * scope; `null` for none.
+ *
+ * @param {{documentIds: string[], integration: string, searchProfile?: string}|null} pending
+ * @returns {string|null}
+ */
+export function pendingDocumentKey(pending) {
+  if (!pending?.documentIds?.length) return null;
+  return [pending.integration, pending.searchProfile || '', ...pending.documentIds].join('\u0000');
+}
+
+/**
+ * The documents a {@link pendingDocumentKey} stands for (without the `prefill`, which the key does
+ * not hold).
+ *
+ * @param {string} key
+ * @returns {{documentIds: string[], integration: string, searchProfile: string}}
+ */
+export function pendingOfKey(key) {
+  const [integration, searchProfile, ...documentIds] = key.split('\u0000');
+  return { documentIds, integration, searchProfile };
 }
 
 /**
