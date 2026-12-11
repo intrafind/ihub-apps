@@ -1,0 +1,178 @@
+# Walkthrough (screens and video)
+#
+# Shows a pull request's change of the UI with screens and a short video, so a
+# reviewer sees what a user or admin will see without checking the branch out.
+# The pull request adds or updates a journey under tests/walkthrough/
+# (`*.walkthrough.js`, written with tests/walkthrough/kit.js; CLAUDE.md, "Show
+# the Change in the PR", and docs/walkthroughs.md). This workflow plays it on a
+# fresh install in a real browser (tests/config/playwright.walkthrough.config.js:
+# the dev server with the local model stub, so no model key and no network) and
+# publishes the screens, the manifest and the video as the workflow artifact
+# `walkthrough-pr-<number>`, kept 30 days. Nothing is committed anywhere. The job
+# summary lists each journey's screens (title and what each shows) and the
+# video's chapters, for the "Screens and video" section of the PR body.
+#
+# - pull_request (opened, synchronize, reopened): only the journeys the pull
+#   request adds or changes compared with its target branch. A change to the kit,
+#   the summary script, the Playwright config or this file runs every journey,
+#   so the tooling is checked by what it makes. No journey changed: the job says
+#   so in the summary and succeeds without installing anything.
+# - workflow_dispatch: the journeys that match the input glob (default: all),
+#   uploaded as `walkthrough-<run id>`.
+#
+# A journey that does not run through fails the job: each step asserts what it
+# shows, so a broken walkthrough is a finding about the change. The artifact and
+# the summary are still written, with the failed test's trace under
+# test-results/. The job is not a required check, so a pull request without a
+# visible change is never held by it; there is deliberately no `paths:` filter,
+# because the journeys are chosen by the first step instead.
+
+name: Walkthrough
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      journeys:
+        description: 'Journey files to run: a glob under tests/walkthrough/.'
+        type: string
+        default: 'tests/walkthrough/**/*.walkthrough.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: walkthrough-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  walkthrough:
+    name: Walkthrough (screens and video)
+    runs-on: ubuntu-latest
+    # A fresh stack (about a minute) and, per journey, one play per look plus a
+    # slow recorded one (about 1.5 minutes for the example journey).
+    timeout-minutes: 30
+
+    env:
+      CI: 'true'
+      # Required by the server to boot in CI.
+      JWT_SECRET: ci-walkthrough-test-secret
+      NODE_ENV: development
+      ARTIFACT_NAME: ${{ github.event_name == 'pull_request' && format('walkthrough-pr-{0}', github.event.pull_request.number) || format('walkthrough-{0}', github.run_id) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The target branch is needed to find the journeys the pull request changed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Choose the journeys
+        id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          JOURNEY_GLOB: ${{ inputs.journeys }}
+        run: |
+          shopt -s globstar nullglob
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            # Expanded as a glob only (no eval); anything outside tests/walkthrough/ is dropped below.
+            # shellcheck disable=SC2206
+            candidates=( $JOURNEY_GLOB )
+          else
+            changed="$(git diff --name-only --diff-filter=AMR "origin/$BASE_REF...HEAD")"
+            tooling='tests/walkthrough/(kit\.js|summary\.mjs)|tests/config/playwright\.walkthrough\.config\.js|\.github/workflows/walkthrough\.yml'
+            if grep -qxE "$tooling" <<<"$changed"; then
+              echo "The walkthrough tooling changed: every journey runs."
+              candidates=( tests/walkthrough/**/*.walkthrough.js )
+            else
+              mapfile -t candidates < <(grep -E '^tests/walkthrough/.+\.walkthrough\.js$' <<<"$changed" || true)
+            fi
+          fi
+          journeys=()
+          for file in "${candidates[@]}"; do
+            if [[ "$file" =~ ^tests/walkthrough/.+\.walkthrough\.js$ && "$file" != tests/walkthrough/output/* && -f "$file" ]]; then
+              journeys+=("$file")
+            fi
+          done
+          : > "$RUNNER_TEMP/journeys.txt"
+          if [ "${#journeys[@]}" -gt 0 ]; then printf '%s\n' "${journeys[@]}" > "$RUNNER_TEMP/journeys.txt"; fi
+          echo "count=${#journeys[@]}" >> "$GITHUB_OUTPUT"
+          echo "Journeys to run (${#journeys[@]}):"
+          cat "$RUNNER_TEMP/journeys.txt"
+
+      - name: Set up Node.js
+        if: steps.select.outputs.count != '0'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        if: steps.select.outputs.count != '0'
+        run: npm run install:all
+
+      - name: Install Playwright browsers
+        if: steps.select.outputs.count != '0'
+        # --no-install: use the Playwright version pinned by the lockfile, never fetch one on demand.
+        run: npx --no-install playwright install --with-deps chromium
+
+      - name: Install ffmpeg for the .mp4, if the runner lacks it
+        if: steps.select.outputs.count != '0'
+        # Playwright records with its own ffmpeg (installed with chromium above); the
+        # system ffmpeg only converts the recording to an .mp4 that plays everywhere.
+        # The runner image lists no ffmpeg, so install it unless a later image brings one.
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -hide_banner -version | head -n 1
+          else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+
+      - name: Play the journeys
+        id: run
+        if: steps.select.outputs.count != '0'
+        # The job fails in the last step, after the artifact and the summary are written.
+        continue-on-error: true
+        # The Playwright config starts the stack on its own fresh contents directory first.
+        # Playwright reads each file argument as a regular expression: escape it and
+        # anchor its end, so `a[1].walkthrough.js` matches that file and no other.
+        run: |
+          mapfile -t filters < <(sed -E 's/[][\\.*^$+?(){}|]/\\&/g; s/$/$/' "$RUNNER_TEMP/journeys.txt")
+          npm run test:walkthrough -- "${filters[@]}"
+
+      - name: Upload the screens and videos
+        id: upload
+        if: ${{ !cancelled() && steps.select.outputs.count != '0' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: tests/walkthrough/output/
+          if-no-files-found: warn
+          retention-days: 30
+          # A re-run of the job uploads under the same name.
+          overwrite: true
+
+      - name: Job summary
+        if: ${{ !cancelled() }}
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          mapfile -t journeys < "$RUNNER_TEMP/journeys.txt"
+          node tests/walkthrough/summary.mjs \
+            --artifact "$ARTIFACT_NAME" \
+            --artifact-url "$ARTIFACT_URL" \
+            --run-url "$RUN_URL" \
+            --outcome "$OUTCOME" \
+            "${journeys[@]}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail when a journey did not run through
+        if: steps.run.outcome == 'failure'
+        run: |
+          echo "::error::A walkthrough journey failed; see the step 'Play the journeys' and the artifact's test-results/."
+          exit 1

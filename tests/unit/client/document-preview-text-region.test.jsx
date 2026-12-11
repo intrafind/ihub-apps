@@ -64,7 +64,7 @@ describe('Document text region', () => {
     expect(region).toHaveFocus();
     expect(region).toHaveAttribute('tabindex', '0');
     expect(region).toHaveAttribute('aria-keyshortcuts', 'Enter Shift+Enter');
-    expect(region).toHaveClass('focus-visible:ring-2', 'ring-inset', 'ring-indigo-500');
+    expect(region).toHaveClass('focus-visible:ring-2', 'ring-inset', 'ring-focus');
     expect(region).toContainElement(screen.getByTestId('text-passage-viewer'));
     unmount();
   });
