@@ -245,32 +245,53 @@ function parseScalar(token, percentScale) {
  * `lch()` C 100 % = 150; `oklab()`/`oklch()` L 100 % = 1, a/b/C 100 % = 0.4;
  * `hwb()` whiteness/blackness are percentages or numbers 0–100.
  */
-const SPACE_SYNTAX_PARSERS = new Map(
-  Object.entries({
-    lab: ([l, a, b]) => {
-      const L = clamp(parseScalar(l, 100), 0, 100);
-      return labToRgb(L, parseScalar(a, 125), parseScalar(b, 125));
-    },
-    lch: ([l, c, h]) => {
-      const L = clamp(parseScalar(l, 100), 0, 100);
-      return labToRgb(...polarToRectangular(L, parseScalar(c, 150), parseHue(h, true)));
-    },
-    oklab: ([l, a, b]) => {
-      const L = clamp(parseScalar(l, 1), 0, 1);
-      return oklabToRgb([L, parseScalar(a, 0.4), parseScalar(b, 0.4)]);
-    },
-    oklch: ([l, c, h]) => {
-      const L = clamp(parseScalar(l, 1), 0, 1);
-      return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
-    },
-    hwb: ([h, w, b]) =>
-      hwbToRgb(
-        parseHue(h, true),
-        clamp(parseScalar(w, 100) / 100, 0, 1),
-        clamp(parseScalar(b, 100) / 100, 0, 1)
-      )
-  })
-);
+const SPACE_SYNTAX_PARSERS = Object.freeze({
+  lab: ([l, a, b]) => {
+    const L = clamp(parseScalar(l, 100), 0, 100);
+    return labToRgb(L, parseScalar(a, 125), parseScalar(b, 125));
+  },
+  lch: ([l, c, h]) => {
+    const L = clamp(parseScalar(l, 100), 0, 100);
+    return labToRgb(...polarToRectangular(L, parseScalar(c, 150), parseHue(h, true)));
+  },
+  oklab: ([l, a, b]) => {
+    const L = clamp(parseScalar(l, 1), 0, 1);
+    return oklabToRgb([L, parseScalar(a, 0.4), parseScalar(b, 0.4)]);
+  },
+  oklch: ([l, c, h]) => {
+    const L = clamp(parseScalar(l, 1), 0, 1);
+    return oklabToRgb(polarToRectangular(L, parseScalar(c, 0.4), parseHue(h, true)));
+  },
+  hwb: ([h, w, b]) =>
+    hwbToRgb(
+      parseHue(h, true),
+      clamp(parseScalar(w, 100) / 100, 0, 1),
+      clamp(parseScalar(b, 100) / 100, 0, 1)
+    )
+});
+
+/**
+ * The parser of a colour function, chosen by a fixed list: a name from the input
+ * is compared, never used to look a method up.
+ * @param {string} name - The function name
+ * @returns {((channels: string[]) => RgbColor)|null}
+ */
+function spaceSyntaxParser(name) {
+  switch (name) {
+    case 'lab':
+      return SPACE_SYNTAX_PARSERS.lab;
+    case 'lch':
+      return SPACE_SYNTAX_PARSERS.lch;
+    case 'oklab':
+      return SPACE_SYNTAX_PARSERS.oklab;
+    case 'oklch':
+      return SPACE_SYNTAX_PARSERS.oklch;
+    case 'hwb':
+      return SPACE_SYNTAX_PARSERS.hwb;
+    default:
+      return null;
+  }
+}
 
 /**
  * Parses `lab()`, `lch()`, `oklab()`, `oklch()` or `hwb()` (space syntax only,
@@ -281,8 +302,7 @@ const SPACE_SYNTAX_PARSERS = new Map(
  * @returns {RgbColor|null}
  */
 function parseSpaceSyntaxColor(name, args) {
-  // A Map, so a name from the input can never reach an inherited method.
-  const parse = SPACE_SYNTAX_PARSERS.get(name);
+  const parse = spaceSyntaxParser(name);
   if (!parse || args.includes(',')) return null;
   const split = splitFunctionArgs(args);
   if (!split) return null;
