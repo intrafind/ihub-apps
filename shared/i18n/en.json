@@ -107,9 +107,7 @@
     "favorite": "Favorite",
     "unfavorite": "Unfavorite",
     "promptSearch": {
-      "placeholder": "Search prompts...",
       "appSpecific": "app",
-      "skill": "skill",
       "viewAll": "View all prompts"
     },
     "magicPrompt": "Magic prompt",
@@ -227,8 +225,6 @@
     "view": "View"
   },
   "chatActions": {
-    "menu": "Actions menu",
-    "quickActions": "Quick Actions",
     "attachFile": "Attach File",
     "undoMagicPrompt": "Undo magic prompt"
   },
@@ -546,7 +542,6 @@
       "clearCache": "Clear Cache & Reload",
       "canvas": "Canvas",
       "share": "Share",
-      "canvasMode": "Canvas Mode",
       "answerQuestionAbove": "Please answer the question above to continue",
       "optionalMessagePlaceholder": "Type here (optional)..."
     },
@@ -647,9 +642,6 @@
     "sourcePassage": {
       "less": "less",
       "more": "more"
-    },
-    "input": {
-      "contextSection": "Message context"
     },
     "pending": {
       "steer": "Will be read at the next step",
@@ -12604,17 +12596,6 @@
       "mine": "My prompts",
       "shared": "Shared with me"
     },
-    "groups": {
-      "favorites": "Favorites",
-      "global": "Global prompts",
-      "mine": "My prompts",
-      "recent": "Recently used",
-      "shared": "Shared with me",
-      "skills": "Skills",
-      "mySkills": "My skills",
-      "sharedSkills": "Shared skills",
-      "serverSkills": "Skills of connected servers"
-    },
     "history": {
       "current": "current",
       "restore": "Restore this version",
@@ -13930,8 +13911,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Search integrations",
-    "searchPlaceholder": "Search integrations…",
     "attach": "Attach",
     "upload": "Upload file",
     "imageGeneration": "Image generation",

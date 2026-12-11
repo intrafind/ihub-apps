@@ -107,9 +107,7 @@
     "favorite": "Favorisieren",
     "unfavorite": "Defavorisieren",
     "promptSearch": {
-      "placeholder": "Prompts durchsuchen...",
       "appSpecific": "App",
-      "skill": "Skill",
       "viewAll": "Alle Prompts anzeigen"
     },
     "toggleImageUpload": "Bild-Upload umschalten",
@@ -229,8 +227,6 @@
     "view": "Anzeigen"
   },
   "chatActions": {
-    "menu": "Aktionsmenü",
-    "quickActions": "Schnellaktionen",
     "attachFile": "Datei anhängen",
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
@@ -297,9 +293,6 @@
     "sourcePassage": {
       "more": "mehr",
       "less": "weniger"
-    },
-    "input": {
-      "contextSection": "Nachrichtenkontext"
     },
     "modelSelector": {
       "noModels": "Keine Modelle verfügbar"
@@ -685,7 +678,6 @@
       "clearCache": "Cache leeren und neu laden",
       "canvas": "Canvas",
       "share": "Teilen",
-      "canvasMode": "Canvas-Modus",
       "answerQuestionAbove": "Bitte beantworten Sie die Frage oben, um fortzufahren",
       "optionalMessagePlaceholder": "Hier eingeben (optional)..."
     },
@@ -12603,17 +12595,6 @@
       "mine": "Meine Prompts",
       "shared": "Mit mir geteilt"
     },
-    "groups": {
-      "favorites": "Favoriten",
-      "global": "Globale Prompts",
-      "mine": "Meine Prompts",
-      "recent": "Zuletzt verwendet",
-      "shared": "Mit mir geteilt",
-      "skills": "Skills",
-      "mySkills": "Meine Skills",
-      "sharedSkills": "Geteilte Skills",
-      "serverSkills": "Skills verbundener Server"
-    },
     "history": {
       "current": "aktuell",
       "restore": "Diese Version wiederherstellen",
@@ -13929,8 +13910,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Integrationen durchsuchen",
-    "searchPlaceholder": "Integrationen durchsuchen…",
     "attach": "Anhängen",
     "upload": "Datei hochladen",
     "imageGeneration": "Bildgenerierung",

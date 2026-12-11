@@ -137,7 +137,7 @@ describe('the skill groups of the picker (usePromptSearchItems)', () => {
     const { result } = renderHook(() => usePromptSearchItems({ isOpen: true, ...options }));
     await waitFor(() => expect(fetchPrompts).toHaveBeenCalled());
     await waitFor(() => expect(result.current.searchItems.length).toBeGreaterThan(0));
-    return result.current.searchItems.map(item => [item.name, result.current.groupOf(item)]);
+    return result.current.searchItems.map(item => [item.name, item.group]);
   }
 
   test('global skills of the app first, then my skills, then shared skills', async () => {
@@ -210,6 +210,6 @@ describe('skills of connected MCP servers in the picker', () => {
     );
     await waitFor(() => expect(result.current.searchItems).toHaveLength(1));
     expect(fetchSkills).toHaveBeenCalledWith(undefined, { skipCache: true, appId: 'ops' });
-    expect(result.current.groupOf(result.current.searchItems[0])).toBe(PICKER_SKILL_GROUPS.server);
+    expect(result.current.searchItems[0].group).toBe(PICKER_SKILL_GROUPS.server);
   });
 });
