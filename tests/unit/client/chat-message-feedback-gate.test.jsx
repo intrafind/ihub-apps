@@ -64,6 +64,9 @@ const assistantMessage = {
   content: 'Paris is the capital of France.'
 };
 
+// An app that keeps the five stars; the gate is the same for thumbs (below).
+const STARS_APP = { id: 'chat', features: { feedbackStyle: 'stars' } };
+
 function renderMessage({ features = {}, app = null } = {}) {
   mockPlatformConfig.featuresMap = features;
   return render(
@@ -73,19 +76,19 @@ function renderMessage({ features = {}, app = null } = {}) {
 
 describe('ChatMessage feedback gate', () => {
   it('shows the rating when nothing opted out', () => {
-    renderMessage({ features: {}, app: { id: 'chat' } });
+    renderMessage({ features: {}, app: STARS_APP });
     expect(screen.getByTestId('star-rating')).toBeInTheDocument();
   });
 
   it('hides the rating when the platform flag is off', () => {
-    renderMessage({ features: { feedback: false }, app: { id: 'chat' } });
+    renderMessage({ features: { feedback: false }, app: STARS_APP });
     expect(screen.queryByTestId('star-rating')).not.toBeInTheDocument();
   });
 
   it('hides the rating for an app that opted out', () => {
     renderMessage({
       features: { feedback: true },
-      app: { id: 'chat', features: { feedback: false } }
+      app: { id: 'chat', features: { feedback: false, feedbackStyle: 'stars' } }
     });
     expect(screen.queryByTestId('star-rating')).not.toBeInTheDocument();
   });
@@ -93,8 +96,17 @@ describe('ChatMessage feedback gate', () => {
   it('keeps the rating for an app that did not opt out', () => {
     renderMessage({
       features: { feedback: true },
-      app: { id: 'chat', features: { compareMode: { enabled: true } } }
+      app: { id: 'chat', features: { compareMode: { enabled: true }, feedbackStyle: 'stars' } }
     });
     expect(screen.getByTestId('star-rating')).toBeInTheDocument();
+  });
+
+  it('applies the same gate to the thumbs, the default style', () => {
+    const { unmount } = renderMessage({ features: {}, app: { id: 'chat' } });
+    expect(screen.getByTestId('feedback-thumbs')).toBeInTheDocument();
+    expect(screen.queryByTestId('star-rating')).not.toBeInTheDocument();
+    unmount();
+    renderMessage({ features: { feedback: false }, app: { id: 'chat' } });
+    expect(screen.queryByTestId('feedback-thumbs')).not.toBeInTheDocument();
   });
 });

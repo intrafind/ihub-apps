@@ -26,11 +26,6 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: path => path
 }));
 
-let mockLookFlagOn = true;
-jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
-  useFeatureFlags: () => ({ isEnabled: id => id === 'intrafindLook' && mockLookFlagOn })
-}));
-
 /** Fills `{{x}}` placeholders of the English fallback. */
 const t = (key, fallback, options = {}) =>
   typeof fallback === 'string'
@@ -137,12 +132,12 @@ describe('IfinderThemeImport', () => {
     expect(onUpdate.mock.calls[0][0].theme).toEqual({ look: 'intrafind' });
   });
 
-  it('appears in the Style Editor only while the IntraFind look switch is on', () => {
-    mockLookFlagOn = false;
-    const { unmount } = render(<StyleEditor config={{ theme: {} }} onUpdate={() => {}} t={t} />);
-    expect(screen.queryByTestId('ifinder-theme-import')).toBeNull();
+  it('appears in the Style Editor, in both looks', () => {
+    const { unmount } = render(
+      <StyleEditor config={{ theme: { look: 'classic' } }} onUpdate={() => {}} t={t} />
+    );
+    expect(screen.getByTestId('ifinder-theme-import')).toBeInTheDocument();
     unmount();
-    mockLookFlagOn = true;
     render(<StyleEditor config={{ theme: {} }} onUpdate={() => {}} t={t} />);
     expect(screen.getByTestId('ifinder-theme-import')).toBeInTheDocument();
   });

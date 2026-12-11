@@ -13,12 +13,11 @@ import {
 import { isAnswerToolbarPinned } from '../../../client/src/features/chat/utils/answerToolbar';
 
 /**
- * The answer patterns of the iAssistant look (#4224), behind the internal
- * switch `features.intrafindLook`: the answer header, the toolbar that stays
- * visible on the newest answer, and thumbs feedback (up records 5 at once,
- * down records 1 with an optional comment on Send, Cancel records nothing).
- * Stars stay available as the app setting `features.feedbackStyle: 'stars'`,
- * and with the switch off the message is as before.
+ * The answer patterns of the iAssistant look (#4224), on for every install
+ * since iHub 6: the answer header, the toolbar that stays visible on the
+ * newest answer, and thumbs feedback (up records 5 at once, down records 1
+ * with an optional comment on Send, Cancel records nothing). Stars stay
+ * available as the app setting `features.feedbackStyle: 'stars'`.
  */
 
 jest.mock('react-i18next', () => ({
@@ -74,8 +73,7 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 const answer = { id: 'msg-1', role: 'assistant', content: 'Paris is the capital of France.' };
 const app = { id: 'chat', name: { en: 'Chat Assistant' }, color: '#123456' };
 
-function renderAnswer({ family = true, appConfig = app, latest = true, message = answer } = {}) {
-  mockPlatformConfig.featuresMap = family ? { intrafindLook: true } : {};
+function renderAnswer({ appConfig = app, latest = true, message = answer } = {}) {
   return render(
     <ChatMessage
       message={message}
@@ -95,14 +93,12 @@ beforeEach(() => {
 });
 
 describe('feedback style', () => {
-  it('is stars while the switch is off, whatever the app says', () => {
-    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'thumbs' } }, false)).toBe('stars');
-  });
-
-  it('is thumbs by default while the switch is on, and stars when the app asks', () => {
-    expect(resolveFeedbackStyle({}, true)).toBe('thumbs');
-    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'stars' } }, true)).toBe('stars');
-    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'other' } }, true)).toBe('thumbs');
+  it('is thumbs by default, and stars when the app asks', () => {
+    expect(resolveFeedbackStyle({})).toBe('thumbs');
+    expect(resolveFeedbackStyle(null)).toBe('thumbs');
+    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'thumbs' } })).toBe('thumbs');
+    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'stars' } })).toBe('stars');
+    expect(resolveFeedbackStyle({ features: { feedbackStyle: 'other' } })).toBe('thumbs');
   });
 
   it('maps a stored rating back to its thumb', () => {
@@ -114,13 +110,12 @@ describe('feedback style', () => {
 
 describe('toolbar visibility rule', () => {
   const base = {
-    family: true,
     isUser: false,
     isLatestAssistantMessage: false,
     coarsePointer: false
   };
 
-  it('pins the newest answer with the patterns on', () => {
+  it('pins the newest answer', () => {
     expect(isAnswerToolbarPinned({ ...base, isLatestAssistantMessage: true })).toBe(true);
     expect(isAnswerToolbarPinned(base)).toBe(false);
   });
@@ -128,17 +123,6 @@ describe('toolbar visibility rule', () => {
   it('pins every row on a touch screen', () => {
     expect(isAnswerToolbarPinned({ ...base, coarsePointer: true })).toBe(true);
     expect(isAnswerToolbarPinned({ ...base, isUser: true, coarsePointer: true })).toBe(true);
-  });
-
-  it('pins nothing with the patterns off', () => {
-    expect(
-      isAnswerToolbarPinned({
-        ...base,
-        family: false,
-        isLatestAssistantMessage: true,
-        coarsePointer: true
-      })
-    ).toBe(false);
   });
 });
 
@@ -287,16 +271,5 @@ describe('ChatMessage with the iAssistant patterns', () => {
     act(() => screen.getByRole('button', { name: 'More copy options' }).focus());
     fireEvent.keyDown(document.activeElement, { key: 'ArrowRight' });
     expect(star).toHaveFocus();
-  });
-});
-
-describe('ChatMessage with the switch off', () => {
-  it('renders today’s UI: stars, no header, no toolbar', () => {
-    renderAnswer({ family: false, appConfig: { ...app, features: { feedbackStyle: 'thumbs' } } });
-    expect(screen.getByTestId('star-rating')).toBeInTheDocument();
-    expect(screen.queryByTestId('feedback-thumbs')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('answer-header')).not.toBeInTheDocument();
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
-    expect(screen.getByTestId('message-sender-label')).toBeInTheDocument();
   });
 });

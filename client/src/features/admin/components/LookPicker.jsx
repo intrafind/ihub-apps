@@ -52,16 +52,27 @@ function LookStrip({ look, mode, theme }) {
 /**
  * The look picker of Admin → UI Customization → Theme & styles: IntraFind or
  * Classic, as two radio cards with a light and a dark strip of each look's
- * colours. Shown only while the internal switch `features.intrafindLook` is on.
+ * colours.
  *
  * @param {Object} props
  * @param {'intrafind'|'classic'} props.value - The draft look
  * @param {(look: 'intrafind'|'classic') => void} props.onChange
  * @param {Object} props.theme - The draft `ui.json` `theme`
+ * @param {boolean} [props.customCssHint=false] - Show the hint that the
+ *   install stays on Classic because of its custom CSS
+ *   (`suggestsIntrafindLook`, utils/lookPreview.js)
+ * @param {() => void} [props.onShowCustomCss] - Opens the Custom CSS section
  * @param {Function} props.t - i18n translate
  * @returns {JSX.Element}
  */
-export default function LookPicker({ value, onChange, theme, t }) {
+export default function LookPicker({
+  value,
+  onChange,
+  theme,
+  customCssHint = false,
+  onShowCustomCss,
+  t
+}) {
   const radio = useRadioGroup({ ids: LOOKS, selected: value, onSelect: onChange });
   const labels = {
     intrafind: {
@@ -127,6 +138,29 @@ export default function LookPicker({ value, onChange, theme, t }) {
           );
         })}
       </div>
+      {customCssHint && (
+        <div
+          role="note"
+          data-testid="look-custom-css-hint"
+          className="mt-3 rounded-md border border-line bg-info-subtle p-3 text-sm text-fg"
+        >
+          <p>
+            {t(
+              'admin.ui.styles.look.customCssHint',
+              'This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.'
+            )}
+          </p>
+          {onShowCustomCss && (
+            <button
+              type="button"
+              onClick={onShowCustomCss}
+              className="mt-2 font-medium text-link underline hover:no-underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus rounded-sm"
+            >
+              {t('admin.ui.styles.look.customCssShow', 'Show custom CSS')}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -131,8 +131,8 @@ IHUB_UI__PWA__ENABLED=true
 `IHUB_FEATURES__<FEATURE_ID>` switches one feature on or off, whatever **Admin → Features** says. Write the feature id in `UPPER_SNAKE_CASE`.
 
 ```bash
-# Switch on the IntraFind look (features.json → intrafindLook), as nightly, demo and test builds do
-IHUB_FEATURES__INTRAFIND_LOOK=true
+# Switch on messages while iHub is working (features.json → steering)
+IHUB_FEATURES__STEERING=true
 
 # Switch off tools (features.json → tools)
 IHUB_FEATURES__TOOLS=false
@@ -140,7 +140,7 @@ IHUB_FEATURES__TOOLS=false
 
 - The value must be `true`, `false`, `1`, `0`, `on`, `off`, `yes` or `no`, in any letter case. iHub ignores any other value and logs a warning.
 - **Admin → Features** shows a feature set this way with the label **Set by the server**, and you cannot change its switch there.
-- `INTRAFIND_LOOK` is an internal switch: it is not on the Features page, and only this variable turns it on.
+- `IHUB_FEATURES__INTRAFIND_LOOK` no longer has an effect: since iHub 6 the IntraFind look is the standard. Remove it from your deployment; choose the look under **Admin → UI Customization → Theme & styles → Look**.
 
 ### Docker Compose example
 

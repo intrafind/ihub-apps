@@ -201,7 +201,7 @@ How `/api/theme.css` writes the tokens:
 | `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
 | all others | themselves, under the light-only selector | light, and not with enhanced contrast |
 
-A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies only while `features.intrafindLook` is on (`generateThemeCSS(theme, { importEnabled })`), like the editor that shows it.
+A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies in both looks.
 
 ## Host theme bridge
 
@@ -307,10 +307,9 @@ A look is one set of token values. There are two:
 
 | Input | Where |
 | --- | --- |
-| `features.intrafindLook` | Internal switch (`internal: true` in `server/featureRegistry.js`, so not on **Admin → Features**). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md#features)). With it off, every install is Classic. |
-| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
+| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. Since iHub 6 there is no switch: `V276__intrafind_look.js` moved installs with custom CSS to `classic` ([Configuration migrations](configuration-migrations.md#the-intrafind-look-migration-v276)). |
 
-The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+The server resolves it (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
 
 The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark, and 7:1 text with enhanced contrast. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
 

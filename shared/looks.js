@@ -8,11 +8,10 @@
  * - `intrafind`: iFinder's colours, Lato, shadows, radii and focus ring
  *   (client/src/styles/looks/intrafind.css).
  *
- * Which look a page shows depends on the internal switch `features.intrafindLook`
- * and on `ui.json` `theme.look`. The server resolves it ({@link resolveLook}) and
- * sends the result as `look` with `/api/configs/ui`, so every client surface (web
- * app, Outlook add-in, browser extension, Nextcloud) gets the same answer
- * without reading the feature flags.
+ * Which look a page shows depends on `ui.json` `theme.look`: IntraFind unless
+ * an admin chose Classic. The server resolves it ({@link resolveLook}) and sends
+ * the result as `look` with `/api/configs/ui`, so every client surface (web
+ * app, Outlook add-in, browser extension, Nextcloud) gets the same answer.
  *
  * This module also holds the resolved IntraFind token values and the colour
  * pairs the look promises to keep readable; tests/unit/client/look-contrast.test.js
@@ -24,16 +23,16 @@
 
 import { mixOklab, toHex } from './theme/contrast.js';
 
-/** The feature id of the internal switch that makes the IntraFind look available. */
-export const LOOK_FEATURE_ID = 'intrafindLook';
-
 /** The looks, in the order the admin picker shows them. */
 export const LOOKS = Object.freeze(['intrafind', 'classic']);
 
-/** The look of a `ui.json` without `theme.look`, while the switch is on. */
+/** The look of a `ui.json` without `theme.look`: the standard since iHub 6. */
 export const DEFAULT_LOOK = 'intrafind';
 
-/** The look when the switch is off, and the fallback for anything unknown. */
+/**
+ * The look of a page that has no valid look yet (no `data-look`, a response
+ * without `look`): the token defaults in tokens.css.
+ */
 export const FALLBACK_LOOK = 'classic';
 
 /**
@@ -48,21 +47,18 @@ export function parseLook(value) {
 }
 
 /**
- * The look a page shows.
+ * The look a page shows: the admin's `theme.look`, where a missing or unknown
+ * value means IntraFind.
  *
- * With the switch off every install is Classic. With it on, the admin's
- * `theme.look` decides, and a missing or unknown value means IntraFind.
- *
- * @param {boolean} flagOn - Whether `features.intrafindLook` is on
  * @param {{ look?: string }|null|undefined} theme - `ui.json` `theme`
  * @returns {'intrafind'|'classic'}
  * @example
- * resolveLook(false, { look: 'intrafind' }); // 'classic'
- * resolveLook(true, {});                     // 'intrafind'
- * resolveLook(true, { look: 'classic' });    // 'classic'
+ * resolveLook({});                   // 'intrafind'
+ * resolveLook({ look: 'classic' });  // 'classic'
+ * resolveLook(undefined);            // 'intrafind'
  */
-export function resolveLook(flagOn, theme) {
-  return flagOn && theme?.look !== 'classic' ? 'intrafind' : 'classic';
+export function resolveLook(theme) {
+  return theme?.look === 'classic' ? 'classic' : DEFAULT_LOOK;
 }
 
 /**

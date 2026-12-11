@@ -4737,9 +4737,9 @@
         "maxVideoSizeHelp": "Bis zu 51200 MB (50 GB). Mit Audio-Extraktion kann eine MP4- oder MOV-Datei beliebig groß sein: Es wird nur ihr Ton gelesen. Andere Formate (WebM, MKV, ...) und Videos, die unverändert gesendet werden, funktionieren bis 2 GB. Jeder Dateityp hat sein eigenes Limit.",
         "supportedVideoFormats": "Unterstützte Videoformate",
         "feedback": "Antwort-Feedback",
-        "feedbackDesc": "Benutzer die Antworten dieser App mit Sternen und einem optionalen Kommentar bewerten lassen",
+        "feedbackDesc": "Benutzer die Antworten dieser App mit Daumen hoch oder runter (oder fünf Sternen) und einem optionalen Kommentar bewerten lassen",
         "enableFeedback": "Antwort-Feedback aktivieren",
-        "feedbackNote": "Wenn deaktiviert, ist die Sternebewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
+        "feedbackNote": "Wenn deaktiviert, ist die Bewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
         "platformDefaultService": "Plattform-Standard ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Zeilen in einem neuen Chat",
@@ -7117,7 +7117,9 @@
           "classicHint": "Das Aussehen früherer Versionen",
           "fromLook": "Aus dem IntraFind-Erscheinungsbild",
           "fromLight": "Aus der Farbe des hellen Modus",
-          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe.",
+          "customCssHint": "Diese Installation bleibt beim Erscheinungsbild Klassisch, weil sie eigenes CSS hat, das dafür geschrieben wurde. Prüfen Sie Ihr eigenes CSS im IntraFind-Erscheinungsbild, wählen Sie dann IntraFind und speichern Sie.",
+          "customCssShow": "Eigenes CSS anzeigen"
         },
         "ifinderImport": {
           "title": "iFinder-Theme importieren",

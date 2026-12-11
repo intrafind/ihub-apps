@@ -1,5 +1,41 @@
 # Breaking Changes — Unreleased
 
+## iHub 6: the IntraFind look is the standard for every install
+
+**For:** admins · **Action:** recommended after upgrading, required if you use custom CSS
+
+**Affects you if:** you upgrade an existing iHub. If you set custom CSS under **Admin → UI
+Customization → Theme & styles → Custom CSS** (`customStyles.css`), read the steps below.
+
+![Theme & styles of an install with custom CSS: Classic is chosen, and a note explains how to switch](../../assets/screenshots/releases/ihub6-classic-custom-css.png)
+
+iHub now looks like iFinder: its colours, the Lato font and its shapes, in light mode, dark mode
+and with enhanced contrast. Answers name the app and say *AI-generated*, are rated with thumbs, and
+`+` and `/` open one menu. The upgrade adjusts your theme once:
+
+- Shipped colours are removed, so the IntraFind colours show. Colours you changed stay and apply.
+- A changed header colour becomes your primary colour, so your brand carries over.
+- An install with custom CSS stays on **Classic**, the earlier look. **Theme & styles → Look**
+  says so and offers **Show custom CSS**.
+- **Import iFinder theme** takes your iFinder colours into iHub. Inside iFinder, iHub takes
+  iFinder's colours on its own.
+
+**What to do:**
+
+1. Open iHub in light and dark mode and check your colours.
+2. With custom CSS: in a test install, choose **IntraFind**, then check rules that set colours on
+   `header`, `.bg-indigo-*` or `.text-indigo-*`; `font-family` on `body` or `*`; `border-radius`
+   or `box-shadow` on cards, buttons and inputs; global `input` and `select` rules. Then choose
+   **Look → IntraFind** and save.
+3. To keep stars for an app, choose **Admin → Apps → (app) → Response Feedback → Rating → Five
+   stars**.
+4. Remove `IHUB_FEATURES__INTRAFIND_LOOK` from your deployment. It has no effect any more.
+
+**If you do nothing:** iHub shows the IntraFind look and thumbs. An install with custom CSS keeps
+the Classic look until you switch.
+
+**Learn more:** [Look](../../ui.md#look) · [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
 ## Theme: the colours under Theme & styles now take effect
 
 **For:** admins · **Action:** recommended after upgrading, only if you changed theme colours

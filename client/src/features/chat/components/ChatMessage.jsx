@@ -83,7 +83,6 @@ import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/mo
 import AnswerHeader from './AnswerHeader';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
 import ActionMenu from '../../../shared/components/ActionMenu';
-import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import useRovingToolbar from '../../../shared/hooks/useRovingToolbar';
 import {
@@ -184,10 +183,8 @@ function ChatMessage({
   // `features.feedback` says so. One check for every surface: ChatMessage is
   // what main chat, compare mode, canvas and the Office add-in all render.
   const feedbackEnabled = featureFlags.isBothEnabled(app, 'feedback', true);
-  // The iAssistant patterns (features.intrafindLook): answer header, toolbar,
-  // thumbs. With the switch off the message renders as before.
-  const family = useFamilyPatterns();
-  const feedbackStyle = resolveFeedbackStyle(app, family);
+  // The iAssistant patterns: answer header, toolbar, thumbs (or the app's stars).
+  const feedbackStyle = resolveFeedbackStyle(app);
   // A touch screen has no hover to reveal the toolbar: it stays visible there.
   const coarsePointer = useMediaQuery('(hover: none)');
   const answerToolbar = useRovingToolbar();
@@ -272,9 +269,8 @@ function ChatMessage({
     (basisEntries(message.answerBasis, message.workflowResult).length > 0 ||
       splitScope(message.knowledgeScope).unavailable.length > 0);
   const showSourcesBlock = !isUser && finished && (hasList || hasResults);
-  // With the iAssistant patterns the basis chip sits in the answer header.
-  const basisInFooter = showAnswerBasis && !family;
-  const showFooterRow = !isUser && finished && (hasResults || basisInFooter);
+  // The basis chip sits in the answer header, so the footer row only lists results.
+  const showFooterRow = !isUser && finished && hasResults;
   // `@container`: the basis chip drops its nouns when the row is narrow (the Office taskpane).
   // A size container adds no width to the bubble around it, so a one-word answer ("OK")
   // would squeeze the chip down to its icon; the intrinsic width stands in for the row's
@@ -958,12 +954,10 @@ function ChatMessage({
   // iAssistant patterns: the "<App> · AI-generated" line names the answer, so the
   // answer is a group labelled by it (and needs no hidden sender label).
   // Not while the answer has no words yet: the placeholder is not an answer.
-  const showAnswerHeader =
-    family && !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
+  const showAnswerHeader = !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
   // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
-  const showAnswerToolbar = family && !isUser;
+  const showAnswerToolbar = !isUser;
   const toolbarPinned = isAnswerToolbarPinned({
-    family,
     isUser,
     isLatestAssistantMessage,
     coarsePointer
@@ -1315,19 +1309,6 @@ function ChatMessage({
                   citations={citationView}
                   onOpenInApp={onOpenSourceInApp}
                   entryHidden={!finished}
-                />
-              )}
-              {basisInFooter && (
-                <AnswerBasis
-                  className="ms-auto"
-                  answerBasis={message.answerBasis}
-                  workflowResult={message.workflowResult}
-                  knowledgeScope={message.knowledgeScope}
-                  provenance={message.provenance}
-                  images={message.images}
-                  chatId={chatId}
-                  models={models}
-                  newest={isLatestAssistantMessage}
                 />
               )}
             </div>

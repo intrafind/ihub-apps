@@ -221,8 +221,6 @@ function ImportPreview({ look, theme, t }) {
  * into the draft configuration as `theme.imported`; the page's Save stores
  * them, and the server checks them again. **Remove import** takes them out.
  *
- * Shown only while the internal switch `features.intrafindLook` is on.
- *
  * @param {Object} props
  * @param {Object} props.config - The draft `ui.json`
  * @param {(config: Object) => void} props.onUpdate - Replaces the draft

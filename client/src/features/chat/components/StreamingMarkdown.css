@@ -170,91 +170,42 @@
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  min-width: 1.15rem;
-  height: 1.15rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
   padding: 0 0.25rem;
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
-  border-radius: 9999px;
+  /* Square-cornered chips in the primary tint (the iAssistant patterns). Dark
+     mode and both looks use the same tokens. */
+  border-radius: 4px;
   text-decoration: none !important;
   cursor: pointer;
-  background-color: rgb(224, 231, 255);
-  color: rgb(67, 56, 202) !important;
+  background-color: var(--if-primary-subtle);
+  color: var(--if-primary-fg) !important;
   transition:
     background-color 0.15s,
     color 0.15s;
 }
 
+/* Hover and the active chip take the stronger tint with the body colour (the
+   muted colour fails on it). */
 .streaming-markdown a.source-citation:hover,
 .streaming-markdown a.source-citation.source-citation-active {
-  background-color: rgb(79, 70, 229);
-  color: #fff !important;
-}
-
-.streaming-markdown a.source-citation:focus-visible {
-  outline: 2px solid rgb(99, 102, 241);
-  outline-offset: 1px;
-}
-
-[data-theme='dark'] .streaming-markdown a.source-citation {
-  background-color: rgba(99, 102, 241, 0.3);
-  color: rgb(199, 210, 254) !important;
-}
-
-[data-theme='dark'] .streaming-markdown a.source-citation:hover,
-[data-theme='dark'] .streaming-markdown a.source-citation.source-citation-active {
-  background-color: rgb(99, 102, 241);
-  color: #fff !important;
-}
-
-.streaming-markdown .source-citation-passage {
-  background-color: rgba(250, 204, 21, 0.18);
-  box-shadow: 0 0 0 0.25rem rgba(250, 204, 21, 0.18);
-  border-radius: 0.25rem;
-  transition: background-color 0.15s;
-}
-
-[data-theme='dark'] .streaming-markdown .source-citation-passage {
-  background-color: rgba(250, 204, 21, 0.12);
-  box-shadow: 0 0 0 0.25rem rgba(250, 204, 21, 0.12);
-}
-
-/*
- * iAssistant patterns (features.intrafindLook): square-cornered citation chips
- * in the primary tint, 12px text. Hover and the active chip take the stronger
- * tint with the body colour (the muted colour fails on it). Dark mode uses the
- * same tokens.
- */
-[data-patterns='family'] .streaming-markdown a.source-citation,
-[data-patterns='family'][data-theme='dark'] .streaming-markdown a.source-citation {
-  border-radius: 4px;
-  background-color: var(--if-primary-subtle);
-  color: var(--if-primary-fg) !important;
-  font-size: 0.75rem;
-  height: 1.25rem;
-  min-width: 1.25rem;
-}
-
-[data-patterns='family'] .streaming-markdown a.source-citation:hover,
-[data-patterns='family'] .streaming-markdown a.source-citation.source-citation-active,
-[data-patterns='family'][data-theme='dark'] .streaming-markdown a.source-citation:hover,
-[data-patterns='family'][data-theme='dark']
-  .streaming-markdown
-  a.source-citation.source-citation-active {
   background-color: var(--if-primary-subtle-strong);
   color: var(--if-fg) !important;
 }
 
-[data-patterns='family'] .streaming-markdown a.source-citation:focus-visible {
+.streaming-markdown a.source-citation:focus-visible {
   outline: 2px solid var(--if-focus);
   outline-offset: 2px;
 }
 
-[data-patterns='family'] .streaming-markdown .source-citation-passage,
-[data-patterns='family'][data-theme='dark'] .streaming-markdown .source-citation-passage {
+.streaming-markdown .source-citation-passage {
   background-color: var(--if-highlight);
   box-shadow: 0 0 0 0.25rem var(--if-highlight);
+  border-radius: 0.25rem;
+  transition: background-color 0.15s;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -59,8 +59,7 @@ The feedback feature allows users to rate AI-generated responses and provide opt
 
 ### Thumbs Up and Down
 
-In the IntraFind look (an internal switch while the look is built), answers are rated with thumbs
-by default:
+Since iHub 6, answers are rated with thumbs by default, in both looks:
 
 - **Helpful** (thumbs up) is stored as rating **5**, at once.
 - **Not helpful** (thumbs down) asks *What went wrong?* and is stored as rating **1** with the
@@ -84,8 +83,7 @@ stars for an app, choose **Rating → Five stars** under **Admin → Apps → (a
 }
 ```
 
-**Default**: absent, which means thumbs in the IntraFind look. Without the IntraFind look every app
-shows stars.
+**Default**: absent, which means thumbs. Before iHub 6 every app showed stars.
 
 ### Technical Flow
 

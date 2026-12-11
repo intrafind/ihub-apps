@@ -3920,22 +3920,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -5584,22 +5569,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"

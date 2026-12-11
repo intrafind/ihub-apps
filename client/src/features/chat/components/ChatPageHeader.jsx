@@ -70,8 +70,8 @@ export function chatHeaderMenuItems({ t, show, checked = {}, disabled = {}, hand
 }
 
 /**
- * The calm chat header of the iAssistant patterns (issue #4225), in place of
- * `ChatHeader` while `features.intrafindLook` is on (`SharedAppHeader`).
+ * The calm chat header of the iAssistant patterns (issue #4225), shown by
+ * `SharedAppHeader` on the chat and canvas pages.
  *
  * Left to right: the app's 24px tile; the chat's title (renamed in place with
  * `ChatTitleEditor` once the chat is stored; the app's name until it has a

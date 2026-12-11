@@ -15,8 +15,7 @@
  */
 
 import configCache from '../configCache.js';
-import { isFeatureEnabled } from '../featureRegistry.js';
-import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
+import { resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES, isCustomisedThemeValue } from '../../shared/theme/themeDefaults.js';
 import { hasImportedTheme } from '../../shared/theme/importedTheme.js';
 import { registerUiThemeObserver } from './metrics.js';
@@ -53,19 +52,17 @@ function hasCustomTheme(theme) {
  * reported here: the server cannot see a host page's theme.
  *
  * @param {Object|null|undefined} uiConfig - `ui.json`
- * @param {Object} [features] - `features.json` with environment overrides
  * @returns {{look: 'intrafind'|'classic', source: 'default'|'custom'|'imported'|'synced'}}
  * @example
- * uiThemeState({ theme: { look: 'classic' } }, { intrafindLook: true });
+ * uiThemeState({ theme: { look: 'classic' } });
  * // { look: 'classic', source: 'default' }
  */
-export function uiThemeState(uiConfig, features = {}) {
+export function uiThemeState(uiConfig) {
   const theme = uiConfig?.theme && typeof uiConfig.theme === 'object' ? uiConfig.theme : {};
-  const flagOn = isFeatureEnabled(LOOK_FEATURE_ID, features);
-  const look = resolveLook(flagOn, theme);
+  const look = resolveLook(theme);
   let source = 'default';
   if (theme.syncedFrom) source = 'synced';
-  else if (flagOn && hasImportedTheme(theme)) source = 'imported';
+  else if (hasImportedTheme(theme)) source = 'imported';
   else if (hasCustomTheme(theme)) source = 'custom';
   return { look, source };
 }
@@ -75,7 +72,5 @@ export function uiThemeState(uiConfig, features = {}) {
  * @returns {void}
  */
 export function startUiThemeObserver() {
-  registerUiThemeObserver(() =>
-    uiThemeState(configCache.getUI?.()?.data, configCache.getFeatures?.() || {})
-  );
+  registerUiThemeObserver(() => uiThemeState(configCache.getUI?.()?.data));
 }

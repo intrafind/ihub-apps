@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The chat input with the iAssistant patterns (`features.intrafindLook`):
+ * The chat input with the iAssistant patterns (on for every install since iHub 6):
  * "/" and "+" open the one command menu. A prompt or skill picked after "/"
  * replaces the typed slash; one picked after "+" goes in at the caret, apart
  * from the words around it, and consumes nothing. Escape from a "/" menu
@@ -33,7 +33,7 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
 // The IntraFind look's switch is on: "+" and "/" open the command menu.
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
-  default: () => ({ isEnabled: id => id === 'intrafindLook', isBothEnabled: () => false })
+  default: () => ({ isEnabled: () => false, isBothEnabled: () => false })
 }));
 // The menu itself is tested in command-menu.test.jsx; here it shows its props.
 let mockMenuProps = null;

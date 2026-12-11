@@ -90,24 +90,16 @@ describe('ihub.ui.theme labels', () => {
 });
 
 describe('uiThemeState', () => {
-  test('switch off: Classic, whatever theme.look says', () => {
-    expect(uiThemeState({ theme: { look: 'intrafind' } }, {})).toEqual({
-      look: 'classic',
-      source: 'default'
-    });
-  });
-
-  test('switch on: a missing theme.look means IntraFind', () => {
-    expect(uiThemeState({ theme: stockTheme() }, { intrafindLook: true })).toEqual({
+  test('a missing theme.look means IntraFind', () => {
+    expect(uiThemeState({ theme: stockTheme() })).toEqual({
       look: 'intrafind',
       source: 'default'
     });
+    expect(uiThemeState({ theme: {} })).toEqual({ look: 'intrafind', source: 'default' });
   });
 
-  test('switch on: theme.look classic keeps Classic', () => {
-    expect(
-      uiThemeState({ theme: { ...stockTheme(), look: 'classic' } }, { intrafindLook: true }).look
-    ).toBe('classic');
+  test('theme.look classic keeps Classic', () => {
+    expect(uiThemeState({ theme: { ...stockTheme(), look: 'classic' } }).look).toBe('classic');
   });
 
   test('a changed colour or own CSS variables count as custom', () => {
@@ -123,15 +115,10 @@ describe('uiThemeState', () => {
 
   test('imported and synced themes are told apart; synced wins', () => {
     const imported = { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } };
-    const on = { intrafindLook: true };
-    expect(uiThemeState({ theme: { imported } }, on).source).toBe('imported');
-    expect(uiThemeState({ theme: { imported, primaryColor: '#e30613' } }, on).source).toBe(
-      'imported'
-    );
-    expect(uiThemeState({ theme: { imported: { tokens: {} } } }, on).source).toBe('default');
-    expect(uiThemeState({ theme: { imported, syncedFrom: 'y' } }, on).source).toBe('synced');
-    // With the switch off the import does not apply, so it is not reported.
-    expect(uiThemeState({ theme: { imported } }).source).toBe('default');
+    expect(uiThemeState({ theme: { imported } }).source).toBe('imported');
+    expect(uiThemeState({ theme: { imported, primaryColor: '#e30613' } }).source).toBe('imported');
+    expect(uiThemeState({ theme: { imported: { tokens: {} } } }).source).toBe('default');
+    expect(uiThemeState({ theme: { imported, syncedFrom: 'y' } }).source).toBe('synced');
   });
 
   test('no colour value reaches a label', () => {

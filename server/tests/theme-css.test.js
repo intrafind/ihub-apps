@@ -289,10 +289,9 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.match(css, /--if-link: #0052cc;/);
   });
 
-  it('ignores the import while the IntraFind look switch is off', () => {
+  it('applies the import without any switch (iHub 6)', () => {
     const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
     assert.match(generateThemeCSS(theme), /#0060a0/);
-    assert.equal(generateThemeCSS(theme, { importEnabled: false }), getDefaultThemeCSS());
   });
 
   it('drops invalid stored tokens and keeps cssVariables on top', () => {
@@ -423,15 +422,12 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
 describe('GET /api/theme.css', () => {
   const originalGetUI = configCache.getUI;
-  const originalGetFeatures = configCache.getFeatures;
   afterEach(() => {
     configCache.getUI = originalGetUI;
-    configCache.getFeatures = originalGetFeatures;
   });
 
-  function appWith(uiData, features = {}) {
+  function appWith(uiData) {
     configCache.getUI = () => ({ data: uiData });
-    configCache.getFeatures = () => features;
     const app = express();
     registerThemeRoutes(app);
     return app;
@@ -461,14 +457,12 @@ describe('GET /api/theme.css', () => {
     assert.equal(same.headers.etag, res.headers.etag);
   });
 
-  it('serves an imported theme only while features.intrafindLook is on', async () => {
+  it('serves an imported theme', async () => {
     const theme = {
       imported: { source: 'ifinder-file', tokens: { '--if-primary': '#0060a0' } }
     };
-    const off = await request(appWith({ theme })).get('/api/theme.css');
-    assert.doesNotMatch(off.text, /#0060a0/);
-    const on = await request(appWith({ theme }, { intrafindLook: true })).get('/api/theme.css');
-    assert.match(on.text, /--ih-primary: #0060a0;/);
+    const res = await request(appWith({ theme })).get('/api/theme.css');
+    assert.match(res.text, /--ih-primary: #0060a0;/);
   });
 
   it('serves only a comment for the stock theme', async () => {

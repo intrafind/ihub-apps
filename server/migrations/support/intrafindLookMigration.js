@@ -3,11 +3,9 @@
 
 /**
  * What the IntraFind look migration does to one `ui.json` (#4223). Not a
- * migration: the "iHub 6" release adds `V{NNN}__intrafind_look.js`, which
- * calls {@link migrateUiToIntrafindLook} and updates
- * `server/defaults/config/ui.json` the same way. Until then the internal
- * switch `features.intrafindLook` is off in releases, so nothing may change a
- * release install yet.
+ * migration itself: `V276__intrafind_look.js` ("iHub 6", #4229) calls
+ * {@link migrateUiToIntrafindLook}, and `server/defaults/config/ui.json` holds
+ * its result on the 5.x defaults.
  *
  * Like the other files in `support/`, this is a snapshot: it imports nothing,
  * so the migration stays reproducible when application code changes later.
@@ -28,8 +26,8 @@
  * `theme.look: 'classic'` set by an admin is kept. `server/defaults/config/ui.json`
  * ships no `theme.look`, and a missing look means IntraFind (`resolveLook()`
  * in shared/looks.js). A `theme.look: 'intrafind'` written by an earlier
- * build is never an admin's choice in a release (the look picker is hidden
- * there), so with custom CSS it, too, becomes `classic`.
+ * build is never an admin's choice in a 5.x release (the look picker was
+ * hidden there), so with custom CSS it, too, becomes `classic`.
  *
  * @module migrations/support/intrafindLookMigration
  */

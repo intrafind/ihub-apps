@@ -24,22 +24,17 @@ export const FEEDBACK_STYLES = Object.freeze(['thumbs', 'stars']);
 /**
  * The rating style of an app's answers.
  *
- * - While the iAssistant patterns are off (`features.intrafindLook` off) it is
- *   always stars: today's UI is unchanged.
- * - While they are on, the app's `features.feedbackStyle` decides; absent or
- *   unknown means thumbs.
+ * The app's `features.feedbackStyle` decides; absent or unknown means thumbs
+ * (the default since iHub 6).
  *
  * @param {Object|null|undefined} app - The app configuration
- * @param {boolean} familyPatterns - Whether the iAssistant patterns are on
  * @returns {'thumbs'|'stars'} The style to render
  *
  * @example
- * resolveFeedbackStyle({ features: { feedbackStyle: 'stars' } }, true); // 'stars'
- * resolveFeedbackStyle({}, true);  // 'thumbs'
- * resolveFeedbackStyle({}, false); // 'stars'
+ * resolveFeedbackStyle({ features: { feedbackStyle: 'stars' } }); // 'stars'
+ * resolveFeedbackStyle({});  // 'thumbs'
  */
-export function resolveFeedbackStyle(app, familyPatterns) {
-  if (!familyPatterns) return 'stars';
+export function resolveFeedbackStyle(app) {
   return app?.features?.feedbackStyle === 'stars' ? 'stars' : 'thumbs';
 }
 

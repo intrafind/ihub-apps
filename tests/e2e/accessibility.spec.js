@@ -1099,9 +1099,8 @@ test.describe('Accessibility — personal apps', () => {
   });
 });
 
-// The answer patterns of the IntraFind look (#4224, #4225; the e2e stack runs
-// with `features.intrafindLook` on): an answer with its header and toolbar, the
-// thumbs-down popover open, and the command menu open from "/" and from "+".
+// The answer patterns (#4224, #4225): an answer with its header and toolbar,
+// the thumbs-down popover open, and the command menu open from "/" and from "+".
 // The model is the stack's stub, so a turn runs without a key.
 test.describe('Accessibility — the answer patterns', () => {
   test('has no critical or serious violations: answer, thumbs popover, command menu', async ({

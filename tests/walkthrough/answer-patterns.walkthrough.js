@@ -5,9 +5,8 @@ import { expect } from '@playwright/test';
 import { USER, defineWalkthrough } from './kit.js';
 
 /**
- * The answer patterns of the IntraFind look (#4224, #4225), behind the internal
- * switch `features.intrafindLook` (on in the walkthrough stack): the answer
- * header and its toolbar, thumbs up and thumbs down with a comment, the one
+ * The answer patterns (#4224, #4225), on for every install since iHub 6: the
+ * answer header and its toolbar, thumbs up and thumbs down with a comment, the one
  * command menu for "/" and "+", and the chat header's menu.
  *
  * Citation chips are not shown: the model stub of the test stack writes no

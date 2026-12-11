@@ -4221,9 +4221,9 @@
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
         "feedback": "Response Feedback",
-        "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
+        "feedbackDesc": "Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment",
         "enableFeedback": "Enable response feedback",
-        "feedbackNote": "When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
+        "feedbackNote": "When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
         "platformDefaultService": "Platform default ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Rows in a new chat",
@@ -6601,7 +6601,9 @@
           "classicHint": "The look of earlier versions",
           "fromLook": "From the IntraFind look",
           "fromLight": "From the light mode colour",
-          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead."
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead.",
+          "customCssHint": "This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.",
+          "customCssShow": "Show custom CSS"
         },
         "ifinderImport": {
           "title": "Import iFinder theme",

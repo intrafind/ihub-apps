@@ -3,9 +3,7 @@
 
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ChatHeader from '../../chat/components/ChatHeader';
 import ChatPageHeader from '../../chat/components/ChatPageHeader';
-import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import AppConfigForm from './AppConfigForm';
 import Icon from '../../../shared/components/Icon';
 import { useTranslation } from 'react-i18next';
@@ -88,8 +86,6 @@ function SharedAppHeader({
 }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  // With features.intrafindLook on, the calm header (issue #4225) replaces ChatHeader.
-  const family = useFamilyPatterns();
 
   const handleToggleCanvas = () => {
     if (mode === 'chat' && onOpenCanvas) {
@@ -127,7 +123,6 @@ function SharedAppHeader({
 
   // App icon: use app-configured icon if available, otherwise fall back to mode-based icon
   const defaultIconName = mode === 'canvas' ? 'edit' : 'chat';
-  const appIcon = <Icon name={app?.icon || defaultIconName} size="lg" className="text-white" />;
 
   const exportSettings = {
     model: selectedModel,
@@ -140,86 +135,47 @@ function SharedAppHeader({
     <>
       {/* Header */}
       <div className="shrink-0">
-        {family ? (
-          <ChatPageHeader
-            app={app}
-            title={app?.name}
-            description={app?.description}
-            color={app?.color}
-            icon={<Icon name={app?.icon || defaultIconName} size="sm" className="text-white" />}
-            showClearButton={showClearButton}
-            showConfigButton={true}
-            showParametersButton={
-              mode === 'chat' && !hideParametersButton && app?.variables && app.variables.length > 0
-            }
-            showCanvasButton={mode === 'chat' && app?.features?.canvas === true}
-            showBackToChatButton={mode === 'canvas'}
-            showBackButton={showBackButton}
-            showEditAppButton={showEditAppButton}
-            onClearChat={handleClear}
-            onToggleConfig={onToggleConfig}
-            onToggleCanvas={handleToggleCanvas}
-            onToggleParameters={onToggleParameters}
-            currentLanguage={currentLanguage}
-            isMobile={mode === 'chat' ? window.innerWidth < 768 : undefined}
-            parametersVisible={showParameters}
-            onShare={onShare}
-            showShareButton={showShareButton}
-            onOpenArtifacts={onOpenArtifacts}
-            showArtifactsButton={mode === 'chat' && showArtifactsButton}
-            messages={messages}
-            exportSettings={exportSettings}
-            appId={appId}
-            chatId={chatId}
-            conversationTitle={conversationTitle}
-            showCompareModeToggle={showCompareModeToggle}
-            compareModeActive={compareModeActive}
-            onCompareModeChange={onCompareModeChange}
-            compareModeDisabled={compareModeDisabled}
-            chatStored={mode === 'chat' && chatStored}
-            showSourcesButton={mode === 'chat' && showSourcesButton}
-            sourcesOpen={sourcesOpen}
-            onToggleSources={onToggleSources}
-            onChatDeleted={onChatDeleted}
-          />
-        ) : (
-          <ChatHeader
-            app={app}
-            title={app?.name}
-            description={app?.description}
-            color={app?.color}
-            icon={appIcon}
-            showClearButton={showClearButton}
-            showConfigButton={true}
-            showParametersButton={
-              mode === 'chat' && !hideParametersButton && app?.variables && app.variables.length > 0
-            }
-            showCanvasButton={mode === 'chat' && app?.features?.canvas === true}
-            showBackToChatButton={mode === 'canvas'}
-            showBackButton={showBackButton}
-            showEditAppButton={showEditAppButton}
-            onClearChat={handleClear}
-            onToggleConfig={onToggleConfig}
-            onToggleCanvas={handleToggleCanvas}
-            onToggleParameters={onToggleParameters}
-            currentLanguage={currentLanguage}
-            isMobile={mode === 'chat' ? window.innerWidth < 768 : undefined}
-            parametersVisible={showParameters}
-            onShare={onShare}
-            showShareButton={showShareButton}
-            onOpenArtifacts={onOpenArtifacts}
-            showArtifactsButton={mode === 'chat' && showArtifactsButton}
-            messages={messages}
-            exportSettings={exportSettings}
-            appId={appId}
-            chatId={chatId}
-            conversationTitle={conversationTitle}
-            showCompareModeToggle={showCompareModeToggle}
-            compareModeActive={compareModeActive}
-            onCompareModeChange={onCompareModeChange}
-            compareModeDisabled={compareModeDisabled}
-          />
-        )}
+        <ChatPageHeader
+          app={app}
+          title={app?.name}
+          description={app?.description}
+          color={app?.color}
+          icon={<Icon name={app?.icon || defaultIconName} size="sm" className="text-white" />}
+          showClearButton={showClearButton}
+          showConfigButton={true}
+          showParametersButton={
+            mode === 'chat' && !hideParametersButton && app?.variables && app.variables.length > 0
+          }
+          showCanvasButton={mode === 'chat' && app?.features?.canvas === true}
+          showBackToChatButton={mode === 'canvas'}
+          showBackButton={showBackButton}
+          showEditAppButton={showEditAppButton}
+          onClearChat={handleClear}
+          onToggleConfig={onToggleConfig}
+          onToggleCanvas={handleToggleCanvas}
+          onToggleParameters={onToggleParameters}
+          currentLanguage={currentLanguage}
+          isMobile={mode === 'chat' ? window.innerWidth < 768 : undefined}
+          parametersVisible={showParameters}
+          onShare={onShare}
+          showShareButton={showShareButton}
+          onOpenArtifacts={onOpenArtifacts}
+          showArtifactsButton={mode === 'chat' && showArtifactsButton}
+          messages={messages}
+          exportSettings={exportSettings}
+          appId={appId}
+          chatId={chatId}
+          conversationTitle={conversationTitle}
+          showCompareModeToggle={showCompareModeToggle}
+          compareModeActive={compareModeActive}
+          onCompareModeChange={onCompareModeChange}
+          compareModeDisabled={compareModeDisabled}
+          chatStored={mode === 'chat' && chatStored}
+          showSourcesButton={mode === 'chat' && showSourcesButton}
+          sourcesOpen={sourcesOpen}
+          onToggleSources={onToggleSources}
+          onChatDeleted={onChatDeleted}
+        />
       </div>
 
       {/* Configuration Panel */}

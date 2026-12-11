@@ -715,8 +715,6 @@ Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. i
 
 ### Look
 
-> Preview: the look picker appears only while the internal switch `features.intrafindLook` is on. It is not on **Admin → Features**; nightly, demo and test builds turn it on with `IHUB_FEATURES__INTRAFIND_LOOK=true` ([Environment variables](environment-variables.md#features)). With it off, iHub always shows the Classic look.
-
 At the top of **Theme & styles**, **Look** chooses how iHub looks:
 
 - **IntraFind**: the colours, font (Lato) and shapes of iFinder.
@@ -730,15 +728,15 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 }
 ```
 
-`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind while the switch is on; the shipped `ui.json` has no key.
+`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
 
-In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": every install stores them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) before the upgrade starts on **Classic**, because its CSS was written for it. **Look** then shows a note with **Show custom CSS**. Check your CSS in the IntraFind look, then choose **IntraFind** and save. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+
+In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": installs before iHub 6 stored them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
 
 With the IntraFind look, every user also finds **Enhanced contrast** in the account menu and next to the light/dark switch at the bottom of the sidebar. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
 
 ### Import your iFinder theme
-
-> Preview: **Import iFinder theme** appears only while the preview feature **IntraFind look** is on (**Admin → Features**, `features.intrafindLook`).
 
 If you changed iFinder's colours, you can take them into iHub, so both products look the same. You need your iFinder theme file: `custom-overrides.scss` from the theme project, or the compiled `custom.css`.
 
@@ -769,7 +767,7 @@ iHub stores the import as `theme.imported`:
 }
 ```
 
-The server checks every token and its contrast again when you save. A refused token makes the save fail with an error that names it. The import applies only while the preview feature **IntraFind look** is on. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
+The server checks every token and its contrast again when you save. A refused token makes the save fail with an error that names it. The import applies in both looks. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
 
 ### Check the contrast
 

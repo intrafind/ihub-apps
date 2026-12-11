@@ -49,6 +49,22 @@ export function draftLook(theme) {
 }
 
 /**
+ * Whether Theme & styles suggests the IntraFind look: the draft is on Classic
+ * and has custom CSS. Since iHub 6 an install with custom CSS starts on
+ * Classic (the upgrade keeps it there, because the CSS was written for it);
+ * the admin switches once the CSS is checked.
+ *
+ * @param {Object|null|undefined} config - The draft `ui.json`
+ * @returns {boolean}
+ * @example
+ * suggestsIntrafindLook({ theme: { look: 'classic' }, customStyles: { css: 'header{}' } }); // true
+ */
+export function suggestsIntrafindLook(config) {
+  const css = config?.customStyles?.css;
+  return draftLook(config?.theme) === 'classic' && typeof css === 'string' && css.trim() !== '';
+}
+
+/**
  * The draft configuration with another look.
  *
  * @param {Object} config - The draft `ui.json`

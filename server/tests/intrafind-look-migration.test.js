@@ -6,7 +6,8 @@
  * server/migrations/support/intrafindLookMigration.js: one test per row of the
  * migration table (concepts/ifinder-design-alignment/README.md, "What the
  * migration does with existing installs"), idempotence, and a ui.json with
- * everything customised. The numbered migration itself ships with "iHub 6".
+ * everything customised. The numbered migration is V276__intrafind_look.js
+ * (server/tests/migration-v276.test.js).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,12 +26,30 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const shippedUi = () =>
   JSON.parse(fs.readFileSync(path.join(here, '..', 'defaults', 'config', 'ui.json'), 'utf8'));
 
-/** A ui.json of a 5.x release install: the shipped theme, without `look`. */
-const releaseUi = () => {
-  const ui = shippedUi();
-  delete ui.theme.look;
-  return ui;
-};
+/**
+ * The `theme` a 5.x release shipped in server/defaults/config/ui.json. The
+ * defaults now hold the migrated result (an empty theme), so the fixture keeps
+ * the old values.
+ */
+const RELEASE_THEME = Object.freeze({
+  primaryColor: '#4f46e5',
+  primaryDark: '#4338ca',
+  accentColor: '#10b981',
+  backgroundColor: '#f5f7f8',
+  surfaceColor: '#ffffff',
+  textColor: '#1a1a2e',
+  textMutedColor: '#6b7280',
+  darkMode: {
+    primaryColor: '#4f46e5',
+    backgroundColor: '#1a1a2e',
+    surfaceColor: '#16213e',
+    textColor: '#f5f5f5',
+    textMutedColor: '#a0a0a0'
+  }
+});
+
+/** A ui.json of a 5.x release install: the shipped ui.json with the 5.x theme, without `look`. */
+const releaseUi = () => ({ ...shippedUi(), theme: structuredClone(RELEASE_THEME) });
 
 const types = actions => actions.map(action => `${action.type} ${action.path}`);
 
@@ -38,6 +57,13 @@ describe('the snapshot of the stock values', () => {
   it('equals shared/theme/themeDefaults.js and the shipped ui.json', () => {
     assert.deepEqual(STOCK_THEME, STOCK_THEME_VALUES);
     assert.equal(shippedUi().header.defaultColor, STOCK_HEADER_COLOR);
+  });
+
+  it('leaves nothing to change in the shipped ui.json (iHub 6 defaults)', () => {
+    const { config, actions } = migrateUiToIntrafindLook(shippedUi());
+    assert.deepEqual(actions, []);
+    assert.deepEqual(config, shippedUi());
+    assert.equal(shippedUi().theme.look, undefined);
   });
 
   it('compares colour spellings', () => {

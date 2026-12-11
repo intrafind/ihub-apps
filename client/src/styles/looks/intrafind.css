@@ -6,8 +6,8 @@
  * outer focus ring, as token values only. No component is styled here.
  *
  * Active when an element carries `data-look="intrafind"`: <html> for the whole
- * page (set by the client when `features.intrafindLook` is on and `ui.json`
- * `theme.look` is not `classic`), or a preview box in the admin Style Editor.
+ * page (set by the client unless `ui.json` `theme.look` is `classic`), or a
+ * preview box in the admin Style Editor.
  *
  * Specificity stays at (0,1,0), like the Classic defaults in tokens.css, so the
  * customer layers always win: `/api/theme.css` (html:root, 0,1,1) and
