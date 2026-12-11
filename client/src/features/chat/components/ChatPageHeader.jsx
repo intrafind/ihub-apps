@@ -212,16 +212,24 @@ export default function ChatPageHeader({
     }
   };
 
+  // A delete answered after a switch to another chat does not leave that chat.
   const deleteChatNow = async () => {
+    const deletedChatId = chatId;
     setDeleting(true);
     setDeleteError(null);
     try {
       await remove();
       setConfirmDelete(false);
       announce(t('chatHistory.deleted', 'Chat deleted'));
+      if (currentChatIdRef.current !== deletedChatId) return;
       if (onChatDeleted) onChatDeleted();
       else navigate(`/apps/${appId}`, { replace: true });
     } catch {
+      if (currentChatIdRef.current !== deletedChatId) {
+        setConfirmDelete(false);
+        announce(t('chatHistory.deleteFailed', 'The chat could not be deleted. Please try again.'));
+        return;
+      }
       setDeleteError(
         t('chatHistory.deleteFailed', 'The chat could not be deleted. Please try again.')
       );
