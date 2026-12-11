@@ -20,14 +20,17 @@
  * | stock theme values                       | removes them, so the look supplies its own |
  * | theme colours an admin changed           | keeps them |
  * | a changed `header.defaultColor`          | copies it into `theme.primaryColor` while that is still stock (a safe colour only; the stock primary goes to `cssVariables['ih-primary']`) |
- * | custom CSS (`customStyles.css`)          | keeps it, and sets `theme.look` to `classic` |
+ * | custom CSS (`customStyles.css`), no look  | keeps it, sets `theme.look` to `classic` and `theme.lookSetBy` to `migration` |
  * | nothing of the above                     | leaves `theme.look` unset: the IntraFind look |
  *
- * `theme.look: 'classic'` set by an admin is kept. `server/defaults/config/ui.json`
- * ships no `theme.look`, and a missing look means IntraFind (`resolveLook()`
- * in shared/looks.js). A `theme.look: 'intrafind'` written by an earlier
- * build is never an admin's choice in a 5.x release (the look picker was
- * hidden there), so with custom CSS it, too, becomes `classic`.
+ * A look an admin chose (`theme.look: 'classic'` or `'intrafind'`, as nightly
+ * and demo installs could) is kept, with or without custom CSS.
+ * `server/defaults/config/ui.json` ships no `theme.look`, and a missing look
+ * means IntraFind (`resolveLook()` in shared/looks.js).
+ *
+ * `theme.lookSetBy: 'migration'` marks a Classic look this function chose, so
+ * Theme & styles can say why the install is on Classic. The Style Editor drops
+ * the marker when an admin picks a look.
  *
  * @module migrations/support/intrafindLookMigration
  */
@@ -196,8 +199,10 @@ export function migrateUiToIntrafindLook(uiConfig) {
 
   // Custom CSS was written for the Classic look; keep the install on it.
   const css = config.customStyles?.css;
-  if (typeof css === 'string' && css.trim() !== '' && theme.look !== 'classic') {
+  const lookChosen = theme.look === 'classic' || theme.look === 'intrafind';
+  if (typeof css === 'string' && css.trim() !== '' && !lookChosen) {
     theme.look = 'classic';
+    theme.lookSetBy = 'migration';
     actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });
   }
 

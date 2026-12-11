@@ -71,10 +71,13 @@ describe('StyleEditor look picker', () => {
 });
 
 describe('StyleEditor custom CSS hint (iHub 6)', () => {
-  it('suggests IntraFind on Classic with custom CSS, and opens the CSS', () => {
+  it('suggests IntraFind when the upgrade chose Classic, and opens the CSS', () => {
     render(
       <StyleEditor
-        config={{ theme: { look: 'classic' }, customStyles: { css: 'header { color: red; }' } }}
+        config={{
+          theme: { look: 'classic', lookSetBy: 'migration' },
+          customStyles: { css: 'header { color: red; }' }
+        }}
         onUpdate={() => {}}
         t={t}
       />
@@ -86,7 +89,20 @@ describe('StyleEditor custom CSS hint (iHub 6)', () => {
     expect(screen.queryByRole('radiogroup', { name: 'Look' })).not.toBeInTheDocument();
   });
 
-  it('says nothing in the IntraFind look or without custom CSS', () => {
+  it('drops the upgrade marker when the admin picks a look', () => {
+    const onUpdate = jest.fn();
+    render(
+      <StyleEditor
+        config={{ theme: { look: 'classic', lookSetBy: 'migration' } }}
+        onUpdate={onUpdate}
+        t={t}
+      />
+    );
+    fireEvent.click(screen.getByTestId('look-option-intrafind'));
+    expect(onUpdate).toHaveBeenCalledWith({ theme: { look: 'intrafind' } });
+  });
+
+  it('says nothing for a look an admin chose', () => {
     const { unmount } = render(
       <StyleEditor
         config={{ theme: {}, customStyles: { css: 'header { color: red; }' } }}
@@ -98,7 +114,7 @@ describe('StyleEditor custom CSS hint (iHub 6)', () => {
     unmount();
     render(
       <StyleEditor
-        config={{ theme: { look: 'classic' }, customStyles: { css: '  ' } }}
+        config={{ theme: { look: 'classic' }, customStyles: { css: 'header { color: red; }' } }}
         onUpdate={() => {}}
         t={t}
       />

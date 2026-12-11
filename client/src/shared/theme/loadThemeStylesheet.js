@@ -193,10 +193,10 @@ export function markSurface(surface) {
 export async function loadEmbeddedTheme(fetchUiConfig) {
   ensureThemeStylesheet();
   ensureLookFontStylesheet();
-  // These surfaces have no pre-paint script: start with the cached look and the
-  // stored contrast choice, then take the look the server resolved.
-  const cachedLook = getStoredLook();
-  if (cachedLook) applyLookToDocument(cachedLook);
+  // These surfaces have no pre-paint script: start with the cached look (the
+  // default look when none is cached) and the stored contrast choice, then take
+  // the look the server resolved.
+  applyLookToDocument(getStoredLook());
   applyStoredContrast();
   try {
     const uiConfig = await fetchUiConfig();

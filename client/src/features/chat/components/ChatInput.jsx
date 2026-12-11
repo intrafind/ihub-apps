@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import {
-  lazy,
   Suspense,
   useRef,
   useState,
@@ -13,6 +12,7 @@ import {
   useId
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import lazyWithRetry from '../../../utils/lazyWithRetry';
 import Icon from '../../../shared/components/Icon';
 import { UnifiedUploader, CloudStoragePicker, AttachedFilesList } from '../../upload/components';
 import { pickerSkillToken } from '../../skills/utils/skillPicker';
@@ -63,7 +63,7 @@ import './ChatInput.css';
 
 // The command menu of the iAssistant patterns ("+" and "/"), loaded with the
 // first composer that shows it.
-const CommandMenu = lazy(() => import('./command-menu/CommandMenu'));
+const CommandMenu = lazyWithRetry(() => import('./command-menu/CommandMenu'));
 
 /**
  * Stable empty default for the `messages` prop: a fresh `[]` per render would

@@ -121,8 +121,17 @@ describe('V276 intrafind_look', () => {
     const ctx = await run();
     const ui = await readUi();
     assert.equal(ui.theme.look, 'classic');
+    assert.equal(ui.theme.lookSetBy, 'migration');
     assert.equal(ui.customStyles.css, css);
     assert.ok(ctx.logs.some(line => line.includes('theme.look is now "classic"')));
+  });
+
+  it('keeps IntraFind an admin chose (nightly, demo), also with custom CSS', async () => {
+    const before = { theme: { look: 'intrafind' }, customStyles: { css: 'header {}' } };
+    await writeUi(before);
+    const ctx = await run();
+    assert.equal(ctx.writes, 0);
+    assert.deepEqual(await readUi(), before);
   });
 
   it('keeps a Classic look an admin chose', async () => {

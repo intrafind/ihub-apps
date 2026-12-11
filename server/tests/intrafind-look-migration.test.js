@@ -208,6 +208,7 @@ describe('row 4: custom CSS', () => {
     const { config, actions } = migrateUiToIntrafindLook(ui);
     assert.equal(config.customStyles.css, '.app-card { border-radius: 0; }');
     assert.equal(config.theme.look, 'classic');
+    assert.equal(config.theme.lookSetBy, 'migration');
     assert.deepEqual(actions.at(-1), {
       type: 'look-classic',
       path: 'theme.look',
@@ -215,12 +216,23 @@ describe('row 4: custom CSS', () => {
     });
   });
 
-  it('treats the shipped look value as unset (no admin can pick it in a release)', () => {
+  it('keeps a look an admin chose (nightly and demo installs could choose IntraFind)', () => {
+    for (const look of ['intrafind', 'classic']) {
+      const { config, actions } = migrateUiToIntrafindLook({
+        theme: { look },
+        customStyles: { css: 'body { color: red; }' }
+      });
+      assert.deepEqual(config.theme, { look });
+      assert.deepEqual(actions, []);
+    }
+  });
+
+  it('treats an unknown look as unset', () => {
     const { config } = migrateUiToIntrafindLook({
-      theme: { look: 'intrafind' },
+      theme: { look: 'neon' },
       customStyles: { css: 'body { color: red; }' }
     });
-    assert.equal(config.theme.look, 'classic');
+    assert.deepEqual(config.theme, { look: 'classic', lookSetBy: 'migration' });
   });
 
   it('leaves the look unset for empty or whitespace-only CSS', () => {
@@ -272,8 +284,9 @@ describe('idempotence and purity', () => {
   it('keeps every customisation of a fully customised ui.json', () => {
     const before = everything();
     const { config, actions } = migrateUiToIntrafindLook(before);
-    const { look, ...theme } = config.theme;
+    const { look, lookSetBy, ...theme } = config.theme;
     assert.equal(look, 'classic');
+    assert.equal(lookSetBy, 'migration');
     assert.deepEqual(theme, before.theme);
     assert.equal(config.header.defaultColor, '#e30613');
     assert.deepEqual([...new Set(actions.map(action => action.type))].sort(), [

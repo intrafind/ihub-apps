@@ -15,18 +15,21 @@ and with enhanced contrast. Answers name the app and say *AI-generated*, are rat
 
 - Shipped colours are removed, so the IntraFind colours show. Colours you changed stay and apply.
 - A changed header colour becomes your primary colour, so your brand carries over.
-- An install with custom CSS stays on **Classic**, the earlier look. **Theme & styles → Look**
-  says so and offers **Show custom CSS**.
+- An install with custom CSS stays on **Classic**, the earlier look, unless an admin already chose
+  a look. **Theme & styles → Look** says so and offers **Show custom CSS**.
 - **Import iFinder theme** takes your iFinder colours into iHub. Inside iFinder, iHub takes
   iFinder's colours on its own.
 
 **What to do:**
 
 1. Open iHub in light and dark mode and check your colours.
-2. With custom CSS: in a test install, choose **IntraFind**, then check rules that set colours on
-   `header`, `.bg-indigo-*` or `.text-indigo-*`; `font-family` on `body` or `*`; `border-radius`
-   or `box-shadow` on cards, buttons and inputs; global `input` and `select` rules. Then choose
-   **Look → IntraFind** and save.
+2. With custom CSS, check it in the IntraFind look on a test install. Look for these rules:
+   - colours on `header`, `.bg-indigo-*` or `.text-indigo-*`
+   - `font-family` on `body` or `*`
+   - `border-radius` or `box-shadow` on cards, buttons and inputs
+   - global rules for `input` and `select`
+
+   Then choose **Look → IntraFind** and save.
 3. To keep stars for an app, choose **Admin → Apps → (app) → Response Feedback → Rating → Five
    stars**.
 4. Remove `IHUB_FEATURES__INTRAFIND_LOOK` from your deployment. It has no effect any more.
