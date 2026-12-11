@@ -5,6 +5,7 @@ import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
+import { ERROR_TEXT_CLASS } from './toneClasses';
 import { useIFinderFacetValues } from '../hooks/useIFinderFacetValues';
 import { noticeKindOf, noticeTitleOf } from '../errorStates';
 
@@ -23,18 +24,16 @@ export function FacetCheckbox({ value, checked, onChange }) {
   const { t, i18n } = useTranslation();
   return (
     <li>
-      <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50 pointer-coarse:min-h-11 dark:hover:bg-gray-700/50">
+      <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-muted pointer-coarse:min-h-11 dark:hover:bg-surface-muted/50">
         <input
           type="checkbox"
           checked={checked}
           onChange={onChange}
           aria-label={t('ifinderBrowser.facets.value', { label: value.label, count: value.count })}
-          className="h-4 w-4 rounded border-gray-500 text-indigo-600 focus:ring-indigo-500 dark:border-gray-400 dark:bg-gray-700"
+          className="h-4 w-4 rounded border-line-control text-primary focus:ring-focus dark:bg-control"
         />
-        <span className="min-w-0 flex-1 truncate text-gray-900 dark:text-gray-100">
-          {value.label}
-        </span>
-        <span aria-hidden="true" className="text-xs text-gray-600 tabular-nums dark:text-gray-400">
+        <span className="min-w-0 flex-1 truncate text-fg">{value.label}</span>
+        <span aria-hidden="true" className="text-xs text-fg-tertiary tabular-nums">
           {new Intl.NumberFormat(i18n.language).format(value.count)}
         </span>
       </label>
@@ -117,14 +116,12 @@ export default function IFinderFacetValues({
         onChange={event => values.setPrefix(event.target.value)}
         aria-label={t('ifinderBrowser.facets.filterValues', { facet: facet.label })}
         placeholder={t('ifinderBrowser.facets.filterValues', { facet: facet.label })}
-        className="w-full rounded-md border border-gray-500 bg-white px-2 py-1 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
+        className="w-full rounded-md border border-line-control bg-control px-2 py-1 text-sm text-fg pointer-coarse:min-h-11"
       />
       {values.status === 'loading' && values.items.length === 0 && (
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          {t('ifinderBrowser.states.searching')}
-        </p>
+        <p className="text-sm text-fg-tertiary">{t('ifinderBrowser.states.searching')}</p>
       )}
-      {errorText && <p className="text-sm text-red-700 dark:text-red-300">{errorText}</p>}
+      {errorText && <p className={`text-sm ${ERROR_TEXT_CLASS}`}>{errorText}</p>}
       <ul
         aria-busy={values.status === 'loading'}
         className={`max-h-64 overflow-y-auto ${values.status === 'loading' ? 'opacity-60' : ''}`}

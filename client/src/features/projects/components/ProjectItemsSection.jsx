@@ -523,7 +523,7 @@ function ProjectItemsSection({ project, config, editable, setProject, reload }) 
               <button
                 type="button"
                 onClick={() => openAddDialog(IFINDER_TAB_ID)}
-                className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+                className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-on-primary hover:bg-primary-hover"
               >
                 <Icon name="magnifying-glass" size="sm" aria-hidden="true" />
                 {t('projects.items.searchIFinder', 'Search iFinder')}

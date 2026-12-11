@@ -55,13 +55,10 @@ export default function ReviewEntryList({
         const name = profileNameOf(group.profile);
         return (
           <section key={group.profile ?? ''} aria-label={name}>
-            <h4 className="mb-1 text-sm font-semibold text-gray-900 dark:text-gray-100">
-              {name}{' '}
-              <span className="font-normal text-gray-600 dark:text-gray-400">
-                ({group.entries.length})
-              </span>
+            <h4 className="mb-1 text-sm font-semibold text-fg">
+              {name} <span className="font-normal text-fg-tertiary">({group.entries.length})</span>
             </h4>
-            <ul className="divide-y divide-gray-200 rounded-md border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+            <ul className="divide-y divide-line rounded-md border border-line">
               {group.entries.map(entry => {
                 position += 1;
                 const index = position;
@@ -72,13 +69,13 @@ export default function ReviewEntryList({
                   <li key={entry.documentId} className="flex items-center gap-2 px-3 py-2">
                     <FileTypeTile fileType={entry.fileType} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm text-gray-900 dark:text-gray-100">{title}</p>
-                      <p className="truncate text-xs text-gray-600 dark:text-gray-400">
+                      <p className="truncate text-sm text-fg">{title}</p>
+                      <p className="truncate text-xs text-fg-tertiary">
                         {[fileTypeLabelOf(t, entry.fileType), size, entry.path?.join(' › ')]
                           .filter(Boolean)
                           .join(' · ')}
                         {dimmed && (
-                          <span className="ml-2 font-medium text-gray-700 dark:text-gray-300">
+                          <span className="ml-2 font-medium text-fg-secondary">
                             {t('ifinderBrowser.results.inProject')}
                           </span>
                         )}
@@ -93,7 +90,7 @@ export default function ReviewEntryList({
                           onRemove(entry.documentId);
                         }}
                         aria-label={t('ifinderBrowser.review.removeEntry', { title })}
-                        className="rounded p-1 text-gray-600 hover:bg-gray-100 hover:text-gray-900 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+                        className="rounded p-1 text-fg-tertiary hover:bg-subtle hover:text-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
                       >
                         <Icon name="x-mark" size="sm" aria-hidden="true" />
                       </button>

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import FileTypeTile from '../FileTypeTile';
 import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../buttonClasses';
+import { ERROR_TEXT_CLASS, WARNING_EDGE_CLASS, WARNING_ICON_CLASS } from '../toneClasses';
 import { displayTitleOf } from '../../format';
 import { REASON_KEYS } from '../../review/outcome';
 
@@ -51,17 +52,19 @@ export default function AddOutcome({
 
   return (
     <div className="space-y-3" data-testid="ifinder-add-outcome">
-      <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 dark:border-amber-800 dark:bg-amber-900/20">
+      <div
+        className={`flex items-start gap-2 rounded-md border bg-warning-subtle px-3 py-2 ${WARNING_EDGE_CLASS}`}
+      >
         <Icon
           name="exclamation-triangle"
           size="sm"
-          className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300"
+          className={`mt-0.5 shrink-0 ${WARNING_ICON_CLASS}`}
           aria-hidden="true"
         />
         <h3
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+          className="text-sm font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {t('ifinderBrowser.outcome.partial', {
             added: outcome.succeeded.length,
@@ -70,7 +73,7 @@ export default function AddOutcome({
           })}
         </h3>
       </div>
-      <ul className="divide-y divide-gray-200 rounded-md border border-gray-200 dark:divide-gray-700 dark:border-gray-700">
+      <ul className="divide-y divide-line rounded-md border border-line">
         {outcome.failed.map(({ documentId, reason }) => {
           const entry = byId.get(documentId);
           return (
@@ -78,15 +81,13 @@ export default function AddOutcome({
               <Icon
                 name="x-circle"
                 size="sm"
-                className="mt-0.5 shrink-0 text-red-700 dark:text-red-300"
+                className={`mt-0.5 shrink-0 ${ERROR_TEXT_CLASS}`}
                 aria-hidden="true"
               />
               <FileTypeTile fileType={entry?.fileType ?? 'other'} size="sm" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-gray-900 dark:text-gray-100">
-                  {displayTitleOf(entry, t)}
-                </p>
-                <p className="text-xs text-red-700 dark:text-red-300">
+                <p className="truncate text-sm text-fg">{displayTitleOf(entry, t)}</p>
+                <p className={`text-xs ${ERROR_TEXT_CLASS}`}>
                   {t(REASON_KEYS[reason] ?? REASON_KEYS.other)}
                 </p>
               </div>

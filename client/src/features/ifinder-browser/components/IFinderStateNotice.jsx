@@ -5,23 +5,24 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { ERROR_TEXT_CLASS, WARNING_EDGE_CLASS, WARNING_ICON_CLASS } from './toneClasses';
 import { knownNoticeKind, NOTICES, noticeTitleOf, supportLineOf } from '../errorStates';
 
 const TONES = Object.freeze({
   error: {
-    box: 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20',
+    box: 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-900/20', // palette-ok: no token has red-50 with red-900 at 20 % (bg-danger-subtle is 30 %) or the red-200/red-800 edge
     icon: 'exclamation-triangle',
-    iconClass: 'text-red-700 dark:text-red-300'
+    iconClass: ERROR_TEXT_CLASS
   },
   warning: {
-    box: 'border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20',
+    box: `${WARNING_EDGE_CLASS} bg-warning-subtle`,
     icon: 'exclamation-triangle',
-    iconClass: 'text-amber-700 dark:text-amber-300'
+    iconClass: WARNING_ICON_CLASS
   },
   info: {
-    box: 'border-gray-200 bg-gray-50 dark:border-gray-600 dark:bg-gray-700/40',
+    box: 'border-subtle-strong bg-surface-muted dark:bg-surface-muted/40',
     icon: 'information-circle',
-    iconClass: 'text-gray-700 dark:text-gray-300'
+    iconClass: 'text-fg-secondary'
   }
 });
 
@@ -106,12 +107,8 @@ export default function IFinderStateNotice({
         aria-hidden="true"
       />
       <div className="min-w-0 flex-1 space-y-2">
-        <p className="font-semibold text-gray-900 dark:text-gray-100">
-          {noticeTitleOf(shownKind, values, t)}
-        </p>
-        {notice.bodyKey && (
-          <p className="text-sm text-gray-700 dark:text-gray-300">{t(notice.bodyKey, values)}</p>
-        )}
+        <p className="font-semibold text-fg">{noticeTitleOf(shownKind, values, t)}</p>
+        {notice.bodyKey && <p className="text-sm text-fg-secondary">{t(notice.bodyKey, values)}</p>}
         {hasButtons && (
           <div className="flex flex-wrap gap-2">
             {remedy && (
@@ -146,7 +143,7 @@ export default function IFinderStateNotice({
           </div>
         )}
         {notice.showCode && error && (
-          <p className="font-mono text-xs text-gray-700 dark:text-gray-300">
+          <p className="font-mono text-xs text-fg-secondary">
             {supportLineOf(error, seenAt, i18n.language, t)}
           </p>
         )}
