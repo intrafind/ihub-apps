@@ -172,13 +172,16 @@ describe('generateThemeCSS', () => {
 });
 
 describe('generateThemeCSS: derived colours reach their contrast targets', () => {
-  /** The share in `color-mix(in oklab, var(<first>) P%, …)` of a declaration. */
-  const percentOf = (rule, name, first) => {
+  /**
+   * The share in `color-mix(in oklab, var(<first>) P%, …)` of a declaration;
+   * a bare `var(--if-fg)` is the text colour itself (`whenText`).
+   */
+  const percentOf = (rule, name, first, whenText) => {
     const match = new RegExp(
-      `${name}: (?:var\\(${first}\\)|color-mix\\(in oklab, var\\(${first}\\) (\\d+)%, [^;]+\\));`
+      `${name}: (?:var\\(--if-fg\\)|color-mix\\(in oklab, var\\(${first}\\) (\\d+)%, [^;]+\\));`
     ).exec(rule);
     assert.ok(match, `${name} in ${rule}`);
-    return match[1] === undefined ? 0 : Number(match[1]);
+    return match[1] === undefined ? whenText : Number(match[1]);
   };
 
   for (const [label, theme] of [
@@ -189,7 +192,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
   ]) {
     it(`gives the control border 3:1 on ${label}`, () => {
       const light = ruleBody(generateThemeCSS(theme), 'html:root');
-      const percent = percentOf(light, '--ih-border-control', '--if-surface');
+      const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
       const { surfaceColor, textColor } = getEffectiveThemeColors(theme).light;
       const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
       const control = toHex(mixOklab(surfaceColor, textColor, 0.96));
@@ -212,7 +215,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     const theme = { textColor: '#003557' };
     const css = generateThemeCSS(theme);
     const light = ruleBody(css, 'html:root');
-    const percent = percentOf(light, '--ih-text-muted', '--if-fg');
+    const percent = percentOf(light, '--ih-text-muted', '--if-fg', 100);
     assert.ok(percent >= 60 && percent <= 100);
     const muted = toHex(mixOklab('#003557', '#ffffff', percent / 100));
     assert.ok(contrastRatio(muted, '#ffffff') >= 4.5);
@@ -225,7 +228,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
   it('derives muted text on a dark surface too', () => {
     const theme = { darkMode: { textColor: '#fde68a', surfaceColor: '#1f2937' } };
     const dark = ruleBody(generateThemeCSS(theme), 'html[data-theme="dark"]');
-    const percent = percentOf(dark, '--ih-text-muted', '--if-fg');
+    const percent = percentOf(dark, '--ih-text-muted', '--if-fg', 100);
     const { textColor, surfaceColor, backgroundColor } = getEffectiveThemeColors(theme).dark;
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
     assert.ok(contrastRatio(muted, surfaceColor) >= 4.5);
