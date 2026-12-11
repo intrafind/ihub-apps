@@ -174,10 +174,10 @@ Without the feature, the input is closed while an answer is written and one butt
 
 ### Answers
 
-Answers stream in as they are written. A line above each answer names the app and says
-*AI-generated*, followed by the badge that says what the answer is based on — *AI knowledge*,
-*web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it ends with the
-sources it cites (**Cited in this answer**), and **N results** opens a panel with every web page and document it found, cited or not. Numbered badges in the text
+Answers stream in as they are written. Under each answer a badge says what it is based on — *AI
+knowledge*, *web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it
+ends with the sources it cites (**Cited in this answer**), and **N results**, next to the badge,
+opens a panel with every web page and document it found, cited or not. Numbered badges in the text
 mark which source supports which statement. Hovering a badge highlights the passage and its
 source.
 

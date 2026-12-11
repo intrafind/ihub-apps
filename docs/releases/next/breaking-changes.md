@@ -18,7 +18,7 @@ adjusts your theme once:
 - An install with custom CSS stays on **Classic**, the earlier colours and font, unless an admin
   already chose a look. **Theme & styles → Look** says so and offers **Show custom CSS**.
 
-The chat page changes in both looks. Answers get a header and a toolbar, and users rate them with
+The chat page changes in both looks. Answers get a toolbar, and users rate them with
 thumbs instead of stars, unless the app is set to stars. `+` and `/` open one menu, and the chat
 has a new header.
 
