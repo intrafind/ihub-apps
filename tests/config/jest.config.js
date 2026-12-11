@@ -5,6 +5,8 @@ export default {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^(.*)\\?url$': '<rootDir>/tests/config/fileUrlMock.js',
+    // Reads `import.meta.env.DEV`, which CommonJS cannot parse.
+    '^(.*)/utils/isDevBuild(\\.js)?$': '<rootDir>/tests/config/isDevBuildMock.js',
     // mammoth's Node build only accepts { buffer } / { path }; the document upload
     // code passes { arrayBuffer }, which only the browser build understands (Vite
     // resolves it through mammoth's `browser` field). Map it so jest exercises the
