@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
@@ -80,25 +80,32 @@ export default function StartPage() {
   // under the user's cursor. Only the `recent` mode needs the list at all.
   const recentAppIds = useMemo(() => (mode === 'recent' ? getRecentAppIds() : []), [mode]);
 
+  // The favourites the order is built from, read once per visit like the recent apps: a star set
+  // or cleared here (or in the panel) changes the star, not the place of the card, so a card
+  // neither jumps under the cursor nor drops out of the capped list, and the chat input above
+  // keeps its app. The next visit ranks by the new favourites.
+  const [visitFavoriteAppIds] = useState(() => favoriteAppIds);
+
   // Favorites first, then the admin's default apps, then the rest by mode.
   const rankedApps = useMemo(
     () =>
       rankAppShortcuts(apps, {
-        favoriteAppIds,
+        favoriteAppIds: visitFavoriteAppIds,
         featuredAppIds,
         mode,
         recentAppIds,
         currentLanguage
       }),
-    [apps, favoriteAppIds, featuredAppIds, mode, recentAppIds, currentLanguage]
+    [apps, visitFavoriteAppIds, featuredAppIds, mode, recentAppIds, currentLanguage]
   );
 
   // Default app: admin-configured via uiConfig.startPage.defaultAppId; when it
   // is unset or not accessible to this user, the top-ranked chat app. Shared
-  // with the sidebar's "New chat" button so both open the same app.
+  // with the panel's "New chat" button so both open the same app (the panel
+  // follows a star at once, this page on its next visit).
   const defaultApp = useMemo(
-    () => pickDefaultChatApp(apps, favoriteAppIds, uiConfig),
-    [apps, favoriteAppIds, uiConfig]
+    () => pickDefaultChatApp(apps, visitFavoriteAppIds, uiConfig),
+    [apps, visitFavoriteAppIds, uiConfig]
   );
 
   // Featured apps: the top of the shared ranking, capped by the admin's count.
@@ -185,7 +192,9 @@ export default function StartPage() {
               </button>
             </div>
 
-            <AppChatStarter app={defaultApp} pickProjects />
+            {/* Keyed by the app: should the default app still change (the apps list reloaded),
+                a draft never goes to an app other than the one shown above it. */}
+            <AppChatStarter key={defaultApp.id} app={defaultApp} pickProjects />
           </div>
         )}
 
