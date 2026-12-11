@@ -5897,6 +5897,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
