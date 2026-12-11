@@ -171,8 +171,11 @@ describe('ChatInput with the command menu', () => {
     expect(textbox()).toHaveFocus();
     expect(textbox()).toHaveValue('Go /');
 
-    placeCaret(4);
+    // A "/" opens the menu only after whitespace, so start from a space.
+    fireEvent.change(textbox(), { target: { value: 'Go / ' } });
+    placeCaret(5);
     fireEvent.keyDown(textbox(), { key: '/' });
+    expect(mockMenuProps.isOpen).toBe(true);
     textbox().blur();
     act(() => mockMenuProps.onClose('outside'));
     act(() => jest.runAllTimers());

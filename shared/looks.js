@@ -15,8 +15,8 @@
  *
  * This module also holds the resolved IntraFind token values and the colour
  * pairs the look promises to keep readable; tests/unit/client/look-contrast.test.js
- * checks every pair against WCAG 2.2 AA (and 7:1 with enhanced contrast), and
- * that the values here match intrafind.css.
+ * checks every pair against WCAG 2.2 AA, and that the values here match
+ * intrafind.css.
  *
  * @module shared/looks
  */
@@ -106,7 +106,7 @@ const mix = (color, partner, weight) => toHex(mixOklab(color, partner, weight));
 /**
  * The resolved IntraFind token values without customer colours, per variant.
  * `color-mix()` expressions in intrafind.css are evaluated here in OKLab, the
- * same way the browser does. Enhanced variants list only what they change.
+ * same way the browser does.
  */
 export const INTRAFIND_TOKENS = Object.freeze({
   light: Object.freeze({
@@ -243,109 +243,22 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.45),
     '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.45),
     '--if-primary-text-800': mix(PRIMARY, '#ffffff', 0.4)
-  }),
-  enhancedLight: Object.freeze({
-    // Pinned with the text, as in enhanced dark: a customer surface would not
-    // pair with the dark text.
-    '--if-bg': '#ffffff',
-    '--if-surface': '#ffffff',
-    '--if-fg': '#14171a',
-    '--if-fg-strong': '#14171a',
-    '--if-fg-emphasis': '#14171a',
-    '--if-fg-item': '#14171a',
-    '--if-fg-secondary': '#14171a',
-    '--if-fg-secondary-strong': '#14171a',
-    '--if-fg-muted-strong': '#3e444c',
-    '--if-fg-tertiary': '#3e444c',
-    '--if-fg-muted': '#3e444c',
-    '--if-fg-placeholder': '#4b525a',
-    '--if-fg-subtle': '#4b525a',
-    '--if-border': '#6a727c',
-    '--if-border-control': '#3e444c',
-    '--if-primary': mix(PRIMARY, '#000000', 0.78),
-    '--if-primary-hover': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
-    '--if-primary-fg': '#1f5c2a',
-    '--if-focus': '#0f5573',
-    '--if-link': '#003d99',
-    '--if-link-visited': '#4f1585',
-    '--if-danger': '#9e000b',
-    '--if-danger-strong': '#7a0008',
-    '--if-danger-fill': '#9e000b',
-    '--if-danger-fill-hover': '#7a0008',
-    '--if-success': '#00511f',
-    '--if-info': '#155a70',
-    '--if-warning': '#8f2a08',
-    // --if-primary-600 is var(--if-primary) (tokens.css)
-    '--if-primary-600': mix(PRIMARY, '#000000', 0.78),
-    '--if-primary-text': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
-    '--if-primary-text-600': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
-    '--if-primary-text-700': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.8),
-    '--if-gray-400': '#5c6570',
-    '--if-gray-500': '#4b525a',
-    '--if-gray-600': '#3e444c'
-  }),
-  enhancedDark: Object.freeze({
-    '--if-bg': '#0b0d0f',
-    '--if-surface': '#121518',
-    '--if-surface-raised': '#1b1f22',
-    '--if-sunken': '#0b0d0f',
-    '--if-fg': '#ffffff',
-    '--if-fg-strong': '#ffffff',
-    '--if-fg-emphasis': '#ffffff',
-    '--if-fg-item': '#ffffff',
-    '--if-fg-secondary': '#ffffff',
-    '--if-fg-secondary-strong': '#ffffff',
-    '--if-fg-muted-strong': '#d3d7db',
-    '--if-fg-tertiary': '#d3d7db',
-    '--if-fg-muted': '#d3d7db',
-    '--if-fg-placeholder': '#c1c6cb',
-    '--if-fg-subtle': '#c1c6cb',
-    '--if-border': '#7c858d',
-    '--if-border-control': '#b5bbbf',
-    '--if-primary': mix(PRIMARY, '#000000', 0.78),
-    '--if-primary-hover': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
-    '--if-primary-fg': '#a3d1a8',
-    '--if-focus': '#8fd3f0',
-    '--if-link': '#a8c8ff',
-    '--if-link-visited': '#dcc2f5',
-    '--if-danger': '#ff9aa1',
-    '--if-danger-strong': '#ffc2c6',
-    '--if-danger-fill': '#9e000b',
-    '--if-danger-fill-hover': '#7a0008',
-    '--if-success': '#7fe0aa',
-    '--if-info': '#8fd6ee',
-    '--if-warning': '#ffb07a',
-    '--if-gray-400': '#b5bbbf',
-    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45),
-    '--if-primary-text': mix(PRIMARY, '#ffffff', 0.4),
-    '--if-primary-text-400': mix(PRIMARY, '#ffffff', 0.4),
-    '--if-primary-text-500': mix(PRIMARY, '#ffffff', 0.4),
-    '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.4),
-    '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.4)
   })
 });
 
 /**
- * The token values of one IntraFind variant, with an enhanced variant laid
- * over its base mode.
+ * The token values of one IntraFind variant.
  *
- * @param {'light'|'dark'|'enhancedLight'|'enhancedDark'} variant
+ * @param {'light'|'dark'} variant
  * @returns {Record<string, string>}
  */
 export function intrafindTokens(variant) {
-  if (variant === 'enhancedLight') {
-    return { ...INTRAFIND_TOKENS.light, ...INTRAFIND_TOKENS.enhancedLight };
-  }
-  if (variant === 'enhancedDark') {
-    return { ...INTRAFIND_TOKENS.dark, ...INTRAFIND_TOKENS.enhancedDark };
-  }
   return { ...INTRAFIND_TOKENS[variant] };
 }
 
 /**
- * The colour pairs the IntraFind look keeps readable. `text` pairs need 4.5:1
- * (7:1 with enhanced contrast); `ui` pairs (control borders, the focus ring)
- * need 3:1 (4.5:1 for control borders with enhanced contrast).
+ * The colour pairs the IntraFind look keeps readable. `text` pairs need 4.5:1;
+ * `ui` pairs (control borders, the focus ring) need 3:1.
  *
  * Each entry is `[foreground token, background token, kind, modes]`; `modes`
  * limits a pair to some variants when a token is used only there.
@@ -408,26 +321,26 @@ export const LOOK_CONTRAST_PAIRS = Object.freeze([
   ['--if-focus', '--if-surface', 'ui'],
   ['--if-focus', '--if-subtle', 'ui'],
   // The secondary as text or accent on dark pages.
-  ['--if-secondary', '--if-bg', 'text', ['dark', 'enhancedDark']],
+  ['--if-secondary', '--if-bg', 'text', ['dark']],
   // The legacy ramp classes the UI uses most for text (`text-indigo-600`,
   // `text-gray-500`, `dark:text-indigo-400`, `dark:text-gray-400`).
-  ['--if-primary-600', '--if-bg', 'text', ['light', 'enhancedLight']],
-  ['--if-gray-500', '--if-bg', 'text', ['light', 'enhancedLight']],
-  ['--if-gray-500', '--if-gray-100', 'text', ['light', 'enhancedLight']],
-  ['--if-gray-600', '--if-bg', 'text', ['light', 'enhancedLight']],
-  ['--if-gray-600', '--if-gray-100', 'text', ['light', 'enhancedLight']],
-  ['--if-primary-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
-  ['--if-gray-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
-  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-600', '--if-bg', 'text', ['light']],
+  ['--if-gray-500', '--if-bg', 'text', ['light']],
+  ['--if-gray-500', '--if-gray-100', 'text', ['light']],
+  ['--if-gray-600', '--if-bg', 'text', ['light']],
+  ['--if-gray-600', '--if-gray-100', 'text', ['light']],
+  ['--if-primary-400', '--if-gray-900', 'text', ['dark']],
+  ['--if-gray-400', '--if-gray-900', 'text', ['dark']],
+  ['--if-gray-400', '--if-gray-800', 'text', ['dark']],
   // Primary-coloured text (text-indigo-600/700, text-primary, text-admin-accent)
   // on the pages, the greys and the primary tints it sits on.
   ...['--if-bg', '--if-gray-50', '--if-gray-100', '--if-primary-subtle', '--if-primary-100'].map(
-    bg => ['--if-primary-text-600', bg, 'text', ['light', 'enhancedLight']]
+    bg => ['--if-primary-text-600', bg, 'text', ['light']]
   ),
-  ['--if-primary-text', '--if-gray-50', 'text', ['light', 'enhancedLight']],
-  ['--if-primary-text-700', '--if-primary-subtle-strong', 'text', ['light', 'enhancedLight']],
-  ['--if-primary-text-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
-  ['--if-primary-text-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-text', '--if-gray-50', 'text', ['light']],
+  ['--if-primary-text-700', '--if-primary-subtle-strong', 'text', ['light']],
+  ['--if-primary-text-400', '--if-gray-900', 'text', ['dark']],
+  ['--if-primary-text-400', '--if-gray-800', 'text', ['dark']],
   ['--if-primary-text-400', '--if-gray-700', 'text', ['dark']],
-  ['--if-primary-text-600', '--if-surface', 'text', ['dark', 'enhancedDark']]
+  ['--if-primary-text-600', '--if-surface', 'text', ['dark']]
 ]);

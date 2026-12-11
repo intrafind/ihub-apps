@@ -5,10 +5,6 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 import { getStoredPreference, resolveIsDark } from '../../../client/src/utils/themePreference';
-import {
-  getStoredContrastPreference,
-  resolveIsMoreContrast
-} from '../../../client/src/utils/contrastPreference';
 import { getStoredLook } from '../../../client/src/utils/look';
 import { FALLBACK_LOOK } from '../../../shared/looks.js';
 
@@ -40,15 +36,13 @@ function prepaintSource() {
  * @param {string} [options.search] - The page's query string.
  * @param {boolean} [options.framed] - Whether the page runs in an iframe.
  * @param {boolean} [options.osDark] - What `prefers-color-scheme: dark` answers.
- * @param {boolean} [options.osMoreContrast] - What `prefers-contrast: more` answers.
- * @param {boolean} [options.withLook] - Also report `data-look` and `data-contrast`.
- * @returns {{ theme: string|null, darkClass: boolean, look?: string|null, contrast?: string|null }}
+ * @param {boolean} [options.withLook] - Also report `data-look`.
+ * @returns {{ theme: string|null, darkClass: boolean, look?: string|null }}
  */
 function runPrepaint({
   search = '',
   framed = false,
   osDark = false,
-  osMoreContrast = false,
   withLook = false,
   servedLook = null
 } = {}) {
@@ -66,9 +60,7 @@ function runPrepaint({
   const fakeWindow = {
     location: { search },
     matchMedia: query => ({
-      matches:
-        (query === '(prefers-color-scheme: dark)' && osDark) ||
-        (query === '(prefers-contrast: more)' && osMoreContrast)
+      matches: query === '(prefers-color-scheme: dark)' && osDark
     })
   };
   fakeWindow.self = fakeWindow;
@@ -84,19 +76,14 @@ function runPrepaint({
   );
   run(fakeWindow, fakeDocument, localStorage, sessionStorage, URLSearchParams);
   const result = { theme: attributes['data-theme'] ?? null, darkClass: classes.has('dark') };
-  if (withLook) {
-    result.look = attributes['data-look'] ?? null;
-    result.contrast = attributes['data-contrast'] ?? null;
-  }
+  if (withLook) result.look = attributes['data-look'] ?? null;
   return result;
 }
 
-/** Make the module's `prefers-color-scheme` / `prefers-contrast` checks answer. */
-function setOsTheme(osDark, osMoreContrast = false) {
+/** Make the module's `prefers-color-scheme` check answer. */
+function setOsTheme(osDark) {
   window.matchMedia = query => ({
-    matches:
-      (query === '(prefers-color-scheme: dark)' && osDark) ||
-      (query === '(prefers-contrast: more)' && osMoreContrast),
+    matches: query === '(prefers-color-scheme: dark)' && osDark,
     addEventListener: () => {},
     removeEventListener: () => {}
   });
@@ -153,28 +140,13 @@ describe('pre-paint theme script in client/index.html', () => {
   });
 });
 
-describe('pre-paint look and contrast in client/index.html', () => {
+describe('pre-paint look in client/index.html', () => {
   test.each([null, 'intrafind', 'classic', 'iFinder'])(
     'cached look %p matches getStoredLook, or the default look without one',
     stored => {
       if (stored !== null) localStorage.setItem('ih-look', stored);
       setOsTheme(false);
       expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook() ?? FALLBACK_LOOK);
-    }
-  );
-
-  const contrastCases = [null, 'auto', 'more', 'standard', 'bogus'].flatMap(stored =>
-    [false, true].map(osMore => [stored, osMore])
-  );
-
-  test.each(contrastCases)(
-    'stored contrast %p with OS more-contrast %p matches resolveIsMoreContrast',
-    (stored, osMore) => {
-      if (stored !== null) localStorage.setItem('ih-contrast', stored);
-      setOsTheme(false, osMore);
-      const expected = resolveIsMoreContrast(getStoredContrastPreference());
-      const result = runPrepaint({ osMoreContrast: osMore, withLook: true });
-      expect(result.contrast).toBe(expected ? 'more' : null);
     }
   );
 
@@ -186,11 +158,7 @@ describe('pre-paint look and contrast in client/index.html', () => {
 
   test('leaves an embed to embedBootstrap', () => {
     localStorage.setItem('ih-look', 'intrafind');
-    localStorage.setItem('ih-contrast', 'more');
-    expect(runPrepaint({ search: '?embed=true', withLook: true })).toMatchObject({
-      look: null,
-      contrast: null
-    });
+    expect(runPrepaint({ search: '?embed=true', withLook: true })).toMatchObject({ look: null });
   });
 });
 

@@ -4,8 +4,8 @@
 
 **For:** admins · **Available:** on by default, with iFinder 6.10 or later
 
-iHub inside iFinder now looks like part of iFinder. It shows iFinder's colours, font and Enhanced
-Accessibility setting, and follows every change of iFinder's styling without a reload. People also
+iHub inside iFinder now looks like part of iFinder. It shows iFinder's colours and font, and
+follows every change of iFinder's styling without a reload. People also
 keep iHub's chat panel there, so they reach New chat, their apps and their recent chats again.
 
 - iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**.

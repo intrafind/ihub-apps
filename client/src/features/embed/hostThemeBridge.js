@@ -18,7 +18,7 @@
  * specificity (0,2,0) sits above the admin theme (`html:root`, 0,1,1) and below the admin's
  * `theme.cssVariables` (0,3,1), so an iHub admin can still pin a single value
  * (docs/design-tokens.md, "Which value wins"). A later message replaces the declarations; a
- * change of light/dark or contrast recomputes them from the last accepted tokens.
+ * change of light/dark recomputes them from the last accepted tokens.
  *
  * Telemetry: the outcome of each message (`HOST_THEME_OUTCOMES`) goes to `console.debug` only,
  * with the number of refused values and never a value, token name or origin. The browser sends no
@@ -28,11 +28,6 @@
  */
 
 import { setThemePreference, getThemeSnapshot, subscribeTheme } from '../../utils/themePreference';
-import {
-  getContrastSnapshot,
-  setContrastPreference,
-  subscribeContrast
-} from '../../utils/contrastPreference';
 import {
   buildHostThemeDeclarations,
   buildReadyMessage,
@@ -119,13 +114,7 @@ export function connectHostTheme({
 
   const render = () => {
     if (lastTokens === null) return;
-    writeHostRule(
-      doc,
-      buildHostThemeDeclarations(lastTokens, {
-        dark: getThemeSnapshot().isDark,
-        moreContrast: getContrastSnapshot().isMore
-      })
-    );
+    writeHostRule(doc, buildHostThemeDeclarations(lastTokens, { dark: getThemeSnapshot().isDark }));
   };
 
   const onMessage = event => {
@@ -143,13 +132,9 @@ export function connectHostTheme({
     // arrives, so nothing below can run for another window or origin.
     if (event.source !== win.parent || !isAllowedHostOrigin(event.origin, allowedOrigins)) return;
 
-    // The scheme and the contrast first: the declarations depend on them.
+    // The scheme first: the declarations depend on it.
     if (result.colorScheme && getThemeSnapshot().preference !== result.colorScheme) {
       setThemePreference(result.colorScheme);
-    }
-    if (result.enhancedAccessibility !== null) {
-      const wanted = result.enhancedAccessibility ? 'more' : 'auto';
-      if (getContrastSnapshot().preference !== wanted) setContrastPreference(wanted);
     }
     lastTokens = result.tokens;
     render();
@@ -159,7 +144,6 @@ export function connectHostTheme({
 
   win.addEventListener('message', onMessage);
   const unsubscribeTheme = subscribeTheme(render);
-  const unsubscribeContrast = subscribeContrast(render);
   // Only now that the listener is in place, so a theme sent in reply is never lost.
   if (isAllowedHostOrigin(hostOrigin, allowedOrigins)) {
     win.parent.postMessage(buildReadyMessage(), hostOrigin);
@@ -168,7 +152,6 @@ export function connectHostTheme({
   return () => {
     win.removeEventListener('message', onMessage);
     unsubscribeTheme();
-    unsubscribeContrast();
     doc.documentElement.removeAttribute(HOST_THEME_ATTRIBUTE);
     doc.getElementById(HOST_THEME_STYLE_ID)?.remove();
   };

@@ -280,10 +280,7 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     const light = ruleBody(css, 'html:root');
     assert.match(light, /--if-font-sans: Lato, sans-serif;/);
     assert.match(light, /--if-radius-control: 4px;/);
-    assert.equal(
-      IMPORTED_LIGHT_SELECTOR,
-      'html:root:not(:where([data-theme="dark"], [data-contrast="more"]))'
-    );
+    assert.equal(IMPORTED_LIGHT_SELECTOR, 'html:root:not(:where([data-theme="dark"]))');
   });
 
   it('lets a theme colour the admin changed win over the import', () => {

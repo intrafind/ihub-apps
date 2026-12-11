@@ -1,44 +1,21 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { act, renderHook } from '@testing-library/react';
-
 import {
   applyLookFromUiConfig,
   getStoredLook,
   lookFromUiConfig
 } from '../../../client/src/utils/look';
 import {
-  getStoredContrastPreference,
-  resolveIsMoreContrast,
-  setContrastPreference
-} from '../../../client/src/utils/contrastPreference';
-import useContrastPreference from '../../../client/src/shared/hooks/useContrastPreference';
-import {
   draftLook,
   previewThemeVariables,
   withLook
 } from '../../../client/src/features/admin/utils/lookPreview';
 
-/** Make `prefers-contrast: more` answer `more`. */
-function setOsContrast(more) {
-  window.matchMedia = query => ({
-    matches: query === '(prefers-contrast: more)' && more,
-    addEventListener: () => {},
-    removeEventListener: () => {}
-  });
-}
-
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   document.documentElement.removeAttribute('data-look');
-  document.documentElement.removeAttribute('data-contrast');
-  setOsContrast(false);
-});
-
-afterEach(() => {
-  delete window.matchMedia;
 });
 
 describe('utils/look', () => {
@@ -63,43 +40,6 @@ describe('utils/look', () => {
   test('an invalid cached look is ignored', () => {
     localStorage.setItem('ih-look', '<script>');
     expect(getStoredLook()).toBeNull();
-  });
-});
-
-describe('utils/contrastPreference', () => {
-  test('auto follows the system', () => {
-    expect(getStoredContrastPreference()).toBe('auto');
-    expect(resolveIsMoreContrast('auto')).toBe(false);
-    setOsContrast(true);
-    expect(resolveIsMoreContrast('auto')).toBe(true);
-    expect(resolveIsMoreContrast('standard')).toBe(false);
-    expect(resolveIsMoreContrast('more')).toBe(true);
-  });
-
-  test('a choice is stored and written to <html data-contrast>', () => {
-    expect(setContrastPreference('more')).toBe(true);
-    expect(localStorage.getItem('ih-contrast')).toBe('more');
-    expect(document.documentElement.getAttribute('data-contrast')).toBe('more');
-    setContrastPreference('standard');
-    expect(document.documentElement.hasAttribute('data-contrast')).toBe(false);
-  });
-
-  test('an invalid choice changes nothing', () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(setContrastPreference('maximum')).toBe(false);
-    expect(localStorage.getItem('ih-contrast')).toBeNull();
-    warn.mockRestore();
-  });
-
-  test('the hook toggles between more and standard, also against the system', () => {
-    setOsContrast(true);
-    const { result } = renderHook(() => useContrastPreference());
-    expect(result.current).toMatchObject({ preference: 'auto', isMore: true });
-    act(() => result.current.toggle());
-    expect(result.current).toMatchObject({ preference: 'standard', isMore: false });
-    act(() => result.current.toggle());
-    expect(result.current).toMatchObject({ preference: 'more', isMore: true });
-    expect(document.documentElement.getAttribute('data-contrast')).toBe('more');
   });
 });
 
