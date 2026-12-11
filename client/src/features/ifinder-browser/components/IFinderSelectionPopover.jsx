@@ -64,19 +64,19 @@ export default function IFinderSelectionPopover({
     <div
       role="dialog"
       aria-labelledby={headingId}
-      className="absolute right-3 bottom-full z-20 mb-2 w-96 max-w-[calc(100vw-2rem)] rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-600 dark:bg-gray-800"
+      className="absolute right-3 bottom-full z-20 mb-2 w-96 max-w-[calc(100vw-2rem)] rounded-md border border-subtle-strong bg-surface shadow-lg"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-2 dark:border-gray-600">
+      <div className="flex items-center justify-between gap-2 border-b border-subtle-strong px-3 py-2">
         <h3
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+          className="text-sm text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span className="font-semibold">
             {t('ifinderBrowser.selection.count', { count: entries.length })}
           </span>{' '}
-          <span className="text-gray-600 dark:text-gray-400">
+          <span className="text-fg-tertiary">
             {t('ifinderBrowser.selection.fromProfiles', { count: profileCount })}
           </span>
         </h3>
@@ -88,7 +88,7 @@ export default function IFinderSelectionPopover({
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="rounded p-1 text-gray-500 hover:bg-gray-100 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700"
+            className="rounded p-1 text-fg-muted hover:bg-subtle pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           >
             <Icon name="x-mark" size="sm" aria-hidden="true" />
           </button>
@@ -100,9 +100,7 @@ export default function IFinderSelectionPopover({
           return (
             <li key={entry.documentId} className="flex items-center gap-2 px-3 py-1.5">
               <FileTypeTile fileType={entry.fileType} size="sm" />
-              <span className="min-w-0 flex-1 truncate text-sm text-gray-900 dark:text-gray-100">
-                {title}
-              </span>
+              <span className="min-w-0 flex-1 truncate text-sm text-fg">{title}</span>
               <button
                 type="button"
                 data-remove
@@ -111,7 +109,7 @@ export default function IFinderSelectionPopover({
                   onRemove(entry.documentId);
                 }}
                 aria-label={t('ifinderBrowser.selection.removeEntry', { title })}
-                className="rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-gray-800 pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+                className="rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg-item pointer-coarse:min-h-11 pointer-coarse:min-w-11"
               >
                 <Icon name="x-mark" size="sm" aria-hidden="true" />
               </button>

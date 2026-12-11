@@ -24,14 +24,14 @@ function FacetGroup({ label, initiallyOpen, children }) {
   const [open, setOpen] = useState(initiallyOpen);
   const bodyId = useId();
   return (
-    <div className="border-b border-gray-200 py-2 dark:border-gray-700">
+    <div className="border-b border-line py-2">
       <h4>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
           onClick={() => setOpen(value => !value)}
-          className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-gray-700 uppercase pointer-coarse:min-h-11 dark:text-gray-300"
+          className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-fg-secondary uppercase pointer-coarse:min-h-11"
         >
           {label}
           <Icon name={open ? 'chevron-up' : 'chevron-down'} size="sm" aria-hidden="true" />
@@ -123,15 +123,15 @@ function DateFacet({ facet, preset, onPreset }) {
       <ul>
         {options.map(option => (
           <li key={option.id ?? 'any'}>
-            <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-gray-50 pointer-coarse:min-h-11 dark:hover:bg-gray-700/50">
+            <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-muted pointer-coarse:min-h-11 dark:hover:bg-surface-muted/50">
               <input
                 type="radio"
                 name={radioNameId}
                 checked={(preset ?? null) === option.id}
                 onChange={() => onPreset(option.id)}
-                className="h-4 w-4 border-gray-500 text-indigo-600 focus:ring-indigo-500 dark:border-gray-400 dark:bg-gray-700"
+                className="h-4 w-4 border-line-control text-primary focus:ring-focus dark:bg-control"
               />
-              <span className="text-gray-900 dark:text-gray-100">{option.label}</span>
+              <span className="text-fg">{option.label}</span>
             </label>
           </li>
         ))}
@@ -194,7 +194,7 @@ export default function IFinderFacetPanel({
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="text-sm font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+          className="text-sm font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {t('ifinderBrowser.facets.title')}
         </h3>
@@ -212,19 +212,13 @@ export default function IFinderFacetPanel({
         )}
       </div>
       {source === 'fallback' && (
-        <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-          {t('ifinderBrowser.facets.fallback')}
-        </p>
+        <p className="mt-2 text-xs text-fg-tertiary">{t('ifinderBrowser.facets.fallback')}</p>
       )}
       {configStatus === 'error' && (
-        <p className="mt-2 text-sm text-gray-700 dark:text-gray-300">
-          {t('ifinderBrowser.facets.failed')}
-        </p>
+        <p className="mt-2 text-sm text-fg-secondary">{t('ifinderBrowser.facets.failed')}</p>
       )}
       {configStatus === 'ready' && shown.length === 0 && (
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          {t('ifinderBrowser.facets.none')}
-        </p>
+        <p className="mt-2 text-sm text-fg-tertiary">{t('ifinderBrowser.facets.none')}</p>
       )}
       {shown.map(facet => {
         if (facet.kind === 'date') {

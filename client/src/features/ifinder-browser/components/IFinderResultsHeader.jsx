@@ -82,23 +82,20 @@ export default function IFinderResultsHeader({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-      <h3
-        id={headingId}
-        className="min-w-0 flex-1 text-sm font-semibold text-gray-900 dark:text-gray-100"
-      >
+      <h3 id={headingId} className="min-w-0 flex-1 text-sm font-semibold text-fg">
         {countText}
       </h3>
       {filtersButton}
       {sortOptions.length > 0 && (
         <div className="flex items-center gap-1 text-sm">
-          <label htmlFor={sortId} className="text-gray-700 dark:text-gray-300">
+          <label htmlFor={sortId} className="text-fg-secondary">
             {t('ifinderBrowser.results.sort')}
           </label>
           <select
             id={sortId}
             value={sort ?? defaultSortOf(sortOptions, browsing)}
             onChange={event => onSortChange(event.target.value)}
-            className="rounded-md border border-gray-500 bg-white py-1 pr-7 pl-2 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
+            className="rounded-md border border-line-control bg-control py-1 pr-7 pl-2 text-sm text-fg pointer-coarse:min-h-11"
           >
             {sortOptions.map(option => (
               <option key={option.id} value={option.id}>

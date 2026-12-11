@@ -280,13 +280,17 @@ describe('touch targets, contrast and dark mode (B3, SF5, SF6, SF9, SF14)', () =
     );
   });
 
-  test('Given dark mode, then "Search in" is gray-300 and filled buttons stay indigo-600', async () => {
+  test('Given dark mode, then "Search in" is fg-muted-strong (gray-300) and filled buttons stay bg-primary (600)', async () => {
     await renderBrowser();
-    expect(screen.getByText('Search in').className).toContain('dark:text-gray-300');
+    // --if-fg-muted-strong: gray-600 in light, gray-300 in dark mode (docs/design-tokens.md).
+    expect(screen.getByText('Search in').className.split(' ')).toContain('text-fg-muted-strong');
     const searchButton = screen.getByRole('button', { name: 'Search' });
-    expect(searchButton.className).toContain('bg-indigo-600');
-    expect(searchButton.className).not.toMatch(/dark:bg-indigo-500/);
-    expect(PRIMARY_BUTTON_CLASS).toContain('dark:hover:bg-indigo-700');
+    // bg-primary is the 600 step in both modes: white on primary-500 falls below 4.5:1.
+    expect(searchButton.className.split(' ')).toEqual(
+      expect.arrayContaining(['bg-primary', 'text-on-primary', 'hover:bg-primary-hover'])
+    );
+    expect(searchButton.className).not.toMatch(/dark:(hover:)?bg-/);
+    expect(PRIMARY_BUTTON_CLASS).not.toMatch(/dark:/);
   });
 
   test('Given Excel and PowerPoint tiles, then their text is the -800 shade, and tile fonts are in rem', () => {
@@ -300,6 +304,14 @@ describe('touch targets, contrast and dark mode (B3, SF5, SF6, SF9, SF14)', () =
     expect(excel.className).toContain('text-green-800');
     expect(powerpoint.className).toContain('text-orange-800');
     expect(excel.className + powerpoint.className).not.toMatch(/text-\[\d+px\]/);
+    // 12px (text-xs, in rem) on both tiles; they keep their height and grow sideways.
+    expect(excel.className.split(' ')).toEqual(
+      expect.arrayContaining(['text-xs', 'h-9', 'min-w-9'])
+    );
+    expect(powerpoint.className.split(' ')).toEqual(
+      expect.arrayContaining(['text-xs', 'h-6', 'min-w-6'])
+    );
+    expect(excel.className + powerpoint.className).not.toMatch(/text-\[/);
     expect(powerpoint.className).toContain('min-w-6');
   });
 });
