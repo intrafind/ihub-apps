@@ -17,6 +17,7 @@ import AdminShortcutsModal from './AdminShortcutsModal';
 import AdminStorageAlert from './AdminStorageAlert';
 import AdminDemoAccountsAlert from './AdminDemoAccountsAlert';
 import AdminConfigConflictNotice from './AdminConfigConflictNotice';
+import AdminMain from './AdminMain';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 
 function AdminLayoutInner() {
@@ -47,13 +48,7 @@ function AdminLayoutInner() {
       {/* The admin navigation is the shell's area panel (AdminPanel); the shell's
           skip link targets this <main>. */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-        <main
-          ref={mainRef}
-          id="admin-main-content"
-          data-f6-region="main"
-          className="flex-1 overflow-y-auto bg-gray-50 dark:bg-gray-950 focus:outline-hidden"
-          tabIndex={-1}
-        >
+        <AdminMain ref={mainRef}>
           <AdminStorageAlert
             enabled={!isContentAdminOnly}
             linkVisible={showAdminPage('system')}
@@ -65,7 +60,7 @@ function AdminLayoutInner() {
             usersLinkVisible={showAdminPage('users')}
           />
           <Outlet />
-        </main>
+        </AdminMain>
       </div>
 
       <AdminCommandPalette />
@@ -87,22 +82,24 @@ export default function AdminLayout() {
   const { isAuthenticated, authRequired, isLoading } = useAdminAuth();
   const { isAuthenticated: userIsAuthenticated } = useAuth();
 
+  // The loading and access screens sit in the admin's <main> too: the shell's skip link and F6
+  // lead there on every admin route.
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center flex-1 bg-gray-50 dark:bg-gray-900">
+      <AdminMain className="flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto mb-4" />
           <p className="text-gray-600 dark:text-gray-400">
             {t('admin.checkingAuth', 'Checking authentication...')}
           </p>
         </div>
-      </div>
+      </AdminMain>
     );
   }
 
   if (authRequired && !isAuthenticated) {
     return (
-      <div className="flex items-center justify-center flex-1 bg-gray-50 dark:bg-gray-900">
+      <AdminMain className="flex items-center justify-center">
         <div className="max-w-md w-full space-y-8 px-4">
           <div>
             <div className="mx-auto h-12 w-12 flex items-center justify-center rounded-full bg-red-100 dark:bg-red-900/30">
@@ -146,7 +143,7 @@ export default function AdminLayout() {
             </div>
           )}
         </div>
-      </div>
+      </AdminMain>
     );
   }
 

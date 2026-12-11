@@ -29,6 +29,7 @@ const WorkflowExecutionPage = lazyWithRetry(
 // Lazy load canvas (pulls in react-quill-new/ajv — vendor-forms chunk, ~370KB)
 const AppCanvas = lazyWithRetry(() => import('./features/canvas/pages/AppCanvas'));
 import NotFound from './pages/error/NotFound';
+import AdminMain from './features/admin/components/AdminMain';
 import Unauthorized from './pages/error/Unauthorized';
 import Forbidden from './pages/error/Forbidden';
 import ServerError from './pages/error/ServerError';
@@ -573,7 +574,14 @@ function App() {
           <Route
             path="admin"
             element={
-              <Suspense fallback={<AdminLoading />}>
+              <Suspense
+                fallback={
+                  // The admin's <main> from the first paint: the skip link targets it.
+                  <AdminMain>
+                    <AdminLoading />
+                  </AdminMain>
+                }
+              >
                 <AdminLayout />
               </Suspense>
             }
@@ -933,6 +941,9 @@ function App() {
             )}
             {/* Legacy system route redirect */}
             <Route path="system" element={<Navigate replace to="/admin/security" />} />
+            {/* An unknown or switched-off admin page: "not found" inside the admin's frame, so
+                the admin navigation and its <main> (the skip link's target) are there. */}
+            <Route path="*" element={<NotFound />} />
           </Route>
           <Route
             path="settings/integrations"
