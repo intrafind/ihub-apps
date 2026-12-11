@@ -1424,14 +1424,14 @@ function ChatMessage({
 
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div
-          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
+          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-fg-muted-strong"
           data-testid="answer-time-limit"
         >
           <span className="flex items-start gap-1.5">
             <Icon
               name="clock"
               size="sm"
-              className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+              className="mt-0.5 shrink-0 text-fg-muted"
               aria-hidden="true"
             />
             <span>
@@ -1449,7 +1449,9 @@ function ChatMessage({
               type="button"
               onClick={handleContinue}
               disabled={mcpAppHost.isProcessing === true}
-              className="underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300"
+              className={
+                'underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300' /* palette-ok: link primary-700/300 with 900 hover; no token matches */
+              }
               data-testid="answer-time-limit-continue"
             >
               {t('pages.appChat.timeLimitContinue', 'Continue')}

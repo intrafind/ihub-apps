@@ -13,7 +13,7 @@ import { useSaveSection } from './SaveSections';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 
 const CARD =
-  'rounded-lg border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800';
+  'rounded-lg border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800'; // palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them
 
 /** `interactive.maxWallClockMinutes` → `{ section: 'interactive', name: 'maxWallClockMinutes' }`. */
 function partsOf(key) {
@@ -164,18 +164,20 @@ function RunLimitsCard() {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3
           id="run-limits-title"
-          className="text-sm font-semibold text-gray-900 dark:text-gray-100"
+          className="text-sm font-semibold text-admin-fg dark:text-admin-fg-dark"
         >
           {t('admin.runLimits.title', 'Run limits')}
         </h3>
         <Link
           to="/admin/docs/usage-limits.md#all-run-limits"
-          className="text-xs font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+          className={
+            'text-xs font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+          }
         >
           {t('admin.runLimits.docs', 'All run limits')}
         </Link>
       </div>
-      <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+      <p className="mt-1 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
         {t(
           'admin.runLimits.description',
           'How long one answer may take and how many scheduled runs execute at once. Changes apply to the next run; no restart is needed. Leave a field empty to use the default.'
@@ -190,7 +192,7 @@ function RunLimitsCard() {
         />
       )}
       {load.status === 'loading' && (
-        <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-4 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
           {t('common.loading', 'Loading...')}
         </p>
       )}
@@ -206,7 +208,7 @@ function RunLimitsCard() {
           <ImplicitSubmit disabled={saving || !dirty} />
           {groups.map(group => (
             <fieldset key={group.section}>
-              <legend className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              <legend className="text-sm font-medium text-admin-fg dark:text-admin-fg-dark">
                 {group.title}
               </legend>
               <p className={HELP_CLASS}>{group.hint}</p>
@@ -249,7 +251,7 @@ function RunLimitsCard() {
       )}
 
       {ready && (
-        <p className="mt-4 text-xs text-gray-600 dark:text-gray-400">
+        <p className="mt-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
           {t(
             'admin.runLimits.groupsHint',
             "A group can lower these limits for its members, except Runs at the same time: set runLimits in the group's JSON view under Admin → Groups."
@@ -257,10 +259,7 @@ function RunLimitsCard() {
         </p>
       )}
       {message?.type === 'success' && (
-        <p
-          className="mt-4 text-right text-sm text-green-700 dark:text-green-400"
-          data-testid="run-limits-saved"
-        >
+        <p className="mt-4 text-right text-sm text-success" data-testid="run-limits-saved">
           {message.text}
         </p>
       )}
