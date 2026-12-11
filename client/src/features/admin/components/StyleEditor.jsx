@@ -293,7 +293,7 @@ function StyleEditor({ config, onUpdate, t }) {
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
             {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
-              <p className="-mt-2 mb-4 text-xs text-gray-600 dark:text-gray-400">
+              <p className="-mt-2 mb-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                 {t(
                   'admin.ui.styles.ifinderImport.coloursHint',
                   'Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.'
