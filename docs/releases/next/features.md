@@ -35,7 +35,8 @@ iHub inside iFinder now looks like part of iFinder. It shows iFinder's colours a
 follows every change of iFinder's styling without a reload. People also
 keep iHub's chat panel there, so they reach New chat, their apps and their recent chats again.
 
-- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**.
+- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**,
+  and only while **Allow sign-in when iHub is shown in another site** is on there.
 - If a colour would make text hard to read, iHub keeps its own colour for that part.
 - To keep iHub's own colours, switch off **Take the colours of the site that shows iHub**
   (`embedAuth.hostTheme`).
