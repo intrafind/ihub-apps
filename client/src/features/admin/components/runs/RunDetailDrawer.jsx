@@ -24,12 +24,20 @@ function Section({ title, hint, children, headingRef }) {
       <h3
         ref={headingRef}
         tabIndex={headingRef ? -1 : undefined}
-        className="text-sm font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden"
+        className="text-sm font-semibold text-admin-fg dark:text-admin-fg-dark focus:outline-hidden"
       >
         {title}
       </h3>
-      {hint && <p className="text-xs text-gray-600 dark:text-gray-400">{hint}</p>}
-      <dl className="divide-y divide-gray-100 dark:divide-gray-700">{children}</dl>
+      {hint && (
+        <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">{hint}</p>
+      )}
+      <dl
+        className={
+          'divide-y divide-gray-100 dark:divide-gray-700' /* palette-ok: row divider gray-100/700 as the other admin lists (ModelPickList); divide-admin-divider is gray-800 in dark */
+        }
+      >
+        {children}
+      </dl>
     </section>
   );
 }
@@ -37,8 +45,8 @@ function Section({ title, hint, children, headingRef }) {
 function Field({ label, children, testId }) {
   return (
     <div className="grid grid-cols-3 gap-3 py-1.5" data-testid={testId}>
-      <dt className="text-sm text-gray-600 dark:text-gray-400">{label}</dt>
-      <dd className="col-span-2 text-sm text-gray-900 dark:text-gray-100 break-words">
+      <dt className="text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">{label}</dt>
+      <dd className="col-span-2 text-sm text-admin-fg dark:text-admin-fg-dark break-words">
         {children === null || children === undefined || children === '' ? '—' : children}
       </dd>
     </div>
@@ -135,7 +143,9 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
               <Field label={t('admin.runs.details.task', 'Scheduled task')}>
                 <Link
                   to="/admin/scheduled-tasks"
-                  className="font-mono text-xs break-all text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
+                  className={
+                    'font-mono text-xs break-all text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                  }
                 >
                   {run.taskId}
                 </Link>
@@ -175,7 +185,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
                     'Server process {{number}}, process ID {{pid}}',
                     { number: process.number, pid: process.pid }
                   )}
-                  <span className="block text-xs text-gray-600 dark:text-gray-400">
+                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                     {t('admin.runs.details.processStart', 'Server start ID {{start}}', {
                       start: process.start
                     })}
@@ -203,7 +213,7 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
               {run.reservedUntil ? (
                 <>
                   {formatDateTime(run.reservedUntil, language)}
-                  <span className="block text-xs text-gray-600 dark:text-gray-400">
+                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                     {t(
                       'admin.runs.details.reservedUntilHint',
                       'If its server process shows no sign of life until then, another one takes the run over.'

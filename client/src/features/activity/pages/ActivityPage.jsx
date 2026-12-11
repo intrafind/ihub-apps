@@ -26,24 +26,21 @@ function ActivitySection({ label, rows, empty = null, emptyTestId, testId, rowPr
   if (rows.length === 0 && !empty) return null;
   return (
     <section aria-labelledby={headingId} className="mt-8" data-testid={testId}>
-      <h2
-        id={headingId}
-        className="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-gray-100"
-      >
+      <h2 id={headingId} className="flex items-center gap-2 text-lg font-semibold text-fg">
         <span>{label}</span>
         <span
-          className="inline-flex min-w-[1.5rem] justify-center rounded-full bg-gray-100 dark:bg-gray-800 px-2 py-0.5 text-sm font-medium text-gray-800 dark:text-gray-200"
+          className="inline-flex min-w-[1.5rem] justify-center rounded-full bg-sunken-hover px-2 py-0.5 text-sm font-medium text-fg-emphasis"
           data-testid={`${testId}-count`}
         >
           {rows.length}
         </span>
       </h2>
       {rows.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-600 dark:text-gray-400" data-testid={emptyTestId}>
+        <p className="mt-3 text-sm text-fg-tertiary" data-testid={emptyTestId}>
           {empty}
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-gray-200 dark:divide-gray-700 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-4 py-4">
+        <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-bg px-4 py-4">
           {rows.map(row => (
             <ActivityRow key={row.runId} row={row} {...rowProps} />
           ))}
@@ -113,10 +110,8 @@ export default function ActivityPage() {
   return (
     <div className="min-h-full px-4 sm:px-6 py-8">
       <div className="max-w-4xl mx-auto">
-        <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
-          {t('activity.title', 'Activity')}
-        </h1>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <h1 className="text-2xl font-semibold text-fg">{t('activity.title', 'Activity')}</h1>
+        <p className="mt-1 text-sm text-fg-tertiary">
           {t(
             'activity.intro',
             'What runs for you and what waits for you, across your chats and scheduled tasks. A row opens the chat or task it belongs to.'
@@ -125,14 +120,12 @@ export default function ActivityPage() {
 
         {!loaded && (
           <div className="mt-8" aria-busy="true" data-testid="activity-loading">
-            <p className="text-sm text-gray-600 dark:text-gray-400">
-              {t('activity.loading', 'Loading activity…')}
-            </p>
+            <p className="text-sm text-fg-tertiary">{t('activity.loading', 'Loading activity…')}</p>
             <div className="mt-3 space-y-3" aria-hidden="true">
               {[0, 1, 2].map(index => (
                 <div
                   key={index}
-                  className="h-16 rounded-lg bg-gray-100 dark:bg-gray-800 motion-safe:animate-pulse"
+                  className="h-16 rounded-lg bg-sunken-hover motion-safe:animate-pulse"
                 />
               ))}
             </div>
@@ -141,7 +134,9 @@ export default function ActivityPage() {
 
         {loaded && error && (
           <div
-            className="mt-8 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-800 dark:text-red-200"
+            className={
+              'mt-8 flex flex-wrap items-center gap-3 rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 p-4 text-sm text-red-800 dark:text-red-200' /* palette-ok: error notice red-50/900-20 with red-200/800 border and red-800/200 text; bg-danger-subtle is red-900 at 30 % and text-danger-strong red-800/300 */
+            }
             data-testid="activity-error"
           >
             <Icon name="exclamation-triangle" size="sm" />
@@ -151,7 +146,9 @@ export default function ActivityPage() {
             <button
               type="button"
               onClick={refresh}
-              className="rounded-md border border-red-300 dark:border-red-700 bg-white dark:bg-gray-900 px-3 py-1.5 font-medium text-red-800 dark:text-red-200 hover:bg-red-50 dark:hover:bg-gray-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500"
+              className={
+                'rounded-md border border-red-300 dark:border-red-700 bg-white dark:bg-gray-900 px-3 py-1.5 font-medium text-red-800 dark:text-red-200 hover:bg-red-50 dark:hover:bg-gray-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500' /* palette-ok: retry button inside the fixed red notice, red-300/700 border, red-800/200 text, red-50/gray-800 hover; no danger token matches */
+              }
             >
               {t('activity.retry', 'Try again')}
             </button>

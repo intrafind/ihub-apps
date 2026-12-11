@@ -76,8 +76,11 @@ jest.mock('../../../client/src/shared/hooks/useEventSource', () => ({
 }));
 
 const mockCapability = { persistence: true, resolving: false };
+// The viewer's chat list (the sidebar's Recents), as `useChats` has it.
+const mockStoredChats = { current: [] };
 jest.mock('../../../client/src/shared/hooks/useChats', () => ({
   __esModule: true,
+  default: () => ({ chats: mockStoredChats.current }),
   invalidateChatsCache: jest.fn(),
   useChatPersistence: () => mockCapability.persistence,
   useChatPersistenceResolving: () => mockCapability.resolving
@@ -248,9 +251,14 @@ jest.mock('../../../client/src/features/chat/components/ShareDialog', () => ({
   __esModule: true,
   default: () => null
 }));
+// The header's last props: the chat title it is given.
+const mockHeader = { props: null };
 jest.mock('../../../client/src/features/apps/components/SharedAppHeader', () => ({
   __esModule: true,
-  default: () => null
+  default: props => {
+    mockHeader.props = props;
+    return null;
+  }
 }));
 jest.mock('../../../client/src/features/chat/components/AIDisclaimerBanner', () => ({
   __esModule: true,
@@ -405,6 +413,8 @@ beforeEach(() => {
   mockCapability.resolving = false;
   mockSettings.initialEphemeral = false;
   mockSettings.current = null;
+  mockStoredChats.current = [];
+  mockHeader.props = null;
   sessionStorage.clear();
   fetchChat.mockReset();
   fetchChat.mockResolvedValue({ chat: {}, messages: [] });
@@ -491,6 +501,40 @@ describe('a chat opened from the Activity page’s link to a run (#3782)', () =>
       expect(screen.getAllByTestId('transcript')[0]).toHaveTextContent('stored answer')
     );
     expect(fetchRunInteractions).not.toHaveBeenCalled();
+  });
+});
+
+describe('the stored chat title in the header', () => {
+  test('passes the stored title of the open chat, not the app name', async () => {
+    const resolveChat = deferredChat({ title: 'Quarterly plan' });
+    renderChat({ path: '/apps/acme/c/chat-stored' });
+    await act(async () => {
+      await resolveChat(STORED_MESSAGES);
+    });
+    expect(mockHeader.props.conversationTitle).toBe('Quarterly plan');
+  });
+
+  test('prefers the title in the chat list, which has renames first', async () => {
+    mockStoredChats.current = [{ id: 'chat-stored', title: 'Renamed in the sidebar' }];
+    const resolveChat = deferredChat({ title: 'Quarterly plan' });
+    renderChat({ path: '/apps/acme/c/chat-stored' });
+    await act(async () => {
+      await resolveChat(STORED_MESSAGES);
+    });
+    expect(mockHeader.props.conversationTitle).toBe('Renamed in the sidebar');
+  });
+
+  test('drops the title when another chat opens', async () => {
+    const resolveChat = deferredChat({ title: 'Quarterly plan' });
+    renderChat({ path: '/apps/acme/c/chat-stored' });
+    await act(async () => {
+      await resolveChat(STORED_MESSAGES);
+    });
+    deferredChat();
+    await act(async () => {
+      mockRouter.navigate('/apps/acme/c/chat-other');
+    });
+    expect(mockHeader.props.conversationTitle).toBeNull();
   });
 });
 

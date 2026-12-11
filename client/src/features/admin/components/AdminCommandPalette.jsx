@@ -392,9 +392,9 @@ export default function AdminCommandPalette() {
               'Search pages, actions, entities...'
             )}
             data-bare
-            className="flex-1 bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 outline-hidden"
+            className="flex-1 bg-transparent text-sm text-gray-900 dark:text-gray-100 placeholder-fg-subtle outline-hidden"
           />
-          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[0.625rem] font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-sm border border-gray-200 dark:border-gray-600">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-sm border border-gray-200 dark:border-gray-600">
             ESC
           </kbd>
         </div>
@@ -459,7 +459,7 @@ export default function AdminCommandPalette() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center gap-4 px-4 py-2 border-t border-gray-200 dark:border-gray-700 text-[0.6875rem] text-gray-500 dark:text-gray-400">
+        <div className="flex items-center gap-4 px-4 py-2 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-500 dark:text-gray-400">
           <span className="flex items-center gap-1">
             <kbd className="px-1 py-0.5 bg-gray-100 dark:bg-gray-700 rounded-sm border border-gray-200 dark:border-gray-600">
               &uarr;
