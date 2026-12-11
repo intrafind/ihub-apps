@@ -38,6 +38,7 @@
  */
 import crypto from 'node:crypto';
 import logger from '../../utils/logger.js';
+import { sameId } from '../../utils/resourceDependants.js';
 import { pausedTurnQuestion, pausedTurnTranscript } from './chatToolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { logAudit } from '../AuditLogService.js';
@@ -443,7 +444,7 @@ export async function prepareConnectResume({
     };
     return result;
   }
-  if (stored?.id !== request.id || (chat?.appId && appId && chat.appId !== appId)) {
+  if (stored?.id !== request.id || (chat?.appId && appId && !sameId(chat.appId, appId))) {
     result.refusal = { ...NOT_PENDING };
     return result;
   }

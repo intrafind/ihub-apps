@@ -754,7 +754,10 @@ test('tools path: step/completed{tool_calls} → tool/started → tool/completed
     user: USER,
     appConfig: prep.app,
     // The chat's picked integration scopes (#3050), set after the model's args.
-    integrationScopes: {}
+    integrationScopes: {},
+    // What the user switched on for the chat (none here): the scheduling
+    // tools copy it, and the model's args can never set it.
+    chatToolSelection: null
   });
 
   assert.equal(requests.length, 2, 'one model call per round');

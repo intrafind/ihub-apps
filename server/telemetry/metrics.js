@@ -104,7 +104,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.item.origin',
   'ihub.item.outcome',
   'ihub.item.count_bucket',
-  'ihub.item.unreadable_reason'
+  'ihub.item.unreadable_reason',
+  // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
+  'ui.look',
+  'ui.theme_source'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -184,6 +187,9 @@ let pendingIndexCacheProvider = null;
 let telemetryExportFailuresCounter = null;
 let telemetryLastSuccessGauge = null;
 let buildInfoGauge = null;
+let uiThemeGauge = null;
+/** Source of the `ihub.ui.theme` gauge (registerUiThemeObserver). */
+let uiThemeProvider = null;
 let pendingTelemetryStatusProvider = null;
 
 // Operations and product (#4008 P2)
@@ -435,12 +441,18 @@ export function initializeMetrics(meterSource) {
     description: 'Always 1; the labels say which version runs and how telemetry is set up',
     unit: '1'
   });
+  uiThemeGauge = meter.createObservableGauge('ihub.ui.theme', {
+    description:
+      'Always 1; the labels say which look the UI shows and where its theme comes from (same on every worker: max)',
+    unit: '1'
+  });
 
   initializeOperationsInstruments(meter);
 
   attachIndexCacheObservers();
   attachTelemetryStatusObservers();
   attachFilesystemObservers();
+  attachUiThemeObserver();
 
   logger.info('Telemetry metrics initialized', {
     component: 'Telemetry',
@@ -795,7 +807,9 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
  * Record an authentication event.
  * @param {string} provider - 'oidc' | 'local' | 'jwt' | 'proxy' | 'ldap' | 'ntlm' | ...
  * @param {string} event - 'login_success' | 'login_failure' | 'token_validated' |
- *                         'token_invalid' | 'token_expired' | 'logout'
+ *                         'token_invalid' | 'token_expired' | 'logout' |
+ *                         'token_issued' | 'token_issue_failed' (a token iHub hands out,
+ *                         e.g. to the iFinder search page)
  */
 export function recordAuthEvent(provider, event) {
   if (!authEventCounter) return;
@@ -823,6 +837,7 @@ const AUTH_PROVIDERS = new Set([
   'jwt',
   'oauth',
   'anonymous',
+  'ifinder',
   'unknown'
 ]);
 const AUTH_EVENTS = new Set([
@@ -832,7 +847,10 @@ const AUTH_EVENTS = new Set([
   'token_validated',
   'token_invalid',
   'token_expired',
-  'embed_login_success'
+  'embed_login_success',
+  'token_issued',
+  'token_issue_failed',
+  'token_denied'
 ]);
 
 /**
@@ -1851,4 +1869,61 @@ export function recordProjectItemUnreadable(kind, reason) {
 /** Forget the dependency states (tests only). */
 export function resetDependencyStatesForTests() {
   dependencyStates.clear();
+}
+
+// ---- UI theme (#4221) ------------------------------------------------------
+
+/** The looks `ui.look` reports (shared/looks.js). */
+export const UI_LOOKS = Object.freeze(['intrafind', 'classic']);
+
+/**
+ * Where the theme comes from (`ui.theme_source`): the stock values, an admin's
+ * own colours or CSS, an imported or synced iFinder theme, or a host page.
+ * `host` is reserved: the server cannot see the host theme bridge.
+ */
+export const UI_THEME_SOURCES = Object.freeze(['default', 'custom', 'imported', 'synced', 'host']);
+
+const UI_LOOK_SET = new Set(UI_LOOKS);
+const UI_THEME_SOURCE_SET = new Set(UI_THEME_SOURCES);
+
+/**
+ * Register the source of the `ihub.ui.theme` gauge: a synchronous function that
+ * returns the current look and theme source. Values outside the closed sets
+ * are reported as `classic` and `default`.
+ *
+ * @param {() => {look: string, source: string}} provider
+ * @example
+ * registerUiThemeObserver(() => ({ look: 'intrafind', source: 'default' }));
+ */
+export function registerUiThemeObserver(provider) {
+  uiThemeProvider = typeof provider === 'function' ? provider : null;
+}
+
+/**
+ * The labels of one `ihub.ui.theme` observation, mapped into the closed sets.
+ *
+ * @param {{look?: string, source?: string}|null|undefined} state
+ * @returns {{'ui.look': string, 'ui.theme_source': string}}
+ */
+export function uiThemeLabels(state) {
+  return {
+    'ui.look': UI_LOOK_SET.has(state?.look) ? state.look : 'classic',
+    'ui.theme_source': UI_THEME_SOURCE_SET.has(state?.source) ? state.source : 'default'
+  };
+}
+
+function attachUiThemeObserver() {
+  if (!uiThemeGauge) return;
+  uiThemeGauge.addCallback(result => {
+    if (!uiThemeProvider) return;
+    try {
+      result.observe(1, uiThemeLabels(uiThemeProvider()));
+    } catch (error) {
+      // The error class only: a message could carry configuration content.
+      logger.warn('Failed to observe the UI theme', {
+        component: 'Telemetry',
+        errorType: error?.name || 'Error'
+      });
+    }
+  });
 }
