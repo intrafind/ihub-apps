@@ -29,3 +29,18 @@ Kubernetes setup keeps the same features after every restart.
   cannot be changed there.
 
 **Learn more:** [Environment variables](../../environment-variables.md#features)
+
+## Telemetry: a new metric shows which look and theme the UI uses
+
+**For:** operators · **Available:** on by default
+
+When telemetry is on, iHub now exports the gauge `ihub.ui.theme`. It tells you which look your
+users see and whether an admin changed the theme colours. Its value is always 1.
+
+- The label `ui.look` is `intrafind` or `classic`. The label `ui.theme_source` is `default`,
+  `custom`, `imported`, `synced` or `host`.
+- Every worker exports the same value. Take the `max` across workers, for example
+  `max without (cluster_worker_id) (ihub_ui_theme)` in Prometheus.
+- No colour value or CSS is exported.
+
+**Learn more:** [Telemetry](../../telemetry.md#ui-theme)
