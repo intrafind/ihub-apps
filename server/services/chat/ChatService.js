@@ -764,7 +764,8 @@ class ChatService {
       userFileData,
       promptSources = [],
       knowledgeScope = null,
-      integrationScopes = {}
+      integrationScopes = {},
+      toolSelection = null
     } = prep;
     const log = typeof buildLogData === 'function' ? buildLogData : () => ({});
     const loopTools = markInteractiveTools(tools);
@@ -1295,6 +1296,9 @@ class ChatService {
               appConfig: app,
               integrationScopes,
               turnSkills,
+              // What the user switched on for the chat: a task the scheduling
+              // tools propose from it starts with these tools and web search.
+              chatToolSelection: toolSelection,
               // The user's timezone, for the scheduling tools' defaults. Only
               // when known: a value the model put in `args` could only pick a
               // default timezone, which the schedule itself can name anyway.
@@ -2339,7 +2343,16 @@ class ChatService {
           pageReads.admit(toolId) ||
           this.runTool(
             toolId,
-            { language, ...args, chatId, user, appConfig: app, integrationScopes: {}, turnSkills },
+            {
+              language,
+              ...args,
+              chatId,
+              user,
+              appConfig: app,
+              integrationScopes: {},
+              turnSkills,
+              chatToolSelection: null
+            },
             { signal }
           )
       });

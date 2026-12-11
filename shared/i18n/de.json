@@ -107,9 +107,7 @@
     "favorite": "Favorisieren",
     "unfavorite": "Defavorisieren",
     "promptSearch": {
-      "placeholder": "Prompts durchsuchen...",
       "appSpecific": "App",
-      "skill": "Skill",
       "viewAll": "Alle Prompts anzeigen"
     },
     "toggleImageUpload": "Bild-Upload umschalten",
@@ -117,7 +115,6 @@
     "magicPrompt": "Magischer Prompt",
     "undo": "Rückgängig",
     "share": "Teilen",
-    "menu": "Menü",
     "shortCode": "Kurzcode",
     "includeSettings": "Einstellungen und Variablen einschließen",
     "expiresAt": "Ablaufdatum",
@@ -177,8 +174,6 @@
     "ok": "OK",
     "retry": "Erneut versuchen",
     "showLess": "Weniger anzeigen",
-    "hideParameters": "Parameter ausblenden",
-    "showParameters": "Parameter anzeigen",
     "confirm": "Bestätigen",
     "clearSelection": "Zurücksetzen",
     "refresh": "Aktualisieren",
@@ -229,9 +224,8 @@
     "view": "Anzeigen"
   },
   "chatActions": {
-    "menu": "Aktionsmenü",
-    "quickActions": "Schnellaktionen",
-    "attachFile": "Datei anhängen"
+    "attachFile": "Datei anhängen",
+    "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
     "messageList": "Chat-Nachrichten",
@@ -254,7 +248,6 @@
     },
     "compareMode": {
       "toggle": "Vergleichsmodus",
-      "disable": "Vergleichsmodus deaktivieren",
       "modelA": "Modell A",
       "modelB": "Modell B",
       "tooltip": "Vergleichen Sie die Antworten von zwei verschiedenen Modellen nebeneinander"
@@ -296,9 +289,6 @@
     "sourcePassage": {
       "more": "mehr",
       "less": "weniger"
-    },
-    "input": {
-      "contextSection": "Nachrichtenkontext"
     },
     "modelSelector": {
       "noModels": "Keine Modelle verfügbar"
@@ -505,7 +495,17 @@
         "noAccess": "Sie haben keinen Zugriff auf dieses Dokument.",
         "notFound": "Dieses Dokument wurde nicht gefunden. Es wurde möglicherweise verschoben oder gelöscht.",
         "noApp": "Keine App kann Dokumente aus diesem System verwenden. Bitte eine Administratorin oder einen Administrator, die Integration zu einer App hinzuzufügen.",
-        "continueWithout": "Sie können trotzdem eine App wählen und ohne das Dokument starten."
+        "continueWithout": "Sie können trotzdem eine App wählen und ohne das Dokument starten.",
+        "titleMultiple_one": "Wählen Sie eine App, in der {{count}} Dokument geöffnet werden soll",
+        "titleMultiple_other": "Wählen Sie eine App, in der {{count}} Dokumente geöffnet werden sollen",
+        "descriptionMultiple": "Die Dokumente werden an den Chat angehängt, sobald die App geöffnet ist.",
+        "onlyDocumentAppsMultiple": "Nur Apps anzeigen, die diese Dokumente verwenden können",
+        "unavailableMultiple": "Das System, aus dem diese Dokumente stammen, steht Ihnen nicht zur Verfügung.",
+        "noAccessMultiple": "Sie haben keinen Zugriff auf diese Dokumente.",
+        "notFoundMultiple": "Diese Dokumente wurden nicht gefunden. Sie wurden möglicherweise verschoben oder gelöscht.",
+        "continueWithoutMultiple": "Sie können trotzdem eine App wählen und ohne die Dokumente starten.",
+        "leftOut_one": "{{count}} weiteres Dokument wird weggelassen: Es wurde nicht gefunden, oder Sie haben keinen Zugriff darauf.",
+        "leftOut_other": "{{count}} weitere Dokumente werden weggelassen: Sie wurden nicht gefunden, oder Sie haben keinen Zugriff darauf."
       },
       "nextcloudSelection": {
         "description": "Wählen Sie unten eine App, um den Chat zu starten — Ihre ausgewählten Dateien werden automatisch angehängt.",
@@ -674,7 +674,6 @@
       "clearCache": "Cache leeren und neu laden",
       "canvas": "Canvas",
       "share": "Teilen",
-      "canvasMode": "Canvas-Modus",
       "answerQuestionAbove": "Bitte beantworten Sie die Frage oben, um fortzufahren",
       "optionalMessagePlaceholder": "Hier eingeben (optional)..."
     },
@@ -854,8 +853,6 @@
     },
     "answerBasis": {
       "title": "Zu dieser Antwort",
-      "chipLabel": "KI-generiert, auf Grundlage von {{what}}. Zu dieser Antwort",
-      "chipLabelWorkflow": "KI-generiert in einem Workflow. Zu dieser Antwort",
       "more": "+{{count}}",
       "aiGenerated": "KI-generiert",
       "aiShort": "KI",
@@ -986,7 +983,17 @@
     "readAloudStop": "Vorlesen beenden",
     "readAloudError": "Vorlesen fehlgeschlagen: {{error}}",
     "openImage": "Bild {{number}} öffnen",
-    "generatingResponse": "Antwort wird erstellt..."
+    "generatingResponse": "Antwort wird erstellt...",
+    "senderLabel": {
+      "user": "Sie schrieben:",
+      "assistant": "KI-generierte Antwort:"
+    },
+    "toolbar": {
+      "label": "Aktionen zur Antwort"
+    },
+    "copyAnswer": "Antwort kopieren",
+    "copyOptions": "Weitere Kopieroptionen",
+    "moreActions": "Weitere Aktionen"
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -3395,14 +3402,14 @@
       "officeJsModeCustom": "Eigenes CDN oder Spiegel",
       "officeJsModeCustomDesc": "Von einer URL laden, die Sie kontrollieren – ein Unternehmens-CDN oder ein Artefakt-Proxy, der das Microsoft-CDN spiegelt. Weder Clients noch dieser Server benötigen Zugriff auf Microsoft.",
       "officeJsModeBundled": "Mitgelieferte Kopie (offline)",
-      "officeJsModeBundledDesc": "Die mit diesem Release ausgelieferte Kopie bereitstellen. Benötigt kein Netzwerk, erhält aber nie Updates.",
+      "officeJsModeBundledDesc": "Die in dieses Release eingebaute Kopie laden. Benötigt kein Netzwerk und wird mit iHub-Releases aktualisiert.",
       "officeJsCdnUrlLabel": "Microsoft-CDN-URL",
       "officeJsCdnUrlHint": "Muss auf /office.js enden. Wählen Sie unten ein bekanntes CDN oder fügen Sie ein anderes ein.",
       "officeJsCustomUrlLabel": "Eigene Office.js-URL",
       "officeJsCustomUrlHint": "Muss auf /office.js enden – Office.js leitet aus dieser URL den Pfad zu allen weiteren benötigten Dateien ab und findet sie ohne diesen Dateinamen nicht. Verweisen Sie hier auf einen Pull-Through-Spiegel des Microsoft-CDN.",
       "officeJsResolved": "Aktuell an das Add-in ausgeliefert:",
       "officeJsAppSourceWarning": "Microsoft AppSource verlangt, dass Add-ins Office.js vom offiziellen CDN laden. Jede andere Quelle wird nur für interne Unternehmensbereitstellungen unterstützt – also für Sideloading oder die Verteilung über das Microsoft 365 Admin Center.",
-      "officeJsBundledWarning": "Die mitgelieferte Kopie stammt aus dem npm-Paket @microsoft/office-js, das Microsoft nicht mehr pflegt. Sie wird nie aktualisiert – auch nicht für Sicherheitskorrekturen – und vergrößert den Build um rund 86 MB. Bevorzugen Sie Proxy oder eigenes CDN und nutzen Sie Mitgeliefert nur dort, wo der Server überhaupt keinen ausgehenden Zugriff hat.",
+      "officeJsBundledWarning": "Die mitgelieferte Kopie ist der Outlook-Build des Microsoft-Pakets @microsoft/office-js. Sie wird nur mit iHub-Releases aktualisiert, Korrekturen von Microsoft kommen also später an als über das CDN. Bevorzugen Sie Proxy oder eigenes CDN und nutzen Sie Mitgeliefert nur dort, wo der Server überhaupt keinen ausgehenden Zugriff hat.",
       "officeJsKnownCdns": "Bekannte Office.js-CDNs",
       "officeJsKnownCdnsDesc": "Prüft jede URL von diesem Server und aus Ihrem Browser. Das Serverergebnis zählt für den Proxy-Modus; das Browserergebnis kommt einem Outlook-Client näher, der Office.js in den Modi Microsoft-CDN und Eigenes CDN selbst lädt.",
       "officeJsTest": "Erreichbarkeit testen",
@@ -3457,6 +3464,12 @@
       "remove": "Entfernen",
       "removeOrigin": "{{origin}} entfernen",
       "httpOrigin": "{{origin}} wird nicht über HTTPS ausgeliefert. Das Sitzungs-Cookie des Frames benötigt HTTPS, die Anmeldung von dieser Website aus funktioniert daher nicht.",
+      "hostThemeTitle": "Farben der Website",
+      "hostThemeLabel": "Farben der Website übernehmen, die $t(product.nameShort) anzeigt",
+      "hostThemeHint": "iFinder ab 6.10 sendet seine Farben und seine Schrift und sendet sie bei jeder Änderung erneut. $t(product.nameShort) verwendet sie, solange es dort angezeigt wird. Nur die Websites aus der Liste oben können Farben senden, und nur solange „Anmeldung erlauben, wenn $t(product.nameShort) in einer anderen Website angezeigt wird“ aktiviert ist; sonst nur die eigene Adresse von $t(product.nameShort). Ist dies deaktiviert, behält $t(product.nameShort) seine eigenen Farben. Ein bereits geöffnetes $t(product.nameShort) übernimmt eine Änderung, wenn es das nächste Mal lädt.",
+      "hostThemeFontsLabel": "Weitere Schriften, die die Website verwenden darf",
+      "hostThemeFontsHint": "Lato, Inter, Arial und Helvetica sind immer erlaubt. Tragen Sie weitere Schriftnamen ein, durch Kommas getrennt. Die Schrift muss auch in $t(product.nameShort) geladen werden, zum Beispiel über eigenes CSS.",
+      "hostThemeFontsInvalid": "Geben Sie höchstens 20 Schriftnamen ein, durch Kommas getrennt und ohne Anführungszeichen, zum Beispiel: Open Sans, Roboto.",
       "howTitle": "Was Benutzer sehen und was zu beachten ist",
       "how1": "Benutzer klicken im Frame auf Anmelden und erlauben das Pop-up, falls der Browser danach fragt. Sind sie beim Identitätsanbieter bereits angemeldet, schließt sich das Fenster von selbst.",
       "how2": "Beide Websites benötigen HTTPS. Die Sitzung des Frames ist ein Cookie, das Skripte nicht lesen können. Es wird nur gesendet, solange $t(product.nameShort) von der Website angezeigt wird, für die es erstellt wurde.",
@@ -4710,9 +4723,9 @@
         "maxVideoSizeHelp": "Bis zu 51200 MB (50 GB). Mit Audio-Extraktion kann eine MP4- oder MOV-Datei beliebig groß sein: Es wird nur ihr Ton gelesen. Andere Formate (WebM, MKV, ...) und Videos, die unverändert gesendet werden, funktionieren bis 2 GB. Jeder Dateityp hat sein eigenes Limit.",
         "supportedVideoFormats": "Unterstützte Videoformate",
         "feedback": "Antwort-Feedback",
-        "feedbackDesc": "Benutzer die Antworten dieser App mit Sternen und einem optionalen Kommentar bewerten lassen",
+        "feedbackDesc": "Benutzer die Antworten dieser App mit Daumen hoch oder runter (oder fünf Sternen) und einem optionalen Kommentar bewerten lassen",
         "enableFeedback": "Antwort-Feedback aktivieren",
-        "feedbackNote": "Wenn deaktiviert, ist die Sternebewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
+        "feedbackNote": "Wenn deaktiviert, ist die Bewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
         "platformDefaultService": "Plattform-Standard ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Zeilen in einem neuen Chat",
@@ -5106,7 +5119,11 @@
         "recognizeTextDefault": "Standard der Installation",
         "recognizeTextOn": "An",
         "recognizeTextOff": "Aus",
-        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung."
+        "recognizeTextHelp": "Ob Bilder und gescannte PDFs, die in den Chats dieser App angehängt werden, vom Texterkennungsmodell (Administration → Chatverlauf → Hochgeladene Dateien) als Text gelesen und mit diesem Text gespeichert werden, statt als Bilder an das Chatmodell gesendet zu werden. Ohne Texterkennungsmodell hat dies keine Wirkung.",
+        "feedbackStyle": "Bewertung",
+        "feedbackStyleThumbs": "Daumen hoch und runter",
+        "feedbackStyleStars": "Fünf Sterne",
+        "feedbackStyleHelp": "Wie Benutzer die Antworten dieser App bewerten. Daumen hoch zählt als 5 Sterne, Daumen runter als 1 Stern, damit die Feedback-Berichte vergleichbar bleiben."
       },
       "reorder": "Reihenfolge",
       "reorderHelp": "Ziehen Sie eine Zeile oder nutzen Sie die Pfeile, um die Reihenfolge festzulegen, in der Apps für Benutzer erscheinen – in der App-Übersicht, auf der Startseite und in der Seitenleiste. Es werden immer alle Apps aufgelistet, Suche und Filter gelten hier nicht. Gespeichert wird erst, wenn Sie die neue Reihenfolge unten auf der Seite speichern.",
@@ -5580,7 +5597,8 @@
         "unavailableOption": "{{model}} (nicht verfügbar)",
         "help": "Die Beschreibung einer neuen App wird an dieses Modell gesendet, für Admin-Apps und persönliche Apps. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; alle anderen erhalten die automatische Auswahl: das Standard-Chatmodell unter den Modellen, die sie nutzen dürfen.",
         "unavailable": "Das Modell {{model}} ist kein aktiviertes Chatmodell. Entwürfe verwenden die automatische Auswahl, bis Sie ein anderes Modell wählen."
-      }
+      },
+      "envForced": "Vom Server festgelegt"
     },
     "iFinder": {
       "testResults": {
@@ -7061,7 +7079,109 @@
           "primaryButton": "Primäre Schaltfläche",
           "accentButton": "Akzent-Schaltfläche",
           "mutedText": "Dies ist gedämpfter Text."
-        }
+        },
+        "contrast": {
+          "title": "Textkontrast",
+          "description": "Text braucht einen Kontrast von mindestens {{min}}:1, damit er lesbar ist (WCAG AA). Heller Text im dunklen Modus wird aus der Primärfarbe abgeleitet; ist er zu dunkel, legen Sie für den dunklen Modus eine hellere Primärfarbe fest.",
+          "modeLight": "Heller Modus",
+          "modeDark": "Dunkler Modus",
+          "onPrimary": "weißer Text auf der Primärfarbe",
+          "primaryOnBackground": "Text in der Primärfarbe auf der Seite",
+          "textOnSurface": "Text auf Karten, Menüs und Dialogen",
+          "pair": "{{mode}}: {{pair}}",
+          "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
+          "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
+          "pass": "Lesbar",
+          "fail": "Zu gering",
+          "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen",
+          "uncheckedReference": "Nicht geprüft: Diese Farbe ist ein Verweis auf eine CSS-Variable"
+        },
+        "look": {
+          "title": "Erscheinungsbild",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Farben, Schrift und Formen von iFinder",
+          "classic": "Klassisch",
+          "classicHint": "Das Aussehen früherer Versionen",
+          "fromLook": "Aus dem IntraFind-Erscheinungsbild",
+          "fromLight": "Aus der Farbe des hellen Modus",
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe.",
+          "customCssHint": "Diese Installation bleibt beim Erscheinungsbild Klassisch, weil sie eigenes CSS hat, das dafür geschrieben wurde. Prüfen Sie Ihr eigenes CSS im IntraFind-Erscheinungsbild, wählen Sie dann IntraFind und speichern Sie.",
+          "customCssShow": "Eigenes CSS anzeigen"
+        },
+        "ifinderImport": {
+          "title": "iFinder-Theme importieren",
+          "description": "Übernehmen Sie Ihre iFinder-Farben in iHub. Fügen Sie Ihre iFinder-Theme-Datei ein oder laden Sie sie hoch (custom-overrides.scss oder die kompilierte custom.css). iHub liest nur die --ifs-*-Design-Tokens und ignoriert alles andere.",
+          "open": "iFinder-Theme importieren",
+          "openAgain": "Anderes iFinder-Theme importieren",
+          "status": "{{count}} Werte am {{date}} aus iFinder importiert.",
+          "remove": "Import entfernen",
+          "pasteLabel": "Inhalt der Theme-Datei",
+          "check": "Werte prüfen",
+          "upload": "Datei hochladen",
+          "uploadHint": ".scss oder .css, höchstens {{size}} KB",
+          "fileTooLarge": "Die Datei ist größer als {{size}} KB.",
+          "fileWrongType": "Wählen Sie eine .scss- oder .css-Datei.",
+          "nothingFound": "Die Datei enthält kein iFinder-Token, das iHub verwenden kann. Prüfen Sie, ob sie --ifs-*-Werte in einem :root-Block enthält.",
+          "acceptedTitle": "Werte, die iHub übernimmt ({{count}})",
+          "ignored": "{{count}} weitere --ifs-*-Werte der Datei haben in iHub keine Entsprechung und werden ignoriert.",
+          "skippedTitle": "Übersprungene Werte ({{count}})",
+          "contrastTitle": "Einige Farben wären schlecht lesbar. iHub behält dafür seinen eigenen Wert.",
+          "contrastPair": "{{pair}}: {{ratio}}:1, nötig sind {{min}}:1. Nicht übernommen: {{token}}.",
+          "overridden": "Farben, die Sie selbst gesetzt haben, bleiben und haben Vorrang vor dem Import: {{names}}. Setzen Sie sie unter „Farben im hellen Modus“ zurück, um die importierten Werte zu verwenden.",
+          "previewTitle": "Vorschau (heller Modus)",
+          "previewHeading": "Ihre iFinder-Farben in iHub",
+          "previewQuestion": "Welche Verträge enden dieses Jahr?",
+          "previewAnswer": "Drei Verträge enden dieses Jahr. Die Details stehen in den zitierten Dokumenten.",
+          "previewCitation": "Quelle 1",
+          "previewLink": "Ein Link",
+          "previewField": "Stellen Sie eine Frage",
+          "previewFocused": "Fokussierte Schaltfläche",
+          "apply": "Übernehmen",
+          "applyHint": "Übernehmen ersetzt einen früheren Import. Der dunkle Modus behält eigene Farben, abgeleitet von Ihrer Primärfarbe.",
+          "reason": {
+            "too-many": "Zu viele Werte",
+            "unknown-key": "Kein Token, das iHub verwendet",
+            "not-text": "Leerer Wert",
+            "too-long": "Länger als 128 Zeichen",
+            "forbidden": "Enthält url(), Klammern, ein Semikolon oder anderes nicht erlaubtes CSS",
+            "invalid-colour": "Keine gültige Farbe",
+            "invalid-length": "Keine gültige Länge",
+            "font-not-allowed": "Eine Schrift, die iHub nicht erlaubt",
+            "unresolved": "Verweist auf einen Wert, den die Datei nicht definiert",
+            "unmeasurable": "Keine Farbe, deren Kontrast iHub prüfen kann (Hex, rgb() oder hsl(), voll deckend)",
+            "read-failed": "Die Datei konnte nicht gelesen werden",
+            "contrast": "Zu wenig Kontrast"
+          },
+          "pair": {
+            "text-on-bg": "Fließtext auf der Seite",
+            "text-on-surface": "Fließtext auf Karten und Panels",
+            "text-on-subtle": "Fließtext auf grauen Panels",
+            "strong-on-bg": "Überschriften auf der Seite",
+            "muted-on-bg": "Sekundärtext auf der Seite",
+            "placeholder-on-bg": "Platzhaltertext auf der Seite",
+            "on-primary": "Weiße Schrift auf der Primärfarbe",
+            "on-primary-hover": "Weiße Schrift auf der Hover-Farbe",
+            "on-primary-pressed": "Weiße Schrift auf der Farbe beim Drücken",
+            "primary-fg-on-bg": "Text in der Primärfarbe auf der Seite",
+            "primary-fg-on-subtle": "Text in der Primärfarbe auf der hellen Tönung",
+            "text-on-primary-subtle": "Fließtext auf der hellen Tönung",
+            "link-on-bg": "Links auf der Seite",
+            "link-visited-on-bg": "Besuchte Links auf der Seite",
+            "success-on-bg": "Erfolgstext auf der Seite",
+            "success-on-tint": "Erfolgstext auf seiner Tönung",
+            "info-on-bg": "Infotext auf der Seite",
+            "info-on-tint": "Infotext auf seiner Tönung",
+            "warning-on-bg": "Warntext auf der Seite",
+            "warning-on-tint": "Warntext auf seiner Tönung",
+            "danger-on-bg": "Fehlertext auf der Seite",
+            "danger-on-tint": "Fehlertext auf seiner Tönung",
+            "focus-on-bg": "Fokusrahmen auf der Seite",
+            "control-border-on-bg": "Feldrahmen auf der Seite"
+          },
+          "coloursHint": "Farben, die ihren ausgelieferten Wert behalten, verwenden Ihre importierten iFinder-Farben. Eine Farbe, die Sie hier ändern, hat Vorrang vor dem Import.",
+          "droppedForContrast": "Nicht übernommen: zu wenig Kontrast, iHub behält seinen eigenen Wert"
+        },
+        "variableInvalidColor": "--{{name}} legt eine Designfarbe fest. Der Wert muss daher eine CSS-Farbe oder ein var()-Verweis sein, z. B. #e30613 oder var(--brand)."
       },
       "resource": "UI-Einstellungen",
       "title": "UI-Anpassung",
@@ -7074,7 +7194,9 @@
       "remove": "Entfernen",
       "error": "Die Konfiguration konnte nicht geladen werden",
       "loading": "UI-Konfiguration wird geladen…",
-      "backup": "Konfiguration sichern"
+      "backup": "Konfiguration sichern",
+      "invalidThemeColors": "Korrigieren Sie vor dem Speichern die markierten Farben unter Design & Stile: {{keys}}.",
+      "invalidThemeColorsNoField": "Korrigieren Sie vor dem Speichern diese Farben: {{keys}}. Diese haben unter Design & Stile kein Feld. Korrigieren oder entfernen Sie sie daher in der ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Gruppen suchen oder Namen eingeben…",
@@ -10685,7 +10807,17 @@
     "rated": "Bewertet",
     "sendFeedback": "Feedback senden",
     "thankYou": "Danke für Ihr Feedback!",
-    "sending": "Wird gesendet..."
+    "sending": "Wird gesendet...",
+    "commentLabel": "Kommentar",
+    "helpful": "Hilfreich",
+    "notHelpful": "Nicht hilfreich",
+    "whatWentWrong": "Was war nicht gut?",
+    "commentOptional": "Kommentar (optional)",
+    "send": "Senden",
+    "cancel": "Abbrechen",
+    "thanks": "Danke für Ihr Feedback.",
+    "failed": "Ihr Feedback konnte nicht gesendet werden. Versuchen Sie es erneut.",
+    "recordedDown": "Erfasst: nicht hilfreich"
   },
   "auth": {
     "logout": "Abmelden",
@@ -10696,9 +10828,16 @@
       "signIn": "Anmelden",
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
-      "integrations": "Integrationen"
+      "integrations": "Integrationen",
+      "help": "Hilfe"
     },
     "userMenu": "Benutzermenü"
+  },
+  "help": {
+    "title": "Hilfe",
+    "backHome": "Zur Startseite der Hilfe",
+    "searchLabel": "Hilfe durchsuchen",
+    "searchPlaceholder": "Hilfe durchsuchen..."
   },
   "widget": {
     "fallback": {
@@ -11511,7 +11650,7 @@
     "darkModeSectionHint": "Farben für den Dunkelmodus überschreiben. Leer lassen um die Hellmodus-Werte zu verwenden.",
     "preview": "Vorschau",
     "resetToDefaults": "Auf Standardwerte zurücksetzen",
-    "colorInvalid": "Bitte geben Sie eine gültige Hex-Farbe ein (z.B. #4f46e5)"
+    "colorInvalid": "Bitte geben Sie eine gültige CSS-Farbe ein (z. B. #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11646,8 +11785,8 @@
     "resultsList": "Suchergebnisse"
   },
   "starRating": {
-    "rate": "{{count}} Stern bewerten",
-    "rate_plural": "{{count}} Sterne bewerten",
+    "rate_one": "{{count}} Stern bewerten",
+    "rate_other": "{{count}} Sterne bewerten",
     "poor": "Schlecht",
     "fair": "Ausreichend",
     "good": "Gut",
@@ -11844,7 +11983,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe"
-    }
+    },
+    "ifinderSearch": "Dokumentensuche"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -11940,8 +12080,8 @@
     "title": "Dokumentvorschau",
     "loading": "Dokument wird geladen…",
     "textOnly": "Extrahierter Text (das Original wird nicht aufbewahrt)",
-    "pageCount": "{{count}} Seite",
-    "pageCount_plural": "{{count}} Seiten",
+    "pageCount_one": "{{count}} Seite",
+    "pageCount_other": "{{count}} Seiten",
     "matchPosition": "{{current}} von {{total}}",
     "noMatches": "Textstelle nicht gefunden",
     "previousMatch": "Vorherige Markierung",
@@ -12457,17 +12597,6 @@
       "mine": "Meine Prompts",
       "shared": "Mit mir geteilt"
     },
-    "groups": {
-      "favorites": "Favoriten",
-      "global": "Globale Prompts",
-      "mine": "Meine Prompts",
-      "recent": "Zuletzt verwendet",
-      "shared": "Mit mir geteilt",
-      "skills": "Skills",
-      "mySkills": "Meine Skills",
-      "sharedSkills": "Geteilte Skills",
-      "serverSkills": "Skills verbundener Server"
-    },
     "history": {
       "current": "aktuell",
       "restore": "Diese Version wiederherstellen",
@@ -12758,12 +12887,10 @@
       "save": "Die Aufgabe konnte nicht gespeichert werden"
     },
     "fields": {
-      "alwaysIncluded": "immer dabei",
       "scopes": "Wo gesucht wird",
       "scopesHelp": "Jeder Lauf sucht hier, auch wenn der Chat, aus dem die Aufgabe stammt, später woanders sucht.",
       "app": "App",
       "appDefaultModel": "Standard der App",
-      "appDefaultTools": "Standards der App verwenden",
       "description": "Beschreibung (optional)",
       "instructions": "Anweisungen",
       "model": "Modell",
@@ -12996,6 +13123,97 @@
       "uploading": "{{name}} wird hochgeladen…",
       "remove": "{{name}} entfernen",
       "stagedHint": "Die Dateien werden angehängt, wenn Sie die Aufgabe speichern."
+    },
+    "tools": {
+      "webSearch": "Websuche",
+      "webSearchMeta": "Durchsucht das Web und liest die gefundenen Seiten",
+      "integrations": "Integrationen",
+      "description": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Die Auswahl beginnt mit Ihren Standards für diese App; Sie können alles einschalten, was die App anbietet.",
+      "copiedFromChat": "Aus Ihrem Chat übernommen: die Anweisungen, die App und die Tools, die eingeschaltet waren.",
+      "legacyNote": "Diese Aufgabe hat die Standards der App verwendet. Beim Speichern behält sie, was unten eingeschaltet ist, und folgt späteren Änderungen der App nicht mehr.",
+      "alwaysIncluded": "Immer Teil der App, daher hier nicht schaltbar: {{names}}",
+      "change": "Ändern",
+      "changeLabel": "Tools und Integrationen ändern",
+      "appDefaults": "Die Standards der App",
+      "appDefaultsSuffix": "(Standards der App)",
+      "noLongerOffered": "(nicht mehr angeboten)",
+      "noLongerOfferedNote_one": "{{count}} gespeichertes Tool wird von der App nicht mehr angeboten. Es wird beim Speichern entfernt.",
+      "noLongerOfferedNote_other": "{{count}} gespeicherte Tools werden von der App nicht mehr angeboten. Sie werden beim Speichern entfernt.",
+      "actions_one": "{{count}} Aktion",
+      "actions_other": "{{count}} Aktionen",
+      "actionsSome_one": "{{on}} von {{count}} Aktion",
+      "actionsSome_other": "{{on}} von {{count}} Aktionen",
+      "actionsButton": "{{name}}: {{actions}}",
+      "actionsLegend": "Aktionen, die diese Aufgabe nutzen darf",
+      "writes": "(schreibt)",
+      "connect": "{{name}} verbinden",
+      "reconnect": "{{name}} neu verbinden",
+      "opensInNewTab": "(öffnet in einem neuen Tab)",
+      "hint": {
+        "approval": "Läufe halten an und fragen Sie, bevor sie schreiben.",
+        "notConnected": "Für Sie nicht verbunden. Läufe brechen ab, bevor sie es nutzen.",
+        "reconnect": "Die Verbindung muss erneuert werden. Läufe brechen ab, bevor sie es nutzen."
+      },
+      "chip": {
+        "asksForApproval": "fragt nach Freigabe",
+        "notConnected": "nicht verbunden",
+        "reconnect": "neu verbinden nötig"
+      },
+      "warning": {
+        "formNotConnected": "{{name}} ist für Sie nicht verbunden. Verbinden Sie es jetzt, sonst brechen Läufe ab, bevor sie es nutzen.",
+        "formReconnect": "{{name}} muss für Sie neu verbunden werden. Verbinden Sie es jetzt neu, sonst brechen Läufe ab, bevor sie es nutzen.",
+        "proposalNotConnected": "{{name}} ist für Sie nicht verbunden, daher würden Läufe abbrechen, bevor sie es nutzen.",
+        "proposalReconnect": "{{name}} muss für Sie neu verbunden werden, daher würden Läufe abbrechen, bevor sie es nutzen."
+      },
+      "summary": {
+        "webOn": "Websuche an",
+        "webOff": "Websuche aus",
+        "integrations_one": "{{count}} Integration an",
+        "integrations_other": "{{count}} Integrationen an",
+        "integrationsOf_one": "{{on}} von {{count}} Integration an",
+        "integrationsOf_other": "{{on}} von {{count}} Integrationen an",
+        "approval_one": "{{count}} fragt nach Freigabe",
+        "approval_other": "{{count}} fragen nach Freigabe"
+      },
+      "reset": {
+        "toMine": "Auf meine Standards zurücksetzen",
+        "toApp": "Auf Standards der App zurücksetzen",
+        "statusUser": "Auf Ihre Standards für diese App zurückgesetzt: {{details}}.",
+        "statusApp": "Auf die Standards der App zurückgesetzt: {{details}}.",
+        "integrationsOn_one": "{{count}} Integration an",
+        "integrationsOn_other": "{{count}} Integrationen an",
+        "webOn": "Websuche an",
+        "webOff": "Websuche aus",
+        "undone": "Ihre vorherige Auswahl ist wiederhergestellt."
+      },
+      "filter": {
+        "label": "Integrationen filtern",
+        "placeholder": "Integrationen filtern…",
+        "show": "Anzeigen",
+        "all": "Alle {{count}}",
+        "on": "An {{count}}",
+        "off": "Aus {{count}}",
+        "shown": "{{count}} angezeigt"
+      },
+      "proposal": {
+        "webOnAsChat": "An, wie in diesem Chat",
+        "webOffAsChat": "Aus, wie in diesem Chat. Schalten Sie sie im Formular ein, wenn Läufe im Web suchen sollen.",
+        "webOn": "An",
+        "webOff": "Aus",
+        "adds": "Fügt hinzu",
+        "addsHint": "Hinzufügen lässt sich nur, was in diesem Chat eingeschaltet ist.",
+        "removes": "Entfernt",
+        "unchanged": "Unverändert",
+        "webTurnedOn": "Wird eingeschaltet",
+        "webTurnedOff": "Wird ausgeschaltet",
+        "changes": "Ändert",
+        "addsActions": "Fügt Aktionen hinzu: {{names}}",
+        "removesActions": "Entfernt Aktionen: {{names}}"
+      },
+      "loading": "Die Tools der App werden geladen…",
+      "loadFailed": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe anlegen.",
+      "loadFailedEdit": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, um sie zu sehen oder zu ändern; wenn Sie jetzt speichern, behält die Aufgabe ihre Tools.",
+      "loadFailedMoved": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe speichern."
     }
   },
   "memoryEditor": {
@@ -13694,8 +13912,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Integrationen durchsuchen",
-    "searchPlaceholder": "Integrationen durchsuchen…",
     "attach": "Anhängen",
     "upload": "Datei hochladen",
     "imageGeneration": "Bildgenerierung",
@@ -14725,5 +14941,39 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "ifinderSearch": {
+    "title": "Dokumentensuche",
+    "loading": "Die iFinder-Suche wird geladen…",
+    "errorTitle": "Die iFinder-Suche konnte nicht geladen werden",
+    "errorHint": "iFinder ist gerade vielleicht nicht erreichbar. Versuchen Sie es gleich noch einmal. Wenn es weiter fehlschlägt, wenden Sie sich an Ihren Administrator.",
+    "retry": "Erneut versuchen"
+  },
+  "appCard": {
+    "info": "Über {{name}}"
+  },
+  "commandMenu": {
+    "label": "Befehle",
+    "filter": "Befehle filtern",
+    "sections": {
+      "attach": "Anhängen",
+      "tools": "Tools und Integrationen",
+      "context": "Nachrichtenkontext",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "Alle Prompts ({{count}})",
+    "allSkills": "Alle Skills ({{count}})",
+    "back": "Zurück",
+    "empty": "Keine passenden Befehle",
+    "connect": "{{name}} verbinden",
+    "integrationSettings": "Bereiche und weitere Einstellungen"
+  },
+  "chatHeader": {
+    "editTitle": "Chat umbenennen",
+    "sources": "Quellen",
+    "more": "Weitere Chat-Aktionen",
+    "deleteChat": "Chat löschen",
+    "parameters": "Parameter"
   }
 }

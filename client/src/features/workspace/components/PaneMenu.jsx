@@ -151,7 +151,7 @@ export function PaneMenuGroup({ label }) {
   return (
     <div
       role="presentation"
-      className="px-3 pt-2 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+      className="px-3 pt-2 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
     >
       {label}
     </div>

@@ -36,16 +36,18 @@
   border-radius: 20px;
 }
 
-/* User turn: neutral bubble, dark text. */
+/*
+ * User turn: a primary-tinted bubble with a small corner towards the input,
+ * read with the prose leading (the iAssistant patterns). The tokens follow
+ * light and dark.
+ */
 .chat-widget-message.user .chat-widget-message-content {
   margin-left: auto;
-  background-color: #eef0f4;
-  color: #0f172a; /* slate-900 */
-}
-
-[data-theme='dark'] .chat-widget-message.user .chat-widget-message-content {
-  background-color: #2b303b;
-  color: #e5e7eb; /* gray-200 */
+  background-color: var(--if-primary-subtle);
+  color: var(--if-fg);
+  border-radius: 16px 16px 4px 16px;
+  line-height: var(--if-leading-prose);
+  max-width: min(100%, max(60%, 520px));
 }
 
 /* Answer: no bubble. */

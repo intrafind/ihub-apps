@@ -270,12 +270,10 @@ export function generateIFinderJWT(user, options = {}) {
   const algorithm = iFinderConfig.useOidcKeyPair ? 'RS256' : iFinderConfig.algorithm || 'RS256';
   const issuer = getEffectiveIssuer(iFinderConfig);
 
-  // The subject (an e-mail or a login name) and the display name are personal
-  // data: no log line carries them, at any level. The user id says whose
-  // token it is.
+  // The subject (an e-mail or a login name), the display name and the user id
+  // are personal data: no log line carries them, at any level.
   logger.debug('Generating iFinder JWT', {
     component: 'iFinderJwt',
-    userId: user.id,
     scope,
     issuer,
     expiresIn,
@@ -295,9 +293,10 @@ export function generateIFinderJWT(user, options = {}) {
     if (kid) signOptions.keyid = kid;
   }
 
-  logger.debug('iFinder JWT payload and sign options', {
+  logger.debug('iFinder JWT claims and sign options', {
     component: 'iFinderJwt',
-    payload: { scope: payload.scope, iat: payload.iat },
+    claims: Object.keys(payload),
+    scope: payload.scope,
     signOptions: {
       algorithm: signOptions.algorithm,
       expiresIn: signOptions.expiresIn,
