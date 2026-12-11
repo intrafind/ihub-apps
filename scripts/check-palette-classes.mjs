@@ -99,7 +99,10 @@ export function stripComments(line, state) {
       rest = rest.slice(end + 2);
       continue;
     }
-    const start = rest.indexOf('/*');
+    // A comment opens only where code can start (line start, whitespace or `{;,()`),
+    // so `accept="image/*"` or `'https://…'` inside a string is not taken for one.
+    const blockComment = /(^|[\s{;,()])\/\*/.exec(rest);
+    const start = blockComment ? blockComment.index + blockComment[1].length : -1;
     const lineComment = /(^|[\s{;,()])\/\//.exec(rest);
     const lineAt = lineComment ? lineComment.index + lineComment[1].length : -1;
     if (lineAt !== -1 && (start === -1 || lineAt < start)) return code + rest.slice(0, lineAt);
