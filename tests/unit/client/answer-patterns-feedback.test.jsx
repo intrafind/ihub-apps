@@ -143,15 +143,22 @@ describe('toolbar visibility rule', () => {
 });
 
 describe('ChatMessage with the iAssistant patterns', () => {
-  it('names the answer with its header: app, AI-generated', () => {
-    renderAnswer();
-    const header = screen.getByTestId('answer-header');
-    expect(header).toHaveTextContent('Chat Assistant');
-    expect(header).toHaveTextContent('AI-generated');
-    const group = screen.getByRole('group', { name: /Chat Assistant.*AI-generated/ });
-    expect(group).toContainElement(header);
-    // The header names the answer: no second hidden sender label.
-    expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
+  it('shows AI-generated and what the answer is based on at its end, as in Classic', () => {
+    for (const family of [true, false]) {
+      const { unmount } = renderAnswer({
+        family,
+        message: { ...answer, answerBasis: [{ kind: 'web' }] }
+      });
+      const text = screen.getByText('Paris is the capital of France.');
+      const chip = screen.getByTestId('answer-basis-chip');
+      expect(screen.getByTestId('answer-basis-ai-label')).toBeVisible();
+      expect(chip).toHaveTextContent('AI-generated');
+      // After the answer's text, not above it.
+      expect(text.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
+      expect(screen.queryByRole('group')).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it('shows a toolbar that is pinned on the newest answer only', () => {
@@ -253,12 +260,6 @@ describe('ChatMessage with the iAssistant patterns', () => {
     expect(screen.getByRole('button', { name: 'Helpful' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('shows no header while the answer has no words yet', () => {
-    renderAnswer({ message: { id: 'msg-wait', role: 'assistant', content: '', loading: true } });
-    expect(screen.queryByTestId('answer-header')).not.toBeInTheDocument();
-    expect(screen.queryByRole('group')).not.toBeInTheDocument();
-  });
-
   it('closes the copy options with Escape, back on their button', () => {
     renderAnswer();
     const options = screen.getByRole('button', { name: 'More copy options' });
@@ -311,11 +312,10 @@ describe('ChatMessage with the iAssistant patterns', () => {
 });
 
 describe('ChatMessage with the switch off', () => {
-  it('renders today’s UI: stars, no header, no toolbar', () => {
+  it('renders today’s UI: stars, no toolbar', () => {
     renderAnswer({ family: false, appConfig: { ...app, features: { feedbackStyle: 'thumbs' } } });
     expect(screen.getByTestId('star-rating')).toBeInTheDocument();
     expect(screen.queryByTestId('feedback-thumbs')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('answer-header')).not.toBeInTheDocument();
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument();
     expect(screen.getByTestId('message-sender-label')).toBeInTheDocument();
   });
