@@ -134,7 +134,7 @@ function AppCard({
             </span>
           )}
         </h3>
-        <p className="text-gray-600 dark:text-gray-400 text-sm grow">{description}</p>
+        <p className="text-fg-tertiary text-sm grow">{description}</p>
       </div>
     </div>
   );

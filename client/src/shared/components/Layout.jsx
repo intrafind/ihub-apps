@@ -192,7 +192,7 @@ function LayoutShell() {
                     key={index}
                     to={link.url}
                     onClick={resetHeaderColor}
-                    className="hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+                    className="hover:text-fg-secondary-strong transition-colors"
                     target={
                       link.url.startsWith('http') || link.url.startsWith('mailto:')
                         ? '_blank'
@@ -253,7 +253,7 @@ function LayoutShell() {
                 type="button"
                 onClick={() => setSidebarMobileOpen(true)}
                 aria-label={t('sidebar.openMenu', 'Open navigation')}
-                className="p-1.5 -ml-1 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
+                className="p-1.5 -ml-1 rounded-md text-fg-muted-strong hover:bg-sunken-hover"
               >
                 <Icon name="menu" size="md" />
               </button>

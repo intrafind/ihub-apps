@@ -111,7 +111,7 @@ function ToastItem({ toast, onDismiss }) {
         type="button"
         onClick={() => onDismiss(id)}
         aria-label={t('toast.close', 'Close notification: {{text}}', { text })}
-        className="inline-flex shrink-0 items-center justify-center min-h-6 min-w-6 rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 dark:text-gray-300 dark:hover:text-gray-100 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+        className="inline-flex shrink-0 items-center justify-center min-h-6 min-w-6 rounded-md text-fg-muted-strong hover:text-fg hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
       >
         <Icon name="x" size="sm" />
       </button>

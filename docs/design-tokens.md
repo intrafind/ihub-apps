@@ -31,18 +31,33 @@ The standard ("Classic") values equal what the shared components used before the
 | Token | Utility | Classic light | Classic dark | Customer input |
 | --- | --- | --- | --- | --- |
 | `--if-bg` | `bg-bg` | white | gray-900 | `backgroundColor` |
+| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | derived from `backgroundColor` |
+| `--if-sunken-hover` | `bg-sunken-hover` | gray-100 | gray-800 | derived from `backgroundColor` |
 | `--if-surface` | `bg-surface` | white | gray-800 | `surfaceColor` |
 | `--if-surface-raised` | `bg-surface-raised` | white | gray-800 | |
-| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | |
-| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | |
-| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | |
+| `--if-surface-muted` | `bg-surface-muted` | gray-50 | gray-700 | derived from `surfaceColor` |
+| `--if-surface-inset` | `bg-surface-inset` | gray-50 | gray-900 at 30 % | derived from `surfaceColor` |
+| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
+| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | derived from `surfaceColor` |
+| `--if-track` | `bg-track` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-control` | `bg-control` | white | gray-700 | derived from `surfaceColor` |
+| `--if-control-hover` | `bg-control-hover` | gray-50 | gray-600 | derived from `surfaceColor` |
+| `--if-control-hover-strong` | `bg-control-hover-strong` | gray-100 | gray-600 | derived from `surfaceColor` |
 | `--if-fg` | `text-fg` | gray-900 | gray-100 | `textColor` |
-| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | |
+| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | `textColor` |
+| `--if-fg-item` | `text-fg-item` | gray-800 | gray-100 | `textColor` |
+| `--if-fg-emphasis` | `text-fg-emphasis` | gray-800 | gray-200 | `textColor` |
+| `--if-fg-secondary` | `text-fg-secondary` | gray-700 | gray-300 | `textColor` |
+| `--if-fg-secondary-strong` | `text-fg-secondary-strong` | gray-700 | gray-200 | `textColor` |
+| `--if-fg-muted-strong` | `text-fg-muted-strong` | gray-600 | gray-300 | `textMutedColor` |
+| `--if-fg-tertiary` | `text-fg-tertiary` | gray-600 | gray-400 | `textMutedColor` |
 | `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
-| `--if-fg-subtle` | `text-fg-subtle`, `placeholder-fg-subtle`, placeholders | gray-500 | gray-400 | |
+| `--if-fg-placeholder` | `placeholder-fg-placeholder`, placeholders | gray-500 | gray-300 | `textMutedColor` |
+| `--if-fg-subtle` | `text-fg-subtle`, `placeholder-fg-subtle` | gray-500 | gray-400 | |
 | `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
-| `--if-border` | `border-line` | gray-200 | gray-700 | |
-| `--if-border-control` | `border-line-control` | gray-500 | gray-400 | |
+| `--if-border` | `border-line` | gray-200 | gray-700 | derived from `surfaceColor` |
+| `--if-border-control` | `border-line-control` | gray-500 | gray-400 | derived from `surfaceColor` |
+| `--if-border-subtle` | `border-line-subtle` | gray-100 | gray-700 | derived from `surfaceColor` |
 | `--if-primary` | `bg-primary` | `#4f46e5` | `#4f46e5` | `primaryColor` |
 | `--if-primary-hover` | `bg-primary-hover` | `#4338ca` | `#4338ca` | `primaryDark` |
 | `--if-primary-pressed` | `bg-primary-pressed` | primary-800 | primary-800 | |
@@ -60,9 +75,9 @@ The standard ("Classic") values equal what the shared components used before the
 | `--if-warning`, `-subtle` | `text-warning`, `bg-warning-subtle` | amber-700, amber-50 | amber-400, amber-900 at 20 % | |
 | `--if-danger`, `-strong`, `-subtle` | `text-danger`, `text-danger-strong`, `bg-danger-subtle` | red-600, red-800, red-50 | red-400, red-300, red-900 at 30 % | |
 | `--if-danger-fill`, `-fill-hover` | `bg-danger-fill`, `hover:bg-danger-fill-hover` | red-600, red-700 | red-600, red-700 | |
-| `--if-button-secondary-bg`, `-bg-hover` | `bg-button-secondary`, `hover:bg-button-secondary-hover` | white, gray-100 | gray-700, gray-600 | |
-| `--if-button-secondary-fg` | `text-button-secondary-fg` | gray-700 | gray-200 | |
-| `--if-button-secondary-border` | `border-button-secondary-border` | gray-300 | gray-600 | |
+| `--if-button-secondary-bg`, `-bg-hover` | `bg-button-secondary`, `hover:bg-button-secondary-hover` | white, gray-100 | gray-700, gray-600 | derived from `surfaceColor` (as `--if-control`) |
+| `--if-button-secondary-fg` | `text-button-secondary-fg` | gray-700 | gray-200 | `textColor` (as `--if-fg-secondary-strong`) |
+| `--if-button-secondary-border` | `border-button-secondary-border` | gray-300 | gray-600 | derived from `surfaceColor` |
 | `--if-star` | `text-star` | yellow-500 | yellow-500 | |
 | `--if-scrim` | `bg-scrim` | black at 50 % | black at 70 % | |
 | `--if-font-sans` | `font-sans`, body text | Inter (variable font) | Inter (variable font) | |
@@ -87,6 +102,14 @@ Replace a palette pair only when both its light and dark value equal the token's
 | `bg-white dark:bg-gray-900` | `bg-bg` |
 | `border-gray-200 dark:border-gray-700` | `border-line` |
 | `focus:ring-indigo-500` | `focus:ring-focus` |
+
+Convert text and its background together. The surface, fill, text and border tokens follow the customer's colours, so a customer can make a card dark and its text white:
+
+- Use the text tokens only where the background behind the text is a token too (`bg-bg`, `bg-surface`, `bg-control`, `bg-subtle`, …), including hover and focus fills. On a fixed background, keep the fixed text pair.
+- Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
+- A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
+
+The Style Editor warns when the text colour does not stand out from the surface colour.
 
 ## Buttons
 

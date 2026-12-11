@@ -72,28 +72,28 @@ function MarkdownDownloadMenu({ content, name, size = 'sm', onError }) {
           <button
             type="button"
             onClick={() => run(() => exportAsMarkdown(content, name))}
-            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-200"
+            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle dark:text-fg-emphasis"
           >
             Markdown (.md)
           </button>
           <button
             type="button"
             onClick={() => run(() => exportAsHTML(content, name))}
-            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-200"
+            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle dark:text-fg-emphasis"
           >
             HTML (.html)
           </button>
           <button
             type="button"
             onClick={() => run(() => exportAsPDF(content, name))}
-            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-200"
+            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle dark:text-fg-emphasis"
           >
             PDF (.pdf)
           </button>
           <button
             type="button"
             onClick={() => run(() => exportAsDOCX(content, name))}
-            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 dark:text-gray-200"
+            className="block w-full text-left px-3 py-1.5 text-sm hover:bg-subtle dark:text-fg-emphasis"
           >
             Word (.docx)
           </button>

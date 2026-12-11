@@ -238,7 +238,7 @@ const MonacoJsonEditor = ({
       {/* Editor Toolbar */}
       <div className="flex items-center justify-between p-2 bg-gray-50 dark:bg-gray-800 border-b border-line rounded-t-md">
         <div className="flex items-center space-x-2">
-          <Icon name="document-text" className="h-4 w-4 text-fg-muted" />
+          <Icon name="document-text" className="h-4 w-4 text-gray-500 dark:text-gray-400" />
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
             {t('admin.editor.jsonEditor', 'JSON Editor')}
           </span>
@@ -311,7 +311,7 @@ const MonacoJsonEditor = ({
             }
           }}
           loading={
-            <div className="flex items-center justify-center h-full bg-surface">
+            <div className="flex items-center justify-center h-full bg-white dark:bg-gray-800">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 dark:border-indigo-400"></div>
               <span className="ml-2 text-gray-600 dark:text-gray-400">
                 {t('admin.editor.loadingEditor', 'Loading editor...')}

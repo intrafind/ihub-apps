@@ -701,8 +701,8 @@ The values above are the values iHub ships with. **A shipped value means "not cu
 | `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
 | `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
 | `backgroundColor` | The page background. |
-| `surfaceColor` | Cards, panels and dialogs. |
-| `textColor` | Body text. |
+| `surfaceColor` | Menus, dialogs, search and notifications. iHub derives the fills, input fields and borders on them from this colour and `textColor`. |
+| `textColor` | Body text on the page and on the surfaces. Set it together with `backgroundColor` and `surfaceColor`, so text stays readable. |
 | `textMutedColor` | Secondary text, such as descriptions and hints. |
 | `darkMode` | The same keys for dark mode. |
 
@@ -715,7 +715,7 @@ Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. i
 
 ### Check the contrast
 
-Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.
+Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too.
 
 ### CSS variables and custom CSS
 

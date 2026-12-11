@@ -6,7 +6,8 @@ import { getThemeContrastChecks } from '../../../../../shared/theme/themeContras
 import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
 
 /**
- * Text contrast of the configured primary colour, in light and dark mode,
+ * Text contrast of the configured primary colour and of the text on the
+ * surface colour (cards, menus, dialogs), in light and dark mode,
  * shown under the theme colours in the Style Editor.
  *
  * A pair below 4.5:1 gets an amber warning with text (not only colour); the
@@ -31,10 +32,14 @@ function ThemeContrastChecks({ theme, t }) {
       check.mode === 'dark'
         ? t('admin.ui.styles.contrast.modeDark', 'Dark mode')
         : t('admin.ui.styles.contrast.modeLight', 'Light mode');
-    const pair =
-      check.id === 'onPrimary'
-        ? t('admin.ui.styles.contrast.onPrimary', 'white text on the primary colour')
-        : t('admin.ui.styles.contrast.primaryOnBackground', 'primary-coloured text on the page');
+    const pairs = {
+      onPrimary: () => t('admin.ui.styles.contrast.onPrimary', 'white text on the primary colour'),
+      primaryOnBackground: () =>
+        t('admin.ui.styles.contrast.primaryOnBackground', 'primary-coloured text on the page'),
+      textOnSurface: () =>
+        t('admin.ui.styles.contrast.textOnSurface', 'text on cards, menus and dialogs')
+    };
+    const pair = pairs[check.id]();
     return t('admin.ui.styles.contrast.pair', '{{mode}}: {{pair}}', { mode, pair });
   };
 

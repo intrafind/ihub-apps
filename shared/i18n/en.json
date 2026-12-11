@@ -6573,6 +6573,7 @@
           "modeDark": "Dark mode",
           "onPrimary": "white text on the primary colour",
           "primaryOnBackground": "primary-coloured text on the page",
+          "textOnSurface": "text on cards, menus and dialogs",
           "pair": "{{mode}}: {{pair}}",
           "warningTitle": "Some text may be hard to read",
           "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",

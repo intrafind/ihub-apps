@@ -7084,6 +7084,7 @@
           "modeDark": "Dunkler Modus",
           "onPrimary": "weißer Text auf der Primärfarbe",
           "primaryOnBackground": "Text in der Primärfarbe auf der Seite",
+          "textOnSurface": "Text auf Karten, Menüs und Dialogen",
           "pair": "{{mode}}: {{pair}}",
           "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",

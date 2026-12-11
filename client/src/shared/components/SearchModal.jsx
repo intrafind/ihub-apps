@@ -123,7 +123,7 @@ const SearchModal = ({
             onChange={e => setQuery(e.target.value)}
             onKeyDown={handleKeyNav}
             placeholder={placeholder}
-            className="w-full pl-12 pr-12 py-3 border border-gray-300 dark:border-gray-600 rounded-lg text-base bg-white dark:bg-gray-700 text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500 placeholder-gray-500 dark:placeholder-gray-300"
+            className="w-full pl-12 pr-12 py-3 border border-line-control rounded-lg text-base bg-control text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500 placeholder-fg-placeholder"
             autoComplete="off"
             data-lpignore="true"
             data-1p-ignore="true"
@@ -132,7 +132,7 @@ const SearchModal = ({
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-500 hover:text-gray-600 dark:text-gray-400 dark:hover:text-gray-300"
+              className="absolute inset-y-0 right-0 pr-4 flex items-center text-fg-muted hover:text-fg-muted-strong"
               aria-label={t('common.clear', 'Clear')}
             >
               <Icon name="x" className="w-5 h-5" />
@@ -153,7 +153,7 @@ const SearchModal = ({
                 key={idx}
                 role="option"
                 aria-selected={idx === selectedIndex}
-                className={`cursor-pointer border-b border-gray-100 dark:border-gray-700 last:border-b-0 hover:bg-gray-50 dark:hover:bg-gray-700 ${idx === selectedIndex ? 'bg-indigo-50 dark:bg-indigo-900/50 border-indigo-200 dark:border-indigo-700' : ''}`}
+                className={`cursor-pointer border-b border-line-subtle last:border-b-0 hover:bg-surface-muted ${idx === selectedIndex ? 'bg-indigo-50 dark:bg-indigo-900/50 border-indigo-200 dark:border-indigo-700' : ''}`}
                 onMouseDown={() => onSelect(item)}
               >
                 {showHeader && (

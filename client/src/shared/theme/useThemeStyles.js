@@ -27,7 +27,7 @@ import { applyThemeStyles, ensureThemeStylesheet } from './loadThemeStylesheet';
  * }
  */
 export default function useThemeStyles(uiConfig) {
-  const loaded = uiConfig !== null && uiConfig !== undefined;
+  const loaded = Boolean(uiConfig);
   const theme = uiConfig?.theme;
   const customCss = uiConfig?.customStyles?.css;
 

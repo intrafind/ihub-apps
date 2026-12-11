@@ -45,8 +45,8 @@ export function themeStylesheetUrl(version) {
 /**
  * Creates or updates the theme `<link>` and moves it to the end of `<head>`.
  *
- * Without `href`, an existing link keeps its URL (the static link in
- * `client/index.html` or one added earlier), so the stylesheet is not fetched
+ * Without `href`, an existing link keeps its URL (the one the inline script in
+ * `client/index.html` adds, or one added earlier), so the stylesheet is not fetched
  * twice; a new link gets `themeStylesheetUrl()`.
  *
  * @param {string} [href] - Stylesheet URL
@@ -170,6 +170,9 @@ export async function loadEmbeddedTheme(fetchUiConfig) {
     const uiConfig = await fetchUiConfig();
     applyCustomStyles(uiConfig?.customStyles?.css);
   } catch (error) {
-    console.warn('Could not load the custom CSS of the theme:', error);
+    // Only a status or code: the error object of a failed request can carry
+    // the request headers, including the Authorization header.
+    const reason = error?.response?.status ?? error?.status ?? error?.code ?? error?.name;
+    console.warn(`Could not load the custom CSS of the theme (${reason ?? 'unknown error'}).`);
   }
 }

@@ -22,7 +22,14 @@
  * @module shared/theme/themeContrast
  */
 
-import { contrastRatio, mixOklab, toHex, MIN_TEXT_CONTRAST } from './contrast.js';
+import {
+  contrastRatio,
+  flattenOver,
+  mixOklab,
+  parseColor,
+  toHex,
+  MIN_TEXT_CONTRAST
+} from './contrast.js';
 import { PRIMARY_RAMP_RECIPE, RAMP_MIX_PARTNERS } from './primaryRamp.js';
 import { CLASSIC_THEME_COLORS, DARK_INHERITS_LIGHT } from './themeDefaults.js';
 import { isAppliedThemeValue } from './themeValidation.js';
@@ -88,6 +95,20 @@ export function estimateRampStep(primary, step) {
 }
 
 /**
+ * The colour a translucent fill shows over the page, as hex; an opaque or
+ * unparsable colour is returned as it is.
+ * @param {string} fill
+ * @param {string} page - The page background behind the fill
+ * @returns {string}
+ */
+function shownOver(fill, page) {
+  const fillColor = parseColor(fill);
+  const pageColor = parseColor(page);
+  if (!fillColor || !pageColor || fillColor.a >= 1) return fill;
+  return toHex(flattenOver(fillColor, flattenOver(pageColor, { r: 255, g: 255, b: 255 })));
+}
+
+/**
  * Builds one check, or null when a colour cannot be parsed.
  * @returns {ContrastCheck|null}
  */
@@ -108,7 +129,7 @@ function check(id, mode, foreground, background) {
  * Computes the contrast checks for a `ui.json` theme.
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
- * @returns {ContrastCheck[]} up to four checks; colours that cannot be parsed are skipped
+ * @returns {ContrastCheck[]} up to six checks; colours that cannot be parsed are skipped
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => !c.passes); // the pairs to warn about
@@ -122,9 +143,13 @@ export function getThemeContrastChecks(theme = {}) {
   const darkPrimaryText = estimateRampStep(darkPrimary, 400);
 
   return [
-    check('onPrimary', 'light', '#ffffff', lightPrimary),
+    // A translucent primary shows the page through it: check white text on what is shown.
+    check('onPrimary', 'light', '#ffffff', shownOver(lightPrimary, lightBackground)),
     check('primaryOnBackground', 'light', lightPrimary, lightBackground),
-    check('onPrimary', 'dark', '#ffffff', darkPrimary),
-    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null
+    check('onPrimary', 'dark', '#ffffff', shownOver(darkPrimary, darkBackground)),
+    darkPrimaryText ? check('primaryOnBackground', 'dark', darkPrimaryText, darkBackground) : null,
+    // Cards, menus and dialogs: a dark surface needs a light text colour, and the reverse.
+    check('textOnSurface', 'light', colors.light.textColor, colors.light.surfaceColor),
+    check('textOnSurface', 'dark', colors.dark.textColor, colors.dark.surfaceColor)
   ].filter(Boolean);
 }

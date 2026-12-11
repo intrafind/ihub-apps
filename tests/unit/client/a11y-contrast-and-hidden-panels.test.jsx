@@ -14,7 +14,7 @@ import AdminSidebar from '../../../client/src/features/admin/components/AdminSid
 
 /**
  * Accessibility fixes of #4218 that live in tokens and markup:
- * - the placeholder colour (`--if-fg-subtle`) reaches 4.5:1 and the control
+ * - the placeholder colours (`--if-fg-placeholder`, `--if-fg-subtle`) reach 4.5:1 and the control
  *   border (`--if-border-control`) 3:1, in light and dark mode;
  * - no text is set below 12px with `text-[9px]`…`text-[11px]`;
  * - panels that are hidden or off-screen are `inert`, visible ones are not.
@@ -102,19 +102,27 @@ describe('contrast tokens', () => {
   const darkBlock = block("[data-theme='dark']");
   const gray = step =>
     oklchToRgb(new RegExp(`--if-gray-${step}: (oklch\\([^)]*\\))`).exec(rootBlock)[1]);
-  /** The gray step a token points at in a block (`var(--if-gray-500)` → 500). */
+  /**
+   * The Classic gray step a token points at in a block (`var(--if-gray-500)` or
+   * `var(--ih-border-control, var(--if-gray-500))` → 500).
+   */
   const grayOf = (blockText, token) =>
-    new RegExp(`--if-${token}: var\\(--if-gray-(\\d+)\\)`).exec(blockText)[1];
+    new RegExp(`--if-${token}: var\\((?:--ih-[\\w-]+, var\\()?--if-gray-(\\d+)\\)`).exec(
+      blockText
+    )[1];
 
   const white = { r: 255, g: 255, b: 255, a: 1 };
 
-  it('placeholders reach 4.5:1 on white, gray-50 and the dark composer (gray-800)', () => {
-    const light = gray(grayOf(rootBlock, 'fg-subtle'));
-    const dark = gray(grayOf(darkBlock, 'fg-subtle'));
-    expect(contrastRatio(light, white)).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(light, gray(50))).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio(dark, gray(800))).toBeGreaterThanOrEqual(4.5);
-  });
+  it.each(['fg-placeholder', 'fg-subtle'])(
+    '%s reaches 4.5:1 on white, gray-50 and the dark composer (gray-800)',
+    token => {
+      const light = gray(grayOf(rootBlock, token));
+      const dark = gray(grayOf(darkBlock, token));
+      expect(contrastRatio(light, white)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(light, gray(50))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(dark, gray(800))).toBeGreaterThanOrEqual(4.5);
+    }
+  );
 
   it('control borders reach 3:1 on white and on gray-800', () => {
     const light = gray(grayOf(rootBlock, 'border-control'));
@@ -125,7 +133,7 @@ describe('contrast tokens', () => {
 
   it('the base placeholder rule reads the token', () => {
     const css = read('client/tailwind.css');
-    expect(css).toMatch(/textarea::placeholder \{\s*color: var\(--if-fg-subtle\);/);
+    expect(css).toMatch(/textarea::placeholder \{\s*color: var\(--if-fg-placeholder\);/);
   });
 
   it('the composer border is the control border token', () => {

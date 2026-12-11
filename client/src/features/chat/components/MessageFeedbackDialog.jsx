@@ -79,6 +79,7 @@ export default function MessageFeedbackDialog({
       onClose={submitting ? () => {} : onClose}
       labelledBy={titleId}
       maxWidthClassName="max-w-md"
+      surfaceClassName="bg-surface"
       initialFocusRef={submitted ? undefined : commentRef}
       isDirty={!submitted && !submitting && comment.trim() !== ''}
       dirtyTitle={t('feedback.ratingHeading', 'Rate this response')}
