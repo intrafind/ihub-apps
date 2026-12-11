@@ -27,8 +27,24 @@ export function isValidThemeColor(value) {
   return isSafeCssColor(value);
 }
 
-/** `var(--name)` or `var(--name, fallback)`; the fallback is checked separately. */
-const VAR_REFERENCE_RE = /^var\(\s*--[a-zA-Z0-9_-]+\s*(?:,\s*(.+?)\s*)?\)$/;
+/**
+ * `var(--name)` or `var(--name, fallback)`; the fallback is checked separately.
+ * The function name is case-insensitive in CSS (`VAR(--brand)`), the property
+ * name is not, so only `var` is matched in any letter case.
+ */
+const VAR_REFERENCE_RE = /^[vV][aA][rR]\(\s*--[a-zA-Z0-9_-]+\s*(?:,\s*(.+?)\s*)?\)$/;
+
+/**
+ * Whether a value is a `var()` reference to another custom property, which
+ * only the browser can resolve.
+ * @param {unknown} value
+ * @returns {boolean}
+ * @example
+ * isVarReference('VAR(--brand, #e30613)'); // true
+ */
+export function isVarReference(value) {
+  return typeof value === 'string' && VAR_REFERENCE_RE.test(value.trim());
+}
 
 /**
  * Whether a `cssVariables` override of a theme colour (`ih-primary` …) is
