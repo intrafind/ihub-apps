@@ -107,15 +107,12 @@
     "favorite": "Favorite",
     "unfavorite": "Unfavorite",
     "promptSearch": {
-      "placeholder": "Search prompts...",
       "appSpecific": "app",
-      "skill": "skill",
       "viewAll": "View all prompts"
     },
     "magicPrompt": "Magic prompt",
     "undo": "Undo",
     "share": "Share",
-    "menu": "Menu",
     "shortCode": "Short code",
     "includeSettings": "Include settings & variables",
     "expiresAt": "Expires At",
@@ -174,8 +171,6 @@
     "untitledFile": "Document {{index}}",
     "ok": "OK",
     "retry": "Retry",
-    "hideParameters": "Hide Parameters",
-    "showParameters": "Show Parameters",
     "confirm": "Confirm",
     "clearSelection": "Clear",
     "refresh": "Refresh",
@@ -227,9 +222,8 @@
     "view": "View"
   },
   "chatActions": {
-    "menu": "Actions menu",
-    "quickActions": "Quick Actions",
-    "attachFile": "Attach File"
+    "attachFile": "Attach File",
+    "undoMagicPrompt": "Undo magic prompt"
   },
   "websearch": {
     "title": "Web Search",
@@ -545,7 +539,6 @@
       "clearCache": "Clear Cache & Reload",
       "canvas": "Canvas",
       "share": "Share",
-      "canvasMode": "Canvas Mode",
       "answerQuestionAbove": "Please answer the question above to continue",
       "optionalMessagePlaceholder": "Type here (optional)..."
     },
@@ -587,7 +580,6 @@
     },
     "compareMode": {
       "toggle": "Compare Mode",
-      "disable": "Disable Compare Mode",
       "modelA": "Model A",
       "modelB": "Model B",
       "tooltip": "Compare responses from two different models side-by-side"
@@ -646,9 +638,6 @@
     "sourcePassage": {
       "less": "less",
       "more": "more"
-    },
-    "input": {
-      "contextSection": "Message context"
     },
     "pending": {
       "steer": "Will be read at the next step",
@@ -726,9 +715,16 @@
       "signIn": "Sign In",
       "closeLogin": "Close login dialog",
       "usage": "Usage",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "help": "Help"
     },
     "userMenu": "User menu"
+  },
+  "help": {
+    "title": "Help",
+    "backHome": "Go to the Help start page",
+    "searchLabel": "Search Help",
+    "searchPlaceholder": "Search Help..."
   },
   "widget": {
     "fallback": {
@@ -2558,6 +2554,12 @@
       "remove": "Remove",
       "removeOrigin": "Remove {{origin}}",
       "httpOrigin": "{{origin}} is not served over HTTPS. The session cookie of the frame needs HTTPS, so signing in from that site will not work.",
+      "hostThemeTitle": "Colours of the site",
+      "hostThemeLabel": "Take the colours of the site that shows $t(product.nameShort)",
+      "hostThemeHint": "iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours. A $t(product.nameShort) that is already open in a site picks up a change when it loads next.",
+      "hostThemeFontsLabel": "Other fonts the site may use",
+      "hostThemeFontsHint": "Lato, Inter, Arial and Helvetica are always allowed. Add other font names, separated by commas. The font must also load in $t(product.nameShort), for example through custom CSS.",
+      "hostThemeFontsInvalid": "Enter at most 20 font names, separated by commas, without quotes, for example: Open Sans, Roboto.",
       "howTitle": "What people see, and what to know",
       "how1": "People click Sign in in the frame and allow the pop-up if their browser asks. If they are already signed in at the identity provider, the window closes by itself.",
       "how2": "Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while $t(product.nameShort) is shown by the site it was made for.",
@@ -3810,9 +3812,9 @@
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
         "feedback": "Response Feedback",
-        "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
+        "feedbackDesc": "Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment",
         "enableFeedback": "Enable response feedback",
-        "feedbackNote": "When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
+        "feedbackNote": "When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
         "platformDefaultService": "Platform default ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Rows in a new chat",
@@ -4206,7 +4208,11 @@
         "recognizeTextDefault": "Installation default",
         "recognizeTextOn": "On",
         "recognizeTextOff": "Off",
-        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set."
+        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set.",
+        "feedbackStyle": "Rating",
+        "feedbackStyleThumbs": "Thumbs up and down",
+        "feedbackStyleStars": "Five stars",
+        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -4680,7 +4686,8 @@
         "unavailableOption": "{{model}} (not available)",
         "help": "The description of a new app is sent to this model, for admin apps and personal apps. It is used only for people whose groups may use it; everyone else gets the automatic choice: the standard chat model among the models they may use.",
         "unavailable": "The model {{model}} is not an enabled chat model. Drafts use the automatic choice until you pick another model."
-      }
+      },
+      "envForced": "Set by the server"
     },
     "iFinder": {
       "testResults": {
@@ -6161,7 +6168,109 @@
           "primaryButton": "Primary Button",
           "accentButton": "Accent Button",
           "mutedText": "This is muted text."
-        }
+        },
+        "contrast": {
+          "title": "Text contrast",
+          "description": "Text needs a contrast of at least {{min}}:1 to be readable (WCAG AA). Light text in dark mode is derived from the primary colour; if it is too dark, set a lighter primary colour for dark mode.",
+          "modeLight": "Light mode",
+          "modeDark": "Dark mode",
+          "onPrimary": "white text on the primary colour",
+          "primaryOnBackground": "primary-coloured text on the page",
+          "textOnSurface": "text on cards, menus and dialogs",
+          "pair": "{{mode}}: {{pair}}",
+          "warningTitle": "Some text may be hard to read",
+          "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
+          "pass": "Readable",
+          "fail": "Too low",
+          "unchecked": "Not checked: this colour format cannot be measured",
+          "uncheckedReference": "Not checked: this colour is set by a CSS variable reference"
+        },
+        "look": {
+          "title": "Look",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Colours, font and shapes of iFinder",
+          "classic": "Classic",
+          "classicHint": "The look of earlier versions",
+          "fromLook": "From the IntraFind look",
+          "fromLight": "From the light mode colour",
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead.",
+          "customCssHint": "This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.",
+          "customCssShow": "Show custom CSS"
+        },
+        "ifinderImport": {
+          "title": "Import iFinder theme",
+          "description": "Take your iFinder colours into iHub. Paste or upload your iFinder theme file (custom-overrides.scss or the compiled custom.css). iHub reads only the --ifs-* design tokens and ignores everything else.",
+          "open": "Import iFinder theme",
+          "openAgain": "Import another iFinder theme",
+          "status": "{{count}} values imported from iFinder on {{date}}.",
+          "remove": "Remove import",
+          "pasteLabel": "Theme file content",
+          "check": "Check values",
+          "upload": "Upload file",
+          "uploadHint": ".scss or .css, at most {{size}} KB",
+          "fileTooLarge": "The file is larger than {{size}} KB.",
+          "fileWrongType": "Choose a .scss or .css file.",
+          "nothingFound": "The file has no iFinder token iHub can use. Check that it contains --ifs-* values in a :root block.",
+          "acceptedTitle": "Values iHub takes ({{count}})",
+          "ignored": "{{count}} other --ifs-* values in the file have no counterpart in iHub and are ignored.",
+          "skippedTitle": "Skipped values ({{count}})",
+          "contrastTitle": "Some colours would be hard to read. iHub keeps its own value for them.",
+          "contrastPair": "{{pair}}: {{ratio}}:1, needs {{min}}:1. Not imported: {{token}}.",
+          "overridden": "Colours you set yourself stay and win over the import: {{names}}. Reset them under \"Light Mode Colors\" to use the imported values.",
+          "previewTitle": "Preview (light mode)",
+          "previewHeading": "Your iFinder colours in iHub",
+          "previewQuestion": "Which contracts end this year?",
+          "previewAnswer": "Three contracts end this year. The details are in the cited documents.",
+          "previewCitation": "Source 1",
+          "previewLink": "A link",
+          "previewField": "Ask a question",
+          "previewFocused": "Focused button",
+          "apply": "Apply",
+          "applyHint": "Apply replaces an earlier import. Dark mode keeps its own colours, derived from your primary colour.",
+          "reason": {
+            "too-many": "Too many values",
+            "unknown-key": "Not a token iHub uses",
+            "not-text": "Empty value",
+            "too-long": "Longer than 128 characters",
+            "forbidden": "Contains url(), braces, a semicolon or other CSS that is not allowed",
+            "invalid-colour": "Not a valid colour",
+            "invalid-length": "Not a valid length",
+            "font-not-allowed": "A font iHub does not allow",
+            "unresolved": "Refers to a value the file does not define",
+            "unmeasurable": "Not a colour iHub can check for contrast (use hex, rgb() or hsl(), fully opaque)",
+            "read-failed": "The file could not be read",
+            "contrast": "Too little contrast"
+          },
+          "pair": {
+            "text-on-bg": "Body text on the page",
+            "text-on-surface": "Body text on cards and panels",
+            "text-on-subtle": "Body text on grey panels",
+            "strong-on-bg": "Headings on the page",
+            "muted-on-bg": "Secondary text on the page",
+            "placeholder-on-bg": "Placeholder text on the page",
+            "on-primary": "White text on the primary colour",
+            "on-primary-hover": "White text on the hover colour",
+            "on-primary-pressed": "White text on the pressed colour",
+            "primary-fg-on-bg": "Primary-coloured text on the page",
+            "primary-fg-on-subtle": "Primary-coloured text on the light tint",
+            "text-on-primary-subtle": "Body text on the light tint",
+            "link-on-bg": "Links on the page",
+            "link-visited-on-bg": "Visited links on the page",
+            "success-on-bg": "Success text on the page",
+            "success-on-tint": "Success text on its tint",
+            "info-on-bg": "Information text on the page",
+            "info-on-tint": "Information text on its tint",
+            "warning-on-bg": "Warning text on the page",
+            "warning-on-tint": "Warning text on its tint",
+            "danger-on-bg": "Error text on the page",
+            "danger-on-tint": "Error text on its tint",
+            "focus-on-bg": "Focus ring on the page",
+            "control-border-on-bg": "Field borders on the page"
+          },
+          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.",
+          "droppedForContrast": "Not imported: too little contrast, iHub keeps its own value"
+        },
+        "variableInvalidColor": "--{{name}} sets a theme colour, so its value must be a CSS colour or a var() reference, such as #e30613 or var(--brand)."
       },
       "resource": "UI settings",
       "title": "UI Customization",
@@ -6174,7 +6283,9 @@
       "remove": "Remove",
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
-      "backup": "Backup Config"
+      "backup": "Backup Config",
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}.",
+      "invalidThemeColorsNoField": "Fix these colours before saving: {{keys}}. These have no field under Theme & styles, so correct or remove them in ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",
@@ -9770,7 +9881,17 @@
     "rated": "Rated",
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
-    "sending": "Sending..."
+    "sending": "Sending...",
+    "commentLabel": "Comment",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "whatWentWrong": "What went wrong?",
+    "commentOptional": "Optional comment",
+    "send": "Send",
+    "cancel": "Cancel",
+    "thanks": "Thanks for your feedback.",
+    "failed": "Your feedback could not be sent. Try again.",
+    "recordedDown": "Recorded: not helpful"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10019,8 +10140,6 @@
     },
     "answerBasis": {
       "title": "About this answer",
-      "chipLabel": "AI-generated, based on {{what}}. About this answer",
-      "chipLabelWorkflow": "AI-generated in a workflow. About this answer",
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
@@ -10151,7 +10270,17 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "senderLabel": {
+      "user": "You said:",
+      "assistant": "AI-generated answer:"
+    },
+    "toolbar": {
+      "label": "Answer actions"
+    },
+    "copyAnswer": "Copy answer",
+    "copyOptions": "More copy options",
+    "moreActions": "More actions"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11104,7 +11233,7 @@
     "darkModeSectionHint": "Override colors for dark mode. Leave empty to use light mode values.",
     "preview": "Preview",
     "resetToDefaults": "Reset to Defaults",
-    "colorInvalid": "Please enter a valid hex color (e.g., #4f46e5)"
+    "colorInvalid": "Please enter a valid CSS colour (e.g., #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11239,8 +11368,8 @@
     "resultsList": "Search results"
   },
   "starRating": {
-    "rate": "Rate {{count}} star",
-    "rate_plural": "Rate {{count}} stars",
+    "rate_one": "Rate {{count}} star",
+    "rate_other": "Rate {{count}} stars",
     "poor": "Poor",
     "fair": "Fair",
     "good": "Good",
@@ -11533,8 +11662,8 @@
     "title": "Document preview",
     "loading": "Loading document…",
     "textOnly": "Extracted text (the original is not kept)",
-    "pageCount": "{{count}} page",
-    "pageCount_plural": "{{count}} pages",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
     "matchPosition": "{{current}} of {{total}}",
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",
@@ -12049,17 +12178,6 @@
       "label": "Show",
       "mine": "My prompts",
       "shared": "Shared with me"
-    },
-    "groups": {
-      "favorites": "Favorites",
-      "global": "Global prompts",
-      "mine": "My prompts",
-      "recent": "Recently used",
-      "shared": "Shared with me",
-      "skills": "Skills",
-      "mySkills": "My skills",
-      "sharedSkills": "Shared skills",
-      "serverSkills": "Skills of connected servers"
     },
     "history": {
       "current": "current",
@@ -13376,8 +13494,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Search integrations",
-    "searchPlaceholder": "Search integrations…",
     "attach": "Attach",
     "upload": "Upload file",
     "imageGeneration": "Image generation",
@@ -14407,5 +14523,32 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "appCard": {
+    "info": "About {{name}}"
+  },
+  "commandMenu": {
+    "label": "Commands",
+    "filter": "Filter commands",
+    "sections": {
+      "attach": "Attach",
+      "tools": "Tools and integrations",
+      "context": "Message context",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "All prompts ({{count}})",
+    "allSkills": "All skills ({{count}})",
+    "back": "Back",
+    "empty": "No matching commands",
+    "connect": "Connect {{name}}",
+    "integrationSettings": "Scopes and more settings"
+  },
+  "chatHeader": {
+    "editTitle": "Rename chat",
+    "sources": "Sources",
+    "more": "More chat actions",
+    "deleteChat": "Delete chat",
+    "parameters": "Parameters"
   }
 }

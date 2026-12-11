@@ -477,6 +477,8 @@ export async function initTelemetry(rawConfig = {}, { instrumentations, bootstra
     // import while the bootstrap runs before the app.
     const { startFilesystemSampler } = await import('./telemetry/filesystemSampler.js');
     startFilesystemSampler();
+    const { startUiThemeObserver } = await import('./telemetry/uiThemeObserver.js');
+    startUiThemeObserver();
     const version = options.resource.attributes['service.version'];
     registerTelemetryStatusObservers({
       lastSuccess: lastSuccessTimestamps,
