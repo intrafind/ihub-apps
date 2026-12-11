@@ -17,6 +17,9 @@
  *   Classic dark defaults.
  * - A customised page or surface colour also emits the fills and borders
  *   derived from it (`DERIVED_FILL_VARIABLES`), so text tokens stay readable.
+ * - The derived shares (muted text, control border, active sidebar row) are
+ *   sized for the look the page shows: the CSS mixes read `var(--if-fg)` and
+ *   `var(--if-surface)`, whose stock values differ between the looks.
  * - `cssVariables` go into rules scoped to light and dark mode with
  *   specificity (0,3,1), above everything else. Setting `ih-primary` there
  *   derives the ramp too.
@@ -42,7 +45,7 @@ import {
   navActiveColors,
   navActivePrimaryText
 } from './themeContrast.js';
-import { LOOKS } from '../looks.js';
+import { FALLBACK_LOOK, parseLook } from '../looks.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
 export const THEME_SELECTORS = Object.freeze({
@@ -92,39 +95,38 @@ export function sanitizeCSSValue(value) {
  * @param {'light'|'dark'} mode
  * @param {Object} values - `theme` (light) or `theme.darkMode` (dark)
  * @param {Object} lightValues - `theme`, to know what dark inherits
+ * @param {'intrafind'|'classic'} [look='classic'] - The look the page shows
+ *   (`resolveLook` in shared/looks.js); the derived shares are sized for its
+ *   stock text and surface colours. Anything unknown means Classic.
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
+ * @example
+ * buildThemeDeclarations('light', { surfaceColor: '#a0a4a8' }, { surfaceColor: '#a0a4a8' }, 'intrafind');
+ * // [['--ih-surface', '#a0a4a8'], ['--ih-text-muted', 'color-mix(…)'], …]
  */
-export function buildThemeDeclarations(mode, values, lightValues) {
+export function buildThemeDeclarations(mode, values, lightValues, look = FALLBACK_LOOK) {
   const declarations = [];
   const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);
   // The colours this mode shows, to size the derived mixes for their contrast.
-  // The CSS mixes read `var(--if-fg)` and `var(--if-surface)`, whose stock
-  // values depend on the look: size each mix for every look.
-  const colors = LOOKS.map(look => getEffectiveThemeColors(lightValues, look)[mode]);
-  const lightColors = LOOKS.map(look => getEffectiveThemeColors(lightValues, look).light);
+  const allColors = getEffectiveThemeColors(lightValues, parseLook(look) ?? FALLBACK_LOOK);
+  const colors = allColors[mode];
   const derivesMuted = derivesMutedText(customised);
   // Whether light mode declares a muted text colour (its own or derived): dark
   // mode resets it when it declares none itself, or the light value leaks in.
+  const lightMuted = allColors.light;
   const lightDeclaresMuted =
     lightCustomised('textMutedColor') ||
     (derivesMutedText(lightCustomised) &&
-      strongest(
-        lightColors.map(own =>
-          mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor)
-        ),
-        Math.max
+      mutedTextPercent(
+        lightMuted.textColor,
+        lightMuted.surfaceColor,
+        lightMuted.backgroundColor
       ) !== null);
 
   for (const [key, variable] of Object.entries(THEME_KEY_VARIABLES)) {
     const mutedPercent =
       key === 'textMutedColor' && derivesMuted
-        ? strongest(
-            colors.map(own =>
-              mutedTextPercent(own.textColor, own.surfaceColor, own.backgroundColor)
-            ),
-            Math.max
-          )
+        ? mutedTextPercent(colors.textColor, colors.surfaceColor, colors.backgroundColor)
         : null;
     if (customised(key)) {
       const value = sanitizeCSSValue(values[key]);
@@ -195,62 +197,33 @@ const towardSurface = (base, percent) =>
  * The control border on a customised surface: mixed from the surface and the
  * text colour so it reaches 3:1 against the surface and the control fill
  * (`controlBorderSurfacePercent`); the text colour when no mix does.
- * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
  * @returns {string}
  */
 function controlBorder(colors) {
-  const percent = strongest(
-    colors.map(own => controlBorderSurfacePercent(own.surfaceColor, own.textColor)),
-    Math.min
-  );
+  const percent = controlBorderSurfacePercent(colors.surfaceColor, colors.textColor);
   return towardText('--if-surface', percent ?? CONTROL_BORDER_START_PERCENT);
-}
-
-/**
- * The share that satisfies every look: the strongest of the computed ones.
- * @param {Array<number|null>} percents - null where a colour cannot be parsed
- * @param {Math.min|Math.max} pick - Which end is the stronger one
- * @returns {number|null} null when no share could be computed
- */
-function strongest(percents, pick) {
-  const known = percents.filter(percent => percent !== null);
-  return known.length > 0 ? pick(...known) : null;
 }
 
 /**
  * The active sidebar row's text on a customised page colour: the text colour
  * when it reaches 4.5:1 on the derived fill (`--ih-nav-active`), else Classic
  * gray-900 or white, whichever stands out more, and black when neither reaches
- * 4.5:1 (`navActiveColors`). A look that needs a fixed text colour decides for
- * all: the page colour is the same in each.
- * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * 4.5:1 (`navActiveColors`).
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
  * @returns {string}
  */
 function navActiveText(colors) {
-  const texts = colors.map(own => navActiveColors(own).text);
-  if (texts.includes('black')) return '#000000';
-  if (texts.includes('dark')) return 'var(--if-gray-900)';
-  if (texts.includes('light')) return '#ffffff';
+  const { text } = navActiveColors(colors);
+  if (text === 'dark') return 'var(--if-gray-900)';
+  if (text === 'light') return '#ffffff';
+  if (text === 'black') return '#000000';
   return 'var(--if-fg)';
 }
 
 /**
- * The strongest of the looks' primary text choices (`navActivePrimaryText`) for
- * one fill: the smallest share of the primary, as for the other derived shares.
- * @param {Array<Record<string, string>>} colors - The colours of the mode in each look
- * @param {'row'|'badge'} fill
- * @returns {{percent: number, partner: string}|null}
- */
-function strongestPrimaryChoice(colors, fill) {
-  return colors
-    .map(own => navActivePrimaryText(own)?.[fill])
-    .filter(Boolean)
-    .reduce((best, next) => (best && best.percent <= next.percent ? best : next), null);
-}
-
-/**
  * A primary text choice (`navActivePrimaryText`) as CSS.
- * @param {{percent: number, partner: string}|null|undefined} choice
+ * @param {{percent: number, partner: string}|undefined} choice
  * @returns {string}
  */
 function primaryTextValue(choice) {
@@ -263,18 +236,18 @@ function primaryTextValue(choice) {
  * The primary-coloured text of the active sidebar row (labels, icons, rail)
  * on a customised page colour: the primary, mixed towards black or white until
  * it reaches 4.5:1 on the row fill (`navActivePrimaryText`).
- * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
  * @returns {string}
  */
-const navActivePrimary = colors => primaryTextValue(strongestPrimaryChoice(colors, 'row'));
+const navActivePrimary = colors => primaryTextValue(navActivePrimaryText(colors)?.row);
 
 /**
  * The primary-coloured text of the sidebar badges on a customised page colour:
  * as {@link navActivePrimary}, but on the stronger badge fill.
- * @param {Array<Record<string, string>>} colors - The colours of the mode in each look (`getEffectiveThemeColors`)
+ * @param {Record<string, string>} colors - The colours of the mode (`getEffectiveThemeColors`)
  * @returns {string}
  */
-const navActivePrimaryBadge = colors => primaryTextValue(strongestPrimaryChoice(colors, 'badge'));
+const navActivePrimaryBadge = colors => primaryTextValue(navActivePrimaryText(colors)?.badge);
 
 /** Derived declarations whose value depends on the mode's colours. */
 const DERIVED_FROM_COLORS = Object.freeze({
@@ -363,20 +336,24 @@ function renderRule(selector, declarations) {
  * Generate CSS from theme configuration.
  *
  * @param {Object} theme - `ui.json` `theme`
+ * @param {Object} [options]
+ * @param {'intrafind'|'classic'} [options.look='classic'] - The look the page
+ *   shows (`resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme)`);
+ *   the derived shares are sized for it. Anything unknown means Classic.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
- * generateThemeCSS({ primaryColor: '#e30613' });
+ * generateThemeCSS({ primaryColor: '#e30613' }, { look: 'intrafind' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme) {
+export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
 
   const lines = [
-    ...renderRule(THEME_SELECTORS.light, buildThemeDeclarations('light', theme, theme)),
-    ...renderRule(THEME_SELECTORS.dark, buildThemeDeclarations('dark', darkMode, theme)),
+    ...renderRule(THEME_SELECTORS.light, buildThemeDeclarations('light', theme, theme, look)),
+    ...renderRule(THEME_SELECTORS.dark, buildThemeDeclarations('dark', darkMode, theme, look)),
     ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
     ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))
   ];
