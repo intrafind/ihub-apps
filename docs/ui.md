@@ -734,8 +734,6 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": every install stores them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
 
-With the IntraFind look, every user also finds **Enhanced contrast** in the account menu and next to the light/dark switch at the bottom of the sidebar. It makes text and borders darker, the focus ring wider and links underlined. The choice is kept in the browser.
-
 ### Check the contrast
 
 Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too. A pair with a `color()` value, such as `color(display-p3 1 0 0)`, is listed as **Not checked**. The check uses your `cssVariables` overrides of the theme colours, such as `ih-primary`. An override that points to another variable, such as `var(--brand)`, is listed as **Not checked**, because only the browser knows its value.

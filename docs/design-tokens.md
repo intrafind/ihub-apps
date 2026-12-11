@@ -198,7 +198,7 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-scrim-modal` | `bg-scrim-modal` | gray-600 at 50 % | `--if-scrim` | The backdrop of `Modal.jsx` |
 | `--if-nav-marker` | (in `AppSidebar.jsx`) | 0px | 4px | The inset bar on the active sidebar row |
 | `--if-nav-active-weight` | (in `AppSidebar.jsx`) | 500 | 600 | The label weight of the active sidebar row |
-| `--if-focus-width` | | 2px | 2px, 3px with enhanced contrast | The IntraFind focus outline |
+| `--if-focus-width` | | 2px | 2px | The IntraFind focus outline |
 | `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | not set: Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
 | `--if-action`, `-hover`, `-fg`, `-ring` | `bg-action`, `hover:bg-action-hover`, `text-action-fg`, `focus:ring-action-ring` | blue-600, blue-700, white, blue-500 | primary, primary-hover, on-primary, focus | Blue action buttons and focus rings of the admin and settings pages |
 | `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
@@ -229,23 +229,19 @@ A look is one set of token values. There are two:
 
 The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
 
-The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark, and 7:1 text with enhanced contrast. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
+The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
 
 ### Specificity
 
 The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and come later in the stylesheet, so they win over Classic and lose to every customer layer: `/api/theme.css` (0,1,1) and `theme.cssVariables` (0,3,1). A customer's primary colour therefore turns the IntraFind look into the customer's colour too. The selectors are not tied to `:root`, so a box with `data-look` (the look picker's preview) shows a look inside the page. `tokens.css` has a matching `:where([data-look='classic'])` rule for Classic boxes.
 
-### Enhanced contrast
-
-People who need more contrast switch on **Enhanced contrast** in the account menu or with the eye button next to the light/dark switch (`ContrastToggle`, shown in the IntraFind look only; the account menu is hidden in proxy and anonymous-only modes). It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
-
-Enhanced contrast wins over a customer's page, surface and text colours: it sets the IntraFind page and surface colours together with the darker text, in light and dark mode, because dark text on a customer's dark surface would be unreadable. The fills derived from a customer colour (`--ih-surface-muted`, `--ih-subtle`, …) are mixed from the page and text tokens, so they follow. The active sidebar row uses the look's own fill and text pair (`--if-nav-active*`), not the one `/api/theme.css` picked for the customer page colour. A customer primary is darkened, not replaced. `look-contrast.test.jsx` checks the documented pairs on customer page and surface colours too.
+### Focus ring
 
 The IntraFind focus ring is an outline on `:focus-visible`. Elements with `tabindex="-1"` (headings and panels that a script focuses) keep the ring utilities their components give them.
 
 ### Keeping the look readable
 
-`shared/looks.js` holds the resolved IntraFind values and the colour pairs the look promises (`LOOK_CONTRAST_PAIRS`). `tests/unit/client/look-contrast.test.jsx` checks every pair in light, dark and both enhanced variants against WCAG 2.2 AA (text 4.5:1, control borders and focus 3:1; enhanced: text 7:1, control borders 4.5:1), and that the values in `intrafind.css` match `shared/looks.js`. Change both files together. `tests/e2e/looks.spec.js` (`npm run test:e2e:looks`) checks the computed colours, the font, the focus outline and axe's colour contrast in the browser.
+`shared/looks.js` holds the resolved IntraFind values and the colour pairs the look promises (`LOOK_CONTRAST_PAIRS`). `tests/unit/client/look-contrast.test.jsx` checks every pair in light and dark against WCAG 2.2 AA (text 4.5:1, control borders and focus 3:1), and that the values in `intrafind.css` match `shared/looks.js`. Change both files together. `tests/e2e/looks.spec.js` (`npm run test:e2e:looks`) checks the computed colours, the font, the focus outline and axe's colour contrast in the browser.
 
 ### Fonts
 
