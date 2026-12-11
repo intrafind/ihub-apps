@@ -41,6 +41,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { gitExecutable } from './git-executable.js';
 
 /**
  * Utilities that take a colour. `border-t-…`, `ring-offset-…`, `inset-ring-…`,
@@ -246,7 +247,7 @@ export function parseArgs(argv, env = {}) {
  */
 function gitDiff(base) {
   return execFileSync(
-    'git',
+    gitExecutable(),
     [
       '-c',
       'core.quotePath=false',
