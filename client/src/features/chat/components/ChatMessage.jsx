@@ -80,7 +80,6 @@ import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
-import AnswerHeader from './AnswerHeader';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
@@ -184,14 +183,13 @@ function ChatMessage({
   // `features.feedback` says so. One check for every surface: ChatMessage is
   // what main chat, compare mode, canvas and the Office add-in all render.
   const feedbackEnabled = featureFlags.isBothEnabled(app, 'feedback', true);
-  // The iAssistant patterns (features.intrafindLook): answer header, toolbar,
+  // The iAssistant patterns (features.intrafindLook): answer toolbar,
   // thumbs. With the switch off the message renders as before.
   const family = useFamilyPatterns();
   const feedbackStyle = resolveFeedbackStyle(app, family);
   // A touch screen has no hover to reveal the toolbar: it stays visible there.
   const coarsePointer = useMediaQuery('(hover: none)');
   const answerToolbar = useRovingToolbar();
-  const answerHeaderId = useId();
   const copyOptionsRef = useRef(null);
 
   // Debug loading state changes
@@ -272,9 +270,7 @@ function ChatMessage({
     (basisEntries(message.answerBasis, message.workflowResult).length > 0 ||
       splitScope(message.knowledgeScope).unavailable.length > 0);
   const showSourcesBlock = !isUser && finished && (hasList || hasResults);
-  // With the iAssistant patterns the basis chip sits in the answer header.
-  const basisInFooter = showAnswerBasis && !family;
-  const showFooterRow = !isUser && finished && (hasResults || basisInFooter);
+  const showFooterRow = !isUser && finished && (hasResults || showAnswerBasis);
   // `@container`: the basis chip drops its nouns when the row is narrow (the Office taskpane).
   // A size container adds no width to the bubble around it, so a one-word answer ("OK")
   // would squeeze the chip down to its icon; the intrinsic width stands in for the row's
@@ -963,10 +959,9 @@ function ChatMessage({
     else onInsert(message.content);
   };
 
-  // iAssistant patterns: the "<App> · AI-generated" line names the answer, so the
-  // answer is a group labelled by it (and needs no hidden sender label).
+  // iAssistant patterns: an answer's text gets the look's line height.
   // Not while the answer has no words yet: the placeholder is not an answer.
-  const showAnswerHeader =
+  const familyAnswer =
     family && !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
   // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
   const showAnswerToolbar = family && !isUser;
@@ -1043,8 +1038,6 @@ function ChatMessage({
   return (
     <div
       ref={messageRef}
-      role={showAnswerHeader ? 'group' : undefined}
-      aria-labelledby={showAnswerHeader ? answerHeaderId : undefined}
       className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} chat-widget-message ${isUser ? 'user' : 'assistant'}`}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => {
@@ -1064,8 +1057,7 @@ function ChatMessage({
           error notice, the placeholder before the first words of an answer
           and a question the assistant waits on are not an answer, so they get
           no label. */}
-      {(isUser ||
-        (!showAnswerHeader && !isError && !hasPendingClarification && !awaitingFirstWords)) && (
+      {(isUser || (!isError && !hasPendingClarification && !awaitingFirstWords)) && (
         <span className="sr-only" data-testid="message-sender-label">
           {isUser
             ? t('chatMessage.senderLabel.user', 'You said:')
@@ -1085,31 +1077,10 @@ function ChatMessage({
           showBubble
             ? `chat-widget-message-content whitespace-normal ${isError ? 'error' : ''}`
             : 'w-full'
-        }${showAnswerHeader ? ' leading-prose' : ''}`}
+        }${familyAnswer ? ' leading-prose' : ''}`}
         // Inline, not a utility class: the bubble's own `display` is unlayered CSS and would win
         style={attachmentsOnly ? { display: 'none' } : undefined}
       >
-        {showAnswerHeader && (
-          <AnswerHeader
-            id={answerHeaderId}
-            app={app}
-            basisChip={
-              showAnswerBasis ? (
-                <AnswerBasis
-                  variant="header"
-                  answerBasis={message.answerBasis}
-                  workflowResult={message.workflowResult}
-                  knowledgeScope={message.knowledgeScope}
-                  provenance={message.provenance}
-                  images={message.images}
-                  chatId={chatId}
-                  models={models}
-                  newest={isLatestAssistantMessage}
-                />
-              ) : null
-            }
-          />
-        )}
         {/* A turn the user spoke in voice mode: live turns carry `inputMode`,
             hydrated ones `metadata.inputMode`. */}
         {isUser && (message.inputMode === 'voice' || message.metadata?.inputMode === 'voice') && (
@@ -1328,7 +1299,7 @@ function ChatMessage({
                   entryHidden={!finished}
                 />
               )}
-              {basisInFooter && (
+              {showAnswerBasis && (
                 <AnswerBasis
                   className="ms-auto"
                   answerBasis={message.answerBasis}

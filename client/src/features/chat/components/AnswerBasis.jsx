@@ -327,14 +327,10 @@ function BasisChip({
   images,
   chatId,
   models,
-  className = '',
-  variant = 'footer'
+  className = ''
 }) {
   const { t, i18n } = useTranslation();
-  // In the answer header the line already says "AI-generated": the chip drops its
-  // visible AI segment (the accessible name keeps it) and opens downwards.
-  const inHeader = variant === 'header';
-  const popover = usePopoverPanel(inHeader ? 'bottom' : 'top');
+  const popover = usePopoverPanel('top');
   const { open, setOpen, panelId, rootRef, buttonRef } = popover;
   const { named, more } = chipParts(entries);
   const tone = isModelOnly(entries) ? CHIP_TONE.neutral : CHIP_TONE.info;
@@ -351,16 +347,7 @@ function BasisChip({
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         aria-haspopup="dialog"
-        aria-label={
-          inHeader
-            ? // Its visible text first (WCAG 2.5.3, label in name): the AI segment is not shown.
-              `${named.map(entry => entryLabel(entry, t)).join(', ')}${
-                more > 0
-                  ? ` ${t('chatMessage.answerBasis.more', '+{{count}}', { count: more })}`
-                  : ''
-              }. ${chipAccessibleName(entries, t, i18n?.language)}`
-            : chipAccessibleName(entries, t, i18n?.language)
-        }
+        aria-label={chipAccessibleName(entries, t, i18n?.language)}
         data-testid="answer-basis-chip"
         className={`inline-flex h-6 min-w-0 max-w-full items-center overflow-hidden whitespace-nowrap rounded-full border bg-white text-xs shadow-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-1 dark:bg-gray-800 dark:focus-visible:ring-offset-gray-900 ${tone}`}
       >
@@ -369,7 +356,6 @@ function BasisChip({
             short ("AI"), never dropped. */}
         <span
           data-testid="answer-basis-ai-label"
-          hidden={inHeader}
           className="inline-flex h-full shrink-0 items-center gap-1 border-e border-indigo-200 bg-indigo-50 ps-2 pe-1.5 font-medium text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300"
         >
           <Icon name="sparkles" className="h-3 w-3 shrink-0" />
@@ -474,8 +460,6 @@ function UnavailableChip({ projects, newest, t }) {
  * @param {string} [props.chatId] - The chat, to ask what a stored picture's file carries
  * @param {Array<Object>} [props.models] - Model list, for the model's display name
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
- * @param {'footer'|'header'} [props.variant='footer'] - `header`: in the answer header
- *   (iAssistant patterns), without the visible "AI" segment, which the header says
  */
 function AnswerBasis({
   answerBasis,
@@ -486,8 +470,7 @@ function AnswerBasis({
   chatId,
   models,
   newest = false,
-  className = '',
-  variant = 'footer'
+  className = ''
 }) {
   const { t } = useTranslation();
   const entries = basisEntries(answerBasis, workflowResult);
@@ -507,7 +490,6 @@ function AnswerBasis({
           images={images}
           chatId={chatId}
           models={models}
-          variant={variant}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}

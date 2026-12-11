@@ -6,8 +6,8 @@ import { USER, defineWalkthrough } from './kit.js';
 
 /**
  * The answer patterns of the IntraFind look (#4224, #4225), behind the internal
- * switch `features.intrafindLook` (on in the walkthrough stack): the answer
- * header and its toolbar, thumbs up and thumbs down with a comment, the one
+ * switch `features.intrafindLook` (on in the walkthrough stack): the answer's
+ * toolbar, thumbs up and thumbs down with a comment, the one
  * command menu for "/" and "+", and the chat header's menu.
  *
  * Citation chips are not shown: the model stub of the test stack writes no
@@ -53,26 +53,24 @@ defineWalkthrough({
     await d.type(input, question);
     await d.click(page.getByRole('button', { name: t('common.send'), exact: true }));
 
-    // 2 · The answer: its header and its toolbar.
+    // 2 · The answer: its toolbar, and at its end what it is based on.
     await expect(shown(page, `E2E reply to: ${question} (turn 1)`)).toBeVisible({
       timeout: 30_000
     });
-    const header = page.getByTestId('answer-header').filter({ visible: true }).last();
     const toolbar = page
       .getByRole('toolbar', { name: t('chatMessage.toolbar.label') })
       .filter({ visible: true })
       .last();
-    await expect(header).toBeVisible();
     await expect(toolbar).toBeVisible();
     await page.mouse.move(5, 5);
-    await d.step(2, 'The answer says it is AI-generated; its toolbar stays visible');
-    await d.point(header);
+    await d.step(2, 'The newest answer keeps its toolbar visible');
+    await d.point(toolbar);
     await d.pause();
     await d.shot({
       slug: '01-answer',
-      title: 'The answer with its header and toolbar',
+      title: 'The answer with its toolbar',
       description:
-        'The question in a tinted bubble on the right. Above the answer: the app, "AI-generated" and what it is based on. Under it the toolbar: copy, thumbs up, thumbs down, read aloud where offered, and more actions.'
+        'The question in a tinted bubble on the right. At the end of the answer, as in the Classic look: "AI-generated" and what it is based on. Under it the toolbar: copy, thumbs up, thumbs down, read aloud where offered, and more actions.'
     });
 
     // 3 · Thumbs up.

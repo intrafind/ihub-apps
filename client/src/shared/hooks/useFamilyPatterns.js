@@ -11,8 +11,8 @@ export const FAMILY_PATTERNS = 'family';
 
 /**
  * Whether the chat shows the iAssistant patterns (epic #4212, phase 3): the
- * answer header, the always-visible answer toolbar, thumbs feedback, the one
- * command menu and the calm chat header.
+ * always-visible answer toolbar, thumbs feedback, the one command menu and
+ * the calm chat header.
  *
  * Behind the internal switch `features.intrafindLook`. The look picker
  * (`theme.look`) only changes token values, so the patterns show in both
