@@ -64,6 +64,84 @@ async function getPdfium() {
   return pdfiumLibrary;
 }
 
+/** Longest edge of one page on a page sheet, in pixels. */
+const SHEET_PAGE_EDGE = 900;
+/** Most pages on one page sheet. */
+export const SHEET_MAX_PAGES = 4;
+const SHEET_GAP = 16;
+const SHEET_BACKGROUND = [0xee, 0xee, 0xee];
+const SHEET_FRAME = [0xbb, 0xbb, 0xbb];
+
+/**
+ * Render chosen pages of a PDF side by side into one PNG, two pages a row,
+ * left to right and top to bottom: a "page sheet" a model can look at to see
+ * how the pages are designed. One image, because a tool result carries one.
+ * Each page has a thin frame, so white pages stand out from the background.
+ * Page numbers past the end are skipped.
+ *
+ * @param {Buffer|Uint8Array} buffer - PDF bytes.
+ * @param {number[]} pageNumbers - 1-based; at most {@link SHEET_MAX_PAGES} are rendered.
+ * @returns {Promise<{ png: Buffer, width: number, height: number, pages: number, rendered: number[] }>}
+ *   `pages`: how many pages the PDF has; `rendered`: the pages on the sheet, in order.
+ */
+export async function renderPageSheet(buffer, pageNumbers) {
+  const library = await getPdfium();
+  const document = await library.loadDocument(new Uint8Array(buffer));
+  try {
+    const pages = document.getPageCount();
+    const bitmaps = [];
+    for (const pageNumber of pageNumbers) {
+      if (bitmaps.length >= SHEET_MAX_PAGES) break;
+      const number = Math.floor(pageNumber);
+      if (!(number >= 1 && number <= pages)) continue;
+      const page = document.getPage(number - 1);
+      const { originalWidth, originalHeight } = page.getOriginalSize();
+      const scale = Math.min(2, SHEET_PAGE_EDGE / Math.max(originalWidth, originalHeight, 1));
+      const image = await page.render({ scale, render: 'bitmap' });
+      bitmaps.push({ number, width: image.width, height: image.height, data: image.data });
+    }
+    if (!bitmaps.length) return { png: null, width: 0, height: 0, pages, rendered: [] };
+    const columns = bitmaps.length === 1 ? 1 : 2;
+    const rows = Math.ceil(bitmaps.length / columns);
+    const cellWidth = Math.max(...bitmaps.map(b => b.width)) + 2;
+    const cellHeight = Math.max(...bitmaps.map(b => b.height)) + 2;
+    const width = columns * cellWidth + (columns + 1) * SHEET_GAP;
+    const height = rows * cellHeight + (rows + 1) * SHEET_GAP;
+    const sheet = new PNG({ width, height });
+    const fill = (x, y, w, h, [r, g, b]) => {
+      for (let row = y; row < y + h; row += 1) {
+        for (let col = x; col < x + w; col += 1) {
+          const at = (row * width + col) * 4;
+          sheet.data[at] = r;
+          sheet.data[at + 1] = g;
+          sheet.data[at + 2] = b;
+          sheet.data[at + 3] = 255;
+        }
+      }
+    };
+    fill(0, 0, width, height, SHEET_BACKGROUND);
+    bitmaps.forEach((bitmap, index) => {
+      const x = SHEET_GAP + (index % columns) * (cellWidth + SHEET_GAP);
+      const y = SHEET_GAP + Math.floor(index / columns) * (cellHeight + SHEET_GAP);
+      fill(x, y, bitmap.width + 2, bitmap.height + 2, SHEET_FRAME);
+      const source = Buffer.from(bitmap.data);
+      for (let row = 0; row < bitmap.height; row += 1) {
+        const from = row * bitmap.width * 4;
+        source.copy(sheet.data, ((y + 1 + row) * width + x + 1) * 4, from, from + bitmap.width * 4);
+      }
+    });
+    return {
+      png: PNG.sync.write(sheet),
+      width,
+      height,
+      pages,
+      rendered: bitmaps.map(b => b.number)
+    };
+  } finally {
+    document.destroy();
+  }
+}
+
 /** Longest edge of a page rendered for text recognition, in pixels. */
 const RECOGNITION_MAX_EDGE = 2400;
 

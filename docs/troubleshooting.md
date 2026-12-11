@@ -147,11 +147,11 @@ Start here when you see a problem but do not yet know the cause. Each entry list
 # Check Node.js version
 node --version
 
-# Required: Node.js 24.15 or higher
+# Required: Node.js 26 or higher
 # Install using Node Version Manager (recommended)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
-nvm install 24
-nvm use 24
+nvm install 26
+nvm use 26
 ```
 
 **Prevention:**
@@ -1178,8 +1178,8 @@ https.get('https://your.internal.host/api', (res) => {
 ```
 
 > [!TIP]
-> **First check the OS certificate store.** On Node 24.5 or later iHub trusts the operating system's
-> certificate store by default, unless `NODE_USE_SYSTEM_CA=0` is set or Node was started with an
+> **First check the OS certificate store.** iHub trusts the operating system's certificate store
+> by default, unless `NODE_USE_SYSTEM_CA=0` is set or Node was started with an
 > explicit CA option. When the startup log says `Added the operating system certificate store to
 > the trusted CAs`, a company CA installed in the OS needs no further setup; when it does not, use
 > one of the solutions below. See

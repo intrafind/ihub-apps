@@ -270,6 +270,7 @@ export default function AdminAgentsPage() {
             columns={columns}
             data={filteredProfiles}
             getRowId={p => p.id}
+            persistKey="admin.agents"
             actions={actions}
             loading={loading}
             error={loadError}

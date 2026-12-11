@@ -79,6 +79,7 @@ jest.mock('../../../client/src/shared/hooks/useEventSource', () => ({
 // so a live bubble that leaked into it would show in the payload.
 jest.mock('../../../client/src/shared/hooks/useChats', () => ({
   __esModule: true,
+  default: () => ({ chats: [] }),
   invalidateChatsCache: jest.fn(),
   useChatPersistence: () => false,
   useChatPersistenceResolving: () => false
