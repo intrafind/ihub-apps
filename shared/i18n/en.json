@@ -6564,6 +6564,19 @@
           "primaryButton": "Primary Button",
           "accentButton": "Accent Button",
           "mutedText": "This is muted text."
+        },
+        "contrast": {
+          "title": "Text contrast",
+          "description": "Text needs a contrast of at least {{min}}:1 to be readable (WCAG AA). Light text in dark mode is derived from the primary colour; if it is too dark, set a lighter primary colour for dark mode.",
+          "modeLight": "Light mode",
+          "modeDark": "Dark mode",
+          "onPrimary": "white text on the primary colour",
+          "primaryOnBackground": "primary-coloured text on the page",
+          "pair": "{{mode}}: {{pair}}",
+          "warningTitle": "Some text may be hard to read",
+          "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
+          "pass": "Readable",
+          "fail": "Too low"
         }
       },
       "resource": "UI settings",

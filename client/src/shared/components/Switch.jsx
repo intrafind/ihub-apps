@@ -36,7 +36,7 @@ const SIZES = {
 function trackClassName(isOn, dimensions) {
   return `relative inline-flex ${dimensions.track} shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out motion-reduce:transition-none ${
     isOn
-      ? 'bg-indigo-600'
+      ? 'bg-primary'
       : 'bg-gray-200 inset-ring-1 inset-ring-gray-500 dark:bg-gray-600 dark:inset-ring-gray-400'
   }`;
 }
@@ -202,7 +202,7 @@ function Switch({
         <label
           id={labelId}
           htmlFor={switchId}
-          className={`block text-sm font-medium text-gray-900 dark:text-gray-100 ${
+          className={`block text-sm font-medium text-fg ${
             disabled ? 'cursor-not-allowed' : 'cursor-pointer'
           }`}
         >
@@ -210,7 +210,7 @@ function Switch({
         </label>
       )}
       {hasDescription && (
-        <span id={descriptionId} className="mt-0.5 block text-sm text-gray-500 dark:text-gray-400">
+        <span id={descriptionId} className="mt-0.5 block text-sm text-fg-muted">
           {description}
         </span>
       )}

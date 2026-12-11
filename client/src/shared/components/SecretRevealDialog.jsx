@@ -7,7 +7,7 @@ import Modal from './Modal';
 import { writeClipboardText } from '../utils/clipboard';
 
 const BUTTON_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800';
 
 /**
  * Shows a secret exactly once (a new or rotated OAuth client secret, an API
@@ -117,7 +117,7 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
             autoComplete="off"
             spellCheck={false}
             onFocus={event => event.target.select()}
-            className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+            className="w-full min-w-0 rounded-md border border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-900 text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus"
           />
           <button
             type="button"
@@ -145,11 +145,11 @@ function SecretRevealPanel({ title, secret, fieldLabel, description, onDone }) {
           </div>
         )}
       </div>
-      <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/30">
+      <div className="flex justify-end gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30">
         <button
           type="button"
           onClick={attemptClose}
-          className={`${BUTTON_CLASS} text-white bg-indigo-600 hover:bg-indigo-700`}
+          className={`${BUTTON_CLASS} text-white bg-primary hover:bg-primary-hover`}
         >
           {warned && !copied
             ? t('common.secretReveal.closeAnyway', 'Close anyway')

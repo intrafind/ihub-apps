@@ -1,0 +1,170 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The shared theme helpers: colour parsing and WCAG contrast
+ * (shared/theme/contrast.js), the derived primary ramp
+ * (shared/theme/primaryRamp.js), the stock-value rule
+ * (shared/theme/themeDefaults.js) and the Style Editor's checks
+ * (shared/theme/themeContrast.js).
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseColor,
+  relativeLuminance,
+  contrastRatio,
+  mixOklab,
+  toHex
+} from '../../shared/theme/contrast.js';
+import {
+  PRIMARY_RAMP_STEPS,
+  buildPrimaryRamp,
+  derivedHoverExpression
+} from '../../shared/theme/primaryRamp.js';
+import { isCustomisedThemeValue, normalizeThemeValue } from '../../shared/theme/themeDefaults.js';
+import { getThemeContrastChecks, estimateRampStep } from '../../shared/theme/themeContrast.js';
+
+const near = (actual, expected, tolerance = 0.02) =>
+  assert.ok(Math.abs(actual - expected) <= tolerance, `${actual} ≉ ${expected}`);
+
+/** Distance between two colours in sRGB units. */
+const distance = (a, b) => {
+  const x = parseColor(a);
+  const y = parseColor(b);
+  return Math.hypot(x.r - y.r, x.g - y.g, x.b - y.b);
+};
+
+describe('parseColor', () => {
+  it('parses hex, rgb() and hsl() forms', () => {
+    assert.deepEqual(parseColor('#fff'), { r: 255, g: 255, b: 255, a: 1 });
+    assert.deepEqual(parseColor('#4F46E5'), { r: 79, g: 70, b: 229, a: 1 });
+    assert.deepEqual(parseColor('#00000080'), { r: 0, g: 0, b: 0, a: 128 / 255 });
+    assert.deepEqual(parseColor('rgb(79, 70, 229)'), { r: 79, g: 70, b: 229, a: 1 });
+    assert.deepEqual(parseColor('rgba(0 0 0 / 50%)'), { r: 0, g: 0, b: 0, a: 0.5 });
+    const hsl = parseColor('hsl(0, 100%, 50%)');
+    assert.deepEqual([hsl.r, hsl.g, hsl.b].map(Math.round), [255, 0, 0]);
+    const hsla = parseColor('hsla(120deg 100% 25% / .5)');
+    assert.deepEqual([hsla.r, hsla.g, hsla.b].map(Math.round), [0, 128, 0]);
+    assert.equal(hsla.a, 0.5);
+  });
+
+  it('returns null for what it does not understand', () => {
+    for (const value of ['red', 'oklch(50% 0.1 20)', '#12', 'rgb(1,2)', '', null, 42]) {
+      assert.equal(parseColor(value), null, String(value));
+    }
+  });
+});
+
+describe('contrast', () => {
+  it('computes WCAG luminance and ratios', () => {
+    near(relativeLuminance('#ffffff'), 1, 1e-9);
+    near(relativeLuminance('#000000'), 0, 1e-9);
+    near(contrastRatio('#000', '#fff'), 21, 1e-9);
+    near(contrastRatio('#ffffff', '#4f46e5'), 6.29);
+    near(contrastRatio('#ffffff', '#e30613'), 4.88);
+    near(contrastRatio('#777777', '#ffffff'), 4.48);
+    assert.equal(contrastRatio('nope', '#fff'), null);
+  });
+
+  it('composites a translucent text colour over the background', () => {
+    near(contrastRatio('rgba(0, 0, 0, 0)', '#ffffff'), 1, 1e-9);
+  });
+
+  it('mixes in OKLab like color-mix()', () => {
+    assert.equal(toHex(mixOklab('#4f46e5', '#ffffff', 1)), '#4f46e5');
+    assert.equal(toHex(mixOklab('#4f46e5', '#ffffff', 0)), '#ffffff');
+    // Close to the Classic hover indigo-700 #4338ca.
+    assert.ok(distance(toHex(mixOklab('#4f46e5', '#000', 0.9)), '#4338ca') < 8);
+  });
+});
+
+describe('primaryRamp', () => {
+  it('lists every step and builds declarations for a source variable', () => {
+    assert.deepEqual(PRIMARY_RAMP_STEPS, [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950]);
+    const ramp = buildPrimaryRamp('ih-host-primary');
+    assert.deepEqual(
+      Object.keys(ramp),
+      PRIMARY_RAMP_STEPS.map(step => `--if-primary-${step}`)
+    );
+    assert.equal(
+      ramp['--if-primary-100'],
+      'color-mix(in oklab, var(--ih-host-primary) 15%, white)'
+    );
+    assert.equal(ramp['--if-primary-600'], 'var(--if-primary)');
+    assert.equal(ramp['--if-primary-700'], 'var(--if-primary-hover)');
+    assert.equal(
+      ramp['--if-primary-900'],
+      'color-mix(in oklab, var(--ih-host-primary) 67%, black)'
+    );
+    assert.equal(derivedHoverExpression(), 'color-mix(in oklab, var(--ih-primary) 90%, black)');
+  });
+
+  it('gives back the Classic indigo ramp from #4f46e5', () => {
+    const classic = {
+      50: '#eef2ff',
+      100: '#e0e7ff',
+      200: '#c7d2fe',
+      300: '#a5b4fc',
+      400: '#818cf8',
+      500: '#6366f1',
+      800: '#3730a3',
+      900: '#312e81'
+    };
+    for (const [step, hex] of Object.entries(classic)) {
+      const estimate = estimateRampStep('#4f46e5', Number(step));
+      assert.ok(distance(estimate, hex) < 14, `${step}: ${estimate} vs ${hex}`);
+    }
+  });
+});
+
+describe('themeDefaults', () => {
+  it('treats stock values as not customised', () => {
+    assert.equal(normalizeThemeValue(' #ABC '), '#aabbcc');
+    assert.equal(isCustomisedThemeValue('light', 'primaryColor', '#4F46E5'), false);
+    assert.equal(isCustomisedThemeValue('light', 'primaryColor', ''), false);
+    assert.equal(isCustomisedThemeValue('light', 'primaryColor', undefined), false);
+    assert.equal(isCustomisedThemeValue('light', 'primaryColor', '#e30613'), true);
+    assert.equal(isCustomisedThemeValue('dark', 'backgroundColor', '#1a1a2e'), false);
+    assert.equal(isCustomisedThemeValue('dark', 'backgroundColor', '#f5f7f8'), true);
+  });
+});
+
+describe('getThemeContrastChecks', () => {
+  it('passes everywhere for the Classic theme', () => {
+    const checks = getThemeContrastChecks({ primaryColor: '#4f46e5', backgroundColor: '#f5f7f8' });
+    assert.equal(checks.length, 4);
+    assert.ok(
+      checks.every(check => check.passes),
+      JSON.stringify(checks)
+    );
+    const lightFill = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(lightFill.background, '#4f46e5');
+  });
+
+  it('warns for a light primary that white text cannot sit on', () => {
+    const checks = getThemeContrastChecks({ primaryColor: '#ffd400' });
+    const failing = checks.filter(check => !check.passes).map(c => `${c.mode}:${c.id}`);
+    assert.ok(failing.includes('light:onPrimary'));
+    assert.ok(failing.includes('light:primaryOnBackground'));
+    assert.ok(failing.includes('dark:onPrimary'));
+  });
+
+  it('warns for a dark primary whose derived text is too dark on the dark page', () => {
+    const checks = getThemeContrastChecks({ primaryColor: '#003557' });
+    const darkText = checks.find(c => c.mode === 'dark' && c.id === 'primaryOnBackground');
+    assert.equal(darkText.passes, false);
+    // An explicit lighter dark-mode primary fixes it.
+    const fixed = getThemeContrastChecks({
+      primaryColor: '#003557',
+      darkMode: { primaryColor: '#4a9fd8' }
+    }).find(c => c.mode === 'dark' && c.id === 'primaryOnBackground');
+    assert.equal(fixed.passes, true);
+  });
+
+  it('skips colours it cannot parse', () => {
+    const checks = getThemeContrastChecks({ primaryColor: 'oklch(50% 0.1 20)' });
+    // The value is customised but not parseable: no check for it.
+    assert.ok(checks.every(check => check.background !== 'oklch(50% 0.1 20)'));
+  });
+});

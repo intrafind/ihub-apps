@@ -672,7 +672,7 @@ The main user-facing routes are:
 
 ## Theme Configuration
 
-The `theme` section controls the color palette used throughout the UI. All color values are CSS color strings (hex, rgb, etc.).
+The `theme` section sets the colours of the whole interface: buttons, links, selected items, page and text. You edit it under **Admin → UI Customization → Theme & styles**. Changes apply on the next page load, in the web app, the Outlook add-in, the browser extension and the Nextcloud embed.
 
 ```json
 "theme": {
@@ -693,18 +693,41 @@ The `theme` section controls the color palette used throughout the UI. All color
 }
 ```
 
-| Property | Type | Description |
-| -------- | ---- | ----------- |
-| `primaryColor` | String | Main brand color used for buttons, active states, and links. |
-| `primaryDark` | String | Darker variant of the primary color used for hover states. |
-| `accentColor` | String | Secondary accent color used for highlights and badges. |
-| `backgroundColor` | String | Page background color in light mode. |
-| `surfaceColor` | String | Card and panel background color in light mode. |
-| `textColor` | String | Primary text color in light mode. |
-| `textMutedColor` | String | Secondary / muted text color in light mode. |
-| `darkMode` | Object | Color overrides applied when the user has dark mode active. Supports `primaryColor`, `backgroundColor`, `surfaceColor`, `textColor`, and `textMutedColor`. |
+The values above are the values iHub ships with. **A shipped value means "not customised"**: iHub then shows its standard look, which is not exactly these values (the standard page is white, for example). Only a value you change takes effect. To go back to the standard look, set the value back to the shipped one or remove the key.
 
-Theme colors are injected as CSS custom properties at runtime, so they affect the entire application without a page reload when changed through the admin panel.
+| Property | Changes |
+| -------- | ------- |
+| `primaryColor` | Buttons, links, selected items, focus rings and every lighter or darker shade of them. iHub derives the shades from this one colour. |
+| `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
+| `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
+| `backgroundColor` | The page background. |
+| `surfaceColor` | Cards, panels and dialogs. |
+| `textColor` | Body text. |
+| `textMutedColor` | Secondary text, such as descriptions and hints. |
+| `darkMode` | The same keys for dark mode. |
+
+In dark mode, a key you do not set in `darkMode` works like this:
+
+- `primaryColor`, `primaryDark` and `accentColor` use the light value.
+- `backgroundColor`, `surfaceColor`, `textColor` and `textMutedColor` use the standard dark look, so a light page colour never appears in dark mode.
+
+In the editor, enter hex colours such as `#e30613`.
+
+### Check the contrast
+
+Under the colours, **Theme & styles** shows the text contrast of your primary colour in light and dark mode: white text on the primary colour, and primary-coloured text on the page. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`.
+
+### CSS variables and custom CSS
+
+**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. The token names are listed in [Design tokens](design-tokens.md).
+
+**Theme & styles → Custom CSS** (`customStyles.css`) is added as the last stylesheet of every page, including the Outlook add-in, the browser extension and the Nextcloud embed. To limit a rule to one of them, start the selector with `[data-surface='office']`, `[data-surface='extension']` or `[data-surface='nextcloud']`.
+
+Which value wins, from weakest to strongest:
+
+1. iHub's standard look.
+2. The `theme.*` colours.
+3. `theme.cssVariables` and `theme.darkMode.cssVariables`.
 
 ## Diagram Colors
 

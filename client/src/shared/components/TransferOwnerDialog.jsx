@@ -8,11 +8,11 @@ import Icon from './Icon';
 
 // The look of the project dialogs this one came from.
 const INPUT_CLASS =
-  'w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500';
+  'w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 bg-white dark:bg-gray-700 text-fg focus:ring-2 focus:ring-focus focus:border-indigo-500';
 const SECONDARY_BUTTON =
   'px-3 py-2 text-sm font-medium rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50';
 const PRIMARY_BUTTON =
-  'px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 flex items-center';
+  'px-4 py-2 text-sm font-medium rounded-lg bg-primary hover:bg-primary-hover text-white disabled:opacity-50 flex items-center';
 const DANGER_BUTTON =
   'px-4 py-2 text-sm font-medium rounded-lg bg-red-600 hover:bg-red-700 text-white disabled:opacity-50 flex items-center';
 
@@ -146,7 +146,7 @@ function TransferOwnerDialog({
       {confirming && selected ? (
         <>
           <div className="px-6 pt-5 pb-4 space-y-3">
-            <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            <h2 id={titleId} className="text-lg font-semibold text-fg">
               {labels.confirmTitle(selected)}
             </h2>
             {labels.confirmIntro && (
@@ -157,14 +157,10 @@ function TransferOwnerDialog({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {labels.footnote && (
-              <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                {labels.footnote}
-              </p>
-            )}
+            {labels.footnote && <p className="text-sm font-medium text-fg">{labels.footnote}</p>}
             {errorLine}
           </div>
-          <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
+          <div className="px-6 py-4 border-t border-line flex justify-end gap-2">
             <button
               ref={backRef}
               type="button"
@@ -190,7 +186,7 @@ function TransferOwnerDialog({
       ) : (
         <>
           <div className="px-6 pt-5 pb-4 space-y-3">
-            <h2 id={titleId} className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+            <h2 id={titleId} className="text-lg font-semibold text-fg">
               {labels.title}
             </h2>
             <p className="text-sm text-gray-600 dark:text-gray-400">{labels.hint}</p>
@@ -207,7 +203,7 @@ function TransferOwnerDialog({
               className={INPUT_CLASS}
             />
             {users.length > 0 && (
-              <ul className="max-h-48 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md divide-y divide-gray-100 dark:divide-gray-700">
+              <ul className="max-h-48 overflow-y-auto border border-line rounded-md divide-y divide-gray-100 dark:divide-gray-700">
                 {users.map(user => (
                   <li key={user.id}>
                     <button
@@ -216,12 +212,12 @@ function TransferOwnerDialog({
                       onClick={() => setSelected(user)}
                       className={`w-full text-left px-3 py-2 flex items-center gap-2 text-sm ${
                         selected?.id === user.id
-                          ? 'bg-indigo-50 dark:bg-indigo-900/30'
+                          ? 'bg-primary-subtle'
                           : 'hover:bg-gray-50 dark:hover:bg-gray-700'
                       }`}
                     >
                       <Icon name="user" size="sm" className="text-gray-500" />
-                      <span className="text-gray-900 dark:text-gray-100">{user.name}</span>
+                      <span className="text-fg">{user.name}</span>
                       {user.email && (
                         <span className="text-xs text-gray-500 truncate">{user.email}</span>
                       )}
@@ -232,7 +228,7 @@ function TransferOwnerDialog({
             )}
             {errorLine}
           </div>
-          <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
+          <div className="px-6 py-4 border-t border-line flex justify-end gap-2">
             <button type="button" onClick={onClose} className={SECONDARY_BUTTON}>
               {labels.cancel || t('common.cancel')}
             </button>

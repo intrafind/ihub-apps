@@ -48,14 +48,12 @@ function MarkdownViewer({ content, name, onClose }) {
     >
       <div
         role="presentation"
-        className="bg-white dark:bg-gray-900 rounded-lg shadow-xl max-w-4xl w-full my-8 max-h-[90vh] flex flex-col"
+        className="bg-bg rounded-lg shadow-xl max-w-4xl w-full my-8 max-h-[90vh] flex flex-col"
         onClick={e => e.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 px-5 py-3">
+        <header className="flex items-center justify-between border-b border-line px-5 py-3">
           <div className="flex items-center gap-3 min-w-0">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 truncate">
-              {name || 'Report'}
-            </h3>
+            <h3 className="font-semibold text-fg truncate">{name || 'Report'}</h3>
             <MarkdownDownloadMenu content={content} name={name} size="md" />
           </div>
           <button
@@ -69,7 +67,7 @@ function MarkdownViewer({ content, name, onClose }) {
         </header>
         <div className="flex-1 overflow-y-auto px-6 py-5">
           <div
-            className="prose dark:prose-invert max-w-none prose-headings:text-gray-900 dark:prose-headings:text-white prose-p:text-gray-700 dark:prose-p:text-gray-300 prose-a:text-indigo-600 dark:prose-a:text-indigo-400"
+            className="prose dark:prose-invert max-w-none prose-headings:text-gray-900 dark:prose-headings:text-white prose-p:text-gray-700 dark:prose-p:text-gray-300 prose-a:text-primary-fg"
             dangerouslySetInnerHTML={{ __html: htmlContent }}
           />
         </div>

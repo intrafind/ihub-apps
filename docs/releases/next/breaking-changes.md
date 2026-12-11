@@ -1,5 +1,25 @@
 # Breaking Changes — Unreleased
 
+## Theme: the colours under Theme & styles now take effect
+
+**For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
+
+**Affects you if:** you changed a colour under **Admin → UI Customization → Theme & styles**
+(`theme` in `ui.json`). If all colours still have their shipped values, nothing changes for you.
+
+Until now these colours had no visible effect, except in the theme preview. iHub now applies them
+to buttons, links, selected items, the page and the text, in light and dark mode. Shipped values
+still mean "not customised", so iHub keeps its standard look for them. The editor now warns when
+text on your colours is hard to read.
+
+**What to do:**
+
+1. Open iHub in light and in dark mode and check your colours.
+2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
+
+**If you do nothing:** your colours apply as you set them.
+**Learn more:** [UI Configuration](../../ui.md#theme-configuration)
+
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 
 **For:** admins · **Action:** recommended after upgrading

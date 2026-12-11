@@ -11,14 +11,14 @@ const BUTTON_CLASS = {
   rail: open =>
     `w-10 h-10 flex items-center justify-center rounded-xl transition-colors ${
       open
-        ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
-        : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+        ? 'bg-primary-subtle text-primary-fg'
+        : 'text-fg-muted hover:bg-gray-100 dark:hover:bg-gray-800'
     }`,
   expanded: open =>
     `w-11 h-full flex items-center justify-center rounded-xl border transition-colors ${
       open
-        ? 'border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400'
-        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'
+        ? 'border-indigo-300 dark:border-indigo-700 bg-primary-subtle text-primary-fg'
+        : 'border-line bg-bg text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'
     }`
 };
 
@@ -150,7 +150,7 @@ export default function CreateMenu({ variant = 'expanded', onNavigate }) {
           role="menu"
           aria-label={t('sidebar.create.menu', 'Create new')}
           onKeyDown={onMenuKeyDown}
-          className={`absolute z-30 ${MENU_POSITION[variant]} min-w-[11rem] rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-lg py-1`}
+          className={`absolute z-30 ${MENU_POSITION[variant]} min-w-[11rem] rounded-lg border border-line bg-surface shadow-lg py-1`}
         >
           {entries.map((entry, index) => (
             <li key={entry.id} role="none">
@@ -165,7 +165,7 @@ export default function CreateMenu({ variant = 'expanded', onNavigate }) {
                 onClick={() => select(entry)}
                 className="w-full text-left px-3 py-2 text-sm text-gray-800 dark:text-gray-100 hover:bg-gray-100 dark:hover:bg-gray-700 focus:bg-gray-100 dark:focus:bg-gray-700 focus:outline-hidden inline-flex items-center gap-2"
               >
-                <Icon name={entry.icon} size="sm" className="text-gray-500 dark:text-gray-400" />
+                <Icon name={entry.icon} size="sm" className="text-fg-muted" />
                 {entry.label}
               </button>
             </li>

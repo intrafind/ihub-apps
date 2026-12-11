@@ -1,0 +1,119 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { ExclamationTriangleIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
+import { getThemeContrastChecks } from '../../../../../shared/theme/themeContrast.js';
+import { MIN_TEXT_CONTRAST } from '../../../../../shared/theme/contrast.js';
+
+/**
+ * Text contrast of the configured primary colour, in light and dark mode,
+ * shown under the theme colours in the Style Editor.
+ *
+ * A pair below 4.5:1 gets an amber warning with text (not only colour); the
+ * others are listed with their ratio. The colours and ratios come from
+ * `shared/theme/themeContrast.js`, which follows the same "stock value means
+ * not customised" rules as `/api/theme.css`.
+ *
+ * @param {Object} props
+ * @param {Object} [props.theme] - `ui.json` `theme` as edited
+ * @param {Function} props.t - Translation function
+ * @returns {JSX.Element|null}
+ */
+function ThemeContrastChecks({ theme, t }) {
+  // Computed on every render: the Style Editor edits `theme` in place, so a
+  // memo keyed on the object would miss changes (and the work is tiny).
+  const checks = getThemeContrastChecks(theme);
+  if (checks.length === 0) return null;
+
+  /** The label of a check, e.g. "Light mode: white text on the primary colour". */
+  const describe = check => {
+    const mode =
+      check.mode === 'dark'
+        ? t('admin.ui.styles.contrast.modeDark', 'Dark mode')
+        : t('admin.ui.styles.contrast.modeLight', 'Light mode');
+    const pair =
+      check.id === 'onPrimary'
+        ? t('admin.ui.styles.contrast.onPrimary', 'white text on the primary colour')
+        : t('admin.ui.styles.contrast.primaryOnBackground', 'primary-coloured text on the page');
+    return t('admin.ui.styles.contrast.pair', '{{mode}}: {{pair}}', { mode, pair });
+  };
+
+  const failing = checks.filter(check => !check.passes);
+
+  return (
+    <section
+      aria-labelledby="theme-contrast-heading"
+      className="border-t border-gray-200 dark:border-gray-700 pt-6"
+    >
+      <h4
+        id="theme-contrast-heading"
+        className="text-md font-medium text-gray-900 dark:text-gray-100 mb-2"
+      >
+        {t('admin.ui.styles.contrast.title', 'Text contrast')}
+      </h4>
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+        {t(
+          'admin.ui.styles.contrast.description',
+          'Text needs a contrast of at least {{min}}:1 to be readable (WCAG AA). Light text in dark mode is derived from the primary colour; if it is too dark, set a lighter primary colour for dark mode.',
+          { min: MIN_TEXT_CONTRAST }
+        )}
+      </p>
+
+      {failing.length > 0 && (
+        <div className="mb-4 rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/30 p-4 text-sm text-amber-800 dark:text-amber-200">
+          <p className="flex items-center gap-2 font-medium">
+            <ExclamationTriangleIcon className="h-5 w-5 flex-none" aria-hidden="true" />
+            {t('admin.ui.styles.contrast.warningTitle', 'Some text may be hard to read')}
+          </p>
+          <ul className="mt-2 list-disc pl-6 space-y-1">
+            {failing.map(check => (
+              <li key={`${check.mode}-${check.id}`}>
+                {t(
+                  'admin.ui.styles.contrast.tooLow',
+                  '{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.',
+                  {
+                    pair: describe(check),
+                    ratio: check.ratio.toFixed(2),
+                    min: MIN_TEXT_CONTRAST
+                  }
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <ul className="space-y-2">
+        {checks.map(check => (
+          <li
+            key={`${check.mode}-${check.id}`}
+            className="flex items-center gap-3 text-sm text-gray-700 dark:text-gray-300"
+          >
+            <span
+              className="inline-flex h-7 min-w-12 items-center justify-center rounded-sm border border-gray-300 dark:border-gray-600 px-2 text-xs font-semibold"
+              style={{ color: check.foreground, backgroundColor: check.background }}
+              aria-hidden="true"
+            >
+              Aa
+            </span>
+            <span className="flex-1">{describe(check)}</span>
+            <span className="font-mono tabular-nums">{check.ratio.toFixed(2)}:1</span>
+            {check.passes ? (
+              <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
+                <CheckCircleIcon className="h-4 w-4" aria-hidden="true" />
+                {t('admin.ui.styles.contrast.pass', 'Readable')}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                <ExclamationTriangleIcon className="h-4 w-4" aria-hidden="true" />
+                {t('admin.ui.styles.contrast.fail', 'Too low')}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default ThemeContrastChecks;

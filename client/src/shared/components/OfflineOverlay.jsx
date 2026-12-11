@@ -54,7 +54,7 @@ export default function OfflineOverlay() {
   if (showReconnected) {
     return (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 dark:bg-black/50">
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl p-6 text-center">
+        <div className="bg-surface rounded-lg shadow-xl p-6 text-center">
           <div className="text-green-500 text-4xl mb-2">&#10003;</div>
           <p className="text-gray-800 dark:text-gray-200 font-medium">
             {t('network.reconnected', 'Connection restored')}
@@ -68,10 +68,10 @@ export default function OfflineOverlay() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 backdrop-blur-xs">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl p-8 max-w-md mx-4 text-center">
+      <div className="bg-surface rounded-xl shadow-2xl p-8 max-w-md mx-4 text-center">
         <WifiOffIcon className="w-16 h-16 mx-auto text-red-500 mb-4" />
 
-        <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">
+        <h2 className="text-xl font-bold text-fg mb-2">
           {t('network.offline.title', 'Server Unreachable')}
         </h2>
 
@@ -82,7 +82,7 @@ export default function OfflineOverlay() {
           )}
         </p>
 
-        <div className="flex items-center justify-center mb-6 text-sm text-gray-500 dark:text-gray-400">
+        <div className="flex items-center justify-center mb-6 text-sm text-fg-muted">
           <div className="animate-spin rounded-full h-4 w-4 border-2 border-indigo-600 border-t-transparent mr-2" />
           {t('network.offline.reconnecting', 'Reconnecting... (attempt {{count}})', {
             count: retryCount
@@ -91,7 +91,7 @@ export default function OfflineOverlay() {
 
         <button
           onClick={() => window.location.reload()}
-          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-sm transition-colors"
+          className="w-full bg-primary hover:bg-primary-hover text-white py-2 px-4 rounded-sm transition-colors"
         >
           {t('network.offline.reloadPage', 'Reload Page')}
         </button>

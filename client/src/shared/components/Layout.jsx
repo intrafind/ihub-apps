@@ -173,8 +173,8 @@ function LayoutShell() {
   // the classic layout).
   const slimFooter =
     uiConfig?.footer?.enabled !== false && showFooter && !isAppPage ? (
-      <footer className="flex-none border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2.5 text-xs text-gray-500 dark:text-gray-400">
+      <footer className="flex-none border-t border-gray-200 dark:border-gray-800 bg-bg">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-6 py-2.5 text-xs text-fg-muted">
           <span className="truncate">{footerText}</span>
           {uiConfig?.footer?.links && (
             <nav
@@ -218,7 +218,7 @@ function LayoutShell() {
   // has no clipping and is meant to scroll the document.
   return (
     <div
-      className={`relative flex flex-col w-full bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 transition-colors duration-200 ${showSidebar || isAdminRoute || isAppPage ? 'h-shell overflow-hidden' : 'min-h-screen'}`}
+      className={`relative flex flex-col w-full bg-bg text-fg transition-colors duration-200 ${showSidebar || isAdminRoute || isAppPage ? 'h-shell overflow-hidden' : 'min-h-screen'}`}
     >
       {!adminProvidesOwnMain && (
         <SkipLink
@@ -248,7 +248,7 @@ function LayoutShell() {
           <AppSidebar mobileOpen={sidebarMobileOpen} onMobileClose={closeMobileSidebar} />
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             {/* Mobile top bar — the only way to reach navigation on small screens */}
-            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 flex-none">
+            <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-bg flex-none">
               <button
                 type="button"
                 onClick={() => setSidebarMobileOpen(true)}

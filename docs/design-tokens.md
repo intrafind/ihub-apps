@@ -1,0 +1,110 @@
+---
+description: "The design tokens of the iHub client: names, Tailwind utilities, the ramp remap and how customer themes override them."
+audience: developer
+type: reference
+---
+
+# Design tokens
+
+Use the semantic Tailwind utilities (`bg-primary`, `text-fg-muted`, `border-line`) in new code instead of palette classes such as `bg-indigo-600` or `text-gray-500`. They read design tokens, so a customer theme and a future look reach your component without a code change.
+
+The tokens live in `client/src/styles/tokens.css`. `client/tailwind.css` imports it, and every entry stylesheet imports `tailwind.css`, so the web app, the Outlook add-in, the browser extension and the Nextcloud embed all have the same tokens.
+
+## How a colour reaches the screen
+
+```
+ui.json theme.*  ──/api/theme.css──▶  --ih-*   (only values an admin changed)
+                                         │
+tokens.css  ────────────────────────▶  --if-*   (semantic tokens, light and dark)
+                                         │
+tailwind.css @theme inline  ────────▶  --color-*  ──▶  bg-primary, text-fg, …
+```
+
+- `--ih-*` is the customer input. The server emits a variable only when its value differs from the shipped value (`STOCK_THEME_VALUES` in `shared/theme/themeDefaults.js`). A shipped value means "not customised".
+- `--if-*` is the semantic layer. Each token reads its `--ih-*` input where there is one, with the standard value as the fallback: `--if-primary: var(--ih-primary, #4f46e5)`.
+- `@theme inline` turns each token into a Tailwind colour, so utilities, opacity modifiers (`bg-primary/30`) and `dark:` variants work.
+
+## Tokens and utilities
+
+The standard ("Classic") values equal what the shared components used before the tokens, so a stock install looks the same.
+
+| Token | Utility | Classic light | Classic dark | Customer input |
+| --- | --- | --- | --- | --- |
+| `--if-bg` | `bg-bg` | white | gray-900 | `backgroundColor` |
+| `--if-surface` | `bg-surface` | white | gray-800 | `surfaceColor` |
+| `--if-surface-raised` | `bg-surface-raised` | white | gray-800 | |
+| `--if-sunken` | `bg-sunken` | gray-50 | gray-900 | |
+| `--if-subtle` | `bg-subtle` | gray-100 | gray-700 | |
+| `--if-subtle-strong` | `bg-subtle-strong` | gray-200 | gray-600 | |
+| `--if-fg` | `text-fg` | gray-900 | gray-100 | `textColor` |
+| `--if-fg-strong` | `text-fg-strong` | gray-900 | white | |
+| `--if-fg-muted` | `text-fg-muted` | gray-500 | gray-400 | `textMutedColor` |
+| `--if-fg-subtle` | `text-fg-subtle` | gray-400 | gray-400 | |
+| `--if-fg-disabled` | `text-fg-disabled` | gray-400 | gray-500 | |
+| `--if-border` | `border-line` | gray-200 | gray-700 | |
+| `--if-border-control` | `border-line-control` | gray-300 | gray-600 | |
+| `--if-primary` | `bg-primary` | `#4f46e5` | `#4f46e5` | `primaryColor` |
+| `--if-primary-hover` | `bg-primary-hover` | `#4338ca` | `#4338ca` | `primaryDark` |
+| `--if-primary-pressed` | `bg-primary-pressed` | primary-800 | primary-800 | |
+| `--if-primary-fg` | `text-primary-fg` | primary-600 | primary-400 | |
+| `--if-on-primary` | `text-on-primary` | white | white | |
+| `--if-primary-subtle` | `bg-primary-subtle` | primary-50 | primary-900 at 30 % | |
+| `--if-primary-subtle-strong` | `bg-primary-subtle-strong` | primary-100 | primary-900 at 50 % | |
+| `--if-secondary` | `bg-secondary` | `#10b981` | `#10b981` | `accentColor` |
+| `--if-focus` | `ring-focus` | primary-500 | primary-500 | |
+| `--if-link` | `text-link` | primary-600 | primary-400 | |
+| `--if-link-visited` | `text-link-visited` | = link | = link | |
+| `--if-highlight` | `bg-highlight` | amber-100 | amber-700 at 40 % | |
+| `--if-success`, `-subtle` | `text-success`, `bg-success-subtle` | green-700, green-50 | green-400, green-900 at 30 % | |
+| `--if-info`, `-subtle` | `text-info`, `bg-info-subtle` | blue-600, blue-50 | blue-400, blue-900 at 20 % | |
+| `--if-warning`, `-subtle` | `text-warning`, `bg-warning-subtle` | amber-700, amber-50 | amber-400, amber-900 at 20 % | |
+| `--if-danger`, `-strong`, `-subtle` | `text-danger`, `text-danger-strong`, `bg-danger-subtle` | red-600, red-800, red-50 | red-400, red-300, red-900 at 30 % | |
+| `--if-star` | `text-star` | yellow-500 | yellow-500 | |
+| `--if-scrim` | `bg-scrim` | black at 50 % | black at 70 % | |
+| `--if-font-sans` | `font-sans`, body text | Inter (variable font) | Inter (variable font) | |
+| `--if-radius-control` | `rounded-control` | 6px | 6px | |
+| `--if-leading-prose` | `leading-prose` | 1.75 | 1.75 | |
+
+Every colour token also works with the other colour utilities (`text-`, `border-`, `ring-`, `fill-`, …) and with opacity modifiers. The border utilities are named `line` because `border-border` would read badly.
+
+### When to use which
+
+Replace a palette pair only when both its light and dark value equal the token's Classic value. Otherwise the screen changes. Common pairs:
+
+| Before | After |
+| --- | --- |
+| `bg-indigo-600 hover:bg-indigo-700` | `bg-primary hover:bg-primary-hover` |
+| `text-indigo-600 dark:text-indigo-400` | `text-primary-fg` |
+| `text-gray-900 dark:text-gray-100` | `text-fg` |
+| `text-gray-500 dark:text-gray-400` | `text-fg-muted` |
+| `bg-white dark:bg-gray-800` | `bg-surface` |
+| `bg-white dark:bg-gray-900` | `bg-bg` |
+| `border-gray-200 dark:border-gray-700` | `border-line` |
+| `focus:ring-indigo-500` | `focus:ring-focus` |
+
+## The ramp remap
+
+`--color-indigo-50 … 950` point at `--if-primary-50 … 950`, and `--color-gray-50 … 950` at `--if-gray-50 … 950`. The Classic values are the ones these classes had before: Tailwind v3 indigo (950 is Tailwind v4's), and Tailwind v4's default gray. So existing `indigo-*` and `gray-*` classes keep their look, and a customer primary colour moves every `indigo-*` shade with it.
+
+When an admin sets a primary colour, `/api/theme.css` also emits the derived ramp: steps 50–500 mix the primary with white, 800–950 with black, in OKLab; 600 is the primary and 700 the hover colour. The recipe is in `shared/theme/primaryRamp.js` (`buildPrimaryRamp(sourceVariable)`), so client code that receives a colour at runtime can derive the same ramp.
+
+## Which value wins
+
+Every layer uses a higher selector specificity than the one before, so the order of the stylesheets does not matter:
+
+| Layer | Selector | Specificity | Source |
+| --- | --- | --- | --- |
+| Token defaults | `:root`, `[data-theme='dark']` | 0,1,0 | `client/src/styles/tokens.css` |
+| Admin theme | `html:root`, `html[data-theme="dark"]` | 0,1,1 | `ui.json` `theme.*`, `/api/theme.css` |
+| Host theme (reserved) | `:root[data-host-theme]` | 0,2,0 | a host such as iFinder |
+| CSS variables | `html:root:root:root`, `html:root:root[data-theme="dark"]` | 0,3,1 | `theme.cssVariables`, `theme.darkMode.cssVariables` |
+
+The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+
+## Contrast
+
+`shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, and primary-coloured text on the page, in light and dark mode.
+
+## Browser support
+
+`color-mix()` in OKLab needs Chrome 111, Firefox 113 or Safari 16.2. Older browsers show an opaque colour where the Classic look has a translucent tint (for example `dark:bg-indigo-900/30`), and cannot show the shades derived from a customer primary colour.

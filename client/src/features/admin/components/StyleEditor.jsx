@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState } from 'react';
+import ThemeContrastChecks from './ThemeContrastChecks';
 
 // Validate hex color format (#fff or #ffffff)
 const isValidHexColor = color => {
@@ -403,6 +404,9 @@ function StyleEditor({ config, onUpdate, t }) {
               })}
             </div>
           </div>
+
+          {/* Contrast of the primary colour, light and dark */}
+          <ThemeContrastChecks theme={config.theme} t={t} />
 
           {/* Theme Preview */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">

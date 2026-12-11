@@ -204,14 +204,11 @@ function Drawer({
                 </span>
               )}
               <div className="min-w-0">
-                <h2
-                  id={titleId}
-                  className="truncate text-lg font-semibold text-gray-900 dark:text-gray-100"
-                >
+                <h2 id={titleId} className="truncate text-lg font-semibold text-fg">
                   {title}
                 </h2>
                 {description && (
-                  <p id={descriptionId} className="text-sm text-gray-500 dark:text-gray-400">
+                  <p id={descriptionId} className="text-sm text-fg-muted">
                     {description}
                   </p>
                 )}
@@ -220,7 +217,7 @@ function Drawer({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-600 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:hover:bg-gray-800 dark:hover:text-gray-300"
+              className="rounded-md p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-600 focus:outline-hidden focus:ring-2 focus:ring-focus dark:hover:bg-gray-800 dark:hover:text-gray-300"
               aria-label={closeLabel || t('common.close', 'Close')}
             >
               <XMarkIcon className="h-5 w-5" aria-hidden="true" />

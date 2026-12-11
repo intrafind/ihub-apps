@@ -12,7 +12,7 @@ import { ArrowPathIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outl
 import { writeClipboardText } from '../utils/clipboard';
 
 const SECONDARY_BUTTON_CLASS =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
 
 const CONFIRM_BUTTON_BASE_CLASS =
   'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-2 text-sm font-medium rounded-md text-white transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-gray-800 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed';
@@ -21,7 +21,7 @@ const DANGER_CALLOUT_CLASS =
   'rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200';
 
 const TOKEN_INPUT_CLASS =
-  'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500';
+  'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-focus';
 
 /**
  * Accessible confirmation dialog. Replaces `window.confirm()` with a styled
@@ -198,7 +198,7 @@ function ConfirmDialogPanel({
 
   const confirmToneClass = danger
     ? 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
-    : 'bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-500';
+    : 'bg-primary hover:bg-primary-hover focus:ring-focus';
 
   const hasConsequences = Array.isArray(consequences) && consequences.length > 0;
 
@@ -217,7 +217,7 @@ function ConfirmDialogPanel({
           aria-labelledby={titleId}
           aria-describedby={messageId}
           aria-busy={busy ? 'true' : undefined}
-          className="relative bg-white dark:bg-gray-800 rounded-md shadow-xl max-w-md w-full"
+          className="relative bg-surface rounded-md shadow-xl max-w-md w-full"
         >
           <div className="p-6">
             <div className="flex items-start gap-4">
@@ -262,14 +262,14 @@ function ConfirmDialogPanel({
                           {typedConfirmation.label ||
                             t('common.confirmDialog.typeToConfirm', 'To confirm, type')}
                         </label>
-                        <code className="rounded-sm bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 font-mono text-gray-900 dark:text-gray-100 break-all">
+                        <code className="rounded-sm bg-gray-100 dark:bg-gray-700 px-1.5 py-0.5 font-mono text-fg break-all">
                           {requiredToken}
                         </code>
                       </span>
                       <button
                         type="button"
                         onClick={handleCopyToken}
-                        className="rounded-sm px-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 underline hover:no-underline focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                        className="rounded-sm px-1 text-xs font-medium text-indigo-700 dark:text-indigo-300 underline hover:no-underline focus:outline-hidden focus:ring-2 focus:ring-focus"
                       >
                         {tokenCopied
                           ? t('common.copied', 'Copied!')
@@ -312,7 +312,7 @@ function ConfirmDialogPanel({
               </div>
             </div>
           </div>
-          <div className="flex flex-col-reverse gap-3 px-6 py-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900/30 rounded-b-md min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-end">
+          <div className="flex flex-col-reverse gap-3 px-6 py-4 border-t border-line bg-gray-50 dark:bg-gray-900/30 rounded-b-md min-[400px]:flex-row min-[400px]:items-center min-[400px]:justify-end">
             <button
               ref={denyButtonRef}
               type="button"
