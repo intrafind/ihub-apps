@@ -17,8 +17,8 @@
  * Layers (higher specificity wins, whatever the stylesheet order):
  *   (0,1,0) these defaults                    :root, [data-theme='dark']
  *   (0,1,1) admin theme, /api/theme.css        html:root, html[data-theme="dark"]
- *   (0,2,0) host theme bridge (reserved)       :root[data-host-theme]
- *   (0,3,1) theme.cssVariables escape hatch    html:root:root:root, …
+ *   (0,2,0) host theme bridge                  :root[data-host-theme], :root[data-host-theme-pending]
+ *   (0,3,1) theme.cssVariables escape hatch    html:root:root:not([data-theme="dark"]), …
  *
  * Customer hooks: `--ih-*` variables come from `ui.json` `theme.*` via
  * /api/theme.css, only when an admin changed them. Without them the fallback
@@ -305,4 +305,30 @@
   --if-button-secondary-bg-hover: var(--if-control-hover-strong);
   --if-button-secondary-fg: var(--if-fg-secondary-strong);
   --if-button-secondary-border: var(--ih-border-control, var(--if-gray-600));
+}
+
+/*
+ * Host theme bridge (features/embed/hostThemeBridge.js). While an embed waits for the host's
+ * first theme message (`hostTheme=1` in the frame URL, at most one second), the primary colours
+ * are neutral greys, so the page does not flash iHub's own colour before the host's arrives.
+ * Same specificity as the host rule itself, `:root[data-host-theme]` (0,2,0), which the bridge
+ * writes into a <style> element of its own; the attribute is removed when the theme arrives.
+ */
+:root[data-host-theme-pending] {
+  --if-primary: var(--if-gray-600);
+  --if-primary-hover: var(--if-gray-700);
+  --if-primary-pressed: var(--if-gray-800);
+  --if-primary-fg: var(--if-gray-700);
+  --if-primary-subtle: var(--if-gray-100);
+  --if-primary-subtle-strong: var(--if-gray-200);
+  --if-primary-50: var(--if-gray-50);
+  --if-primary-100: var(--if-gray-100);
+  --if-primary-200: var(--if-gray-200);
+  --if-primary-300: var(--if-gray-300);
+  --if-primary-400: var(--if-gray-400);
+  --if-primary-500: var(--if-gray-500);
+  --if-primary-800: var(--if-gray-800);
+  --if-primary-900: var(--if-gray-900);
+  --if-primary-950: var(--if-gray-950);
+  --if-highlight: var(--if-gray-100);
 }

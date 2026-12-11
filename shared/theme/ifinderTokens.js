@@ -415,20 +415,52 @@ const CLASSIC_LIGHT = Object.freeze({
 /** The looks the guard checks against when none is named: an import must read well in both. */
 const ALL_LOOKS = Object.freeze(['intrafind', 'classic']);
 
+/** The roles a look derives from the primary: they follow an imported primary. */
+const PRIMARY_DERIVED_ROLES = Object.freeze({
+  intrafind: Object.freeze([
+    '--if-primary-hover',
+    '--if-primary-pressed',
+    '--if-primary-fg',
+    '--if-primary-subtle'
+  ]),
+  classic: Object.freeze([
+    '--if-primary-hover',
+    '--if-primary-pressed',
+    '--if-primary-fg',
+    '--if-primary-subtle',
+    '--if-focus',
+    '--if-link',
+    '--if-link-visited'
+  ])
+});
+
+/** The colours the guard reads, foreground and background of every pair. */
+export const GUARDED_PAIR_ROLES = Object.freeze([
+  ...new Set(GUARDED_PAIRS.flatMap(([, fg, bg]) => [fg, bg]))
+]);
+
 /**
  * The light value of every guarded role with the given tokens laid over a
  * look; roles the look derives from the primary are computed from the
  * effective primary, as the look's CSS does.
  *
+ * `page` holds the colours the page shows without the tokens (a customer
+ * theme over the look); they replace the look's stock values. When the tokens
+ * bring a primary, the roles derived from it follow that primary, not `page`.
+ *
  * @param {Record<string, string>} tokens
  * @param {'intrafind'|'classic'} look
+ * @param {Record<string, string>} [page={}]
  * @returns {Record<string, string>}
  */
-function effectiveRoles(tokens, look) {
+function effectiveRoles(tokens, look, page = {}) {
   const intrafind = look === 'intrafind';
   const base = intrafind ? INTRAFIND_TOKENS.light : CLASSIC_LIGHT;
   const primaryImported = Object.hasOwn(tokens, '--if-primary');
-  const primary = tokens['--if-primary'] || (intrafind ? base['--if-primary'] : '#4f46e5');
+  const primary =
+    tokens['--if-primary'] ||
+    page['--if-primary'] ||
+    (intrafind ? base['--if-primary'] : '#4f46e5');
   const mix = (partner, weight) => toHex(mixOklab(primary, partner, weight)) || primary;
   const derived = intrafind
     ? {
@@ -445,11 +477,65 @@ function effectiveRoles(tokens, look) {
         '--if-focus': mix('#ffffff', 0.85),
         '--if-link': primary
       };
-  const roles = { ...base, ...derived, '--if-primary': primary, ...tokens };
-  if (!intrafind && !Object.hasOwn(tokens, '--if-link-visited')) {
+  const shown = { ...page };
+  if (primaryImported) {
+    for (const role of PRIMARY_DERIVED_ROLES[intrafind ? 'intrafind' : 'classic']) {
+      delete shown[role];
+    }
+  }
+  const roles = { ...base, ...derived, '--if-primary': primary, ...shown, ...tokens };
+  if (
+    !intrafind &&
+    !Object.hasOwn(tokens, '--if-link-visited') &&
+    (Object.hasOwn(tokens, '--if-link') || !Object.hasOwn(shown, '--if-link-visited'))
+  ) {
     roles['--if-link-visited'] = roles['--if-link'];
   }
   return roles;
+}
+
+/** Stands in for a page colour the guard cannot read: every ratio with it is null, so it fails. */
+const UNMEASURABLE_PAGE_COLOUR = 'unmeasurable';
+
+/**
+ * The colours of `page` the guard checks against. An opaque colour it can
+ * parse is kept; a translucent one is left to the look's own value. A colour
+ * it cannot parse at all (a `color()` space the bridge does not convert) is
+ * kept as unmeasurable, so a pair with it fails and an imported colour paired
+ * with it is refused: the page shows that colour, not the look's.
+ * @param {unknown} page
+ * @returns {Record<string, string>}
+ */
+function measurablePage(page) {
+  const result = {};
+  if (!page || typeof page !== 'object') return result;
+  for (const role of GUARDED_PAIR_ROLES) {
+    const value = page[role];
+    if (typeof value !== 'string' || value.trim() === '') continue;
+    const parsed = parseColor(value);
+    if (!parsed) result[role] = UNMEASURABLE_PAGE_COLOUR;
+    else if (parsed.a >= 1) result[role] = value;
+  }
+  return result;
+}
+
+/**
+ * The measurable page for a set of tokens: the same colours for every set
+ * when `page` is an object, or `page(tokens)` measured once per distinct set.
+ * @param {unknown} page
+ * @returns {(tokens: Record<string, string>) => Record<string, string>}
+ */
+function pageForTokens(page) {
+  if (typeof page !== 'function') {
+    const shown = measurablePage(page);
+    return () => shown;
+  }
+  const measured = new Map();
+  return tokens => {
+    const key = JSON.stringify(Object.entries(tokens).sort(([a], [b]) => a.localeCompare(b)));
+    if (!measured.has(key)) measured.set(key, measurablePage(page({ ...tokens })));
+    return measured.get(key);
+  };
 }
 
 /**
@@ -484,15 +570,29 @@ function effectiveRoles(tokens, look) {
  * The result is the same on the client and the server, and running the guard
  * on its own result drops nothing.
  *
+ * `options.page` checks against the colours a page shows (the host theme
+ * bridge reads them from the document, customer theme included) instead of
+ * the look's stock values: a host background is then measured against the
+ * customer's text colour, and a refused one leaves the customer's pair. As a
+ * function it is called with each set of tokens the guard tries and returns
+ * the page with those tokens applied, so a role that follows one of them
+ * (strong text follows the host text) is measured as it will show.
+ *
  * @param {Record<string, string>} accepted - From {@link validateIfinderTokens}
  * @param {'intrafind'|'classic'|Array<'intrafind'|'classic'>} [looks] - The looks to check; both by default
+ * @param {Object} [options]
+ * @param {Record<string, string>|((tokens: Record<string, string>) => Record<string, string>|null)|null} [options.page]
+ *   Role → colour the page shows without `accepted`, or a function that returns the page with
+ *   the given tokens applied; roles missing or translucent keep the look's value, and a colour
+ *   that cannot be parsed fails every pair it is in
  * @returns {{ fallbacks: ContrastFallback[], tokens: Record<string, string> }}
  *   the failing pairs, and `accepted` without the dropped roles
  * @example
  * guardContrast({ '--if-primary': '#ffe066' }).fallbacks[0].token; // '--if-primary'
  */
-export function guardContrast(accepted = {}, looks = ALL_LOOKS) {
+export function guardContrast(accepted = {}, looks = ALL_LOOKS, { page = null } = {}) {
   const lookList = Array.isArray(looks) ? looks : [looks];
+  const shownFor = pageForTokens(page);
   const tokens = { ...accepted };
   const fallbacks = [];
 
@@ -506,9 +606,10 @@ export function guardContrast(accepted = {}, looks = ALL_LOOKS) {
     const [, fg, bg, minimum] = pair;
     const own = [fg, bg].filter(role => Object.hasOwn(set, role));
     for (const look of lookList) {
-      const roles = effectiveRoles(set, look);
+      const roles = effectiveRoles(set, look, shownFor(set));
       const ratio = contrastRatio(roles[fg], roles[bg]);
-      const baseRoles = effectiveRoles(without(set, own), look);
+      const baseSet = without(set, own);
+      const baseRoles = effectiveRoles(baseSet, look, shownFor(baseSet));
       const baseline = contrastRatio(baseRoles[fg], baseRoles[bg]);
       // Where the look's own pair is below the minimum (Classic's placeholder
       // grey and control border), an imported background is not blamed for it:

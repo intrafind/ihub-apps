@@ -94,6 +94,36 @@ export function sanitizeCSSValue(value) {
 }
 
 /**
+ * The `--ih-*` declarations of one mode for a theme, with everything derived
+ * from them (hover, primary ramp, fills, control border, muted text): the
+ * admin-layer rules of `/api/theme.css` as `[name, value]` pairs, for a
+ * caller that sets them elsewhere (the host theme bridge).
+ *
+ * In light mode every colour given is explicit, even one equal to the shipped
+ * stock value: the caller's values sit above a customer theme, which they must
+ * replace (host text `#1a1a2e` over an admin's white text). Only
+ * `/api/theme.css` leaves stock values out.
+ *
+ * @param {Object} theme - `ui.json`-shaped `theme`
+ * @param {'light'|'dark'} [mode='light']
+ * @returns {Array<[string, string]>}
+ * @example
+ * buildThemeVariables({ surfaceColor: '#1f2937', textColor: '#f9fafb' });
+ * // [['--ih-surface', '#1f2937'], ['--ih-text', '#f9fafb'], ['--ih-text-muted', 'color-mix(…)'], …]
+ */
+export function buildThemeVariables(theme, mode = 'light') {
+  if (!theme || typeof theme !== 'object') return [];
+  const values = mode === 'dark' ? theme.darkMode || {} : theme;
+  const explicit = {};
+  if (mode === 'light') {
+    for (const key of Object.keys(THEME_KEY_VARIABLES)) {
+      if (typeof theme[key] === 'string' && theme[key].trim() !== '') explicit[key] = theme[key];
+    }
+  }
+  return buildThemeDeclarations(mode, values, theme, FALLBACK_LOOK, explicit);
+}
+
+/**
  * Collects the customised `--ih-*` declarations of one mode.
  *
  * @param {'light'|'dark'} mode

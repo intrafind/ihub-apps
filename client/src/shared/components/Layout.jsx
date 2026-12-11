@@ -83,7 +83,8 @@ function LayoutShell() {
     showHeader,
     showFooter,
     language,
-    showSidebar: sidebarSetting
+    showSidebar: sidebarSetting,
+    hostedMode = false
   } = updateSettingsFromUrl(searchParams);
 
   // Apply language from URL if specified
@@ -141,13 +142,23 @@ function LayoutShell() {
     !isTeamsRoute &&
     !inTeams &&
     !embeddedHostKind &&
-    showHeader && // respect showHeader=false for embedded contexts
+    // respect showHeader=false for embedded contexts; the hosted mode (iHub inside iFinder,
+    // `mode=family`) is the exception: the host brings the app bar, iHub keeps its chat panel.
+    (showHeader || hostedMode) &&
     sidebarSetting !== false; // respect sidebar=false to disable the left bar
+  // In the hosted mode the panel shows no brand and no account controls: the host has them.
+  const hostedShell = hostedMode && showSidebar;
 
   // Store integration settings in localStorage for use by other components
   useEffect(() => {
-    saveIntegrationSettings({ showHeader, showFooter, showSidebar: sidebarSetting, language });
-  }, [showHeader, showFooter, sidebarSetting, language]);
+    saveIntegrationSettings({
+      showHeader,
+      showFooter,
+      showSidebar: sidebarSetting,
+      hostedMode,
+      language
+    });
+  }, [showHeader, showFooter, sidebarSetting, hostedMode, language]);
 
   const headerColorStyle = {
     backgroundColor: headerColor || '#4f46e5',
@@ -245,7 +256,11 @@ function LayoutShell() {
       {/* Sidebar layout (non-admin, non-embedded pages) */}
       {showSidebar ? (
         <div className="flex flex-1 min-h-0 overflow-hidden">
-          <AppSidebar mobileOpen={sidebarMobileOpen} onMobileClose={closeMobileSidebar} />
+          <AppSidebar
+            mobileOpen={sidebarMobileOpen}
+            onMobileClose={closeMobileSidebar}
+            hosted={hostedShell}
+          />
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             {/* Mobile top bar — the only way to reach navigation on small screens */}
             <div className="md:hidden flex items-center gap-2 h-12 px-3 border-b border-gray-200 dark:border-gray-800 bg-bg flex-none">
@@ -257,25 +272,27 @@ function LayoutShell() {
               >
                 <Icon name="menu" size="md" />
               </button>
-              <Link to="/" onClick={resetHeaderColor} className="flex items-center gap-2 min-w-0">
-                {uiConfig?.header?.logo?.url ? (
-                  <img
-                    src={buildAssetUrl(uiConfig.header.logo.url)}
-                    alt={
-                      localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
-                      t('product.name', 'iHub Apps')
-                    }
-                    className="h-6 w-6 object-contain flex-none"
+              {!hostedShell && (
+                <Link to="/" onClick={resetHeaderColor} className="flex items-center gap-2 min-w-0">
+                  {uiConfig?.header?.logo?.url ? (
+                    <img
+                      src={buildAssetUrl(uiConfig.header.logo.url)}
+                      alt={
+                        localizeUiText(uiConfig.header.logo.alt, currentLanguage, t) ||
+                        t('product.name', 'iHub Apps')
+                      }
+                      className="h-6 w-6 object-contain flex-none"
+                    />
+                  ) : (
+                    <IHubLogo size={24} />
+                  )}
+                  <BrandTitle
+                    uiConfig={uiConfig}
+                    currentLanguage={currentLanguage}
+                    className="text-sm truncate"
                   />
-                ) : (
-                  <IHubLogo size={24} />
-                )}
-                <BrandTitle
-                  uiConfig={uiConfig}
-                  currentLanguage={currentLanguage}
-                  className="text-sm truncate"
-                />
-              </Link>
+                </Link>
+              )}
             </div>
             <main
               id="main-content"

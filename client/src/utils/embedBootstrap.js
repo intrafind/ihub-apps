@@ -3,8 +3,9 @@
 
 /**
  * Applies what must be in place before the app starts: embed mode (`?embed=true`, or the
- * `data-ihub-embed` attribute of an embed page), the `mode` URL parameter and, in embed mode, the
- * `language` URL parameter. {@link applySavedTheme} applies the saved theme for the web app.
+ * `data-ihub-embed` attribute of an embed page), the `mode` URL parameter (`family`, the hosted
+ * mode, is the light scheme) and, in embed mode, the `language` URL parameter and the host theme
+ * request (`hostTheme`, `hostOrigin`; `features/embed/hostThemeRequest.js`). {@link applySavedTheme} applies the saved theme for the web app.
  *
  * The i18n service reads the language and picks its storage at the moment it is imported, so this
  * has to have run by then. That is why `i18nService.js` imports this module: a dependency is
@@ -33,6 +34,7 @@ import {
   storePreference
 } from './themePreference';
 import { applyLookToDocument, getStoredLook } from './look';
+import { bootstrapHostTheme } from '../features/embed/hostThemeRequest';
 
 // The key i18next's language detector caches the language under.
 const I18NEXT_LANGUAGE_KEY = 'i18nextLng';
@@ -71,6 +73,10 @@ export function bootstrapFromUrl(search) {
   if (mode || embedded) {
     applyThemeToDocument(resolveIsDark(getStoredPreference()));
   }
+
+  // The host theme bridge: remember `hostTheme=1&hostOrigin=…` and show neutral greys until the
+  // host's colours arrive (at most a second).
+  bootstrapHostTheme(params, embedded);
 }
 
 /**

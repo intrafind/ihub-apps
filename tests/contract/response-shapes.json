@@ -1567,7 +1567,9 @@
     "shape": {
       "active": "boolean",
       "allowedHostOrigins": [],
-      "enabled": "boolean"
+      "enabled": "boolean",
+      "hostTheme": "string",
+      "hostThemeFonts": []
     }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
@@ -5232,6 +5234,11 @@
       "globalPromptVariables": {
         "context": "string",
         "variables": {}
+      },
+      "hostTheme": {
+        "allowedOrigins": [],
+        "follow": "boolean",
+        "fontAllowlist": []
       },
       "pdfExport": {
         "defaultTemplate": "string",
