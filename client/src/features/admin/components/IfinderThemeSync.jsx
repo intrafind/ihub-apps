@@ -127,16 +127,16 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
   return (
     <section
       aria-labelledby={`${baseId}-title`}
-      className="border-t border-gray-200 dark:border-gray-700 pt-6"
+      className="border-t border-admin-border dark:border-admin-border-dark pt-6"
       data-testid="ifinder-theme-sync"
     >
       <h4
         id={`${baseId}-title`}
-        className="text-md font-medium text-gray-900 dark:text-gray-100 mb-2"
+        className="text-md font-medium text-admin-fg dark:text-admin-fg-dark mb-2"
       >
         {t(`${prefix}.title`, 'Sync from iFinder')}
       </h4>
-      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+      <p className="text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark mb-4">
         {t(
           `${prefix}.description`,
           'Take your colours from your iFinder, and keep them current. iHub fetches them when you save with the sync on, and once a day. They replace an imported theme file. Needs iFinder 6.10 or later.'
@@ -149,18 +149,21 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
           type="checkbox"
           checked={enabled}
           onChange={event => onUpdate(withThemeSyncEnabled(config, event.target.checked))}
-          className="mt-0.5 h-4 w-4 rounded border border-gray-300 text-indigo-600 focus:ring-indigo-500"
+          className="mt-0.5 h-4 w-4 rounded border border-admin-control-border dark:border-admin-control-border-dark text-admin-accent focus:ring-focus"
           aria-describedby={`${baseId}-switch-hint`}
           data-testid="ifinder-sync-enabled"
         />
         <div>
           <label
             htmlFor={`${baseId}-enabled`}
-            className="block text-sm font-medium text-gray-900 dark:text-gray-100 cursor-pointer"
+            className="block text-sm font-medium text-admin-fg dark:text-admin-fg-dark cursor-pointer"
           >
             {t(`${prefix}.enable`, 'Sync colours from iFinder')}
           </label>
-          <p id={`${baseId}-switch-hint`} className="text-xs text-gray-600 dark:text-gray-400">
+          <p
+            id={`${baseId}-switch-hint`}
+            className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark"
+          >
             {enabled !== state.enabled
               ? t(
                   `${prefix}.saveHint`,
@@ -173,7 +176,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
 
       {(sync.lastStatus || syncedCount > 0) && (
         <div
-          className="mb-4 space-y-2 rounded-md border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 p-3 text-sm text-gray-700 dark:text-gray-200"
+          className="mb-4 space-y-2 rounded-md border border-admin-border dark:border-admin-border-dark bg-admin-inset dark:bg-admin-inset-dark p-3 text-sm text-admin-fg-body dark:text-admin-fg-body-dark"
           data-testid="ifinder-sync-status"
         >
           {sync.lastSyncedAt && (
@@ -188,7 +191,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
           {failed && (
             <p className="flex items-start gap-2">
               <ExclamationTriangleIcon
-                className="h-5 w-5 flex-none text-amber-600 dark:text-amber-400"
+                className="h-5 w-5 flex-none text-warning"
                 aria-hidden="true"
               />
               <span>
@@ -202,7 +205,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
             </p>
           )}
           {enabled && state.enabled && state.runAsName && (
-            <p className="text-xs text-gray-600 dark:text-gray-400">
+            <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(`${prefix}.runAs`, 'The daily sync signs in to iFinder as {{name}}.', {
                 name: state.runAsName
               })}
@@ -212,7 +215,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
       )}
 
       {actionError && (
-        <p className="mb-3 text-sm text-red-700 dark:text-red-400" data-testid="ifinder-sync-error">
+        <p className="mb-3 text-sm text-danger" data-testid="ifinder-sync-error">
           {actionError}
         </p>
       )}
@@ -222,7 +225,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
           type="button"
           onClick={runNow}
           disabled={running}
-          className="inline-flex items-center gap-2 px-3 py-2 bg-indigo-600 text-white text-sm rounded-md hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+          className="inline-flex items-center gap-2 px-3 py-2 bg-admin-accent text-on-primary text-sm rounded-md hover:bg-admin-accent-hover focus:outline-hidden focus:ring-2 focus:ring-focus disabled:opacity-60"
           data-testid="ifinder-sync-now"
         >
           <ArrowPathIcon
@@ -235,7 +238,7 @@ export default function IfinderThemeSync({ config, onUpdate, onServerSync, t }) 
           <button
             type="button"
             onClick={() => onUpdate(withoutImportedTheme(config))}
-            className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+            className="px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md text-sm text-admin-fg-body dark:text-admin-fg-body-dark hover:bg-admin-hover-strong dark:hover:bg-admin-hover-strong-dark"
           >
             {t(`${prefix}.remove`, 'Remove synced colours')}
           </button>

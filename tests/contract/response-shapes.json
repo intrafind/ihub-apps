@@ -3222,6 +3222,7 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "ifinder-theme-sync": [],
           "scheduled-tasks": "object",
           "workflow-triggers": []
         }
@@ -3925,6 +3926,19 @@
         "de": "string",
         "en": "string"
       }
+    }
+  },
+  "GET /api/admin/ui/theme/ifinder-sync": {
+    "status": 200,
+    "shape": {
+      "available": "boolean",
+      "enabled": "boolean",
+      "lastAttemptAt": "null",
+      "lastReason": "null",
+      "lastStatus": "null",
+      "lastSyncedAt": "null",
+      "nextSyncAt": "null",
+      "runAsName": "null"
     }
   },
   "GET /api/admin/update/local-candidates": {
