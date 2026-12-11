@@ -65,7 +65,6 @@ jest.mock('../../../client/src/features/upload/components', () => ({
   CloudStoragePicker: () => null,
   AttachedFilesList: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
 jest.mock('../../../client/src/features/prompts/hooks/usePromptLauncher', () => () => ({
   launch: async () => null,
   dialog: null
@@ -77,7 +76,10 @@ jest.mock('../../../client/src/features/projects/components/ChatProjectPicker', 
   default: () => null,
   useOfferedProjects: () => []
 }));
-jest.mock('../../../client/src/features/chat/components/ChatInputActionsMenu', () => () => null);
+jest.mock(
+  '../../../client/src/features/chat/components/command-menu/CommandMenu',
+  () => () => null
+);
 jest.mock('../../../client/src/features/chat/components/ModelHintBanner', () => () => null);
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
