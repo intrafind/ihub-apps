@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useSyncExternalStore, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
 import { isTeamsEnvironment } from './utils/teamsEnvironment';
@@ -19,6 +20,9 @@ const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage')
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
+const IFinderSearchPage = lazyWithRetry(
+  () => import('./features/ifinder-search/IFinderSearchPage')
+);
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 const HelpPage = lazyWithRetry(() => import('./features/help/pages/HelpPage'));
 // Lazy load workflow components
@@ -30,6 +34,7 @@ const WorkflowExecutionPage = lazyWithRetry(
 // Lazy load canvas (pulls in react-quill-new/ajv — vendor-forms chunk, ~370KB)
 const AppCanvas = lazyWithRetry(() => import('./features/canvas/pages/AppCanvas'));
 import NotFound from './pages/error/NotFound';
+import LoadingSpinner from './shared/components/LoadingSpinner';
 import Unauthorized from './pages/error/Unauthorized';
 import Forbidden from './pages/error/Forbidden';
 import ServerError from './pages/error/ServerError';
@@ -216,6 +221,7 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
+import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
 const TeamsAuthStart = lazyWithRetry(() => import('./features/teams/TeamsAuthStart'));
@@ -279,6 +285,24 @@ function ProjectsRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
+    </Suspense>
+  );
+}
+
+// iFinder's own search page. Gated inside the element for the same reason as
+// ChatHistoryRoute: the auth status (with its per-user `ifinderSearch` flag)
+// only resolves inside the providers.
+function IFinderSearchRoute() {
+  const { t } = useTranslation();
+  const state = useIFinderSearchRouteState();
+  const loading = (
+    <LoadingSpinner message={t('ifinderSearch.loading', 'Loading the iFinder search…')} />
+  );
+  if (state === 'loading') return loading;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={loading}>
+      <IFinderSearchPage />
     </Suspense>
   );
 }
@@ -509,6 +533,7 @@ function App() {
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
+          <Route path="search" element={<IFinderSearchRoute />} />
           {/* Help: the user pages of the documentation. The page itself shows the
               not-found page when Help is switched off (Admin → Features). */}
           <Route path="help/*" element={<LazyAdminRoute component={HelpPage} />} />
