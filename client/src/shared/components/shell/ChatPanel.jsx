@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -146,6 +146,12 @@ export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks =
   const { favorites: favoriteAppIds, isFavorite, toggleFavorite } = useFavorites(FAVORITE_APPS_KEY);
 
   const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef(null);
+  // The user opened the search with its button: move the focus into the field
+  // (instead of autoFocus, which would also fire on a remount).
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
   const [search, setSearch] = useState('');
   const [appsOpen, setAppsOpen] = useState(true);
   const [recentsOpen, setRecentsOpen] = useState(true);
@@ -517,7 +523,7 @@ export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks =
                 onChange={e => setSearch(e.target.value)}
                 placeholder={searchLabel}
                 aria-label={searchLabel}
-                autoFocus
+                ref={searchInputRef}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-line-control bg-surface text-sm text-fg outline-hidden focus:border-primary"
               />
             </div>
