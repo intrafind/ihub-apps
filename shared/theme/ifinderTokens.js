@@ -494,9 +494,15 @@ function effectiveRoles(tokens, look, page = {}) {
   return roles;
 }
 
+/** Stands in for a page colour the guard cannot read: every ratio with it is null, so it fails. */
+const UNMEASURABLE_PAGE_COLOUR = 'unmeasurable';
+
 /**
- * The opaque colours of `page` the guard can measure; anything else is left
- * to the look's own value.
+ * The colours of `page` the guard checks against. An opaque colour it can
+ * parse is kept; a translucent one is left to the look's own value. A colour
+ * it cannot parse at all (a `color()` space the bridge does not convert) is
+ * kept as unmeasurable, so a pair with it fails and an imported colour paired
+ * with it is refused: the page shows that colour, not the look's.
  * @param {unknown} page
  * @returns {Record<string, string>}
  */
@@ -505,9 +511,10 @@ function measurablePage(page) {
   if (!page || typeof page !== 'object') return result;
   for (const role of GUARDED_PAIR_ROLES) {
     const value = page[role];
-    if (typeof value !== 'string') continue;
+    if (typeof value !== 'string' || value.trim() === '') continue;
     const parsed = parseColor(value);
-    if (parsed && parsed.a >= 1) result[role] = value;
+    if (!parsed) result[role] = UNMEASURABLE_PAGE_COLOUR;
+    else if (parsed.a >= 1) result[role] = value;
   }
   return result;
 }
@@ -553,7 +560,8 @@ function measurablePage(page) {
  * @param {'intrafind'|'classic'|Array<'intrafind'|'classic'>} [looks] - The looks to check; both by default
  * @param {Object} [options]
  * @param {Record<string, string>|null} [options.page] - Role → colour the page shows without
- *   `accepted`; roles missing or not opaque keep the look's value
+ *   `accepted`; roles missing or translucent keep the look's value, and a colour that cannot be
+ *   parsed fails every pair it is in
  * @returns {{ fallbacks: ContrastFallback[], tokens: Record<string, string> }}
  *   the failing pairs, and `accepted` without the dropped roles
  * @example
