@@ -20,9 +20,9 @@ import {
 } from '../activityFormat';
 
 const SECONDARY =
-  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-900';
+  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md border border-gray-400 dark:border-gray-500 bg-surface px-3 py-1.5 text-sm font-medium text-fg-item hover:bg-surface-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-50 focus-visible:ring-offset-bg'; // palette-ok: button border gray-400/500; border-line-control is gray-500/400 and no other token matches
 const PRIMARY =
-  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900';
+  'inline-flex items-center justify-center gap-1.5 min-h-[2.25rem] rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-bg';
 
 const KIND_ICONS = { chat: 'chat', scheduled: 'calendar', workflow: 'workflow' };
 
@@ -121,7 +121,7 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
 
   const stateBadge = row.stopping ? (
     <span
-      className="inline-flex items-center gap-1 text-xs font-medium text-gray-700 dark:text-gray-300"
+      className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary"
       data-testid="activity-row-stopping"
     >
       <Icon name="stop-circle" size="xs" />
@@ -143,21 +143,20 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
             <span className="inline-flex items-center gap-1">
               <Icon name={KIND_ICONS[row.kind] || 'chat'} size="xs" />
               {kind}
             </span>
             {stateBadge}
           </div>
-          <h3
-            id={titleId}
-            className="mt-1 text-base font-medium text-gray-900 dark:text-gray-100 break-words"
-          >
+          <h3 id={titleId} className="mt-1 text-base font-medium text-fg break-words">
             {path ? (
               <Link
                 to={path}
-                className="text-indigo-700 dark:text-indigo-300 underline-offset-2 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-sm"
+                className={
+                  'text-indigo-700 dark:text-indigo-300 underline-offset-2 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus rounded-sm' /* palette-ok: title link primary-700/300; text-primary-fg and text-link are primary-600/400 */
+                }
               >
                 {title}
               </Link>
@@ -167,7 +166,7 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
           </h3>
           {reason && (
             <p
-              className="mt-1 text-sm text-gray-800 dark:text-gray-200 break-words"
+              className="mt-1 text-sm text-fg-emphasis break-words"
               data-testid="activity-row-reason"
             >
               {reason}
@@ -175,14 +174,14 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
           )}
           {expected && (
             <p
-              className="mt-1 text-sm text-gray-700 dark:text-gray-300 break-words"
+              className="mt-1 text-sm text-fg-secondary break-words"
               data-testid="activity-row-expected"
             >
               <span className="font-medium">{t('activity.whatYouCanDo', 'What you can do:')}</span>{' '}
               {expected}
             </p>
           )}
-          <p className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          <p className="mt-1 text-xs text-fg-tertiary">
             {started && (
               <span>
                 {t('activity.started', 'Started')}{' '}
@@ -199,7 +198,9 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
           </p>
           {error && !confirming && (
             <p
-              className="mt-2 text-sm text-red-700 dark:text-red-300"
+              className={
+                'mt-2 text-sm text-red-700 dark:text-red-300' /* palette-ok: error text red-700/300; text-danger is red-600/400, text-danger-strong red-800/300 */
+              }
               data-testid="activity-row-error"
             >
               {error}

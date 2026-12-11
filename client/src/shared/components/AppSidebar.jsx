@@ -135,7 +135,12 @@ function NavItem({
  */
 function RunningGlyph() {
   return (
-    <span aria-hidden="true" className="text-indigo-500 dark:text-indigo-300">
+    <span
+      aria-hidden="true"
+      className={
+        'text-indigo-500 dark:text-indigo-300' /* palette-ok: running glyph primary-500/300; no token has these shades */
+      }
+    >
       <Icon name="spinner" size="xs" className="animate-spin motion-reduce:hidden" />
       <Icon name="clock" size="xs" className="hidden motion-reduce:inline-block" />
     </span>
@@ -743,14 +748,18 @@ export default function AppSidebar({
             <Icon name="inbox" size="md" />
             {needsYouCount > 0 ? (
               <span
-                className="absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-[0.625rem] font-semibold ring-2 ring-gray-50 dark:ring-gray-900"
+                className={
+                  'absolute -top-0.5 -right-0.5 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-[0.625rem] font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes; bg-warning turns amber-400 in dark */
+                }
                 aria-hidden="true"
               >
                 {needsYouCount}
               </span>
             ) : runningCount > 0 ? (
               <span
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-gray-50 dark:ring-gray-900"
+                className={
+                  'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-sunken' /* palette-ok: running dot primary-500 in both modes; no fill token for it (ring-focus has the value but not the role) */
+                }
                 aria-hidden="true"
               />
             ) : null}
