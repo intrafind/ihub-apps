@@ -106,7 +106,7 @@ export function sanitizeCSSValue(value) {
  *   they count as customised
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
  */
-function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
+export function buildThemeDeclarations(mode, values, lightValues, importedValues = {}) {
   const declarations = [];
   const own = mode === 'light' ? importedValues : {};
   const customised = key => own[key] !== undefined || isAppliedThemeValue(mode, key, values?.[key]);

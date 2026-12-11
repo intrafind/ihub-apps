@@ -6588,7 +6588,9 @@
           "intrafindHint": "Colours, font and shapes of iFinder",
           "classic": "Classic",
           "classicHint": "The look of earlier versions",
-          "fromLook": "From the IntraFind look"
+          "fromLook": "From the IntraFind look",
+          "fromLight": "From the light mode colour",
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead."
         },
         "ifinderImport": {
           "title": "Import iFinder theme",

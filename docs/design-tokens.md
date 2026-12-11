@@ -218,6 +218,7 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-action`, `-hover`, `-fg`, `-ring` | `bg-action`, `hover:bg-action-hover`, `text-action-fg`, `focus:ring-action-ring` | blue-600, blue-700, white, blue-500 | primary, primary-hover, on-primary, focus | Blue action buttons and focus rings of the admin and settings pages |
 | `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
 | `--if-neutral-control`, `-hover`, `-fg` | `bg-neutral-control` … | gray-200, gray-300, gray-800 in both modes | dark: `#2d3339`, `#3c4248`, `#e9ebec` | The round back button of the chat header |
+| `--if-primary-text`, `--if-primary-text-300` … `-800` | `text-primary`, `text-admin-accent`, `text-indigo-300` … `text-indigo-800` | = the fill (`--if-primary`, `--if-primary-N`) | light: the primary with 15–25 % black; dark: with 55–60 % white | Primary-coloured text. The fills (`bg-indigo-600`, `bg-primary`) keep the ramp, so a light look colour stays readable as text (4.5:1 on white, the greys and the primary tints) |
 | `--if-border-default` | (the preflight border colour) | gray-200 in both modes | dark: `--if-border` | Borders without a colour class |
 | `--if-button-secondary-*` | `variant="secondary"` of `Button` | white, gray-300 border; dark gray-700, gray-600 border | `--if-subtle` fill, `--if-subtle-strong` on hover, `--if-fg` text, no border | Secondary buttons |
 
@@ -251,7 +252,7 @@ The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and com
 
 ### Enhanced contrast
 
-People who need more contrast switch on **Enhanced contrast** in the account menu. It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
+People who need more contrast switch on **Enhanced contrast** in the account menu or with the eye button next to the light/dark switch (`ContrastToggle`, shown in the IntraFind look only; the account menu is hidden in proxy and anonymous-only modes). It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
 
 The IntraFind focus ring is an outline on `:focus-visible`. Elements with `tabindex="-1"` (headings and panels that a script focuses) keep the ring utilities their components give them.
 

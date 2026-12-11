@@ -25,10 +25,11 @@
  * | custom CSS (`customStyles.css`)          | keeps it, and sets `theme.look` to `classic` |
  * | nothing of the above                     | leaves `theme.look` unset: the IntraFind look |
  *
- * `theme.look: 'classic'` set by an admin is kept. `theme.look: 'intrafind'`
- * is what `server/defaults/config/ui.json` ships, and the look picker is
- * hidden in releases, so in a release install it is never an admin's choice:
- * with custom CSS it, too, becomes `classic`.
+ * `theme.look: 'classic'` set by an admin is kept. `server/defaults/config/ui.json`
+ * ships no `theme.look`, and a missing look means IntraFind (`resolveLook()`
+ * in shared/looks.js). A `theme.look: 'intrafind'` written by an earlier
+ * build is never an admin's choice in a release (the look picker is hidden
+ * there), so with custom CSS it, too, becomes `classic`.
  *
  * @module migrations/support/intrafindLookMigration
  */
