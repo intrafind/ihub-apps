@@ -95,7 +95,7 @@ export function withLook(config, look) {
  * the admin edits in this session shows what they typed, never the hint.
  *
  * @param {Object} options
- * @param {'intrafind'|'classic'} options.look - The draft look (Classic when the switch is off)
+ * @param {'intrafind'|'classic'} options.look - The draft look (`theme.look`; IntraFind when unset)
  * @param {'light'|'dark'} options.mode
  * @param {string} options.key - A `theme` colour key, e.g. `primaryColor`
  * @param {Object|null|undefined} options.theme - The draft `ui.json` `theme`

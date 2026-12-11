@@ -9,6 +9,7 @@
 
 import logger from './logger.js';
 import { isSecretName, redactUrlSecrets, REDACTED } from './secretNames.js';
+import { FEATURE_IDS } from '../featureRegistry.js';
 
 /**
  * Convert an UPPER_SNAKE_CASE segment to camelCase
@@ -230,6 +231,7 @@ export function applyIhubEnvOverrides(configPath, data) {
         });
         continue;
       }
+      warnUnknownFeatureVariable(envKey, pathParts[0]);
     } else {
       parsedValue = parseEnvValue(envValue);
     }
@@ -246,6 +248,32 @@ export function applyIhubEnvOverrides(configPath, data) {
 
 /** The cache key of the feature flags, whose `IHUB_FEATURES__*` values are booleans. */
 const FEATURES_CONFIG_PATH = 'config/features.json';
+
+/** The `IHUB_FEATURES__*` variables already reported as unknown, so each is logged once. */
+const reportedUnknownFeatureVariables = new Set();
+
+/**
+ * Logs one warning for an `IHUB_FEATURES__<ID>` variable whose id is not a
+ * registered feature, such as the removed `IHUB_FEATURES__INTRAFIND_LOOK`
+ * (iHub 6). Such a variable has no effect. Each variable is reported once per
+ * process, and in a cluster only by the first worker (`WORKER_INDEX` 0). The
+ * line names the variable only, never its value.
+ *
+ * @param {string} envKey - the variable's name
+ * @param {string} featureId - its feature id in camelCase
+ * @returns {boolean} true when this call logged the warning
+ */
+export function warnUnknownFeatureVariable(envKey, featureId) {
+  if (FEATURE_IDS.includes(featureId) || reportedUnknownFeatureVariables.has(envKey)) return false;
+  // Every worker loads the features: only the first one (or a single process) reports.
+  const workerIndex = process.env.WORKER_INDEX;
+  if (workerIndex !== undefined && workerIndex !== '0') return false;
+  reportedUnknownFeatureVariables.add(envKey);
+  logger.warn(`Unknown feature in ${envKey}: the variable has no effect`, {
+    component: 'ConfigCache'
+  });
+  return true;
+}
 
 /**
  * A boolean from an environment value: `true`/`1`/`on`/`yes` and

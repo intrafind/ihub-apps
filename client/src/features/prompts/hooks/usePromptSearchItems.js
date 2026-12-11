@@ -10,11 +10,10 @@ import usePromptPreferences from './usePromptPreferences';
 import { selectPickerSkills } from '../../skills/utils/skillPicker';
 
 /**
- * Order of the groups the list shows before anything is typed. The app's
- * global skills (`skill`) come before the caller's own skills and the skills
- * shared with them.
+ * Order in which the items are sorted. The app's global skills (`skill`) come
+ * before the caller's own skills and the skills shared with them.
  */
-export const GROUP_ORDER = [
+const GROUP_ORDER = [
   'favorites',
   'recent',
   'mine',
@@ -32,8 +31,7 @@ export const GROUP_ORDER = [
  * skills the app offers (`selectPickerSkills`). Favorites and recents come
  * first; within a group, prompts for this app first.
  *
- * Shared by the `/` search (`PromptSearch`) and the chat's command menu
- * (`CommandMenu`, iAssistant patterns), so both offer the same items.
+ * Used by the chat's command menu (`CommandMenu`, through `useCommandMenuItems`).
  *
  * @param {Object} options
  * @param {boolean} options.isOpen - Load while true; fresh on every open
@@ -44,11 +42,9 @@ export const GROUP_ORDER = [
  * @param {boolean} [options.promptsEnabled=true] - Whether prompts are offered
  * @returns {{
  *   searchItems: Object[],
- *   groupOf: (item: Object) => string,
- *   favorites: string[],
  *   recordUsage: (id: string) => void
- * }} The ordered items (prompts have `_type: 'prompt'`, skills `_type: 'skill'`),
- *   the group of an item, the favorite ids and the recorder for "Recently used"
+ * }} The ordered items (prompts have `_type: 'prompt'`, skills `_type: 'skill'`
+ *   and their picker `group`) and the recorder for "Recently used"
  */
 export function usePromptSearchItems({
   isOpen,
@@ -139,7 +135,7 @@ export function usePromptSearchItems({
     });
   }, [prompts, skills, groupOf, recents, appId]);
 
-  return { searchItems, groupOf, favorites, recordUsage };
+  return { searchItems, recordUsage };
 }
 
 export default usePromptSearchItems;

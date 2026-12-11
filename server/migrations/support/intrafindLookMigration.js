@@ -20,7 +20,7 @@
  * | stock theme values                       | removes them, so the look supplies its own |
  * | theme colours an admin changed           | keeps them |
  * | a changed `header.defaultColor`          | copies it into `theme.primaryColor` while that is still stock (a safe colour only; the stock primary goes to `cssVariables['ih-primary']`) |
- * | custom CSS (`customStyles.css`), no look  | keeps it, sets `theme.look` to `classic` and `theme.lookSetBy` to `migration` |
+ * | custom CSS (`customStyles.css`, more than comments), no look | keeps it, sets `theme.look` to `classic` and `theme.lookSetBy` to `migration` |
  * | nothing of the above                     | leaves `theme.look` unset: the IntraFind look |
  *
  * A look an admin chose (`theme.look: 'classic'` or `'intrafind'`, as nightly
@@ -146,6 +146,22 @@ function removeStockValues(values, mode, prefix, actions) {
 }
 
 /**
+ * Whether custom CSS holds anything but comments and white space. CSS that
+ * only holds comments (`/* todo *\/`) changes nothing on screen, so it does not
+ * keep an install on Classic. An unclosed comment runs to the end, as in CSS.
+ *
+ * @param {unknown} css - `customStyles.css`
+ * @returns {boolean}
+ * @example
+ * hasCustomCss('/* todo *\/'); // false
+ * hasCustomCss('/* brand *\/ header { color: red; }'); // true
+ */
+export function hasCustomCss(css) {
+  if (typeof css !== 'string') return false;
+  return css.replaceAll(/\/\*[\s\S]*?(?:\*\/|$)/g, '').trim() !== '';
+}
+
+/**
  * Moves a `ui.json` to the IntraFind look, keeping what an admin customised.
  * Pure and idempotent: the input is not changed, and a second run returns an
  * equal object with no `removed-stock`, `header-to-primary` or `look-classic`
@@ -198,9 +214,8 @@ export function migrateUiToIntrafindLook(uiConfig) {
   }
 
   // Custom CSS was written for the Classic look; keep the install on it.
-  const css = config.customStyles?.css;
   const lookChosen = theme.look === 'classic' || theme.look === 'intrafind';
-  if (typeof css === 'string' && css.trim() !== '' && !lookChosen) {
+  if (hasCustomCss(config.customStyles?.css) && !lookChosen) {
     theme.look = 'classic';
     theme.lookSetBy = 'migration';
     actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });

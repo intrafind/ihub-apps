@@ -744,7 +744,9 @@ Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. i
 At the top of **Theme & styles**, **Look** chooses how iHub looks:
 
 - **IntraFind**: the colours, font (Lato) and shapes of iFinder.
-- **Classic**: the look of earlier versions.
+- **Classic**: the colours and font of earlier versions.
+
+The chat page is the same in both looks: answers have a header and a toolbar, `+` and `/` open one menu, and the chat has the same header.
 
 Each choice shows a light and a dark strip with its colours. Your own colours (`primaryColor` and the others) apply to both looks. Save the page to apply the choice.
 
@@ -756,7 +758,9 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 `theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
 
-Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in the IntraFind look, then choose **IntraFind** and save. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). CSS that holds only comments does not count. **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in both looks, because the chat page changed in Classic too. Then choose **IntraFind** and save, or keep **Classic**. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+
+The upgrade reads custom CSS only from `ui.json`. If you set it only in the environment variable `IHUB_UI__CUSTOM_STYLES__CSS`, your install starts on IntraFind. To keep the earlier look, choose **Look → Classic** and save. The same applies if you used `IHUB_FEATURES__INTRAFIND_LOOK=false` to stay on Classic: that variable has no effect any more, and iHub logs a warning at startup while it is set.
 
 In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": installs before iHub 6 stored them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
 

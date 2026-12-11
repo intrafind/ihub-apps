@@ -18,6 +18,7 @@ import {
   STOCK_HEADER_COLOR,
   STOCK_THEME,
   canonicalColour,
+  hasCustomCss,
   migrateUiToIntrafindLook
 } from '../migrations/support/intrafindLookMigration.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
@@ -239,6 +240,24 @@ describe('row 4: custom CSS', () => {
     for (const css of ['', '   \n', undefined]) {
       const { config } = migrateUiToIntrafindLook({ customStyles: { css } });
       assert.equal(config.theme?.look, undefined);
+    }
+  });
+
+  it('leaves the look unset for CSS that only holds comments', () => {
+    for (const css of ['/* todo */', '  /* a */\n/* b */  ', '/* unclosed', '/**/']) {
+      assert.equal(hasCustomCss(css), false, css);
+      const { config, actions } = migrateUiToIntrafindLook({ customStyles: { css } });
+      assert.equal(config.theme?.look, undefined, css);
+      assert.equal(config.customStyles.css, css);
+      assert.deepEqual(actions, []);
+    }
+  });
+
+  it('counts CSS with a comment and a rule as custom CSS', () => {
+    for (const css of ['/* brand */ header { color: red; }', 'a { color: red; } /* end */']) {
+      assert.equal(hasCustomCss(css), true, css);
+      const { config } = migrateUiToIntrafindLook({ customStyles: { css } });
+      assert.deepEqual(config.theme, { look: 'classic', lookSetBy: 'migration' });
     }
   });
 });

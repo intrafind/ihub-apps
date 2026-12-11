@@ -5,8 +5,8 @@ import { isSkillAssigned } from '../../../../../shared/appWildcards.js';
 
 /**
  * The `/` picker's group for a skill, by the skill's scope. Global skills
- * keep the existing `skill` group; personal skills get their own groups after
- * it (see `GROUP_ORDER` in `usePromptSearchItems`).
+ * keep the existing `skill` group; personal skills get their own groups,
+ * which `usePromptSearchItems` sorts after it.
  */
 export const PICKER_SKILL_GROUPS = {
   global: 'skill',

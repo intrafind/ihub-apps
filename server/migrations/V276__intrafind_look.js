@@ -14,7 +14,7 @@
  * | stock theme values                  | removes them, so the look supplies its own |
  * | theme colours an admin changed      | keeps them; they now take effect |
  * | a changed `header.defaultColor`     | copies it into `theme.primaryColor` while that is still stock |
- * | custom CSS (`customStyles.css`)     | keeps it, and sets `theme.look` to `classic` |
+ * | custom CSS (`customStyles.css`, more than comments) | keeps it, and sets `theme.look` to `classic` |
  *
  * A missing `theme.look` means the IntraFind look. `theme.look: 'classic'`
  * set by an admin is kept.
