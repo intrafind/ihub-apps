@@ -19,6 +19,9 @@ const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage')
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
+const IFinderSearchPage = lazyWithRetry(
+  () => import('./features/ifinder-search/IFinderSearchPage')
+);
 const ProjectPage = lazyWithRetry(() => import('./features/projects/pages/ProjectPage'));
 // Lazy load workflow components
 const WorkflowsPage = lazyWithRetry(() => import('./features/workflows/pages/WorkflowsPage'));
@@ -215,6 +218,7 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
+import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
 const TeamsAuthStart = lazyWithRetry(() => import('./features/teams/TeamsAuthStart'));
@@ -278,6 +282,20 @@ function ProjectsRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
+    </Suspense>
+  );
+}
+
+// iFinder's own search page. Gated inside the element for the same reason as
+// ChatHistoryRoute: `platformConfig.ifinderSearch` and the auth status only
+// resolve inside the providers.
+function IFinderSearchRoute() {
+  const state = useIFinderSearchRouteState();
+  if (state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <IFinderSearchPage />
     </Suspense>
   );
 }
@@ -508,6 +526,7 @@ function App() {
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
+          <Route path="search" element={<IFinderSearchRoute />} />
           {uiConfig?.promptsList?.enabled !== false &&
             featureFlags.isEnabled('promptsLibrary', true) && (
               <Route path="prompts" element={<SafePromptsList />} />

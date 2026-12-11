@@ -1,0 +1,75 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+/**
+ * iFinder's own search page inside iHub.
+ *
+ * iHub does not rebuild the iFinder UI: the page loads iFinder's web UI
+ * bundle (`/js/entrypoint.js`) from the iFinder server and hands it the
+ * signed-in user's token through the bundle's `jwtTokenProvider` callback.
+ * iHub is the only sign-in; iFinder trusts the token as it trusts the tokens
+ * iHub sends for its own calls (`iFinderTokenProvider.js`).
+ *
+ * The token the browser gets is short-lived where iHub signs it: it lives in
+ * the page, so a stolen copy is worth minutes, not the hour the server-side
+ * tokens live. With the OIDC token exchange the provider sets the lifetime.
+ *
+ * @module services/integrations/iFinderSearchUi
+ */
+import jwt from 'jsonwebtoken';
+import {
+  getIFinderConfig,
+  getIFinderSearchUiUrl,
+  isIFinderSearchUiEnabled
+} from './ifinderConfig.js';
+import { IFINDER_AUTH_MODES, getAuthMode, getAuthorizationHeader } from './iFinderTokenProvider.js';
+import { generateIFinderJWT } from '../../utils/iFinderJwt.js';
+
+/** Lifetime of a token iHub signs for the browser, in seconds. */
+export const BROWSER_TOKEN_SECONDS = 300;
+
+/**
+ * Where the browser loads the iFinder web UI from, or null while the page is
+ * off.
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {{url: string, scriptUrl: string, configUrl: string}|null}
+ */
+export function getSearchUiSettings(cfg = getIFinderConfig()) {
+  if (!isIFinderSearchUiEnabled(cfg)) return null;
+  const url = getIFinderSearchUiUrl(cfg);
+  if (!url) return null;
+  return {
+    url,
+    // The paths the iFinder webapp serves its searchbar under.
+    scriptUrl: `${url}/js/entrypoint.js`,
+    configUrl: `${url}/configs/config.json`
+  };
+}
+
+/** When a JWT expires, as epoch milliseconds, or null for an opaque token. */
+function expiryOf(token) {
+  const exp = jwt.decode(token)?.exp;
+  return typeof exp === 'number' ? exp * 1000 : null;
+}
+
+/**
+ * A token for the iFinder web UI in the user's browser.
+ *
+ * @param {Object} user - The signed-in user (never anonymous)
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {Promise<{token: string, expiresAt: string}>}
+ */
+export async function issueSearchUiToken(user, cfg = getIFinderConfig()) {
+  const scope = cfg.defaultScope;
+  let token;
+  if (getAuthMode(cfg) === IFINDER_AUTH_MODES.IHUB_SIGNED) {
+    const expiresIn = Math.min(BROWSER_TOKEN_SECONDS, cfg.tokenExpirationSeconds || Infinity);
+    token = generateIFinderJWT(user, { scope, expiresIn });
+  } else {
+    const header = await getAuthorizationHeader(user, { scope });
+    token = header.replace(/^Bearer\s+/i, '');
+  }
+  // An opaque token says nothing about its lifetime: ask for a new one as
+  // often as for a token iHub signs.
+  const expiresAtMs = expiryOf(token) ?? Date.now() + BROWSER_TOKEN_SECONDS * 1000;
+  return { token, expiresAt: new Date(expiresAtMs).toISOString() };
+}

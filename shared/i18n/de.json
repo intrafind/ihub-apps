@@ -743,7 +743,7 @@
     "runInterrupted": "Diese Antwort wurde unterbrochen: Der Server wurde angehalten, während sie erstellt wurde.",
     "failedToGenerateResponse": "Fehler beim Generieren der Antwort. Bitte versuchen Sie es erneut oder wählen Sie ein anderes Modell.",
     "sessionExpired": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an, um fortzufahren.",
-    "chatStorageUnavailable": "Chats können gerade nicht gespeichert werden, daher wurde diese Nachricht nicht gesendet. Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihre Administration.",
+    "chatStorageUnavailable": "Chats können gerade nicht gespeichert werden, daher wurde diese Nachricht nicht gesendet. Bitte versuchen Sie es später erneut oder wenden Sie sich an Ihren Administrator.",
     "clientHistoryNotAllowed": "Diese Seite ist veraltet. Laden Sie sie neu, um den Chat fortzusetzen.",
     "guestCookieMissing": "Dieser Chat kann nicht fortgesetzt werden, weil Ihr Browser für diese Website keine Cookies speichert. Erlauben Sie Cookies für diese Website, um Chats hier fortzusetzen.",
     "requestTooLargeProxy": "Ihre Nachricht mit den Anhängen war zu groß und wurde abgewiesen, bevor sie $t(product.nameShort) erreicht hat. Entfernen Sie einen Anhang oder verkleinern Sie ihn und versuchen Sie es erneut. Passiert das auch mit kleinen Dateien, wenden Sie sich an Ihre Administration: Der Reverse-Proxy vor $t(product.nameShort) begrenzt die Größe einer Anfrage.",
@@ -11017,7 +11017,7 @@
         "state_expired": "Die Anmeldung bei {{name}} hat zu lange gedauert. Versuchen Sie es erneut.",
         "user_mismatch": "Die Anmeldung bei {{name}} wurde von einem anderen $t(product.nameShort)-Benutzer begonnen. Versuchen Sie es erneut.",
         "integration_not_found": "{{name}} steht Ihnen nicht zur Verfügung.",
-        "exchange_failed": "{{name}} hat die Anmeldung nicht akzeptiert. Versuchen Sie es erneut oder wenden Sie sich an Ihre Administration.",
+        "exchange_failed": "{{name}} hat die Anmeldung nicht akzeptiert. Versuchen Sie es erneut oder wenden Sie sich an Ihren Administrator.",
         "discovery_failed": "Der Anmeldeserver von {{name}} ist nicht erreichbar.",
         "registration_failed": "$t(product.nameShort) konnte sich nicht beim Anmeldeserver von {{name}} registrieren.",
         "issuer_mismatch": "Die Antwort der Anmeldung kam nicht vom erwarteten Server für {{name}}.",
@@ -11854,7 +11854,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe"
-    }
+    },
+    "ifinderSearch": "Dokumentensuche"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -14030,7 +14031,7 @@
     "EMPTY_RESPONSE": "Das Modell hat eine leere Antwort geliefert. Bitte versuchen Sie es erneut.",
     "NETWORK": "Der Modelldienst ist nicht erreichbar.",
     "PROVIDER_ERROR": "Der Modelldienst hat einen Fehler gemeldet.",
-    "AUTH_FAILED": "Der Modelldienst hat die Zugangsdaten des Servers abgelehnt. Bitte wenden Sie sich an Ihre Administration.",
+    "AUTH_FAILED": "Der Modelldienst hat die Zugangsdaten des Servers abgelehnt. Bitte wenden Sie sich an Ihren Administrator.",
     "MODEL_NOT_FOUND": "Das Modell ist nicht verfügbar.",
     "INVALID_REQUEST": "Der Modelldienst hat die Anfrage abgelehnt.",
     "ABORTED": "Die Anfrage wurde abgebrochen.",
@@ -14824,5 +14825,12 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "ifinderSearch": {
+    "title": "Dokumentensuche",
+    "loading": "Die iFinder-Suche wird geladen…",
+    "errorTitle": "Die iFinder-Suche konnte nicht geladen werden",
+    "errorHint": "iFinder ist gerade vielleicht nicht erreichbar. Versuchen Sie es gleich noch einmal. Wenn es weiter fehlschlägt, wenden Sie sich an Ihren Administrator.",
+    "retry": "Erneut versuchen"
   }
 }

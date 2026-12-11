@@ -1,11 +1,22 @@
 {
   "$schema": "https://ihub.intrafind.com/schemas/integration-definition.json",
   "id": "com.intrafind/ifinder",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "compatibility": {
     "ihub": ">=5.6.0"
   },
   "releases": [
+    {
+      "version": "1.3.0",
+      "date": "2026-12-11",
+      "summary": {
+        "en": "iFinder's own search page inside iHub: turn on \"Search page in iHub\" and users open the iFinder search and iAssistant from the iHub sidebar, signed in through iHub.",
+        "de": "Die iFinder-Suchseite in iHub: Mit „Suchseite in iHub“ öffnen Benutzer die iFinder-Suche und den iAssistant aus der iHub-Seitenleiste, angemeldet über iHub."
+      },
+      "notes": {
+        "features": "releases/1.3.0/features.md"
+      }
+    },
     {
       "version": "1.2.0",
       "date": "2026-11-06",
@@ -391,6 +402,32 @@
         "de": "Aus bindet jeden Chat an das Standardprofil."
       },
       "default": true
+    },
+    {
+      "key": "searchUiEnabled",
+      "type": "boolean",
+      "title": {
+        "en": "Search page in iHub",
+        "de": "Suchseite in iHub"
+      },
+      "description": {
+        "en": "Show iFinder's own search page in iHub, next to the sidebar. iHub signs users in to it. iFinder must allow requests from iHub's address (searchbar.api.cors.whitelist).",
+        "de": "Die iFinder-Suchseite in iHub neben der Seitenleiste anzeigen. iHub meldet die Benutzer dort an. iFinder muss Anfragen von der Adresse von iHub erlauben (searchbar.api.cors.whitelist)."
+      },
+      "default": false
+    },
+    {
+      "key": "searchUiUrl",
+      "type": "url",
+      "title": {
+        "en": "iFinder web UI address",
+        "de": "Adresse der iFinder-Weboberfläche"
+      },
+      "description": {
+        "en": "Where iFinder serves its web UI, if not at the iFinder base URL. The search page loads /js/entrypoint.js and /configs/config.json from it.",
+        "de": "Wo iFinder seine Weboberfläche bereitstellt, falls nicht unter der iFinder-Basis-URL. Die Suchseite lädt /js/entrypoint.js und /configs/config.json von dort."
+      },
+      "advanced": true
     },
     {
       "key": "timeout",

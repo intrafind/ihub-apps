@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import {
+  TOKEN_REFRESH_MARGIN_MS,
+  createTokenProvider,
+  resetSearchbarForTests,
+  startSearchbar
+} from '../../../client/src/features/ifinder-search/searchbarLoader';
+
+const SETTINGS = {
+  url: 'https://ifinder.example.com',
+  scriptUrl: 'https://ifinder.example.com/js/entrypoint.js',
+  configUrl: 'https://ifinder.example.com/configs/config.json'
+};
+
+/** Answers the next script iFinder's page would load: defines `window.IFS` and fires `load`. */
+function serveScript(initClient = jest.fn().mockResolvedValue(undefined)) {
+  const observer = new MutationObserver(() => {
+    const script = document.getElementById('ifsearchbar');
+    if (!script) return;
+    observer.disconnect();
+    window.IFS = { initClient };
+    script.dispatchEvent(new Event('load'));
+  });
+  observer.observe(document.head, { childList: true });
+  return initClient;
+}
+
+afterEach(() => {
+  resetSearchbarForTests();
+  delete window.IFS;
+});
+
+describe('createTokenProvider', () => {
+  test('reuses a token until shortly before it expires', async () => {
+    let now = 1_000_000;
+    const fetchToken = jest
+      .fn()
+      .mockResolvedValueOnce({ token: 'first', expiresAt: new Date(now + 300_000).toISOString() })
+      .mockResolvedValueOnce({ token: 'second', expiresAt: new Date(now + 600_000).toISOString() });
+    const provider = createTokenProvider(fetchToken, () => now);
+
+    await expect(provider()).resolves.toBe('first');
+    now += 300_000 - TOKEN_REFRESH_MARGIN_MS - 1;
+    await expect(provider()).resolves.toBe('first');
+    now += 2;
+    await expect(provider()).resolves.toBe('second');
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+  });
+
+  test('lets concurrent callers share one request', async () => {
+    const fetchToken = jest
+      .fn()
+      .mockResolvedValue({ token: 't', expiresAt: new Date(Date.now() + 300_000).toISOString() });
+    const provider = createTokenProvider(fetchToken);
+
+    await expect(Promise.all([provider(), provider(), provider()])).resolves.toEqual([
+      't',
+      't',
+      't'
+    ]);
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+  });
+
+  test('asks again after a failed request', async () => {
+    const fetchToken = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({
+        token: 't',
+        expiresAt: new Date(Date.now() + 300_000).toISOString()
+      });
+    const provider = createTokenProvider(fetchToken);
+
+    await expect(provider()).rejects.toThrow('offline');
+    await expect(provider()).resolves.toBe('t');
+  });
+});
+
+describe('startSearchbar', () => {
+  test('loads the bundle from iFinder and starts it signed in by the token alone', async () => {
+    const initClient = serveScript();
+    const provider = jest.fn();
+
+    await startSearchbar(SETTINGS, provider, 'auth:user-1');
+
+    const script = document.getElementById('ifsearchbar');
+    expect(script.src).toBe(SETTINGS.scriptUrl);
+    expect(script.dataset.location).toBe('https://ifinder.example.com/js/entrypoint.css');
+    expect(initClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        configurl: SETTINGS.configUrl,
+        customConfig: { 'ajax.baseUrl': 'https://ifinder.example.com/' },
+        withCredentials: false,
+        callbacks: expect.objectContaining({ jwtTokenProvider: provider })
+      })
+    );
+  });
+
+  test('starts the bundle once per page load', async () => {
+    const initClient = serveScript();
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+
+    expect(initClient).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('#ifsearchbar')).toHaveLength(1);
+  });
+
+  test('asks for a reload when another user signed in', async () => {
+    serveScript();
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+
+    await expect(startSearchbar(SETTINGS, jest.fn(), 'auth:user-2')).rejects.toMatchObject({
+      reload: true
+    });
+  });
+
+  test('can be retried after the script failed to load', async () => {
+    const observer = new MutationObserver(() => {
+      const script = document.getElementById('ifsearchbar');
+      if (!script) return;
+      observer.disconnect();
+      script.dispatchEvent(new Event('error'));
+    });
+    observer.observe(document.head, { childList: true });
+
+    await expect(startSearchbar(SETTINGS, jest.fn(), 'auth:user-1')).rejects.toThrow(
+      'could not be loaded'
+    );
+    expect(document.getElementById('ifsearchbar')).toBeNull();
+
+    const initClient = serveScript();
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+    expect(initClient).toHaveBeenCalledTimes(1);
+  });
+});

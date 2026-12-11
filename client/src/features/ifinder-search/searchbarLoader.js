@@ -1,0 +1,143 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Loads iFinder's web UI (the searchbar bundle) into the iHub page and starts
+ * it once.
+ *
+ * The bundle is a UMD script that defines `window.IFS`. It must be started
+ * exactly once per page load (`IFS.initClient`); its custom elements
+ * (`<ifs-app-bar>`, `<ifs-app-main>`, …) can then be added and removed at any
+ * time, so leaving the search page and coming back only re-adds the elements.
+ *
+ * iHub is the sign-in: the bundle asks `callbacks.jwtTokenProvider` for a
+ * token before each request and sends it as `Authorization: Bearer`.
+ *
+ * @module features/ifinder-search/searchbarLoader
+ */
+
+/** A token is renewed this long before it expires. */
+export const TOKEN_REFRESH_MARGIN_MS = 60_000;
+
+const SCRIPT_ID = 'ifsearchbar';
+
+/** The one start of the bundle for this page load: `{ scriptUrl, promise }`. */
+let started = null;
+
+/**
+ * A `jwtTokenProvider` for the bundle: hands out the current token and asks
+ * `fetchToken` for a new one shortly before it expires. Concurrent callers
+ * share one request.
+ *
+ * @param {() => Promise<{token: string, expiresAt: string}>} fetchToken
+ * @param {() => number} [now]
+ * @returns {() => Promise<string>}
+ */
+export function createTokenProvider(fetchToken, now = Date.now) {
+  let current = null;
+  let pending = null;
+  return function jwtTokenProvider() {
+    if (current && current.expiresAtMs - TOKEN_REFRESH_MARGIN_MS > now()) {
+      return Promise.resolve(current.token);
+    }
+    if (!pending) {
+      pending = Promise.resolve()
+        .then(fetchToken)
+        .then(({ token, expiresAt }) => {
+          const expiresAtMs = Date.parse(expiresAt);
+          current = { token, expiresAtMs: Number.isFinite(expiresAtMs) ? expiresAtMs : 0 };
+          return token;
+        })
+        .finally(() => {
+          pending = null;
+        });
+    }
+    return pending;
+  };
+}
+
+function loadScript(scriptUrl, cssUrl) {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.id = SCRIPT_ID;
+    script.src = scriptUrl;
+    script.async = true;
+    // The bundle reads its stylesheet's address from `data-location`;
+    // without it, it assumes iFinder runs at the root of its host.
+    script.dataset.location = cssUrl;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      script.remove();
+      reject(new Error(`The iFinder web UI could not be loaded from ${scriptUrl}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+/**
+ * Load the bundle from iFinder and start it, once per page load.
+ *
+ * @param {{url: string, scriptUrl: string, configUrl: string}} settings - From
+ *   `GET /api/integrations/ifinder/search-ui`
+ * @param {() => Promise<string>} jwtTokenProvider - From `createTokenProvider`
+ * @param {string} viewerKey - Who is signed in; the bundle keeps that user's
+ *   roles and settings, so it serves one viewer per page load
+ * @returns {Promise<void>} Resolves when the bundle is ready for its elements.
+ *   Rejects with `error.reload === true` when only a page reload can start it
+ *   (another user signed in, or the admin moved the page to another iFinder).
+ */
+export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
+  if (started) {
+    if (started.scriptUrl === settings.scriptUrl && started.viewerKey === viewerKey) {
+      return started.promise;
+    }
+    // A running bundle cannot be swapped or signed out.
+    return Promise.reject(
+      Object.assign(new Error('The iFinder page needs a reload'), { reload: true })
+    );
+  }
+  // After a failed start the bundle may already be there: running it a
+  // second time would define its custom elements twice.
+  const loaded =
+    typeof window.IFS?.initClient === 'function'
+      ? Promise.resolve()
+      : loadScript(settings.scriptUrl, `${settings.url}/js/entrypoint.css`);
+  const promise = loaded
+    .then(() => {
+      const ifs = window.IFS;
+      if (!ifs || typeof ifs.initClient !== 'function') {
+        throw new Error('The iFinder web UI did not start (no IFS.initClient)');
+      }
+      return ifs.initClient({
+        configurl: settings.configUrl,
+        customConfig: {
+          // Every API call goes to iFinder, not to the iHub page's host.
+          'ajax.baseUrl': `${settings.url}/`
+        },
+        // Cross-origin calls, signed in by the token alone: iFinder's own
+        // session cookie must not decide who the user is.
+        cors: true,
+        withCredentials: false,
+        callbacks: {
+          jwtTokenProvider,
+          // The view is kept in the query string of /search, so a reload or
+          // a shared link opens the same search.
+          persistentState: false,
+          statusCodeHandler: {}
+        }
+      });
+    })
+    .catch(error => {
+      // A failed start may be retried (a network hiccup, iFinder restarting).
+      if (started?.promise === promise) started = null;
+      throw error;
+    });
+  started = { scriptUrl: settings.scriptUrl, viewerKey, promise };
+  return promise;
+}
+
+/** Forget the start (tests only). */
+export function resetSearchbarForTests() {
+  started = null;
+  document.getElementById(SCRIPT_ID)?.remove();
+}

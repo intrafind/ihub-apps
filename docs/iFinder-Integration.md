@@ -1,5 +1,5 @@
 ---
-description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iHub inside iFinder, troubleshooting and a query cheat sheet."
+description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iFinder inside iHub, iHub inside iFinder, troubleshooting and a query cheat sheet."
 audience: admin
 type: how-to
 adminPage: /admin/integrations
@@ -108,6 +108,8 @@ Advanced fields are folded away in the wizard.
 | Default search profile | `defaultSearchProfile` | `searchprofile-standard` | Searched when neither the chat nor the model names a profile. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
+| Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
 | Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder tool call (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
@@ -764,6 +766,45 @@ Images and audio are fetched in the browser. The installation must be configured
 user's groups, otherwise the list says so. See
 [Auto-Send and URL Parameters](auto-send-feature.md#document-attachment-from-an-integration) and
 [Chat and Scheduled-Task Files](chat-files.md#in-the-ui).
+
+## iFinder inside iHub
+
+iHub can show iFinder's own search page: the search field, the results, the filters and the
+iAssistant. Users open it from **Document search** in the iHub sidebar. It opens at `/search`
+next to the sidebar, so users never leave iHub. iHub signs them in to iFinder: there is no second
+sign-in.
+
+| Where | What | Needed |
+| --- | --- | --- |
+| **Admin → Integrations** → iFinder | Turn on **Search page in iHub** (`searchUiEnabled`) | Always |
+| iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com` | Always |
+| iFinder trusts iHub's tokens | As for the iFinder tools, see [Authentication](#authentication) | Always |
+| **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
+
+How it works:
+
+- The page loads the web UI from iFinder (`/js/entrypoint.js` and `/configs/config.json`). It
+  always matches the iFinder version you run, and iFinder's own configuration and roles apply.
+- The page asks iHub for a token for the signed-in user
+  (`POST /api/integrations/ifinder/search-ui/_token`). iHub signs it like the tokens of the
+  iFinder tools, but it lives five minutes. The page asks for a new one before it expires. With
+  the [OIDC token exchange](ifinder-oidc-jwt.md#shared-oidc-provider-token-exchange), the provider
+  sets the lifetime.
+- The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
+  in its CORS whitelist.
+- The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
+  shared link opens the same search.
+
+Anonymous users do not see the page: iFinder needs a real user.
+
+### Troubleshooting the search page
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address**; open the script's address in the browser |
+| The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
+| iFinder answers `401` | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |
+| A content security policy blocks the script | A proxy in front of iHub sets one | Allow scripts and connections to the iFinder address |
 
 ## iHub inside iFinder
 

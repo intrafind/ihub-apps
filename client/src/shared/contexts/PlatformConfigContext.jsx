@@ -113,6 +113,10 @@ export function PlatformConfigProvider({ children }) {
         // the chat's project controls — so without it the feature is hidden.
         projects: platformCfg.projects,
 
+        // The iFinder search page (/search): whether the admin turned it on.
+        // The sidebar entry and the route read it; absent on an older server.
+        ifinderSearch: platformCfg.ifinderSearch,
+
         // Uploaded chat files: whether the server keeps them (the `enabled`
         // flag already folds in a storage provider that came up), what it keeps
         // (`storageMode`) and the quotas. The composer pre-uploads documents only
