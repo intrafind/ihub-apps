@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
-import { mkdir, rm, stat } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
 
 /**
@@ -490,32 +487,20 @@ test.describe('Accessibility — a user project page', () => {
 // iFinder's web UI has loaded into it.
 //
 // The installation (id `ifinder`) and the stand-in's port are one per server, so
-// the browser projects, which run in parallel workers outside CI, take turns:
-// a lock directory (mkdir is atomic) held for the length of one scan. A lock a
-// crashed run left behind is taken over after five minutes.
-const IFINDER_LOCK = path.join(os.tmpdir(), 'ihub-e2e-ifinder-search.lock');
-
-async function withIFinderLock(work) {
+// the browser projects, which run in parallel workers outside CI, take turns.
+// The stand-in's port is the lock: only one worker can listen on it, the others
+// wait until it is free, and the system frees it when a worker dies. Nothing
+// has to decide whether a lock is stale.
+async function startIFinderStubWhenFree(options) {
   const deadline = Date.now() + 240_000;
   for (;;) {
     try {
-      await mkdir(IFINDER_LOCK);
-      break;
+      return await startIFinderStub(options);
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const since = await stat(IFINDER_LOCK).then(
-        info => Date.now() - info.mtimeMs,
-        () => 0
-      );
-      if (since > 5 * 60_000) await rm(IFINDER_LOCK, { recursive: true, force: true });
-      else if (Date.now() > deadline) throw new Error('Another browser holds the iFinder lock');
-      else await new Promise(resolve => setTimeout(resolve, 500));
+      if (error.code !== 'EADDRINUSE') throw error;
+      if (Date.now() > deadline) throw new Error('Another browser holds the iFinder stand-in');
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
-  }
-  try {
-    return await work();
-  } finally {
-    await rm(IFINDER_LOCK, { recursive: true, force: true });
   }
 }
 
@@ -526,18 +511,21 @@ test.describe('Accessibility — the iFinder search page', () => {
 
   test('/search should not have critical or serious accessibility violations', async ({ page }) => {
     test.setTimeout(360_000);
-    await withIFinderLock(() => scanIFinderSearchPage(page));
+    await scanIFinderSearchPage(page);
   });
 });
 
 async function scanIFinderSearchPage(page) {
   const serverPort = Number(process.env.E2E_SERVER_PORT) || 3000;
-  const stub = await startIFinderStub({
+  const stub = await startIFinderStubWhenFree({
     port: Number(process.env.E2E_IFINDER_PORT) || 8989,
     ihubUrl: `http://localhost:${serverPort}`
   });
   let installed = false;
   try {
+    // Holding the port, this worker owns the installation: remove what a worker
+    // that died during its scan left behind.
+    await page.request.delete('/api/admin/integrations/installed/ifinder');
     const response = await page.request.post('/api/admin/integrations/installed', {
       data: {
         id: 'ifinder',
