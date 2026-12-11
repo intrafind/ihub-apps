@@ -968,6 +968,18 @@ function ChatInput({
       return;
     }
 
+    // The command menu is open, but the keys still reach the text: its code
+    // is still loading, so it has not taken the focus yet. Enter sends
+    // nothing (a typed "/summary" is not a message); Escape closes the menu.
+    if (commandMenu.open) {
+      if (e.key === 'Enter') e.preventDefault();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeCommandMenu('escape');
+      }
+      return;
+    }
+
     // Forward keyboard events to the workflow mention dropdown when open
     if (showWorkflowSearch && workflowSearchRef.current?.handleKeyDown(e)) {
       return;

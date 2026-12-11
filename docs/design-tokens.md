@@ -313,7 +313,7 @@ A look is one set of token values. There are two:
 
 | Input | Where |
 | --- | --- |
-| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. Since iHub 6 there is no switch: `V276__intrafind_look.js` moved installs with custom CSS to `classic` ([Configuration migrations](configuration-migrations.md#the-intrafind-look-migration-v276)). |
+| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. Since iHub 6 there is no switch: `V276__intrafind_look.js` set `classic` only where no valid look (`intrafind` or `classic`) was chosen and `customStyles.css` held more than comments and white space. A chosen look, `intrafind` too, stays ([Configuration migrations](configuration-migrations.md#the-intrafind-look-migration-v276)). |
 
 The server resolves it (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
 

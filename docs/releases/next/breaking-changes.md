@@ -2,52 +2,30 @@
 
 ## iHub 6: the IntraFind look is the standard for every install
 
-**For:** admins · **Action:** recommended after upgrading; check your custom CSS first
+**For:** admins · **Action:** recommended before and after upgrading; check your custom CSS
 
-**Affects you if:** you upgrade an existing iHub. The chat page changes for every install, also in
-the Classic look. If you set custom CSS under **Admin → UI Customization → Theme & styles → Custom
-CSS** (`customStyles.css`), check it as described in step 2.
+**Affects you if:** you upgrade an existing iHub. The chat page changes in both looks.
 
 ![Theme & styles of an install with custom CSS: Classic is chosen, and a note explains how to switch](../../assets/screenshots/releases/ihub6-classic-custom-css.png)
 
-The upgrade moves your install to the IntraFind look: the colours, font and shapes of iFinder. It
-adjusts your theme once:
-
-- Shipped colours are removed, so the IntraFind colours show. Colours you changed stay and apply.
-- A changed header colour becomes your primary colour, unless the install stays on Classic.
-- An install with custom CSS stays on **Classic**, the earlier colours and font, unless an admin
-  already chose a look. **Theme & styles → Look** says so and offers **Show custom CSS**.
-
-The chat page changes in both looks. Answers get a toolbar, and users rate them with
-thumbs instead of stars, unless the app is set to stars. `+` and `/` open one menu, and the chat
-has a new header.
+The upgrade moves your installation to the IntraFind look: the colours, font and shapes of
+iFinder. Colours you changed stay. An installation with custom CSS stays on **Classic**, unless an
+admin already chose a look. Answers get a toolbar and thumbs instead of stars, `+` and `/` open
+one menu, and the chat has a new header.
 
 **What to do:**
 
-1. Open iHub in light and dark mode and check your colours.
-2. With custom CSS, check it on a test install, in both looks. In both looks, check rules for the
-   chat header, the `+` and `/` menu and the star rating. In the IntraFind look, also
-   look for these rules:
-   - colours on `header`, `.bg-indigo-*` or `.text-indigo-*`
-   - `font-family` on `body` or `*`
-   - `border-radius` or `box-shadow` on cards, buttons and inputs
-   - global rules for `input` and `select`
+1. Before upgrading, back up `contents/config/ui.json`. The upgrade rewrites it for good.
+2. After upgrading, check your colours in light and dark mode.
+3. Check custom CSS on a test installation in both looks, as [Look](../../ui.md#look) lists. Then
+   choose a look under **Admin → UI Customization → Theme & styles → Look** and save.
+4. Custom CSS only in `IHUB_UI__CUSTOM_STYLES__CSS`, or `IHUB_FEATURES__INTRAFIND_LOOK=false`? The
+   installation gets IntraFind. To keep Classic, choose **Look → Classic** and save. Then remove
+   `IHUB_FEATURES__INTRAFIND_LOOK`: it has no effect now.
 
-   Then choose **Look → IntraFind** and save, or keep **Classic**.
-3. Did you set custom CSS only in the environment variable `IHUB_UI__CUSTOM_STYLES__CSS`? The
-   upgrade does not see it, so your install gets the IntraFind look. To keep the earlier look,
-   choose **Admin → UI Customization → Theme & styles → Look → Classic** (`theme.look: "classic"`)
-   and save.
-4. **For operators:** `IHUB_FEATURES__INTRAFIND_LOOK=false` no longer keeps the Classic look. After
-   the upgrade, choose **Admin → UI Customization → Theme & styles → Look → Classic** and save.
-   You can also set `theme.look: "classic"` in `ui.json` before the upgrade. Then remove the
-   variable. iHub logs a warning at startup while it is set.
-5. To keep stars for an app, choose **Admin → Apps → (app) → Response Feedback → Rating → Five
-   stars**.
-
-**If you do nothing:** every install shows the new chat page, and thumbs in apps not set to stars. An install with custom CSS
-keeps the Classic colours and font. Its rules for the chat header, the `+` and `/` menu or the
-star rating may no longer apply. Every other install shows the IntraFind look.
+**If you do nothing:** an installation with custom CSS keeps Classic, but some of its rules may no
+longer apply. Every other installation shows the IntraFind look. Apps show thumbs unless set to
+stars: **Admin → Apps → (app) → Response Feedback → Rating → Five stars**.
 
 **Learn more:** [Look](../../ui.md#look) · [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
 

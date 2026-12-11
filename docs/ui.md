@@ -738,7 +738,16 @@ Each choice shows a light and a dark strip with its colours. Your own colours (`
 
 `theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
 
-Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). CSS that holds only comments does not count. **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in both looks, because the chat page changed in Classic too. Then choose **IntraFind** and save, or keep **Classic**. What to check is listed in the [iHub 6 release note](releases/next/breaking-changes.md).
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). CSS that holds only comments does not count. **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in both looks, because the chat page changed in Classic too. Then choose **IntraFind** and save, or keep **Classic**.
+
+What to check in your custom CSS, best on a test installation:
+
+- In both looks: rules for the chat header, the `+` and `/` menu and the star rating.
+- In the IntraFind look, also:
+  - colours on `header`, `.bg-indigo-*` or `.text-indigo-*`
+  - `font-family` on `body` or `*`
+  - `border-radius` or `box-shadow` on cards, buttons and inputs
+  - global rules for `input` and `select`
 
 The upgrade reads custom CSS only from `ui.json`. If you set it only in the environment variable `IHUB_UI__CUSTOM_STYLES__CSS`, your install starts on IntraFind. To keep the earlier look, choose **Look → Classic** and save. The same applies if you used `IHUB_FEATURES__INTRAFIND_LOOK=false` to stay on Classic: that variable has no effect any more, and iHub logs a warning at startup while it is set.
 

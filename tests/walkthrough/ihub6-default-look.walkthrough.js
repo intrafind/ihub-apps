@@ -57,27 +57,33 @@ defineWalkthrough({
   title: 'iHub 6: the IntraFind look is the standard',
   looks: ['dark', 'de'],
   cleanup: async ({ request }) => {
-    const chats = await request.get('/api/chats');
-    if (chats.ok()) {
-      const { items } = await chats.json();
-      for (const chat of items) {
-        const deleted = await request.delete(`/api/chats/${chat.id}`);
-        if (!deleted.ok() && deleted.status() !== 404) {
-          throw new Error(`Deleting a chat failed: HTTP ${deleted.status()}`);
+    // The configuration goes back even when a chat cannot be deleted: the
+    // next journey on this server expects a fresh install.
+    try {
+      const chats = await request.get('/api/chats');
+      if (chats.ok()) {
+        const { items } = await chats.json();
+        for (const chat of items) {
+          const deleted = await request.delete(`/api/chats/${chat.id}`);
+          if (!deleted.ok() && deleted.status() !== 404) {
+            throw new Error(`Deleting a chat failed: HTTP ${deleted.status()}`);
+          }
         }
       }
-    }
-    // The play stopped before it read the configuration, so it changed nothing.
-    if (stored === undefined) return;
-    await updateUiConfig(request, config => {
-      const restored = { ...config };
-      for (const key of ['theme', 'customStyles']) {
-        if (stored[key] === null) delete restored[key];
-        else restored[key] = stored[key];
+    } finally {
+      // The play stopped before it read the configuration, so it changed nothing.
+      if (stored !== undefined) {
+        await updateUiConfig(request, config => {
+          const restored = { ...config };
+          for (const key of ['theme', 'customStyles']) {
+            if (stored[key] === null) delete restored[key];
+            else restored[key] = stored[key];
+          }
+          return restored;
+        });
+        stored = undefined;
       }
-      return restored;
-    });
-    stored = undefined;
+    }
   },
   journey: async ({ page, d, look, t }) => {
     const before = await page.request.get('/api/admin/ui/config');
