@@ -425,7 +425,7 @@ function AdminEmbedAuthPage() {
                 )}
                 description={t(
                   'admin.embedAuth.hostThemeHint',
-                  'iFinder 6.10 and later send their colours, font and Enhanced Accessibility setting, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours; without a list, only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours.'
+                  'iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours.'
                 )}
               />
               <label
