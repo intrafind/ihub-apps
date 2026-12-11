@@ -237,6 +237,23 @@ function keysOf(event, dimension) {
 }
 
 /**
+ * The latest feedback record per rated message (`mk`), so a rating that was
+ * changed counts once. Records without `mk` (written before it existed) all count.
+ *
+ * @param {Object[]} events - v2 records
+ * @returns {Map<string, Object>} `mk` → its latest record
+ */
+export function latestFeedback(events) {
+  const latest = new Map();
+  for (const event of events) {
+    if (event.type !== 'feedback' || !event.mk) continue;
+    const current = latest.get(event.mk);
+    if (!current || String(event.ts) >= String(current.ts)) latest.set(event.mk, event);
+  }
+  return latest;
+}
+
+/**
  * Build a rollup from records.
  * @param {Object[]} events - v2 records
  * @param {Object} [extra] - fields to stamp (`date`, …)
@@ -244,8 +261,11 @@ function keysOf(event, dimension) {
  */
 export function buildRollup(events, extra = {}) {
   const rollup = emptyRollup(extra);
+  const latest = latestFeedback(events);
   for (const event of events) {
     if (event.type === 'feedback') {
+      // A message rated again (thumbs up, then down) counts once: its latest rating.
+      if (event.mk && latest.get(event.mk) !== event) continue;
       const rk = ratingKey(event.rating);
       if (!rk) continue;
       const fb = rollup.feedback;

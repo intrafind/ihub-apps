@@ -315,7 +315,7 @@ export default function RequestLog({ state }) {
               ))}
             </select>
           </label>
-          <label className="text-xs text-gray-600 dark:text-gray-400">
+          <label className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
             {t('admin.usage.reports.calls.origin', 'Origin')}
             <select
               className={INPUT}
