@@ -309,10 +309,10 @@ describe('touch targets, contrast and dark mode (B3, SF5, SF6, SF9, SF14)', () =
       expect.arrayContaining(['text-xs', 'h-9', 'min-w-9'])
     );
     expect(powerpoint.className.split(' ')).toEqual(
-      expect.arrayContaining(['text-xs', 'h-6', 'min-w-6'])
+      expect.arrayContaining(['text-xs', 'h-6', 'min-w-8'])
     );
     expect(excel.className + powerpoint.className).not.toMatch(/text-\[/);
-    expect(powerpoint.className).toContain('min-w-6');
+    expect(powerpoint.className).toContain('min-w-8');
   });
 });
 

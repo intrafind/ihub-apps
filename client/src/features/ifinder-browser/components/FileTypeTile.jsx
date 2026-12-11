@@ -61,7 +61,9 @@ const TILE_CLASSES = Object.freeze({
  * The label is `text-xs` (12px, in `rem`, so it grows with the reader's font
  * size): no text of the client is smaller, even hidden from screen readers.
  * Both tiles keep their height (24 and 36 px) and grow sideways for a longer
- * label (German "DATEI").
+ * label (German "DATEI"). The small tile is at least 32 px wide so the common
+ * three-letter labels (PDF, DOC, XLS, …) give tiles of one width and the
+ * titles next to them stay aligned.
  *
  * @param {Object} props
  * @param {string} props.fileType - One of the contract's `FILE_TYPES`; anything else reads as `other`.
@@ -71,7 +73,7 @@ const TILE_CLASSES = Object.freeze({
 export default function FileTypeTile({ fileType, size = 'md' }) {
   const { t } = useTranslation();
   const type = Object.hasOwn(TILE_CLASSES, fileType) ? fileType : 'other';
-  const box = size === 'sm' ? 'h-6 min-w-6 px-1' : 'h-9 min-w-9 px-1';
+  const box = size === 'sm' ? 'h-6 min-w-8 px-0.5' : 'h-9 min-w-9 px-0.5';
   return (
     <span
       aria-hidden="true"
