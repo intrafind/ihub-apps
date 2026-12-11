@@ -26,8 +26,8 @@ export default function ContrastToggle({ className = '', variant = 'sidebar' }) 
   const label = t('auth.menu.enhancedContrast', 'Enhanced contrast');
   const variantClasses =
     variant === 'sidebar'
-      ? `p-1.5 rounded-lg border border-line hover:bg-gray-50 dark:hover:bg-gray-800 ${
-          isMore ? 'bg-primary-subtle text-primary-fg' : 'text-gray-600 dark:text-gray-300'
+      ? `p-1.5 rounded-lg border border-line hover:bg-sunken-hover ${
+          isMore ? 'bg-primary-subtle text-primary-fg' : 'text-fg-muted-strong'
         }`
       : `px-2 py-1.5 rounded-sm border border-white/50 hover:bg-white/10 text-sm ${
           isMore ? 'bg-white/20' : ''
