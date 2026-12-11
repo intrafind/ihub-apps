@@ -83,6 +83,22 @@ A fresh install runs no migration. `server/defaults` is kept in the state every 
 - **Not fresh**: a `contents/` that already held files, such as apps copied over from an older installation or a data volume with documents in it. Its migrations run as before, starting above the baseline.
 - **Environment variables**: some migrations turned variables into configuration on a fresh install (the provider API keys → setup done, `IHUB_PLATFORM__I_FINDER__*` / `__I_ASSISTANT__*`, `AZURE_*`, `BRAVE_SEARCH_API_KEY`, `STAAN_API_KEY`, `MCP_SERVER_URL`). A new installation gets the same from `server/utils/firstStartEnvironment.js`, which runs once, right after the seeding. **A new migration that reads the environment must add the same to that module**, writing the current shape of the configuration.
 
+## The IntraFind look migration (V276)
+
+`server/migrations/V276__intrafind_look.js` ships with "iHub 6", the release that makes the IntraFind look the standard. It reads `config/ui.json`, calls `migrateUiToIntrafindLook(ui)` from `server/migrations/support/intrafindLookMigration.js`, logs one line per action, and writes the result only when an action changed something (not for `kept-custom` or `skipped-header-colour` alone). `server/defaults/config/ui.json` holds the result of the same function on the 5.x defaults: its stock theme values are gone, so `theme` is empty and a new install starts in the IntraFind look. Tests: `server/tests/migration-v276.test.js` (the migration) and `server/tests/intrafind-look-migration.test.js` (each rule).
+
+What the function does with a `ui.json`:
+
+| The install has… | Result |
+| --- | --- |
+| Stock theme values (`theme.*`, `theme.darkMode.*`) | Removed, so the look supplies its own |
+| Theme colours an admin changed | Kept |
+| A changed `header.defaultColor` | Copied into `theme.primaryColor` (not when the install stays on Classic, where it only ever coloured the header), if that is still stock and the colour is a plain colour (hex, `rgb()`, `hsl()` or a name; anything else is skipped). The stock primary `#4f46e5` goes to `theme.cssVariables.ih-primary` instead, because as `primaryColor` it would mean "not customised" |
+| `customStyles.css` with more than white space and `/* … */` comments, and no `theme.look` | Kept; `theme.look` becomes `classic` and `theme.lookSetBy` becomes `migration`, so **Theme & styles** explains why. Picking a look there removes the marker |
+| Nothing of the above | `theme.look` stays unset, which means IntraFind |
+
+It is idempotent and does not change its input. A look an admin chose (`classic`, or `intrafind` on a nightly or demo install) is kept, also with custom CSS. The migration reads the stored `ui.json` only: custom CSS set through `IHUB_UI__CUSTOM_STYLES__CSS` is not seen, so such an install gets IntraFind.
+
 ## Baseline (squashed migrations)
 
 Migrations up to the **baseline** have been deleted from the repository: the baseline is **V030**, the last migration of release **5.3.0**. `V031` and everything above stays, numbered as it was shipped. The runner (`server/migrations/runner.js`, `BASELINE_VERSION` / `BASELINE_RELEASE`) treats the baseline like this:

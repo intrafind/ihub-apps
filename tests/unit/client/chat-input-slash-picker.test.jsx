@@ -6,7 +6,7 @@
  * input (the `/` is not typed) and, new, right after whitespace in a
  * non-empty input (the `/` is typed, so closing the picker leaves it). A
  * picked prompt keeps its behaviour: it becomes the input, or replaces the
- * typed `/` mid-text.
+ * typed `/` mid-text. The picker is the command menu (iAssistant patterns).
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -49,12 +49,15 @@ jest.mock('../../../client/src/features/upload/components', () => ({
   CloudStoragePicker: () => null,
   AttachedFilesList: () => null
 }));
-// The picker itself is tested elsewhere; here it only exposes its props.
+// The command menu itself is tested elsewhere; here it only exposes its props.
 let mockPickerProps = null;
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => props => {
-  mockPickerProps = props;
-  return props.isOpen ? <div data-testid="picker" /> : null;
-});
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => ({
+  __esModule: true,
+  default: props => {
+    mockPickerProps = props;
+    return props.isOpen ? <div data-testid="picker" /> : null;
+  }
+}));
 const mockLaunch = jest.fn();
 jest.mock('../../../client/src/features/prompts/hooks/usePromptLauncher', () => () => ({
   launch: mockLaunch,
@@ -67,7 +70,6 @@ jest.mock('../../../client/src/features/projects/components/ChatProjectPicker', 
   default: () => null,
   useOfferedProjects: () => []
 }));
-jest.mock('../../../client/src/features/chat/components/ChatInputActionsMenu', () => () => null);
 jest.mock('../../../client/src/features/chat/components/ModelHintBanner', () => () => null);
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
@@ -91,6 +93,21 @@ function Harness({ initial = '', app = { id: 'chat' }, skillsSlashEnabled = true
 }
 
 const textbox = () => screen.getByRole('textbox');
+/** Renders the harness and waits for the lazily loaded command menu. */
+const renderHarness = async ui => {
+  const result = render(ui);
+  await waitFor(() => expect(mockPickerProps).not.toBeNull());
+  return result;
+};
+/** Picks an item the way the command menu does: it closes, then hands the pick over. */
+const pick = async item => {
+  let used;
+  await act(async () => {
+    mockPickerProps.onClose('action');
+    used = await mockPickerProps.onPick(item);
+  });
+  return used;
+};
 const typeSlash = () => fireEvent.keyDown(textbox(), { key: '/' });
 const placeCaret = at => {
   textbox().focus();
@@ -144,66 +161,63 @@ describe('slash command text helpers', () => {
 });
 
 describe('ChatInput `/` picker', () => {
-  test('passes the skill gating to the picker', () => {
-    const { unmount } = render(<Harness skillsSlashEnabled />);
-    expect(mockPickerProps.skillsEnabled).toBe(true);
-    expect(mockPickerProps.allowPersonalSkills).toBe(true);
+  test('passes the skill gating to the picker', async () => {
+    const { unmount } = await renderHarness(<Harness skillsSlashEnabled />);
+    expect(mockPickerProps.promptSource.skillsEnabled).toBe(true);
+    expect(mockPickerProps.promptSource.allowPersonalSkills).toBe(true);
     unmount();
-    render(
+    mockPickerProps = null;
+    await renderHarness(
       <Harness
         skillsSlashEnabled={false}
         app={{ id: 'chat', skills: ['a'], skillSettings: { allowPersonal: false } }}
       />
     );
-    expect(mockPickerProps.skillsEnabled).toBe(false);
-    expect(mockPickerProps.appSkills).toEqual(['a']);
-    expect(mockPickerProps.allowPersonalSkills).toBe(false);
+    expect(mockPickerProps.promptSource.skillsEnabled).toBe(false);
+    expect(mockPickerProps.promptSource.appSkills).toEqual(['a']);
+    expect(mockPickerProps.promptSource.allowPersonalSkills).toBe(false);
   });
 
   test('in an empty input a picked skill becomes `/<name> `, not a sent message', async () => {
-    render(<Harness />);
+    await renderHarness(<Harness />);
     typeSlash();
-    expect(screen.getByTestId('picker')).toBeInTheDocument();
+    expect(await screen.findByTestId('picker')).toBeInTheDocument();
     expect(textbox()).toHaveValue('');
 
-    await act(async () => {
-      await mockPickerProps.onSelect(SKILL);
-    });
+    await pick(SKILL);
     expect(screen.queryByTestId('picker')).not.toBeInTheDocument();
     expect(textbox()).toHaveValue('/weekly-report ');
     await waitFor(() => expect(textbox().selectionStart).toBe('/weekly-report '.length));
   });
 
   test('after whitespace the slash is typed and the skill replaces it', async () => {
-    render(<Harness initial="Summarize this " />);
+    await renderHarness(<Harness initial="Summarize this " />);
     placeCaret(15);
     typeSlash();
-    expect(screen.getByTestId('picker')).toBeInTheDocument();
+    expect(await screen.findByTestId('picker')).toBeInTheDocument();
     expect(textbox()).toHaveValue('Summarize this /');
 
-    await act(async () => {
-      await mockPickerProps.onSelect(SKILL);
-    });
+    await pick(SKILL);
     expect(textbox()).toHaveValue('Summarize this /weekly-report ');
   });
 
   test('closing the picker mid-text keeps the slash as typed', async () => {
-    render(<Harness initial="1 2" />);
+    await renderHarness(<Harness initial="1 2" />);
     placeCaret(2);
     typeSlash();
     expect(textbox()).toHaveValue('1 /2');
     act(() => {
-      mockPickerProps.onClose();
+      mockPickerProps.onClose('escape');
       // Escape reaches the picker twice; the second close is a no-op.
-      mockPickerProps.onClose();
+      mockPickerProps.onClose('escape');
     });
     expect(screen.queryByTestId('picker')).not.toBeInTheDocument();
     expect(textbox()).toHaveValue('1 /2');
     await waitFor(() => expect(textbox().selectionStart).toBe(3));
   });
 
-  test('inside a word `/` is a plain character', () => {
-    render(<Harness initial="and" />);
+  test('inside a word `/` is a plain character', async () => {
+    await renderHarness(<Harness initial="and" />);
     placeCaret(3);
     const notPrevented = typeSlash();
     expect(notPrevented).toBe(true);
@@ -212,34 +226,27 @@ describe('ChatInput `/` picker', () => {
 
   test('a picked prompt still becomes the input in an empty input', async () => {
     mockLaunch.mockResolvedValue({ text: 'Translate: ', caret: null });
-    render(<Harness />);
+    await renderHarness(<Harness />);
     typeSlash();
-    await act(async () => {
-      await mockPickerProps.onSelect({ _type: 'prompt', id: 'p1', name: 'Translate' });
-    });
+    await pick({ _type: 'prompt', id: 'p1', name: 'Translate' });
     expect(textbox()).toHaveValue('Translate: ');
   });
 
   test('mid-text, a picked prompt replaces the typed slash', async () => {
     mockLaunch.mockResolvedValue({ text: 'in German', caret: null });
-    render(<Harness initial="Say hello " />);
+    await renderHarness(<Harness initial="Say hello " />);
     placeCaret(10);
     typeSlash();
-    await act(async () => {
-      await mockPickerProps.onSelect({ _type: 'prompt', id: 'p1', name: 'German' });
-    });
+    await pick({ _type: 'prompt', id: 'p1', name: 'German' });
     expect(textbox()).toHaveValue('Say hello in German');
   });
 
   test('a cancelled prompt leaves the typed slash', async () => {
     mockLaunch.mockResolvedValue(null);
-    render(<Harness initial="Say " />);
+    await renderHarness(<Harness initial="Say " />);
     placeCaret(4);
     typeSlash();
-    let used;
-    await act(async () => {
-      used = await mockPickerProps.onSelect({ _type: 'prompt', id: 'p1', name: 'X' });
-    });
+    const used = await pick({ _type: 'prompt', id: 'p1', name: 'X' });
     expect(used).toBe(false);
     expect(textbox()).toHaveValue('Say /');
   });

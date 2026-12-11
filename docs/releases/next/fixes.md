@@ -1,7 +1,25 @@
 # Fixes — Unreleased
 
-## Presentations: a deck recreated from a PDF keeps one slide per page
+## Chat: placeholders, the message box and the rating dialog meet WCAG AA
 
 **For:** users
 
-A deck the assistant rebuilt from a designed PDF could have far more slides than the PDF had pages. The label above each heading became a slide of its own, and the real headings were missing. Now each page gives one slide with its heading as title, and the label stays a small label on that slide.
+Some parts of the chat were hard to see or to use with a screen reader:
+
+- Placeholder text and the message box border now have enough contrast.
+- Icon buttons under a message have names, and each message says who wrote it.
+- The rating dialog works with the keyboard, has a dark style and shows errors inside it.
+- Small labels and badges are now at least 12 pixels in size.
+
+**Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: a changed rating counts once in the feedback reports
+
+**For:** admins
+
+When a user rated an answer and then changed the rating, both ratings were listed and counted. Now
+**Admin → Usage Reports** lists and counts only the latest rating of each answer. This holds for
+star ratings and thumbs alike. Ratings stored before this release that cannot be matched to an
+answer still count each.
+
+**Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)

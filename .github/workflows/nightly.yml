@@ -8,7 +8,8 @@
 # - quarantine: fails when a quarantined server test passes or names a file that
 #   is gone (`scripts/run-server-tests.js --check-quarantine`).
 # - browsers: the end-to-end suite of tests/e2e on Chromium, Firefox and WebKit,
-#   one job per browser.
+#   one job per browser. The Chromium job also runs the looks suite
+#   (`npm run test:e2e:looks`), which covers the IntraFind and Classic looks.
 # - agents: the `full` job of e2e.yml, called from here: every test of the agents
 #   suite and the transport matrix.
 # - load: a load smoke on the fake LLM, the profiles `smoke` and `agentic`
@@ -91,7 +92,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -129,7 +130,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -167,7 +168,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -179,6 +180,12 @@ jobs:
 
       - name: End-to-end suite
         run: npm run test:e2e -- --project=${{ matrix.browser }}
+
+      - name: Looks suite (IntraFind and Classic)
+        # Its own server with the IntraFind look switched on; it saves the look
+        # for the whole platform, so it never shares a server (playwright.looks.config.js).
+        if: matrix.browser == 'chromium'
+        run: npm run test:e2e:looks
 
       - name: Upload Playwright reports
         if: failure()
@@ -222,7 +229,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -274,7 +281,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
 
       # The script uses only what Node ships with: no install step.
       - name: Open or update the issue when the night is red

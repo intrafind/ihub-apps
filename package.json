@@ -1,6 +1,6 @@
 {
   "name": "ihub-apps",
-  "version": "5.7.10",
+  "version": "5.7.11",
   "license": "SEE LICENSE IN LICENSE",
   "description": "iHub Applications Platform",
   "type": "module",
@@ -96,12 +96,14 @@
     "test:e2e:crawl": "playwright test --config tests/config/playwright.config.js tests/e2e/route-crawl.spec.js",
     "test:e2e:subpath": "playwright test --config tests/config/playwright.subpath.config.js",
     "test:e2e:admin-safety": "playwright test --config tests/config/playwright.admin-safety.config.js",
+    "test:e2e:looks": "playwright test --config tests/config/playwright.looks.config.js",
     "test:e2e:app-builder": "playwright test --config tests/config/playwright.app-builder.config.js",
     "test:e2e:authz": "playwright test --config tests/config/playwright.authz.config.js",
     "test:e2e:injection": "playwright test --config tests/config/playwright.injection.config.js",
     "test:e2e:agents": "playwright test --config tests/config/playwright.agents.config.js",
     "test:e2e:agents:gate": "node tests/config/agents-run.mjs gate",
     "test:e2e:agents:matrix": "node tests/config/agents-run.mjs matrix",
+    "test:walkthrough": "playwright test --config tests/config/playwright.walkthrough.config.js",
     "check:artifact-libraries": "node scripts/check-artifact-libraries.js",
     "check:response-shapes": "node scripts/check-response-shapes.js",
     "test:api": "jest --config tests/config/jest.config.js tests/integration/api",
@@ -125,6 +127,7 @@
     "format:fix": "prettier --write .",
     "lint-format:fix": "npm run lint:fix && npm run format:fix",
     "lint:config-access": "node scripts/check-config-fs-access.js",
+    "lint:palette": "node scripts/check-palette-classes.mjs",
     "// === SECURITY ===": "",
     "security:audit": "node scripts/audit-admin-endpoints.js"
   },
@@ -135,13 +138,13 @@
     "applications"
   ],
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
-    "@babel/core": "^8.1.3",
-    "@babel/preset-env": "^8.0.7",
+    "@axe-core/playwright": "^4.14.1",
+    "@babel/core": "^8.1.4",
+    "@babel/preset-env": "^8.1.4",
     "@babel/preset-react": "^8.0.1",
     "@eslint-react/eslint-plugin": "^5.30.6",
     "@playwright/test": "^1.65.1",
-    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
     "acorn": "^8.19.0",
@@ -158,13 +161,13 @@
     "identity-obj-proxy": "^3.0.0",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "lint-staged": "^17.6.2",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "rimraf": "^6.1.4",
     "supertest": "^7.3.2"
   },
   "engines": {
-    "node": ">=24.15.0"
+    "node": ">=26.0.0"
   },
   "overrides": {
     "glob": "^14.0.2",

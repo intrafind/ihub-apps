@@ -478,6 +478,20 @@ These fields are required for **all** app types (chat, redirect, iframe):
 | `color`       | String | Hex color code                                               | `"#4F46E5"`                                   |
 | `icon`        | String | Icon identifier                                              | `"chat"`                                      |
 
+#### IDs with uppercase letters
+
+App and workflow IDs have been lowercase-only since 5.5.2. When it starts after an upgrade, the
+server changes an older ID such as `MyApp` to `myapp` and renames `MyApp.json` to `myapp.json`. It
+also updates the places in the configuration that name the app or workflow: group permissions,
+prompts, start pages, the Office start page, project default apps, agent profiles, workflow nodes,
+OAuth client allow lists and marketplace installations. Links and API calls that use the old case
+still work.
+
+The server leaves an ID unchanged when another app or workflow has the same ID in a different
+case, such as `MyApp` and `myapp`. The startup log then shows a warning like
+`Left the apps in apps/MyApp.json, apps/myapp.json unchanged`. Rename or delete one of the two
+files, then restart the server.
+
 ### Chat Apps (Recommended Field)
 
 A chat app should have instructions. The app schema does not require them, so a file or an API
@@ -891,6 +905,7 @@ When a setting is disabled (`false`), the corresponding UI element will be hidde
 - `fileUpload` – allow users to upload text or PDF files (see [File Upload Feature](file-upload-feature.md))
 - `compareMode` – enable side-by-side comparison of two different models (see [Compare Mode](compare-mode.md))
 - `feedback` – set to `false` to hide the star rating under this app's responses and reject feedback submissions for it (see [Feedback Feature](feedback-feature.md))
+- `feedbackStyle` – how users rate answers: `"thumbs"` (default since iHub 6) or `"stars"`. **Admin → Apps → (app) → Response Feedback → Rating** (see [Feedback Feature](feedback-feature.md#thumbs-up-and-down))
 
 #### Input Mode
 

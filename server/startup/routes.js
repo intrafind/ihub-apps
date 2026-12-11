@@ -19,6 +19,7 @@ import registerAppSessionStartRoute from '../routes/appSessionRoutes.js';
 import registerMagicPromptRoutes from '../routes/magicPromptRoutes.js';
 import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
+import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
 import registerOpenAIProxyRoutes from '../routes/openaiProxy.js';
@@ -59,6 +60,7 @@ import office365Routes from '../routes/integrations/office365.js';
 import googledriveRoutes from '../routes/integrations/googledrive.js';
 import nextcloudRoutes from '../routes/integrations/nextcloud.js';
 import ifinderRoutes from '../routes/integrations/ifinder.js';
+import ifinderSearchUiRoutes from '../routes/integrations/ifinderSearchUi.js';
 import officeAddinRoutes from '../routes/integrations/officeAddin.js';
 import browserExtensionRoutes from '../routes/integrations/browserExtension.js';
 import personalApiKeyRoutes from '../routes/integrations/personalApiKeys.js';
@@ -106,6 +108,7 @@ const ROUTE_STEPS = [
   app => registerMagicPromptRoutes(app),
   app => registerUsageRoutes(app),
   app => registerAiAcknowledgementRoutes(app),
+  app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerChatRoutes(app, {
@@ -181,6 +184,7 @@ const ROUTE_STEPS = [
   app => app.use(buildApiPath('/integrations/googledrive'), googledriveRoutes),
   app => app.use(buildApiPath('/integrations/nextcloud'), nextcloudRoutes),
   app => app.use(buildApiPath('/integrations/ifinder'), ifinderRoutes),
+  app => app.use(buildApiPath('/integrations/ifinder/search-ui'), ifinderSearchUiRoutes),
   // One route for every source provider's actions (preview, download, details).
   app => app.use(buildApiPath('/integrations/office-addin'), officeAddinRoutes),
   app => app.use(buildApiPath('/integrations/browser-extension'), browserExtensionRoutes),
