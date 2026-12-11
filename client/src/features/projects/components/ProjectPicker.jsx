@@ -149,7 +149,7 @@ export function ProjectPickerPanel({
           }}
           onKeyDown={handleKeyDown}
           placeholder={t('projects.picker.search', 'Search projects')}
-          className="w-full bg-transparent border-0 p-1 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-hidden focus:ring-0"
+          className="w-full bg-transparent border-0 p-1 text-sm text-gray-900 dark:text-gray-100 placeholder-fg-subtle focus:outline-hidden focus:ring-0"
         />
       </div>
       <div

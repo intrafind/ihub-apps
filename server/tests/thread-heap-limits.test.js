@@ -62,8 +62,8 @@ test('--max-heap-size is released for the threads as well', () => {
 });
 
 test('every thread pool caps the young generation, not just the old space', () => {
-  // Without maxYoungGenerationSizeMb a 256 MB thread had a 448 MB heap limit
-  // in a 4 GB container (Node's 192 MB container default on top).
+  // Without maxYoungGenerationSizeMb a 256 MB thread has a 352 MB heap limit
+  // in a 4 GB container (Node 26's 96 MB container default on top).
   assert.deepEqual(threadResourceLimits(256), {
     maxOldGenerationSizeMb: 256,
     maxYoungGenerationSizeMb: THREAD_YOUNG_GENERATION_MB
