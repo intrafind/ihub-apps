@@ -18,6 +18,8 @@ import { pickRequestLanguage } from '../utils/uiTextRefs.js';
 import { getEmbedAuthOrigins } from '../utils/embedAuth.js';
 import { applyFrameAncestorsCsp } from '../utils/frameAncestors.js';
 import { buildIndexHtml, localizePwaConfig, resolvePwaConfig } from '../services/pwa/PwaService.js';
+import { isFeatureEnabled } from '../featureRegistry.js';
+import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
 
 /**
  * Whether a file served from the client build is a content-hashed Vite asset
@@ -144,7 +146,13 @@ export default function registerStaticRoutes(app, { isPackaged, rootDir, basePat
         ? localizePwaConfig(resolvePwaConfig(rawPwaConfig), pickRequestLanguage(req))
         : null;
 
-      const html = buildIndexHtml(indexPath, { basePath: serverBasePath, pwaConfig });
+      // The look the client would resolve from /api/configs/ui (shared/looks.js),
+      // so a first visit paints in it instead of Classic.
+      const look = resolveLook(
+        isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {}),
+        uiConfig?.data?.theme
+      );
+      const html = buildIndexHtml(indexPath, { basePath: serverBasePath, pwaConfig, look });
       // A shared chat page may be public, and a public page that reaches a
       // crawler stays in its index long after the link was revoked.
       if (relativePath.startsWith('/share/')) {

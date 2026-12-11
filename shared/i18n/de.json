@@ -231,7 +231,8 @@
   "chatActions": {
     "menu": "Aktionsmenü",
     "quickActions": "Schnellaktionen",
-    "attachFile": "Datei anhängen"
+    "attachFile": "Datei anhängen",
+    "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
   "chat": {
     "messageList": "Chat-Nachrichten",
@@ -996,7 +997,11 @@
     "readAloudStop": "Vorlesen beenden",
     "readAloudError": "Vorlesen fehlgeschlagen: {{error}}",
     "openImage": "Bild {{number}} öffnen",
-    "generatingResponse": "Antwort wird erstellt..."
+    "generatingResponse": "Antwort wird erstellt...",
+    "senderLabel": {
+      "user": "Sie schrieben:",
+      "assistant": "KI-generierte Antwort:"
+    }
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -5590,7 +5595,8 @@
         "unavailableOption": "{{model}} (nicht verfügbar)",
         "help": "Die Beschreibung einer neuen App wird an dieses Modell gesendet, für Admin-Apps und persönliche Apps. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; alle anderen erhalten die automatische Auswahl: das Standard-Chatmodell unter den Modellen, die sie nutzen dürfen.",
         "unavailable": "Das Modell {{model}} ist kein aktiviertes Chatmodell. Entwürfe verwenden die automatische Auswahl, bis Sie ein anderes Modell wählen."
-      }
+      },
+      "envForced": "Vom Server festgelegt"
     },
     "iFinder": {
       "testResults": {
@@ -7079,6 +7085,7 @@
           "modeDark": "Dunkler Modus",
           "onPrimary": "weißer Text auf der Primärfarbe",
           "primaryOnBackground": "Text in der Primärfarbe auf der Seite",
+          "textOnSurface": "Text auf Karten, Menüs und Dialogen",
           "pair": "{{mode}}: {{pair}}",
           "warningTitle": "Manche Texte sind möglicherweise schwer lesbar",
           "tooLow": "{{pair}} hat einen Kontrast von {{ratio}}:1, weniger als {{min}}:1.",
@@ -7090,7 +7097,8 @@
           "intrafind": "IntraFind",
           "intrafindHint": "Farben, Schrift und Formen von iFinder",
           "classic": "Klassisch",
-          "classicHint": "Das Aussehen früherer Versionen"
+          "classicHint": "Das Aussehen früherer Versionen",
+          "fromLook": "Aus dem IntraFind-Erscheinungsbild"
         },
         "ifinderImport": {
           "title": "iFinder-Theme importieren",
@@ -7153,7 +7161,8 @@
       "remove": "Entfernen",
       "error": "Die Konfiguration konnte nicht geladen werden",
       "loading": "UI-Konfiguration wird geladen…",
-      "backup": "Konfiguration sichern"
+      "backup": "Konfiguration sichern",
+      "invalidThemeColors": "Korrigieren Sie vor dem Speichern die markierten Farben unter Design & Stile: {{keys}}."
     },
     "groupSelect": {
       "placeholder": "Gruppen suchen oder Namen eingeben…",
@@ -10764,7 +10773,8 @@
     "rated": "Bewertet",
     "sendFeedback": "Feedback senden",
     "thankYou": "Danke für Ihr Feedback!",
-    "sending": "Wird gesendet..."
+    "sending": "Wird gesendet...",
+    "commentLabel": "Kommentar"
   },
   "auth": {
     "logout": "Abmelden",
@@ -11591,7 +11601,7 @@
     "darkModeSectionHint": "Farben für den Dunkelmodus überschreiben. Leer lassen um die Hellmodus-Werte zu verwenden.",
     "preview": "Vorschau",
     "resetToDefaults": "Auf Standardwerte zurücksetzen",
-    "colorInvalid": "Bitte geben Sie eine gültige Hex-Farbe ein (z.B. #4f46e5)"
+    "colorInvalid": "Bitte geben Sie eine gültige CSS-Farbe ein (z. B. #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11726,8 +11736,8 @@
     "resultsList": "Suchergebnisse"
   },
   "starRating": {
-    "rate": "{{count}} Stern bewerten",
-    "rate_plural": "{{count}} Sterne bewerten",
+    "rate_one": "{{count}} Stern bewerten",
+    "rate_other": "{{count}} Sterne bewerten",
     "poor": "Schlecht",
     "fair": "Ausreichend",
     "good": "Gut",
@@ -12020,8 +12030,8 @@
     "title": "Dokumentvorschau",
     "loading": "Dokument wird geladen…",
     "textOnly": "Extrahierter Text (das Original wird nicht aufbewahrt)",
-    "pageCount": "{{count}} Seite",
-    "pageCount_plural": "{{count}} Seiten",
+    "pageCount_one": "{{count}} Seite",
+    "pageCount_other": "{{count}} Seiten",
     "matchPosition": "{{current}} von {{total}}",
     "noMatches": "Textstelle nicht gefunden",
     "previousMatch": "Vorherige Markierung",

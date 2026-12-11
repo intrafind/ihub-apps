@@ -220,7 +220,7 @@ export default function MemoryEditor({
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <div className="text-xs text-fg-muted" data-testid="memory-version">
+        <div className="text-xs text-gray-500 dark:text-gray-400" data-testid="memory-version">
           {versionLine}
           {Number.isFinite(maxChars) && (
             <span
@@ -241,7 +241,7 @@ export default function MemoryEditor({
                 type="button"
                 onClick={handleClear}
                 disabled={saving}
-                className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 bg-surface text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-sm text-sm disabled:opacity-50"
+                className="px-3 py-1.5 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 rounded-sm text-sm disabled:opacity-50"
               >
                 {t('memoryEditor.clear', 'Clear')}
               </button>
@@ -318,7 +318,7 @@ export default function MemoryEditor({
 
       <textarea
         aria-label={t('memoryEditor.label', 'Memory notes')}
-        className={`w-full ${heightClassName} font-mono text-sm p-3 border border-gray-300 dark:border-gray-600 rounded-sm bg-surface text-fg read-only:opacity-70`}
+        className={`w-full ${heightClassName} font-mono text-sm p-3 border border-gray-300 dark:border-gray-600 rounded-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 read-only:opacity-70`}
         value={body}
         readOnly={readOnly}
         onChange={e => setBody(e.target.value)}

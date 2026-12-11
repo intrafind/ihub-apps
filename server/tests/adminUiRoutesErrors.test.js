@@ -149,6 +149,52 @@ describe('UI administration routes: errors', () => {
     expect(state.written).toEqual(VALID_CONFIG);
   });
 
+  it('answers an invalid theme colour with VALIDATION_FAILED and writes nothing', async () => {
+    const res = await request(app)
+      .post('/api/admin/ui/config')
+      .send({
+        config: {
+          ...VALID_CONFIG,
+          theme: { primaryColor: 'e30613', darkMode: { textColor: 'red; }' } }
+        }
+      })
+      .expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map(error => error.pointer)).toEqual([
+      '/theme/primaryColor',
+      '/theme/darkMode/textColor'
+    ]);
+    expect(res.body.errors[0].code).toBe('INVALID_COLOR');
+    expect(state.written).toBeNull();
+  });
+
+  it('refuses a malformed functional colour such as rgb(1px 2 3)', async () => {
+    const res = await request(app)
+      .post('/api/admin/ui/config')
+      .send({ config: { ...VALID_CONFIG, theme: { primaryColor: 'rgb(1px 2 3)' } } })
+      .expect(400);
+    expect(res.body.errors.map(error => error.pointer)).toEqual(['/theme/primaryColor']);
+    expect(state.written).toBeNull();
+  });
+
+  it('saves valid theme colours in any CSS colour syntax', async () => {
+    await request(app)
+      .post('/api/admin/ui/config')
+      .send({
+        config: {
+          ...VALID_CONFIG,
+          theme: {
+            primaryColor: '#e30613',
+            accentColor: 'rgb(0 128 0 / 50%)',
+            textColor: 'oklch(21% 0.034 264.7)',
+            darkMode: { primaryColor: 'tomato', backgroundColor: '' }
+          }
+        }
+      })
+      .expect(204);
+    expect(state.written.theme.primaryColor).toBe('#e30613');
+  });
+
   it('saves a site title that refers to the product name', async () => {
     const config = { ...VALID_CONFIG, title: { en: '$t(product.name)', de: '$t(product.name)' } };
     await request(app).post('/api/admin/ui/config').send({ config }).expect(204);

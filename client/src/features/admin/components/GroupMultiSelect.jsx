@@ -280,7 +280,7 @@ function GroupMultiSelect({
                   className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
                     flagged
                       ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300'
-                      : 'bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300'
+                      : 'bg-chip text-chip-fg'
                   }`}
                 >
                   <Icon

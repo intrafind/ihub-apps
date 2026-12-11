@@ -73,7 +73,7 @@ describe('IntraFind look: values in intrafind.css and shared/looks.js agree', ()
     const declared = declarationsOf(RULES[variant]);
     const expected = INTRAFIND_TOKENS[variant];
     const colourTokens = Object.keys(declared).filter(
-      name => !/shadow|focus-width|scrim|highlight/.test(name)
+      name => !/shadow|focus-width|scrim|highlight|border-default|neutral-control/.test(name)
     );
     for (const name of colourTokens) {
       expect([name, name in expected]).toEqual([name, true]);

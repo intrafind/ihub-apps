@@ -4,11 +4,12 @@
 
 **For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
 
-**Affects you if:** you changed a colour under **Admin → UI Customization → Theme & styles**
-(`theme` in `ui.json`). If all colours still have their shipped values, nothing changes for you.
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
 
 Until now these colours had no visible effect, except in the theme preview. iHub now applies them
-to buttons, links, selected items, the page and the text, in light and dark mode. Shipped values
+to buttons, links, selected items, the page, menus, dialogs and the text, in light and dark mode. Shipped values
 still mean "not customised", so iHub keeps its standard look for them. The editor now warns when
 text on your colours is hard to read.
 
@@ -17,8 +18,48 @@ text on your colours is hard to read.
 1. Open iHub in light and in dark mode and check your colours.
 2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
 
-**If you do nothing:** your colours apply as you set them.
+3. If your custom CSS reads `var(--ih-primary)` or another `--ih-*` variable, change it to the
+   matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only
+   for a colour you changed.
+4. If **Theme & styles** marks a colour as invalid, such as `e30613` without `#`, correct it or
+   clear it. iHub no longer saves the UI settings while a colour is invalid, even when you change
+   something else, such as the site title.
+5. If custom CSS uses one of your **CSS Variables** in dark mode, add the variable under the
+   dark mode CSS variables as well. A variable now applies only in the mode you set it for. Keep
+   the dark values you already have.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable for a colour with its shipped value gets no colour. You cannot save the UI settings until
+you correct an invalid colour. A CSS variable you set only for light mode has no value in dark
+mode.
 **Learn more:** [UI Configuration](../../ui.md#theme-configuration)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
 
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 

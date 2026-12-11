@@ -133,3 +133,19 @@ describe('features/admin/utils/lookPreview', () => {
     });
   });
 });
+
+describe('features/admin/utils/lookPreview: colour fields', () => {
+  const { lookColourFor } = require('../../../client/src/features/admin/utils/lookPreview');
+  const { INTRAFIND_TOKENS } = require('../../../shared/looks');
+
+  test('an unchanged colour shows the IntraFind value; a changed one or Classic shows its own', () => {
+    expect(lookColourFor('intrafind', 'light', 'primaryColor', '#4f46e5')).toBe(
+      INTRAFIND_TOKENS.light['--if-primary']
+    );
+    expect(lookColourFor('intrafind', 'dark', 'surfaceColor', '#16213e')).toBe(
+      INTRAFIND_TOKENS.dark['--if-surface']
+    );
+    expect(lookColourFor('intrafind', 'light', 'primaryColor', '#e30613')).toBeNull();
+    expect(lookColourFor('classic', 'light', 'primaryColor', '#4f46e5')).toBeNull();
+  });
+});

@@ -144,7 +144,10 @@
           } catch (e) {
             // localStorage may be unavailable; the app applies the look once its config loads.
           }
-          if (look === 'intrafind' || look === 'classic') {
+          // The server writes the look into <html data-look> (production); the cache is for
+          // the dev server, which serves this file as it is.
+          var served = document.documentElement.getAttribute('data-look');
+          if (!served && (look === 'intrafind' || look === 'classic')) {
             document.documentElement.setAttribute('data-look', look);
           }
           var more =
@@ -167,6 +170,22 @@
     <link rel="stylesheet" href="./fonts/Inter Web/inter.css" />
     <!-- Lato for the IntraFind look; a browser fetches a face only when a page uses it. -->
     <link rel="stylesheet" href="./fonts/Lato/lato.css" />
+    <script data-theme-stylesheet>
+      // Customer theme variables (/api/theme.css), loaded at once so customer colours never
+      // flash. The app moves this link behind its own CSS (shared/theme/loadThemeStylesheet.js).
+      // Added by a script, not as a <link> in the markup: the browser's preload scanner fetches
+      // a markup link before the <base> above exists, so under a path prefix a cold load of
+      // /ihub/admin/apps/new asked /ihub/admin/apps/api/theme.css (a 404). Created here, the
+      // relative URL resolves against the <base>; `blocking=render` keeps it render-blocking.
+      (function () {
+        var link = document.createElement('link');
+        link.id = 'ih-theme-css';
+        link.rel = 'stylesheet';
+        link.setAttribute('blocking', 'render');
+        link.setAttribute('href', 'api/theme.css');
+        document.head.appendChild(link);
+      })();
+    </script>
     <style>
       /* Body font from the design token (client/src/styles/tokens.css,
          styles/looks/intrafind.css), so a look or a customer theme can change

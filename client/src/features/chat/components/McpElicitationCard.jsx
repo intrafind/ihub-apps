@@ -7,7 +7,7 @@ import Icon from '../../../shared/components/Icon';
 import { answerInteraction } from '../../../api';
 
 const INPUT_CLASS =
-  'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-1.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500';
+  'w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-1.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring';
 
 const STRING_INPUT_TYPES = {
   email: 'email',
@@ -113,7 +113,7 @@ export function formAnswer(schema, values) {
 }
 
 const CHECKBOX_CLASS =
-  'h-4 w-4 rounded-sm border-gray-300 text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-500';
+  'h-4 w-4 rounded-sm border-gray-300 text-blue-700 focus-visible:ring-2 focus-visible:ring-action-ring';
 
 function BooleanField({ id, hintId, label, field, value, onChange, disabled, describedBy }) {
   return (
@@ -265,9 +265,9 @@ function FieldHint({ id, description, problem }) {
 }
 
 const PRIMARY_BUTTON_CLASS =
-  'inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+  'inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
 const SECONDARY_BUTTON_CLASS =
-  'inline-flex items-center rounded-md border border-blue-700 dark:border-blue-400 px-3 py-1.5 text-sm font-medium text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+  'inline-flex items-center rounded-md border border-blue-700 dark:border-blue-400 px-3 py-1.5 text-sm font-medium text-blue-800 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
 
 /**
  * The page of a URL-mode question, when the card may link to it: an `https`
