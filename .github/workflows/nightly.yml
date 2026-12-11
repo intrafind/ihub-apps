@@ -8,7 +8,9 @@
 # - quarantine: fails when a quarantined server test passes or names a file that
 #   is gone (`scripts/run-server-tests.js --check-quarantine`).
 # - browsers: the end-to-end suite of tests/e2e on Chromium, Firefox and WebKit,
-#   one job per browser.
+#   one job per browser. The end-to-end server runs with the IntraFind look on
+#   (IHUB_FEATURES__INTRAFIND_LOOK, tests/config/e2e-server.mjs); the Chromium job
+#   also runs the looks suite (`npm run test:e2e:looks`).
 # - agents: the `full` job of e2e.yml, called from here: every test of the agents
 #   suite and the transport matrix.
 # - load: a load smoke on the fake LLM, the profiles `smoke` and `agentic`
@@ -179,6 +181,12 @@ jobs:
 
       - name: End-to-end suite
         run: npm run test:e2e -- --project=${{ matrix.browser }}
+
+      - name: Looks suite (IntraFind and Classic)
+        # Its own server with the IntraFind look switched on; it saves the look
+        # for the whole platform, so it never shares a server (playwright.looks.config.js).
+        if: matrix.browser == 'chromium'
+        run: npm run test:e2e:looks
 
       - name: Upload Playwright reports
         if: failure()

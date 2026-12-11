@@ -33,6 +33,11 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   fetchAdminApps: jest.fn().mockResolvedValue([])
 }));
 
+// The look picker in Theme & styles reads the internal switch; it is off here.
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  useFeatureFlags: () => ({ isEnabled: (_id, fallback) => fallback })
+}));
+
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildPath: path => path,
   buildAssetUrl: path => path,

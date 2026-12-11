@@ -1100,7 +1100,7 @@ function ChatInput({
           data-composer=""
           // The border is a control boundary (WCAG 1.4.11, 3:1): `border-line-control`
           // is gray-500 on white (4.84:1) and gray-400 on gray-800 (5.64:1).
-          className={`flex flex-col border rounded-2xl bg-white dark:bg-gray-800 shadow-xs focus-within:ring-2 mb-1 ${
+          className={`flex flex-col border rounded-composer bg-white dark:bg-gray-800 shadow-xs focus-within:ring-2 mb-1 ${
             ephemeral
               ? 'border-violet-400 dark:border-violet-500 focus-within:ring-violet-500 focus-within:border-violet-500'
               : 'border-line-control focus-within:ring-focus focus-within:border-focus'

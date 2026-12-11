@@ -24,7 +24,8 @@
  * @module shared/theme/loadThemeStylesheet
  */
 
-import { buildApiUrl } from '../../utils/runtimeBasePath';
+import { buildApiUrl, buildAssetUrl } from '../../utils/runtimeBasePath';
+import { applyLookFromUiConfig, applyLookToDocument, getStoredLook } from '../../utils/look';
 
 /** Id of the `<link>` that loads `/api/theme.css`. */
 export const THEME_STYLESHEET_ID = 'ih-theme-css';
@@ -139,6 +140,28 @@ export function applyThemeStyles(uiConfig, version) {
   applyCustomStyles(uiConfig?.customStyles?.css);
 }
 
+/** Id of the `<link>` that declares the Lato faces of the IntraFind look. */
+export const LOOK_FONT_STYLESHEET_ID = 'ih-lato-css';
+
+/**
+ * Declares the Lato faces (`public/fonts/Lato/lato.css`) on a surface whose
+ * HTML does not link them (Office, extension, Nextcloud). Declaring costs
+ * nothing: a browser downloads a face only when a page uses it.
+ *
+ * @returns {HTMLLinkElement|null} the link, or null outside a browser
+ */
+export function ensureLookFontStylesheet() {
+  if (typeof document === 'undefined') return null;
+  let link = document.getElementById(LOOK_FONT_STYLESHEET_ID);
+  if (link) return link;
+  link = document.createElement('link');
+  link.id = LOOK_FONT_STYLESHEET_ID;
+  link.rel = 'stylesheet';
+  link.href = buildAssetUrl('/fonts/Lato/lato.css');
+  document.head.appendChild(link);
+  return link;
+}
+
 /**
  * Sets `<html data-surface="…">` for a whole embedded surface, so admins can
  * scope custom CSS to it (`[data-surface='office'] …`). Entry points call it
@@ -154,8 +177,9 @@ export function markSurface(surface) {
 
 /**
  * Loads the customer theme on an embedded surface that has no
- * `UIConfigProvider` (Office, extension, the Nextcloud login gate). The
- * stylesheet needs no sign-in and is added at once; the custom CSS follows
+ * `UIConfigProvider` (Office, extension, the Nextcloud login gate): the theme
+ * stylesheet, the look (`<html data-look>`, utils/look.js) and the custom
+ * CSS. The stylesheet needs no sign-in and is added at once; the custom CSS follows
  * when the UI configuration arrives (the request shares the cache with the
  * one i18n makes). A failed request leaves the page on the theme variables
  * alone.
@@ -168,8 +192,14 @@ export function markSurface(surface) {
  */
 export async function loadEmbeddedTheme(fetchUiConfig) {
   ensureThemeStylesheet();
+  ensureLookFontStylesheet();
+  // These surfaces have no pre-paint script: start with the cached look, then
+  // take the look the server resolved.
+  const cachedLook = getStoredLook();
+  if (cachedLook) applyLookToDocument(cachedLook);
   try {
     const uiConfig = await fetchUiConfig();
+    applyLookFromUiConfig(uiConfig);
     applyCustomStyles(uiConfig?.customStyles?.css);
   } catch (error) {
     // Only a status or code: the error object of a failed request can carry

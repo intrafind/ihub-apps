@@ -24,6 +24,11 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: path => path
 }));
 
+// StyleEditor reads the look switch; these tests run with it off (Classic).
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  useFeatureFlags: () => ({ isEnabled: () => false })
+}));
+
 const t = (key, fallback, options) =>
   typeof fallback === 'string'
     ? fallback.replaceAll(/\{\{(\w+)\}\}/g, (match, name) => options?.[name] ?? match)

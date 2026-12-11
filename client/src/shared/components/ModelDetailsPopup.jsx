@@ -106,7 +106,7 @@ function ModelDetailsPopup({ model, isOpen, onClose }) {
           </span>
           <div className="flex items-center space-x-2">
             {model.default && (
-              <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300">
+              <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-chip text-chip-fg">
                 {t('admin.models.details.default', 'Default')}
               </span>
             )}

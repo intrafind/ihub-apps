@@ -12,7 +12,8 @@ import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals
 let mockApiOrigin = null;
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: endpoint =>
-    (mockApiOrigin ? `${mockApiOrigin}/api/` : '/ihub/api/') + endpoint.replace(/^\//, '')
+    (mockApiOrigin ? `${mockApiOrigin}/api/` : '/ihub/api/') + endpoint.replace(/^\//, ''),
+  buildAssetUrl: asset => `/ihub/${asset.replace(/^\//, '')}`
 }));
 import {
   ensureThemeStylesheet,

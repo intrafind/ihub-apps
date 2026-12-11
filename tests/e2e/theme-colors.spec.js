@@ -22,6 +22,7 @@ const ADMIN = { username: 'admin', password: 'password123' };
 const CUSTOMER_RED = '#e30613';
 const CUSTOMER_RED_RGB = 'rgb(227, 6, 19)';
 const CLASSIC_INDIGO = '#4f46e5';
+const INTRAFIND_GREEN = '#2e843d';
 
 /** Parses `rgb(…)` into 0–255 channels. */
 function channels(color) {
@@ -102,17 +103,25 @@ test.describe('Customer theme colours', () => {
     original = undefined;
   });
 
-  test('the stock theme emits no customer variable and keeps the Classic primary', async ({
+  test("the stock theme emits no customer variable and keeps the look's primary", async ({
     page
   }) => {
     const res = await page.request.get('/api/theme.css');
     expect(res.ok()).toBeTruthy();
     expect(await res.text()).not.toMatch(/--ih-/);
 
+    // The stock primary is the one of the look the server resolved (shared/looks.js).
+    const { look } = await (await page.request.get('/api/configs/ui')).json();
     await page.goto('/apps');
+    await expect(page.locator('html')).toHaveAttribute('data-look', look);
     const colors = await probeColors(page);
-    expect(colors.primary).toBe(CLASSIC_INDIGO);
-    expect(colors.fill).toBe('rgb(79, 70, 229)');
+    if (look === 'intrafind') {
+      expect(colors.primary).toBe(INTRAFIND_GREEN);
+      expect(colors.fill).toBe('rgb(46, 132, 61)');
+    } else {
+      expect(colors.primary).toBe(CLASSIC_INDIGO);
+      expect(colors.fill).toBe('rgb(79, 70, 229)');
+    }
   });
 
   test('a custom primary colour paints fills, text, selection and focus in light and dark', async ({

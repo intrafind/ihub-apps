@@ -102,8 +102,9 @@
       })();
     </script>
     <script data-theme-prepaint>
-      // Apply the saved light/dark theme before the first paint, so a dark-mode user never sees
-      // a white flash (or a light "Checking authentication..." screen) on a cold load.
+      // Apply the saved light/dark theme and look before the first paint, so a dark-mode user
+      // never sees a white flash (or a light "Checking authentication..." screen) on a cold load,
+      // and an IntraFind page never paints indigo first.
       // Mirrors resolveIsDark(getStoredPreference()) in client/src/utils/themePreference.js;
       // tests/unit/client/theme-prepaint-sync.test.jsx keeps the two in step.
       // Embeds (`embed` or `mode` in the URL, or a framed tab flagged as an embed) are left to
@@ -133,6 +134,20 @@
             document.documentElement.setAttribute('data-theme', 'dark');
             document.documentElement.classList.add('dark');
           }
+          // The look of the last visit (utils/look.js getStoredLook), so an IntraFind page never
+          // paints Classic first.
+          var look = null;
+          try {
+            look = localStorage.getItem('ih-look');
+          } catch (e) {
+            // localStorage may be unavailable; the app applies the look once its config loads.
+          }
+          // The server writes the look into <html data-look> (production); the cache is for
+          // the dev server, which serves this file as it is.
+          var served = document.documentElement.getAttribute('data-look');
+          if (!served && (look === 'intrafind' || look === 'classic')) {
+            document.documentElement.setAttribute('data-look', look);
+          }
         } catch (e) {
           // Never block the page: the app applies the theme again before its first render.
         }
@@ -144,6 +159,8 @@
     <title>iHub Apps</title>
     <!-- Import local font -->
     <link rel="stylesheet" href="./fonts/Inter Web/inter.css" />
+    <!-- Lato for the IntraFind look; a browser fetches a face only when a page uses it. -->
+    <link rel="stylesheet" href="./fonts/Lato/lato.css" />
     <script data-theme-stylesheet>
       // Customer theme variables (/api/theme.css), loaded at once so customer colours never
       // flash. The app moves this link behind its own CSS (shared/theme/loadThemeStylesheet.js).
@@ -161,9 +178,9 @@
       })();
     </script>
     <style>
-      /* Body font from the design token (client/src/styles/tokens.css), so a
-         look or a customer theme can change it; the fallback covers the
-         moment before the app CSS has loaded. */
+      /* Body font from the design token (client/src/styles/tokens.css,
+         styles/looks/intrafind.css), so a look or a customer theme can change
+         it; the fallback covers the moment before the app CSS has loaded. */
       body {
         font-family: var(
           --if-font-sans,

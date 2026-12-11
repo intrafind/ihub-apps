@@ -23,9 +23,17 @@
  * Customer hooks: `--ih-*` variables come from `ui.json` `theme.*` via
  * /api/theme.css, only when an admin changed them. Without them the fallback
  * after the comma applies.
+ *
+ * Looks: `<html data-look="intrafind">` switches to the IntraFind values in
+ * `looks/intrafind.css` (same specificity, loaded later). The `:where()`
+ * selector below (specificity 0) re-applies the Classic values on an element
+ * inside the page that carries `data-look="classic"`, such as the look
+ * preview in the admin Style Editor; `[data-theme='dark']` on that element
+ * still wins over it, as on <html>.
  */
 
-:root {
+:root,
+:where([data-look='classic']) {
   /* Primary ramp (Classic: Tailwind v3 indigo; 950 is Tailwind v4's indigo-950,
      which `indigo-950` resolved to before the ramp existed). 600 and 700 are the
      primary and its hover, so a customer primary moves them; /api/theme.css
@@ -41,6 +49,17 @@
   --if-primary-800: #3730a3;
   --if-primary-900: #312e81;
   --if-primary-950: oklch(25.7% 0.09 281.288);
+
+  /* The primary ramp as TEXT (text-indigo-*, text-primary, text-admin-accent;
+     client/tailwind.css maps the text utilities here). Classic: the fill
+     values. A look whose fills are too light for text darkens these. */
+  --if-primary-text: var(--if-primary);
+  --if-primary-text-300: var(--if-primary-300);
+  --if-primary-text-400: var(--if-primary-400);
+  --if-primary-text-500: var(--if-primary-500);
+  --if-primary-text-600: var(--if-primary-600);
+  --if-primary-text-700: var(--if-primary-700);
+  --if-primary-text-800: var(--if-primary-800);
 
   /* Gray ramp (Classic: Tailwind v4 default gray, copied verbatim). */
   --if-gray-50: oklch(98.5% 0.002 247.839);
@@ -113,8 +132,9 @@
      stronger badge fill with its own text; derived together with the fill above. */
   --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
   --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
-  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-700));
-  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-700));
+  /* The text tokens, so a look can darken primary-coloured text (IntraFind: AA). */
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-text-700));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-text-700));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */
@@ -151,6 +171,24 @@
   --if-button-secondary-border: var(--ih-border-control, var(--if-gray-300));
   --if-scrim: rgb(0 0 0 / 0.5);
 
+  /* Actions outside the primary ramp: the blue buttons, focus rings and tag
+     chips of the admin and settings pages. Classic keeps their Tailwind blue;
+     a look can move them to its primary. */
+  --if-action: var(--color-blue-600);
+  --if-action-hover: var(--color-blue-700);
+  --if-action-fg: #ffffff;
+  --if-action-ring: var(--color-blue-500);
+  --if-chip: var(--color-blue-100);
+  --if-chip-fg: var(--color-blue-800);
+
+  /* The default border colour of every element (Tailwind's preflight, kept at
+     v3's gray-200) and the neutral round buttons of the chat header. Classic:
+     the same light grey in both modes, as before. */
+  --if-border-default: var(--if-gray-200);
+  --if-neutral-control: var(--if-gray-200);
+  --if-neutral-control-hover: var(--if-gray-300);
+  --if-neutral-control-fg: var(--if-gray-800);
+
   /* Type and shape. Classic body text is the variable Inter ('Inter var',
      declared in public/fonts/Inter Web/inter.css and loaded by index.html);
      surfaces that do not load it fall through to the static Inter faces. */
@@ -159,6 +197,25 @@
     Roboto, 'Helvetica Neue', Arial, sans-serif;
   --if-radius-control: 6px;
   --if-leading-prose: 1.75;
+
+  /* Component shapes (docs/design-tokens.md, "Component tokens"). */
+  --if-radius-composer: 16px;
+  --if-radius-card: 8px;
+  --if-nav-marker: 0px;
+  --if-nav-active-weight: 500;
+  /* The backdrop behind a modal dialog (Modal.jsx): Classic gray-600 at 50 %. */
+  --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);
+  --if-focus-width: 2px;
+
+  /* Elevation: no token in Classic. Tailwind's shadow utilities fall back to
+     their own values (client/tailwind.css); a look sets --if-shadow-<size>.
+     `initial` clears a look's value inside a Classic preview box. */
+  --if-shadow-xs: initial;
+  --if-shadow-sm: initial;
+  --if-shadow-md: initial;
+  --if-shadow-lg: initial;
+  --if-shadow-xl: initial;
+  --if-shadow-2xl: initial;
 }
 
 [data-theme='dark'] {
@@ -218,8 +275,8 @@
   --if-fg-nav-active: var(--ih-nav-active-text, var(--if-gray-300));
   --if-nav-active-strong: var(--ih-nav-active-strong, var(--if-primary-subtle-strong));
   --if-nav-active-primary: var(--ih-nav-active-primary, var(--if-primary-fg));
-  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-300));
-  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-300));
+  --if-nav-active-primary-strong: var(--ih-nav-active-primary, var(--if-primary-text-300));
+  --if-nav-active-primary-badge: var(--ih-nav-active-primary-badge, var(--if-primary-text-300));
   --if-secondary: var(--ih-accent, #10b981);
 
   /* Interaction */
@@ -240,6 +297,8 @@
   --if-danger-subtle: color-mix(in oklab, var(--color-red-900) 30%, transparent);
   --if-star: var(--color-yellow-500);
   --if-scrim: rgb(0 0 0 / 0.7);
+  --if-chip: color-mix(in oklab, var(--color-blue-900) 50%, transparent);
+  --if-chip-fg: var(--color-blue-300);
 
   /* Secondary button */
   --if-button-secondary-bg: var(--if-control);

@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import request from 'supertest';
 import configCache from '../configCache.js';
+import { LOOK_FEATURE_ID } from '../../shared/looks.js';
 import registerThemeRoutes, {
   CSS_VARIABLE_SELECTORS,
   STOCK_THEME_VALUES,
@@ -25,7 +26,10 @@ import {
   parseColor,
   toHex
 } from '../../shared/theme/contrast.js';
-import { getEffectiveThemeColors } from '../../shared/theme/themeContrast.js';
+import {
+  controlBorderSurfacePercent,
+  getEffectiveThemeColors
+} from '../../shared/theme/themeContrast.js';
 
 const stockTheme = () => ({
   ...STOCK_THEME_VALUES.light,
@@ -247,6 +251,38 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     });
   }
 
+  it('sizes the control border for the look it is served for', () => {
+    const theme = { surfaceColor: '#a0a4a8' };
+    for (const look of ['classic', 'intrafind']) {
+      const light = ruleBody(generateThemeCSS(theme, { look }), 'html:root');
+      const percent = percentOf(light, '--ih-border-control', '--if-surface', 0);
+      const { surfaceColor, textColor } = getEffectiveThemeColors(theme, look).light;
+      const border = toHex(mixOklab(surfaceColor, textColor, percent / 100));
+      assert.ok(contrastRatio(border, surfaceColor) >= 3, `${look}: ${border}`);
+      assert.equal(percent, controlBorderSurfacePercent(surfaceColor, textColor), look);
+    }
+  });
+
+  it('keeps the Classic CSS sized for Classic alone (the IntraFind look is off)', () => {
+    // IntraFind's lighter stock text needs larger shares; Classic must not get them.
+    const theme = { surfaceColor: '#a0a4a8' };
+    const classic = generateThemeCSS(theme);
+    assert.equal(classic, generateThemeCSS(theme, { look: 'classic' }));
+    assert.equal(classic, generateThemeCSS(theme, { look: 'unknown' }));
+    assert.notEqual(classic, generateThemeCSS(theme, { look: 'intrafind' }));
+    const light = ruleBody(classic, 'html:root');
+    const colors = getEffectiveThemeColors(theme, 'classic').light;
+    const muted = toHex(
+      mixOklab(
+        colors.textColor,
+        colors.surfaceColor,
+        percentOf(light, '--ih-text-muted', '--if-fg', 100) / 100
+      )
+    );
+    // The Style Editor preview shows exactly the colour the page gets.
+    assert.equal(colors.textMutedColor, muted);
+  });
+
   it('uses the text colour when no mix reaches 3:1', () => {
     // Text and surface too close: only the text colour itself is left.
     const light = ruleBody(
@@ -288,6 +324,7 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
     const muted = toHex(mixOklab(textColor, surfaceColor, percent / 100));
     assert.ok(contrastRatio(muted, surfaceColor) >= 4.5, `${muted} on ${surfaceColor}`);
     assert.ok(contrastRatio(muted, backgroundColor) >= 4.5);
+    // The preview (Classic) shows exactly what /api/theme.css serves.
     assert.equal(getEffectiveThemeColors(theme).light.textMutedColor, muted);
     assert.match(ruleBody(css, 'html[data-theme="dark"]'), /--ih-text-muted: initial;/);
   });
@@ -527,12 +564,15 @@ describe('generateThemeCSS: derived colours reach their contrast targets', () =>
 
 describe('GET /api/theme.css', () => {
   const originalGetUI = configCache.getUI;
+  const originalGetFeatures = configCache.getFeatures;
   afterEach(() => {
     configCache.getUI = originalGetUI;
+    configCache.getFeatures = originalGetFeatures;
   });
 
-  function appWith(uiData) {
+  function appWith(uiData, features = {}) {
     configCache.getUI = () => ({ data: uiData });
+    configCache.getFeatures = () => features;
     const app = express();
     registerThemeRoutes(app);
     return app;
@@ -566,5 +606,21 @@ describe('GET /api/theme.css', () => {
     const res = await request(appWith({ theme: stockTheme() })).get('/api/theme.css');
     assert.equal(res.status, 200);
     assert.doesNotMatch(res.text, /--ih-/);
+  });
+
+  it('sizes the CSS for the look the page shows, and the ETag follows it', async () => {
+    const theme = { surfaceColor: '#a0a4a8' };
+    const off = await request(appWith({ theme: { ...theme, look: 'intrafind' } })).get(
+      '/api/theme.css'
+    );
+    assert.equal(off.text, generateThemeCSS(theme, { look: 'classic' }));
+    const on = await request(appWith({ theme }, { [LOOK_FEATURE_ID]: true })).get('/api/theme.css');
+    assert.equal(on.text, generateThemeCSS(theme, { look: 'intrafind' }));
+    assert.notEqual(on.headers.etag, off.headers.etag);
+    const classic = await request(
+      appWith({ theme: { ...theme, look: 'classic' } }, { [LOOK_FEATURE_ID]: true })
+    ).get('/api/theme.css');
+    assert.equal(classic.text, off.text);
+    assert.equal(classic.headers.etag, off.headers.etag);
   });
 });

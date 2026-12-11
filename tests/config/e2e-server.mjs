@@ -26,6 +26,9 @@
  * - `E2E_SERVER_PORT` - the API server's port (default: the server's own, 3000)
  * - `E2E_CLIENT_PORT` - the Vite dev server's port (default: Vite's, 5173)
  * - `E2E_LLM_PORT` - the model stub's port (default 8979)
+ *
+ * The internal switch `features.intrafindLook` is on (IHUB_FEATURES__INTRAFIND_LOOK=true)
+ * unless the environment sets the variable itself.
  */
 
 import path from 'node:path';
@@ -68,7 +71,16 @@ const server = spawn(
   {
     cwd: root,
     stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'development', WORKERS: '1', CONTENTS_DIR, ...portEnv }
+    env: {
+      ...process.env,
+      NODE_ENV: 'development',
+      WORKERS: '1',
+      CONTENTS_DIR,
+      // Test builds run with the IntraFind look switched on (features.intrafindLook,
+      // docs/design-tokens.md); set IHUB_FEATURES__INTRAFIND_LOOK=false to run Classic.
+      IHUB_FEATURES__INTRAFIND_LOOK: process.env.IHUB_FEATURES__INTRAFIND_LOOK ?? 'true',
+      ...portEnv
+    }
   }
 );
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => server.kill(signal));

@@ -5595,7 +5595,8 @@
         "unavailableOption": "{{model}} (nicht verfügbar)",
         "help": "Die Beschreibung einer neuen App wird an dieses Modell gesendet, für Admin-Apps und persönliche Apps. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; alle anderen erhalten die automatische Auswahl: das Standard-Chatmodell unter den Modellen, die sie nutzen dürfen.",
         "unavailable": "Das Modell {{model}} ist kein aktiviertes Chatmodell. Entwürfe verwenden die automatische Auswahl, bis Sie ein anderes Modell wählen."
-      }
+      },
+      "envForced": "Vom Server festgelegt"
     },
     "iFinder": {
       "testResults": {
@@ -7092,6 +7093,16 @@
           "fail": "Zu gering",
           "unchecked": "Nicht geprüft: Dieses Farbformat lässt sich nicht messen",
           "uncheckedReference": "Nicht geprüft: Diese Farbe ist ein Verweis auf eine CSS-Variable"
+        },
+        "look": {
+          "title": "Erscheinungsbild",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Farben, Schrift und Formen von iFinder",
+          "classic": "Klassisch",
+          "classicHint": "Das Aussehen früherer Versionen",
+          "fromLook": "Aus dem IntraFind-Erscheinungsbild",
+          "fromLight": "Aus der Farbe des hellen Modus",
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
         },
         "variableInvalidColor": "--{{name}} legt eine Designfarbe fest. Der Wert muss daher eine CSS-Farbe oder ein var()-Verweis sein, z. B. #e30613 oder var(--brand)."
       },

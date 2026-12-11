@@ -324,6 +324,24 @@ export const featureRegistry = [
     category: 'preview',
     default: false,
     preview: true
+  },
+  {
+    // Internal switch while the IntraFind look is built (epic #4212). It makes
+    // `ui.json` `theme.look` count and adds the look picker to Admin → UI
+    // Customization → Theme & styles. Off in releases; nightly, demo and test
+    // builds switch it on with IHUB_FEATURES__INTRAFIND_LOOK=true (the generic
+    // IHUB_* config override, server/utils/configOverrides.js).
+    id: 'intrafindLook',
+    // Not on the admin Features page: an internal switch, set by the environment.
+    internal: true,
+    name: { en: 'IntraFind look', de: 'IntraFind-Erscheinungsbild' },
+    description: {
+      en: 'Shows iHub in the colours, font and shapes of iFinder. Admins choose IntraFind or Classic under UI Customization → Theme & styles; with this off, every page keeps the Classic look',
+      de: 'Zeigt iHub in den Farben, der Schrift und den Formen von iFinder. Admins wählen IntraFind oder Klassisch unter UI-Anpassung → Theme & Stile; ausgeschaltet behält jede Seite das klassische Erscheinungsbild'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
   }
 ];
 
@@ -360,6 +378,17 @@ export function isFeatureEnabled(featureId, featureConfig = {}) {
   const entry = featureRegistry.find(f => f.id === featureId);
   if (!entry) return true; // Unknown features are enabled by default
   return featureConfig[featureId] ?? entry.default;
+}
+
+/**
+ * The features an admin can see and switch: every feature but the internal
+ * switches (`internal: true`), which builds set through IHUB_FEATURES__<ID>.
+ *
+ * @param {Object} featureConfig - Saved feature flags with environment overrides
+ * @returns {Object[]} Resolved features without the internal ones
+ */
+export function resolveAdminFeatures(featureConfig = {}) {
+  return resolveFeatures(featureConfig).filter(feature => !feature.internal);
 }
 
 /** The ids of all registered features. */

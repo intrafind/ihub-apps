@@ -17,6 +17,9 @@
  *   Classic dark defaults.
  * - A customised page or surface colour also emits the fills and borders
  *   derived from it (`DERIVED_FILL_VARIABLES`), so text tokens stay readable.
+ * - The derived shares (muted text, control border, active sidebar row) are
+ *   sized for the look the page shows: the CSS mixes read `var(--if-fg)` and
+ *   `var(--if-surface)`, whose stock values differ between the looks.
  * - `cssVariables` go into rules scoped to light and dark mode with
  *   specificity (0,3,1), above everything else. Setting `ih-primary` there
  *   derives the ramp too.
@@ -43,6 +46,7 @@ import {
   navActiveColors,
   navActivePrimaryText
 } from './themeContrast.js';
+import { FALLBACK_LOOK, parseLook } from '../looks.js';
 
 /** Selectors of the admin theme layer (0,1,1). */
 export const THEME_SELECTORS = Object.freeze({
@@ -80,14 +84,20 @@ export function sanitizeCSSValue(value) {
  * @param {'light'|'dark'} mode
  * @param {Object} values - `theme` (light) or `theme.darkMode` (dark)
  * @param {Object} lightValues - `theme`, to know what dark inherits
+ * @param {'intrafind'|'classic'} [look='classic'] - The look the page shows
+ *   (`resolveLook` in shared/looks.js); the derived shares are sized for its
+ *   stock text and surface colours. Anything unknown means Classic.
  * @returns {Array<[string, string]>} `[name, value]` pairs, in key order
+ * @example
+ * buildThemeDeclarations('light', { surfaceColor: '#a0a4a8' }, { surfaceColor: '#a0a4a8' }, 'intrafind');
+ * // [['--ih-surface', '#a0a4a8'], ['--ih-text-muted', 'color-mix(…)'], …]
  */
-function buildThemeDeclarations(mode, values, lightValues) {
+export function buildThemeDeclarations(mode, values, lightValues, look = FALLBACK_LOOK) {
   const declarations = [];
   const customised = key => isAppliedThemeValue(mode, key, values?.[key]);
   const lightCustomised = key => isAppliedThemeValue('light', key, lightValues?.[key]);
   // The colours this mode shows, to size the derived mixes for their contrast.
-  const allColors = getEffectiveThemeColors(lightValues);
+  const allColors = getEffectiveThemeColors(lightValues, parseLook(look) ?? FALLBACK_LOOK);
   const colors = allColors[mode];
   const derivesMuted = derivesMutedText(customised);
   // Whether light mode declares a muted text colour (its own or derived): dark
@@ -316,20 +326,24 @@ function renderRule(selector, declarations) {
  * Generate CSS from theme configuration.
  *
  * @param {Object} theme - `ui.json` `theme`
+ * @param {Object} [options]
+ * @param {'intrafind'|'classic'} [options.look='classic'] - The look the page
+ *   shows (`resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme)`);
+ *   the derived shares are sized for it. Anything unknown means Classic.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
- * generateThemeCSS({ primaryColor: '#e30613' });
+ * generateThemeCSS({ primaryColor: '#e30613' }, { look: 'intrafind' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme) {
+export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
 
   const lines = [
-    ...renderRule(THEME_SELECTORS.light, buildThemeDeclarations('light', theme, theme)),
-    ...renderRule(THEME_SELECTORS.dark, buildThemeDeclarations('dark', darkMode, theme)),
+    ...renderRule(THEME_SELECTORS.light, buildThemeDeclarations('light', theme, theme, look)),
+    ...renderRule(THEME_SELECTORS.dark, buildThemeDeclarations('dark', darkMode, theme, look)),
     ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
     ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))
   ];

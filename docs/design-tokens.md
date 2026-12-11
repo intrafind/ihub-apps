@@ -156,6 +156,7 @@ A pull request may not add palette colour classes (`bg-indigo-600`, `text-gray-5
 
 - **What is checked:** added lines in `client/src/**/*.{js,jsx,ts,tsx}` and in `client/office/`, `client/extension/` and `client/nextcloud/`, without their comments. The utilities `bg`, `text`, `border` (also `border-t` and the other sides), `ring`, `ring-offset`, `inset-ring`, `outline`, `fill`, `stroke`, `from`, `via`, `to`, `divide`, `placeholder`, `decoration`, `accent`, `caret`, `shadow`, `inset-shadow` and `text-shadow` with any Tailwind palette hue (also `mauve`, `olive`, `mist`, `taupe`) and a shade, with variants and opacity.
 - **What is not new:** a class a removed line of the same file had. Editing a line (`text-[10px]` to `text-xs`), moving a class within a file or renaming the file passes; moving a class into another file counts as new. `black`, `white` and arbitrary values (`bg-[#fff]`) are not palette classes.
+- **Admin pages:** the admin surfaces are fixed (white, gray-800), so their text keeps fixed pairs. Use the admin roles: `text-admin-fg dark:text-admin-fg-dark` (gray-900/100), `text-admin-fg-secondary dark:text-admin-fg-secondary-dark` (gray-600/400), `text-admin-fg-muted dark:text-admin-fg-muted-dark` (gray-500/400), `hover:bg-admin-hover dark:hover:bg-admin-hover-dark` (gray-50/800) and `admin-accent` for the selected state.
 - **No token fits:** if a colour has no semantic role yet (a chart series, a third-party brand colour), add the comment `palette-ok: <reason>` to the line. A bare `palette-ok` without a reason does not count. If the role is common, propose a token instead.
 
 Run it locally before you push; it compares your working tree with the merge base:
@@ -185,6 +186,66 @@ Every layer uses a higher selector specificity than the one before, so the order
 The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the Style Editor also uses for its "Generated CSS" preview. Its ETag is a hash of the served CSS.
 
 `client/index.html` loads `/api/theme.css` at once with a static `<link id="ih-theme-css">`; the other surfaces add the link on start. The admin's custom CSS (`customStyles.css`) is not part of `/api/theme.css`. The client adds it as the last `<style>` in `<head>`, after the `/api/theme.css` link, and a `MutationObserver` keeps it last when lazy chunks add stylesheets (`client/src/shared/theme/loadThemeStylesheet.js`). The web app does this through `useThemeStyles()` in `UIConfigProvider`. The Outlook add-in, the browser extension and the Nextcloud login gate call `loadEmbeddedTheme()` from their entry files, and set `<html data-surface="office|extension|nextcloud">`.
+
+## Component tokens
+
+A few component shapes are tokens too, so a look can change them without a code change. The Classic values are what the components used before.
+
+| Token | Utility | Classic | IntraFind | Used by |
+| --- | --- | --- | --- | --- |
+| `--if-radius-composer` | `rounded-composer` | 16px | 12px | The chat composer (`ChatInput.jsx`) |
+| `--if-radius-card` | `rounded-card` | 8px | 12px | App cards (`AppCard.jsx`) |
+| `--if-scrim-modal` | `bg-scrim-modal` | gray-600 at 50 % | `--if-scrim` | The backdrop of `Modal.jsx` |
+| `--if-nav-marker` | (in `AppSidebar.jsx`) | 0px | 4px | The inset bar on the active sidebar row |
+| `--if-nav-active-weight` | (in `AppSidebar.jsx`) | 500 | 600 | The label weight of the active sidebar row |
+| `--if-focus-width` | | 2px | 2px | The IntraFind focus outline |
+| `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | not set: Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
+| `--if-action`, `-hover`, `-fg`, `-ring` | `bg-action`, `hover:bg-action-hover`, `text-action-fg`, `focus:ring-action-ring` | blue-600, blue-700, white, blue-500 | primary, primary-hover, on-primary, focus | Blue action buttons and focus rings of the admin and settings pages |
+| `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
+| `--if-neutral-control`, `-hover`, `-fg` | `bg-neutral-control` … | gray-200, gray-300, gray-800 in both modes | dark: `#2d3339`, `#3c4248`, `#e9ebec` | The round back button of the chat header |
+| `--if-primary-text`, `--if-primary-text-300` … `-800` | `text-primary`, `text-admin-accent`, `text-indigo-300` … `text-indigo-800` | = the fill (`--if-primary`, `--if-primary-N`) | light: the primary with 15–25 % black; dark: with 55–60 % white | Primary-coloured text. The fills (`bg-indigo-600`, `bg-primary`) keep the ramp, so a light look colour stays readable as text (4.5:1 on white, the greys and the primary tints) |
+| `--if-border-default` | (the preflight border colour) | gray-200 in both modes | dark: `--if-border` | Borders without a colour class |
+| `--if-button-secondary-*` | `variant="secondary"` of `Button` | white, gray-300 border; dark gray-700, gray-600 border | `--if-subtle` fill, `--if-subtle-strong` on hover, `--if-fg` text, no border | Secondary buttons |
+
+Tailwind writes a shadow's value into each utility, so `client/tailwind.css` makes every shadow size read `var(--if-shadow-<size>, <Tailwind's value>)`. Classic sets no shadow token, so the fallback, with its `--tw-shadow-color` hook, applies and a shadow colour such as `shadow-gray-900/20` still tints it. In the IntraFind look a shadow colour does not tint.
+
+Use `bg-action` for a new action that is blue today only where the screen around it uses blue actions; new code uses `bg-primary`.
+
+## Looks
+
+A look is one set of token values. There are two:
+
+- **Classic**: today's indigo, Inter, radii and shadows (`tokens.css`).
+- **IntraFind**: iFinder's green and greys, Lato, soft shadows, 12px cards and composer, and an outer focus ring (`client/src/styles/looks/intrafind.css`).
+
+`<html data-look="intrafind">` switches the page to IntraFind. No component is forked: the look changes token values only.
+
+### How the look is chosen
+
+| Input | Where |
+| --- | --- |
+| `features.intrafindLook` | Internal switch (`internal: true` in `server/featureRegistry.js`, so not on **Admin → Features**). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md#features)). With it off, every install is Classic. |
+| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
+
+The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+
+The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
+
+### Specificity
+
+The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and come later in the stylesheet, so they win over Classic and lose to every customer layer: `/api/theme.css` (0,1,1) and `theme.cssVariables` (0,3,1). A customer's primary colour therefore turns the IntraFind look into the customer's colour too. The selectors are not tied to `:root`, so a box with `data-look` (the look picker's preview) shows a look inside the page. `tokens.css` has a matching `:where([data-look='classic'])` rule for Classic boxes.
+
+### Focus ring
+
+The IntraFind focus ring is an outline on `:focus-visible`. Elements with `tabindex="-1"` (headings and panels that a script focuses) keep the ring utilities their components give them.
+
+### Keeping the look readable
+
+`shared/looks.js` holds the resolved IntraFind values and the colour pairs the look promises (`LOOK_CONTRAST_PAIRS`). `tests/unit/client/look-contrast.test.jsx` checks every pair in light and dark against WCAG 2.2 AA (text 4.5:1, control borders and focus 3:1), and that the values in `intrafind.css` match `shared/looks.js`. Change both files together. `tests/e2e/looks.spec.js` (`npm run test:e2e:looks`) checks the computed colours, the font, the focus outline and axe's colour contrast in the browser.
+
+### Fonts
+
+Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Medium, Semibold, Bold, Bold Italic) and declared in `lato.css`, which `index.html` links next to Inter. A browser downloads a face only when a page uses it, so a Classic page loads no Lato. The files are not subset; the README in that folder says why. The Outlook add-in, the browser extension and the Nextcloud embed link `lato.css` at runtime from the iHub server. The extension loads the fonts from another origin; a server that sends no CORS header for fonts leaves it on the system font.
 
 ## Contrast
 

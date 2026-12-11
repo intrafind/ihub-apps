@@ -38,6 +38,7 @@ import {
   isValidThemeColorOverride,
   isVarReference
 } from './themeValidation.js';
+import { INTRAFIND_THEME_DEFAULTS } from '../looks.js';
 
 /**
  * @typedef {Object} ContrastCheck
@@ -281,26 +282,34 @@ export function derivesMutedText(customised) {
 /**
  * The colours the screen shows for a theme, per mode, by the rules of
  * `/api/theme.css`: an applied value, else (dark primary, hover and accent)
- * the light value, else the Classic colour. A customised text, surface or page
- * colour without its own muted colour gives a derived muted colour
+ * the applied light value, else the look's own colour (Classic:
+ * `CLASSIC_THEME_COLORS`; IntraFind: `INTRAFIND_THEME_DEFAULTS`). A customised
+ * text, surface or page colour without its own muted colour gives a derived
+ * muted colour
  * ({@link mutedTextPercent}).
  *
  * @param {Object} [theme] - `ui.json` `theme`
+ * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
  * @returns {{light: Record<string,string>, dark: Record<string,string>}} keyed like `theme`
  * @example
  * getEffectiveThemeColors({ primaryColor: '#e30613' }).dark.primaryColor; // '#e30613'
+ * getEffectiveThemeColors({}, 'intrafind').light.primaryColor; // '#2e843d'
  */
-export function getEffectiveThemeColors(theme = {}) {
+export function getEffectiveThemeColors(theme = {}, look = 'classic') {
+  const stock = look === 'intrafind' ? INTRAFIND_THEME_DEFAULTS : CLASSIC_THEME_COLORS;
   const dark = theme?.darkMode || {};
   const light = {};
   const darkColors = {};
-  for (const key of Object.keys(CLASSIC_THEME_COLORS.light)) {
-    light[key] = effective('light', key, theme?.[key], CLASSIC_THEME_COLORS.light[key]);
+  for (const key of Object.keys(stock.light)) {
+    light[key] = effective('light', key, theme?.[key], stock.light[key]);
   }
-  for (const key of Object.keys(CLASSIC_THEME_COLORS.dark)) {
-    const fallback = DARK_INHERITS_LIGHT.includes(key)
-      ? light[key]
-      : CLASSIC_THEME_COLORS.dark[key];
+  for (const key of Object.keys(stock.dark)) {
+    // Dark follows the light value only when an admin applied one; otherwise
+    // the look's own dark colour shows (the same as light in Classic).
+    const fallback =
+      DARK_INHERITS_LIGHT.includes(key) && isAppliedThemeValue('light', key, theme?.[key])
+        ? light[key]
+        : stock.dark[key];
     darkColors[key] = effective('dark', key, dark[key], fallback);
   }
   const colors = { light, dark: darkColors };
@@ -441,13 +450,14 @@ function check(id, mode, foreground, background) {
  * Computes the contrast checks for a `ui.json` theme.
  *
  * @param {Object} [theme] - `ui.json` `theme` (with optional `darkMode`)
+ * @param {'classic'|'intrafind'} [look='classic'] - The look whose stock colours apply to values an admin did not change
  * @returns {ContrastCheck[]} six checks; a pair that cannot be parsed has `ratio` null
  * @example
  * getThemeContrastChecks({ primaryColor: '#e30613' })
  *   .filter(c => c.passes === false); // the pairs to warn about
  */
-export function getThemeContrastChecks(theme = {}) {
-  const effectiveColors = getEffectiveThemeColors(theme);
+export function getThemeContrastChecks(theme = {}, look = 'classic') {
+  const effectiveColors = getEffectiveThemeColors(theme, look);
   // `cssVariables` win over the theme keys in their own mode only.
   const colors = {
     light: { ...effectiveColors.light, ...cssVariableOverrides(theme?.cssVariables) },
@@ -457,11 +467,15 @@ export function getThemeContrastChecks(theme = {}) {
   const lightBackground = colors.light.backgroundColor;
   const darkPrimary = colors.dark.primaryColor;
   const darkBackground = colors.dark.backgroundColor;
+  // Dark-mode primary text: Classic uses ramp step 400, IntraFind mixes the
+  // primary with 40 % white (--if-primary-fg, styles/looks/intrafind.css).
   // Unparsable primary: keep the primary itself, so the check reports "not checked".
   const darkPrimaryText =
     darkPrimary === UNRESOLVED_REFERENCE
       ? darkPrimary
-      : (estimateRampStep(darkPrimary, 400) ?? darkPrimary);
+      : ((look === 'intrafind'
+          ? toHex(mixOklab(darkPrimary, '#ffffff', 0.6))
+          : estimateRampStep(darkPrimary, 400)) ?? darkPrimary);
 
   return [
     // A translucent primary shows the page through it: check white text on what is shown.

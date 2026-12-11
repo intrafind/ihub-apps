@@ -713,6 +713,27 @@ In dark mode, a key you do not set in `darkMode` works like this:
 
 Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. iHub refuses to save a value that is not a colour, such as `e30613` without `#`.
 
+### Look
+
+> Preview: the look picker appears only while the internal switch `features.intrafindLook` is on. It is not on **Admin → Features**; nightly, demo and test builds turn it on with `IHUB_FEATURES__INTRAFIND_LOOK=true` ([Environment variables](environment-variables.md#features)). With it off, iHub always shows the Classic look.
+
+At the top of **Theme & styles**, **Look** chooses how iHub looks:
+
+- **IntraFind**: the colours, font (Lato) and shapes of iFinder.
+- **Classic**: the look of earlier versions.
+
+Each choice shows a light and a dark strip with its colours. Your own colours (`primaryColor` and the others) apply to both looks. Save the page to apply the choice.
+
+```json
+"theme": {
+  "look": "intrafind"
+}
+```
+
+`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind while the switch is on; the shipped `ui.json` has no key.
+
+In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": every install stores them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
+
 ### Check the contrast
 
 Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too. A pair with a `color()` value, such as `color(display-p3 1 0 0)`, is listed as **Not checked**. The check uses your `cssVariables` overrides of the theme colours, such as `ih-primary`. An override that points to another variable, such as `var(--brand)`, is listed as **Not checked**, because only the browser knows its value.

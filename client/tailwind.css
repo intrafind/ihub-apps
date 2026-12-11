@@ -24,6 +24,13 @@
  */
 @import './src/styles/tokens.css';
 
+/*
+ * The IntraFind look (`<html data-look="intrafind">`): token values only, no
+ * component styles. Unlayered and after tokens.css, so it wins over the
+ * Classic defaults at equal specificity. Reference: docs/design-tokens.md.
+ */
+@import './src/styles/looks/intrafind.css';
+
 /* Template scan paths — the v3 `content` globs, relative to this file. */
 @source './index.html';
 @source './src/**/*.{js,ts,jsx,tsx}';
@@ -141,6 +148,16 @@
   --color-button-secondary-fg: var(--if-button-secondary-fg);
   --color-button-secondary-border: var(--if-button-secondary-border);
   --color-scrim: var(--if-scrim);
+  --color-scrim-modal: var(--if-scrim-modal);
+  --color-action: var(--if-action);
+  --color-action-hover: var(--if-action-hover);
+  --color-action-fg: var(--if-action-fg);
+  --color-action-ring: var(--if-action-ring);
+  --color-chip: var(--if-chip);
+  --color-chip-fg: var(--if-chip-fg);
+  --color-neutral-control: var(--if-neutral-control);
+  --color-neutral-control-hover: var(--if-neutral-control-hover);
+  --color-neutral-control-fg: var(--if-neutral-control-fg);
   --color-star: var(--if-star);
 
   --color-admin-accent: var(--if-primary);
@@ -148,6 +165,18 @@
   /* Focus rings, links and icons on the dark admin surfaces (Classic
      indigo-400: 4.92:1 on gray-800, 5.95:1 on gray-900); follows the primary. */
   --color-admin-accent-fg-dark: var(--if-primary-400);
+
+  /* Text utilities of the primary ramp read the text tokens (tokens.css), so a
+     look can keep its fills and still give text 4.5:1. */
+  --text-color-primary: var(--if-primary-text);
+  --text-color-admin-accent: var(--if-primary-text);
+  --text-color-admin-accent-fg-dark: var(--if-primary-text-400);
+  --text-color-indigo-300: var(--if-primary-text-300);
+  --text-color-indigo-400: var(--if-primary-text-400);
+  --text-color-indigo-500: var(--if-primary-text-500);
+  --text-color-indigo-600: var(--if-primary-text-600);
+  --text-color-indigo-700: var(--if-primary-text-700);
+  --text-color-indigo-800: var(--if-primary-text-800);
 
   --color-indigo-50: var(--if-primary-50);
   --color-indigo-100: var(--if-primary-100);
@@ -175,6 +204,46 @@
 
   --leading-prose: var(--if-leading-prose);
   --radius-control: var(--if-radius-control);
+  --radius-composer: var(--if-radius-composer);
+  --radius-card: var(--if-radius-card);
+
+  /*
+   * Elevation. Tailwind writes a shadow's value into each utility, so a look
+   * can only change it when the utility reads a token. Each size reads
+   * `--if-shadow-<size>` and falls back to Tailwind's own value, written out
+   * with its `--tw-shadow-color` hook. The Classic look sets no shadow token,
+   * so the fallback applies at the element and a shadow colour
+   * (`shadow-gray-900/20`) still tints it; the compiled Classic CSS is the
+   * same as without tokens. The IntraFind look sets the tokens
+   * (looks/intrafind.css); there a shadow colour does not tint.
+   */
+  --shadow: var(
+    --if-shadow-sm,
+    0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-xs: var(--if-shadow-xs, 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05)));
+  --shadow-sm: var(
+    --if-shadow-sm,
+    0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-md: var(
+    --if-shadow-md,
+    0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-lg: var(
+    --if-shadow-lg,
+    0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-xl: var(
+    --if-shadow-xl,
+    0 20px 25px -5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 8px 10px -6px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-2xl: var(--if-shadow-2xl, 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25)));
 }
 
 /*
@@ -187,6 +256,18 @@
 @theme inline {
   --color-admin-control-border: var(--color-gray-500);
   --color-admin-control-border-dark: var(--color-gray-400);
+
+  /* Text and hover fills on the fixed admin surfaces (white, gray-800): the
+     gray pairs the admin pages use, as named roles. They follow the look's
+     gray ramp, not the customer's text colour, because the surfaces are fixed. */
+  --color-admin-fg: var(--color-gray-900);
+  --color-admin-fg-dark: var(--color-gray-100);
+  --color-admin-fg-secondary: var(--color-gray-600);
+  --color-admin-fg-secondary-dark: var(--color-gray-400);
+  --color-admin-fg-muted: var(--color-gray-500);
+  --color-admin-fg-muted-dark: var(--color-gray-400);
+  --color-admin-hover: var(--color-gray-50);
+  --color-admin-hover-dark: var(--color-gray-800);
 }
 
 /*
@@ -203,7 +284,7 @@
   ::before,
   ::backdrop,
   ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
+    border-color: var(--if-border-default, var(--color-gray-200, currentcolor));
   }
 
   /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3.

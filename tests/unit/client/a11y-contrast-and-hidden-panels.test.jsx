@@ -98,7 +98,8 @@ describe('contrast tokens', () => {
     const start = tokens.indexOf(`${selector} {`);
     return tokens.slice(start, tokens.indexOf('\n}', start));
   };
-  const rootBlock = block(':root');
+  // The Classic rule opens with `:root,\n:where([data-look='classic']) {`.
+  const rootBlock = block(":where([data-look='classic'])");
   const darkBlock = block("[data-theme='dark']");
   const gray = step =>
     oklchToRgb(new RegExp(`--if-gray-${step}: (oklch\\([^)]*\\))`).exec(rootBlock)[1]);

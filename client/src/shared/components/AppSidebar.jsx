@@ -52,13 +52,23 @@ const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
 
 // Navigation entries are real links (open-in-new-tab, middle click, history)
 // like the header links they replace; external targets open in a new tab.
+/**
+ * The marker of the active navigation row: an inset bar in the primary colour
+ * on the left. Its width is a token (`--if-nav-marker`): 0 in the Classic look,
+ * 4 px in the IntraFind look, so the active row is not told by colour alone.
+ */
+const ACTIVE_ROW_MARKER = 'shadow-[inset_var(--if-nav-marker)_0_0_var(--if-primary)]';
+
+/** The weight of the active row's label (`--if-nav-active-weight`: 500 Classic, 600 IntraFind). */
+const ACTIVE_ROW_WEIGHT = 'font-(weight:--if-nav-active-weight)';
+
 // Active fill, text and badge are token pairs derived together from a
 // customised page colour (bg-nav-active, text-nav-active-primary*).
 function NavItem({ icon, label, to, external = false, onClick, active, badge = null }) {
-  const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left ${
+  const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
     active
-      ? 'bg-nav-active text-nav-active-primary-strong'
-      : 'text-fg-secondary hover:bg-sunken-hover'
+      ? `bg-nav-active text-nav-active-primary-strong ${ACTIVE_ROW_WEIGHT} ${ACTIVE_ROW_MARKER}`
+      : 'font-medium text-fg-secondary hover:bg-sunken-hover'
   }`;
   const content = (
     <>
@@ -956,7 +966,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                 <div
                   key={app.id}
                   className={`flex items-center rounded-lg transition-colors ${
-                    isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
+                    isActive ? `bg-nav-active ${ACTIVE_ROW_MARKER}` : 'hover:bg-sunken-hover'
                   }`}
                 >
                   <Link
@@ -1045,7 +1055,7 @@ export default function AppSidebar({ mobileOpen = false, onMobileClose = () => {
                     <div
                       key={chat.id}
                       className={`group flex items-center rounded-lg transition-colors ${
-                        isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
+                        isActive ? `bg-nav-active ${ACTIVE_ROW_MARKER}` : 'hover:bg-sunken-hover'
                       }`}
                     >
                       {renamingChatId === chat.id ? (
