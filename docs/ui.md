@@ -809,12 +809,12 @@ The server checks every token and its contrast again when you save. A refused to
 2. Under **Sync from iFinder**, turn on **Sync colours from iFinder**, then **Save** the page. iHub syncs right after saving.
 3. To sync at once without changing anything, select **Sync now**.
 
-iHub then syncs once a day. The box shows **Synced from iFinder on** with the time, and how many values are in use. If a sync fails, the box says why, and iHub keeps the colours of the last good sync. After a failed daily sync, iHub tries again after one hour.
+iHub then syncs once a day. The box shows **Synced from iFinder on** with the time, and how many values are in use. If a sync fails, the box says why, and iHub keeps the colours of the last good sync. After a failed daily sync, iHub tries again after one hour. After three failures in a row for the same reason, it waits for the next daily sync instead, until a sync works or you select **Sync now**.
 
 Good to know:
 
 - iHub checks and maps the values exactly like an [imported theme file](#import-your-ifinder-theme). Your own `theme.*` colours still win.
-- iFinder only gives its colours to a signed-in user. iHub signs in as the admin who last selected **Sync now** or saved with the sync on, the same way as for iFinder search. The box names that admin. If that account is deleted or deactivated, the daily sync stops until another admin syncs.
+- iFinder only gives its colours to a signed-in user. With the sync on, iHub signs in as the last admin whose **Sync now** or save worked, the same way as for iFinder search. A sync that iFinder refuses does not change who that is. The box names that admin. If that account is deleted, deactivated or no longer an admin, the daily sync stops until another admin syncs. Turning the sync off and saving removes the stored admin.
 - The sync uses the SSL and proxy settings (**Admin → System → SSL**). For an iFinder with its own certificate authority, add its host to the SSL whitelist.
 - Importing a theme file switches the sync off, so the sync does not replace the file's colours. To remove synced colours, turn the sync off and select **Remove synced colours**.
 

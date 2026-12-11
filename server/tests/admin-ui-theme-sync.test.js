@@ -8,7 +8,8 @@
  *   `POST /api/admin/ui/theme/_sync-from-ifinder`: admins only,
  *   errors as problem+json with registry codes;
  * - the full UI save: a sync that ran after the form loaded does not make its
- *   save fail (412), and the save keeps what the sync stored.
+ *   save fail (412), and the save keeps what the sync stored; a save with the
+ *   sync off forgets the identity the daily run signs in as.
  *
  * Native ESM, so `jest.unstable_mockModule` + dynamic imports.
  */
@@ -62,9 +63,11 @@ const describeThemeSync = jest.fn(async () => ({
   nextSyncAt: null,
   runAsName: null
 }));
+const forgetThemeSyncIdentity = jest.fn(async () => true);
 jest.unstable_mockModule('../services/theme/ifinderThemeSync.js', () => ({
   syncThemeFromIfinder,
-  describeThemeSync
+  describeThemeSync,
+  forgetThemeSyncIdentity
 }));
 
 const { default: registerAdminUIRoutes, uiRevisionOf } = await import('../routes/admin/ui.js');
@@ -98,6 +101,7 @@ beforeEach(() => {
   state.configured = true;
   syncThemeFromIfinder.mockReset();
   describeThemeSync.mockClear();
+  forgetThemeSyncIdentity.mockClear();
 });
 
 describe('POST /api/admin/ui/theme/_sync-from-ifinder', () => {
@@ -147,9 +151,19 @@ describe('POST /api/admin/ui/theme/_sync-from-ifinder', () => {
     expect(res.body.success).toBeUndefined();
   });
 
+  test('a running daily run that found the sync off: 200 with outcome disabled', async () => {
+    syncThemeFromIfinder.mockResolvedValue({ outcome: 'disabled', theme: null });
+    const res = await request(app).post(SYNC).set('x-test-user', 'admin').expect(200);
+    expect(res.body).toMatchObject({
+      outcome: 'disabled',
+      theme: { imported: null, sync: null }
+    });
+  });
+
   test.each([
     ['failed', 'unauthorized'],
-    ['invalid', 'no_tokens']
+    ['invalid', 'no_tokens'],
+    ['invalid', 'too_many']
   ])('%s (%s): 502 THEME_SYNC_FAILED with the status and reason', async (status, reason) => {
     syncThemeFromIfinder.mockResolvedValue({ outcome: status, reason, theme: {} });
     const res = await request(app).post(SYNC).set('x-test-user', 'admin').expect(502);
@@ -232,6 +246,14 @@ describe('POST /api/admin/ui/config with the sync', () => {
       sync: { enabled: false, lastStatus: 'synced' },
       imported: file
     });
+  });
+
+  test('a save with the sync off forgets the stored identity; with it on, keeps it', async () => {
+    await save({ ...state.stored, theme: { sync: { enabled: false } } }).expect(204);
+    expect(forgetThemeSyncIdentity).toHaveBeenCalledTimes(1);
+    forgetThemeSyncIdentity.mockClear();
+    await save({ ...state.stored, theme: { sync: { enabled: true } } }).expect(204);
+    expect(forgetThemeSyncIdentity).not.toHaveBeenCalled();
   });
 
   test('a synced import the file does not have is not created by a form', async () => {

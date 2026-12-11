@@ -7211,6 +7211,7 @@
             "not_json": "iFinder hat etwas gesendet, das keine Farbwerte sind.",
             "wrong_version": "iFinder hat Farbwerte in einer Version gesendet, die iHub nicht kennt.",
             "no_tokens": "iFinder hat keinen Farbwert gesendet, den iHub verwenden kann.",
+            "too_many": "iFinder hat mehr als 64 Werte gesendet. iHub übernimmt keinen davon.",
             "unknown": "Die Synchronisierung ist fehlgeschlagen."
           }
         }

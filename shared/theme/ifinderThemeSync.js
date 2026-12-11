@@ -73,7 +73,8 @@ export const THEME_SYNC_REASONS = Object.freeze([
   'too_large',
   'not_json',
   'wrong_version',
-  'no_tokens'
+  'no_tokens',
+  'too_many'
 ]);
 
 const STATUS_SET = new Set(THEME_SYNC_STATUSES);

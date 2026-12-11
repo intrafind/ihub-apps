@@ -15,7 +15,10 @@
  *   Whitelist"): a self-signed iFinder works only when its host is whitelisted;
  * - a failed sync keeps the values of the last good one;
  * - the daily run signs in as the admin who last synced, and does nothing
- *   while the sync is off;
+ *   while the sync is off; a failed sync never changes who that is; an account
+ *   that is no longer an admin is not used; switching off forgets it;
+ * - the contrast guard runs over every look, as the save and the CSS do;
+ * - repeated failures of the daily run back off and leave ui.json alone;
  * - the outcome counter: closed labels, no host, URL or token on them, and the
  *   sign-in never in a log line.
  *
@@ -54,7 +57,15 @@ jest.unstable_mockModule('../services/scheduler/tasks/ownerPrincipal.js', () => 
   resolveOwnerPrincipal: task =>
     task.owner.userId === 'deleted-admin'
       ? { ok: false, code: 'OWNER_DELETED', action: 'disable' }
-      : { ok: true, user: { id: task.owner.userId, name: task.owner.name } }
+      : {
+          ok: true,
+          user: {
+            id: task.owner.userId,
+            name: task.owner.name,
+            // As enhanceUserWithPermissions leaves it, from the current groups.
+            isAdmin: task.owner.userId !== 'former-admin'
+          }
+        }
 }));
 jest.unstable_mockModule('../utils/logger.js', () => {
   const log =
@@ -70,12 +81,17 @@ const { initializeMetrics } = await import('../telemetry/metrics.js');
 const {
   fetchIfinderThemeTokens,
   syncThemeFromIfinder,
-  nextSyncAt,
+  nextSyncAt: nextSyncAtOf,
   IfinderThemeSyncSource,
   ThemeSyncError,
+  forgetThemeSyncIdentity,
+  readSyncState,
   SYNC_STATE_FILE,
   UI_FILE,
-  MAX_RESPONSE_BYTES
+  MAX_RESPONSE_BYTES,
+  MAX_HOURLY_RETRIES,
+  SYNC_INTERVAL_MS,
+  SYNC_RETRY_MS
 } = await import('../services/theme/ifinderThemeSync.js');
 
 const TOKENS_PATH = '/public-api/theme/api/v0/tokens';
@@ -444,7 +460,11 @@ describe('the daily run', () => {
     state.files[SYNC_STATE_FILE] = { runAs: { userId: 'admin', name: 'Ada Admin' } };
     const result = await syncThemeFromIfinder({ trigger: 'schedule' });
     expect(result.outcome).toBe('synced');
-    expect(getAuthorizationHeader).toHaveBeenCalledWith({ id: 'admin', name: 'Ada Admin' });
+    expect(getAuthorizationHeader).toHaveBeenCalledWith({
+      id: 'admin',
+      name: 'Ada Admin',
+      isAdmin: true
+    });
     expect(syncs()).toEqual([
       { 'ui.theme_sync.outcome': 'synced', 'ui.theme_sync.trigger': 'schedule' }
     ]);
@@ -471,6 +491,7 @@ describe('the daily run', () => {
   test('is due 24 hours after an attempt, 1 hour after a failed one, never while off', () => {
     const ui = lastAttempt => ({ theme: { sync: { enabled: true, ...lastAttempt } } });
     const cfg = state.ifinder;
+    const nextSyncAt = options => nextSyncAtOf({ state: {}, ...options });
     const at = Date.parse('2026-12-11T08:00:00.000Z');
     expect(nextSyncAt({ ui: ui({}), ifinder: cfg })).toBe(0);
     expect(
@@ -531,5 +552,163 @@ describe('telemetry labels', () => {
     const durations = meter.histograms['ihub.ui.theme.sync.duration'].record.mock.calls;
     expect(durations[0][1]).toEqual(recorded[0]);
     expect(durations[0][0]).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('who the daily run signs in as', () => {
+  const bea = { id: 'bea', name: 'Bea Admin', email: 'bea@example.com', isAdmin: true };
+
+  test('a failed sync by admin B leaves the identity of admin A', async () => {
+    await syncThemeFromIfinder({ user: admin });
+    expect(state.files[SYNC_STATE_FILE].runAs.userId).toBe('admin');
+    ifinder.reply = (req, res) => {
+      res.statusCode = 401;
+      res.end();
+    };
+    const result = await syncThemeFromIfinder({ user: bea });
+    expect(result).toMatchObject({ outcome: 'failed', reason: 'unauthorized' });
+    expect(state.files[SYNC_STATE_FILE].runAs.userId).toBe('admin');
+  });
+
+  test('a sign-in that cannot be created does not change it either', async () => {
+    await syncThemeFromIfinder({ user: admin });
+    getAuthorizationHeader.mockRejectedValueOnce(new Error('no token for bea'));
+    await syncThemeFromIfinder({ user: bea });
+    expect(state.files[SYNC_STATE_FILE].runAs.userId).toBe('admin');
+  });
+
+  test('a working sync by admin B takes over; 304 counts as working', async () => {
+    await syncThemeFromIfinder({ user: admin });
+    const result = await syncThemeFromIfinder({ user: bea });
+    expect(result.outcome).toBe('not_modified');
+    expect(state.files[SYNC_STATE_FILE].runAs).toEqual({
+      userId: 'bea',
+      name: 'Bea Admin',
+      authMode: 'local'
+    });
+  });
+
+  test('a manual sync while the sync is off keeps nobody for the daily run', async () => {
+    setUi({ title: {}, header: {}, footer: {}, theme: { sync: { enabled: false } } });
+    const result = await syncThemeFromIfinder({ user: admin });
+    expect(result.outcome).toBe('synced');
+    expect(state.files[SYNC_STATE_FILE].runAs).toBeUndefined();
+  });
+
+  test('an account that is no longer an admin is not used: failed, no_identity', async () => {
+    state.files[SYNC_STATE_FILE] = { runAs: { userId: 'former-admin', name: 'Former' } };
+    const result = await syncThemeFromIfinder({ trigger: 'schedule' });
+    expect(result).toMatchObject({ outcome: 'failed', reason: 'no_identity' });
+    expect(getAuthorizationHeader).not.toHaveBeenCalled();
+    expect(ifinder.requests).toHaveLength(0);
+  });
+
+  test('switching the sync off forgets the identity and the retries', async () => {
+    await syncThemeFromIfinder({ user: admin });
+    state.files[SYNC_STATE_FILE].retry = { key: 'failed:timeout', count: 2, at: 'x' };
+    await expect(forgetThemeSyncIdentity()).resolves.toBe(true);
+    expect(state.files[SYNC_STATE_FILE]).toEqual({ etag: 'W/"v1"' });
+    // Nothing stored: nothing written.
+    delete state.files[SYNC_STATE_FILE];
+    await expect(forgetThemeSyncIdentity()).resolves.toBe(false);
+    expect(state.files[SYNC_STATE_FILE]).toBeUndefined();
+  });
+});
+
+describe('what iHub takes', () => {
+  test('the contrast guard runs over every look: a token that fails in the other is dropped and counted', async () => {
+    // #f5f5f5 as the page passes against the IntraFind look's text, not Classic's.
+    setUi({
+      title: {},
+      header: {},
+      footer: {},
+      theme: { look: 'intrafind', sync: { enabled: true } }
+    });
+    ifinder.reply = (req, res) =>
+      res.end(
+        JSON.stringify({
+          version: 1,
+          tokens: { '--ifs-primary-color': '#00704a', '--ifs-page-color-background': '#f5f5f5' }
+        })
+      );
+    const result = await syncThemeFromIfinder({ user: admin });
+    expect(result.outcome).toBe('synced');
+    expect(storedTheme().imported.tokens).toEqual({ '--if-primary': '#00704a' });
+    expect(result.accepted).toBe(1);
+    expect(result.fallbacks).toBeGreaterThanOrEqual(1);
+  });
+
+  test('more values than allowed: invalid, too_many (not no_tokens)', async () => {
+    const tokens = {};
+    for (let i = 0; i < 65; i += 1) tokens[`--ifs-x-${i}`] = 'red';
+    tokens['--ifs-primary-color'] = '#00704a';
+    ifinder.reply = (req, res) => res.end(JSON.stringify({ version: 1, tokens }));
+    const result = await syncThemeFromIfinder({ user: admin });
+    expect(result).toMatchObject({ outcome: 'invalid', reason: 'too_many' });
+    expect(storedTheme().sync).toMatchObject({ lastStatus: 'invalid', lastReason: 'too_many' });
+  });
+});
+
+describe('retries of the daily run', () => {
+  const at = iso => () => new Date(iso);
+
+  test(`the same failure is retried hourly ${MAX_HOURLY_RETRIES} times, then daily; ui.json is written once`, async () => {
+    // Nobody to sign in as: the failure repeats until an admin syncs.
+    const first = '2026-12-11T08:00:00.000Z';
+    await syncThemeFromIfinder({ trigger: 'schedule', now: at(first) });
+    const written = structuredClone(state.files[UI_FILE]);
+    expect(written.theme.sync).toMatchObject({
+      lastStatus: 'failed',
+      lastReason: 'no_identity',
+      lastAttemptAt: first
+    });
+    let state1 = await readSyncState();
+    expect(nextSyncAtOf({ state: state1 })).toBe(Date.parse(first) + SYNC_RETRY_MS);
+
+    for (let run = 2; run <= MAX_HOURLY_RETRIES; run += 1) {
+      const when = new Date(Date.parse(first) + (run - 1) * SYNC_RETRY_MS).toISOString();
+      const result = await syncThemeFromIfinder({ trigger: 'schedule', now: at(when) });
+      expect(result).toMatchObject({ outcome: 'failed', reason: 'no_identity' });
+      // Nothing an admin sees changed: ui.json stays as it was.
+      expect(state.files[UI_FILE]).toEqual(written);
+      state1 = await readSyncState();
+      expect(state1.retry).toEqual({ key: 'failed:no_identity', count: run, at: when });
+    }
+    const lastTry = Date.parse(state1.retry.at);
+    // Backed off: the next attempt is the daily slot.
+    expect(nextSyncAtOf({ state: state1 })).toBe(lastTry + SYNC_INTERVAL_MS);
+  });
+
+  test('another reason starts the count afresh and is written', async () => {
+    await syncThemeFromIfinder({ trigger: 'schedule', now: at('2026-12-11T08:00:00.000Z') });
+    state.files[SYNC_STATE_FILE] = {
+      ...state.files[SYNC_STATE_FILE],
+      runAs: { userId: 'admin', name: 'Ada Admin' }
+    };
+    ifinder.reply = (req, res) => {
+      res.statusCode = 500;
+      res.end();
+    };
+    await syncThemeFromIfinder({ trigger: 'schedule', now: at('2026-12-11T09:00:00.000Z') });
+    expect(storedTheme().sync).toMatchObject({
+      lastReason: 'http_error',
+      lastAttemptAt: '2026-12-11T09:00:00.000Z'
+    });
+    expect(state.files[SYNC_STATE_FILE].retry.count).toBe(1);
+  });
+
+  test('a manual sync restarts the hourly retries; a working sync clears them', async () => {
+    state.files[SYNC_STATE_FILE] = {
+      retry: { key: 'failed:no_identity', count: MAX_HOURLY_RETRIES, at: '2026-12-11T10:00:00Z' }
+    };
+    getAuthorizationHeader.mockRejectedValueOnce(new Error('nope'));
+    await syncThemeFromIfinder({ user: admin, now: at('2026-12-11T11:00:00.000Z') });
+    expect(state.files[SYNC_STATE_FILE].retry).toEqual({
+      key: 'failed:auth_unavailable',
+      count: 1,
+      at: '2026-12-11T11:00:00.000Z'
+    });
+    await syncThemeFromIfinder({ user: admin });
+    expect(state.files[SYNC_STATE_FILE].retry).toBeUndefined();
   });
 });

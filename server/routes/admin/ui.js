@@ -26,7 +26,11 @@ import {
   keepServerOwnedSync,
   withoutServerOwnedSync
 } from '../../services/theme/themeSyncState.js';
-import { describeThemeSync, syncThemeFromIfinder } from '../../services/theme/ifinderThemeSync.js';
+import {
+  describeThemeSync,
+  forgetThemeSyncIdentity,
+  syncThemeFromIfinder
+} from '../../services/theme/ifinderThemeSync.js';
 import { isIFinderConfigured } from '../../services/integrations/ifinderConfig.js';
 import { findInvalidThemeColors } from '../../../shared/theme/themeValidation.js';
 
@@ -329,6 +333,10 @@ export default function registerAdminUIRoutes(app) {
     // Refresh the cache
     await configCache.refreshCacheEntry(UI_FILE);
 
+    // With the iFinder theme sync off, the daily run needs nobody to sign in
+    // as: the stored admin identity goes (#4233, personal data).
+    if (stored?.theme?.sync?.enabled !== true) await forgetThemeSyncIdentity();
+
     logAudit({
       req,
       action: 'update',
@@ -358,11 +366,15 @@ export default function registerAdminUIRoutes(app) {
   /**
    * Sync the theme from iFinder now (#4233): fetch iFinder's token values,
    * validate them and store them as `theme.imported` (`source: 'ifinder-sync'`).
-   * The admin who asks is who the daily run signs in to iFinder as from then on.
+   * When iFinder accepts the sign-in and the sync is on, the admin who asks is
+   * who the daily run signs in to iFinder as from then on.
    *
    * 200 with `{ outcome, accepted, rejected, fallbacks, theme: { imported, sync }, state }`
    * when iFinder answered with values (`synced`) or with "not changed"
-   * (`not_modified`). 409 THEME_SYNC_NOT_CONFIGURED without an iFinder
+   * (`not_modified`). A click while a sync is already running in this process
+   * (the daily run, or another admin's click) gets that run's result instead of
+   * starting another, so the 200 can also be `{ outcome: 'disabled' }`: a daily
+   * run that found the sync switched off; nothing was asked or stored. 409 THEME_SYNC_NOT_CONFIGURED without an iFinder
    * integration; 502 THEME_SYNC_FAILED (`details: { status, reason }`) when
    * iFinder could not be asked, refused, or sent nothing usable: the colours of
    * the last good sync stay, and `theme.sync` records the failure.

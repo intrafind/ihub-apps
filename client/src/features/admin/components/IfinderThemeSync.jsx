@@ -26,6 +26,7 @@ const REASON_FALLBACKS = {
   not_json: 'iFinder sent something that is not colour values.',
   wrong_version: 'iFinder sent colour values in a version iHub does not know.',
   no_tokens: 'iFinder sent no colour value iHub can use.',
+  too_many: 'iFinder sent more than 64 values. iHub takes none of them.',
   unknown: 'The sync failed.'
 };
 

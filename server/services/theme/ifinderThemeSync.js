@@ -13,23 +13,30 @@
  *    the shared OIDC provider's token exchange. iFinder's token address needs
  *    an authenticated user and iHub has no service account for iFinder, so the
  *    sync signs in as a person: the admin who clicks **Sync now** (or saves
- *    with the sync on), and the daily run as the admin who last did. That
- *    admin is kept, server-only, in `contents/data/ifinder-theme-sync.json`
- *    (never in `ui.json`, which every visitor can read), and is looked up again
- *    on every run, exactly like the owner of a scheduled task
- *    (`scheduler/tasks/ownerPrincipal.js`): a deleted or deactivated account
- *    stops the daily sync.
+ *    with the sync on), and the daily run as the last admin whose sync worked
+ *    while the sync was on. That admin is kept, server-only, in
+ *    `contents/data/ifinder-theme-sync.json` (never in `ui.json`, which every
+ *    visitor can read), only after iFinder accepted the sign-in, and is
+ *    removed when the sync is switched off (`forgetThemeSyncIdentity`). It is
+ *    looked up again on every run, exactly like the owner of a scheduled task
+ *    (`scheduler/tasks/ownerPrincipal.js`): a deleted or deactivated account,
+ *    or one that is no longer an admin, stops the daily sync.
  * 3. `GET <base>/public-api/theme/api/v0/tokens` through `httpFetch()`, so the
  *    SSL whitelist (`ssl.ignoreInvalidCertificates` + `ssl.domainWhitelist`)
  *    and the proxy apply; with a timeout, `If-None-Match` from the last
  *    sync, no redirects, and a size cap on the answer.
  * 4. Validates and maps the tokens with the same rules as the file import
- *    (`validateIfinderTokens`, `guardContrast`) and stores them as
+ *    (`validateIfinderTokens`, `guardContrast` over every look, as the save
+ *    validation and `/api/theme.css` do) and stores them as
  *    `theme.imported = { source: 'ifinder-sync', importedAt, tokens }`, so
  *    `/api/theme.css` applies them with no further change.
  * 5. Stores how it went in `theme.sync` (`lastSyncedAt`, `lastAttemptAt`,
  *    `lastStatus`, `lastReason`). A failed or invalid sync changes only these:
- *    the colours of the last good sync stay.
+ *    the colours of the last good sync stay. The daily run retries a failure
+ *    after one hour, at most {@link MAX_HOURLY_RETRIES} times in a row for the
+ *    same reason; then only at the daily slot, until a sync works or an admin
+ *    syncs by hand. A daily-run failure that repeats the stored one leaves
+ *    `ui.json` as it is: only the server-only state records the attempt.
  *
  * Telemetry: a `ui.theme.sync` span (a root span for the daily run) with the
  * `GET` CLIENT span of the HTTP instrumentation under it,
@@ -50,7 +57,7 @@ import { ownerSnapshot, resolveOwnerPrincipal } from '../scheduler/tasks/ownerPr
 import { isAbortedRequest, networkErrorClass } from '../../telemetry/networkErrors.js';
 import { recordThemeSync } from '../../telemetry/metrics.js';
 import { withThemeSyncSpan } from '../../telemetry/traces.js';
-import { resolveLook } from '../../../shared/looks.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { guardContrast, validateIfinderTokens } from '../../../shared/theme/ifinderTokens.js';
 import { IMPORT_SOURCE_SYNC } from '../../../shared/theme/ifinderThemeImport.js';
 import {
@@ -81,6 +88,21 @@ export const SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 /** After a failed or invalid daily run, the next attempt comes after 1 hour. */
 export const SYNC_RETRY_MS = 60 * 60 * 1000;
+
+/**
+ * How many times in a row the same failure is retried hourly. After that the
+ * daily run waits for its daily slot, until a sync works or an admin syncs.
+ */
+export const MAX_HOURLY_RETRIES = 3;
+
+/**
+ * The server-only sync state as last read or written in this process, for
+ * {@link nextSyncAt} (which the scheduler calls synchronously). Only the
+ * scheduler-lock owner runs the daily sync, and it reads the file before each
+ * tick, so another process's copy is never used to schedule.
+ * @type {{ runAs?: Object, etag?: string, retry?: { key: string, count: number, at: string } }|null}
+ */
+let cachedState = null;
 
 /**
  * A sync that did not get usable values from iFinder.
@@ -211,9 +233,10 @@ export async function fetchIfinderThemeTokens({
  * Reads the server-only sync state.
  * @returns {Promise<{ runAs?: Object, etag?: string }>}
  */
-async function readSyncState() {
+export async function readSyncState() {
   const state = await configStore.readJson(SYNC_STATE_FILE);
-  return state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  cachedState = state && typeof state === 'object' && !Array.isArray(state) ? state : {};
+  return cachedState;
 }
 
 /**
@@ -221,7 +244,7 @@ async function readSyncState() {
  * @param {Object} changes - Fields to set; `undefined` removes a field
  */
 async function updateSyncState(changes) {
-  await configStore.updateJson(SYNC_STATE_FILE, current => {
+  const { data } = await configStore.updateJson(SYNC_STATE_FILE, current => {
     const next = { ...(current && typeof current === 'object' ? current : {}) };
     for (const [key, value] of Object.entries(changes)) {
       if (value === undefined) delete next[key];
@@ -229,6 +252,36 @@ async function updateSyncState(changes) {
     }
     return next;
   });
+  if (data && typeof data === 'object') cachedState = data;
+}
+
+/**
+ * The identity the daily run signs in as, reduced to what signing in needs:
+ * the id (lookup of the account and of a stored iFinder token), user name and
+ * email (either can be the JWT subject, `jwtSubjectField`), the groups (an
+ * external account's admin rights and permissions, which iHub cannot look up
+ * without a sign-in), the sign-in mode and provider (which token exchange),
+ * whether `users.json` held the account, and the name the box shows.
+ *
+ * @param {Object} user - `req.user` of the admin
+ * @returns {Object}
+ */
+function identitySnapshot(user) {
+  const { identityMode: _identityMode, ...snapshot } = ownerSnapshot(user, 'default');
+  return snapshot;
+}
+
+/**
+ * Removes the identity the daily run signs in as, and its retry state: called
+ * when the sync is switched off. Writes nothing when none is stored.
+ *
+ * @returns {Promise<boolean>} whether an identity was removed
+ */
+export async function forgetThemeSyncIdentity() {
+  const state = await readSyncState();
+  if (!state.runAs && !state.retry) return false;
+  await updateSyncState({ runAs: undefined, retry: undefined });
+  return Boolean(state.runAs);
 }
 
 /**
@@ -244,6 +297,9 @@ function principalFor(user, state) {
   if (!state.runAs) throw new ThemeSyncError('failed', 'no_identity');
   const resolved = resolveOwnerPrincipal({ owner: state.runAs });
   if (!resolved.ok) throw new ThemeSyncError('failed', 'no_identity');
+  // Rights as of now: a local account's groups come from users.json, an
+  // external account's from the snapshot of its last sync.
+  if (!isAdmin(resolved.user)) throw new ThemeSyncError('failed', 'no_identity');
   return resolved.user;
 }
 
@@ -300,7 +356,24 @@ async function runSync({ trigger, user, now }) {
   if (scheduled && ui.theme?.sync?.enabled !== true) return { outcome: 'disabled', theme: null };
 
   const at = now().toISOString();
+  const state = await readSyncState();
+
   const fail = async error => {
+    const key = `${error.status}:${error.reason}`;
+    // A manual sync starts the hourly retries afresh; the daily run counts
+    // the same failure in a row.
+    const count = !scheduled ? 1 : state.retry?.key === key ? state.retry.count + 1 : 1;
+    await updateSyncState({ retry: { key, count, at } });
+    const stored = ui.theme?.sync || {};
+    if (
+      scheduled &&
+      count > 1 &&
+      stored.lastStatus === error.status &&
+      stored.lastReason === error.reason
+    ) {
+      // Nothing an admin sees changed: leave ui.json alone.
+      return { outcome: error.status, reason: error.reason, theme: ui.theme ?? null };
+    }
     const { written, theme } = await writeOutcome({
       status: error.status,
       reason: error.reason,
@@ -311,10 +384,21 @@ async function runSync({ trigger, user, now }) {
     return { outcome: error.status, reason: error.reason, theme };
   };
 
+  /**
+   * After iFinder accepted the sign-in: forget the retries, and keep the admin
+   * who synced as the daily run's identity while the sync is on.
+   * @param {Object|null} theme - The stored theme
+   * @param {Object} [changes] - Further state changes (the ETag)
+   */
+  const succeeded = async (theme, changes = {}) => {
+    const next = { retry: undefined, ...changes };
+    if (user && theme?.sync?.enabled === true) next.runAs = identitySnapshot(user);
+    await updateSyncState(next);
+  };
+
   const ifinder = getIFinderConfig();
   if (!isIFinderConfigured(ifinder)) return fail(new ThemeSyncError('failed', 'not_configured'));
 
-  const state = await readSyncState();
   let principal;
   try {
     principal = principalFor(user, state);
@@ -333,11 +417,6 @@ async function runSync({ trigger, user, now }) {
       code: typeof error?.code === 'string' ? error.code : undefined
     });
     return fail(new ThemeSyncError('failed', 'auth_unavailable'));
-  }
-
-  if (user) {
-    // The admin who synced is who the daily run signs in as from now on.
-    await updateSyncState({ runAs: ownerSnapshot(user, 'default') });
   }
 
   let answer;
@@ -365,15 +444,21 @@ async function runSync({ trigger, user, now }) {
       requireEnabled: scheduled
     });
     if (scheduled && !written) return { outcome: 'disabled', theme };
+    await succeeded(theme);
     return { outcome: 'not_modified', theme };
   }
 
   const { accepted, rejected } = validateIfinderTokens(answer.tokens);
   if (Object.keys(accepted).length === 0) {
+    const tooMany = rejected.some(entry => entry.reason === 'too-many');
+    return fail(new ThemeSyncError('invalid', tooMany ? 'too_many' : 'no_tokens'));
+  }
+  // Every look, as the save validation and /api/theme.css guard it: the
+  // stored tokens, the counts and what renders agree whichever look is chosen.
+  const guarded = guardContrast(accepted);
+  if (Object.keys(guarded.tokens).length === 0) {
     return fail(new ThemeSyncError('invalid', 'no_tokens'));
   }
-  const look = resolveLook(ui.theme);
-  const guarded = guardContrast(accepted, look);
   const { written, theme } = await writeOutcome({
     status: 'synced',
     tokens: guarded.tokens,
@@ -381,7 +466,7 @@ async function runSync({ trigger, user, now }) {
     requireEnabled: scheduled
   });
   if (scheduled && !written) return { outcome: 'disabled', theme };
-  await updateSyncState({ etag: answer.etag || undefined });
+  await succeeded(theme, { etag: answer.etag || undefined });
   logger.info('iFinder theme synced', {
     component: COMPONENT,
     trigger,
@@ -446,24 +531,36 @@ export function syncThemeFromIfinder({
 }
 
 /**
- * When the daily run is due next, or null when it does not run: the internal
- * switch is off, the sync is off, or no iFinder integration is set up.
+ * When the daily run is due next, or null when it does not run: the sync is
+ * off, or no iFinder integration is set up.
+ *
+ * 24 hours after the last attempt; after a failure 1 hour, until the same
+ * failure came {@link MAX_HOURLY_RETRIES} times in a row: then 24 hours again.
+ * The last attempt is the later of `theme.sync.lastAttemptAt` and the
+ * server-only retry record (a repeated failure does not rewrite `ui.json`).
  *
  * @param {Object} [options]
  * @param {Object} [options.ui] - `ui.json`
  * @param {Object} [options.ifinder] - `getIFinderConfig()`
+ * @param {Object|null} [options.state] - The server-only state (default: as last read)
  * @returns {number|null} epoch milliseconds; 0 when it has never run
  */
 export function nextSyncAt({
   ui = configCache.getUI?.()?.data,
-  ifinder = getIFinderConfig()
+  ifinder = getIFinderConfig(),
+  state = cachedState
 } = {}) {
   const sync = ui?.theme?.sync;
   if (sync?.enabled !== true || !isIFinderConfigured(ifinder)) return null;
-  const last = Date.parse(sync.lastAttemptAt || '');
-  if (Number.isNaN(last)) return 0;
+  const attempted = Date.parse(sync.lastAttemptAt || '');
+  if (Number.isNaN(attempted)) return 0;
   const failed = sync.lastStatus === 'failed' || sync.lastStatus === 'invalid';
-  return last + (failed ? SYNC_RETRY_MS : SYNC_INTERVAL_MS);
+  if (!failed) return attempted + SYNC_INTERVAL_MS;
+  const retry = state?.retry;
+  const retried = Date.parse(retry?.at || '');
+  const last = Number.isNaN(retried) ? attempted : Math.max(attempted, retried);
+  const backedOff = (retry?.count ?? 0) >= MAX_HOURLY_RETRIES;
+  return last + (backedOff ? SYNC_INTERVAL_MS : SYNC_RETRY_MS);
 }
 
 /**
@@ -478,7 +575,7 @@ export async function describeThemeSync() {
   const ui = configCache.getUI?.()?.data || {};
   const sync = ui.theme?.sync || {};
   const state = await readSyncState();
-  const next = nextSyncAt({ ui });
+  const next = nextSyncAt({ ui, state });
   return {
     available: isIFinderConfigured(),
     enabled: sync.enabled === true,
@@ -505,11 +602,14 @@ export class IfinderThemeSyncSource {
    * @param {Object} [options]
    * @param {typeof syncThemeFromIfinder} [options.sync] - Injectable for tests
    * @param {typeof nextSyncAt} [options.nextAt] - Injectable for tests
+   * @param {() => Promise<unknown>} [options.refresh] - Reads the server-only
+   *   state before a tick, so {@link nextSyncAt} sees this process's retries
    */
-  constructor({ sync = syncThemeFromIfinder, nextAt = nextSyncAt } = {}) {
+  constructor({ sync = syncThemeFromIfinder, nextAt = nextSyncAt, refresh = readSyncState } = {}) {
     this.id = THEME_SYNC_SOURCE_ID;
     this.sync = sync;
     this.nextAt = nextAt;
+    this.refresh = refresh;
     this.running = null;
   }
 
@@ -523,6 +623,15 @@ export class IfinderThemeSyncSource {
    */
   async runDue({ now }) {
     if (this.running) return;
+    try {
+      await this.refresh();
+    } catch (error) {
+      logger.warn('iFinder theme sync could not read its state', {
+        component: COMPONENT,
+        error: error.message
+      });
+      return;
+    }
     const due = this.nextAt();
     if (due === null || due > now) return;
     this.running = Promise.resolve()
