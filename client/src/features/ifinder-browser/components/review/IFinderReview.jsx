@@ -131,7 +131,7 @@ export default function IFinderReview({
       className="flex min-h-0 flex-1 flex-col"
       data-testid="ifinder-review"
     >
-      <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
         <button
           type="button"
           onClick={onBack}
@@ -146,12 +146,12 @@ export default function IFinderReview({
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="text-base font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+            className="text-base font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {t('ifinderBrowser.review.heading', { count: entries.length })}
           </h3>
           {profiles.length > 1 && (
-            <p className="text-sm text-gray-600 dark:text-gray-400">
+            <p className="text-sm text-fg-tertiary">
               {t('ifinderBrowser.review.fromProfiles', {
                 count: profiles.length,
                 list: profiles.map(profileNameOf).join(', ')

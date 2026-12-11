@@ -58,6 +58,10 @@ const TAB_FOCUS_RING =
 
 /** The title's text colour, as on main: the Modal's panel keeps its fixed white / gray-800. */
 const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
+/** Secondary text on the dialog's fixed surface (Modal: white, gray-800). */
+const SECONDARY_TEXT = 'text-gray-600 dark:text-gray-400';
+/** A tab's loading line on the dialog's fixed surface. */
+const LOADING_CLASS = 'px-6 py-4 text-sm text-gray-500 dark:text-gray-400';
 
 /**
  * @typedef {Object} ProjectItemApi
@@ -286,20 +290,14 @@ function AddProjectItemDialog({
   const renderTabContent = layoutProps => {
     if (!tab) {
       return (
-        <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
+        <p className={`px-6 py-4 text-sm ${SECONDARY_TEXT}`}>
           {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
         </p>
       );
     }
     if (isIFinderTab) {
       return (
-        <Suspense
-          fallback={
-            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-              {t('common.loading', 'Loading...')}
-            </p>
-          }
-        >
+        <Suspense fallback={<p className={LOADING_CLASS}>{t('common.loading', 'Loading...')}</p>}>
           <IFinderItemTab
             projectId={projectId}
             project={project}
@@ -330,13 +328,7 @@ function AddProjectItemDialog({
     }
     if (isCloudTab) {
       return (
-        <Suspense
-          fallback={
-            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-              {t('common.loading', 'Loading...')}
-            </p>
-          }
-        >
+        <Suspense fallback={<p className={LOADING_CLASS}>{t('common.loading', 'Loading...')}</p>}>
           <CloudItemTab
             key={tab.id}
             kind={tab.kind}
@@ -408,7 +400,7 @@ function AddProjectItemDialog({
                 // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
                 <>
                   {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
-                  <span className="font-normal text-gray-600 dark:text-gray-400">
+                  <span className={`font-normal ${SECONDARY_TEXT}`}>
                     {t('projects.addItem.toProject', 'to {{name}}', {
                       name: localizedText(project?.name, language) || projectId
                     })}

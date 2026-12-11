@@ -66,8 +66,11 @@ function AiAccessBadge({ item }) {
   );
 }
 
+/** The "New" badge of a row just added from iFinder. */
+const NEW_BADGE_CLASS = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200'; // palette-ok: no token has these pairs (bg-primary-subtle-strong is primary-900 at 50 %)
+
 /** The background of a row just added from iFinder (with its "New" badge). */
-const NEW_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/30';
+const NEW_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/30'; // palette-ok: on the table's fixed surface, whose text is fixed too; no token has this tint
 
 /**
  * The items of a project with their status and the actions that fit it:
@@ -212,7 +215,9 @@ function ProjectItemsTable({
           <div className="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">
             {item.name}
             {newItemIds?.has(item.id) && (
-              <span className="ml-2 inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 align-middle text-xs font-medium text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200">
+              <span
+                className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 align-middle text-xs font-medium ${NEW_BADGE_CLASS}`}
+              >
                 {t('projects.items.newBadge', 'New')}
               </span>
             )}

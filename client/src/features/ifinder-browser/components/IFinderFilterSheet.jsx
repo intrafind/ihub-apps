@@ -8,6 +8,9 @@ import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap';
 import { PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
+/** The dimmed browser behind the sheet: gray-900 at 40 %, black at 60 % in dark mode. */
+const SHEET_SCRIM_CLASS = 'bg-gray-900/40 dark:bg-black/60'; // palette-ok: no scrim token has this pair (bg-scrim is black at 50 %, 70 % in dark mode)
+
 /**
  * The filters on a phone (below 640 px, frontend.md 1.10; mockup s7): a
  * bottom sheet over the browser instead of the panel under "Filters (n)".
@@ -47,21 +50,21 @@ export default function IFinderFilterSheet({ total, onClose, children }) {
   });
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col justify-end bg-gray-900/40 dark:bg-black/60">
+    <div className={`absolute inset-0 z-30 flex flex-col justify-end ${SHEET_SCRIM_CLASS}`}>
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
         data-testid="ifinder-filter-sheet"
-        className="flex max-h-[85%] min-h-0 flex-col rounded-t-xl border-t border-gray-200 bg-white text-gray-900 shadow-xl dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+        className="flex max-h-[85%] min-h-0 flex-col rounded-t-xl border-t border-subtle-strong bg-surface text-fg shadow-xl"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <h3
             id={headingId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {t('ifinderBrowser.facets.title')}
           </h3>
@@ -69,13 +72,13 @@ export default function IFinderFilterSheet({ total, onClose, children }) {
             type="button"
             onClick={onClose}
             aria-label={t('ifinderBrowser.facets.close')}
-            className="min-h-11 min-w-11 rounded p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-gray-100"
+            className="min-h-11 min-w-11 rounded p-2 text-fg-tertiary hover:bg-subtle hover:text-fg"
           >
             <Icon name="x-mark" size="md" aria-hidden="true" />
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children(headingRef)}</div>
-        <div className="border-t border-gray-200 p-3 dark:border-gray-700">
+        <div className="border-t border-line p-3">
           <button
             type="button"
             onClick={onClose}

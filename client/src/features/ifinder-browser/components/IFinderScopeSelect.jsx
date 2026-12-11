@@ -5,6 +5,10 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
+import { PRIMARY_TINT_CLASS } from './toneClasses';
+
+/** The check mark of the chosen profile: primary-600, primary-300 in dark mode. */
+const CHOSEN_CHECK_CLASS = 'text-indigo-600 dark:text-indigo-300'; // palette-ok: no token has primary-600/primary-300 (text-primary-fg is primary-600/primary-400)
 
 /**
  * The profiles of the listing in the order the popup shows them: the user's
@@ -103,7 +107,7 @@ export default function IFinderScopeSelect({
   if (listing.items.length === 0) return null;
 
   const label = (
-    <span id={labelId} className="shrink-0 text-gray-600 dark:text-gray-300">
+    <span id={labelId} className="shrink-0 text-fg-muted-strong">
       {t('ifinderBrowser.scope.label')}
     </span>
   );
@@ -115,17 +119,17 @@ export default function IFinderScopeSelect({
           <Icon
             name="lock-closed"
             size="sm"
-            className="shrink-0 text-gray-500 dark:text-gray-400"
+            className="shrink-0 text-fg-muted"
             aria-hidden="true"
           />
         )}
         {label}
-        <span className="min-w-0 truncate font-medium text-gray-900 dark:text-gray-100">
+        <span className="min-w-0 truncate font-medium text-fg">
           {current?.name ?? listing.items[0].name}
         </span>
         {listing.fixed && (
           // Below md the row has no room for the note; a screen reader still reads it.
-          <span className="sr-only shrink-0 text-xs text-gray-600 md:not-sr-only dark:text-gray-400">
+          <span className="sr-only shrink-0 text-xs text-fg-tertiary md:not-sr-only">
             {t('ifinderBrowser.scope.fixed')}
           </span>
         )}
@@ -162,17 +166,12 @@ export default function IFinderScopeSelect({
       onClick={() => choose(option)}
       onMouseMove={() => setActive(index)}
       className={`flex cursor-pointer items-center justify-between gap-2 rounded px-3 py-2 text-sm pointer-coarse:min-h-11 ${
-        index === active ? 'bg-indigo-50 dark:bg-indigo-950/50' : ''
+        index === active ? PRIMARY_TINT_CLASS : ''
       }`}
     >
-      <span className="text-gray-900 dark:text-gray-100">{option.name}</span>
+      <span className="text-fg">{option.name}</span>
       {option.id === value && (
-        <Icon
-          name="check"
-          size="sm"
-          className="text-indigo-600 dark:text-indigo-300"
-          aria-hidden="true"
-        />
+        <Icon name="check" size="sm" className={CHOSEN_CHECK_CLASS} aria-hidden="true" />
       )}
     </li>
   );
@@ -192,23 +191,16 @@ export default function IFinderScopeSelect({
           if (open) close();
           else setOpen(true);
         }}
-        className="flex max-w-[18rem] items-center gap-1.5 rounded-l-md px-3 py-2 text-sm hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:outline-none pointer-coarse:min-h-11 dark:hover:bg-gray-700"
+        className="flex max-w-[18rem] items-center gap-1.5 rounded-l-md px-3 py-2 text-sm hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none pointer-coarse:min-h-11"
       >
         {label}
-        <span className="truncate font-medium text-gray-900 dark:text-gray-100">
-          {current?.name}
-        </span>
-        <Icon
-          name="chevron-down"
-          size="sm"
-          className="text-gray-500 dark:text-gray-400"
-          aria-hidden="true"
-        />
+        <span className="truncate font-medium text-fg">{current?.name}</span>
+        <Icon name="chevron-down" size="sm" className="text-fg-muted" aria-hidden="true" />
       </button>
       {open && (
         <div
           ref={popupRef}
-          className="absolute top-full left-0 z-20 mt-1 w-80 max-w-[90vw] rounded-md border border-gray-200 bg-white p-2 shadow-lg dark:border-gray-600 dark:bg-gray-800"
+          className="absolute top-full left-0 z-20 mt-1 w-80 max-w-[90vw] rounded-md border border-subtle-strong bg-surface p-2 shadow-lg"
         >
           <input
             ref={inputRef}
@@ -226,7 +218,7 @@ export default function IFinderScopeSelect({
               setActive(0);
             }}
             onKeyDown={onInputKeyDown}
-            className="mb-2 w-full rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100"
+            className="mb-2 w-full rounded-md border border-line-control bg-control px-2 py-1.5 text-sm text-fg pointer-coarse:min-h-11"
           />
           <ul
             id={listId}
@@ -238,7 +230,7 @@ export default function IFinderScopeSelect({
               <li role="presentation">
                 <span
                   id={defaultsId}
-                  className="block px-3 pt-1 pb-1 text-xs font-semibold text-gray-600 uppercase dark:text-gray-400"
+                  className="block px-3 pt-1 pb-1 text-xs font-semibold text-fg-tertiary uppercase"
                 >
                   {t('ifinderBrowser.scope.yourDefault')}
                 </span>
@@ -251,7 +243,7 @@ export default function IFinderScopeSelect({
               <li role="presentation">
                 <span
                   id={othersId}
-                  className="block px-3 pt-2 pb-1 text-xs font-semibold text-gray-600 uppercase dark:text-gray-400"
+                  className="block px-3 pt-2 pb-1 text-xs font-semibold text-fg-tertiary uppercase"
                 >
                   {t('ifinderBrowser.scope.profiles')}
                 </span>
@@ -264,12 +256,12 @@ export default function IFinderScopeSelect({
             )}
           </ul>
           {options.length === 0 && (
-            <p className="px-3 py-2 text-sm text-gray-700 dark:text-gray-300">
+            <p className="px-3 py-2 text-sm text-fg-secondary">
               {t('ifinderBrowser.scope.noMatch')}
             </p>
           )}
           {selectionCount > 0 && (
-            <p className="mt-2 border-t border-gray-200 px-3 pt-2 text-xs text-gray-600 dark:border-gray-600 dark:text-gray-400">
+            <p className="mt-2 border-t border-subtle-strong px-3 pt-2 text-xs text-fg-tertiary">
               {t('ifinderBrowser.scope.keepsSelection', { count: selectionCount })}
             </p>
           )}
