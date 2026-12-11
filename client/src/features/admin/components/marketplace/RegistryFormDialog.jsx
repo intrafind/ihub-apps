@@ -564,7 +564,7 @@ function RegistryFormDialog({ registry, onSave, onCancel }) {
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
+              className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover disabled:opacity-50 text-sm font-medium"
             >
               {saving ? t('common.saving', 'Saving...') : t('common.save', 'Save')}
             </button>
