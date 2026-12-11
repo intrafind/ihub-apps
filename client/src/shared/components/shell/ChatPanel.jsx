@@ -27,7 +27,8 @@ import { CHAT_GROUPS, chatRecencyGroup } from '../../../utils/chatGroups';
 import { deleteChat, renameChat } from '../../../api';
 import ChatTitleEditor from '../../../features/chat/components/ChatTitleEditor';
 import { ACTIVE_MARKER, ACTIVE_ROW_WEIGHT } from './navStyles';
-import useRailItems, { useConfiguredLinks } from './useRailItems';
+import { useConfiguredLinks } from './useRailItems';
+import AreaLinks from './AreaLinks';
 import { isExternalLink } from './areas';
 
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
@@ -61,57 +62,6 @@ function SectionHeader({ label, badge = null, open, onToggle }) {
 }
 
 /**
- * The rail's area items as panel rows, for the hosted mode, where the host's
- * rail replaces iHub's: Projects, Scheduled tasks (with the number of new runs)
- * and Library, each only where its feature is on for the viewer.
- *
- * @param {Object} props
- * @param {string} [props.area] - The current area.
- * @param {() => void} props.onNavigate
- * @returns {JSX.Element|null}
- */
-function AreaLinks({ area, onNavigate }) {
-  const { primary, bottom } = useRailItems(area);
-  const newRuns = bottom.find(item => item.id === 'notifications')?.badge || null;
-  const items = primary.filter(item => ['projects', 'tasks', 'library'].includes(item.id));
-  if (items.length === 0) return null;
-  return (
-    <ul className="px-2 pb-1" data-testid="chat-panel-areas">
-      {items.map(item => {
-        const badge = item.id === 'tasks' ? newRuns : null;
-        return (
-          <li key={item.id}>
-            <Link
-              to={item.to}
-              onClick={onNavigate}
-              aria-current={item.active ? 'page' : undefined}
-              className={`flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
-                item.active
-                  ? `bg-primary-subtle text-primary-fg ${ACTIVE_ROW_WEIGHT} ${ACTIVE_MARKER}`
-                  : 'font-medium text-fg-secondary hover:bg-sunken-hover'
-              }`}
-            >
-              <Icon
-                name={item.icon}
-                size="sm"
-                className={item.active ? 'text-primary-fg' : 'text-fg-muted'}
-              />
-              <span className="flex-1 min-w-0 truncate">{item.label}</span>
-              {badge && (
-                <span className="text-xs font-semibold text-primary-fg bg-primary-subtle rounded px-1.5">
-                  <span className="sr-only">, </span>
-                  {badge}
-                </span>
-              )}
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/**
  * The Chat panel of the shell (concept "AreaPanel", Chat area): New chat and
  * Create, the search over apps and chats, the favourite and featured apps,
  * the recent chats grouped by date, All chats, and the internal links an admin
@@ -122,13 +72,21 @@ function AreaLinks({ area, onNavigate }) {
  *
  * @param {Object} props
  * @param {() => void} [props.onNavigate] - Called when a link was followed (closes the drawer or the overlay).
+ * @param {() => void} [props.onCloseDrawer] - Closes only the phone drawer; called before a
+ *   dialog opens from the panel. The overlay (768–1089 px) stays open, so the dialog can hand
+ *   the focus back into the panel.
  * @param {string} [props.area] - The current area (marks the current area link).
  * @param {boolean} [props.withRailLinks=false] - The rail is hidden (the hosted mode): list what
  *   it would have offered, the gated areas (Projects, Scheduled tasks with its new runs, Library)
  *   and the external links.
  * @returns {JSX.Element}
  */
-export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks = false }) {
+export default function ChatPanel({
+  onNavigate = () => {},
+  onCloseDrawer = () => {},
+  area,
+  withRailLinks = false
+}) {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
   const { uiConfig } = useUIConfig();
@@ -337,8 +295,9 @@ export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks =
     (e, chat) => {
       e.preventDefault();
       e.stopPropagation();
-      // A drawer is a focus-trapped modal of its own; two traps on one Tab key is worse.
-      onNavigate();
+      // A drawer is a focus-trapped modal of its own; two traps on one Tab key is worse. The
+      // overlay stays: hiding it would leave the dialog's focus return on a hidden button.
+      onCloseDrawer();
       setConfirmDialog({
         title: t('chatHistory.deleteTitle', 'Delete chat'),
         message: t('chatHistory.deleteMessage', {
@@ -367,7 +326,7 @@ export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks =
         }
       });
     },
-    [t, untitledChatLabel, onNavigate, leaveDeletedChat]
+    [t, untitledChatLabel, onCloseDrawer, leaveDeletedChat]
   );
 
   // `/apps/:appId/c/:chatId` matches the app row as well as the chat row; only
@@ -532,7 +491,14 @@ export default function ChatPanel({ onNavigate = () => {}, area, withRailLinks =
 
         {/* Scrollable middle */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden flex flex-col pb-2">
-          {withRailLinks && <AreaLinks area={area} onNavigate={onNavigate} />}
+          {withRailLinks && (
+            <AreaLinks
+              area={area}
+              ids={['projects', 'tasks', 'library']}
+              onNavigate={onNavigate}
+              testId="chat-panel-areas"
+            />
+          )}
 
           {/* Apps */}
           <SectionHeader

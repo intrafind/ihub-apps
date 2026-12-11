@@ -32,8 +32,8 @@ After signing in you land on the start page.
 - **Apps** — your favorite apps first, then the apps your administrator features. **Browse all
   apps** opens the full list. The **?** button says what the card shows.
 - **Recent chats** — your latest chats. **All chats** opens the full chat history.
-- **Search with iFinder** — shown when your administrator connected iFinder. It opens iFinder
-  Search in a new tab.
+- **Search with iFinder** — shown when your administrator added a link to it. It opens the search
+  in a new tab.
 
 ### Finding your way around
 

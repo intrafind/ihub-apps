@@ -113,7 +113,6 @@
     "magicPrompt": "Magic prompt",
     "undo": "Undo",
     "share": "Share",
-    "menu": "Menu",
     "shortCode": "Short code",
     "includeSettings": "Include settings & variables",
     "expiresAt": "Expires At",
@@ -172,8 +171,6 @@
     "untitledFile": "Document {{index}}",
     "ok": "OK",
     "retry": "Retry",
-    "hideParameters": "Hide Parameters",
-    "showParameters": "Show Parameters",
     "confirm": "Confirm",
     "clearSelection": "Clear",
     "refresh": "Refresh",
@@ -583,7 +580,6 @@
     },
     "compareMode": {
       "toggle": "Compare Mode",
-      "disable": "Disable Compare Mode",
       "modelA": "Model A",
       "modelB": "Model B",
       "tooltip": "Compare responses from two different models side-by-side"

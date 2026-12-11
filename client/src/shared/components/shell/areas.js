@@ -89,8 +89,8 @@ export function panelForArea(area) {
  * In the hosted mode (`mode=family`, iHub inside iFinder) the host brings the
  * rail, so iHub shows none, on every page of the shell including the admin;
  * the panel then has to carry the area links the rail would have had, and an
- * area without a panel of its own (Tasks) shows the Chat panel instead, so no
- * page is left without navigation.
+ * area without a panel of its own (Tasks, the admin for a viewer without admin
+ * rights) shows the Chat panel instead, so no page is left without navigation.
  *
  * @param {Object} options
  * @param {string} options.pathname
@@ -113,7 +113,7 @@ export function shellPlan({
   const area = areaForPath(pathname);
   let panelKey = panelForArea(area);
   if (panelKey === 'admin' && !canAccessAdmin) panelKey = null;
-  if (hosted && panelKey === null && area !== 'admin') panelKey = 'chat';
+  if (hosted && panelKey === null) panelKey = 'chat';
   return { useShell, showRail: !hosted, area, panelKey, panelAreaLinks: hosted };
 }
 

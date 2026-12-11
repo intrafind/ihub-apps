@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect } from 'react';
+import { findOpenModal } from '../utils/openModal';
 
 /**
  * F6 / Shift+F6 region cycling for the whole app shell (WAI-ARIA landmark
@@ -134,6 +135,11 @@ export function focusRegion(name, element) {
 /**
  * Handles one F6 key press. Exported for tests.
  *
+ * While a modal dialog is open (a `Modal`, a `ConfirmDialog`, the disclaimer)
+ * the key is left alone: the page behind the dialog is not `inert`, and F6
+ * must not lead the focus out of a dialog that waits for an answer. The
+ * shell's own phone drawer is not such a dialog; it holds the regions.
+ *
  * @param {KeyboardEvent} event
  * @returns {boolean} Whether it moved the focus.
  */
@@ -144,6 +150,7 @@ export function handleRegionKey(event) {
     return true;
   }
   const doc = event.target?.ownerDocument || document;
+  if (findOpenModal(doc)) return false;
   const regions = cycleRegions(doc);
   if (regions.length === 0) return false;
   event.preventDefault();

@@ -4,6 +4,7 @@
 import { useState, useMemo, useEffect, Suspense, lazy } from 'react';
 import { Link, useLocation, Outlet, useSearchParams } from 'react-router-dom';
 import { useUIConfig } from '../contexts/UIConfigContext';
+import { usePlatformConfig } from '../contexts/PlatformConfigContext';
 import LanguageSelector from './LanguageSelector';
 import DarkModeToggle from './DarkModeToggle';
 import ContrastToggle from './ContrastToggle';
@@ -74,6 +75,7 @@ function LayoutShell() {
   const [searchParams] = useSearchParams();
   const { user, isAuthenticated } = useAuth();
   const featureFlags = useFeatureFlags();
+  const { platformConfig } = usePlatformConfig();
 
   // Clean up OAuth callback query parameters globally
   useOAuthCallbackCleanup();
@@ -131,9 +133,12 @@ function LayoutShell() {
   // independently scrolling content pane); classic-layout pages scroll the
   // document so the footer ends up after the content (#2289).
   const isAdminRoute = pathnameStartsWith(location.pathname, '/admin');
-  // AdminLayout renders its own skip link and <main>; the full-screen workflow
-  // editor sits outside it, so the shell has to provide both there.
-  const isStandaloneAdminPage = /\/admin\/workflows\/[^/]+\/edit\/?$/.test(location.pathname);
+  // AdminLayout renders the admin's <main> (the skip link's target) on every admin route; the
+  // full-screen workflow editor sits outside it, so the shell has to provide one there. With the
+  // workflows page switched off, the editor's URL is an unknown admin page inside AdminLayout.
+  const isStandaloneAdminPage =
+    /\/admin\/workflows\/[^/]+\/edit\/?$/.test(location.pathname) &&
+    platformConfig?.admin?.pages?.workflows !== false;
   const adminProvidesOwnMain = isAdminRoute && !isStandaloneAdminPage;
   const isSetupRoute = pathnameStartsWith(location.pathname, '/setup');
   const isLoginRoute = pathnameEquals(location.pathname, '/login');
@@ -273,12 +278,17 @@ function LayoutShell() {
             panelKey === 'admin'
               ? close => (
                   <Suspense fallback={null}>
-                    <AdminPanel onNavigate={close} />
+                    <AdminPanel onNavigate={close} withRailLinks={panelAreaLinks} />
                   </Suspense>
                 )
               : panelKey === 'chat'
-                ? close => (
-                    <ChatPanel onNavigate={close} area={area} withRailLinks={panelAreaLinks} />
+                ? (close, { closeDrawer }) => (
+                    <ChatPanel
+                      onNavigate={close}
+                      onCloseDrawer={closeDrawer}
+                      area={area}
+                      withRailLinks={panelAreaLinks}
+                    />
                   )
                 : null
           }

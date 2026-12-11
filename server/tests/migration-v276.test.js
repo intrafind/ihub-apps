@@ -141,6 +141,20 @@ describe('V276 intrafind_look', () => {
     assert.deepEqual(await readUi(), { theme: { look: 'classic' } });
   });
 
+  it('keeps Classic indigo when an install with custom CSS also changed the header colour', async () => {
+    await writeUi({
+      header: { defaultColor: '#a01010' },
+      customStyles: { css: '.x { color: red; }' },
+      theme: structuredClone(RELEASE_THEME)
+    });
+    await run();
+    const ui = await readUi();
+    assert.equal(ui.theme.look, 'classic');
+    assert.equal(ui.theme.primaryColor, undefined);
+    assert.equal(ui.theme.cssVariables?.['ih-primary'], undefined);
+    assert.equal(ui.header.defaultColor, '#a01010');
+  });
+
   it('changes nothing on a second run', async () => {
     await writeUi({
       header: { defaultColor: '#a01010' },

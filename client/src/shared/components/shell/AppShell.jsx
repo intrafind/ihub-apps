@@ -12,6 +12,7 @@ import BrandTitle from '../BrandTitle';
 import BrandMark from './BrandMark';
 import FamilyRail from './FamilyRail';
 import AreaPanel from './AreaPanel';
+import { findOpenModal, SHELL_DRAWER_ATTRIBUTE } from '../../utils/openModal';
 import {
   DOCKED_FROM,
   DRAWER_BELOW,
@@ -84,8 +85,10 @@ function storedOpen(panelKey) {
  * @param {string} props.area - The current area (`areaForPath`).
  * @param {'chat'|'admin'|null} props.panelKey - Which panel the area shows (stored state key).
  * @param {React.ReactNode} props.panel - The panel's content, or null for none.
- * @param {(close: () => void) => React.ReactNode} [props.renderPanel] - Like `panel`, given a
- *   function that closes the drawer or the overlay after a link was followed.
+ * @param {(close: () => void, options: { closeDrawer: () => void }) => React.ReactNode}
+ *   [props.renderPanel] - Like `panel`, given a function that closes the drawer or the
+ *   overlay after a link was followed, and one that closes only the phone drawer (before a
+ *   dialog opens from the panel: the overlay stays, so the focus can return into it).
  * @param {boolean} [props.showRail=true] - False in the hosted mode.
  * @param {React.ReactNode} props.children - The content column (it holds the page's `<main>`).
  * @returns {JSX.Element}
@@ -146,16 +149,21 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
 
   // The workspace pane folds the docked Chat panel below 1280 px when it opens
   // (once per tab session) and unfolds it when it closes. A fold the pane made
-  // is not stored, and a show by the user always wins.
+  // is not stored, and a show by the user always wins. Only a docked panel
+  // folds: below 1090 px the panel is an overlay or the drawer, closed while
+  // the pane is used, so there is nothing to fold (and nothing to announce).
   const autoCollapsedRef = useRef(false);
   const userShownRef = useRef(false);
   const dockedOpenRef = useRef(dockedOpen);
   dockedOpenRef.current = dockedOpen;
+  const isWideRef = useRef(isWide);
+  isWideRef.current = isWide;
   useEffect(() => {
     if (panelKey !== 'chat') return undefined;
     const onPane = event => {
       const detail = event.detail || {};
       if (detail.open) {
+        if (!isWideRef.current) return;
         let already = false;
         try {
           already = sessionStorage.getItem(SIDEBAR_SESSION_KEY) === 'true';
@@ -225,11 +233,12 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
     (target === 'show' ? showButtonRef : hideButtonRef).current?.focus();
   }, [dockedOpen, overlayOpen]);
 
-  // The overlay closes on Escape.
+  // The overlay closes on Escape, unless a dialog opened from it has the key (the dialog's own
+  // Escape listener is on the window and runs after this one on the document).
   useEffect(() => {
     if (!overlayOpen) return undefined;
     const onKey = event => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !findOpenModal()) {
         event.preventDefault();
         hidePanel();
       }
@@ -262,7 +271,9 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
     setOverlayOpen(false);
   }, []);
 
-  const panelContent = hasPanel ? renderPanel(closeTransient) : null;
+  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  const panelContent = hasPanel ? renderPanel(closeTransient, { closeDrawer }) : null;
   const drawerVisible = isPhone && drawerOpen;
   const contentInert = drawerVisible || (mode === 'overlay' && overlayOpen);
   const showLabel = t('shell.panel.show', 'Show panel');
@@ -295,6 +306,7 @@ export default function AppShell({ area, panelKey, renderPanel, showRail = true,
               role: 'dialog',
               'aria-modal': 'true',
               'aria-label': t('shell.drawer.label', 'Navigation'),
+              [SHELL_DRAWER_ATTRIBUTE]: '',
               hidden: !drawerOpen,
               inert: !drawerOpen ? true : undefined
             }
