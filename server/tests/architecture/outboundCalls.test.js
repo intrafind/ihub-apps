@@ -5,8 +5,7 @@
  * No outbound connection in the tools (`server/tools/`) and the run service
  * (`server/services/run/`) skips the SSL whitelist: a bare `fetch(`, an
  * `http.request(` / `https.request(` / `http.get(` / `https.get(` without an
- * agent of `createAgent()` or the options of `getTlsBypassOptions()`, or a
- * `new WebSocket(` without `getWebSocketTlsOptions(url)` merged into its
+ * agent of `createAgent()`, or a `new WebSocket(` without `getWebSocketTlsOptions(url)` merged into its
  * options fails this guard. Such a call ignores
  * `ssl.ignoreInvalidCertificates` and `ssl.domainWhitelist` (and the proxy
  * configuration), so a self-hosted endpoint with a private CA fails with
@@ -14,7 +13,9 @@
  * and the SSL Whitelist").
  *
  * The way to make one: `httpFetch()` / `createAgent()` of
- * `server/utils/httpConfig.js` for HTTP(S), `getWebSocketTlsOptions(url)`
+ * `server/utils/httpConfig.js` for HTTP(S) (both apply the proxy
+ * configuration; `getTlsBypassOptions()` alone does not, so it does not count
+ * for `http` / `https`), `getWebSocketTlsOptions(url)`
  * merged into the `ws` options for a WebSocket, `getTlsBypassOptions(url)` for
  * anything else. Those helpers are what `httpConfig.fetch-ssl-whitelist.test.js`
  * and `httpConfig.websocket-tls.test.js` test with a whitelisted and a
@@ -70,7 +71,8 @@ function patternNames(pattern) {
 }
 
 /**
- * A scope: its bindings and whether it is a function's (or the file's). A
+ * A scope: its bindings and whether it takes a `var` (a function's, a class
+ * static block's, or the file's). A
  * binding is `{ kind }`: what the name holds for its whole life, or null.
  * `helper` is a helper call's result (`const agent = createAgent(url)`),
  * `httpModule` the `http` or `https` module under another name (`import
@@ -105,7 +107,7 @@ class Scope {
     return undefined;
   }
 
-  /** The nearest function (or file) scope: where a `var` goes. */
+  /** The nearest function, static block or file scope: where a `var` goes. */
   get functionScope() {
     let scope = this;
     while (!scope.isFunction) scope = scope.parent;
@@ -161,6 +163,21 @@ const isHttpRequire = node =>
   node.arguments[0]?.type === 'Literal' &&
   HTTP_MODULES.has(node.arguments[0].value);
 
+/**
+ * Whether a node is the `http` or `https` module: `require('https')`, `await
+ * import('node:https')` or its `.default`.
+ */
+const isHttpModule = node => {
+  if (isHttpRequire(node)) return true;
+  const value = memberName(node ?? {}) === 'default' ? node.object : node;
+  const imported = value?.type === 'AwaitExpression' ? value.argument : null;
+  return (
+    imported?.type === 'ImportExpression' &&
+    imported.source.type === 'Literal' &&
+    HTTP_MODULES.has(imported.source.value)
+  );
+};
+
 /** The name of a property key or an import's imported name (`a`, `'a'`). */
 const keyName = node => node.name ?? node.value;
 
@@ -176,7 +193,7 @@ const keyName = node => node.name ?? node.value;
 function declaredKinds({ id, init }, helpers) {
   if (id.type === 'Identifier') {
     if (isHelperCall(init, helpers)) return [[id.name, 'helper']];
-    return [[id.name, isHttpRequire(init) ? 'httpModule' : null]];
+    return [[id.name, isHttpModule(init) ? 'httpModule' : null]];
   }
   if (id.type !== 'ObjectPattern' || !isHttpRequire(init)) {
     return patternNames(id).map(name => [name, null]);
@@ -233,7 +250,8 @@ function callsWithScopes(ast, helpers) {
       if (node.type === 'FunctionExpression' && node.id) inner.declare(node.id.name);
       for (const param of node.params) for (const name of patternNames(param)) inner.declare(name);
     } else if (BLOCK_SCOPES.has(node.type)) {
-      inner = new Scope(scope, false);
+      // A class static block keeps its `var` declarations, like a function.
+      inner = new Scope(scope, node.type === 'StaticBlock');
       for (const name of node.type === 'CatchClause' ? patternNames(node.param) : []) {
         inner.declare(name);
       }
@@ -278,7 +296,7 @@ function callsWithScopes(ast, helpers) {
   // Declarations are hoisted: an assignment is resolved once every scope is complete.
   for (const { name, scope } of assigned) {
     const binding = scope.resolve(name);
-    if (binding) binding.kind = null;
+    if (binding) Object.assign(binding, { kind: null, reassigned: true });
   }
   return calls;
 }
@@ -292,7 +310,8 @@ const TLS_OPTIONS = new Set(['agent', 'rejectUnauthorized', 'checkServerIdentity
  * up with the helper's TLS options. The object's properties are read in order
  * and the last write wins, as at run time: a top-level spread (`...<x>`) of a
  * helper call or name, or an `agent` (`agent`, `'agent': …`, `"agent": …`) that
- * is one, gives them; a later spread of anything else, a later `agent`,
+ * is one, gives them; a spread of an object literal is read the same way, key
+ * by key; a later spread of anything else, a later `agent`,
  * `rejectUnauthorized` or `checkServerIdentity`, or a later computed key may
  * replace them, so it takes them away. Other keys (`headers`, `timeout`) leave
  * them as they are. A helper anywhere else (a callback body, a nested
@@ -309,20 +328,26 @@ function carriesHelper(arg, scope, helpers) {
     (node.type === 'Identifier' && scope.kindOf(node.name) === 'helper');
   if (helperValue(arg)) return true;
   if (arg.type !== 'ObjectExpression') return false;
-  let carries = false;
-  for (const property of arg.properties) {
-    if (property.type === 'SpreadElement') {
-      carries = helperValue(property.argument);
-    } else if (property.computed) {
-      carries = false;
-    } else if (TLS_OPTIONS.has(keyName(property.key))) {
-      carries =
-        keyName(property.key) === 'agent' &&
-        property.kind === 'init' &&
-        helperValue(property.value);
+  const read = (properties, carries) => {
+    for (const property of properties) {
+      if (property.type === 'SpreadElement') {
+        // A literal spread writes its own keys, in order; any other spread may write any key.
+        carries =
+          property.argument.type === 'ObjectExpression'
+            ? read(property.argument.properties, carries)
+            : helperValue(property.argument);
+      } else if (property.computed) {
+        carries = false;
+      } else if (TLS_OPTIONS.has(keyName(property.key))) {
+        carries =
+          keyName(property.key) === 'agent' &&
+          property.kind === 'init' &&
+          helperValue(property.value);
+      }
     }
-  }
-  return carries;
+    return carries;
+  };
+  return read(arg.properties, false);
 }
 
 /**
@@ -370,8 +395,8 @@ export const RULES = Object.freeze({
   // `http.request(`, `https.get(` (also as a member: `this.https.get(`), the
   // same through the module under another name (`import transport from
   // 'node:https'`, `const t = require('https')`), and `request(` / `get(`
-  // imported from it by name. Allowed with an agent of `createAgent()` or the
-  // options of `getTlsBypassOptions()`.
+  // imported from it by name. Allowed with an agent of `createAgent()`, which
+  // also applies the proxy configuration; `getTlsBypassOptions()` does not.
   'http.request': (code, context) =>
     bareCall(
       code,
@@ -382,11 +407,13 @@ export const RULES = Object.freeze({
         if (!HTTP_METHODS.includes(memberName(callee))) return false;
         const { object } = callee;
         if (object.type !== 'Identifier') return ['http', 'https'].includes(memberName(object));
-        return (
-          ['http', 'https'].includes(object.name) || scope.kindOf(object.name) === 'httpModule'
-        );
+        // A name bound in the file is what its binding holds (a parameter `http` may be a
+        // cache); a global, or a name assigned after its declaration, goes by its spelling.
+        const binding = scope.resolve(object.name);
+        if (binding?.kind === 'httpModule') return true;
+        return (!binding || binding.reassigned) && ['http', 'https'].includes(object.name);
       },
-      ['createAgent', 'getTlsBypassOptions']
+      ['createAgent']
     ),
   // Allowed with `getWebSocketTlsOptions(url)` (or `getTlsBypassOptions`) merged into its options.
   'new WebSocket': (code, context) =>
@@ -404,7 +431,7 @@ test('no bare fetch(, http(s).request(, http(s).get( or new WebSocket( in the to
   assert.deepEqual(
     compareWithAllowList(found, []).unlisted,
     [],
-    'an outbound connection that skips ssl.domainWhitelist: use httpFetch() / createAgent() (server/utils/httpConfig.js), getWebSocketTlsOptions(url) or getTlsBypassOptions(url)'
+    'an outbound connection that skips ssl.domainWhitelist: use httpFetch() / createAgent() (server/utils/httpConfig.js) for HTTP(S), getWebSocketTlsOptions(url) for a WebSocket'
   );
 });
 
@@ -492,16 +519,17 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     breaks('http.request', 'https.request({ headers: { x: createAgent(url) } }, cb);'),
     true
   );
+  // TLS options alone skip the proxy configuration: http(s) needs the agent of createAgent().
   assert.equal(
     breaks('http.request', 'https.request(url, { ...getTlsBypassOptions(url) }, cb);'),
-    false
+    true
   );
-  assert.equal(breaks('http.request', 'https.get(url, getTlsBypassOptions(url), cb);'), false);
+  assert.equal(breaks('http.request', 'https.get(url, getTlsBypassOptions(url), cb);'), true);
   // Call boundaries come from the syntax tree: a regular expression holding `)` does not end the call.
   assert.equal(
     breaks(
       'http.request',
-      "https.request(url, {\n  ...getTlsBypassOptions(url),\n  headers: { 'X-Match': /[)]/.source }\n}, cb);"
+      "https.request(url, {\n  agent: createAgent(url),\n  headers: { 'X-Match': /[)]/.source }\n}, cb);"
     ),
     false
   );
@@ -580,14 +608,11 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     false
   );
   assert.equal(
-    breaks('http.request', 'https.request(url, { ...getTlsBypassOptions(url), headers }, cb);'),
+    breaks('http.request', 'https.request(url, { agent: createAgent(url), headers }, cb);'),
     false
   );
   assert.equal(
-    breaks(
-      'http.request',
-      'https.request(url, { ...getTlsBypassOptions(url), agent: other }, cb);'
-    ),
+    breaks('http.request', 'https.request(url, { agent: createAgent(url), agent: other }, cb);'),
     true
   );
   assert.equal(
@@ -626,7 +651,7 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
   assert.equal(
     breaks(
       'http.request',
-      "import transport from 'node:https';\ntransport.get(url, getTlsBypassOptions(url), cb);"
+      "import transport from 'node:https';\ntransport.get(url, { agent: createAgent(url) }, cb);"
     ),
     false
   );
@@ -640,6 +665,51 @@ test('the check sees each bare call, and not the helpers, a method or a comment'
     ),
     false
   );
+  // A literal spread writes only its own keys; one that writes `agent` replaces the helper.
+  assert.equal(
+    breaks('http.request', 'https.get(url, { agent: createAgent(url), ...{ headers } }, cb);'),
+    false
+  );
+  assert.equal(
+    breaks('http.request', 'https.get(url, { agent: createAgent(url), ...{ agent: a } }, cb);'),
+    true
+  );
+  assert.equal(
+    breaks('http.request', 'https.get(url, { ...{ agent: createAgent(url) } });'),
+    false
+  );
+  // A `var` in a class static block stays there: it does not replace the file's binding.
+  assert.equal(
+    breaks(
+      'http.request',
+      'const agent = createAgent(url);\nclass C { static { var agent = null; } }\nhttps.get(url, { agent });'
+    ),
+    false
+  );
+  assert.equal(
+    breaks(
+      'http.request',
+      'class C { static { var agent = createAgent(url); } }\nhttps.get(url, { agent });'
+    ),
+    true
+  );
+  // A local name `http` that is not the module is not checked; the module under that name is.
+  assert.equal(
+    breaks('http.request', 'function lookup(http, key) { return http.get(key); }'),
+    false
+  );
+  assert.equal(breaks('http.request', 'const https = new Cache();\nhttps.get(key);'), false);
+  assert.equal(breaks('http.request', "import http from 'node:http';\nhttp.get(url);"), true);
+  assert.equal(breaks('http.request', "const https = require('https');\nhttps.get(url);"), true);
+  assert.equal(
+    breaks('http.request', "const https = await import('node:https');\nhttps.get(url);"),
+    true
+  );
+  assert.equal(
+    breaks('http.request', "const t = (await import('https')).default;\nt.request(url);"),
+    true
+  );
+  assert.equal(breaks('http.request', 'let https;\nhttps = load();\nhttps.get(url);'), true);
   assert.equal(breaks('new WebSocket', 'const ws = new WebSocket(url);'), true);
   assert.equal(
     breaks(
