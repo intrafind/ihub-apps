@@ -178,7 +178,9 @@ function UnattendedPauseCard({ pause, onChanged }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="mb-6 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800"
+      className={
+        'mb-6 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800' /* palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them */
+      }
       data-testid="unattended-pause-card"
       data-paused={pause ? String(pause.paused) : 'unknown'}
     >
@@ -186,7 +188,7 @@ function UnattendedPauseCard({ pause, onChanged }) {
         id={headingId}
         ref={headingRef}
         tabIndex={-1}
-        className="text-base font-semibold text-gray-900 dark:text-gray-100 focus:outline-hidden"
+        className="text-base font-semibold text-admin-fg dark:text-admin-fg-dark focus:outline-hidden"
       >
         {t('admin.runs.pause.title', 'Unattended runs')}
       </h2>
@@ -194,7 +196,7 @@ function UnattendedPauseCard({ pause, onChanged }) {
           says a pause or resume once through its one live region. */}
       <p
         data-testid="unattended-pause-status"
-        className={`mt-2 ${pause?.paused ? CALLOUT_CLASS.warning : 'text-sm text-gray-700 dark:text-gray-300'}`}
+        className={`mt-2 ${pause?.paused ? CALLOUT_CLASS.warning : 'text-sm text-admin-fg-body dark:text-admin-fg-body-dark'}`}
       >
         {statusText}
       </p>

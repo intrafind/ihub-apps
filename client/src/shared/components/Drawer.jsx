@@ -273,7 +273,7 @@ function Drawer({
             ref={bodyRef}
             // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable region must be keyboard reachable
             tabIndex={bodyFocusable ? 0 : undefined}
-            className={`flex-1 overflow-y-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-500 ${bodyClassName}`}
+            className={`flex-1 overflow-y-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${bodyClassName}`}
           >
             {children}
           </div>
