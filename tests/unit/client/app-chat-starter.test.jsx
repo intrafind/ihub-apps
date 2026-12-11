@@ -91,6 +91,14 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   KNOWN_ROUTES: []
 }));
 
+// The server's integration default answers at once with none; unmocked, its request to
+// a server that is not there settles at a time of its own, and a send before that does nothing.
+jest.mock('../../../client/src/features/integrations/picker/useIntegrationDefaults', () => ({
+  ...jest.requireActual('../../../client/src/features/integrations/picker/useIntegrationDefaults'),
+  __esModule: true,
+  default: () => ({ loading: false, preferences: null, stored: false })
+}));
+
 // Leaf components that reach for browser APIs jsdom does not provide.
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
