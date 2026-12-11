@@ -167,6 +167,7 @@ export default function ActionMenu({
           id={menuId}
           role="menu"
           aria-label={label}
+          tabIndex={-1}
           onKeyDown={onMenuKeyDown}
           data-testid={`${testId}-menu`}
           className={`absolute ${placement === 'top' ? 'bottom-full mb-1' : 'top-full mt-1'} ${

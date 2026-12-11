@@ -375,6 +375,7 @@ export default function CommandMenu({
               ref={panelRef}
               role="menu"
               aria-labelledby={panelHeadingId}
+              tabIndex={-1}
               onKeyDown={onPanelKeyDown}
               className="max-h-96 overflow-y-auto"
               data-testid="command-menu-integrations"
@@ -482,6 +483,15 @@ export default function CommandMenu({
                               if (index !== activeIndex) setActiveIndex(index);
                             }}
                             onClick={() => runRow(row)}
+                            // The filter field keeps the focus (aria-activedescendant) and
+                            // handles the keys; these cover a focus moved here by a pointer.
+                            tabIndex={-1}
+                            onKeyDown={event => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                runRow(row);
+                              }
+                            }}
                             className={`flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-sm ${
                               isActive ? 'bg-subtle' : ''
                             } ${row.disabled ? 'cursor-not-allowed opacity-50' : ''}`}

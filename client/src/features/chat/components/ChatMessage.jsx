@@ -365,6 +365,14 @@ function ChatMessage({
   const thoughtsId = useId();
   const messageRef = useRef(null); // Ref to scope DOM queries to this specific message
   const [showCopyMenu, setShowCopyMenu] = useState(false);
+  // The copy options are a disclosure: Escape closes them, back on the chevron.
+  const closeCopyMenuOnEscape = event => {
+    if (event.key === 'Escape' && showCopyMenu) {
+      event.stopPropagation();
+      setShowCopyMenu(false);
+      copyOptionsRef.current?.focus();
+    }
+  };
   const copyMenuRef = useRef(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
 
@@ -1486,18 +1494,7 @@ function ChatMessage({
               actionsVisible ? 'opacity-100' : 'opacity-0'
             }`}
           >
-            <div
-              className="relative inline-flex items-center"
-              ref={copyMenuRef}
-              onKeyDown={event => {
-                // The copy options are a disclosure: Escape closes them, back on the chevron.
-                if (event.key === 'Escape' && showCopyMenu) {
-                  event.stopPropagation();
-                  setShowCopyMenu(false);
-                  copyOptionsRef.current?.focus();
-                }
-              }}
-            >
+            <div className="relative inline-flex items-center" ref={copyMenuRef}>
               <button
                 type="button"
                 data-toolbar-item
@@ -1512,6 +1509,7 @@ function ChatMessage({
                 type="button"
                 data-toolbar-item
                 onClick={() => setShowCopyMenu(!showCopyMenu)}
+                onKeyDown={closeCopyMenuOnEscape}
                 ref={copyOptionsRef}
                 className={COPY_OPTIONS_BUTTON_CLASS}
                 title={t('chatMessage.copyOptions', 'More copy options')}
@@ -1527,6 +1525,7 @@ function ChatMessage({
                       key={format}
                       type="button"
                       onClick={() => handleCopy(format)}
+                      onKeyDown={closeCopyMenuOnEscape}
                       className="block w-full whitespace-nowrap px-3 py-1 text-start text-sm hover:bg-subtle"
                     >
                       {format === 'text'
