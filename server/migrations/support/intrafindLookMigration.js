@@ -170,10 +170,19 @@ export function migrateUiToIntrafindLook(uiConfig) {
     if (Object.keys(theme.darkMode).length === 0) delete theme.darkMode;
   }
 
+  // Custom CSS was written for the Classic look; keep the install on it.
+  const css = config.customStyles?.css;
+  if (typeof css === 'string' && css.trim() !== '' && theme.look !== 'classic') {
+    theme.look = 'classic';
+    actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });
+  }
+
   // The header colour was the only colour that took effect before the token
   // layer. A changed one is the customer's brand: it becomes the primary.
+  // Not on Classic: there the header colour only ever coloured the header,
+  // and the buttons, links and focus rings keep the earlier indigo.
   const headerColour = config.header?.defaultColor;
-  if (isChanged(headerColour, STOCK_HEADER_COLOR) && !primaryChanged) {
+  if (isChanged(headerColour, STOCK_HEADER_COLOR) && !primaryChanged && theme.look !== 'classic') {
     const canonical = canonicalColour(headerColour);
     if (!isCopyableColour(canonical)) {
       actions.push({ type: 'skipped-header-colour', path: 'header.defaultColor' });
@@ -194,13 +203,6 @@ export function migrateUiToIntrafindLook(uiConfig) {
       theme.primaryColor = canonical;
       actions.push({ type: 'header-to-primary', path: 'theme.primaryColor', value: canonical });
     }
-  }
-
-  // Custom CSS was written for the Classic look; keep the install on it.
-  const css = config.customStyles?.css;
-  if (typeof css === 'string' && css.trim() !== '' && theme.look !== 'classic') {
-    theme.look = 'classic';
-    actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });
   }
 
   if (Object.keys(theme).length > 0 || isObject(config.theme)) config.theme = theme;
