@@ -309,7 +309,9 @@ function oklabToRgb([L, A, B]) {
 }
 
 /**
- * Estimates CSS `color-mix(in oklab, first weight%, second)` for opaque colours.
+ * Estimates CSS `color-mix(in oklab, first weight%, second)`. Like the
+ * browser (CSS Color 5, premultiplied alpha), a translucent colour adds less
+ * of its hue, and the mix keeps the weighted alpha.
  *
  * @param {string|RgbColor} first
  * @param {string|RgbColor} second
@@ -324,13 +326,20 @@ export function mixOklab(first, second, weight) {
   const b = toRgb(second);
   if (!a || !b) return null;
   const w = clamp(weight, 0, 1);
+  const alphaA = a.a ?? 1;
+  const alphaB = b.a ?? 1;
+  const alpha = alphaA * w + alphaB * (1 - w);
+  if (alpha <= 0) return { r: 0, g: 0, b: 0, a: 0 };
   const labA = rgbToOklab(a);
   const labB = rgbToOklab(b);
-  return oklabToRgb(labA.map((v, i) => v * w + labB[i] * (1 - w)));
+  const mixed = oklabToRgb(
+    labA.map((v, i) => (v * alphaA * w + labB[i] * alphaB * (1 - w)) / alpha)
+  );
+  return { ...mixed, a: alpha };
 }
 
 /**
- * Formats an RGB colour as `#rrggbb` (alpha dropped).
+ * Formats an RGB colour as `#rrggbb`, or `#rrggbbaa` when it is translucent.
  * @param {RgbColor|null} rgb
  * @returns {string|null}
  */
@@ -340,7 +349,9 @@ export function toHex(rgb) {
     Math.round(clamp(v, 0, 255))
       .toString(16)
       .padStart(2, '0');
-  return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}`;
+  const alpha = rgb.a ?? 1;
+  const suffix = alpha < 1 ? channel(alpha * 255) : '';
+  return `#${channel(rgb.r)}${channel(rgb.g)}${channel(rgb.b)}${suffix}`;
 }
 
 /**

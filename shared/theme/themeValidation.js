@@ -27,6 +27,27 @@ export function isValidThemeColor(value) {
   return isSafeCssColor(value);
 }
 
+/** `var(--name)` or `var(--name, fallback)`; the fallback is checked separately. */
+const VAR_REFERENCE_RE = /^var\(\s*--[a-zA-Z0-9_-]+\s*(?:,\s*(.+?)\s*)?\)$/;
+
+/**
+ * Whether a `cssVariables` override of a theme colour (`ih-primary` …) is
+ * acceptable: a theme colour ({@link isValidThemeColor}) or a reference to
+ * another custom property, such as `var(--brand)` or `var(--brand, #e30613)`,
+ * whose fallback is a CSS colour. The browser resolves the reference.
+ * @param {unknown} value
+ * @returns {boolean}
+ * @example
+ * isValidThemeColorOverride('var(--brand)'); // true
+ * isValidThemeColorOverride('e30613'); // false
+ */
+export function isValidThemeColorOverride(value) {
+  if (isValidThemeColor(value)) return true;
+  if (typeof value !== 'string' || value.length > 200) return false;
+  const match = VAR_REFERENCE_RE.exec(value.trim());
+  return Boolean(match) && (match[1] === undefined || isSafeCssColor(match[1]));
+}
+
 /**
  * @typedef {Object} ThemeColorProblem
  * @property {string} pointer - RFC 6901 pointer into the UI config, e.g. `/theme/darkMode/primaryColor`
@@ -62,16 +83,16 @@ export function findInvalidThemeColors(theme) {
     }
   };
   // `cssVariables` that override a theme colour (`ih-primary` …) feed the same
-  // tokens and the primary ramp, so they need a valid colour too. Other
-  // variables stay free-form.
+  // tokens and the primary ramp, so they need a valid colour or a `var()`
+  // reference to one. Other variables stay free-form.
   const checkVariables = (variables, mode, basePointer) => {
     if (!variables || typeof variables !== 'object') return;
     for (const [name, value] of Object.entries(variables)) {
-      if (!isThemeColorVariable(name) || isValidThemeColor(value)) continue;
+      if (!isThemeColorVariable(name) || isValidThemeColorOverride(value)) continue;
       problems.push({
         pointer: `${basePointer}/${escapePointer(name)}`,
         code: 'INVALID_COLOR',
-        message: `${name} is not a CSS colour, such as #e30613`,
+        message: `${name} is not a CSS colour or var() reference, such as #e30613 or var(--brand)`,
         mode,
         key: name
       });

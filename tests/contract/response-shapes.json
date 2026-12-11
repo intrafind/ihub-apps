@@ -1567,7 +1567,9 @@
     "shape": {
       "active": "boolean",
       "allowedHostOrigins": [],
-      "enabled": "boolean"
+      "enabled": "boolean",
+      "hostTheme": "string",
+      "hostThemeFonts": []
     }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
@@ -3918,22 +3920,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -5233,6 +5220,11 @@
         "context": "string",
         "variables": {}
       },
+      "hostTheme": {
+        "allowedOrigins": [],
+        "follow": "boolean",
+        "fontAllowlist": []
+      },
       "pdfExport": {
         "defaultTemplate": "string",
         "templates": {
@@ -5519,6 +5511,7 @@
           "en": "string"
         }
       },
+      "look": "string",
       "pages": {
         "faq": {
           "filePath": "object",
@@ -5576,22 +5569,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"

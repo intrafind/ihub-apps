@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The admin Features page leaves out internal switches (`intrafindLook`),
- * refuses to save them, and reports a feature that an IHUB_FEATURES__<ID>
+ * The admin Features page reports a feature that an IHUB_FEATURES__<ID>
  * variable forces with its effective value and `envForced: true`, after a
- * save too. Only boolean words count as such a variable.
+ * save too, and refuses unknown ids such as the removed `intrafindLook`
+ * switch (iHub 6). Only boolean words count as such a variable.
  *
  * Native ESM, so `jest.unstable_mockModule` + dynamic imports.
  */
@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 afterAll(() => delete process.env[ENV]);
 
-describe('admin features: internal switches', () => {
+describe('admin features: the removed IntraFind look switch', () => {
   test('intrafindLook is not listed', async () => {
     const res = await request(app).get('/api/admin/features').expect(200);
     expect(res.body.items.map(f => f.id)).not.toContain('intrafindLook');
@@ -105,10 +105,10 @@ describe('admin features: environment overrides', () => {
   test('only boolean words count as an override', () => {
     expect(
       featureEnvOverrides({
-        IHUB_FEATURES__INTRAFIND_LOOK: 'yes',
+        IHUB_FEATURES__STEERING: 'yes',
         IHUB_FEATURES__TOOLS: 'enabled',
         IHUB_UI__X: 'true'
       })
-    ).toEqual({ intrafindLook: true });
+    ).toEqual({ steering: true });
   });
 });

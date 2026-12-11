@@ -10,10 +10,10 @@ import { defineWalkthrough } from './kit.js';
  * and the admin pages then show iFinder's green, greys, Lato and shapes, and
  * the account menu offers Enhanced contrast.
  *
- * The walkthrough stack runs with the internal switch on
- * (IHUB_FEATURES__INTRAFIND_LOOK=true, tests/config/e2e-server.mjs). The play
- * starts from Classic (set through the admin API), and the cleanup puts the
- * stored theme back and deletes the chat.
+ * Since iHub 6 a fresh install already shows the IntraFind look
+ * (ihub6-default-look.walkthrough.js); this journey shows the switch from
+ * Classic. The play starts from Classic (set through the admin API), and the
+ * cleanup puts the stored theme back and deletes the chat.
  */
 
 /** The question of the journey, in the language of the look. */

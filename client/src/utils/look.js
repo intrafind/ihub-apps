@@ -4,8 +4,8 @@
 /**
  * The look on the page: `<html data-look="intrafind|classic">`.
  *
- * The server resolves the look from the internal switch `features.intrafindLook`
- * and `ui.json` `theme.look` and sends it as `look` with `/api/configs/ui`
+ * The server resolves the look from `ui.json` `theme.look` (IntraFind unless an
+ * admin chose Classic) and sends it as `look` with `/api/configs/ui`
  * (shared/looks.js). The client writes it to `<html>` and caches it as `ih-look`,
  * so the inline script in `client/index.html` can set it before the first paint
  * of the next visit. Outside embed mode the cache is `localStorage`; in embed

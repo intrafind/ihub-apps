@@ -135,17 +135,60 @@ describe('features/admin/utils/lookPreview', () => {
 });
 
 describe('features/admin/utils/lookPreview: colour fields', () => {
-  const { lookColourFor } = require('../../../client/src/features/admin/utils/lookPreview');
+  const {
+    inheritedColourFor,
+    isClassicDefaultIgnored,
+    previewThemeVariables
+  } = require('../../../client/src/features/admin/utils/lookPreview');
   const { INTRAFIND_TOKENS } = require('../../../shared/looks');
+  const field = (mode, key, theme, edited) =>
+    inheritedColourFor({ look: 'intrafind', mode, key, theme, edited });
 
-  test('an unchanged colour shows the IntraFind value; a changed one or Classic shows its own', () => {
-    expect(lookColourFor('intrafind', 'light', 'primaryColor', '#4f46e5')).toBe(
-      INTRAFIND_TOKENS.light['--if-primary']
+  test('an unset colour shows the IntraFind value', () => {
+    expect(field('light', 'primaryColor', { primaryColor: '#4f46e5' })).toEqual({
+      colour: INTRAFIND_TOKENS.light['--if-primary'],
+      source: 'look'
+    });
+    expect(field('dark', 'surfaceColor', { darkMode: { surfaceColor: '#16213e' } })).toEqual({
+      colour: INTRAFIND_TOKENS.dark['--if-surface'],
+      source: 'look'
+    });
+  });
+
+  test('dark Primary, Primary dark and Accent show the light value they inherit', () => {
+    const theme = { primaryColor: '#e30613', accentColor: '#0055aa', darkMode: {} };
+    expect(field('dark', 'primaryColor', theme)).toEqual({ colour: '#e30613', source: 'light' });
+    expect(field('dark', 'accentColor', theme)).toEqual({ colour: '#0055aa', source: 'light' });
+    // Page colours are per mode: a light background does not reach dark mode.
+    expect(field('dark', 'backgroundColor', { backgroundColor: '#fafafa' }).source).toBe('look');
+  });
+
+  test('a set colour, an edited field and Classic show their own value', () => {
+    expect(field('light', 'primaryColor', { primaryColor: '#e30613' })).toBeNull();
+    expect(field('light', 'primaryColor', { primaryColor: '#4f46e5' }, true)).toBeNull();
+    expect(
+      inheritedColourFor({ look: 'classic', mode: 'light', key: 'primaryColor', theme: {} })
+    ).toBeNull();
+  });
+
+  test('typing the Classic default in IntraFind is flagged, other values are not', () => {
+    expect(isClassicDefaultIgnored('intrafind', 'light', 'primaryColor', '#4F46E5')).toBe(true);
+    expect(isClassicDefaultIgnored('intrafind', 'light', 'primaryColor', '#e30613')).toBe(false);
+    expect(isClassicDefaultIgnored('classic', 'light', 'primaryColor', '#4f46e5')).toBe(false);
+  });
+
+  test('the preview carries the derived variables of the draft and clears the rest', () => {
+    const light = previewThemeVariables({ textColor: '#102030', surfaceColor: '#fdfdf0' }, 'light');
+    expect(light['--ih-text']).toBe('#102030');
+    expect(light['--ih-text-muted']).toMatch(/color-mix/);
+    expect(light['--ih-border-control']).toMatch(/color-mix/);
+    expect(light['--ih-primary']).toBe('initial');
+    const dark = previewThemeVariables(
+      { primaryColor: '#e30613', backgroundColor: '#fafafa' },
+      'dark'
     );
-    expect(lookColourFor('intrafind', 'dark', 'surfaceColor', '#16213e')).toBe(
-      INTRAFIND_TOKENS.dark['--if-surface']
-    );
-    expect(lookColourFor('intrafind', 'light', 'primaryColor', '#e30613')).toBeNull();
-    expect(lookColourFor('classic', 'light', 'primaryColor', '#4f46e5')).toBeNull();
+    expect(dark['--ih-primary']).toBe('#e30613');
+    expect(dark['--if-primary-50']).toMatch(/color-mix/);
+    expect(dark['--ih-bg']).toBe('initial');
   });
 });

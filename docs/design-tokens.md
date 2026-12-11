@@ -109,7 +109,8 @@ Convert text and its background together. The surface, fill, text and border tok
 - Use `bg-surface` only when everything on it uses tokens: text, inputs (`bg-control`, `border-line-control`, `text-fg`), buttons and their hover fills. A panel that shows content from other components keeps `bg-white dark:bg-gray-800`; `Modal` does so by default, and a dialog whose content uses tokens passes `surfaceClassName="bg-surface"`.
 - A "derived" fill is a Classic shade until the admin changes the colour it comes from. Then `/api/theme.css` mixes it from that colour and the text colour (`DERIVED_FILL_VARIABLES` in `shared/theme/themeCss.js`).
 - The derived control border (`--ih-border-control`) moves towards the text colour until it reaches 3:1 against the surface and the control fill (WCAG 1.4.11). If no mix does, it is the text colour.
-- If the admin changes the text colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface. It reaches 4.5:1 on the surface, the page and the sunken fill, instead of falling back to Classic grey.
+- If the admin changes the text, surface or page colour but not the muted text colour, the muted text (`--ih-text-muted`, and with it `text-fg-tertiary` and `text-fg-muted-strong`) is mixed from the text colour and the surface instead of falling back to Classic grey. The mix aims at 4.5:1 on the surface, the page and the sunken fill. If no mix reaches it, the muted text is the text colour itself, which can still be below 4.5:1 (for example white text on a dark surface over an unchanged white page).
+- A `cssVariables` override of a theme colour (`ih-primary`, `ih-text`, …) must be a CSS colour or a `var()` reference such as `var(--brand)`; the save rejects anything else.
 
 The Style Editor warns when the text colour does not stand out from the surface colour.
 
@@ -188,9 +189,9 @@ The CSS is built in `shared/theme/themeCss.js` (`generateThemeCSS`), which the S
 - `shared/theme/ifinderThemeImport.js`: `parseIfinderTheme()` (only `--ifs-*` declarations directly in a `:root` or `html` rule; last one wins; whole-value `var(--ifs-…)` references resolved) and `importIfinderTheme()`.
 - `shared/theme/importedTheme.js`: how the stored tokens join the admin layer, used by `/api/theme.css` and the Style Editor's preview.
 
-The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one.
+The validator refuses more than 64 entries, unknown keys, values longer than 128 characters, and values with `url(`, `;`, `{`, `}`, `\`, `/*` or `expression`. Colours must be plain CSS colours (`isSafeCssColor()` in `contrast.js`; in the browser also `CSS.supports('color', …)`), the radius a length in `px`, `rem`, `em` or `%`, and the font only names from the allowlist (Lato, Inter, Arial, Helvetica, the generic families, plus names a caller passes). An explicit hover or pressed colour stays its own token, so it wins over the derived one. `currentColor` is refused, and the roles the contrast guard checks take only opaque colours it can measure (hex, `rgb()`, `hsl()`, names); anything else is refused as `unmeasurable`.
 
-The contrast guard checks body text on the page, white on the primary, primary text on the primary tint (4.5:1 each) and the focus ring on the page (3:1), in light mode. For a failing pair it drops the imported role, so the look's value applies. iFinder's own green text on its light tint (4.17:1) is such a pair.
+The contrast guard (`GUARDED_PAIRS`) checks, in light mode and in both looks: body text on the page, on cards, on grey panels and on the primary tint; headings, secondary and placeholder text, links and visited links on the page; white on the primary, its hover and pressed colours; primary text on the page and on the tint; each status colour on the page and on its tint (4.5:1 each); the focus ring and control borders on the page (3:1). For a failing pair it drops one imported role (foreground first; the primary with its hover and pressed colours, the page with the surface) when the colour left in place passes, else every imported role of the pair, and runs again until nothing changes. A ratio it cannot measure fails. Where the look's own pair is lower than the minimum (Classic's placeholder grey and control border), the import only has to match the look, and an imported background is not blamed. iFinder's own green text on its tint (4.17:1) and its warning orange on white (3.52:1) are dropped this way. The editor runs the guard before **Apply**, `/api/admin/ui/config` refuses a save with a token that fails it (`400`, code `contrast` per token), and `/api/theme.css` runs it again on what is stored.
 
 How `/api/theme.css` writes the tokens:
 
@@ -200,7 +201,7 @@ How `/api/theme.css` writes the tokens:
 | `--if-font-sans`, `--if-radius-control` | themselves, under `html:root` | both |
 | all others | themselves, under the light-only selector | light, and not with enhanced contrast |
 
-A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the imported hover and pressed colours are dropped too.
+A `theme.*` colour the admin changed wins over the imported token of the same role. With an own `primaryColor`, the whole imported primary family is dropped (`PRIMARY_FAMILY` in `importedTheme.js`: primary, hover, pressed, primary text and both tints). The import applies in both looks.
 
 ## Host theme bridge
 
@@ -285,6 +286,7 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-action`, `-hover`, `-fg`, `-ring` | `bg-action`, `hover:bg-action-hover`, `text-action-fg`, `focus:ring-action-ring` | blue-600, blue-700, white, blue-500 | primary, primary-hover, on-primary, focus | Blue action buttons and focus rings of the admin and settings pages |
 | `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
 | `--if-neutral-control`, `-hover`, `-fg` | `bg-neutral-control` … | gray-200, gray-300, gray-800 in both modes | dark: `#2d3339`, `#3c4248`, `#e9ebec` | The round back button of the chat header |
+| `--if-primary-text`, `--if-primary-text-300` … `-800` | `text-primary`, `text-admin-accent`, `text-indigo-300` … `text-indigo-800` | = the fill (`--if-primary`, `--if-primary-N`) | light: the primary with 15–25 % black; dark: with 55–60 % white | Primary-coloured text. The fills (`bg-indigo-600`, `bg-primary`) keep the ramp, so a light look colour stays readable as text (4.5:1 on white, the greys and the primary tints) |
 | `--if-border-default` | (the preflight border colour) | gray-200 in both modes | dark: `--if-border` | Borders without a colour class |
 | `--if-button-secondary-*` | `variant="secondary"` of `Button` | white, gray-300 border; dark gray-700, gray-600 border | `--if-subtle` fill, `--if-subtle-strong` on hover, `--if-fg` text, no border | Secondary buttons |
 
@@ -305,10 +307,9 @@ A look is one set of token values. There are two:
 
 | Input | Where |
 | --- | --- |
-| `features.intrafindLook` | Internal switch (`internal: true` in `server/featureRegistry.js`, so not on **Admin → Features**). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md#features)). With it off, every install is Classic. |
-| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
+| `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. Since iHub 6 there is no switch: `V276__intrafind_look.js` moved installs with custom CSS to `classic` ([Configuration migrations](configuration-migrations.md#the-intrafind-look-migration-v276)). |
 
-The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+The server resolves it (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
 
 The paired fill and text tokens (`--if-surface-muted`, `--if-control`, `--if-sunken-hover`, `--if-fg-secondary`, `--if-fg-tertiary`, `--if-fg-placeholder`, `--if-border-subtle`, `--if-danger-fill`, …) have IntraFind values too: iFinder's greys in light and dark, and 7:1 text with enhanced contrast. As in Classic, the fills derived from a customer page or surface colour (`--ih-*`) win over them.
 
@@ -318,7 +319,7 @@ The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and com
 
 ### Enhanced contrast
 
-People who need more contrast switch on **Enhanced contrast** in the account menu. It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
+People who need more contrast switch on **Enhanced contrast** in the account menu or with the eye button next to the light/dark switch (`ContrastToggle`, shown in the IntraFind look only; the account menu is hidden in proxy and anonymous-only modes). It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
 
 The IntraFind focus ring is an outline on `:focus-visible`. Elements with `tabindex="-1"` (headings and panels that a script focuses) keep the ring utilities their components give them.
 
@@ -332,7 +333,7 @@ Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Mediu
 
 ## Contrast
 
-`shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, and primary-coloured text on the page, in light and dark mode.
+`shared/theme/contrast.js` parses colours, computes WCAG contrast and estimates `color-mix(in oklab, …)`. `shared/theme/themeContrast.js` uses it for the warnings in **Admin → UI Customization → Theme & styles**: white on the primary colour, primary-coloured text on the page, and text on the surface, in light and dark mode. A pair with a colour it cannot read (such as `oklch()`) is listed as not checked.
 
 ## Browser support
 

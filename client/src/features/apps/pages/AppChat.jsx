@@ -1081,6 +1081,9 @@ function AppChat({
   // The workspace pane of this chat (ArtifactViewerHost): the message cards and
   // the header's Files button open things in it.
   const workspaceRef = useRef(null);
+  // Whether the workspace pane shows: the chat header's Sources button
+  // (iAssistant patterns) carries it as aria-expanded.
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   // A passage quoted from the pane ("Ask about" / "Edit with AI"), shown above
   // the composer and sent with the next message.
   const [workspaceQuote, setWorkspaceQuote] = useState(null);
@@ -2181,6 +2184,19 @@ function AppChat({
     currentAppId: appId,
     onUseInCurrentApp: useFileInThisApp
   });
+
+  // The chat header deleted the chat on screen (iAssistant patterns): leave it
+  // like the sidebar does — a new chat id, the app's URL (replace), no messages.
+  // The deleted chat is gone already, so it is not deleted again on the way out.
+  const leaveDeletedChat = () => {
+    setWorkspaceQuote(null);
+    cancelGeneration('clear-chat');
+    clearMessages();
+    resetConversationState();
+    startNewChat({ keepTemporary: true });
+    if (!embedded) clearConversationId(appId);
+    setInput('');
+  };
 
   const clearChat = () => {
     if (
@@ -3428,6 +3444,7 @@ function AppChat({
         // The admin test panel is far narrower than the viewport: never split there.
         forceSheet={embedded}
         controllerRef={workspaceRef}
+        onOpenChange={setWorkspaceOpen}
         files={workspaceFiles}
         onQuote={quoteIntoComposer}
         // An HTML artifact's `sendPrompt` posts like an MCP App view's follow-up message.
@@ -3488,6 +3505,11 @@ function AppChat({
             showShareButton={shareEnabled || chatShareReady}
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
+            chatStored={chatStoredServerSide && !embedded}
+            onChatDeleted={leaveDeletedChat}
+            showSourcesButton={filesDrawerAvailable}
+            sourcesOpen={workspaceOpen}
+            onToggleSources={() => workspaceRef.current?.toggleFiles('sources')}
             conversationTitle={conversationTitle}
             showCompareModeToggle={compareModeFeatureEnabled && chatModels.length >= 2}
             compareModeActive={compareModeActive}

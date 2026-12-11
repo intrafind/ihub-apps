@@ -99,9 +99,10 @@ describe('ChatMessage sender label', () => {
     expect(label.parentElement.firstElementChild).toBe(label);
   });
 
-  it('starts an answer with a hidden "AI-generated answer:"', () => {
+  it('names an answer by its header ("AI-generated") instead of a hidden label', () => {
     renderMessage();
-    expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
+    expect(screen.getByRole('group', { name: /AI-generated/ })).toBeInTheDocument();
+    expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
   });
 
   it('gives the placeholder of an answer without words yet no sender label', () => {
@@ -109,9 +110,9 @@ describe('ChatMessage sender label', () => {
     expect(screen.queryByTestId('message-sender-label')).not.toBeInTheDocument();
   });
 
-  it('labels an answer that is still streaming in', () => {
+  it('names an answer that is still streaming in', () => {
     renderMessage({ ...assistantMessage, loading: true });
-    expect(screen.getByTestId('message-sender-label')).toHaveTextContent('AI-generated answer:');
+    expect(screen.getByRole('group', { name: /AI-generated/ })).toBeInTheDocument();
   });
 
   it('gives a question the assistant waits on no sender label', () => {
@@ -133,8 +134,8 @@ describe('ChatMessage sender label', () => {
 describe('ChatMessage action buttons', () => {
   it('give the copy and copy-options buttons an accessible name', () => {
     renderMessage();
-    expect(screen.getByRole('button', { name: 'pages.appChat.copyToClipboard' })).toBeVisible();
-    const options = screen.getByRole('button', { name: 'Copy Options' });
+    expect(screen.getByRole('button', { name: 'Copy answer' })).toBeInTheDocument();
+    const options = screen.getByRole('button', { name: 'More copy options' });
     // A disclosure of three buttons, not a menu.
     expect(options).not.toHaveAttribute('aria-haspopup');
     expect(options).toHaveAttribute('aria-expanded', 'false');
@@ -170,8 +171,9 @@ describe('ChatMessage action buttons', () => {
 describe('ChatMessage feedback dialog', () => {
   beforeEach(() => sendMessageFeedback.mockReset());
 
+  // The star dialog belongs to the five-star style an app can keep.
   function openDialog() {
-    renderMessage();
+    renderMessage(assistantMessage, { app: { id: 'chat', features: { feedbackStyle: 'stars' } } });
     const star = screen.getByRole('button', { name: 'Rate 4 stars' });
     act(() => star.focus());
     fireEvent.click(star);

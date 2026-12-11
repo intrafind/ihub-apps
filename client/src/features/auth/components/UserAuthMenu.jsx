@@ -42,12 +42,15 @@ export default function UserAuthMenu({
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  /** Handles selecting a menu item via keyboard (Enter/Space) */
-  const handleMenuSelect = useCallback(index => {
-    const items = menuRef.current?.querySelectorAll(
-      '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
-    );
-    items?.[index]?.click();
+  /**
+   * Handles selecting a menu item via keyboard (Enter/Space): activates the
+   * element that has the focus. The index the navigation hook passes counts
+   * every focusable element (the "+N more" groups button too), so looking it up
+   * in the list of menu items could press a different item, such as Sign Out.
+   */
+  const handleMenuSelect = useCallback(() => {
+    const focused = document.activeElement;
+    if (focused instanceof HTMLElement && menuRef.current?.contains(focused)) focused.click();
   }, []);
 
   /** Handles closing the dropdown via Escape key */

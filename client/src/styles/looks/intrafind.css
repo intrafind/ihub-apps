@@ -6,8 +6,8 @@
  * outer focus ring, as token values only. No component is styled here.
  *
  * Active when an element carries `data-look="intrafind"`: <html> for the whole
- * page (set by the client when `features.intrafindLook` is on and `ui.json`
- * `theme.look` is not `classic`), or a preview box in the admin Style Editor.
+ * page (set by the client unless `ui.json` `theme.look` is `classic`), or a
+ * preview box in the admin Style Editor.
  *
  * Specificity stays at (0,1,0), like the Classic defaults in tokens.css, so the
  * customer layers always win: `/api/theme.css` (html:root, 0,1,1) and
@@ -94,6 +94,15 @@
 /* Light                                                               */
 /* ------------------------------------------------------------------ */
 [data-look='intrafind']:where(:not([data-theme='dark'])) {
+  /* Primary-coloured TEXT: darker than the fills, for 4.5:1 on white, the
+     greys and the primary tints (the fills stay #2e843d). */
+  --if-primary-text: color-mix(in oklab, var(--if-primary) 85%, black);
+  --if-primary-text-400: color-mix(in oklab, var(--if-primary) 85%, black);
+  --if-primary-text-500: color-mix(in oklab, var(--if-primary) 85%, black);
+  --if-primary-text-600: color-mix(in oklab, var(--if-primary) 85%, black);
+  --if-primary-text-700: color-mix(in oklab, var(--if-primary) 80%, black);
+  --if-primary-text-800: color-mix(in oklab, var(--if-primary) 75%, black);
+
   /* Surfaces */
   --if-bg: var(--ih-bg, #ffffff);
   --if-surface: var(--ih-surface, #ffffff);
@@ -169,6 +178,15 @@
 /* Dark                                                                */
 /* ------------------------------------------------------------------ */
 [data-look='intrafind']:where([data-theme='dark']) {
+  /* Primary-coloured text on dark surfaces, also where a class has no dark:
+     variant (text-indigo-600 alone): light enough for 4.5:1 on gray-700. */
+  --if-primary-text: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
+  --if-primary-text-400: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
+  --if-primary-text-500: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
+  --if-primary-text-600: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
+  --if-primary-text-700: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
+  --if-primary-text-800: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
+
   /* Surfaces */
   --if-bg: var(--ih-bg, #14171a);
   --if-surface: var(--ih-surface, #1b1f22);
@@ -296,6 +314,11 @@
 }
 
 [data-look='intrafind']:where([data-contrast='more'][data-theme='dark']) {
+  --if-primary-text: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
+  --if-primary-text-400: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
+  --if-primary-text-500: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
+  --if-primary-text-600: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
+  --if-primary-text-700: color-mix(in oklab, var(--ih-primary, #2e843d) 40%, white);
   --if-bg: #0b0d0f;
   --if-surface: #121518;
   --if-surface-raised: #1b1f22;

@@ -50,6 +50,17 @@
   --if-primary-900: #312e81;
   --if-primary-950: oklch(25.7% 0.09 281.288);
 
+  /* The primary ramp as TEXT (text-indigo-*, text-primary, text-admin-accent;
+     client/tailwind.css maps the text utilities here). Classic: the fill
+     values. A look whose fills are too light for text darkens these. */
+  --if-primary-text: var(--if-primary);
+  --if-primary-text-300: var(--if-primary-300);
+  --if-primary-text-400: var(--if-primary-400);
+  --if-primary-text-500: var(--if-primary-500);
+  --if-primary-text-600: var(--if-primary-600);
+  --if-primary-text-700: var(--if-primary-700);
+  --if-primary-text-800: var(--if-primary-800);
+
   /* Gray ramp (Classic: Tailwind v4 default gray, copied verbatim). */
   --if-gray-50: oklch(98.5% 0.002 247.839);
   --if-gray-100: oklch(96.7% 0.003 264.542);

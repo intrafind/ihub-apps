@@ -5,11 +5,14 @@ import { useState } from 'react';
 import ThemeContrastChecks from './ThemeContrastChecks';
 import LookPicker, { LookPreview } from './LookPicker';
 import IfinderThemeImport from './IfinderThemeImport';
-import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
-import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
-import { draftLook, lookColourFor, withLook } from '../utils/lookPreview';
+import {
+  draftLook,
+  inheritedColourFor,
+  isClassicDefaultIgnored,
+  suggestsIntrafindLook,
+  withLook
+} from '../utils/lookPreview';
 import { isValidThemeColor } from '../../../../../shared/theme/themeValidation.js';
-import { getEffectiveThemeColors } from '../../../../../shared/theme/themeContrast.js';
 import { generateThemeCSS } from '../../../../../shared/theme/themeCss.js';
 
 /** `<input type="color">` takes only `#rrggbb`; other valid colours show black there. */
@@ -22,18 +25,26 @@ const toColorInputValue = color => {
 
 function StyleEditor({ config, onUpdate, t }) {
   const [activeSection, setActiveSection] = useState('theme');
-  // The look picker exists only while the internal switch is on; with it off
-  // the editor and its preview stay as they were.
-  const lookPickerEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
+  // The draft look (IntraFind unless the admin picks Classic); the editor and
+  // its preview reflect it.
   const look = draftLook(config.theme);
-  // The look the editor reflects: the draft one while the switch is on, else Classic.
-  const activeLook = lookPickerEnabled ? look : 'classic';
+  // Colour fields the admin changed in this session: they show what was typed,
+  // not the colour of the look (utils/lookPreview.js, inheritedColourFor).
+  const [editedFields, setEditedFields] = useState(() => new Set());
+  const markEdited = field =>
+    setEditedFields(prev => (prev.has(field) ? prev : new Set(prev).add(field)));
+  /** The hint under a colour field: why it shows a colour the admin did not type. */
+  const inheritedHint = source =>
+    source === 'light'
+      ? t('admin.ui.styles.look.fromLight', 'From the light mode colour')
+      : t('admin.ui.styles.look.fromLook', 'From the IntraFind look');
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
   const [newVariableError, setNewVariableError] = useState(null);
 
   // Handle theme color changes at the root theme level
   const handleThemeColorChange = (colorKey, color, isDarkMode = false) => {
+    markEdited(isDarkMode ? `dark-${colorKey}` : colorKey);
     // Copy, never mutate: `config.theme` is shared with the saved baseline,
     // and an in-place change would hide the edit from the unsaved-changes check.
     const theme = { ...(config.theme || {}) };
@@ -214,9 +225,6 @@ function StyleEditor({ config, onUpdate, t }) {
     '#f43f5e'
   ];
 
-  // What the page shows: applied values, dark following light where the server does.
-  const preview = getEffectiveThemeColors(config.theme, activeLook);
-
   // The CSS variables exactly as /api/theme.css serves them (real selectors,
   // sanitised names), or null when there are none.
   const hasCssVariables =
@@ -273,26 +281,24 @@ function StyleEditor({ config, onUpdate, t }) {
             {t('theme.description', 'Configure brand colors, dark mode, and visual appearance')}
           </p>
 
-          {lookPickerEnabled && (
-            <LookPicker
-              value={look}
-              onChange={next => onUpdate(withLook(config, next))}
-              theme={config.theme}
-              t={t}
-            />
-          )}
+          <LookPicker
+            value={look}
+            onChange={next => onUpdate(withLook(config, next))}
+            theme={config.theme}
+            customCssHint={suggestsIntrafindLook(config)}
+            onShowCustomCss={() => setActiveSection('css')}
+            t={t}
+          />
 
-          {/* Import an iFinder theme (behind the same switch as the look picker) */}
-          {lookPickerEnabled && (
-            <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
-          )}
+          {/* Import an iFinder theme */}
+          <IfinderThemeImport config={config} onUpdate={onUpdate} look={look} t={t} />
 
           {/* Light Mode Colors */}
           <div>
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('admin.ui.styles.lightModeColors', 'Light Mode Colors')}
             </h4>
-            {lookPickerEnabled && Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
+            {Object.keys(config.theme?.imported?.tokens || {}).length > 0 && (
               <p className="-mt-2 mb-4 text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
                 {t(
                   'admin.ui.styles.ifinderImport.coloursHint',
@@ -304,8 +310,18 @@ function StyleEditor({ config, onUpdate, t }) {
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
                 // In the IntraFind look an unchanged colour shows the look's own
                 // colour, not the shipped Classic value the file holds.
-                const fromLook = lookColourFor(activeLook, 'light', key, config.theme?.[key]);
+                const inherited = inheritedColourFor({
+                  look: look,
+                  mode: 'light',
+                  key,
+                  theme: config.theme,
+                  edited: editedFields.has(key)
+                });
+                const fromLook = inherited?.colour;
                 const currentColor = fromLook ? '' : config.theme?.[key] || defaultColor;
+                const ignored =
+                  editedFields.has(key) &&
+                  isClassicDefaultIgnored(look, 'light', key, config.theme?.[key]);
 
                 return (
                   <div key={key} className="space-y-2">
@@ -339,15 +355,22 @@ function StyleEditor({ config, onUpdate, t }) {
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={fromLook || defaultColor}
-                        aria-describedby={fromLook ? `theme-color-${key}-look` : undefined}
+                        aria-describedby={
+                          fromLook || ignored ? `theme-color-${key}-look` : undefined
+                        }
                       />
                     </div>
-                    {fromLook && (
+                    {(fromLook || ignored) && (
                       <p
                         id={`theme-color-${key}-look`}
                         className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
-                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                        {fromLook
+                          ? inheritedHint(inherited.source)
+                          : t(
+                              'admin.ui.styles.look.classicDefaultIgnored',
+                              'This is the Classic default colour. The IntraFind look shows its own colour instead.'
+                            )}
                       </p>
                     )}
                     {!isValidThemeColor(config.theme?.[key]) && (
@@ -389,13 +412,18 @@ function StyleEditor({ config, onUpdate, t }) {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {darkModeColors.map(({ key, label, default: defaultColor }) => {
-                const fromLook = lookColourFor(
-                  activeLook,
-                  'dark',
+                const inherited = inheritedColourFor({
+                  look: look,
+                  mode: 'dark',
                   key,
-                  config.theme?.darkMode?.[key]
-                );
+                  theme: config.theme,
+                  edited: editedFields.has(`dark-${key}`)
+                });
+                const fromLook = inherited?.colour;
                 const currentColor = fromLook ? '' : config.theme?.darkMode?.[key] || '';
+                const ignored =
+                  editedFields.has(`dark-${key}`) &&
+                  isClassicDefaultIgnored(look, 'dark', key, config.theme?.darkMode?.[key]);
 
                 return (
                   <div key={`dark-${key}`} className="space-y-2">
@@ -428,15 +456,22 @@ function StyleEditor({ config, onUpdate, t }) {
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
                         placeholder={fromLook || defaultColor}
-                        aria-describedby={fromLook ? `theme-color-dark-${key}-look` : undefined}
+                        aria-describedby={
+                          fromLook || ignored ? `theme-color-dark-${key}-look` : undefined
+                        }
                       />
                     </div>
-                    {fromLook && (
+                    {(fromLook || ignored) && (
                       <p
                         id={`theme-color-dark-${key}-look`}
                         className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                       >
-                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                        {fromLook
+                          ? inheritedHint(inherited.source)
+                          : t(
+                              'admin.ui.styles.look.classicDefaultIgnored',
+                              'This is the Classic default colour. The IntraFind look shows its own colour instead.'
+                            )}
                       </p>
                     )}
                     {!isValidThemeColor(config.theme?.darkMode?.[key]) && (
@@ -466,84 +501,14 @@ function StyleEditor({ config, onUpdate, t }) {
           </div>
 
           {/* Contrast of the primary colour, light and dark */}
-          <ThemeContrastChecks theme={config.theme} look={activeLook} t={t} />
+          <ThemeContrastChecks theme={config.theme} look={look} t={t} />
 
           {/* Theme Preview: the colours the screen shows, by the server's rules */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">
             <h4 className="text-md font-medium text-gray-900 dark:text-gray-100 mb-4">
               {t('theme.preview', 'Preview')}
             </h4>
-            {lookPickerEnabled ? (
-              <LookPreview look={look} theme={config.theme} t={t} />
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Light Mode Preview */}
-                <div
-                  className="p-4 rounded-lg shadow-xs border"
-                  style={{
-                    backgroundColor: preview.light.surfaceColor,
-                    color: preview.light.textColor
-                  }}
-                >
-                  <p className="text-xs font-medium mb-3 opacity-60">
-                    {t('admin.ui.styles.preview.lightMode', 'Light Mode')}
-                  </p>
-                  <div
-                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
-                    style={{ backgroundColor: preview.light.primaryColor }}
-                  >
-                    {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
-                  </div>
-                  <div
-                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                    style={{ backgroundColor: preview.light.accentColor }}
-                  >
-                    {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
-                  </div>
-                  <p className="text-sm" style={{ color: preview.light.textMutedColor }}>
-                    {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
-                  </p>
-                </div>
-
-                {/* Dark Mode Preview */}
-                <div
-                  className="p-4 rounded-lg shadow-xs border"
-                  style={{
-                    backgroundColor: preview.dark.surfaceColor,
-                    color: preview.dark.textColor
-                  }}
-                >
-                  <p className="text-xs font-medium mb-3 opacity-60">
-                    {t('admin.ui.styles.preview.darkMode', 'Dark Mode')}
-                  </p>
-                  <div
-                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-2 text-center"
-                    style={{
-                      backgroundColor: preview.dark.primaryColor
-                    }}
-                  >
-                    {t('admin.ui.styles.preview.primaryButton', 'Primary Button')}
-                  </div>
-                  <div
-                    className="px-4 py-2 rounded-md text-white text-sm font-medium mb-3 text-center"
-                    style={{
-                      backgroundColor:
-                        config.theme?.darkMode?.accentColor || preview.light.accentColor
-                    }}
-                  >
-                    {t('admin.ui.styles.preview.accentButton', 'Accent Button')}
-                  </div>
-                  <p
-                    className="text-sm"
-                    style={{
-                      color: preview.dark.textMutedColor
-                    }}
-                  >
-                    {t('admin.ui.styles.preview.mutedText', 'This is muted text.')}
-                  </p>
-                </div>
-              </div>
-            )}
+            <LookPreview look={look} theme={config.theme} t={t} />
           </div>
         </div>
       )}

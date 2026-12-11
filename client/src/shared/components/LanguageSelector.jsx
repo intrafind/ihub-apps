@@ -117,10 +117,12 @@ function LanguageSelector({ variant = 'header' }) {
           // The visible text (the language code) must be part of the accessible
           // name (WCAG 2.5.3, axe label-content-name-mismatch).
           aria-label={`${t('common.selectLanguage', 'Select language')}: ${current.toUpperCase()}`}
+          // Hover outside the rail: the fill derived from a customised page
+          // colour, else the Classic gray-50 / gray-800 (no token has that pair).
           className={
             isRail
               ? 'w-10 h-10 flex items-center justify-center rounded-xl text-xs font-semibold text-fg-muted hover:bg-sunken-hover hover:text-fg'
-              : 'flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
+              : 'flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-[var(--ih-sunken-hover,var(--color-gray-50))] dark:hover:bg-sunken-hover focus:outline-hidden focus:ring-1 focus:ring-indigo-400'
           }
         >
           {current.toUpperCase()}

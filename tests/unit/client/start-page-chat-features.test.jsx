@@ -127,7 +127,28 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+// Here its "+" opens the integrations picker the menu shows, with the props
+// the chat input hands it.
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => {
+  const IntegrationPicker =
+    require('../../../client/src/features/integrations/picker/IntegrationPicker').default;
+  return {
+    __esModule: true,
+    default: ({ isOpen, onOpen, integrations }) => (
+      <>
+        <button type="button" title="Commands" onClick={onOpen}>
+          +
+        </button>
+        {isOpen && (
+          <div role="menu">
+            <IntegrationPicker {...integrations} />
+          </div>
+        )}
+      </>
+    )
+  };
+});
 jest.mock('../../../client/src/features/chat/components/WorkflowMentionSearch', () => () => null);
 jest.mock('../../../client/src/features/upload/components', () => ({
   UnifiedUploader: () => null,
@@ -145,9 +166,9 @@ async function renderStartPage() {
   return utils;
 }
 
-/** Open the chat input's `+` actions menu. */
-function openActionsMenu() {
-  fireEvent.click(screen.getByTitle('Actions menu'));
+/** Open the chat input's `+` command menu. */
+async function openActionsMenu() {
+  fireEvent.click(await screen.findByTitle('Commands'));
   return screen.getByRole('menu');
 }
 
@@ -167,7 +188,7 @@ describe('start page chat input features', () => {
 
   it('offers the web search toggle', async () => {
     await renderStartPage();
-    openActionsMenu();
+    await openActionsMenu();
 
     expect(toolRow('Web Search')).toHaveAttribute('aria-checked', 'false');
     // Transcription is a model to select now, not a toggle.
@@ -179,7 +200,7 @@ describe('start page chat input features', () => {
 
   it("starts the app's tools switched on and lets them be toggled", async () => {
     await renderStartPage();
-    openActionsMenu();
+    await openActionsMenu();
 
     await within(screen.getByRole('menu')).findByText('Brave Search');
     expect(toolRow('Brave Search')).toHaveAttribute('aria-checked', 'true');
@@ -190,7 +211,7 @@ describe('start page chat input features', () => {
 
   it('carries the picked features into the app when the chat starts', async () => {
     await renderStartPage();
-    openActionsMenu();
+    await openActionsMenu();
     fireEvent.click(toolRow('Web Search'));
 
     await within(screen.getByRole('menu')).findByText('Jira');
@@ -248,7 +269,7 @@ describe('start page chat input features', () => {
 
     await renderStartPage();
     await waitFor(() => expect(api.fetchIntegrationPreferences).toHaveBeenCalled());
-    openActionsMenu();
+    await openActionsMenu();
 
     await within(screen.getByRole('menu')).findByText('Brave Search');
     await waitFor(() => expect(toolRow('Web Search')).toHaveAttribute('aria-checked', 'true'));
@@ -269,7 +290,7 @@ describe('start page chat input features', () => {
       { websearchEnabled: true, enabledTools: ['jira'] },
       { importOnce: true }
     );
-    openActionsMenu();
+    await openActionsMenu();
     await within(screen.getByRole('menu')).findByText('Brave Search');
     await waitFor(() => expect(toolRow('Jira')).toHaveAttribute('aria-checked', 'true'));
     expect(toolRow('Brave Search')).toHaveAttribute('aria-checked', 'false');

@@ -8,11 +8,10 @@
  * - `intrafind`: iFinder's colours, Lato, shadows, radii and focus ring
  *   (client/src/styles/looks/intrafind.css).
  *
- * Which look a page shows depends on the internal switch `features.intrafindLook`
- * and on `ui.json` `theme.look`. The server resolves it ({@link resolveLook}) and
- * sends the result as `look` with `/api/configs/ui`, so every client surface (web
- * app, Outlook add-in, browser extension, Nextcloud) gets the same answer
- * without reading the feature flags.
+ * Which look a page shows depends on `ui.json` `theme.look`: IntraFind unless
+ * an admin chose Classic. The server resolves it ({@link resolveLook}) and sends
+ * the result as `look` with `/api/configs/ui`, so every client surface (web
+ * app, Outlook add-in, browser extension, Nextcloud) gets the same answer.
  *
  * This module also holds the resolved IntraFind token values and the colour
  * pairs the look promises to keep readable; tests/unit/client/look-contrast.test.js
@@ -24,16 +23,16 @@
 
 import { mixOklab, toHex } from './theme/contrast.js';
 
-/** The feature id of the internal switch that makes the IntraFind look available. */
-export const LOOK_FEATURE_ID = 'intrafindLook';
-
 /** The looks, in the order the admin picker shows them. */
 export const LOOKS = Object.freeze(['intrafind', 'classic']);
 
-/** The look of a `ui.json` without `theme.look`, while the switch is on. */
+/** The look of a `ui.json` without `theme.look`: the standard since iHub 6. */
 export const DEFAULT_LOOK = 'intrafind';
 
-/** The look when the switch is off, and the fallback for anything unknown. */
+/**
+ * The look of a page that has no valid look yet (no `data-look`, a response
+ * without `look`): the token defaults in tokens.css.
+ */
 export const FALLBACK_LOOK = 'classic';
 
 /**
@@ -48,21 +47,18 @@ export function parseLook(value) {
 }
 
 /**
- * The look a page shows.
+ * The look a page shows: the admin's `theme.look`, where a missing or unknown
+ * value means IntraFind.
  *
- * With the switch off every install is Classic. With it on, the admin's
- * `theme.look` decides, and a missing or unknown value means IntraFind.
- *
- * @param {boolean} flagOn - Whether `features.intrafindLook` is on
  * @param {{ look?: string }|null|undefined} theme - `ui.json` `theme`
  * @returns {'intrafind'|'classic'}
  * @example
- * resolveLook(false, { look: 'intrafind' }); // 'classic'
- * resolveLook(true, {});                     // 'intrafind'
- * resolveLook(true, { look: 'classic' });    // 'classic'
+ * resolveLook({});                   // 'intrafind'
+ * resolveLook({ look: 'classic' });  // 'classic'
+ * resolveLook(undefined);            // 'intrafind'
  */
-export function resolveLook(flagOn, theme) {
-  return flagOn && theme?.look !== 'classic' ? 'intrafind' : 'classic';
+export function resolveLook(theme) {
+  return theme?.look === 'classic' ? 'classic' : DEFAULT_LOOK;
 }
 
 /**
@@ -171,7 +167,16 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-gray-500': '#636b74',
     '--if-gray-600': '#5c6570',
     '--if-gray-700': '#3e444c',
-    '--if-gray-900': '#14171a'
+    '--if-gray-900': '#14171a',
+    '--if-gray-50': '#f9fafa',
+    '--if-primary-100': mix(PRIMARY, '#ffffff', 0.15),
+    // Primary-coloured text (text-indigo-*, text-primary): darker than the fills
+    '--if-primary-text': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-400': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-500': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-600': mix(PRIMARY, '#000000', 0.85),
+    '--if-primary-text-700': mix(PRIMARY, '#000000', 0.8),
+    '--if-primary-text-800': mix(PRIMARY, '#000000', 0.75)
   }),
   dark: Object.freeze({
     '--if-bg': '#14171a',
@@ -229,7 +234,14 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-gray-400': '#979ea5',
     '--if-gray-300': '#cdd1d5',
     '--if-gray-800': '#292e33',
-    '--if-gray-900': '#14171a'
+    '--if-gray-900': '#14171a',
+    '--if-gray-700': '#3e444c',
+    '--if-primary-text': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-400': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-500': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text-800': mix(PRIMARY, '#ffffff', 0.4)
   }),
   enhancedLight: Object.freeze({
     '--if-fg': '#14171a',
@@ -260,6 +272,9 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-warning': '#8f2a08',
     // --if-primary-600 is var(--if-primary) (tokens.css)
     '--if-primary-600': mix(PRIMARY, '#000000', 0.78),
+    '--if-primary-text': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
+    '--if-primary-text-600': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.85),
+    '--if-primary-text-700': mix(mix(PRIMARY, '#000000', 0.78), '#000000', 0.8),
     '--if-gray-400': '#5c6570',
     '--if-gray-500': '#4b525a',
     '--if-gray-600': '#3e444c'
@@ -296,7 +311,12 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-info': '#8fd6ee',
     '--if-warning': '#ffb07a',
     '--if-gray-400': '#b5bbbf',
-    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45)
+    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45),
+    '--if-primary-text': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-400': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-500': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-600': mix(PRIMARY, '#ffffff', 0.4),
+    '--if-primary-text-700': mix(PRIMARY, '#ffffff', 0.4)
   })
 });
 
@@ -393,5 +413,16 @@ export const LOOK_CONTRAST_PAIRS = Object.freeze([
   ['--if-gray-600', '--if-gray-100', 'text', ['light', 'enhancedLight']],
   ['--if-primary-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
   ['--if-gray-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
-  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']]
+  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  // Primary-coloured text (text-indigo-600/700, text-primary, text-admin-accent)
+  // on the pages, the greys and the primary tints it sits on.
+  ...['--if-bg', '--if-gray-50', '--if-gray-100', '--if-primary-subtle', '--if-primary-100'].map(
+    bg => ['--if-primary-text-600', bg, 'text', ['light', 'enhancedLight']]
+  ),
+  ['--if-primary-text', '--if-gray-50', 'text', ['light', 'enhancedLight']],
+  ['--if-primary-text-700', '--if-primary-subtle-strong', 'text', ['light', 'enhancedLight']],
+  ['--if-primary-text-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-text-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']],
+  ['--if-primary-text-400', '--if-gray-700', 'text', ['dark']],
+  ['--if-primary-text-600', '--if-surface', 'text', ['dark', 'enhancedDark']]
 ]);

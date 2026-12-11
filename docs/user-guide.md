@@ -104,9 +104,10 @@ in the form again. The values stay with the chat, so they are still there when y
 
 ### The chat input
 
-- **Enter** sends, **Shift+Enter** adds a line break. Type `/` to search the prompt library.
+- **Enter** sends, **Shift+Enter** adds a line break. Type `/` to search the prompts and skills.
 - **+** opens the per-chat options the app offers — for example **Web Search**, the app's tools
-  or image settings. A switched-on option shows as a chip in the input.
+  or image settings. A switched-on option shows as a chip in the input. See
+  **One menu for + and /** below.
 - **Project** (where projects are on, also on the start page) attaches one of your projects, one
   shared with you or one from the catalog to the chat, so its answers can use the project's
   documents. A chip names each attached project; its **×** removes it. See
@@ -130,6 +131,17 @@ in the form again. The values stay with the chat, so they are still there when y
 - **Incognito mode** below the input starts a chat that is not saved and disappears when you leave
   or reload the page.
 - The counter above the input shows roughly how much of the model's context window the chat uses.
+
+#### One menu for + and /
+
+**+** and `/` open the same menu. It has sections: **Attach** (upload a
+file, cloud storage, Magic Prompt), **Tools and integrations** (switch web search and each
+integration on or off for this chat), **Message context**, **Prompts** and **Skills**.
+
+- Type to filter the list. **↑** and **↓** move, **Enter** uses the row.
+- A row with an arrow opens a list of its own, for example **All prompts** or **Scopes and more
+  settings**. **→** opens it, **←** or **Back** returns.
+- **Esc** closes the menu. A `/` you typed after a word stays in the text.
 
 #### While iHub is working
 
@@ -162,10 +174,10 @@ Without the feature, the input is closed while an answer is written and one butt
 
 ### Answers
 
-Answers stream in as they are written. Under each answer a badge says what it is based on — *AI
-knowledge*, *web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it
-ends with the sources it cites (**Cited in this answer**), and **N results**, next to the badge,
-opens a panel with every web page and document it found, cited or not. Numbered badges in the text
+Answers stream in as they are written. A line above each answer names the app and says
+*AI-generated*, followed by the badge that says what the answer is based on — *AI knowledge*,
+*web search*, *iFinder*, *audio recording* and so on. When an answer used sources, it ends with the
+sources it cites (**Cited in this answer**), and **N results** opens a panel with every web page and document it found, cited or not. Numbered badges in the text
 mark which source supports which statement. Hovering a badge highlights the passage and its
 source.
 
@@ -176,17 +188,26 @@ Hover a message to see its actions:
 - Your messages: **Edit** (change and resend), **Resend**, **Delete**, **Save as prompt** and
   **Schedule this…** (turn the message into a [scheduled task](#scheduled-tasks)).
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
-  together with the model), **Read aloud** when your administrator enabled it, and a star rating
-  with an optional comment for feedback.
+  together with the model), **Read aloud** when your administrator enabled it, and feedback.
+- The newest answer always shows its toolbar, and on a touch screen every message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
+  down), **Read aloud** and **More actions** (download, open in canvas, insert, delete). With the
+  keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move inside it.
+  - **Helpful** records your feedback at once.
+  - **Not helpful** asks *What went wrong?*. Add a comment if you like and choose **Send**.
+    **Cancel** or **Esc** sends nothing.
+  - Some apps keep the star rating instead.
 - Code blocks in an answer: **Copy** copies the code, **Download** saves it as a file. The file
   takes the name the block gives (` ```js title="src/index.js" ` or ` ```python:app/main.py `
   saves `index.js` or `main.py`), otherwise `code.<extension>` by its language.
 
 ### The chat header
 
-Depending on the app: **Clear** the chat, **Export** it (Markdown, PDF, Word, HTML, JSON, …),
-**Share** a read-only link, switch on **Compare mode**, and open the chat **Settings** (model,
-output format, reasoning effort, tools).
+The header shows the chat's title. The pencil renames the chat; **Enter**
+saves, **Esc** cancels. The app's name under the title shows the app's description. **Share**
+shares the chat, **Sources** opens and closes the side panel with the chat's sources and files,
+and **More chat actions** (⋮) holds everything else: new chat, export, canvas, compare mode,
+parameters, settings, edit app, artifacts, back to the apps list and **Delete chat**. On a phone
+**Share** moves into that menu.
 
 Once an answer produced a picture or a file, **Artifacts** lists every file of the chat: generated
 pictures, PDF, Word, PowerPoint and Excel documents, code and data files, ZIP archives. In a stored

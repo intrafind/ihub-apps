@@ -40,21 +40,47 @@ export const MAX_THEME_FILE_BYTES = 512 * 1024;
 export const IMPORT_SOURCE_FILE = 'ifinder-file';
 
 /** Selectors whose declarations are the page's tokens. */
-const ROOT_SELECTORS = new Set([':root', 'html']);
+const ROOT_SELECTORS = new Set([':root', 'html', 'html:root', ':root:root']);
 
 /** How deep `var()` references are followed before a value counts as unresolved. */
 const MAX_REFERENCE_DEPTH = 10;
 
-/** A whole value that is one `var(--ifs-…)` reference, with an optional fallback. */
-const VAR_REFERENCE = /^var\(\s*(--ifs-[A-Za-z0-9_-]+)\s*(?:,\s*([\s\S]*))?\)$/;
+/** The start of a `var(--ifs-…)` reference: the key, then `,` or `)`. */
+const VAR_START = /^var\(\s*(--ifs-[A-Za-z0-9_-]+)\s*([,)])/;
+
+/**
+ * Splits a value that is exactly one `var(--ifs-…)` reference, matching the
+ * parentheses, so `var(--ifs-a, rgb(1, 2, 3))` keeps its whole fallback and
+ * `var(--ifs-a) 1px` or `var(--ifs-a, red) blue` are not a reference.
+ *
+ * @param {string} value - Trimmed
+ * @returns {{ key: string, fallback?: string }|null}
+ */
+function splitVarReference(value) {
+  const start = VAR_START.exec(value);
+  if (!start) return null;
+  let depth = 1;
+  for (let i = 4; i < value.length; i += 1) {
+    if (value[i] === '(') depth += 1;
+    else if (value[i] === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        if (i !== value.length - 1) return null;
+        if (start[2] === ')') return { key: start[1] };
+        return { key: start[1], fallback: value.slice(start[0].length, i).trim() };
+      }
+    }
+  }
+  return null;
+}
 
 /** A custom property declaration inside a rule body. */
 const DECLARATION = /^(--ifs-[A-Za-z0-9_-]+)\s*:\s*([\s\S]*)$/;
 
 /**
  * Removes comments: CSS block comments everywhere, SCSS line comments where
- * `//` starts a line or follows a space or a brace (so `url(https://…)` stays).
- * Quoted strings are kept as they are.
+ * `//` starts a line or follows a space, `;` or a brace, outside parentheses
+ * (so `url(https://…)` and `url( //host/x)` stay). Quoted strings are kept.
  *
  * @param {string} text
  * @returns {string}
@@ -63,6 +89,7 @@ function stripComments(text) {
   let out = '';
   let i = 0;
   let quote = null;
+  let parens = 0;
   while (i < text.length) {
     const char = text[i];
     if (quote) {
@@ -88,7 +115,15 @@ function stripComments(text) {
       out += ' ';
       continue;
     }
-    if (char === '/' && text[i + 1] === '/' && (i === 0 || /[\s;{}]/.test(text[i - 1]))) {
+    if (char === '(') parens += 1;
+    else if (char === ')') parens = Math.max(0, parens - 1);
+    else if (char === '{' || char === '}' || char === ';') parens = 0;
+    if (
+      char === '/' &&
+      text[i + 1] === '/' &&
+      parens === 0 &&
+      (i === 0 || /[\s;{}]/.test(text[i - 1]))
+    ) {
       const end = text.indexOf('\n', i);
       i = end === -1 ? text.length : end;
       continue;
@@ -191,7 +226,9 @@ function readRootDeclarations(text) {
 }
 
 /**
- * Resolves a value that is one `var(--ifs-…)` reference.
+ * Resolves a value that is one `var(--ifs-…)` reference. Any other value
+ * with a `var(` in it (a reference inside a function, a non-iFinder
+ * variable) cannot be resolved here and counts as unresolved.
  *
  * @param {string} value
  * @param {Map<string, string>} declarations
@@ -199,10 +236,10 @@ function readRootDeclarations(text) {
  * @returns {string|null} the resolved value, or null when it cannot be resolved
  */
 function resolveValue(value, declarations, depth = 0) {
-  const match = VAR_REFERENCE.exec(value.trim());
-  if (!match) return value;
+  const reference = splitVarReference(value.trim());
+  if (!reference) return /var\(/i.test(value) ? null : value;
   if (depth >= MAX_REFERENCE_DEPTH) return null;
-  const [, key, fallback] = match;
+  const { key, fallback } = reference;
   if (declarations.has(key)) {
     const resolved = resolveValue(declarations.get(key), declarations, depth + 1);
     if (resolved !== null) return resolved;
@@ -244,7 +281,7 @@ export function parseIfinderTheme(text) {
 /**
  * @typedef {Object} IfinderImportResult
  * @property {Record<string, string>} tokens - The iHub tokens to store, after the contrast guard
- * @property {Array<{ key: string, token: string, value: string }>} accepted - Each taken iFinder token with the iHub token it sets
+ * @property {Array<{ key: string, token: string, value: string, dropped: boolean }>} accepted - Each valid iFinder token with the iHub token it sets; `dropped` when the contrast guard keeps iHub's value instead
  * @property {Array<{ key: string, value?: string, reason: string }>} rejected - Each iFinder token iHub knows but did not take, with the reason
  * @property {import('./ifinderTokens.js').ContrastFallback[]} fallbacks - Pairs below AA whose role keeps iHub's value
  * @property {number} ignored - How many other `--ifs-*` declarations the file has (not part of the mapping)
@@ -256,7 +293,7 @@ export function parseIfinderTheme(text) {
  *
  * @param {string} text - The theme file
  * @param {Object} [options]
- * @param {'intrafind'|'classic'} [options.look='intrafind'] - The look the tokens are laid over (contrast guard)
+ * @param {Array<'intrafind'|'classic'>} [options.looks] - The looks the contrast guard checks; both by default, as on the server
  * @param {string[]} [options.fontAllowlist] - Extra font names the admin allows
  * @param {(property: string, value: string) => boolean} [options.cssSupports] - `CSS.supports`, in the browser
  * @returns {IfinderImportResult}
@@ -265,7 +302,7 @@ export function parseIfinderTheme(text) {
  * const result = importIfinderTheme(fileText, { cssSupports: (p, v) => CSS.supports(p, v) });
  * config.theme.imported = { source: 'ifinder-file', importedAt: new Date().toISOString(), tokens: result.tokens };
  */
-export function importIfinderTheme(text, { look = 'intrafind', ...options } = {}) {
+export function importIfinderTheme(text, { looks, ...options } = {}) {
   const { tokens: parsed, unresolved } = parseIfinderTheme(text);
   const known = {};
   let ignored = 0;
@@ -274,13 +311,18 @@ export function importIfinderTheme(text, { look = 'intrafind', ...options } = {}
     else ignored += 1;
   }
   const { accepted, rejected } = validateIfinderTokens(known, options);
-  const guarded = guardContrast(accepted, look);
+  const guarded = guardContrast(accepted, looks);
 
   const acceptedList = [];
   for (const key of IFINDER_TOKEN_KEYS) {
     for (const token of IFINDER_TOKEN_MAP[key]) {
       if (Object.hasOwn(accepted, token)) {
-        acceptedList.push({ key, token, value: accepted[token] });
+        acceptedList.push({
+          key,
+          token,
+          value: accepted[token],
+          dropped: !Object.hasOwn(guarded.tokens, token)
+        });
       }
     }
   }

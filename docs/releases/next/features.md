@@ -63,3 +63,17 @@ change anything.
 
 **Learn more:** [UI Configuration → Navigation](../../ui.md#navigation-sidebar)
 
+## Deployment: switch features on or off with environment variables
+
+**For:** operators · **Available:** on by default
+
+You can now switch a feature on or off for a deployment with an environment variable, for example
+`IHUB_FEATURES__TOOLS=false`. The variable wins over **Admin → Features**, so a Docker or
+Kubernetes setup keeps the same features after every restart.
+
+- Write the feature id in upper case with underscores. Use `true` or `false` (also `1`/`0`,
+  `on`/`off`, `yes`/`no`); iHub ignores any other value and logs a warning.
+- **Admin → Features** shows such a feature with the label **Set by the server**, and its switch
+  cannot be changed there.
+
+**Learn more:** [Environment variables](../../environment-variables.md#features)

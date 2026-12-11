@@ -58,7 +58,7 @@ export function setNestedValue(obj, pathParts, value) {
  *   IHUB_PLATFORM__DEFAULT_LANGUAGE=de          → platform.json  defaultLanguage
  *   IHUB_PLATFORM__RATE_LIMIT__DEFAULT__LIMIT=200 → platform.json rateLimit.default.limit
  *   IHUB_UI__THEME__PRIMARY_COLOR=#ff0000       → ui.json        theme.primaryColor
- *   IHUB_FEATURES__INTRAFIND_LOOK=true          → features.json  intrafindLook
+ *   IHUB_FEATURES__STEERING=true                → features.json  steering
  */
 const IHUB_ENV_PREFIXES = {
   'config/platform.json': 'IHUB_PLATFORM__',
@@ -269,7 +269,7 @@ export function parseBooleanEnv(value) {
  * @param {Record<string, string|undefined>} [env=process.env]
  * @returns {Record<string, boolean>} `{ featureId: value }`
  * @example
- * featureEnvOverrides({ IHUB_FEATURES__INTRAFIND_LOOK: 'yes' }); // { intrafindLook: true }
+ * featureEnvOverrides({ IHUB_FEATURES__STEERING: 'yes' }); // { steering: true }
  */
 export function featureEnvOverrides(env = process.env) {
   const result = {};
