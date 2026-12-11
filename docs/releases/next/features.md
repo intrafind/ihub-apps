@@ -65,12 +65,14 @@ frozen at an old version and never received fixes.
 
 Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
 iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
-groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search page, with the results and the
-iAssistant, next to the iHub sidebar.
+groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search
+page, with the results and the iAssistant, next to the iHub sidebar.
 
 - iHub signs users in to iFinder. There is no second sign-in.
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - iFinder must allow iHub's address: add it to `searchbar.api.cors.whitelist` in iFinder.
+- iFinder must accept iHub's tokens from the browser: turn on its OAuth2 resource server. If the
+  iFinder tools work with *JWT signed by iHub*, it is on already.
 
 **Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
 
