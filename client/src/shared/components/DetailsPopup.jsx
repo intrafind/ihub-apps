@@ -11,15 +11,15 @@ import Icon from './Icon';
  */
 export function DetailsPopupHeader({
   icon,
-  iconClassName = 'bg-indigo-100 dark:bg-indigo-900/50',
-  iconColorClassName = 'text-indigo-600 dark:text-indigo-400',
+  iconClassName = 'bg-primary-subtle-strong',
+  iconColorClassName = 'text-primary-fg',
   iconStyle,
   title,
   subtitle,
   onClose
 }) {
   return (
-    <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex items-center justify-between rounded-t-lg">
+    <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-line px-6 py-4 flex items-center justify-between rounded-t-lg">
       <div className="flex items-center space-x-3">
         <div
           className={`w-12 h-12 rounded-lg flex items-center justify-center ${

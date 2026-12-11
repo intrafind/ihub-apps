@@ -110,6 +110,9 @@ afterEach(() => {
 describe('parameter whitelists', () => {
   test('mode accepts light, dark and auto, in any case', () => {
     expect(parseModeParam('light')).toBe('light');
+    // The hosted mode (iHub inside iFinder) is the light scheme.
+    expect(parseModeParam('family')).toBe('light');
+    expect(parseModeParam(' Family ')).toBe('light');
     expect(parseModeParam('dark')).toBe('dark');
     expect(parseModeParam('auto')).toBe('auto');
     expect(parseModeParam(' Dark ')).toBe('dark');
@@ -206,6 +209,7 @@ describe('activating embed mode', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
   });
@@ -225,6 +229,7 @@ describe('activating embed mode', () => {
       showHeader: true,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: 'de'
     });
     storePreference('dark');
@@ -370,6 +375,7 @@ describe('integration settings in embed mode', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
 
@@ -389,6 +395,25 @@ describe('integration settings in embed mode', () => {
     expect(afterNavigation).toMatchObject({ showHeader: true, showFooter: true, language: 'de' });
     expect(tracker.calls).toEqual([]);
     expect(localStorage.getItem('ihubIntegrationSettings')).toBeNull();
+  });
+
+  test('mode=family is the hosted mode: no header, the chat panel kept, light', () => {
+    // iFinder 6.10 frames iHub with these parameters.
+    const query =
+      'embed=true&mode=family&sidebar=true&header=false&footer=false&hostTheme=1&hostOrigin=https%3A%2F%2Fifinder.example.com';
+    bootstrapFromUrl(query);
+    const settings = updateSettingsFromUrl(new URLSearchParams(query));
+    expect(settings).toMatchObject({ showHeader: false, showSidebar: true, hostedMode: true });
+    expect(getStoredPreference()).toBe('light');
+    // After an in-app navigation the hosted mode stays.
+    expect(updateSettingsFromUrl(new URLSearchParams('')).hostedMode).toBe(true);
+    expect(localStorage.getItem('ihubIntegrationSettings')).toBeNull();
+  });
+
+  test('another mode is a colour scheme only, as before', () => {
+    bootstrapFromUrl('embed=true&mode=dark');
+    expect(updateSettingsFromUrl(new URLSearchParams('mode=dark')).hostedMode).toBe(false);
+    expect(getStoredPreference()).toBe('dark');
   });
 
   test('ignore an unsupported language and keep the current one', () => {
@@ -415,6 +440,7 @@ describe('integration settings in embed mode', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
 
@@ -426,6 +452,7 @@ describe('integration settings in embed mode', () => {
       showHeader: false,
       showFooter: true,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
   });
@@ -547,6 +574,7 @@ describe('the acceptance URL', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: 'de'
     });
     expect(getSessionValue('i18nextLng')).toBe('de');
@@ -573,6 +601,7 @@ describe('the acceptance URL', () => {
       showHeader: true,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
     expect(getStoredPreference()).toBe('auto');
