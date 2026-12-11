@@ -249,7 +249,8 @@ frame.contentWindow.postMessage(
 **Key list contract.** `tokens` keys are `IFINDER_TOKEN_KEYS` in `shared/theme/ifinderTokens.js`,
 the same 28 keys as iFinder's `HOST_THEME_TOKEN_KEYS`; the mapping onto `--if-*` is the table in
 [Imported iFinder theme](#imported-ifinder-theme). iHub ignores a key it does not know, so a host may
-add keys first. A key is never renamed or removed without a new protocol version.
+add keys first. A key is never renamed or removed without a new protocol version. iHub also
+ignores `enhancedAccessibility`, which iFinder sends.
 
 **What iHub checks, in order:**
 
@@ -257,7 +258,7 @@ add keys first. A key is never renamed or removed without a new protocol version
 | --- | --- |
 | `type` is `ihub:host-theme` | ignored, not counted |
 | `event.source === window.parent` and `event.origin` allowed | ignored (`rejected_origin`) |
-| `version === 1`, `tokens` a plain object of at most 64 entries, `enhancedAccessibility` a boolean if sent | ignored (`rejected_shape`) |
+| `version === 1`, `tokens` a plain object of at most 64 entries | ignored (`rejected_shape`) |
 | every value: `validateIfinderTokens()` with `CSS.supports`, fonts from the allowlist plus `embedAuth.hostThemeFonts` | that value dropped (`partially_invalid`) |
 | `guardContrast()` on the critical pairs | that role dropped, iHub's value stays (`contrast_fallback`) |
 
@@ -268,10 +269,8 @@ In light mode the host's colours also feed the customer-theme inputs (`--ih-prim
 (`buildThemeVariables()` in `shared/theme/themeCss.js`): the fills on the host surface, a control
 border with 3:1, and muted and secondary text with 4.5:1. A value the host sends itself, such as
 its muted text colour, wins over the derived one. With a primary colour, iHub also sets the
-derived ramp (`buildPrimaryRamp('--if-primary')`) and, unless sent, the hover colour. In dark mode only the font and the radius apply; with enhanced
-contrast the font, the radius and a darker primary (`--if-host-primary`). A later message replaces
-the rule. `colorScheme: 'light'` forces light; `enhancedAccessibility` sets the contrast preference
-to `more` or `auto`. Until the first message, `data-host-theme-pending` shows neutral greys, for at
+derived ramp (`buildPrimaryRamp('--if-primary')`) and, unless sent, the hover colour. In dark mode only the font and the radius apply. A later message replaces
+the rule. `colorScheme: 'light'` forces light. Until the first message, `data-host-theme-pending` shows neutral greys, for at
 most one second.
 
 **Telemetry.** The outcome of each message goes to `console.debug` with counts only, never a value,

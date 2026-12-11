@@ -261,15 +261,14 @@ header, logo and account menu, and its language and dark-mode buttons. The chat 
 reach **New chat**, their apps and their recent chats. iHub uses its light colours. Other embeds
 work as before: `header=false` still hides the panel there.
 
-**iFinder's colours** (`hostTheme=1`). iFinder sends its current colours, its font and its
-**Enhanced Accessibility** setting to iHub, and sends them again when they change. iHub uses them at
+**iFinder's colours** (`hostTheme=1`). iFinder sends its current colours and its font to iHub,
+and sends them again when they change. iHub uses them at
 once, without a reload. Until they arrive, iHub shows neutral greys for at most one second.
 
 - iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**,
   while that switch is on. Without that list, iHub takes them only from its own address, for example
   when a reverse proxy serves iFinder and iHub under one host name.
 - If a colour would make text hard to read, iHub keeps its own colour for that part.
-- **Enhanced Accessibility** in iFinder switches on enhanced contrast in iHub.
 - Values you set under **Admin → UI Customization → Theme & styles → CSS variables**
   (`theme.cssVariables`) still win over iFinder's colours.
 

@@ -47,10 +47,6 @@ import {
   applyThemeToDocument,
   setThemePreference
 } from '../../../client/src/utils/themePreference';
-import {
-  applyContrastToDocument,
-  setContrastPreference
-} from '../../../client/src/utils/contrastPreference';
 
 import { contrastRatio, mixOklab, toHex } from '../../../shared/theme/contrast';
 
@@ -85,7 +81,6 @@ afterEach(() => {
   resetEmbedSession();
   removeSessionValue(EMBED_MODE_KEY);
   applyThemeToDocument(false);
-  applyContrastToDocument(false);
   jest.useRealTimers();
   jest.restoreAllMocks();
 });
@@ -155,7 +150,6 @@ describe('evaluateHostThemeMessage', () => {
     ['no version', themeMessage({}, { version: undefined })],
     ['tokens as an array', themeMessage([])],
     ['tokens as text', themeMessage('--ifs-primary-color: red')],
-    ['a non-boolean enhancedAccessibility', themeMessage({}, { enhancedAccessibility: 'yes' })],
     [
       'more than 64 entries',
       themeMessage(Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`--ifs-x${i}`, 'red'])))
@@ -191,7 +185,22 @@ describe('evaluateHostThemeMessage', () => {
       '--if-radius-control': '6px'
     });
     expect(result.colorScheme).toBe('light');
-    expect(result.enhancedAccessibility).toBe(false);
+  });
+
+  test("ignores iFinder's enhancedAccessibility, whatever its value", () => {
+    const parent = makeParent();
+    for (const enhancedAccessibility of [true, 'yes']) {
+      const result = evaluateHostThemeMessage(
+        {
+          data: themeMessage({ '--ifs-primary-color': NAVY }, { enhancedAccessibility }),
+          origin: HOST,
+          source: parent
+        },
+        context(parent)
+      );
+      expect(result.outcome).toBe('applied');
+      expect(result).not.toHaveProperty('enhancedAccessibility');
+    }
   });
 
   test('drops invalid values one by one and reports partially_invalid', () => {
@@ -345,19 +354,6 @@ describe('buildHostThemeDeclarations', () => {
     ).toBe('#002a45');
   });
 
-  test('enhanced contrast: only the font, the radius and a darker primary', () => {
-    const declarations = buildHostThemeDeclarations(
-      { '--if-primary': NAVY, '--if-fg': '#555', '--if-radius-control': '4px' },
-      { moreContrast: true }
-    );
-    expect(declarations['--if-fg']).toBeUndefined();
-    expect(declarations['--if-host-primary']).toBe(NAVY);
-    expect(declarations['--if-primary']).toBe(
-      'color-mix(in oklab, var(--if-host-primary) 78%, black)'
-    );
-    expect(declarations['--if-radius-control']).toBe('4px');
-  });
-
   test('dark: only the font and the radius', () => {
     expect(
       buildHostThemeDeclarations(
@@ -386,7 +382,6 @@ describe('connectHostTheme', () => {
 
   beforeEach(() => {
     setThemePreference('light');
-    setContrastPreference('auto');
   });
 
   test('registers the listener, then posts ready to the host origin only', () => {
@@ -467,7 +462,7 @@ describe('connectHostTheme', () => {
     stop();
   });
 
-  test('colorScheme light forces light, enhancedAccessibility switches on enhanced contrast', () => {
+  test('colorScheme light forces light, enhancedAccessibility changes nothing', () => {
     setThemePreference('dark');
     const parent = makeParent();
     const win = makeWin(parent);
@@ -480,14 +475,6 @@ describe('connectHostTheme', () => {
       source: parent
     });
     expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(document.documentElement.getAttribute('data-contrast')).toBe('more');
-    expect(hostRuleStyle().getPropertyValue('--if-host-primary')).toBe(NAVY);
-
-    win.dispatch({
-      data: themeMessage({ '--ifs-primary-color': NAVY }, { enhancedAccessibility: false }),
-      origin: HOST,
-      source: parent
-    });
     expect(hostRuleStyle().getPropertyValue('--if-primary')).toBe(NAVY);
     stop();
   });
