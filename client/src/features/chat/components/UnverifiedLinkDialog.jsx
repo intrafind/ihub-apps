@@ -102,7 +102,7 @@ function UnverifiedLinkDialog({ link, onClose }) {
       details={
         <div className="space-y-2" data-testid="unverified-link-details">
           {host && (
-            <p className="text-sm text-gray-700 dark:text-gray-200">
+            <p className="text-sm text-fg-secondary-strong">
               {t('chatMessage.unverifiedLink.website', 'Website')}:{' '}
               <strong className="font-semibold" dir="ltr">
                 {host}
@@ -110,7 +110,7 @@ function UnverifiedLinkDialog({ link, onClose }) {
             </p>
           )}
           {warnings.userInfo && (
-            <p className="text-sm text-amber-800 dark:text-amber-300">
+            <p className="text-sm text-warning">
               {t(
                 'chatMessage.unverifiedLink.userInfo',
                 'The text before "@" in this address is not the website. The website is {{host}}.',
@@ -119,19 +119,19 @@ function UnverifiedLinkDialog({ link, onClose }) {
             </p>
           )}
           {warnings.punycode && (
-            <p className="text-sm text-amber-800 dark:text-amber-300">
+            <p className="text-sm text-warning">
               {t(
                 'chatMessage.unverifiedLink.punycode',
                 'This website name uses non-Latin letters and is shown in its encoded form. It can look like a known website.'
               )}
             </p>
           )}
-          <p className="text-sm text-gray-700 dark:text-gray-200">
+          <p className="text-sm text-fg-secondary-strong">
             {t('chatMessage.unverifiedLink.address', 'Full address')}:
           </p>
           <code
             dir="ltr"
-            className="block rounded-sm bg-gray-100 dark:bg-gray-700 px-2 py-1.5 font-mono text-xs text-gray-900 dark:text-gray-100 break-all whitespace-pre-wrap"
+            className="block rounded-sm bg-subtle px-2 py-1.5 font-mono text-xs text-fg break-all whitespace-pre-wrap"
             data-testid="unverified-link-address"
           >
             {address}
@@ -140,15 +140,12 @@ function UnverifiedLinkDialog({ link, onClose }) {
             <button
               type="button"
               onClick={copy}
-              className="rounded-sm px-1 text-sm font-medium text-indigo-700 dark:text-indigo-300 underline hover:no-underline focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+              className="rounded-sm px-1 text-sm font-medium text-link underline hover:no-underline focus:outline-hidden focus:ring-2 focus:ring-focus"
             >
               {t('chatMessage.unverifiedLink.copy', 'Copy address')}
             </button>
             {/* Seen here; heard through the page announcer (`copy`). */}
-            <span
-              className="text-sm text-gray-600 dark:text-gray-300"
-              data-testid="unverified-link-copied"
-            >
+            <span className="text-sm text-fg-muted-strong" data-testid="unverified-link-copied">
               {copied ? t('chatMessage.unverifiedLink.copied', 'Address copied.') : ''}
             </span>
           </div>

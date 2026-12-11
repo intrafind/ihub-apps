@@ -128,7 +128,7 @@ function AnswerLinksConfig({ onDirtyChange }) {
 
   if (!ready) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
+      <div className="bg-surface rounded-lg shadow-sm p-6">
         <AdminLoadGate
           load={load}
           resourceLabel={t('admin.answerLinks.resource', 'link settings')}
@@ -149,14 +149,14 @@ function AnswerLinksConfig({ onDirtyChange }) {
 
   return (
     <div
-      className="space-y-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6"
+      className="space-y-6 bg-surface rounded-lg shadow-sm p-6"
       data-testid="answer-links-config"
     >
       <div>
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-fg-strong">
           {t('admin.answerLinks.title', 'Links in answers')}
         </h2>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-1 text-sm text-fg-tertiary">
           {t(
             'admin.answerLinks.description',
             'A web page or document the assistant reads can ask it to add a link to an answer. Such a link can lead to a fake website or send data from the chat. Links to a source of the chat and to pages of $t(product.nameShort) always open. Choose what happens with every other link. Exported chats and emails always show these links as text.'
@@ -169,8 +169,8 @@ function AnswerLinksConfig({ onDirtyChange }) {
           data-testid="answer-links-message"
           className={`rounded-md p-3 text-sm ${
             message.type === 'success'
-              ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300'
-              : 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-300'
+              ? 'bg-success-subtle text-success'
+              : 'bg-danger-subtle text-danger-strong'
           }`}
         >
           {message.text}
@@ -178,7 +178,7 @@ function AnswerLinksConfig({ onDirtyChange }) {
       )}
 
       <fieldset aria-labelledby={legendId}>
-        <legend id={legendId} className="text-sm font-medium text-gray-900 dark:text-white">
+        <legend id={legendId} className="text-sm font-medium text-fg-strong">
           {t('admin.answerLinks.legend', 'Links that do not lead to a source')}
         </legend>
         <div className="mt-3 space-y-3">
@@ -194,16 +194,13 @@ function AnswerLinksConfig({ onDirtyChange }) {
                   checked={mode === option.value}
                   onChange={() => setMode(option.value)}
                   aria-describedby={`${id}-help`}
-                  className="mt-1 h-4 w-4 text-indigo-600 focus:ring-indigo-500"
+                  className="mt-1 h-4 w-4 text-primary-fg focus:ring-focus"
                 />
                 <div>
-                  <label
-                    htmlFor={id}
-                    className="text-sm font-medium text-gray-800 dark:text-gray-200"
-                  >
+                  <label htmlFor={id} className="text-sm font-medium text-fg-emphasis">
                     {option.label}
                   </label>
-                  <p id={`${id}-help`} className="text-sm text-gray-600 dark:text-gray-400">
+                  <p id={`${id}-help`} className="text-sm text-fg-tertiary">
                     {option.help}
                   </p>
                 </div>
