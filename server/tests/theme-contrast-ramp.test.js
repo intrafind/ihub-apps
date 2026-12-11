@@ -325,6 +325,13 @@ describe('getThemeContrastChecks', () => {
     assert.equal(darkChecks.find(c => c.mode === 'light' && c.id === 'textOnSurface').passes, true);
   });
 
+  it('matches a cssVariables override by the name the browser sees', () => {
+    // `ih-primary;` is emitted as `--ih-primary`.
+    const checks = getThemeContrastChecks({ cssVariables: { 'ih-primary;': '#ffffff' } });
+    const light = checks.find(c => c.mode === 'light' && c.id === 'onPrimary');
+    assert.equal(light.passes, false);
+  });
+
   it('ignores overrides the browser does not apply', () => {
     // Custom properties are case-sensitive, and an invalid value is not emitted.
     for (const cssVariables of [{ '--IH-Primary': '#ffffff' }, { 'ih-primary': 'ffffff' }]) {
@@ -450,6 +457,18 @@ describe('isSafeCssColor and theme validation', () => {
     assert.deepEqual(
       problems.map(problem => problem.pointer),
       ['/theme/cssVariables/ih-primary', '/theme/darkMode/cssVariables/--IH-Text']
+    );
+  });
+
+  it('checks a cssVariables name as it is emitted, after sanitising', async () => {
+    const { findInvalidThemeColors, isThemeColorVariable } =
+      await import('../../shared/theme/themeValidation.js');
+    for (const name of ['ih-primary:', 'ih-primary;', 'ih-primary ', ' --ih-primary']) {
+      assert.equal(isThemeColorVariable(name), true, JSON.stringify(name));
+    }
+    assert.deepEqual(
+      findInvalidThemeColors({ cssVariables: { 'ih-primary:': 'e30613' } }).map(p => p.pointer),
+      ['/theme/cssVariables/ih-primary:']
     );
   });
 

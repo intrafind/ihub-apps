@@ -248,6 +248,10 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-primary-text-800': mix(PRIMARY, '#ffffff', 0.4)
   }),
   enhancedLight: Object.freeze({
+    // Pinned with the text, as in enhanced dark: a customer surface would not
+    // pair with the dark text.
+    '--if-bg': '#ffffff',
+    '--if-surface': '#ffffff',
     '--if-fg': '#14171a',
     '--if-fg-strong': '#14171a',
     '--if-fg-emphasis': '#14171a',

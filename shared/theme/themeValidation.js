@@ -125,13 +125,33 @@ export function findInvalidThemeColors(theme) {
 const THEME_COLOR_VARIABLES = new Set(Object.values(THEME_KEY_VARIABLES));
 
 /**
+ * The custom property a `cssVariables` key is emitted as: everything outside
+ * `[a-zA-Z0-9_-]` removed, one leading `--` dropped and added back. `/api/theme.css`,
+ * the save check and the contrast estimate all judge a key by this name, so a
+ * key such as `ih-primary:` is treated as the `--ih-primary` it becomes.
+ *
+ * @param {unknown} name - a `cssVariables` key, e.g. `ih-primary` or `--brand`
+ * @returns {string|null} e.g. `--ih-primary`; null when nothing is left
+ * @example
+ * emittedCssVariableName('ih-primary:'); // '--ih-primary'
+ */
+export function emittedCssVariableName(name) {
+  const sanitized = String(name)
+    .replaceAll(/[^a-zA-Z0-9_-]/g, '')
+    .replace(/^--/, '');
+  return sanitized.length > 0 ? `--${sanitized}` : null;
+}
+
+/**
  * Whether a `cssVariables` name overrides a theme colour variable, with or
- * without the leading `--` and in any letter case (`ih-primary`, `--IH-Primary`).
+ * without the leading `--`, in any letter case and judged by the name it is
+ * emitted as (`ih-primary`, `--IH-Primary`, `ih-primary;`).
  * @param {string} name
  * @returns {boolean}
  */
 export function isThemeColorVariable(name) {
-  return THEME_COLOR_VARIABLES.has(`--${String(name).replace(/^--/, '').toLowerCase()}`);
+  const emitted = emittedCssVariableName(name);
+  return emitted !== null && THEME_COLOR_VARIABLES.has(emitted.toLowerCase());
 }
 
 /** Escapes a JSON pointer segment (RFC 6901). */
