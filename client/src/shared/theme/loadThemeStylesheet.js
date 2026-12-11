@@ -24,7 +24,7 @@
  * @module shared/theme/loadThemeStylesheet
  */
 
-import { buildApiUrl } from '../../utils/runtimeBasePath';
+import { buildApiUrl, buildAssetUrl } from '../../utils/runtimeBasePath';
 import { applyLookFromUiConfig, applyLookToDocument, getStoredLook } from '../../utils/look';
 import { applyStoredContrast } from '../../utils/contrastPreference';
 
@@ -98,6 +98,28 @@ export function applyThemeStyles(uiConfig, version) {
   applyCustomStyles(uiConfig?.customStyles?.css);
 }
 
+/** Id of the `<link>` that declares the Lato faces of the IntraFind look. */
+export const LOOK_FONT_STYLESHEET_ID = 'ih-lato-css';
+
+/**
+ * Declares the Lato faces (`public/fonts/Lato/lato.css`) on a surface whose
+ * HTML does not link them (Office, extension, Nextcloud). Declaring costs
+ * nothing: a browser downloads a face only when a page uses it.
+ *
+ * @returns {HTMLLinkElement|null} the link, or null outside a browser
+ */
+export function ensureLookFontStylesheet() {
+  if (typeof document === 'undefined') return null;
+  let link = document.getElementById(LOOK_FONT_STYLESHEET_ID);
+  if (link) return link;
+  link = document.createElement('link');
+  link.id = LOOK_FONT_STYLESHEET_ID;
+  link.rel = 'stylesheet';
+  link.href = buildAssetUrl('/fonts/Lato/lato.css');
+  document.head.appendChild(link);
+  return link;
+}
+
 /**
  * Sets `<html data-surface="…">` for a whole embedded surface, so admins can
  * scope custom CSS to it (`[data-surface='office'] …`). Entry points call it
@@ -129,6 +151,7 @@ export function markSurface(surface) {
  */
 export async function loadEmbeddedTheme(fetchUiConfig) {
   ensureThemeStylesheet();
+  ensureLookFontStylesheet();
   // These surfaces have no pre-paint script: start with the cached look and the
   // stored contrast choice, then take the look the server resolved.
   const cachedLook = getStoredLook();

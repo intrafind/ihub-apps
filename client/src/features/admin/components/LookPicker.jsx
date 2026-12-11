@@ -156,7 +156,8 @@ export function LookPreview({ look, theme, t }) {
             color: 'var(--if-fg)',
             borderColor: 'var(--if-border)',
             borderRadius: 'var(--if-radius-card)',
-            boxShadow: 'var(--if-shadow-sm)',
+            boxShadow:
+              'var(--if-shadow-sm, 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1))',
             fontFamily: 'var(--if-font-sans)'
           }}
         >
@@ -179,7 +180,9 @@ export function LookPreview({ look, theme, t }) {
             className="px-4 py-2 text-sm font-medium mb-3 text-center"
             style={{
               backgroundColor: 'var(--if-secondary)',
-              color: 'var(--if-on-primary)',
+              // IntraFind's dark secondary is light, so its label is dark.
+              color:
+                look === 'intrafind' && mode === 'dark' ? 'var(--if-bg)' : 'var(--if-on-primary)',
               borderRadius: 'var(--if-radius-control)'
             }}
           >

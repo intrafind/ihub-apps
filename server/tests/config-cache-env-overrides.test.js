@@ -50,6 +50,14 @@ describe('IHUB_* overrides in the config cache', () => {
     assert.deepEqual(data, { tools: false, intrafindLook: true });
   });
 
+  it('ignores a feature override that is not a boolean word', () => {
+    setEnv('IHUB_FEATURES__INTRAFIND_LOOK', 'please');
+    setEnv('IHUB_FEATURES__TOOLS', 'YES');
+    setEnv('IHUB_FEATURES__TOOLS__NESTED', 'true');
+    const { data } = configCache._resolveEntry('config/features.json', {});
+    assert.deepEqual(data, { tools: true });
+  });
+
   it('applies only the prefix of the config being resolved', () => {
     setEnv('IHUB_PLATFORM__DEFAULT_LANGUAGE', 'de');
     const { data: ui } = configCache._resolveEntry('config/ui.json', {});

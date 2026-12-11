@@ -113,9 +113,15 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-nav-marker` | (in `AppSidebar.jsx`) | 0px | 4px | The inset bar on the active sidebar row |
 | `--if-nav-active-weight` | (in `AppSidebar.jsx`) | 500 | 600 | The label weight of the active sidebar row |
 | `--if-focus-width` | | 2px | 2px, 3px with enhanced contrast | The IntraFind focus outline |
-| `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
+| `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | not set: Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
+| `--if-action`, `-hover`, `-fg`, `-ring` | `bg-action`, `hover:bg-action-hover`, `text-action-fg`, `focus:ring-action-ring` | blue-600, blue-700, white, blue-500 | primary, primary-hover, on-primary, focus | Blue action buttons and focus rings of the admin and settings pages |
+| `--if-chip`, `--if-chip-fg` | `bg-chip text-chip-fg` | blue-100 / blue-800; dark blue-900 at 50 % / blue-300 | primary-subtle / primary-fg | Tag chips (groups, models, resources) |
+| `--if-neutral-control`, `-hover`, `-fg` | `bg-neutral-control` … | gray-200, gray-300, gray-800 in both modes | dark: `#2d3339`, `#3c4248`, `#e9ebec` | The round back button of the chat header |
+| `--if-border-default` | (the preflight border colour) | gray-200 in both modes | dark: `--if-border` | Borders without a colour class |
 
-Tailwind writes a shadow's value into each utility, so `client/tailwind.css` maps the shadow sizes to the tokens (`@theme inline`). A shadow colour such as `shadow-gray-900/20` therefore no longer tints these sizes.
+Tailwind writes a shadow's value into each utility, so `client/tailwind.css` makes every shadow size read `var(--if-shadow-<size>, <Tailwind's value>)`. Classic sets no shadow token, so the fallback, with its `--tw-shadow-color` hook, applies and a shadow colour such as `shadow-gray-900/20` still tints it. In the IntraFind look a shadow colour does not tint.
+
+Use `bg-action` for a new action that is blue today only where the screen around it uses blue actions; new code uses `bg-primary`.
 
 ## Looks
 
@@ -130,10 +136,10 @@ A look is one set of token values. There are two:
 
 | Input | Where |
 | --- | --- |
-| `features.intrafindLook` | Internal switch (**Admin → Features**, category Preview). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md)). With it off, every install is Classic. |
+| `features.intrafindLook` | Internal switch (`internal: true` in `server/featureRegistry.js`, so not on **Admin → Features**). Off by default; nightly, demo and test builds turn it on with the environment variable `IHUB_FEATURES__INTRAFIND_LOOK=true` ([IHUB_* overrides](environment-variables.md#features)). With it off, every install is Classic. |
 | `ui.json` `theme.look` | `intrafind` or `classic`, picked under **Admin → UI Customization → Theme & styles → Look**. A missing key means `intrafind`. |
 
-The server resolves both (`resolveLook()` in `shared/looks.js`) and sends the result as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
+The server resolves both (`resolveLook()` in `shared/looks.js`), writes the result into `<html data-look>` of the `index.html` it serves (`server/routes/staticRoutes.js`), and sends it as `look` with `GET /api/configs/ui`. The web app writes it to `<html data-look>` in `UIConfigContext` and caches it as `ih-look`, so the pre-paint script in `client/index.html` sets it before the next first paint. The Outlook add-in, the browser extension and the Nextcloud embed set it in `loadEmbeddedTheme()`, which also links `fonts/Lato/lato.css`. The sign-in page (`client/src/auth-gate/auth-gate.css`) has its own IntraFind values. In embed mode the cache lives in `sessionStorage`, like the dark-mode choice.
 
 ### Specificity
 
@@ -141,7 +147,9 @@ The IntraFind rules keep specificity (0,1,0), like the Classic defaults, and com
 
 ### Enhanced contrast
 
-People who need more contrast switch on **Enhanced contrast** in the account menu. It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1, control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
+People who need more contrast switch on **Enhanced contrast** in the account menu. It applies to the IntraFind look only; Classic keeps its `prefers-contrast` rules in `App.css`. The choice is stored per browser as `ih-contrast` (`auto`, `more`, `standard`; `auto` follows the system's `prefers-contrast: more`) and written as `<html data-contrast="more">` (`client/src/utils/contrastPreference.js`). It darkens text to 7:1 (the text tokens and the grey and primary ramp steps the UI uses as text: `gray-500`, `gray-600`, dark `gray-400` and `indigo-400`), control borders to 4.5:1, widens the focus outline to 3px and underlines links in running text.
+
+The IntraFind focus ring is an outline on `:focus-visible`. Elements with `tabindex="-1"` (headings and panels that a script focuses) keep the ring utilities their components give them.
 
 ### Keeping the look readable
 
@@ -149,7 +157,7 @@ People who need more contrast switch on **Enhanced contrast** in the account men
 
 ### Fonts
 
-Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Medium, Semibold, Bold, Bold Italic) and declared in `lato.css`, which `index.html` links next to Inter. A browser downloads a face only when a page uses it, so a Classic page loads no Lato. The files are not subset; the README in that folder says why. The Outlook add-in, the browser extension and the Nextcloud embed do not load the font files (they do not load Inter either) and show the IntraFind look in the system font.
+Lato 2.015 is self-hosted in `client/public/fonts/Lato/` (Regular, Italic, Medium, Semibold, Bold, Bold Italic) and declared in `lato.css`, which `index.html` links next to Inter. A browser downloads a face only when a page uses it, so a Classic page loads no Lato. The files are not subset; the README in that folder says why. The Outlook add-in, the browser extension and the Nextcloud embed link `lato.css` at runtime from the iHub server. The extension loads the fonts from another origin; a server that sends no CORS header for fonts leaves it on the system font.
 
 ## Contrast
 

@@ -111,6 +111,24 @@
   --if-star: var(--color-yellow-500);
   --if-scrim: rgb(0 0 0 / 0.5);
 
+  /* Actions outside the primary ramp: the blue buttons, focus rings and tag
+     chips of the admin and settings pages. Classic keeps their Tailwind blue;
+     a look can move them to its primary. */
+  --if-action: var(--color-blue-600);
+  --if-action-hover: var(--color-blue-700);
+  --if-action-fg: #ffffff;
+  --if-action-ring: var(--color-blue-500);
+  --if-chip: var(--color-blue-100);
+  --if-chip-fg: var(--color-blue-800);
+
+  /* The default border colour of every element (Tailwind's preflight, kept at
+     v3's gray-200) and the neutral round buttons of the chat header. Classic:
+     the same light grey in both modes, as before. */
+  --if-border-default: var(--if-gray-200);
+  --if-neutral-control: var(--if-gray-200);
+  --if-neutral-control-hover: var(--if-gray-300);
+  --if-neutral-control-fg: var(--if-gray-800);
+
   /* Type and shape. Classic body text is the variable Inter ('Inter var',
      declared in public/fonts/Inter Web/inter.css and loaded by index.html);
      surfaces that do not load it fall through to the static Inter faces. */
@@ -129,14 +147,15 @@
   --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);
   --if-focus-width: 2px;
 
-  /* Elevation: Tailwind's shadow utilities read these (client/tailwind.css).
-     Classic: the Tailwind v4 defaults, unchanged. */
-  --if-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-  --if-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --if-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
-  --if-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
-  --if-shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
-  --if-shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  /* Elevation: no token in Classic. Tailwind's shadow utilities fall back to
+     their own values (client/tailwind.css); a look sets --if-shadow-<size>.
+     `initial` clears a look's value inside a Classic preview box. */
+  --if-shadow-xs: initial;
+  --if-shadow-sm: initial;
+  --if-shadow-md: initial;
+  --if-shadow-lg: initial;
+  --if-shadow-xl: initial;
+  --if-shadow-2xl: initial;
 }
 
 [data-theme='dark'] {
@@ -187,4 +206,6 @@
   --if-danger-subtle: color-mix(in oklab, var(--color-red-900) 30%, transparent);
   --if-star: var(--color-yellow-500);
   --if-scrim: rgb(0 0 0 / 0.7);
+  --if-chip: color-mix(in oklab, var(--color-blue-900) 50%, transparent);
+  --if-chip-fg: var(--color-blue-300);
 }

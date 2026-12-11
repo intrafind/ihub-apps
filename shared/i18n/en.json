@@ -5084,7 +5084,8 @@
         "unavailableOption": "{{model}} (not available)",
         "help": "The description of a new app is sent to this model, for admin apps and personal apps. It is used only for people whose groups may use it; everyone else gets the automatic choice: the standard chat model among the models they may use.",
         "unavailable": "The model {{model}} is not an enabled chat model. Drafts use the automatic choice until you pick another model."
-      }
+      },
+      "envForced": "Set by the server"
     },
     "iFinder": {
       "testResults": {
@@ -6584,7 +6585,8 @@
           "intrafind": "IntraFind",
           "intrafindHint": "Colours, font and shapes of iFinder",
           "classic": "Classic",
-          "classicHint": "The look of earlier versions"
+          "classicHint": "The look of earlier versions",
+          "fromLook": "From the IntraFind look"
         }
       },
       "resource": "UI settings",

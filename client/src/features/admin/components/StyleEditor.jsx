@@ -6,7 +6,7 @@ import ThemeContrastChecks from './ThemeContrastChecks';
 import LookPicker, { LookPreview } from './LookPicker';
 import { useFeatureFlags } from '../../../shared/hooks/useFeatureFlags';
 import { LOOK_FEATURE_ID } from '../../../../../shared/looks.js';
-import { draftLook, withLook } from '../utils/lookPreview';
+import { draftLook, lookColourFor, withLook } from '../utils/lookPreview';
 
 // Validate hex color format (#fff or #ffffff)
 const isValidHexColor = color => {
@@ -20,6 +20,8 @@ function StyleEditor({ config, onUpdate, t }) {
   // the editor and its preview stay as they were.
   const lookPickerEnabled = useFeatureFlags().isEnabled(LOOK_FEATURE_ID, false);
   const look = draftLook(config.theme);
+  // The look the editor reflects: the draft one while the switch is on, else Classic.
+  const activeLook = lookPickerEnabled ? look : 'classic';
   const [colorErrors, setColorErrors] = useState({});
   // Inline "add CSS variable" form (replaces two window.prompt() calls, CU-B24).
   const [newVariable, setNewVariable] = useState(null);
@@ -287,7 +289,10 @@ function StyleEditor({ config, onUpdate, t }) {
             </h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {themeColors.map(({ key, label, hint, default: defaultColor }) => {
-                const currentColor = config.theme?.[key] || defaultColor;
+                // In the IntraFind look an unchanged colour shows the look's own
+                // colour, not the shipped Classic value the file holds.
+                const fromLook = lookColourFor(activeLook, 'light', key, config.theme?.[key]);
+                const currentColor = fromLook ? '' : config.theme?.[key] || defaultColor;
 
                 return (
                   <div key={key} className="space-y-2">
@@ -305,7 +310,7 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor}
+                        value={fromLook || currentColor}
                         onChange={e => handleThemeColorChange(key, e.target.value)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
@@ -319,9 +324,18 @@ function StyleEditor({ config, onUpdate, t }) {
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
-                        placeholder={defaultColor}
+                        placeholder={fromLook || defaultColor}
+                        aria-describedby={fromLook ? `theme-color-${key}-look` : undefined}
                       />
                     </div>
+                    {fromLook && (
+                      <p
+                        id={`theme-color-${key}-look`}
+                        className="text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                      </p>
+                    )}
                     {colorErrors[key] && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
                         {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
@@ -361,7 +375,13 @@ function StyleEditor({ config, onUpdate, t }) {
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {darkModeColors.map(({ key, label, default: defaultColor }) => {
-                const currentColor = config.theme?.darkMode?.[key] || '';
+                const fromLook = lookColourFor(
+                  activeLook,
+                  'dark',
+                  key,
+                  config.theme?.darkMode?.[key]
+                );
+                const currentColor = fromLook ? '' : config.theme?.darkMode?.[key] || '';
                 const errorKey = `dark-${key}`;
 
                 return (
@@ -379,7 +399,7 @@ function StyleEditor({ config, onUpdate, t }) {
                         aria-label={t('admin.ui.styles.colorPicker', '{{name}} (color picker)', {
                           name: label
                         })}
-                        value={currentColor || defaultColor}
+                        value={fromLook || currentColor || defaultColor}
                         onChange={e => handleThemeColorChange(key, e.target.value, true)}
                         className="w-10 h-10 rounded-md border-2 border-admin-control-border dark:border-admin-control-border-dark shadow-xs cursor-pointer"
                       />
@@ -393,9 +413,18 @@ function StyleEditor({ config, onUpdate, t }) {
                             ? 'border-red-500'
                             : 'border-admin-control-border dark:border-admin-control-border-dark'
                         }`}
-                        placeholder={defaultColor}
+                        placeholder={fromLook || defaultColor}
+                        aria-describedby={fromLook ? `theme-color-dark-${key}-look` : undefined}
                       />
                     </div>
+                    {fromLook && (
+                      <p
+                        id={`theme-color-dark-${key}-look`}
+                        className="text-xs text-gray-500 dark:text-gray-400"
+                      >
+                        {t('admin.ui.styles.look.fromLook', 'From the IntraFind look')}
+                      </p>
+                    )}
                     {colorErrors[errorKey] && (
                       <p className="text-xs text-red-500 dark:text-red-400 mt-1">
                         {t('theme.colorInvalid', 'Please enter a valid hex color (e.g., #4f46e5)')}
@@ -423,11 +452,7 @@ function StyleEditor({ config, onUpdate, t }) {
           </div>
 
           {/* Contrast of the primary colour, light and dark */}
-          <ThemeContrastChecks
-            theme={config.theme}
-            look={lookPickerEnabled ? look : 'classic'}
-            t={t}
-          />
+          <ThemeContrastChecks theme={config.theme} look={activeLook} t={t} />
 
           {/* Theme Preview */}
           <div className="border-t border-gray-200 dark:border-gray-700 pt-6">

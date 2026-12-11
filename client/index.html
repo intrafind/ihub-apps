@@ -144,7 +144,10 @@
           } catch (e) {
             // localStorage may be unavailable; the app applies the look once its config loads.
           }
-          if (look === 'intrafind' || look === 'classic') {
+          // The server writes the look into <html data-look> (production); the cache is for
+          // the dev server, which serves this file as it is.
+          var served = document.documentElement.getAttribute('data-look');
+          if (!served && (look === 'intrafind' || look === 'classic')) {
             document.documentElement.setAttribute('data-look', look);
           }
           var more =

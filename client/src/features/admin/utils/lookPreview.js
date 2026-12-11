@@ -15,7 +15,12 @@
  * @module features/admin/utils/lookPreview
  */
 
-import { DEFAULT_LOOK, LOOKS, parseLook } from '../../../../../shared/looks.js';
+import {
+  DEFAULT_LOOK,
+  INTRAFIND_THEME_DEFAULTS,
+  LOOKS,
+  parseLook
+} from '../../../../../shared/looks.js';
 import {
   THEME_KEY_VARIABLES,
   isCustomisedThemeValue
@@ -43,6 +48,24 @@ export function draftLook(theme) {
  */
 export function withLook(config, look) {
   return { ...config, theme: { ...(config?.theme || {}), look } };
+}
+
+/**
+ * The colour a theme field shows on screen while the admin has not changed it,
+ * when that differs from the shipped value: the IntraFind look's own colour.
+ *
+ * @param {'intrafind'|'classic'} look - The draft look (Classic when the switch is off)
+ * @param {'light'|'dark'} mode
+ * @param {string} key - A `theme` colour key, e.g. `primaryColor`
+ * @param {unknown} value - The configured value (`theme[key]` or `theme.darkMode[key]`)
+ * @returns {string|null} the look's colour, or null when the field shows its own value
+ * @example
+ * lookColourFor('intrafind', 'light', 'primaryColor', '#4f46e5'); // '#2e843d'
+ * lookColourFor('intrafind', 'light', 'primaryColor', '#e30613'); // null
+ */
+export function lookColourFor(look, mode, key, value) {
+  if (look !== 'intrafind' || isCustomisedThemeValue(mode, key, value)) return null;
+  return INTRAFIND_THEME_DEFAULTS[mode]?.[key] ?? null;
 }
 
 /** Dark keys that use the light value when dark mode does not set one (server/routes/themeRoutes.js). */

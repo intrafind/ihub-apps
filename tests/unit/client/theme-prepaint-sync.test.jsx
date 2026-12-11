@@ -48,15 +48,17 @@ function runPrepaint({
   framed = false,
   osDark = false,
   osMoreContrast = false,
-  withLook = false
+  withLook = false,
+  servedLook = null
 } = {}) {
-  const attributes = {};
+  const attributes = servedLook ? { 'data-look': servedLook } : {};
   const classes = new Set();
   const fakeDocument = {
     documentElement: {
       setAttribute: (name, value) => {
         attributes[name] = value;
       },
+      getAttribute: name => (name in attributes ? attributes[name] : null),
       classList: { add: name => classes.add(name) }
     }
   };
@@ -174,6 +176,12 @@ describe('pre-paint look and contrast in client/index.html', () => {
       expect(result.contrast).toBe(expected ? 'more' : null);
     }
   );
+
+  test('a look the server wrote into <html> wins over the cached one', () => {
+    localStorage.setItem('ih-look', 'classic');
+    setOsTheme(false);
+    expect(runPrepaint({ withLook: true, servedLook: 'intrafind' }).look).toBe('intrafind');
+  });
 
   test('leaves an embed to embedBootstrap', () => {
     localStorage.setItem('ih-look', 'intrafind');

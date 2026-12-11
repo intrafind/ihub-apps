@@ -44,6 +44,26 @@
   }
 }
 
+/*
+ * The IntraFind look (<html data-look="intrafind">, written by the server or
+ * the pre-paint script): iFinder's green for the actions and its focus blue.
+ * A customer primary (--ih-primary from /api/theme.css) wins, as in the app.
+ */
+[data-look='intrafind'] {
+  --ag-primary: var(--ih-primary, #2e843d);
+  --ag-primary-hover: color-mix(in oklab, var(--ag-primary) 90%, black);
+  --ag-primary-light: #eaf3eb;
+  --ag-border-focus: #1b7298;
+  --ag-font: Lato, Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  [data-look='intrafind'] {
+    --ag-primary-light: #1b2b22;
+    --ag-border-focus: #5ab9e2;
+  }
+}
+
 #auth-gate-root {
   position: fixed;
   top: 0;

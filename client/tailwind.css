@@ -126,6 +126,15 @@
   --color-danger-subtle: var(--if-danger-subtle);
   --color-scrim: var(--if-scrim);
   --color-scrim-modal: var(--if-scrim-modal);
+  --color-action: var(--if-action);
+  --color-action-hover: var(--if-action-hover);
+  --color-action-fg: var(--if-action-fg);
+  --color-action-ring: var(--if-action-ring);
+  --color-chip: var(--if-chip);
+  --color-chip-fg: var(--if-chip-fg);
+  --color-neutral-control: var(--if-neutral-control);
+  --color-neutral-control-hover: var(--if-neutral-control-hover);
+  --color-neutral-control-fg: var(--if-neutral-control-fg);
   --color-star: var(--if-star);
 
   --color-admin-accent: var(--if-primary);
@@ -161,18 +170,42 @@
   --radius-card: var(--if-radius-card);
 
   /*
-   * Elevation. Tailwind writes the shadow value into each utility, so a look
-   * can only change it when the utility reads a token. The Classic token
-   * values are Tailwind's defaults. Side effect: a shadow colour
-   * (`shadow-gray-900/20`) no longer tints these sizes.
+   * Elevation. Tailwind writes a shadow's value into each utility, so a look
+   * can only change it when the utility reads a token. Each size reads
+   * `--if-shadow-<size>` and falls back to Tailwind's own value, written out
+   * with its `--tw-shadow-color` hook. The Classic look sets no shadow token,
+   * so the fallback applies at the element and a shadow colour
+   * (`shadow-gray-900/20`) still tints it; the compiled Classic CSS is the
+   * same as without tokens. The IntraFind look sets the tokens
+   * (looks/intrafind.css); there a shadow colour does not tint.
    */
-  --shadow: var(--if-shadow-sm);
-  --shadow-xs: var(--if-shadow-xs);
-  --shadow-sm: var(--if-shadow-sm);
-  --shadow-md: var(--if-shadow-md);
-  --shadow-lg: var(--if-shadow-lg);
-  --shadow-xl: var(--if-shadow-xl);
-  --shadow-2xl: var(--if-shadow-2xl);
+  --shadow: var(
+    --if-shadow-sm,
+    0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-xs: var(--if-shadow-xs, 0 1px 2px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.05)));
+  --shadow-sm: var(
+    --if-shadow-sm,
+    0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-md: var(
+    --if-shadow-md,
+    0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-lg: var(
+    --if-shadow-lg,
+    0 10px 15px -3px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 4px 6px -4px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-xl: var(
+    --if-shadow-xl,
+    0 20px 25px -5px var(--tw-shadow-color, rgb(0 0 0 / 0.1)),
+    0 8px 10px -6px var(--tw-shadow-color, rgb(0 0 0 / 0.1))
+  );
+  --shadow-2xl: var(--if-shadow-2xl, 0 25px 50px -12px var(--tw-shadow-color, rgb(0 0 0 / 0.25)));
 }
 
 /*
@@ -201,7 +234,7 @@
   ::before,
   ::backdrop,
   ::file-selector-button {
-    border-color: var(--color-gray-200, currentcolor);
+    border-color: var(--if-border-default, var(--color-gray-200, currentcolor));
   }
 
   /* Placeholder colour: 50% of the current text colour in v4, `gray-400` in v3. */

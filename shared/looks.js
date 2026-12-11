@@ -66,6 +66,32 @@ export function resolveLook(flagOn, theme) {
 }
 
 /**
+ * What each `ui.json` `theme` colour shows in the IntraFind look while an
+ * admin has not changed it (the token defaults of intrafind.css). The Style
+ * Editor shows them in the colour fields instead of the shipped Classic value.
+ */
+export const INTRAFIND_THEME_DEFAULTS = Object.freeze({
+  light: Object.freeze({
+    primaryColor: '#2e843d',
+    primaryDark: '#277234',
+    accentColor: '#32808f',
+    backgroundColor: '#ffffff',
+    surfaceColor: '#ffffff',
+    textColor: '#3e444c',
+    textMutedColor: '#5c6570'
+  }),
+  dark: Object.freeze({
+    primaryColor: '#2e843d',
+    primaryDark: '#277234',
+    accentColor: '#87b2bb',
+    backgroundColor: '#14171a',
+    surfaceColor: '#1b1f22',
+    textColor: '#e9ebec',
+    textMutedColor: '#acb2b9'
+  })
+});
+
+/**
  * The tokens the look picker shows as swatches, in order. The picker renders
  * them as `var(--if-…)` inside a `data-look` box, so customer colours show.
  */
@@ -111,7 +137,7 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-primary': PRIMARY,
     '--if-primary-hover': mix(PRIMARY, '#000000', 0.9),
     '--if-primary-pressed': mix(PRIMARY, '#000000', 0.8),
-    '--if-primary-fg': mix(PRIMARY, '#000000', 0.92),
+    '--if-primary-fg': mix(PRIMARY, '#000000', 0.94),
     '--if-on-primary': '#ffffff',
     '--if-primary-subtle': mix(PRIMARY, '#ffffff', 0.1),
     '--if-primary-subtle-strong': '#c0ddc5',
@@ -132,7 +158,8 @@ export const INTRAFIND_TOKENS = Object.freeze({
     // Ramp steps the UI uses as text (`text-indigo-600`, `dark:text-indigo-400`)
     '--if-primary-400': mix(PRIMARY, '#ffffff', 0.66),
     '--if-primary-600': PRIMARY,
-    '--if-gray-500': '#6a727c',
+    '--if-gray-100': '#f4f5f6',
+    '--if-gray-500': '#636b74',
     '--if-gray-600': '#5c6570',
     '--if-gray-700': '#3e444c',
     '--if-gray-900': '#14171a'
@@ -158,7 +185,7 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-on-primary': '#ffffff',
     '--if-primary-subtle': mix(PRIMARY, '#14171a', 0.2),
     '--if-primary-subtle-strong': '#2d4d33',
-    '--if-secondary': '#32808f',
+    '--if-secondary': mix('#32808f', '#ffffff', 0.6),
     '--if-focus': '#5ab9e2',
     '--if-link': '#7aafff',
     '--if-link-visited': '#caa0ee',
@@ -194,7 +221,12 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-danger-strong': '#7a0008',
     '--if-success': '#00511f',
     '--if-info': '#155a70',
-    '--if-warning': '#8f2a08'
+    '--if-warning': '#8f2a08',
+    // --if-primary-600 is var(--if-primary) (tokens.css)
+    '--if-primary-600': mix(PRIMARY, '#000000', 0.78),
+    '--if-gray-400': '#5c6570',
+    '--if-gray-500': '#4b525a',
+    '--if-gray-600': '#3e444c'
   }),
   enhancedDark: Object.freeze({
     '--if-bg': '#0b0d0f',
@@ -216,7 +248,9 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-danger-strong': '#ffc2c6',
     '--if-success': '#7fe0aa',
     '--if-info': '#8fd6ee',
-    '--if-warning': '#ffb07a'
+    '--if-warning': '#ffb07a',
+    '--if-gray-400': '#b5bbbf',
+    '--if-primary-400': mix(PRIMARY, '#ffffff', 0.45)
   })
 });
 
@@ -281,12 +315,16 @@ export const LOOK_CONTRAST_PAIRS = Object.freeze([
   ['--if-focus', '--if-bg', 'ui'],
   ['--if-focus', '--if-surface', 'ui'],
   ['--if-focus', '--if-subtle', 'ui'],
+  // The secondary as text or accent on dark pages.
+  ['--if-secondary', '--if-bg', 'text', ['dark', 'enhancedDark']],
   // The legacy ramp classes the UI uses most for text (`text-indigo-600`,
   // `text-gray-500`, `dark:text-indigo-400`, `dark:text-gray-400`).
-  ['--if-primary-600', '--if-bg', 'text', ['light']],
-  ['--if-gray-500', '--if-bg', 'text', ['light']],
-  ['--if-gray-600', '--if-bg', 'text', ['light']],
-  ['--if-primary-400', '--if-gray-900', 'text', ['dark']],
-  ['--if-gray-400', '--if-gray-900', 'text', ['dark']],
-  ['--if-gray-400', '--if-gray-800', 'text', ['dark']]
+  ['--if-primary-600', '--if-bg', 'text', ['light', 'enhancedLight']],
+  ['--if-gray-500', '--if-bg', 'text', ['light', 'enhancedLight']],
+  ['--if-gray-500', '--if-gray-100', 'text', ['light', 'enhancedLight']],
+  ['--if-gray-600', '--if-bg', 'text', ['light', 'enhancedLight']],
+  ['--if-gray-600', '--if-gray-100', 'text', ['light', 'enhancedLight']],
+  ['--if-primary-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
+  ['--if-gray-400', '--if-gray-900', 'text', ['dark', 'enhancedDark']],
+  ['--if-gray-400', '--if-gray-800', 'text', ['dark', 'enhancedDark']]
 ]);

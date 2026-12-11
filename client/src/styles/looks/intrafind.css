@@ -30,7 +30,7 @@
   --if-gray-200: #e1e3e5;
   --if-gray-300: #cdd1d5;
   --if-gray-400: #979ea5;
-  --if-gray-500: #6a727c;
+  --if-gray-500: #636b74;
   --if-gray-600: #5c6570;
   --if-gray-700: #3e444c;
   --if-gray-800: #292e33;
@@ -61,6 +61,14 @@
   --if-nav-marker: 4px;
   --if-nav-active-weight: 600;
   --if-scrim-modal: var(--if-scrim);
+
+  /* Actions and chips that are blue in Classic follow the primary here. */
+  --if-action: var(--if-primary);
+  --if-action-hover: var(--if-primary-hover);
+  --if-action-fg: var(--if-on-primary);
+  --if-action-ring: var(--if-focus);
+  --if-chip: var(--if-primary-subtle);
+  --if-chip-fg: var(--if-primary-fg);
 
   /* Elevation (iFinder e1, e2, e3) */
   --if-shadow-xs: 0 1px 3px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.14);
@@ -102,7 +110,7 @@
   --if-primary: var(--ih-primary, #2e843d);
   --if-primary-hover: var(--ih-primary-dark, color-mix(in oklab, var(--if-primary) 90%, black));
   --if-primary-pressed: color-mix(in oklab, var(--if-primary) 80%, black);
-  --if-primary-fg: color-mix(in oklab, var(--if-primary) 92%, black);
+  --if-primary-fg: color-mix(in oklab, var(--if-primary) 94%, black);
   --if-on-primary: #ffffff;
   --if-primary-subtle: color-mix(in oklab, var(--if-primary) 10%, white);
   --if-primary-subtle-strong: #c0ddc5;
@@ -153,19 +161,22 @@
 
   /* Primary roles */
   --if-primary: var(--ih-primary, #2e843d);
+  /* Darker on hover, not lighter as Appendix A §4.2 proposes: white text on
+     the primary mixed with 15 % white would be 3.58:1, below AA. */
   --if-primary-hover: var(--ih-primary-dark, color-mix(in oklab, var(--if-primary) 90%, black));
   --if-primary-pressed: color-mix(in oklab, var(--if-primary) 80%, black);
   --if-primary-fg: color-mix(in oklab, var(--if-primary) 60%, white);
   --if-on-primary: #ffffff;
   --if-primary-subtle: color-mix(in oklab, var(--if-primary) 20%, #14171a);
   --if-primary-subtle-strong: #2d4d33;
-  --if-secondary: var(--ih-accent, #32808f);
+  /* Appendix A §4.2: the secondary lightened for dark surfaces (text on it is dark). */
+  --if-secondary: color-mix(in oklab, var(--ih-accent, #32808f) 60%, white);
 
   /* Interaction */
   --if-focus: #5ab9e2;
   --if-link: #7aafff;
   --if-link-visited: #caa0ee;
-  --if-highlight: color-mix(in oklab, var(--if-primary) 30%, transparent);
+  --if-highlight: color-mix(in oklab, var(--if-primary) 25%, transparent);
 
   /* Status */
   --if-success: #4dcb86;
@@ -179,6 +190,13 @@
   --if-danger-subtle: #43191c;
   --if-star: #ffb700;
   --if-scrim: rgb(0 0 0 / 0.6);
+
+  /* Borders without a colour class, and the neutral round buttons, turn
+     dark too (Classic keeps them light grey in dark mode). */
+  --if-border-default: var(--if-border);
+  --if-neutral-control: #2d3339;
+  --if-neutral-control-hover: #3c4248;
+  --if-neutral-control-fg: #e9ebec;
 
   /* Elevation: dark mode doubles every alpha. */
   --if-shadow-xs: 0 1px 3px rgb(0 0 0 / 0.16), 0 1px 2px rgb(0 0 0 / 0.28);
@@ -213,6 +231,10 @@
   --if-info: #155a70;
   --if-warning: #8f2a08;
   --if-focus-width: 3px;
+  /* Grey and primary ramp steps the UI uses as text (text-gray-500/600). */
+  --if-gray-400: #5c6570;
+  --if-gray-500: #4b525a;
+  --if-gray-600: #3e444c;
 }
 
 [data-look='intrafind']:where([data-contrast='more'][data-theme='dark']) {
@@ -237,6 +259,9 @@
   --if-info: #8fd6ee;
   --if-warning: #ffb07a;
   --if-focus-width: 3px;
+  /* Ramp steps the UI uses as text in dark mode (dark:text-gray-400, dark:text-indigo-400). */
+  --if-gray-400: #b5bbbf;
+  --if-primary-400: color-mix(in oklab, var(--ih-primary, #2e843d) 45%, white);
 }
 
 /* Links in running text are underlined, so they never rely on colour. */
@@ -248,12 +273,14 @@
 /* Focus: an outer ring in the focus colour, never on a green fill.    */
 /* Unlayered, so it wins over Tailwind's ring utilities.               */
 /* ------------------------------------------------------------------ */
+/* Elements with tabindex="-1" (headings and panels focused by script) keep
+   the rings their components give them: neither rule touches them. */
 [data-look='intrafind'] :focus-visible:not([tabindex='-1']) {
   outline: var(--if-focus-width, 2px) solid var(--if-focus);
   outline-offset: 2px;
 }
 
-[data-look='intrafind'] :focus {
+[data-look='intrafind'] :focus:not([tabindex='-1']) {
   --tw-ring-shadow: 0 0 #0000;
   --tw-ring-offset-shadow: 0 0 #0000;
 }
