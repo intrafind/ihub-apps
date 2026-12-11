@@ -104,7 +104,9 @@ function expiryOf(token) {
  *
  * @param {Object} user - The signed-in user (never anonymous)
  * @param {Object} [cfg] - `getIFinderConfig()`
- * @returns {Promise<{token: string, expiresAt: string}>}
+ * @returns {Promise<{token: string, expiresAt: string, expiresIn: number}>}
+ *   `expiresIn` is the seconds the token has left, so the browser can time its
+ *   renewal with its own clock rather than compare `expiresAt` with it.
  */
 export async function issueSearchUiToken(user, cfg = getIFinderConfig()) {
   const scope = cfg.defaultScope;
@@ -121,5 +123,6 @@ export async function issueSearchUiToken(user, cfg = getIFinderConfig()) {
   // A token whose lifetime nobody stated: ask for a new one as often as for a
   // token iHub signs.
   expiresAtMs = expiresAtMs ?? expiryOf(token) ?? Date.now() + BROWSER_TOKEN_SECONDS * 1000;
-  return { token, expiresAt: new Date(expiresAtMs).toISOString() };
+  const expiresIn = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+  return { token, expiresAt: new Date(expiresAtMs).toISOString(), expiresIn };
 }

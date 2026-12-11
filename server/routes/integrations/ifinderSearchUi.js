@@ -94,6 +94,9 @@ router.get('/', authenticatedOnly, (req, res) => {
  *               properties:
  *                 token: { type: string }
  *                 expiresAt: { type: string, format: date-time }
+ *                 expiresIn:
+ *                   type: integer
+ *                   description: Seconds the token has left, by the server's clock
  *       401:
  *         description: Not signed in (AUTH_REQUIRED)
  *       403:

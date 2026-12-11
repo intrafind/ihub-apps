@@ -220,6 +220,8 @@ describe('search page token', () => {
     expect(result.token).toBe('opaque-token');
     // The provider's `expires_in`, not a lifetime iHub makes up.
     expect(Date.parse(result.expiresAt)).toBe(expiresAtMs);
+    expect(result.expiresIn).toBeGreaterThanOrEqual(59);
+    expect(result.expiresIn).toBeLessThanOrEqual(60);
     expect(generateIFinderJWT).not.toHaveBeenCalled();
   });
 
@@ -277,7 +279,8 @@ describe('POST /api/integrations/ifinder/search-ui/_token', () => {
 
     expect(res.status).toBe(200);
     expect(res.headers['cache-control']).toBe('no-store');
-    expect(Object.keys(res.body).sort()).toEqual(['expiresAt', 'token']);
+    expect(Object.keys(res.body).sort()).toEqual(['expiresAt', 'expiresIn', 'token']);
+    expect(res.body.expiresIn).toBeLessThanOrEqual(BROWSER_TOKEN_SECONDS);
     expect(jwt.decode(res.body.token).sub).toBe(USER.email);
     expect(authEvents).toEqual([['ifinder', 'token_issued']]);
   });

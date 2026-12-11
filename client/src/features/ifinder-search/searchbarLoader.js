@@ -16,7 +16,10 @@
  * @module features/ifinder-search/searchbarLoader
  */
 
-/** A token is renewed this long before it expires. */
+/**
+ * A token is renewed this long before it expires, or halfway through its life
+ * when that is shorter, so a short-lived token is not fetched for every call.
+ */
 export const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
 const SCRIPT_ID = 'ifsearchbar';
@@ -25,11 +28,24 @@ const SCRIPT_ID = 'ifsearchbar';
 let started = null;
 
 /**
+ * When to renew a token just received, by this browser's clock. The lifetime
+ * comes from `expiresIn` (seconds left), so a browser clock that is off does
+ * not matter; `expiresAt` is the fallback for a server that does not send it.
+ */
+function renewAtOf({ expiresAt, expiresIn }, receivedAt) {
+  const lifetimeMs = Number.isFinite(expiresIn)
+    ? expiresIn * 1000
+    : Date.parse(expiresAt) - receivedAt;
+  if (!Number.isFinite(lifetimeMs) || lifetimeMs <= 0) return receivedAt;
+  return receivedAt + lifetimeMs - Math.min(TOKEN_REFRESH_MARGIN_MS, lifetimeMs / 2);
+}
+
+/**
  * A `jwtTokenProvider` for the bundle: hands out the current token and asks
  * `fetchToken` for a new one shortly before it expires. Concurrent callers
  * share one request.
  *
- * @param {() => Promise<{token: string, expiresAt: string}>} fetchToken
+ * @param {() => Promise<{token: string, expiresAt: string, expiresIn?: number}>} fetchToken
  * @param {() => number} [now]
  * @returns {() => Promise<string>}
  */
@@ -37,16 +53,15 @@ export function createTokenProvider(fetchToken, now = Date.now) {
   let current = null;
   let pending = null;
   return function jwtTokenProvider() {
-    if (current && current.expiresAtMs - TOKEN_REFRESH_MARGIN_MS > now()) {
+    if (current && current.renewAtMs > now()) {
       return Promise.resolve(current.token);
     }
     if (!pending) {
       pending = Promise.resolve()
         .then(fetchToken)
-        .then(({ token, expiresAt }) => {
-          const expiresAtMs = Date.parse(expiresAt);
-          current = { token, expiresAtMs: Number.isFinite(expiresAtMs) ? expiresAtMs : 0 };
-          return token;
+        .then(result => {
+          current = { token: result.token, renewAtMs: renewAtOf(result, now()) };
+          return result.token;
         })
         .finally(() => {
           pending = null;

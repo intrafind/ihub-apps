@@ -11,7 +11,7 @@ import { handleApiResponse } from '../utils/requestHandler';
 export const fetchIFinderSearchUi = async () =>
   handleApiResponse(() => apiClient.get('/integrations/ifinder/search-ui'), null, null, false);
 
-/** A token the iFinder web UI signs in with: `{ token, expiresAt }`. */
+/** A token the iFinder web UI signs in with: `{ token, expiresAt, expiresIn }`. */
 export const createIFinderSearchToken = async () =>
   handleApiResponse(
     () => apiClient.post('/integrations/ifinder/search-ui/_token'),

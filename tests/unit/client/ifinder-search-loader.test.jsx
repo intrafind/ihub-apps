@@ -49,6 +49,45 @@ describe('createTokenProvider', () => {
     expect(fetchToken).toHaveBeenCalledTimes(2);
   });
 
+  test('times the renewal from expiresIn, whatever the browser clock says', async () => {
+    // The browser clock is 10 minutes behind the server's: by expiresAt alone
+    // the token would look good long after it expired.
+    let now = 1_000_000;
+    const serverNow = now + 600_000;
+    const fetchToken = jest.fn().mockResolvedValue({
+      token: 't',
+      expiresAt: new Date(serverNow + 300_000).toISOString(),
+      expiresIn: 300
+    });
+    const provider = createTokenProvider(fetchToken, () => now);
+
+    await provider();
+    now += 300_000 - TOKEN_REFRESH_MARGIN_MS - 1;
+    await provider();
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    now += 2;
+    await provider();
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+  });
+
+  test('keeps a short-lived token for half its life instead of renewing it on every call', async () => {
+    let now = 1_000_000;
+    const fetchToken = jest.fn().mockResolvedValue({
+      token: 't',
+      expiresAt: new Date(now + 40_000).toISOString(),
+      expiresIn: 40
+    });
+    const provider = createTokenProvider(fetchToken, () => now);
+
+    await provider();
+    now += 19_999;
+    await provider();
+    expect(fetchToken).toHaveBeenCalledTimes(1);
+    now += 2;
+    await provider();
+    expect(fetchToken).toHaveBeenCalledTimes(2);
+  });
+
   test('lets concurrent callers share one request', async () => {
     const fetchToken = jest
       .fn()

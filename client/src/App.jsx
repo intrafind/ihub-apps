@@ -289,8 +289,8 @@ function ProjectsRoute({ component: Component }) {
 }
 
 // iFinder's own search page. Gated inside the element for the same reason as
-// ChatHistoryRoute: `platformConfig.ifinderSearch` and the auth status only
-// resolve inside the providers.
+// ChatHistoryRoute: the auth status (with its per-user `ifinderSearch` flag)
+// only resolves inside the providers.
 function IFinderSearchRoute() {
   const { t } = useTranslation();
   const state = useIFinderSearchRouteState();
