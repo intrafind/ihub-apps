@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V277 specs — the concurrency of scheduled runs moves from
+ * Migration V278 specs — the concurrency of scheduled runs moves from
  * `platform.scheduledTasks` to `platform.runs.unattended`: one to one, never
  * over a value already there, the old keys removed, every other key kept, a
  * second run writes nothing, and a hand-edited file does not break it.
@@ -19,7 +19,7 @@ import {
   version,
   description,
   moveTaskConcurrency
-} from '../migrations/V277__move_task_concurrency_to_platform_runs.js';
+} from '../migrations/V278__move_task_concurrency_to_platform_runs.js';
 
 let baseDir = null;
 
@@ -65,16 +65,16 @@ async function migrate(platform) {
 }
 
 before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v277-'));
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v278-'));
 });
 
 after(async () => {
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
-describe('V277 move the scheduled-task concurrency to platform.runs', () => {
+describe('V278 move the scheduled-task concurrency to platform.runs', () => {
   it('exports its version and description', () => {
-    assert.equal(version, '277');
+    assert.equal(version, '278');
     assert.equal(description, 'move_task_concurrency_to_platform_runs');
   });
 

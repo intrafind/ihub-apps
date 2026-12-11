@@ -234,7 +234,7 @@ describe('the admin settings route', () => {
     assert.equal(res.statusCode, 400);
   });
 
-  it('rejects the concurrency keys that moved to platform.runs.unattended (V277)', async () => {
+  it('rejects the concurrency keys that moved to platform.runs.unattended (V278)', async () => {
     for (const key of ['maxConcurrentRuns', 'maxConcurrentRunsPerUser']) {
       const res = await call(adminRoutes, 'put', '/settings', {
         body: { [key]: 2 },
