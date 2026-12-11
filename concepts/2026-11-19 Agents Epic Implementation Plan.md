@@ -121,7 +121,7 @@ Numbers assume nothing else lands first; they are assigned at merge, because CI 
 
 | Migration | PR | What it does |
 |---|---|---|
-| V277 `move_task_concurrency_to_platform_runs` | 19 | Copies two keys to `platform.runs.unattended` where absent and removes the old keys |
+| V278 `move_task_concurrency_to_platform_runs` | 19 | Copies two keys to `platform.runs.unattended` where absent and removes the old keys |
 | V261 `sub_agents_flag` | 33 | Removes `agentFactory` and `appAsTool` from `features.json`; carries `appAsTool: true` to `subAgents` (2026-11-29: `appAsTool` part and carry-over dropped, V269 removed it; next free number re-checked) |
 | V262 `agent_permissions` | 43 | Writes `permissions.agents` and `publishAgents` for built-in groups where absent |
 | V263 `add_rebuilt_law_consultation` | 65 | Adds the two rebuilt law consultation workflows; changes no existing file |
@@ -208,7 +208,7 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 16 | `chat-host-move` | refactor(run): move the body of the chat turn into ChatHost (move plus receiver rename) | B | #3772 | L | none | none |
 | 17 | `chat-on-run-service` | refactor(run): chat, scheduled runs and /v1 run through the run service; architecture guard tests | B | #3772 | L | `platform.runs.chatOnRunService` (internal kill switch, default true, not in Admin, Features; removed one release later) | none |
 | 18 | `run-envelope-taint-usage` | feat(run): origin envelope, taint bit and usage dimensions | B | #3785, #3781, #3772 | M | none | none |
-| 19 | `run-limits` | feat(admin): one limits block platform.runs and a 60-minute ceiling for watched answers | B | #3781, #3777, #3783 | L | none | V277 `move_task_concurrency_to_platform_runs` |
+| 19 | `run-limits` | feat(admin): one limits block platform.runs and a 60-minute ceiling for watched answers | B | #3781, #3777, #3783 | L | none | V278 `move_task_concurrency_to_platform_runs` |
 | 20 | `erasure-coverage` | fix(privacy): user deletion covers every store filed under a user and retries failed steps | B | #3787, #3785 | M | none | none |
 | 21 | `job-store` | feat(runs): sealed job store with a create-only claim per epoch and re-authorisation at claim | B | #3777, #3787 | L | none (dark: no caller yet) | none |
 | 22 | `run-executor-scheduled` | feat(runs): run executor; scheduled runs execute as jobs | B | #3777, #3783, #3781 | L | none | none |
@@ -703,9 +703,9 @@ Issues: #3781, #3777, #3783. Size: L. Stacks on: PR 18.
 
 - **Scope.** `server/validators/platformConfigSchema.js`: `runs { maxConcurrent, maxConcurrentPerUser, maxQueuedPerUser, maxWaitingPerUser: 50, maxAttempts: 2, heartbeatMs: 45000, takeoverMs: 180000, resumeMaxAgeMinutes: 30, principalMaxAgeDays: 30, maxGenerations: 3, maxWakesPerChatPerHour: 10, chatOnRunService, chatJobs, interactive { maxWallClockMinutes: 60, maxToolRounds }, unattended { maxConcurrent: 4, maxConcurrentPerUser: 1, maxConcurrentPerModel, maxWallClockMinutes: 30 }, subAgents { maxPerRun, maxConcurrentPerUser, maxToolRounds, maxWallClockMinutes, maxTokens, maxOutputChars, background: false } }`, defaults in code. `server/services/run/limits.js` `resolve(origin, principal, model)` with group overrides in `groups.json`, resolved like `usageLimits`. V260 copies `platform.scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` to `runs.unattended.maxConcurrent` and `maxConcurrentPerUser` where the target is absent, then removes the two source keys; the schema, `taskPolicy` and the scheduled-tasks admin page drop them in this PR. `maxRunMinutes` and all other `scheduledTasks` keys stay. Ceiling: a user-started turn ends at `interactive.maxWallClockMinutes` through the normal stop path with a readable reason and 'Continue'; the partial answer is kept; it replaces `DURABLE_TURN_WALL_CLOCK_MS` for these turns. Admin UI: `RunLimitsCard` on the platform settings page, strings `admin.runLimits.*` in en and de. A test compares the schema defaults with the table in `docs/usage-limits.md`. `RunLimitsCard` is the first admin surface of the stack: it is built after the blocking question on the admin rework (#3739, #3742) is answered; on the answer to wait, the card is left out of this PR and the keys are set in the JSON view until the rework lands.
 - **Out of scope.** Counting from the quota records and the quota (PR `run-executor-scheduled`); pause and drain.
-- **Files.** server/validators/platformConfigSchema.js, groupConfigSchema.js; server/services/run/limits.js; server/migrations/V277__move_task_concurrency_to_platform_runs.js; scheduler task policy; client admin platform page and `RunLimitsCard.jsx`; docs/usage-limits.md
+- **Files.** server/validators/platformConfigSchema.js, groupConfigSchema.js; server/services/run/limits.js; server/migrations/V278__move_task_concurrency_to_platform_runs.js; scheduler task policy; client admin platform page and `RunLimitsCard.jsx`; docs/usage-limits.md
 - **Flags.** none
-- **Migrations.** V277 `move_task_concurrency_to_platform_runs`
+- **Migrations.** V278 `move_task_concurrency_to_platform_runs`
 - **Behaviour change.** A turn a user started ends after 60 minutes (unstored turns had no limit, stored ones 30). Two scheduled-task keys move.
 - **Acceptance.**
   - The migration is idempotent, keeps every admin value, and passes on a hand-edited file; the old keys are gone from schema and UI.

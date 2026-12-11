@@ -313,7 +313,7 @@ export default function OcrPage() {
             value={selectedModel}
             onChange={e => setSelectedModel(e.target.value)}
             disabled={isProcessing}
-            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50"
+            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:ring-action-ring focus:border-action-ring disabled:opacity-50"
           >
             {models.map(m => (
               <option key={m.id} value={m.id}>
@@ -389,10 +389,10 @@ export default function OcrPage() {
                   disabled={isProcessing}
                   rows={4}
                   placeholder="Leave empty to use the default prompt (handles tables, charts, diagrams, and mixed content)..."
-                  className={`w-full rounded-lg border bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:border-blue-500 disabled:opacity-50 resize-y ${
+                  className={`w-full rounded-lg border bg-white dark:bg-gray-800 text-gray-900 dark:text-white px-3 py-2 text-sm focus:ring-2 focus:border-action-ring disabled:opacity-50 resize-y ${
                     promptTooLong
                       ? 'border-red-500 focus:ring-red-500'
-                      : 'border-gray-300 dark:border-gray-600 focus:ring-blue-500'
+                      : 'border-gray-300 dark:border-gray-600 focus:ring-action-ring'
                   }`}
                 />
                 <div
@@ -412,7 +412,7 @@ export default function OcrPage() {
                 checked={debugMode}
                 onChange={e => setDebugMode(e.target.checked)}
                 disabled={isProcessing}
-                className="rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
+                className="rounded-sm border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-action-ring"
               />
               Debug mode — add visible text pages
             </label>
@@ -503,7 +503,7 @@ export default function OcrPage() {
           <button
             onClick={startOcr}
             disabled={promptTooLong}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover transition-colors font-medium text-sm disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Start OCR
           </button>

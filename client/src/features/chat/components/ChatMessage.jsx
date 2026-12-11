@@ -72,6 +72,7 @@ function ChatCheckpoint({ executionId, checkpoint }) {
 import AnswerBasis from './AnswerBasis';
 import { basisEntries, splitScope } from './answerBasisModel';
 import ExportDialog from './ExportDialog';
+import MessageFeedbackDialog from './MessageFeedbackDialog';
 import McpAppViews from '../mcpApps/McpAppViews';
 import ConnectCards from '../../integrations/connect/ConnectCard';
 import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProposalCard';
@@ -80,6 +81,17 @@ import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
+import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
+import ActionMenu from '../../../shared/components/ActionMenu';
+import useMediaQuery from '../../../shared/hooks/useMediaQuery';
+import useRovingToolbar from '../../../shared/hooks/useRovingToolbar';
+import {
+  recalledThumb,
+  rememberThumb,
+  resolveFeedbackStyle,
+  thumbOfRating
+} from '../utils/feedbackStyle';
+import { isAnswerToolbarPinned } from '../utils/answerToolbar';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
 import { useChatDiagnostics } from '../contexts/ChatDiagnosticsContext';
@@ -123,6 +135,9 @@ function hasNeeds(message) {
 }
 
 /** How an answer ends when it stopped before it was complete. */
+/** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
+const COPY_OPTIONS_BUTTON_CLASS = TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-6');
+
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
 
 /**
@@ -203,6 +218,12 @@ function ChatMessage({
   // `features.feedback` says so. One check for every surface: ChatMessage is
   // what main chat, compare mode, canvas and the Office add-in all render.
   const feedbackEnabled = featureFlags.isBothEnabled(app, 'feedback', true);
+  // The iAssistant patterns: answer toolbar, thumbs (or the app's stars).
+  const feedbackStyle = resolveFeedbackStyle(app);
+  // A touch screen has no hover to reveal the toolbar: it stays visible there.
+  const coarsePointer = useMediaQuery('(hover: none)');
+  const answerToolbar = useRovingToolbar();
+  const copyOptionsRef = useRef(null);
 
   // Debug loading state changes
   // useEffect(() => {
@@ -386,11 +407,21 @@ function ChatMessage({
   const [feedbackRating, setFeedbackRating] = useState(0); // 0-5 rating scale
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [submittingFeedback, setSubmittingFeedback] = useState(false);
+  // Why the last submission failed, shown inline in the dialog (not alert()).
+  const [feedbackError, setFeedbackError] = useState(null);
   const [activeFeedback, setActiveFeedback] = useState(0); // Track active rating (0-5)
   const [showThoughts, setShowThoughts] = useState(false);
   const thoughtsId = useId();
   const messageRef = useRef(null); // Ref to scope DOM queries to this specific message
   const [showCopyMenu, setShowCopyMenu] = useState(false);
+  // The copy options are a disclosure: Escape closes them, back on the chevron.
+  const closeCopyMenuOnEscape = event => {
+    if (event.key === 'Escape' && showCopyMenu) {
+      event.stopPropagation();
+      setShowCopyMenu(false);
+      copyOptionsRef.current?.focus();
+    }
+  };
   const copyMenuRef = useRef(null);
   const [showExportDialog, setShowExportDialog] = useState(false);
 
@@ -636,6 +667,7 @@ function ChatMessage({
     if (!feedbackRating || feedbackRating <= 0) return;
 
     setSubmittingFeedback(true);
+    setFeedbackError(null);
 
     try {
       // Ensure we're using exactly the same message ID that was initially created
@@ -669,7 +701,9 @@ function ChatMessage({
       }, 1500);
     } catch (error) {
       console.error('Error submitting feedback:', error);
-      alert(t('error.feedbackSubmission', 'Error submitting feedback. Please try again.'));
+      setFeedbackError(
+        t('error.feedbackSubmission', 'Error submitting feedback. Please try again.')
+      );
     } finally {
       setSubmittingFeedback(false);
     }
@@ -684,10 +718,12 @@ function ChatMessage({
 
   // Reset feedback when modal is closed without submission
   const handleCloseModal = () => {
-    // Only reset if feedback wasn't submitted
+    // Only reset if feedback wasn't submitted: a discarded comment is gone.
     if (!feedbackSubmitted) {
       setFeedbackRating(0);
+      setFeedbackText('');
     }
+    setFeedbackError(null);
     setShowFeedbackForm(false);
   };
 
@@ -948,6 +984,9 @@ function ChatMessage({
 
   // Don't apply bubble styling when showing ClarificationCard (it has its own styling)
   const hasPendingClarification = message.clarification && !message.clarificationAnswered;
+  // A turn that is still loading and has no text yet shows only a placeholder.
+  const awaitingFirstWords =
+    message.loading && !(typeof message.content === 'string' && message.content.trim());
   const showBubble = !hasPendingClarification;
   // A user turn's files are a block of their own above the bubble. A turn that is only
   // files has no text to put in a bubble, so the bubble is left out.
@@ -971,12 +1010,89 @@ function ChatMessage({
     else onInsert(message.content);
   };
 
+  // iAssistant patterns: an answer's text gets the look's line height.
+  // Not while the answer has no words yet: the placeholder is not an answer.
+  const familyAnswer = !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
+  // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
+  const showAnswerToolbar = !isUser;
+  const toolbarPinned = isAnswerToolbarPinned({
+    isUser,
+    isLatestAssistantMessage,
+    coarsePointer
+  });
+  const actionsVisible = toolbarPinned || showActions || readAloudPlayback.state !== 'idle';
+  const showFeedback = feedbackEnabled && !readOnly && !isUser && !isError && !message.loading;
+
+  // Thumbs: up records 5, down records 1 with the comment (FeedbackThumbs). Rejects
+  // when the feedback could not be sent, so the thumbs show the error.
+  const submitThumbs = async ({ rating, comment }) => {
+    await sendMessageFeedback({
+      messageId: message.messageId || message.id,
+      appId,
+      chatId,
+      modelId,
+      rating,
+      feedback: comment,
+      scale: 'thumbs',
+      messageContent: answerText.substring(0, 300),
+      ...(message.runId ? { runId: message.runId } : {})
+    });
+    setActiveFeedback(rating);
+    rememberThumb(message.messageId || message.id, thumbOfRating(rating));
+  };
+
+  // The answer toolbar's "More actions" menu: what is not one of its buttons.
+  const moreAnswerActions = showAnswerToolbar
+    ? [
+        {
+          id: 'download',
+          label: t('chatMessage.downloadMessage', 'Download message'),
+          icon: 'download',
+          onSelect: handleDownload
+        },
+        ...(!isError && canvasEnabled && onOpenInCanvas
+          ? [
+              {
+                id: 'canvas',
+                label: t('chatMessage.openInCanvas', 'Open in Canvas'),
+                icon: 'document-text',
+                onSelect: () => onOpenInCanvas(message.content)
+              }
+            ]
+          : []),
+        ...(!isError && onInsert && insertAction?.variant !== 'primary'
+          ? [
+              {
+                id: 'insert',
+                label: t('canvas.insertIntoDocument', 'Insert into document'),
+                icon: 'arrow-right',
+                onSelect: () => onInsert(message.content)
+              }
+            ]
+          : []),
+        ...(!readOnly
+          ? [
+              {
+                id: 'delete',
+                label: t('chatMessage.deleteMessage', 'Delete message'),
+                icon: 'trash',
+                danger: true,
+                onSelect: handleDelete
+              }
+            ]
+          : [])
+      ]
+    : [];
+
   return (
     <div
       ref={messageRef}
       className={`flex flex-col ${isUser ? 'items-end' : 'items-start'} chat-widget-message ${isUser ? 'user' : 'assistant'}`}
       onMouseEnter={() => setShowActions(true)}
-      onMouseLeave={() => setShowActions(false)}
+      onMouseLeave={() => {
+        // Focus inside (the thumbs-down comment, a menu) keeps the actions shown.
+        if (!messageRef.current?.contains(document.activeElement)) setShowActions(false);
+      }}
       onFocus={() => setShowActions(true)}
       onBlur={e => {
         // Only hide actions if focus is leaving the entire message container
@@ -985,6 +1101,18 @@ function ChatMessage({
         }
       }}
     >
+      {/* Who speaks, for screen readers: the bubbles differ only visually. The
+          trailing space keeps the label apart from the text that follows. An
+          error notice, the placeholder before the first words of an answer
+          and a question the assistant waits on are not an answer, so they get
+          no label. */}
+      {(isUser || (!isError && !hasPendingClarification && !awaitingFirstWords)) && (
+        <span className="sr-only" data-testid="message-sender-label">
+          {isUser
+            ? t('chatMessage.senderLabel.user', 'You said:')
+            : t('chatMessage.senderLabel.assistant', 'AI-generated answer:')}{' '}
+        </span>
+      )}
       {hasAttachments && (
         <MessageAttachments
           attachments={message.attachments}
@@ -994,11 +1122,11 @@ function ChatMessage({
         />
       )}
       <div
-        className={
+        className={`${
           showBubble
             ? `chat-widget-message-content whitespace-normal ${isError ? 'error' : ''}`
             : 'w-full'
-        }
+        }${familyAnswer ? ' leading-prose' : ''}`}
         // Inline, not a utility class: the bubble's own `display` is unlayered CSS and would win
         style={attachmentsOnly ? { display: 'none' } : undefined}
       >
@@ -1289,6 +1417,7 @@ function ChatMessage({
                     aria-haspopup="menu"
                     aria-expanded={insertDropdownOpen}
                     title={t('office.insertOptions', 'More options')}
+                    aria-label={t('office.insertOptions', 'More options')}
                   >
                     <Icon
                       name={insertDropdownOpen ? 'chevronUp' : 'chevronDown'}
@@ -1332,13 +1461,13 @@ function ChatMessage({
 
       {!isUser && message.resumedAfterRestart && (
         <div
-          className="mb-1 flex items-start gap-1.5 text-xs text-gray-600 dark:text-gray-300"
+          className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
           data-testid="answer-resumed"
         >
           <Icon
             name="refresh"
             size="sm"
-            className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+            className="mt-0.5 shrink-0 text-fg-muted"
             aria-hidden="true"
           />
           <span>
@@ -1361,14 +1490,14 @@ function ChatMessage({
       )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div
-          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-300"
+          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-fg-muted-strong"
           data-testid="answer-time-limit"
         >
           <span className="flex items-start gap-1.5">
             <Icon
               name="clock"
               size="sm"
-              className="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400"
+              className="mt-0.5 shrink-0 text-fg-muted"
               aria-hidden="true"
             />
             <span>
@@ -1386,7 +1515,9 @@ function ChatMessage({
               type="button"
               onClick={handleContinue}
               disabled={mcpAppHost.isProcessing === true}
-              className="underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300"
+              className={
+                'underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300' /* palette-ok: link primary-700/300 with 900 hover; no token matches */
+              }
               data-testid="answer-time-limit-continue"
             >
               {t('pages.appChat.timeLimitContinue', 'Continue')}
@@ -1459,254 +1590,271 @@ function ChatMessage({
       {/* Combined action icons and feedback buttons in a single row. A little
           further down under the answer's footer row, which starts at the same
           edge, so the two do not read as one toolbar. */}
-      <div className={`${showFooterRow ? 'mt-2' : 'mt-1'} px-1`}>
-        <div
-          className={`flex items-center ${compact ? 'gap-1 flex-wrap' : 'gap-3'} text-xs transition-opacity duration-200 ${
-            showActions || readAloudPlayback.state !== 'idle' ? 'opacity-100' : 'opacity-0'
-          } text-gray-500`}
-        >
-          {/* Standard actions first */}
-          <div className="relative inline-flex items-center" ref={copyMenuRef}>
-            <button
-              onClick={() => handleCopy('text')}
-              className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-              title={t('pages.appChat.copyToClipboard')}
-            >
-              {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
-            </button>
-            <button
-              onClick={() => setShowCopyMenu(!showCopyMenu)}
-              className="ml-1 hover:text-gray-700"
-              title={t('canvas.export.copyOptions', 'Copy Options')}
-            >
-              <Icon name="chevron-down" size="sm" />
-            </button>
-            {showCopyMenu && (
-              /*
-                Anchor the menu on the side that has room. Assistant rows are
-                left-aligned, so the copy button sits at the pane's left edge and a
-                right-anchored menu would grow leftward out of the pane (clipped in
-                the narrow Outlook task pane, issue #2592). User rows are
-                right-aligned, so there the menu must open leftward instead.
-              */
-              <div
-                className={`absolute ${isUser ? 'right-0' : 'left-0'} mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
-              >
-                <button
-                  onClick={() => handleCopy('text')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyText', 'as Text')}
-                </button>
-                <button
-                  onClick={() => handleCopy('markdown')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyMarkdown', 'as Markdown')}
-                </button>
-                <button
-                  onClick={() => handleCopy('html')}
-                  className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
-                >
-                  {t('canvas.export.copyHTML', 'as HTML')}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Download button - opens export dialog */}
-          <button
-            onClick={handleDownload}
-            className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-            title={t('chatMessage.downloadMessage', 'Download message')}
+      {showAnswerToolbar ? (
+        <div className={`${showFooterRow ? 'mt-2' : 'mt-1'}`}>
+          {/* iAssistant patterns: one Tab stop, ←/→ between the buttons. Always
+              visible on the newest answer and on touch screens. */}
+          <div
+            role="toolbar"
+            aria-label={t('chatMessage.toolbar.label', 'Answer actions')}
+            ref={answerToolbar.ref}
+            onKeyDown={answerToolbar.onKeyDown}
+            onFocus={answerToolbar.onFocus}
+            data-testid="answer-toolbar"
+            data-pinned={toolbarPinned ? 'true' : undefined}
+            className={`flex flex-wrap items-center gap-0.5 text-xs transition-opacity duration-200 ${
+              actionsVisible ? 'opacity-100' : 'opacity-0 focus-within:opacity-100'
+            }`}
           >
-            <Icon name="download" size="sm" />
-          </button>
-
-          {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
-            <ReadAloudButton
-              messageId={messageKey}
-              text={speechText}
-              playback={readAloudPlayback}
-            />
-          )}
-
-          {/* Open in Canvas button for assistant messages */}
-          {!isUser && !isError && canvasEnabled && onOpenInCanvas && (
-            <button
-              onClick={() => onOpenInCanvas(message.content)}
-              className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-              title={t('chatMessage.openInCanvas', 'Open in Canvas')}
-            >
-              <Icon name="document-text" size="sm" />
-            </button>
-          )}
-
-          {!isUser && !isError && onInsert && insertAction?.variant !== 'primary' && (
-            <button
-              onClick={() => onInsert(message.content)}
-              className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-              title={t('canvas.insertIntoDocument', 'Insert into document')}
-            >
-              <Icon name="arrow-right" size="sm" />
-            </button>
-          )}
-
-          {isUser && editable && (
-            <>
-              {/* A transcription turn's audio is not kept: nothing to edit, resend or
-                  link to (a link would send its name, not the recording). */}
-              {!message.transcription && (
-                <button
-                  onClick={handleEdit}
-                  className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-                  title={t('chatMessage.editMessage', 'Edit message')}
-                >
-                  <Icon name="edit" size="sm" />
-                </button>
+            <div className="relative inline-flex items-center" ref={copyMenuRef}>
+              <button
+                type="button"
+                data-toolbar-item
+                onClick={() => handleCopy('text')}
+                className={TOOLBAR_BUTTON_CLASS}
+                title={t('chatMessage.copyAnswer', 'Copy answer')}
+                aria-label={t('chatMessage.copyAnswer', 'Copy answer')}
+              >
+                {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
+              </button>
+              <button
+                type="button"
+                data-toolbar-item
+                onClick={() => setShowCopyMenu(!showCopyMenu)}
+                onKeyDown={closeCopyMenuOnEscape}
+                ref={copyOptionsRef}
+                className={COPY_OPTIONS_BUTTON_CLASS}
+                title={t('chatMessage.copyOptions', 'More copy options')}
+                aria-label={t('chatMessage.copyOptions', 'More copy options')}
+                aria-expanded={showCopyMenu}
+              >
+                <Icon name="chevron-down" size="sm" />
+              </button>
+              {showCopyMenu && (
+                <div className="absolute start-0 top-full z-50 mt-1 w-40 max-w-[calc(100vw-2rem)] rounded-card border border-line bg-surface-raised py-1 text-fg shadow-lg">
+                  {['text', 'markdown', 'html'].map(format => (
+                    <button
+                      key={format}
+                      type="button"
+                      onClick={() => handleCopy(format)}
+                      onKeyDown={closeCopyMenuOnEscape}
+                      className="block w-full whitespace-nowrap px-3 py-1 text-start text-sm hover:bg-subtle"
+                    >
+                      {format === 'text'
+                        ? t('canvas.export.copyText', 'as Text')
+                        : format === 'markdown'
+                          ? t('canvas.export.copyMarkdown', 'as Markdown')
+                          : t('canvas.export.copyHTML', 'as HTML')}
+                    </button>
+                  ))}
+                </div>
               )}
+            </div>
 
-              {!message.transcription && (
-                <button
-                  onClick={handleResend}
-                  className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
-                  title={t('chatMessage.resendMessage', 'Resend message')}
-                >
-                  <Icon name="refresh" size="sm" />
-                </button>
-              )}
-
-              {/* A link restores the text of a turn; a turn that is only files has none */}
-              {!message.transcription && !attachmentsOnly && (
-                <button
-                  onClick={handleCopyLink}
-                  className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                  title={t('chatMessage.copyLink', 'Copy link')}
-                >
-                  {linkCopied ? <Icon name="check" size="sm" /> : <Icon name="link" size="sm" />}
-                </button>
-              )}
-
-              <ScheduleThisAction
-                content={
-                  typeof message.rawContent === 'string' ? message.rawContent : message.content
-                }
-                appId={appId}
-                enabledTools={scheduleEnabledTools}
-                integrationScopes={scheduleIntegrationScopes}
-                websearchEnabled={scheduleWebsearchEnabled}
+            {showFeedback && feedbackStyle === 'thumbs' && (
+              <FeedbackThumbs
+                onSubmit={submitThumbs}
+                initial={recalledThumb(message.messageId || message.id)}
               />
-            </>
-          )}
-
-          {isUser && !readOnly && onSaveAsPrompt && (
-            <button
-              onClick={() => onSaveAsPrompt(getEditableContent())}
-              className="flex items-center gap-1 hover:text-indigo-600 transition-colors duration-150"
-              title={t('chatMessage.saveAsPrompt', 'Save as prompt')}
-              aria-label={t('chatMessage.saveAsPrompt', 'Save as prompt')}
-            >
-              <Icon name="document-plus" size="sm" />
-            </button>
-          )}
-
-          {!readOnly && (
-            <button
-              onClick={handleDelete}
-              className="flex items-center gap-1 hover:text-red-500 transition-colors duration-150"
-              title={t('chatMessage.deleteMessage', 'Delete message')}
-            >
-              <Icon name="trash" size="sm" />
-            </button>
-          )}
-
-          {/* Add star rating for AI responses only */}
-          {feedbackEnabled && !readOnly && !isUser && !isError && !message.loading && (
-            <>
-              {!compact && <div className="mx-2 h-4 border-l border-gray-300"></div>}
-              <div className="flex items-center gap-2">
+            )}
+            {showFeedback && feedbackStyle === 'stars' && (
+              // Its stars are items of the toolbar: one Tab stop, arrows between them.
+              <span data-toolbar-group className="inline-flex">
                 <StarRating
                   rating={activeFeedback}
                   onRatingChange={handleStarRatingClick}
                   allowHalfStars
                   size="w-4 h-4"
                   showTooltip
-                  className="shrink-0"
+                  className="mx-1 shrink-0"
                 />
-              </div>
-            </>
-          )}
+              </span>
+            )}
+
+            {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
+              <span data-toolbar-group className="inline-flex">
+                <ReadAloudButton
+                  messageId={messageKey}
+                  text={speechText}
+                  playback={readAloudPlayback}
+                />
+              </span>
+            )}
+
+            <ActionMenu
+              label={t('chatMessage.moreActions', 'More actions')}
+              items={moreAnswerActions}
+              buttonClassName={TOOLBAR_BUTTON_CLASS}
+              buttonProps={{ 'data-toolbar-item': true }}
+              align="start"
+              placement="top"
+              testId="answer-more"
+            />
+          </div>
         </div>
-      </div>
-
-      {/* Feedback form modal */}
-      {feedbackEnabled && showFeedbackForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg shadow-lg max-w-md w-full p-6 animate-fade-in mx-4">
-            <h3 className="text-lg font-medium mb-4">
-              {t('feedback.ratingHeading', 'Rate this response')}
-            </h3>
-
-            {/* Star rating display in modal */}
-            <div className="flex items-center justify-center mb-4">
-              <StarRating
-                rating={feedbackRating}
-                onRatingChange={setFeedbackRating}
-                allowHalfStars={true}
-                size="w-8 h-8"
-                showTooltip={true}
-                readonly={feedbackSubmitted}
-              />
-            </div>
-
-            {feedbackSubmitted ? (
-              <div className="text-center py-4">
-                <Icon name="check-circle" size="2xl" className="text-green-500 mx-auto mb-2" />
-                <p>{t('feedback.thankYou', 'Thank you for your feedback!')}</p>
-              </div>
-            ) : (
-              <form onSubmit={handleFeedbackSubmit}>
-                <textarea
-                  value={feedbackText}
-                  onChange={e => setFeedbackText(e.target.value)}
-                  className="w-full p-3 border rounded-lg focus:ring-indigo-500 focus:border-indigo-500 mb-4"
-                  rows={4}
-                  placeholder={t(
-                    'feedback.commentPlaceholder',
-                    'Tell us more about your rating (optional)'
-                  )}
-                ></textarea>
-
-                <div className="flex justify-end gap-3">
+      ) : (
+        <div className={`${showFooterRow ? 'mt-2' : 'mt-1'} px-1`}>
+          <div
+            className={`flex items-center ${compact ? 'gap-1 flex-wrap' : 'gap-3'} text-xs transition-opacity duration-200 ${
+              actionsVisible ? 'opacity-100' : 'opacity-0'
+            } text-gray-500`}
+          >
+            {/* Standard actions first */}
+            <div className="relative inline-flex items-center" ref={copyMenuRef}>
+              <button
+                onClick={() => handleCopy('text')}
+                className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                title={t('pages.appChat.copyToClipboard')}
+                aria-label={t('pages.appChat.copyToClipboard')}
+              >
+                {copied ? <Icon name="check" size="sm" /> : <Icon name="copy" size="sm" />}
+              </button>
+              <button
+                onClick={() => setShowCopyMenu(!showCopyMenu)}
+                className="ml-1 hover:text-gray-700"
+                title={t('canvas.export.copyOptions', 'Copy Options')}
+                aria-label={t('canvas.export.copyOptions', 'Copy Options')}
+                aria-expanded={showCopyMenu}
+              >
+                <Icon name="chevron-down" size="sm" />
+              </button>
+              {showCopyMenu && (
+                /* User rows are right-aligned: the menu opens leftward (issue #2592). */
+                <div
+                  className={`absolute right-0 mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
+                >
                   <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg transition-colors"
-                    disabled={submittingFeedback}
+                    onClick={() => handleCopy('text')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
                   >
-                    {t('common.cancel')}
+                    {t('canvas.export.copyText', 'as Text')}
                   </button>
                   <button
-                    type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors flex items-center"
-                    disabled={submittingFeedback}
+                    onClick={() => handleCopy('markdown')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
                   >
-                    {submittingFeedback ? (
-                      <>
-                        <div className="animate-spin h-5 w-5 mr-2 flex items-center justify-center">
-                          <Icon name="refresh" className="text-white" />
-                        </div>
-                        {t('feedback.sending', 'Sending...')}
-                      </>
-                    ) : (
-                      t('feedback.sendFeedback', 'Send Feedback')
-                    )}
+                    {t('canvas.export.copyMarkdown', 'as Markdown')}
+                  </button>
+                  <button
+                    onClick={() => handleCopy('html')}
+                    className="block px-3 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700 w-full text-left whitespace-nowrap"
+                  >
+                    {t('canvas.export.copyHTML', 'as HTML')}
                   </button>
                 </div>
-              </form>
+              )}
+            </div>
+
+            {/* Download button - opens export dialog */}
+            <button
+              onClick={handleDownload}
+              className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+              title={t('chatMessage.downloadMessage', 'Download message')}
+              aria-label={t('chatMessage.downloadMessage', 'Download message')}
+            >
+              <Icon name="download" size="sm" />
+            </button>
+
+            {readAloud.available && !message.loading && !isError && !isEditing && speechText && (
+              <ReadAloudButton
+                messageId={messageKey}
+                text={speechText}
+                playback={readAloudPlayback}
+              />
+            )}
+
+            {isUser && editable && (
+              <>
+                {/* A transcription turn's audio is not kept: nothing to edit, resend or
+                  link to (a link would send its name, not the recording). */}
+                {!message.transcription && (
+                  <button
+                    onClick={handleEdit}
+                    className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                    title={t('chatMessage.editMessage', 'Edit message')}
+                    aria-label={t('chatMessage.editMessage', 'Edit message')}
+                  >
+                    <Icon name="edit" size="sm" />
+                  </button>
+                )}
+
+                {!message.transcription && (
+                  <button
+                    onClick={handleResend}
+                    className="flex items-center gap-1 hover:text-gray-700 transition-colors duration-150"
+                    title={t('chatMessage.resendMessage', 'Resend message')}
+                    aria-label={t('chatMessage.resendMessage', 'Resend message')}
+                  >
+                    <Icon name="refresh" size="sm" />
+                  </button>
+                )}
+
+                {/* A link restores the text of a turn; a turn that is only files has none */}
+                {!message.transcription && !attachmentsOnly && (
+                  <button
+                    onClick={handleCopyLink}
+                    className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
+                    title={t('chatMessage.copyLink', 'Copy link')}
+                    aria-label={t('chatMessage.copyLink', 'Copy link')}
+                  >
+                    {linkCopied ? <Icon name="check" size="sm" /> : <Icon name="link" size="sm" />}
+                  </button>
+                )}
+
+                <ScheduleThisAction
+                  content={
+                    typeof message.rawContent === 'string' ? message.rawContent : message.content
+                  }
+                  appId={appId}
+                  enabledTools={scheduleEnabledTools}
+                  integrationScopes={scheduleIntegrationScopes}
+                  websearchEnabled={scheduleWebsearchEnabled}
+                />
+              </>
+            )}
+
+            {isUser && !readOnly && onSaveAsPrompt && (
+              <button
+                onClick={() => onSaveAsPrompt(getEditableContent())}
+                className="flex items-center gap-1 hover:text-indigo-600 transition-colors duration-150"
+                title={t('chatMessage.saveAsPrompt', 'Save as prompt')}
+                aria-label={t('chatMessage.saveAsPrompt', 'Save as prompt')}
+              >
+                <Icon name="document-plus" size="sm" />
+              </button>
+            )}
+
+            {!readOnly && (
+              <button
+                onClick={handleDelete}
+                className="flex items-center gap-1 hover:text-red-500 transition-colors duration-150"
+                title={t('chatMessage.deleteMessage', 'Delete message')}
+                aria-label={t('chatMessage.deleteMessage', 'Delete message')}
+              >
+                <Icon name="trash" size="sm" />
+              </button>
             )}
           </div>
         </div>
+      )}
+
+      {/* Feedback form modal */}
+      {feedbackEnabled && feedbackStyle === 'stars' && (
+        <MessageFeedbackDialog
+          isOpen={showFeedbackForm}
+          rating={feedbackRating}
+          onRatingChange={setFeedbackRating}
+          comment={feedbackText}
+          onCommentChange={text => {
+            setFeedbackText(text);
+            setFeedbackError(null);
+          }}
+          submitting={submittingFeedback}
+          submitted={feedbackSubmitted}
+          error={feedbackError}
+          onSubmit={handleFeedbackSubmit}
+          onClose={handleCloseModal}
+        />
       )}
 
       {/* Export Dialog for single message */}
