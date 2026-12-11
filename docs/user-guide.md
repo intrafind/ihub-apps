@@ -90,9 +90,10 @@ in the form again. The values stay with the chat, so they are still there when y
 
 ### The chat input
 
-- **Enter** sends, **Shift+Enter** adds a line break. Type `/` to search the prompt library.
+- **Enter** sends, **Shift+Enter** adds a line break. Type `/` to search the prompts and skills.
 - **+** opens the per-chat options the app offers — for example **Web Search**, the app's tools
-  or image settings. A switched-on option shows as a chip in the input.
+  or image settings. A switched-on option shows as a chip in the input. See
+  **One menu for + and /** below.
 - **Project** (where projects are on, also on the start page) attaches one of your projects, one
   shared with you or one from the catalog to the chat, so its answers can use the project's
   documents. A chip names each attached project; its **×** removes it. See
@@ -119,7 +120,7 @@ in the form again. The values stay with the chat, so they are still there when y
 
 #### One menu for + and /
 
-In the IntraFind look, **+** and `/` open the same menu. It has sections: **Attach** (upload a
+**+** and `/` open the same menu. It has sections: **Attach** (upload a
 file, cloud storage, Magic Prompt), **Tools and integrations** (switch web search and each
 integration on or off for this chat), **Message context**, **Prompts** and **Skills**.
 
@@ -173,10 +174,8 @@ Hover a message to see its actions:
 - Your messages: **Edit** (change and resend), **Resend**, **Delete**, **Save as prompt** and
   **Schedule this…** (turn the message into a [scheduled task](#scheduled-tasks)).
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
-  together with the model), **Read aloud** when your administrator enabled it, and a star rating
-  with an optional comment for feedback.
-- In the IntraFind look the newest answer always shows its toolbar, and on a touch screen every
-  message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
+  together with the model), **Read aloud** when your administrator enabled it, and feedback.
+- The newest answer always shows its toolbar, and on a touch screen every message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
   down), **Read aloud** and **More actions** (download, open in canvas, insert, delete). With the
   keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move inside it.
   - **Helpful** records your feedback at once.
@@ -189,16 +188,12 @@ Hover a message to see its actions:
 
 ### The chat header
 
-In the IntraFind look the header shows the chat's title. The pencil renames the chat; **Enter**
+The header shows the chat's title. The pencil renames the chat; **Enter**
 saves, **Esc** cancels. The app's name under the title shows the app's description. **Share**
 shares the chat, **Sources** opens and closes the side panel with the chat's sources and files,
 and **More chat actions** (⋮) holds everything else: new chat, export, canvas, compare mode,
 parameters, settings, edit app, artifacts, back to the apps list and **Delete chat**. On a phone
 **Share** moves into that menu.
-
-Otherwise, depending on the app: **Clear** the chat, **Export** it (Markdown, PDF, Word, HTML, JSON, …),
-**Share** a read-only link, switch on **Compare mode**, and open the chat **Settings** (model,
-output format, reasoning effort, tools).
 
 Once an answer produced a picture or a file, **Artifacts** lists every file of the chat: generated
 pictures, PDF, Word, PowerPoint and Excel documents, code and data files, ZIP archives. In a stored

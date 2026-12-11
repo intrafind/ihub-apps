@@ -3,11 +3,9 @@
 
 /**
  * What the IntraFind look migration does to one `ui.json` (#4223). Not a
- * migration: the "iHub 6" release adds `V{NNN}__intrafind_look.js`, which
- * calls {@link migrateUiToIntrafindLook} and updates
- * `server/defaults/config/ui.json` the same way. Until then the internal
- * switch `features.intrafindLook` is off in releases, so nothing may change a
- * release install yet.
+ * migration itself: `V276__intrafind_look.js` ("iHub 6", #4229) calls
+ * {@link migrateUiToIntrafindLook}, and `server/defaults/config/ui.json` holds
+ * its result on the 5.x defaults.
  *
  * Like the other files in `support/`, this is a snapshot: it imports nothing,
  * so the migration stays reproducible when application code changes later.
@@ -22,14 +20,17 @@
  * | stock theme values                       | removes them, so the look supplies its own |
  * | theme colours an admin changed           | keeps them |
  * | a changed `header.defaultColor`          | copies it into `theme.primaryColor` while that is still stock (a safe colour only; the stock primary goes to `cssVariables['ih-primary']`) |
- * | custom CSS (`customStyles.css`)          | keeps it, and sets `theme.look` to `classic` |
+ * | custom CSS (`customStyles.css`, more than comments), no look | keeps it, sets `theme.look` to `classic` and `theme.lookSetBy` to `migration` |
  * | nothing of the above                     | leaves `theme.look` unset: the IntraFind look |
  *
- * `theme.look: 'classic'` set by an admin is kept. `server/defaults/config/ui.json`
- * ships no `theme.look`, and a missing look means IntraFind (`resolveLook()`
- * in shared/looks.js). A `theme.look: 'intrafind'` written by an earlier
- * build is never an admin's choice in a release (the look picker is hidden
- * there), so with custom CSS it, too, becomes `classic`.
+ * A look an admin chose (`theme.look: 'classic'` or `'intrafind'`, as nightly
+ * and demo installs could) is kept, with or without custom CSS.
+ * `server/defaults/config/ui.json` ships no `theme.look`, and a missing look
+ * means IntraFind (`resolveLook()` in shared/looks.js).
+ *
+ * `theme.lookSetBy: 'migration'` marks a Classic look this function chose, so
+ * Theme & styles can say why the install is on Classic. The Style Editor drops
+ * the marker when an admin picks a look.
  *
  * @module migrations/support/intrafindLookMigration
  */
@@ -145,6 +146,22 @@ function removeStockValues(values, mode, prefix, actions) {
 }
 
 /**
+ * Whether custom CSS holds anything but comments and white space. CSS that
+ * only holds comments (`/* todo *\/`) changes nothing on screen, so it does not
+ * keep an install on Classic. An unclosed comment runs to the end, as in CSS.
+ *
+ * @param {unknown} css - `customStyles.css`
+ * @returns {boolean}
+ * @example
+ * hasCustomCss('/* todo *\/'); // false
+ * hasCustomCss('/* brand *\/ header { color: red; }'); // true
+ */
+export function hasCustomCss(css) {
+  if (typeof css !== 'string') return false;
+  return css.replaceAll(/\/\*[\s\S]*?(?:\*\/|$)/g, '').trim() !== '';
+}
+
+/**
  * Moves a `ui.json` to the IntraFind look, keeping what an admin customised.
  * Pure and idempotent: the input is not changed, and a second run returns an
  * equal object with no `removed-stock`, `header-to-primary` or `look-classic`
@@ -171,9 +188,10 @@ export function migrateUiToIntrafindLook(uiConfig) {
   }
 
   // Custom CSS was written for the Classic look; keep the install on it.
-  const css = config.customStyles?.css;
-  if (typeof css === 'string' && css.trim() !== '' && theme.look !== 'classic') {
+  const lookChosen = theme.look === 'classic' || theme.look === 'intrafind';
+  if (hasCustomCss(config.customStyles?.css) && !lookChosen) {
     theme.look = 'classic';
+    theme.lookSetBy = 'migration';
     actions.push({ type: 'look-classic', path: 'theme.look', value: 'classic' });
   }
 

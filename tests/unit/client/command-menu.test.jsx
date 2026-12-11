@@ -72,8 +72,6 @@ jest.mock('../../../client/src/features/prompts/hooks/usePromptSearchItems', () 
   __esModule: true,
   default: () => ({
     searchItems: mockPromptItems,
-    groupOf: () => 'global',
-    favorites: [],
     recordUsage: mockRecordUsage
   })
 }));
@@ -409,5 +407,34 @@ describe('CommandMenu', () => {
       attach: { magicPromptEnabled: true, magicPromptLoading: true }
     });
     expect(sections[0].rows[0]).toMatchObject({ id: 'attach-magic', disabled: true });
+  });
+
+  it("lists the host's message-context toggles as checkable rows that flip once", () => {
+    const onChange = jest.fn();
+    render(
+      <CommandMenu
+        isOpen
+        openedVia="plus"
+        onOpen={jest.fn()}
+        onClose={jest.fn()}
+        attach={{ cloudProviders: [] }}
+        tools={{ rows: [], enabledTools: [] }}
+        context={[
+          { key: 'includePage', label: 'Include page', enabled: true, onChange },
+          { key: 'includeSelection', label: 'Include selection', enabled: false, onChange }
+        ]}
+        promptSource={{}}
+        integrations={{ rows: [], enabledTools: [], scopeIntegrations: [] }}
+        onPick={jest.fn()}
+      />
+    );
+    const group = screen.getByRole('group', { name: 'Message context' });
+    const page = within(group).getByRole('option', { name: /Include page/ });
+    const selection = within(group).getByRole('option', { name: /Include selection/ });
+    expect(page).toHaveAttribute('aria-checked', 'true');
+    expect(selection).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(page);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(false);
   });
 });

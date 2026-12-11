@@ -548,7 +548,7 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 ### UI theme
 
 - `ihub.ui.theme` - gauge, always 1, labelled by `ui.look` (`intrafind`, `classic`: the look the
-  UI shows, from `features.intrafindLook` and `ui.json` `theme.look`) and `ui.theme_source`
+  UI shows, from `ui.json` `theme.look`) and `ui.theme_source`
   (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
   `imported`: `ui.json` `theme.imported` holds tokens of an imported iFinder theme, even when an
   admin also changed a colour; `synced`: an iFinder theme is kept in sync; `host` is reserved, the

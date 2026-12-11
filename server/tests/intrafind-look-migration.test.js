@@ -6,7 +6,8 @@
  * server/migrations/support/intrafindLookMigration.js: one test per row of the
  * migration table (concepts/ifinder-design-alignment/README.md, "What the
  * migration does with existing installs"), idempotence, and a ui.json with
- * everything customised. The numbered migration itself ships with "iHub 6".
+ * everything customised. The numbered migration is V276__intrafind_look.js
+ * (server/tests/migration-v276.test.js).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +18,7 @@ import {
   STOCK_HEADER_COLOR,
   STOCK_THEME,
   canonicalColour,
+  hasCustomCss,
   migrateUiToIntrafindLook
 } from '../migrations/support/intrafindLookMigration.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
@@ -25,12 +27,30 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const shippedUi = () =>
   JSON.parse(fs.readFileSync(path.join(here, '..', 'defaults', 'config', 'ui.json'), 'utf8'));
 
-/** A ui.json of a 5.x release install: the shipped theme, without `look`. */
-const releaseUi = () => {
-  const ui = shippedUi();
-  delete ui.theme.look;
-  return ui;
-};
+/**
+ * The `theme` a 5.x release shipped in server/defaults/config/ui.json. The
+ * defaults now hold the migrated result (an empty theme), so the fixture keeps
+ * the old values.
+ */
+const RELEASE_THEME = Object.freeze({
+  primaryColor: '#4f46e5',
+  primaryDark: '#4338ca',
+  accentColor: '#10b981',
+  backgroundColor: '#f5f7f8',
+  surfaceColor: '#ffffff',
+  textColor: '#1a1a2e',
+  textMutedColor: '#6b7280',
+  darkMode: {
+    primaryColor: '#4f46e5',
+    backgroundColor: '#1a1a2e',
+    surfaceColor: '#16213e',
+    textColor: '#f5f5f5',
+    textMutedColor: '#a0a0a0'
+  }
+});
+
+/** A ui.json of a 5.x release install: the shipped ui.json with the 5.x theme, without `look`. */
+const releaseUi = () => ({ ...shippedUi(), theme: structuredClone(RELEASE_THEME) });
 
 const types = actions => actions.map(action => `${action.type} ${action.path}`);
 
@@ -38,6 +58,13 @@ describe('the snapshot of the stock values', () => {
   it('equals shared/theme/themeDefaults.js and the shipped ui.json', () => {
     assert.deepEqual(STOCK_THEME, STOCK_THEME_VALUES);
     assert.equal(shippedUi().header.defaultColor, STOCK_HEADER_COLOR);
+  });
+
+  it('leaves nothing to change in the shipped ui.json (iHub 6 defaults)', () => {
+    const { config, actions } = migrateUiToIntrafindLook(shippedUi());
+    assert.deepEqual(actions, []);
+    assert.deepEqual(config, shippedUi());
+    assert.equal(shippedUi().theme.look, undefined);
   });
 
   it('compares colour spellings', () => {
@@ -182,11 +209,23 @@ describe('row 4: custom CSS', () => {
     const { config, actions } = migrateUiToIntrafindLook(ui);
     assert.equal(config.customStyles.css, '.app-card { border-radius: 0; }');
     assert.equal(config.theme.look, 'classic');
+    assert.equal(config.theme.lookSetBy, 'migration');
     assert.deepEqual(actions.at(-1), {
       type: 'look-classic',
       path: 'theme.look',
       value: 'classic'
     });
+  });
+
+  it('keeps a look an admin chose (nightly and demo installs could choose IntraFind)', () => {
+    for (const look of ['intrafind', 'classic']) {
+      const { config, actions } = migrateUiToIntrafindLook({
+        theme: { look },
+        customStyles: { css: 'body { color: red; }' }
+      });
+      assert.deepEqual(config.theme, { look });
+      assert.deepEqual(actions, []);
+    }
   });
 
   it('keeps the Classic indigo: a changed header colour does not become the primary', () => {
@@ -204,18 +243,36 @@ describe('row 4: custom CSS', () => {
     assert.equal(second.config.theme.primaryColor, undefined);
   });
 
-  it('treats the shipped look value as unset (no admin can pick it in a release)', () => {
+  it('treats an unknown look as unset', () => {
     const { config } = migrateUiToIntrafindLook({
-      theme: { look: 'intrafind' },
+      theme: { look: 'neon' },
       customStyles: { css: 'body { color: red; }' }
     });
-    assert.equal(config.theme.look, 'classic');
+    assert.deepEqual(config.theme, { look: 'classic', lookSetBy: 'migration' });
   });
 
   it('leaves the look unset for empty or whitespace-only CSS', () => {
     for (const css of ['', '   \n', undefined]) {
       const { config } = migrateUiToIntrafindLook({ customStyles: { css } });
       assert.equal(config.theme?.look, undefined);
+    }
+  });
+
+  it('leaves the look unset for CSS that only holds comments', () => {
+    for (const css of ['/* todo */', '  /* a */\n/* b */  ', '/* unclosed', '/**/']) {
+      assert.equal(hasCustomCss(css), false, css);
+      const { config, actions } = migrateUiToIntrafindLook({ customStyles: { css } });
+      assert.equal(config.theme?.look, undefined, css);
+      assert.equal(config.customStyles.css, css);
+      assert.deepEqual(actions, []);
+    }
+  });
+
+  it('counts CSS with a comment and a rule as custom CSS', () => {
+    for (const css of ['/* brand */ header { color: red; }', 'a { color: red; } /* end */']) {
+      assert.equal(hasCustomCss(css), true, css);
+      const { config } = migrateUiToIntrafindLook({ customStyles: { css } });
+      assert.deepEqual(config.theme, { look: 'classic', lookSetBy: 'migration' });
     }
   });
 });
@@ -261,8 +318,9 @@ describe('idempotence and purity', () => {
   it('keeps every customisation of a fully customised ui.json', () => {
     const before = everything();
     const { config, actions } = migrateUiToIntrafindLook(before);
-    const { look, ...theme } = config.theme;
+    const { look, lookSetBy, ...theme } = config.theme;
     assert.equal(look, 'classic');
+    assert.equal(lookSetBy, 'migration');
     assert.deepEqual(theme, before.theme);
     assert.equal(config.header.defaultColor, '#e30613');
     assert.deepEqual([...new Set(actions.map(action => action.type))].sort(), [

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import {
-  lazy,
   Suspense,
   useRef,
   useState,
@@ -13,9 +12,9 @@ import {
   useId
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import lazyWithRetry from '../../../utils/lazyWithRetry';
 import Icon from '../../../shared/components/Icon';
 import { UnifiedUploader, CloudStoragePicker, AttachedFilesList } from '../../upload/components';
-import PromptSearch from '../../prompts/components/PromptSearch';
 import { pickerSkillToken } from '../../skills/utils/skillPicker';
 import usePromptLauncher from '../../prompts/hooks/usePromptLauncher';
 import WorkflowMentionSearch from './WorkflowMentionSearch';
@@ -26,7 +25,6 @@ import {
   opensSlashPickerMidText,
   typeSlashAt
 } from '../utils/slashCommand';
-import ChatInputActionsMenu from './ChatInputActionsMenu';
 import { useEmbeddedHost } from '../../office/contexts/EmbeddedHostContext';
 import ChatProjectChips from '../../projects/components/ChatProjectChips';
 import ChatProjectPicker, { useOfferedProjects } from '../../projects/components/ChatProjectPicker';
@@ -61,12 +59,11 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
 import { focusIsFree, noteAutoFocus } from '../../../shared/utils/focusPolicy';
-import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import './ChatInput.css';
 
-// The command menu of the iAssistant patterns (features.intrafindLook): loaded only
-// while the switch is on, so the classic composer does not carry it.
-const CommandMenu = lazy(() => import('./command-menu/CommandMenu'));
+// The command menu of the iAssistant patterns ("+" and "/"), loaded with the
+// first composer that shows it.
+const CommandMenu = lazyWithRetry(() => import('./command-menu/CommandMenu'));
 
 /**
  * Stable empty default for the `messages` prop: a fresh `[]` per render would
@@ -253,10 +250,7 @@ function ChatInput({
   const openDialogRef = useRef(null);
   const [showCloudStoragePicker, setShowCloudStoragePicker] = useState(false);
   const [cloudStorageProvider, setCloudStorageProvider] = useState(null);
-  const [showPromptSearch, setShowPromptSearch] = useState(false);
-  // iAssistant patterns (features.intrafindLook): "+" and "/" open one command
-  // menu (CommandMenu) instead of the actions menu and the `/` search.
-  const family = useFamilyPatterns();
+  // iAssistant patterns: "+" and "/" open one command menu (CommandMenu).
   const [commandMenu, setCommandMenu] = useState({ open: false, via: 'plus' });
   // The open `/` picker's place: `{ anchor: null }` in an empty input (the
   // pick becomes the input), `{ anchor: n }` for a `/` typed after whitespace
@@ -635,24 +629,17 @@ function ChatInput({
     [onChange, value, focusInputAt]
   );
 
-  // Calculate if single-action optimization is active in ChatInputActionsMenu
-  // This logic mirrors the calculation in ChatInputActionsMenu.jsx: the menu
-  // has a picker when the server lists rows for the app (the ask-the-user
-  // channel is never one), or web search, scopes, storage or image generation.
+  // The command menu has a picker when the server lists rows for the app (the
+  // ask-the-user channel is never one), or web search, scopes, storage or image
+  // generation.
   const hasTools = offersToolSelection && (picker.rows.length > 0 || picker.loading);
   // Local upload (paper-clip + dropzone) is independent from cloud storage
   // upload, which is rendered as separate entries in the actions menu.
   const localUploadEnabled = uploadConfig?.localUploadEnabled === true;
   // The storage providers the app binds and the user may use
-  // (`useFileUploadHandler`); ChatInputActionsMenu lists the same ones, so the
-  // single-action optimization stays in sync (issue #1426).
+  // (`useFileUploadHandler`).
   const cloudStorageProviders = uploadConfig?.cloudStorage?.providers || [];
   const hasCloudProviders = cloudStorageProviders.length > 0;
-  const quickActionCount =
-    (localUploadEnabled ? 1 : 0) +
-    (magicPromptEnabled && !showUndoMagicPrompt ? 1 : 0) +
-    (showUndoMagicPrompt ? 1 : 0) +
-    (onVoiceInput ? 1 : 0);
   const offeredProjects = useOfferedProjects(projectContext);
   const visibleScopes =
     onIntegrationScopeChange && Array.isArray(integrationScopes)
@@ -671,15 +658,11 @@ function ChatInput({
     hasCloudProviders ||
     model?.supportsImageGeneration === true;
   // The host's "Include …" toggles (browser extension) give the menu a section
-  // of its own, so it is no longer a single action there either; counted here
-  // too, or neither side would show the one quick action on a desktop.
+  // of its own.
   const hasHostContextToggles =
     Boolean(onHostContextFlagChange) &&
     Array.isArray(embeddedHost?.contextToggles) &&
     embeddedHost.contextToggles.length > 0;
-  // The command menu always has its "+": no single action takes its place.
-  const isSingleActionOptimization =
-    !family && !hasPicker && !hasHostContextToggles && quickActionCount === 1;
 
   // Handler to trigger file upload dialog via ref
   const handleAttachFile = useCallback(() => {
@@ -926,11 +909,10 @@ function ChatInput({
   // A `/` that opens the prompt picker: in an empty input, or at the start of
   // a word. Returns whether it did.
   const openSlashPicker = e => {
-    if (!slashCommandEnabled || showPromptSearch || commandMenu.open || e.key !== '/') return false;
+    if (!slashCommandEnabled || commandMenu.open || e.key !== '/') return false;
     const el = actualInputRef.current;
-    // The `/` picker: the `/` search, or the command menu with the iAssistant patterns.
-    const showPicker = () =>
-      family ? setCommandMenu({ open: true, via: 'slash' }) : setShowPromptSearch(true);
+    // The `/` picker: the command menu.
+    const showPicker = () => setCommandMenu({ open: true, via: 'slash' });
     if (value === '') {
       e.preventDefault();
       slashPickRef.current = { anchor: null };
@@ -983,13 +965,6 @@ function ChatInput({
     if (steerBlocked && e.key !== 'Escape') return;
 
     if (openSlashPicker(e)) {
-      return;
-    }
-
-    if (showPromptSearch) {
-      if (e.key === 'Escape') {
-        setShowPromptSearch(false);
-      }
       return;
     }
 
@@ -1284,134 +1259,101 @@ function ChatInput({
 
           {/* Bottom line: Actions menu, model selector, send/stop button */}
           <div className="flex items-center gap-2 px-3 pb-1.5 border-t border-gray-100 dark:border-gray-700/50 pt-1.5 sm:pb-2 sm:pt-2">
-            {/* "+": the command menu (iAssistant patterns) or the actions menu */}
-            {family ? (
-              <Suspense fallback={null}>
-                <CommandMenu
-                  isOpen={commandMenu.open}
-                  openedVia={commandMenu.via}
-                  onOpen={openCommandMenu}
-                  onClose={closeCommandMenu}
-                  disabled={isInputDisabled || isProcessing}
-                  offCount={
-                    offersToolSelection
-                      ? picker.rows.filter(row => !isRowOn(row, enabledTools)).length
-                      : 0
-                  }
-                  triggerClassName={`relative p-2 rounded-control text-fg-muted hover:bg-subtle hover:text-fg transition-colors ${
-                    commandMenu.open ? 'bg-subtle text-fg' : ''
-                  }`}
-                  attach={{
-                    localUploadEnabled,
-                    onUpload: handleAttachFile,
-                    cloudProviders: cloudStorageProviders,
-                    onCloudProviderSelect: handleCloudProviderSelect,
-                    magicPromptEnabled,
-                    onMagicPrompt,
-                    magicPromptLoading,
-                    showUndoMagicPrompt,
-                    onUndoMagicPrompt
-                  }}
-                  tools={{
-                    rows: offersToolSelection ? picker.rows : [],
-                    enabledTools,
-                    onEnabledToolsChange,
-                    websearch: websearchAvailable
-                      ? {
-                          available: true,
-                          enabled: Boolean(websearchEnabled),
-                          onChange: onWebsearchEnabledChange
-                        }
-                      : null,
-                    onConnect: picker.connect || null,
-                    hasMore: hasPicker
-                  }}
-                  context={
-                    hasHostContextToggles
-                      ? embeddedHost.contextToggles.map(toggle => {
-                          const enabled =
-                            hostContextFlags?.[toggle.key] ?? toggle.defaultEnabled ?? true;
-                          return {
-                            key: toggle.key,
-                            label: toggle.label,
-                            description: toggle.description,
-                            enabled,
-                            onChange: next => onHostContextFlagChange(toggle.key, next)
-                          };
-                        })
-                      : []
-                  }
-                  promptSource={{
-                    appId: app?.id,
-                    appSkills: app?.skills,
-                    allowPersonalSkills: app?.skillSettings?.allowPersonal !== false,
-                    skillsEnabled: skillsSlashEnabled,
-                    promptsEnabled: promptsListEnabled
-                  }}
-                  onPick={item => (item._type === 'skill' ? insertSkill(item) : insertPrompt(item))}
-                  integrations={{
-                    rows: offersToolSelection ? picker.rows : [],
-                    loading: picker.loading === true,
-                    enabledTools,
-                    onEnabledToolsChange,
-                    websearch: websearchAvailable
-                      ? {
-                          available: true,
-                          enabled: Boolean(websearchEnabled),
-                          onChange: onWebsearchEnabledChange
-                        }
-                      : null,
-                    scopeIntegrations: visibleScopes,
-                    onScopeChange: visibleScopes.length > 0 ? onIntegrationScopeChange : null,
-                    imageGeneration:
-                      model?.supportsImageGeneration === true ? (
-                        <ImageGenerationControls
-                          app={app}
-                          model={model}
-                          imageAspectRatio={imageAspectRatio}
-                          imageQuality={imageQuality}
-                          onImageAspectRatioChange={onImageAspectRatioChange}
-                          onImageQualityChange={onImageQualityChange}
-                        />
-                      ) : null,
-                    onConnect: picker.connect || null,
-                    defaultAppId:
-                      app?.id && typeof onEnabledToolsChange === 'function' ? app.id : null
-                  }}
-                />
-              </Suspense>
-            ) : (
-              <ChatInputActionsMenu
-                app={app}
-                enabledTools={enabledTools}
-                onEnabledToolsChange={onEnabledToolsChange}
-                picker={picker}
-                uploadConfig={uploadConfig}
-                onToggleUploader={handleAttachFile}
-                onCloudProviderSelect={handleCloudProviderSelect}
-                disabled={isInputDisabled}
-                isProcessing={isProcessing}
-                magicPromptEnabled={magicPromptEnabled}
-                onMagicPrompt={onMagicPrompt}
-                showUndoMagicPrompt={showUndoMagicPrompt}
-                onUndoMagicPrompt={onUndoMagicPrompt}
-                magicPromptLoading={magicPromptLoading}
-                onVoiceInput={onVoiceInput}
-                onVoiceCommand={onVoiceCommand}
-                inputRef={actualInputRef}
-                model={model}
-                imageAspectRatio={imageAspectRatio}
-                imageQuality={imageQuality}
-                onImageAspectRatioChange={onImageAspectRatioChange}
-                onImageQualityChange={onImageQualityChange}
-                websearchEnabled={websearchEnabled}
-                onWebsearchEnabledChange={onWebsearchEnabledChange}
-                hostContextFlags={hostContextFlags}
-                onHostContextFlagChange={onHostContextFlagChange}
-                integrationScopes={integrationScopes}
-                onIntegrationScopeChange={onIntegrationScopeChange}
+            {/* "+": the command menu (iAssistant patterns) */}
+            <Suspense fallback={null}>
+              <CommandMenu
+                isOpen={commandMenu.open}
+                openedVia={commandMenu.via}
+                onOpen={openCommandMenu}
+                onClose={closeCommandMenu}
+                disabled={isInputDisabled || isProcessing}
+                offCount={
+                  offersToolSelection
+                    ? picker.rows.filter(row => !isRowOn(row, enabledTools)).length
+                    : 0
+                }
+                triggerClassName={`relative p-2 rounded-control text-fg-muted hover:bg-subtle hover:text-fg transition-colors ${
+                  commandMenu.open ? 'bg-subtle text-fg' : ''
+                }`}
+                attach={{
+                  localUploadEnabled,
+                  onUpload: handleAttachFile,
+                  cloudProviders: cloudStorageProviders,
+                  onCloudProviderSelect: handleCloudProviderSelect,
+                  magicPromptEnabled,
+                  onMagicPrompt,
+                  magicPromptLoading,
+                  showUndoMagicPrompt,
+                  onUndoMagicPrompt
+                }}
+                tools={{
+                  rows: offersToolSelection ? picker.rows : [],
+                  enabledTools,
+                  onEnabledToolsChange,
+                  websearch: websearchAvailable
+                    ? {
+                        available: true,
+                        enabled: Boolean(websearchEnabled),
+                        onChange: onWebsearchEnabledChange
+                      }
+                    : null,
+                  onConnect: picker.connect || null,
+                  hasMore: hasPicker
+                }}
+                context={
+                  hasHostContextToggles
+                    ? embeddedHost.contextToggles.map(toggle => {
+                        const enabled =
+                          hostContextFlags?.[toggle.key] ?? toggle.defaultEnabled ?? true;
+                        return {
+                          key: toggle.key,
+                          label: toggle.label,
+                          description: toggle.description,
+                          enabled,
+                          onChange: next => onHostContextFlagChange(toggle.key, next)
+                        };
+                      })
+                    : []
+                }
+                promptSource={{
+                  appId: app?.id,
+                  appSkills: app?.skills,
+                  allowPersonalSkills: app?.skillSettings?.allowPersonal !== false,
+                  skillsEnabled: skillsSlashEnabled,
+                  promptsEnabled: promptsListEnabled
+                }}
+                onPick={item => (item._type === 'skill' ? insertSkill(item) : insertPrompt(item))}
+                integrations={{
+                  rows: offersToolSelection ? picker.rows : [],
+                  loading: picker.loading === true,
+                  enabledTools,
+                  onEnabledToolsChange,
+                  websearch: websearchAvailable
+                    ? {
+                        available: true,
+                        enabled: Boolean(websearchEnabled),
+                        onChange: onWebsearchEnabledChange
+                      }
+                    : null,
+                  scopeIntegrations: visibleScopes,
+                  onScopeChange: visibleScopes.length > 0 ? onIntegrationScopeChange : null,
+                  imageGeneration:
+                    model?.supportsImageGeneration === true ? (
+                      <ImageGenerationControls
+                        app={app}
+                        model={model}
+                        imageAspectRatio={imageAspectRatio}
+                        imageQuality={imageQuality}
+                        onImageAspectRatioChange={onImageAspectRatioChange}
+                        onImageQualityChange={onImageQualityChange}
+                      />
+                    ) : null,
+                  onConnect: picker.connect || null,
+                  defaultAppId:
+                    app?.id && typeof onEnabledToolsChange === 'function' ? app.id : null
+                }}
               />
-            )}
+            </Suspense>
 
             {/* The projects of the chat: picked in the project picker, shown as chips. */}
             {projectContext && (
@@ -1439,9 +1381,8 @@ function ChatInput({
               disabled={isInputDisabled || isProcessing}
             />
 
-            {/* Upload icon - show directly on desktop if enabled and NOT in single-action mode */}
-            {/* When single action, ChatInputActionsMenu shows it directly without a menu */}
-            {localUploadEnabled && !isSingleActionOptimization && (
+            {/* Upload icon - shown directly on desktop when enabled */}
+            {localUploadEnabled && (
               <button
                 type="button"
                 onClick={handleAttachFile}
@@ -1455,8 +1396,8 @@ function ChatInput({
               </button>
             )}
 
-            {/* Magic Prompt button - show directly on desktop if enabled and NOT in single-action mode */}
-            {magicPromptEnabled && !showUndoMagicPrompt && !isSingleActionOptimization && (
+            {/* Magic Prompt button - shown directly on desktop when enabled */}
+            {magicPromptEnabled && !showUndoMagicPrompt && (
               <button
                 type="button"
                 onClick={onMagicPrompt}
@@ -1470,8 +1411,8 @@ function ChatInput({
               </button>
             )}
 
-            {/* Undo Magic Prompt button - show directly on desktop if enabled and NOT in single-action mode */}
-            {showUndoMagicPrompt && !isSingleActionOptimization && (
+            {/* Undo Magic Prompt button - shown directly on desktop when enabled */}
+            {showUndoMagicPrompt && (
               <button
                 type="button"
                 onClick={onUndoMagicPrompt}
@@ -1484,11 +1425,10 @@ function ChatInput({
               </button>
             )}
 
-            {/* Microphone icon - show directly on desktop if enabled and NOT in single-action mode */}
-            {/* When single action, ChatInputActionsMenu shows it directly without a menu */}
-            {onVoiceInput && !isSingleActionOptimization && (
+            {/* Microphone icon - shown directly when enabled */}
+            {onVoiceInput && (
               // With the command menu the microphone stays in the row on a phone too.
-              <div className={family ? 'flex' : 'hidden md:flex'}>
+              <div className="flex">
                 <VoiceInputComponent
                   app={app}
                   onSpeechResult={onVoiceInput}
@@ -1778,25 +1718,6 @@ function ChatInput({
   return (
     <div className="next-gen-chat-input-container">
       {promptVariablesDialog}
-      {slashCommandEnabled && !family && (
-        <PromptSearch
-          isOpen={showPromptSearch}
-          appId={app?.id}
-          onClose={() => {
-            setShowPromptSearch(false);
-            returnFromPicker();
-          }}
-          onSelect={p => {
-            setShowPromptSearch(false);
-            return p._type === 'skill' ? insertSkill(p) : insertPrompt(p);
-          }}
-          appSkills={app?.skills}
-          allowPersonalSkills={app?.skillSettings?.allowPersonal !== false}
-          skillsEnabled={skillsSlashEnabled}
-          promptsEnabled={promptsListEnabled}
-        />
-      )}
-
       {showCloudStoragePicker && (
         <CloudStoragePicker
           onFileSelect={handleCloudFileSelect}

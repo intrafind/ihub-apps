@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The admin Features page leaves out internal switches (`intrafindLook`),
- * refuses to save them, and reports a feature that an IHUB_FEATURES__<ID>
+ * The admin Features page reports a feature that an IHUB_FEATURES__<ID>
  * variable forces with its effective value and `envForced: true`, after a
- * save too. Only boolean words count as such a variable.
+ * save too, and refuses unknown ids such as the removed `intrafindLook`
+ * switch (iHub 6). Only boolean words count as such a variable. A variable for
+ * an unknown feature is logged once, by name only.
  *
  * Native ESM, so `jest.unstable_mockModule` + dynamic imports.
  */
@@ -34,12 +35,14 @@ jest.unstable_mockModule('../configCache.js', () => ({
   }
 }));
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: async () => {} }));
+const warn = jest.fn();
 jest.unstable_mockModule('../utils/logger.js', () => ({
-  default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
+  default: { info: () => {}, warn, error: () => {}, debug: () => {} }
 }));
 
 const { default: registerAdminFeaturesRoutes } = await import('../routes/admin/features.js');
-const { featureEnvOverrides, parseBooleanEnv } = await import('../utils/configOverrides.js');
+const { applyIhubEnvOverrides, featureEnvOverrides, parseBooleanEnv, warnUnknownFeatureVariable } =
+  await import('../utils/configOverrides.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 const app = express();
@@ -56,7 +59,7 @@ beforeEach(() => {
 });
 afterAll(() => delete process.env[ENV]);
 
-describe('admin features: internal switches', () => {
+describe('admin features: the removed IntraFind look switch', () => {
   test('intrafindLook is not listed', async () => {
     const res = await request(app).get('/api/admin/features').expect(200);
     expect(res.body.items.map(f => f.id)).not.toContain('intrafindLook');
@@ -105,10 +108,42 @@ describe('admin features: environment overrides', () => {
   test('only boolean words count as an override', () => {
     expect(
       featureEnvOverrides({
-        IHUB_FEATURES__INTRAFIND_LOOK: 'yes',
+        IHUB_FEATURES__STEERING: 'yes',
         IHUB_FEATURES__TOOLS: 'enabled',
         IHUB_UI__X: 'true'
       })
-    ).toEqual({ intrafindLook: true });
+    ).toEqual({ steering: true });
+  });
+});
+
+describe('admin features: a variable for an unknown feature', () => {
+  const OLD = 'IHUB_FEATURES__INTRAFIND_LOOK';
+  afterEach(() => delete process.env[OLD]);
+
+  test('logs one warning with the variable name and no value', () => {
+    process.env[OLD] = 'false';
+    process.env[ENV] = 'true';
+    warn.mockClear();
+    applyIhubEnvOverrides('config/features.json', {});
+    applyIhubEnvOverrides('config/features.json', {});
+    const lines = warn.mock.calls.map(([line]) => line);
+    expect(lines).toEqual([`Unknown feature in ${OLD}: the variable has no effect`]);
+    expect(lines[0]).not.toMatch(/false/);
+  });
+
+  test('is reported by the first worker only', () => {
+    const OTHER = 'IHUB_FEATURES__NO_SUCH_FEATURE';
+    const saved = process.env.WORKER_INDEX;
+    try {
+      process.env.WORKER_INDEX = '2';
+      expect(warnUnknownFeatureVariable(OTHER, 'noSuchFeature')).toBe(false);
+      expect(warnUnknownFeatureVariable('IHUB_FEATURES__TOOLS', 'tools')).toBe(false);
+      process.env.WORKER_INDEX = '0';
+      expect(warnUnknownFeatureVariable(OTHER, 'noSuchFeature')).toBe(true);
+      expect(warnUnknownFeatureVariable(OTHER, 'noSuchFeature')).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.WORKER_INDEX;
+      else process.env.WORKER_INDEX = saved;
+    }
   });
 });

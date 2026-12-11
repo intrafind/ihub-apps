@@ -6,14 +6,14 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
-import { featureCategories, featureRegistry, resolveAdminFeatures } from '../../featureRegistry.js';
+import { featureCategories, featureRegistry, resolveFeatures } from '../../featureRegistry.js';
 import { featureEnvOverrides } from '../../utils/configOverrides.js';
 import logger from '../../utils/logger.js';
 import { logAudit } from '../../services/AuditLogService.js';
 
 /**
  * The admin's view of the features: the effective state (features.json with
- * IHUB_FEATURES__* overrides), without internal switches, and `envForced` on a
+ * IHUB_FEATURES__* overrides), with `envForced` on a
  * feature the server environment sets, which a save cannot change.
  *
  * @returns {{items: Object[], categories: Object}}
@@ -21,7 +21,7 @@ import { logAudit } from '../../services/AuditLogService.js';
 function adminFeatureList() {
   const forced = featureEnvOverrides();
   return {
-    items: resolveAdminFeatures(configCache.getFeatures()).map(feature =>
+    items: resolveFeatures(configCache.getFeatures()).map(feature =>
       feature.id in forced ? { ...feature, envForced: true } : feature
     ),
     categories: featureCategories
@@ -36,8 +36,8 @@ export default function registerAdminFeaturesRoutes(app) {
    *     summary: Get feature flags with metadata
    *     description: |
    *       Returns the effective feature list (features.json with IHUB_FEATURES__<ID>
-   *       environment overrides) with registry metadata and categories. Internal
-   *       switches are left out; a feature the environment sets has `envForced: true`.
+   *       environment overrides) with registry metadata and categories. A feature
+   *       the environment sets has `envForced: true`.
    *     tags:
    *       - Admin - Features
    *     security:
@@ -90,7 +90,7 @@ export default function registerAdminFeaturesRoutes(app) {
     }
 
     // Validate that all keys are known feature IDs and values are booleans
-    const knownIds = new Set(featureRegistry.filter(f => !f.internal).map(f => f.id));
+    const knownIds = new Set(featureRegistry.map(f => f.id));
     for (const [key, value] of Object.entries(updates)) {
       if (!knownIds.has(key)) {
         throw new ServiceError('BAD_REQUEST', `Unknown feature ID: ${key}`);

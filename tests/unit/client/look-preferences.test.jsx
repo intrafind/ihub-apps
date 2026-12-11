@@ -19,22 +19,22 @@ beforeEach(() => {
 });
 
 describe('utils/look', () => {
-  test('the look comes from the server; anything else is Classic', () => {
+  test('the look comes from the server; anything else is the default, IntraFind', () => {
     expect(lookFromUiConfig({ look: 'intrafind' })).toBe('intrafind');
     expect(lookFromUiConfig({ look: 'classic' })).toBe('classic');
-    expect(lookFromUiConfig({ look: 'neon' })).toBe('classic');
-    expect(lookFromUiConfig(null)).toBe('classic');
+    expect(lookFromUiConfig({ look: 'neon' })).toBe('intrafind');
+    expect(lookFromUiConfig(null)).toBe('intrafind');
   });
 
   test('applying a UI config sets <html data-look> and caches it', () => {
-    expect(applyLookFromUiConfig({ look: 'intrafind' })).toBe('intrafind');
-    expect(document.documentElement.getAttribute('data-look')).toBe('intrafind');
-    expect(localStorage.getItem('ih-look')).toBe('intrafind');
-    expect(getStoredLook()).toBe('intrafind');
+    expect(applyLookFromUiConfig({ look: 'classic' })).toBe('classic');
+    expect(document.documentElement.getAttribute('data-look')).toBe('classic');
+    expect(localStorage.getItem('ih-look')).toBe('classic');
+    expect(getStoredLook()).toBe('classic');
 
     applyLookFromUiConfig({});
-    expect(document.documentElement.getAttribute('data-look')).toBe('classic');
-    expect(getStoredLook()).toBe('classic');
+    expect(document.documentElement.getAttribute('data-look')).toBe('intrafind');
+    expect(getStoredLook()).toBe('intrafind');
   });
 
   test('an invalid cached look is ignored', () => {

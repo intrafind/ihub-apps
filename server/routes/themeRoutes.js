@@ -37,8 +37,7 @@ import crypto from 'node:crypto';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
-import { isFeatureEnabled } from '../featureRegistry.js';
-import { LOOK_FEATURE_ID, resolveLook } from '../../shared/looks.js';
+import { resolveLook } from '../../shared/looks.js';
 import { STOCK_THEME_VALUES } from '../../shared/theme/themeDefaults.js';
 import {
   CSS_VARIABLE_SELECTORS,
@@ -88,13 +87,10 @@ export default function registerThemeRoutes(app) {
       // page through one channel, a <style> the client appends last in <head>
       // (client/src/shared/theme/useThemeStyles.js), where its own @import
       // rules work and it wins over the app CSS.
-      // An imported iFinder theme applies only while the IntraFind look switch
-      // is on, like the import UI that shows and removes it. The CSS is sized
-      // for the look the page shows, as index.html and /api/configs/ui resolve
-      // it (shared/looks.js); the ETag below follows the CSS.
-      const lookSwitchOn = isFeatureEnabled(LOOK_FEATURE_ID, configCache.getFeatures?.() || {});
-      const look = resolveLook(lookSwitchOn, theme);
-      const fullCSS = generateThemeCSS(theme, { look, importEnabled: lookSwitchOn });
+      // Sized for the look the page shows, as index.html and /api/configs/ui
+      // resolve it (resolveLook in shared/looks.js: IntraFind unless
+      // `theme.look` is 'classic'); the ETag below follows the CSS.
+      const fullCSS = generateThemeCSS(theme, { look: resolveLook(theme) });
 
       // Generate ETag for caching
       const etag = generateETag(fullCSS);

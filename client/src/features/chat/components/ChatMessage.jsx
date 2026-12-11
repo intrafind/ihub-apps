@@ -82,7 +82,6 @@ import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
 import ActionMenu from '../../../shared/components/ActionMenu';
-import useFamilyPatterns from '../../../shared/hooks/useFamilyPatterns';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import useRovingToolbar from '../../../shared/hooks/useRovingToolbar';
 import {
@@ -183,10 +182,8 @@ function ChatMessage({
   // `features.feedback` says so. One check for every surface: ChatMessage is
   // what main chat, compare mode, canvas and the Office add-in all render.
   const feedbackEnabled = featureFlags.isBothEnabled(app, 'feedback', true);
-  // The iAssistant patterns (features.intrafindLook): answer toolbar,
-  // thumbs. With the switch off the message renders as before.
-  const family = useFamilyPatterns();
-  const feedbackStyle = resolveFeedbackStyle(app, family);
+  // The iAssistant patterns: answer toolbar, thumbs (or the app's stars).
+  const feedbackStyle = resolveFeedbackStyle(app);
   // A touch screen has no hover to reveal the toolbar: it stays visible there.
   const coarsePointer = useMediaQuery('(hover: none)');
   const answerToolbar = useRovingToolbar();
@@ -961,12 +958,10 @@ function ChatMessage({
 
   // iAssistant patterns: an answer's text gets the look's line height.
   // Not while the answer has no words yet: the placeholder is not an answer.
-  const familyAnswer =
-    family && !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
+  const familyAnswer = !isUser && !isError && !hasPendingClarification && !awaitingFirstWords;
   // iAssistant patterns: the answer's toolbar (copy, thumbs, more).
-  const showAnswerToolbar = family && !isUser;
+  const showAnswerToolbar = !isUser;
   const toolbarPinned = isAnswerToolbarPinned({
-    family,
     isUser,
     isLatestAssistantMessage,
     coarsePointer
@@ -1600,15 +1595,9 @@ function ChatMessage({
                 <Icon name="chevron-down" size="sm" />
               </button>
               {showCopyMenu && (
-                /*
-                Anchor the menu on the side that has room. Assistant rows are
-                left-aligned, so the copy button sits at the pane's left edge and a
-                right-anchored menu would grow leftward out of the pane (clipped in
-                the narrow Outlook task pane, issue #2592). User rows are
-                right-aligned, so there the menu must open leftward instead.
-              */
+                /* User rows are right-aligned: the menu opens leftward (issue #2592). */
                 <div
-                  className={`absolute ${isUser ? 'right-0' : 'left-0'} mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
+                  className={`absolute right-0 mt-1 w-40 max-w-[calc(100vw-2rem)] bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-sm shadow-sm z-50 text-gray-700 dark:text-gray-200`}
                 >
                   <button
                     onClick={() => handleCopy('text')}
@@ -1648,29 +1637,6 @@ function ChatMessage({
                 text={speechText}
                 playback={readAloudPlayback}
               />
-            )}
-
-            {/* Open in Canvas button for assistant messages */}
-            {!isUser && !isError && canvasEnabled && onOpenInCanvas && (
-              <button
-                onClick={() => onOpenInCanvas(message.content)}
-                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                title={t('chatMessage.openInCanvas', 'Open in Canvas')}
-                aria-label={t('chatMessage.openInCanvas', 'Open in Canvas')}
-              >
-                <Icon name="document-text" size="sm" />
-              </button>
-            )}
-
-            {!isUser && !isError && onInsert && insertAction?.variant !== 'primary' && (
-              <button
-                onClick={() => onInsert(message.content)}
-                className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
-                title={t('canvas.insertIntoDocument', 'Insert into document')}
-                aria-label={t('canvas.insertIntoDocument', 'Insert into document')}
-              >
-                <Icon name="arrow-right" size="sm" />
-              </button>
             )}
 
             {isUser && editable && (
@@ -1743,23 +1709,6 @@ function ChatMessage({
               >
                 <Icon name="trash" size="sm" />
               </button>
-            )}
-
-            {/* Add star rating for AI responses only */}
-            {feedbackEnabled && !readOnly && !isUser && !isError && !message.loading && (
-              <>
-                {!compact && <div className="mx-2 h-4 border-l border-gray-300"></div>}
-                <div className="flex items-center gap-2">
-                  <StarRating
-                    rating={activeFeedback}
-                    onRatingChange={handleStarRatingClick}
-                    allowHalfStars
-                    size="w-4 h-4"
-                    showTooltip
-                    className="shrink-0"
-                  />
-                </div>
-              </>
             )}
           </div>
         </div>

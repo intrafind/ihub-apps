@@ -7,9 +7,8 @@ import AxeBuilder from '@axe-core/playwright';
 /**
  * End-to-end: the two looks (#4220, #4221) as the browser computes them.
  *
- * The server runs with the internal switch on (IHUB_FEATURES__INTRAFIND_LOOK=true,
- * tests/config/e2e-server.mjs). Signed in as the default local admin, each test
- * sets `theme.look` through the admin UI-config API and checks, on /apps:
+ * Signed in as the default local admin, each test sets `theme.look` through
+ * the admin UI-config API and checks, on /apps:
  * `<html data-look>`, the resolved colour of a `bg-primary` probe, the body font,
  * the keyboard focus outline and that the look adds no colour-contrast failure.
  * The stored UI configuration is restored afterwards.

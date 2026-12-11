@@ -7,7 +7,6 @@ import { buildPath, buildAssetUrl } from '../../utils/runtimeBasePath';
 import useThemeStyles from '../theme/useThemeStyles';
 import { applyLookFromUiConfig } from '../../utils/look';
 import { cacheErrorPagesConfig } from '../../utils/errorPagesCache';
-import { applyFamilyPatterns, useFamilyPatterns } from '../hooks/useFamilyPatterns';
 
 // Default header color as a fallback if config is not loaded
 const FALLBACK_COLOR = '#4f46e5'; // indigo-600
@@ -161,13 +160,6 @@ export function UIConfigProvider({ children }) {
     if (!configLoaded) return;
     applyLookFromUiConfig({ look });
   }, [configLoaded, look]);
-
-  // The iAssistant patterns (features.intrafindLook): <html data-patterns="family">,
-  // which the CSS-only pattern rules key on (shared/hooks/useFamilyPatterns.js).
-  const familyPatterns = useFamilyPatterns();
-  useEffect(() => {
-    applyFamilyPatterns(familyPatterns);
-  }, [familyPatterns]);
 
   const resetHeaderColor = () => {
     setHeaderColor(defaultHeaderColor);

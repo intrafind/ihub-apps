@@ -12,10 +12,8 @@ import { defineWalkthrough } from './kit.js';
  * for the white page), the preview, then Apply and Save. The apps page then
  * shows the customer's blue.
  *
- * The walkthrough stack runs with the internal switch on
- * (IHUB_FEATURES__INTRAFIND_LOOK=true, tests/config/e2e-server.mjs), which
- * the import needs. The play starts from the IntraFind look without an import
- * (set through the admin API); the cleanup puts the stored theme back.
+ * The play starts from the IntraFind look without an import (set through the
+ * admin API); the cleanup puts the stored theme back.
  */
 
 /** A customer's iFinder theme file, as the theme project holds it. */

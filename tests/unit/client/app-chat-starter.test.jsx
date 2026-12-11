@@ -103,7 +103,10 @@ jest.mock('../../../client/src/features/integrations/picker/useIntegrationDefaul
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => () => (
+  <button type="button">+</button>
+));
 jest.mock('../../../client/src/features/chat/components/WorkflowMentionSearch', () => () => null);
 jest.mock('../../../client/src/features/upload/components', () => ({
   UnifiedUploader: () => null,

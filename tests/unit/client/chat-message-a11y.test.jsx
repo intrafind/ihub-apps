@@ -133,8 +133,8 @@ describe('ChatMessage sender label', () => {
 describe('ChatMessage action buttons', () => {
   it('give the copy and copy-options buttons an accessible name', () => {
     renderMessage();
-    expect(screen.getByRole('button', { name: 'pages.appChat.copyToClipboard' })).toBeVisible();
-    const options = screen.getByRole('button', { name: 'Copy Options' });
+    expect(screen.getByRole('button', { name: 'Copy answer' })).toBeInTheDocument();
+    const options = screen.getByRole('button', { name: 'More copy options' });
     // A disclosure of three buttons, not a menu.
     expect(options).not.toHaveAttribute('aria-haspopup');
     expect(options).toHaveAttribute('aria-expanded', 'false');
@@ -170,8 +170,9 @@ describe('ChatMessage action buttons', () => {
 describe('ChatMessage feedback dialog', () => {
   beforeEach(() => sendMessageFeedback.mockReset());
 
+  // The star dialog belongs to the five-star style an app can keep.
   function openDialog() {
-    renderMessage();
+    renderMessage(assistantMessage, { app: { id: 'chat', features: { feedbackStyle: 'stars' } } });
     const star = screen.getByRole('button', { name: 'Rate 4 stars' });
     act(() => star.focus());
     fireEvent.click(star);

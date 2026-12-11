@@ -129,9 +129,10 @@ export function buildThemeVariables(theme, mode = 'light') {
  * @param {'light'|'dark'} mode
  * @param {Object} values - `theme` (light) or `theme.darkMode` (dark)
  * @param {Object} lightValues - `theme`, to know what dark inherits
- * @param {'intrafind'|'classic'} [look='classic'] - The look the page shows
+ * @param {'intrafind'|'classic'} [look] - The look the page shows
  *   (`resolveLook` in shared/looks.js); the derived shares are sized for its
- *   stock text and surface colours. Anything unknown means Classic.
+ *   stock text and surface colours. Missing or unknown means the default
+ *   look, IntraFind.
  * @param {Record<string, string>} [importedValues={}] - Light `theme.*` values an
  *   imported iFinder theme stands in for (`importedThemeLayers().themeValues`);
  *   they count as customised
@@ -386,37 +387,32 @@ function renderRule(selector, declarations) {
  *
  * @param {Object} theme - `ui.json` `theme`
  * @param {Object} [options]
- * @param {'intrafind'|'classic'} [options.look='classic'] - The look the page
- *   shows (`resolveLook(isFeatureEnabled(LOOK_FEATURE_ID, features), theme)`);
- *   the derived shares are sized for it. Anything unknown means Classic.
- * @param {boolean} [options.importEnabled=true] - Whether `theme.imported` applies. The
- *   server passes `features.intrafindLook`: while the switch is off, the import
- *   UI is hidden, so an import must not change the page either.
+ * @param {'intrafind'|'classic'} [options.look] - The look the page shows
+ *   (`resolveLook(theme)` in shared/looks.js); the derived shares are sized
+ *   for it. Missing or unknown means the default look, IntraFind.
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' }, { look: 'intrafind' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme, { look = FALLBACK_LOOK, importEnabled = true } = {}) {
+export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
   const darkMode = theme.darkMode && typeof theme.darkMode === 'object' ? theme.darkMode : {};
-  // Strip the import once, so neither the layers nor the derived shares see it.
-  const source = importEnabled ? theme : { ...theme, imported: undefined };
-  const imported = importedThemeLayers(source);
+  const imported = importedThemeLayers(theme);
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
 
   const lines = [
     ...renderRule(THEME_SELECTORS.light, [
-      ...buildThemeDeclarations('light', source, source, look, imported.themeValues),
+      ...buildThemeDeclarations('light', theme, theme, look, imported.themeValues),
       ...toDeclarations(imported.allModes)
     ]),
     ...renderRule(IMPORTED_LIGHT_SELECTOR, toDeclarations(imported.light)),
     ...renderRule(
       THEME_SELECTORS.dark,
-      buildThemeDeclarations('dark', darkMode, source, look, imported.themeValues)
+      buildThemeDeclarations('dark', darkMode, theme, look, imported.themeValues)
     ),
     ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
     ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))

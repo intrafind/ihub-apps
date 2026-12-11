@@ -6,6 +6,7 @@ import path from 'path';
 
 import { getStoredPreference, resolveIsDark } from '../../../client/src/utils/themePreference';
 import { getStoredLook } from '../../../client/src/utils/look';
+import { FALLBACK_LOOK } from '../../../shared/looks.js';
 
 /**
  * The light/dark decision exists twice: `resolveIsDark(getStoredPreference())` in
@@ -141,11 +142,11 @@ describe('pre-paint theme script in client/index.html', () => {
 
 describe('pre-paint look in client/index.html', () => {
   test.each([null, 'intrafind', 'classic', 'iFinder'])(
-    'cached look %p matches getStoredLook',
+    'cached look %p matches getStoredLook, or the default look without one',
     stored => {
       if (stored !== null) localStorage.setItem('ih-look', stored);
       setOsTheme(false);
-      expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook());
+      expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook() ?? FALLBACK_LOOK);
     }
   );
 

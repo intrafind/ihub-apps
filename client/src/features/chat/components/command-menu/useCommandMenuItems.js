@@ -98,8 +98,8 @@ export function filterRows(rows, query) {
 
 /**
  * The sections of the chat's command menu ("+" and "/", iAssistant patterns),
- * without React: what `ChatInputActionsMenu`, the integrations picker and the
- * `/` search offered, in one list.
+ * without React: attach actions, the integrations picker, prompts and skills,
+ * in one list.
  *
  * 1. **Attach**: upload, the storage integrations, magic prompt and its undo;
  * 2. **Tools and integrations**: web search and every integration as an on/off

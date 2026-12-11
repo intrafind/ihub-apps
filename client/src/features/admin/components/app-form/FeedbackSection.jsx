@@ -3,7 +3,6 @@
 
 import { useTranslation } from 'react-i18next';
 import { CHECKBOX_CLASS } from '../formStyles';
-import useFamilyPatterns from '../../../../shared/hooks/useFamilyPatterns';
 
 /**
  * FeedbackSection - per-app switch for the response feedback UI.
@@ -13,14 +12,12 @@ import useFamilyPatterns from '../../../../shared/hooks/useFamilyPatterns';
  * simply follows the platform-wide `feedback` feature flag, which still has to
  * be on for the rating to appear at all.
  *
- * With the iAssistant patterns (internal switch `features.intrafindLook`) it
- * also offers `app.features.feedbackStyle`: thumbs (the default, so the key
- * is dropped) or stars.
+ * It also offers `app.features.feedbackStyle`: thumbs (the default, so the
+ * key is dropped) or stars.
  */
 function FeedbackSection({ app, onChange }) {
   const { t } = useTranslation();
   const enabled = app.features?.feedback !== false;
-  const family = useFamilyPatterns();
   const style = app.features?.feedbackStyle === 'stars' ? 'stars' : 'thumbs';
 
   const handleStyleChange = next => {
@@ -50,7 +47,7 @@ function FeedbackSection({ app, onChange }) {
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
             {t(
               'admin.apps.edit.feedbackDesc',
-              'Let users rate this app’s responses with stars and an optional comment'
+              'Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment'
             )}
           </p>
         </div>
@@ -71,7 +68,7 @@ function FeedbackSection({ app, onChange }) {
                 {t('admin.apps.edit.enableFeedback', 'Enable response feedback')}
               </label>
             </div>
-            {family && enabled && (
+            {enabled && (
               <div>
                 <label htmlFor="app-feedback-style" className="block text-sm font-medium text-fg">
                   {t('admin.apps.edit.feedbackStyle', 'Rating')}
@@ -101,7 +98,7 @@ function FeedbackSection({ app, onChange }) {
             <p className="text-xs text-gray-500 dark:text-gray-400">
               {t(
                 'admin.apps.edit.feedbackNote',
-                'When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.'
+                'When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.'
               )}
             </p>
           </div>

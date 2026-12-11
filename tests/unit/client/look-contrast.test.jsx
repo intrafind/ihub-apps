@@ -100,15 +100,14 @@ describe('IntraFind look: contrast of every documented pair', () => {
 
 describe('resolveLook', () => {
   test.each([
-    [false, undefined, 'classic'],
-    [false, { look: 'intrafind' }, 'classic'],
-    [true, undefined, 'intrafind'],
-    [true, {}, 'intrafind'],
-    [true, { look: 'intrafind' }, 'intrafind'],
-    [true, { look: 'classic' }, 'classic'],
-    [true, { look: 'something-else' }, 'intrafind']
-  ])('flag %p, theme %p → %s', (flag, theme, expected) => {
-    expect(resolveLook(flag, theme)).toBe(expected);
+    [undefined, 'intrafind'],
+    [null, 'intrafind'],
+    [{}, 'intrafind'],
+    [{ look: 'intrafind' }, 'intrafind'],
+    [{ look: 'classic' }, 'classic'],
+    [{ look: 'something-else' }, 'intrafind']
+  ])('theme %p → %s', (theme, expected) => {
+    expect(resolveLook(theme)).toBe(expected);
   });
 
   test('parseLook accepts only the two looks', () => {

@@ -70,17 +70,42 @@ export function chatHeaderMenuItems({ t, show, checked = {}, disabled = {}, hand
 }
 
 /**
- * The calm chat header of the iAssistant patterns (issue #4225), in place of
- * `ChatHeader` while `features.intrafindLook` is on (`SharedAppHeader`).
+ * The calm chat header of the iAssistant patterns (issue #4225), shown by
+ * `SharedAppHeader` on the chat and canvas pages.
  *
  * Left to right: the app's 24px tile; the chat's title (renamed in place with
  * `ChatTitleEditor` once the chat is stored; the app's name until it has a
  * title) and, under it, the app's name, which opens the app's description;
  * then the ghost buttons **Share** and **Sources** (the workspace) and the
  * "More chat actions" menu with everything else. On a phone Share moves into
- * the menu. The props are the ones `ChatHeader` takes, plus the ones below.
+ * the menu. The `show*` flags pick the menu's entries; the `on*` callbacks run
+ * them.
  *
- * @param {Object} props - `ChatHeader`'s props, and:
+ * @param {Object} props
+ * @param {Object} props.app - The app of the chat
+ * @param {string|Object} props.title - The app's name, plain or per language
+ * @param {string|Object} [props.description] - The app's description, plain or per language
+ * @param {string} [props.color] - The app's colour, for its tile
+ * @param {string} [props.icon] - The app's icon, for its tile
+ * @param {string} props.currentLanguage - The UI language, to localize title and description
+ * @param {string} [props.appId] - The app's id
+ * @param {string} [props.chatId] - The chat's id
+ * @param {string|null} [props.conversationTitle=null] - The chat's title, when it has one
+ * @param {Object[]} [props.messages=[]] - The chat's messages; export needs at least one
+ * @param {Object} [props.exportSettings={}] - The app's export settings
+ * @param {boolean} [props.showClearButton=false] - Offer a new chat (`onClearChat`)
+ * @param {boolean} [props.showConfigButton=true] - Offer the chat settings (`onToggleConfig`)
+ * @param {boolean} [props.showParametersButton=false] - Offer the parameters (`onToggleParameters`)
+ * @param {boolean} [props.parametersVisible=false] - The parameters are shown
+ * @param {boolean} [props.showShareButton=false] - Offer sharing (`onShare`)
+ * @param {boolean} [props.showCanvasButton=false] - Offer the canvas (`onToggleCanvas`)
+ * @param {boolean} [props.showBackToChatButton=false] - Offer the way back from the canvas (`onToggleCanvas`)
+ * @param {boolean} [props.showBackButton=true] - Offer the way back to the apps list
+ * @param {boolean} [props.showEditAppButton=true] - Offer editing the app to whoever may edit it
+ * @param {boolean} [props.showArtifactsButton=false] - Offer the artifacts (`onOpenArtifacts`)
+ * @param {boolean} [props.showCompareModeToggle=false] - Offer the compare mode (`onCompareModeChange`)
+ * @param {boolean} [props.compareModeActive=false] - The compare mode is on
+ * @param {boolean} [props.compareModeDisabled=false] - The compare mode cannot be changed now
  * @param {boolean} [props.chatStored=false] - The chat is stored: it can be renamed and deleted
  * @param {boolean} [props.showSourcesButton=false] - The page has a workspace
  * @param {boolean} [props.sourcesOpen=false] - The workspace is open

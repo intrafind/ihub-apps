@@ -6,16 +6,10 @@ import '@testing-library/jest-dom';
 import SharedAppHeader from '../../../client/src/features/apps/components/SharedAppHeader';
 
 /**
- * The app page's header follows the internal switch `features.intrafindLook`:
- * on, the calm `ChatPageHeader` (#4225) with the props it needs; off, today's
- * `ChatHeader`.
+ * The app page's header is the calm `ChatPageHeader` (#4225) with the props it
+ * needs, on every install since iHub 6.
  */
 
-let mockFamily = false;
-jest.mock('../../../client/src/shared/hooks/useFamilyPatterns', () => ({
-  __esModule: true,
-  default: () => mockFamily
-}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key, fallback) => fallback || key })
 }));
@@ -30,9 +24,6 @@ jest.mock('../../../client/src/features/chat/components/ChatPageHeader', () => p
   mockPageHeaderProps = props;
   return <div data-testid="chat-page-header" />;
 });
-jest.mock('../../../client/src/features/chat/components/ChatHeader', () => () => (
-  <div data-testid="chat-header" />
-));
 
 const props = {
   app: { id: 'chat', name: 'Chat' },
@@ -47,15 +38,7 @@ const props = {
 };
 
 describe('SharedAppHeader', () => {
-  it('renders today’s header with the switch off', () => {
-    mockFamily = false;
-    render(<SharedAppHeader {...props} />);
-    expect(screen.getByTestId('chat-header')).toBeInTheDocument();
-    expect(screen.queryByTestId('chat-page-header')).not.toBeInTheDocument();
-  });
-
-  it('renders the calm header with the switch on, with the chat and workspace props', () => {
-    mockFamily = true;
+  it('renders the calm header with the chat and workspace props', () => {
     render(<SharedAppHeader {...props} />);
     expect(screen.getByTestId('chat-page-header')).toBeInTheDocument();
     expect(mockPageHeaderProps).toMatchObject({
@@ -68,7 +51,6 @@ describe('SharedAppHeader', () => {
   });
 
   it('offers no rename, delete or Sources in canvas mode', () => {
-    mockFamily = true;
     render(<SharedAppHeader {...props} mode="canvas" />);
     expect(mockPageHeaderProps).toMatchObject({ chatStored: false, showSourcesButton: false });
   });

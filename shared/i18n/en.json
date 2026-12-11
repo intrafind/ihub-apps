@@ -107,15 +107,12 @@
     "favorite": "Favorite",
     "unfavorite": "Unfavorite",
     "promptSearch": {
-      "placeholder": "Search prompts...",
       "appSpecific": "app",
-      "skill": "skill",
       "viewAll": "View all prompts"
     },
     "magicPrompt": "Magic prompt",
     "undo": "Undo",
     "share": "Share",
-    "menu": "Menu",
     "shortCode": "Short code",
     "includeSettings": "Include settings & variables",
     "expiresAt": "Expires At",
@@ -174,8 +171,6 @@
     "untitledFile": "Document {{index}}",
     "ok": "OK",
     "retry": "Retry",
-    "hideParameters": "Hide Parameters",
-    "showParameters": "Show Parameters",
     "confirm": "Confirm",
     "clearSelection": "Clear",
     "refresh": "Refresh",
@@ -227,8 +222,6 @@
     "view": "View"
   },
   "chatActions": {
-    "menu": "Actions menu",
-    "quickActions": "Quick Actions",
     "attachFile": "Attach File",
     "undoMagicPrompt": "Undo magic prompt"
   },
@@ -546,7 +539,6 @@
       "clearCache": "Clear Cache & Reload",
       "canvas": "Canvas",
       "share": "Share",
-      "canvasMode": "Canvas Mode",
       "answerQuestionAbove": "Please answer the question above to continue",
       "optionalMessagePlaceholder": "Type here (optional)..."
     },
@@ -588,7 +580,6 @@
     },
     "compareMode": {
       "toggle": "Compare Mode",
-      "disable": "Disable Compare Mode",
       "modelA": "Model A",
       "modelB": "Model B",
       "tooltip": "Compare responses from two different models side-by-side"
@@ -647,9 +638,6 @@
     "sourcePassage": {
       "less": "less",
       "more": "more"
-    },
-    "input": {
-      "contextSection": "Message context"
     },
     "pending": {
       "steer": "Will be read at the next step",
@@ -4220,9 +4208,9 @@
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
         "feedback": "Response Feedback",
-        "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
+        "feedbackDesc": "Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment",
         "enableFeedback": "Enable response feedback",
-        "feedbackNote": "When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
+        "feedbackNote": "When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
         "platformDefaultService": "Platform default ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Rows in a new chat",
@@ -6601,7 +6589,9 @@
           "classicHint": "The look of earlier versions",
           "fromLook": "From the IntraFind look",
           "fromLight": "From the light mode colour",
-          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead."
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead.",
+          "customCssHint": "This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.",
+          "customCssShow": "Show custom CSS"
         },
         "ifinderImport": {
           "title": "Import iFinder theme",
@@ -12600,17 +12590,6 @@
       "mine": "My prompts",
       "shared": "Shared with me"
     },
-    "groups": {
-      "favorites": "Favorites",
-      "global": "Global prompts",
-      "mine": "My prompts",
-      "recent": "Recently used",
-      "shared": "Shared with me",
-      "skills": "Skills",
-      "mySkills": "My skills",
-      "sharedSkills": "Shared skills",
-      "serverSkills": "Skills of connected servers"
-    },
     "history": {
       "current": "current",
       "restore": "Restore this version",
@@ -13926,8 +13905,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Search integrations",
-    "searchPlaceholder": "Search integrations…",
     "attach": "Attach",
     "upload": "Upload file",
     "imageGeneration": "Image generation",

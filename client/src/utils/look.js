@@ -4,8 +4,8 @@
 /**
  * The look on the page: `<html data-look="intrafind|classic">`.
  *
- * The server resolves the look from the internal switch `features.intrafindLook`
- * and `ui.json` `theme.look` and sends it as `look` with `/api/configs/ui`
+ * The server resolves the look from `ui.json` `theme.look` (IntraFind unless an
+ * admin chose Classic) and sends it as `look` with `/api/configs/ui`
  * (shared/looks.js). The client writes it to `<html>` and caches it as `ih-look`,
  * so the inline script in `client/index.html` can set it before the first paint
  * of the next visit. Outside embed mode the cache is `localStorage`; in embed
@@ -27,7 +27,7 @@ export const LOOK_STORAGE_KEY = 'ih-look';
 /**
  * The look a UI configuration asks for.
  * @param {{ look?: string }|null|undefined} uiConfig - The `/api/configs/ui` response
- * @returns {'intrafind'|'classic'} Classic when the response carries no valid look
+ * @returns {'intrafind'|'classic'} IntraFind when the response carries no valid look
  */
 export function lookFromUiConfig(uiConfig) {
   return parseLook(uiConfig?.look) ?? FALLBACK_LOOK;
@@ -60,7 +60,7 @@ export function storeLook(look) {
   try {
     localStorage.setItem(LOOK_STORAGE_KEY, look);
   } catch {
-    // localStorage may be unavailable; the next visit starts Classic until the config loads.
+    // localStorage may be unavailable; the next visit starts with the default look.
   }
 }
 

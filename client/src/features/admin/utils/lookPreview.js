@@ -48,15 +48,37 @@ export function draftLook(theme) {
   return parseLook(theme?.look) ?? DEFAULT_LOOK;
 }
 
+/** The `theme.lookSetBy` value of a Classic look the iHub 6 upgrade chose (V276). */
+export const LOOK_SET_BY_MIGRATION = 'migration';
+
 /**
- * The draft configuration with another look.
+ * Whether Theme & styles suggests the IntraFind look: the upgrade to iHub 6
+ * put the install on Classic because of its custom CSS (`theme.lookSetBy:
+ * 'migration'`, written by V276), and no admin has picked a look since. A
+ * Classic look an admin chose gets no note.
+ *
+ * @param {Object|null|undefined} config - The draft `ui.json`
+ * @returns {boolean}
+ * @example
+ * suggestsIntrafindLook({ theme: { look: 'classic', lookSetBy: 'migration' } }); // true
+ * suggestsIntrafindLook({ theme: { look: 'classic' } });                         // false
+ */
+export function suggestsIntrafindLook(config) {
+  const theme = config?.theme;
+  return draftLook(theme) === 'classic' && theme?.lookSetBy === LOOK_SET_BY_MIGRATION;
+}
+
+/**
+ * The draft configuration with another look. The admin's choice replaces one
+ * the upgrade made, so `theme.lookSetBy` goes.
  *
  * @param {Object} config - The draft `ui.json`
  * @param {'intrafind'|'classic'} look
  * @returns {Object} a new configuration object; `config` is not changed
  */
 export function withLook(config, look) {
-  return { ...config, theme: { ...(config?.theme || {}), look } };
+  const { lookSetBy: _upgradeMarker, ...theme } = config?.theme || {};
+  return { ...config, theme: { ...theme, look } };
 }
 
 /**
@@ -73,7 +95,7 @@ export function withLook(config, look) {
  * the admin edits in this session shows what they typed, never the hint.
  *
  * @param {Object} options
- * @param {'intrafind'|'classic'} options.look - The draft look (Classic when the switch is off)
+ * @param {'intrafind'|'classic'} options.look - The draft look (`theme.look`; IntraFind when unset)
  * @param {'light'|'dark'} options.mode
  * @param {string} options.key - A `theme` colour key, e.g. `primaryColor`
  * @param {Object|null|undefined} options.theme - The draft `ui.json` `theme`

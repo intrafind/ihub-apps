@@ -107,9 +107,7 @@
     "favorite": "Favorisieren",
     "unfavorite": "Defavorisieren",
     "promptSearch": {
-      "placeholder": "Prompts durchsuchen...",
       "appSpecific": "App",
-      "skill": "Skill",
       "viewAll": "Alle Prompts anzeigen"
     },
     "toggleImageUpload": "Bild-Upload umschalten",
@@ -117,7 +115,6 @@
     "magicPrompt": "Magischer Prompt",
     "undo": "Rückgängig",
     "share": "Teilen",
-    "menu": "Menü",
     "shortCode": "Kurzcode",
     "includeSettings": "Einstellungen und Variablen einschließen",
     "expiresAt": "Ablaufdatum",
@@ -177,8 +174,6 @@
     "ok": "OK",
     "retry": "Erneut versuchen",
     "showLess": "Weniger anzeigen",
-    "hideParameters": "Parameter ausblenden",
-    "showParameters": "Parameter anzeigen",
     "confirm": "Bestätigen",
     "clearSelection": "Zurücksetzen",
     "refresh": "Aktualisieren",
@@ -229,8 +224,6 @@
     "view": "Anzeigen"
   },
   "chatActions": {
-    "menu": "Aktionsmenü",
-    "quickActions": "Schnellaktionen",
     "attachFile": "Datei anhängen",
     "undoMagicPrompt": "Magischen Prompt rückgängig machen"
   },
@@ -255,7 +248,6 @@
     },
     "compareMode": {
       "toggle": "Vergleichsmodus",
-      "disable": "Vergleichsmodus deaktivieren",
       "modelA": "Modell A",
       "modelB": "Modell B",
       "tooltip": "Vergleichen Sie die Antworten von zwei verschiedenen Modellen nebeneinander"
@@ -297,9 +289,6 @@
     "sourcePassage": {
       "more": "mehr",
       "less": "weniger"
-    },
-    "input": {
-      "contextSection": "Nachrichtenkontext"
     },
     "modelSelector": {
       "noModels": "Keine Modelle verfügbar"
@@ -685,7 +674,6 @@
       "clearCache": "Cache leeren und neu laden",
       "canvas": "Canvas",
       "share": "Teilen",
-      "canvasMode": "Canvas-Modus",
       "answerQuestionAbove": "Bitte beantworten Sie die Frage oben, um fortzufahren",
       "optionalMessagePlaceholder": "Hier eingeben (optional)..."
     },
@@ -4735,9 +4723,9 @@
         "maxVideoSizeHelp": "Bis zu 51200 MB (50 GB). Mit Audio-Extraktion kann eine MP4- oder MOV-Datei beliebig groß sein: Es wird nur ihr Ton gelesen. Andere Formate (WebM, MKV, ...) und Videos, die unverändert gesendet werden, funktionieren bis 2 GB. Jeder Dateityp hat sein eigenes Limit.",
         "supportedVideoFormats": "Unterstützte Videoformate",
         "feedback": "Antwort-Feedback",
-        "feedbackDesc": "Benutzer die Antworten dieser App mit Sternen und einem optionalen Kommentar bewerten lassen",
+        "feedbackDesc": "Benutzer die Antworten dieser App mit Daumen hoch oder runter (oder fünf Sternen) und einem optionalen Kommentar bewerten lassen",
         "enableFeedback": "Antwort-Feedback aktivieren",
-        "feedbackNote": "Wenn deaktiviert, ist die Sternebewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
+        "feedbackNote": "Wenn deaktiviert, ist die Bewertung unter den Antworten dieser App ausgeblendet und die Feedback-API lehnt Einsendungen dafür ab. Die plattformweite Feedback-Funktion muss zusätzlich aktiviert sein; alles davon lässt sich auch unter Admin → Feedback verwalten.",
         "platformDefaultService": "Plattform-Standard ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Zeilen in einem neuen Chat",
@@ -7116,7 +7104,9 @@
           "classicHint": "Das Aussehen früherer Versionen",
           "fromLook": "Aus dem IntraFind-Erscheinungsbild",
           "fromLight": "Aus der Farbe des hellen Modus",
-          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe."
+          "classicDefaultIgnored": "Das ist die Standardfarbe von Klassisch. Das IntraFind-Erscheinungsbild zeigt stattdessen seine eigene Farbe.",
+          "customCssHint": "Diese Installation bleibt beim Erscheinungsbild Klassisch, weil sie eigenes CSS hat, das dafür geschrieben wurde. Prüfen Sie Ihr eigenes CSS im IntraFind-Erscheinungsbild, wählen Sie dann IntraFind und speichern Sie.",
+          "customCssShow": "Eigenes CSS anzeigen"
         },
         "ifinderImport": {
           "title": "iFinder-Theme importieren",
@@ -12599,17 +12589,6 @@
       "mine": "Meine Prompts",
       "shared": "Mit mir geteilt"
     },
-    "groups": {
-      "favorites": "Favoriten",
-      "global": "Globale Prompts",
-      "mine": "Meine Prompts",
-      "recent": "Zuletzt verwendet",
-      "shared": "Mit mir geteilt",
-      "skills": "Skills",
-      "mySkills": "Meine Skills",
-      "sharedSkills": "Geteilte Skills",
-      "serverSkills": "Skills verbundener Server"
-    },
     "history": {
       "current": "aktuell",
       "restore": "Diese Version wiederherstellen",
@@ -13925,8 +13904,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Integrationen durchsuchen",
-    "searchPlaceholder": "Integrationen durchsuchen…",
     "attach": "Anhängen",
     "upload": "Datei hochladen",
     "imageGeneration": "Bildgenerierung",
