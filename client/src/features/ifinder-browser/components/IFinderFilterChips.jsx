@@ -10,8 +10,9 @@ import { PRIMARY_TINT_CLASS } from './toneClasses';
 /** The note that filters were left out on a profile switch: amber-900 on amber-50, amber-100 on amber-900 at 30 % in dark mode. */
 const SWITCH_NOTE_CLASS = 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100'; // palette-ok: no token has these pairs (bg-warning-subtle is amber-900 at 20 % in dark mode)
 
-/** A filter chip's text and edge, on {@link PRIMARY_TINT_CLASS}. */
-const CHIP_TEXT_CLASS = 'text-indigo-900 ring-indigo-200 dark:text-indigo-100 dark:ring-indigo-800'; // palette-ok: no token has primary-900/primary-100 text or a primary-200/primary-800 edge
+/** A filter chip's text and edge, on {@link PRIMARY_TINT_CLASS} (or on the surface, as in the search review). */
+export const CHIP_TEXT_CLASS =
+  'text-indigo-900 ring-indigo-200 dark:text-indigo-100 dark:ring-indigo-800'; // palette-ok: no token has primary-900/primary-100 text or a primary-200/primary-800 edge
 
 /** The hover fill of a chip's remove button. */
 const CHIP_REMOVE_HOVER_CLASS = 'hover:bg-indigo-100 dark:hover:bg-indigo-900'; // palette-ok: no token has primary-100 with an opaque primary-900 dark step (bg-primary-subtle-strong is primary-900 at 50 %)

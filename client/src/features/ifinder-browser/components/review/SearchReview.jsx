@@ -21,13 +21,14 @@ import {
   storedMaxResultsOf
 } from '../../review/savedSearch';
 import { LINK_BUTTON_CLASS } from '../buttonClasses';
-import { chipLabelOf, chipValueOf } from '../IFinderFilterChips';
+import { PRIMARY_NOTE_CLASS } from '../toneClasses';
+import { CHIP_TEXT_CLASS, chipLabelOf, chipValueOf } from '../IFinderFilterChips';
 import { metaLineOf } from '../IFinderResultRow';
 import { CheckLine, ReviewSubmit } from './ReviewChecks';
 
 /** The input class of the review's own fields (as the browser's selects). */
 const FIELD_CLASS =
-  'rounded-md border border-gray-500 bg-white px-2 py-1.5 text-sm text-gray-900 pointer-coarse:min-h-11 dark:border-gray-400 dark:bg-gray-700 dark:text-gray-100';
+  'rounded-md border border-line-control bg-control px-2 py-1.5 text-sm text-fg pointer-coarse:min-h-11';
 
 /**
  * The count and the top documents a search finds now (E7: E3 with
@@ -215,7 +216,7 @@ export default function SearchReview({
       className="flex min-h-0 flex-1 flex-col"
       data-testid="ifinder-search-review"
     >
-      <div className="flex flex-wrap items-center gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-700">
+      <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
         <button
           type="button"
           onClick={onBack}
@@ -229,31 +230,27 @@ export default function SearchReview({
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="text-base font-semibold text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-100"
+          className="text-base font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {editing ? t('ifinderBrowser.review.editHeading') : t('ifinderBrowser.review.search')}
         </h3>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
         <div
-          className="rounded-md border border-indigo-200 bg-indigo-50/60 px-3 py-2 dark:border-indigo-800 dark:bg-indigo-950/40"
+          className={`rounded-md border px-3 py-2 ${PRIMARY_NOTE_CLASS}`}
           data-testid="ifinder-search-definition"
         >
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
             {profileName && (
               <>
-                <dt className="text-gray-700 dark:text-gray-300">
+                <dt className="text-fg-secondary">
                   {t('ifinderBrowser.review.definitionProfile')}
                 </dt>
-                <dd className="text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
-                  {profileName}
-                </dd>
+                <dd className="text-fg [overflow-wrap:anywhere]">{profileName}</dd>
               </>
             )}
-            <dt className="text-gray-700 dark:text-gray-300">
-              {t('ifinderBrowser.review.definitionQuery')}
-            </dt>
-            <dd className="text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
+            <dt className="text-fg-secondary">{t('ifinderBrowser.review.definitionQuery')}</dt>
+            <dd className="text-fg [overflow-wrap:anywhere]">
               {query ||
                 (open
                   ? t('ifinderBrowser.review.definitionQuestion')
@@ -261,7 +258,7 @@ export default function SearchReview({
             </dd>
             {chips.length > 0 && (
               <>
-                <dt className="text-gray-700 dark:text-gray-300">
+                <dt className="text-fg-secondary">
                   {t('ifinderBrowser.review.definitionFilters')}
                 </dt>
                 <dd>
@@ -271,7 +268,7 @@ export default function SearchReview({
                       return (
                         <li
                           key={`${chip.facet}\u0000${label}`}
-                          className="rounded-full bg-white px-2 py-0.5 text-indigo-900 ring-1 ring-indigo-200 dark:bg-gray-800 dark:text-indigo-100 dark:ring-indigo-800"
+                          className={`rounded-full bg-surface px-2 py-0.5 ring-1 ${CHIP_TEXT_CLASS}`}
                         >
                           {label}
                         </li>
@@ -283,10 +280,8 @@ export default function SearchReview({
             )}
             {sortLabel && (
               <>
-                <dt className="text-gray-700 dark:text-gray-300">
-                  {t('ifinderBrowser.review.definitionSort')}
-                </dt>
-                <dd className="text-gray-900 dark:text-gray-100">{sortLabel}</dd>
+                <dt className="text-fg-secondary">{t('ifinderBrowser.review.definitionSort')}</dt>
+                <dd className="text-fg">{sortLabel}</dd>
               </>
             )}
           </dl>
@@ -307,16 +302,14 @@ export default function SearchReview({
         ) : (
           <div className="space-y-2" data-testid="ifinder-search-now">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <p className="font-medium text-gray-900 dark:text-gray-100">
+              <p className="font-medium text-fg">
                 {sample.status === 'ready' &&
                   t('ifinderBrowser.review.matchesNow', { count: sample.total })}
                 {sample.status === 'loading' && t('ifinderBrowser.review.counting')}
                 {sample.status === 'error' && t('ifinderBrowser.review.countFailed')}
               </p>
               {sample.status === 'ready' && (
-                <span className="text-gray-600 dark:text-gray-400">
-                  {t('ifinderBrowser.review.updatedNow')}
-                </span>
+                <span className="text-fg-tertiary">{t('ifinderBrowser.review.updatedNow')}</span>
               )}
               <button
                 type="button"
@@ -330,16 +323,14 @@ export default function SearchReview({
             </div>
             {sample.status === 'ready' && sample.hits.length > 0 && (
               <div>
-                <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                <h4 className="text-sm font-semibold text-fg">
                   {t('ifinderBrowser.review.topNow', { count: sample.hits.length })}
                 </h4>
                 <ol className="mt-1 space-y-1 text-sm">
                   {sample.hits.map(hit => (
                     <li key={hit.documentId} className="min-w-0">
-                      <span className="block truncate text-gray-900 dark:text-gray-100">
-                        {displayTitleOf(hit, t)}
-                      </span>
-                      <span className="block truncate text-xs text-gray-600 dark:text-gray-400">
+                      <span className="block truncate text-fg">{displayTitleOf(hit, t)}</span>
+                      <span className="block truncate text-xs text-fg-tertiary">
                         {metaLineOf(hit, i18n.language)}
                       </span>
                     </li>
@@ -351,10 +342,7 @@ export default function SearchReview({
         )}
 
         <div className="space-y-1">
-          <label
-            htmlFor={countId}
-            className="block text-sm font-medium text-gray-900 dark:text-gray-100"
-          >
+          <label htmlFor={countId} className="block text-sm font-medium text-fg">
             {t('ifinderBrowser.review.bestLabel')}
           </label>
           <select
@@ -371,7 +359,7 @@ export default function SearchReview({
               </option>
             ))}
           </select>
-          <p id={countHintId} className="text-sm text-gray-700 dark:text-gray-300">
+          <p id={countHintId} className="text-sm text-fg-secondary">
             {t('ifinderBrowser.review.usesBest', { count: maxResults })}{' '}
             {t('ifinderBrowser.review.searchCounts', { count: maxResults })}
           </p>
@@ -394,10 +382,7 @@ export default function SearchReview({
         </div>
 
         <div className="space-y-1">
-          <label
-            htmlFor={nameId}
-            className="block text-sm font-medium text-gray-900 dark:text-gray-100"
-          >
+          <label htmlFor={nameId} className="block text-sm font-medium text-fg">
             {t('ifinderBrowser.review.nameLabel')}
           </label>
           <input
@@ -410,7 +395,7 @@ export default function SearchReview({
             onChange={event => setName(event.target.value)}
             className={`w-full ${FIELD_CLASS}`}
           />
-          <p id={nameHintId} className="text-sm text-gray-700 dark:text-gray-300">
+          <p id={nameHintId} className="text-sm text-fg-secondary">
             {t('ifinderBrowser.review.nameHint')}
           </p>
         </div>
