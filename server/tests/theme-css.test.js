@@ -157,6 +157,20 @@ describe('generateThemeCSS', () => {
     assert.match(variables, /--brand: e30613;/);
   });
 
+  it('checks a cssVariables name as it is emitted, after sanitising', () => {
+    // `ih-primary:` is emitted as `--ih-primary`, so it must be a colour too.
+    for (const name of ['ih-primary:', 'ih-primary;', 'ih-primary ', ' --ih-primary']) {
+      const css = generateThemeCSS({ cssVariables: { [name]: 'e30613' } });
+      assert.doesNotMatch(css, /--ih-primary|--if-primary-/, JSON.stringify(name));
+    }
+    const valid = ruleBody(
+      generateThemeCSS({ cssVariables: { 'ih-primary ': '#e30613' } }),
+      CSS_VARIABLE_SELECTORS.light
+    );
+    assert.match(valid, /--ih-primary: #e30613;/);
+    assert.match(valid, /--if-primary-50: /);
+  });
+
   it('keeps a cssVariables colour override that references another variable', () => {
     const theme = {
       cssVariables: { brand: '#e30613', 'ih-primary': 'var(--brand)', 'ih-text': 'var(--x, red)' }
