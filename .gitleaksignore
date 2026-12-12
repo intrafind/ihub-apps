@@ -37,3 +37,8 @@ c8d7622c449445d778c9fd2c62be3ac52a469084:server/tests/app-unpublished-access.tes
 # (admin-eu-ai-act.spec.js) in a commit already pushed. The line itself now uses
 # a stopword value (.gitleaks.toml).
 649915f6a618aa385c84ee55282dbac986686f47:tests/e2e/admin-eu-ai-act.spec.js:generic-api-key:23
+
+# A privacy sentinel, not a secret: the test constant SECRET in an E4
+# validation test (ifinderBrowserRoutes.facets.test.js) of a commit already
+# pushed on the S4a stack. The line itself is now named SENTINEL.
+aec64725af4cff71f3ac076c610b8d5b5f115202:server/tests/ifinderBrowserRoutes.facets.test.js:generic-api-key:497

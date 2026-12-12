@@ -375,6 +375,98 @@ test('an evaluating result set counts TERMS facets over every hit, at most facet
   assert.equal(evaluate(evaluating()).body.facets, null);
 });
 
+const FACET_VALUES = (profile, facet) =>
+  `/public-api/retrieval/api/v1/search-profiles/${profile}/facets/${facet}/_search`;
+
+/** One call of the facet endpoint (slice S4a), as `iFinderService.getFacetValues` sends it. */
+function facetValues(
+  resultSet,
+  {
+    profile = 'main',
+    facet = 'sourceName.keyword',
+    query = '*',
+    filters,
+    params = {},
+    subject
+  } = {}
+) {
+  return answer(
+    resultSet,
+    {
+      method: 'POST',
+      pathname: FACET_VALUES(profile, facet),
+      searchParams: new URLSearchParams(params),
+      body: {
+        query: { query, query_type: 'QueryStringQuery' },
+        ...(filters
+          ? { filters: filters.map(filter => ({ query: filter, query_type: 'QueryStringQuery' })) }
+          : {})
+      }
+    },
+    { subject }
+  );
+}
+
+test('the facet endpoint counts one field over every document found, size values, most frequent first, has_more beyond, as FacetsController', () => {
+  const resultSet = evaluating();
+  const one = facetValues(resultSet, { params: { size: '1' }, subject: ADA });
+  assert.equal(one.status, 200);
+  assert.deepEqual(one.body.results, [
+    {
+      id: 'sourceName.keyword',
+      type: 'TERMS',
+      has_more: true,
+      values: [{ value: 'Recht', count: 2 }]
+    }
+  ]);
+  // iFinder's default size is 10: every value, nothing more.
+  const all = facetValues(resultSet, { subject: ADA });
+  assert.deepEqual(all.body.results[0].values, [
+    { value: 'Recht', count: 2 },
+    { value: 'Einkauf', count: 1 }
+  ]);
+  assert.equal(all.body.results[0].has_more, false);
+  // By value, either way.
+  const byValue = facetValues(resultSet, { params: { sort: 'value:asc' }, subject: ADA });
+  assert.deepEqual(
+    byValue.body.results[0].values.map(entry => entry.value),
+    ['Einkauf', 'Recht']
+  );
+  const descending = facetValues(resultSet, { params: { sort: 'value:desc' }, subject: ADA });
+  assert.deepEqual(
+    descending.body.results[0].values.map(entry => entry.value),
+    ['Recht', 'Einkauf']
+  );
+});
+
+test('the facet endpoint counts react to the query, the filters, the profile and the token subject; no value is results []', () => {
+  const resultSet = evaluating();
+  const values = found => found.body.results[0]?.values ?? [];
+  // Without Ada's rights, document c (Einkauf) is not counted.
+  assert.deepEqual(values(facetValues(resultSet)), [{ value: 'Recht', count: 2 }]);
+  const filtered = facetValues(resultSet, {
+    facet: 'creators.keyword',
+    filters: ['(sourceName.keyword:"Recht")'],
+    subject: ADA
+  });
+  assert.deepEqual(values(filtered), [
+    { value: 'Doe, Jane', count: 1 },
+    { value: 'Doe, John', count: 1 }
+  ]);
+  const queried = facetValues(resultSet, { query: 'rahmenvertrag', subject: ADA });
+  assert.deepEqual(values(queried), [
+    { value: 'Einkauf', count: 1 },
+    { value: 'Recht', count: 1 }
+  ]);
+  assert.deepEqual(values(facetValues(resultSet, { profile: 'archive' })), [
+    { value: 'Archiv', count: 1 }
+  ]);
+  const none = facetValues(resultSet, { facet: 'creators.keyword', profile: 'archive' });
+  assert.deepEqual(none.body, { metadata: { took: 2 }, results: [] });
+  assert.equal(facetValues(resultSet, { profile: 'nope' }).status, 404);
+  assert.equal(facetValues(resultSet, { query: 'Vertrag (2024' }).status, 400);
+});
+
 test('an evaluating result set refuses an unbalanced query with 400 and a message that repeats it', () => {
   for (const query of ['Vertrag (2024', 'say "hello', 'a)']) {
     const refused = evaluate(evaluating(), { query });

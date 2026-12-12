@@ -10,8 +10,12 @@
  *  - SERVER spans of the files routes: `/api/integrations/<x>/files/<id>`
  *    and `/files/<id>/content/<name>` → `/files/{id}` and
  *    `/files/{id}/content/{name}`;
- *  - CLIENT spans of the iFinder calls: `…/search-profiles/<profile>/docs/<id>`
- *    and `…/search-profiles/<profile>/_search` → `{profile}` and `{id}`.
+ *  - SERVER spans of the browser's E2 and E4 (slice S4a):
+ *    `/api/integrations/ifinder/profiles/<profile>` and
+ *    `/api/integrations/ifinder/facets/<facet>/_search` → `{profile}`, `{facet}`;
+ *  - CLIENT spans of the iFinder calls: `…/search-profiles/<profile>/docs/<id>`,
+ *    `…/search-profiles/<profile>/facets/<facet>/_search` and
+ *    `…/search-profiles/<profile>/_search` → `{profile}`, `{facet}` and `{id}`.
  *
  * Real SDK spans go through the processor into an in-memory exporter, so the
  * test also proves the span name can be rewritten on an ended span.
@@ -28,7 +32,8 @@ import { RedactingSpanProcessor, redactIdSegments } from '../telemetry/spanRedac
 const DOC = 'zq-span-doc-4b1e';
 const PROFILE = 'zq-span-profile-c90d';
 const FILE_NAME = 'zq-span-file-71aa.pdf';
-const SENTINELS = [DOC, PROFILE, FILE_NAME];
+const FACET = 'zq_span_facet_93b2.keyword';
+const SENTINELS = [DOC, PROFILE, FILE_NAME, FACET];
 
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
@@ -121,6 +126,23 @@ describe('Given a SERVER span of the iFinder browser profile routes', () => {
     expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/documents/_search');
     expect(span.name).toBe('POST /api/integrations/ifinder/documents/_search');
   });
+
+  test('when E4 lists the values of a facet, then the facet id is {facet} in the target, the path and the name', () => {
+    const path = `/ihub/api/integrations/ifinder/facets/${FACET}/_search`;
+    const span = exported(SpanKind.SERVER, `POST ${path}`, {
+      'http.target': `${path}?x=1`,
+      'url.path': path,
+      'url.full': `https://ihub.example.com${path}`,
+      'http.route': '/api/integrations/ifinder/facets/:facetId/_search'
+    });
+    const redacted = '/ihub/api/integrations/ifinder/facets/{facet}/_search';
+    expect(span.attributes['http.target']).toBe(redacted);
+    expect(span.attributes['url.path']).toBe(redacted);
+    expect(span.attributes['url.full']).toBe(`https://ihub.example.com${redacted}`);
+    expect(span.name).toBe(`POST ${redacted}`);
+    expect(span.attributes['http.route']).toBe('/api/integrations/ifinder/facets/:facetId/_search');
+    expect(sentinelsIn(span)).toEqual([]);
+  });
 });
 
 describe('Given a CLIENT span of an iFinder call', () => {
@@ -154,6 +176,69 @@ describe('Given a CLIENT span of an iFinder call', () => {
     );
     expect(sentinelsIn(span)).toEqual([]);
   });
+
+  test('when it lists the values of a facet (E4), then the profile and the facet are replaced and the query string is dropped', () => {
+    const span = exported(SpanKind.CLIENT, 'POST', {
+      'url.full': `https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/${PROFILE}/facets/${FACET}/_search?size=100&sort=count%3Adesc`
+    });
+    expect(span.attributes['url.full']).toBe(
+      'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/facets/{facet}/_search'
+    );
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+});
+
+// Security L2 (S4a review): express routes paths case-insensitively, so
+// `/API/Integrations/IFINDER/Facets/<id>/_search` reaches E4 and must lose its
+// id as the lower-case path does.
+describe('Given a path in another case than the route', () => {
+  test.each([
+    [
+      'the facets route (E4)',
+      `/API/Integrations/IFINDER/Facets/${FACET}/_search`,
+      '/API/Integrations/IFINDER/Facets/{facet}/_search'
+    ],
+    [
+      'the profiles route (E2)',
+      `/api/INTEGRATIONS/iFinder/Profiles/${PROFILE}`,
+      '/api/INTEGRATIONS/iFinder/Profiles/{profile}'
+    ],
+    [
+      'the files route',
+      `/Api/Integrations/IFinder/FILES/${DOC}`,
+      '/Api/Integrations/IFinder/FILES/{id}'
+    ],
+    [
+      'the files content route',
+      `/api/integrations/ifinder/Files/${DOC}/Content/${FILE_NAME}`,
+      '/api/integrations/ifinder/Files/{id}/Content/{name}'
+    ]
+  ])(
+    'when a SERVER span of %s carries it, then the id is replaced in the target, the path and the name',
+    (_label, path, redacted) => {
+      const span = exported(SpanKind.SERVER, `POST ${path}`, {
+        'http.target': `${path}?x=1`,
+        'url.path': path,
+        'url.full': `https://ihub.example.com${path}`
+      });
+      expect(span.attributes['http.target']).toBe(redacted);
+      expect(span.attributes['url.path']).toBe(redacted);
+      expect(span.attributes['url.full']).toBe(`https://ihub.example.com${redacted}`);
+      expect(span.name).toBe(`POST ${redacted}`);
+      expect(sentinelsIn(span)).toEqual([]);
+    }
+  );
+
+  test.each([
+    [
+      '/x/Search-Profiles/p/Facets/f.keyword/_search',
+      '/x/Search-Profiles/{profile}/Facets/{facet}/_search'
+    ],
+    ['/x/SEARCH-PROFILES/p/DOCS/d', '/x/SEARCH-PROFILES/{profile}/DOCS/{id}'],
+    ['/x/search-PROFILES/p/_search', '/x/search-PROFILES/{profile}/_search']
+  ])('when an outbound iFinder path is %s, then it becomes %s', (input, output) => {
+    expect(redactIdSegments(input)).toBe(output);
+  });
 });
 
 describe('redactIdSegments', () => {
@@ -167,6 +252,15 @@ describe('redactIdSegments', () => {
     ['/api/integrations/ifinder/profiles/a%2Fb', '/api/integrations/ifinder/profiles/{profile}'],
     ['/api/integrations/ifinder/profiles', '/api/integrations/ifinder/profiles'],
     ['/api/integrations/ifinder/profiles?lang=de', '/api/integrations/ifinder/profiles?lang=de'],
+    [
+      '/api/integrations/ifinder/facets/a%2Fb/_search',
+      '/api/integrations/ifinder/facets/{facet}/_search'
+    ],
+    [
+      '/x/search-profiles/p/facets/f.keyword/_search',
+      '/x/search-profiles/{profile}/facets/{facet}/_search'
+    ],
+    ['/api/integrations/other/facets/x/_search', '/api/integrations/other/facets/x/_search'],
     ['/api/apps/chat', '/api/apps/chat'],
     ['/api/projects/p1/items', '/api/projects/p1/items']
   ])('%s → %s', (input, output) => {

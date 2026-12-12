@@ -11,8 +11,10 @@
  * of `navigationTree`, the snippets as `<em>`-highlighted, HTML-escaped
  * teasers), and 103 more documents of the `contracts` profile, so that the
  * query `rahmenvertrag` finds 143 and the facet counts of page 1 come out
- * exactly as the fixture shows them. The counts are taken from the fixture,
- * not written down twice.
+ * exactly as the fixture shows them, and the values of the file type facet
+ * (`application.keyword`) exactly as `facet-values.json` (E4, slice S4a)
+ * lists them all. The counts are taken from the fixtures, not written down
+ * twice.
  *
  * The profiles `offers` and `intranet` hold a few documents of their own:
  * one in `offers` only Ada may read (per-user ACL), and one in `intranet`
@@ -45,7 +47,12 @@ export const PROJECT_ITEM_ID = 'itm_V7mQ2xK9pLr4tZc8NwYb3A';
 /** The separator of folder levels in `navigationTree`. */
 const LEVEL = '\u001F';
 
-/** iFinder's `application` of each browser file type, for the documents of the fixtures. */
+/**
+ * iFinder's `application` of each browser file type, for the documents of the
+ * fixtures. `facet-values.json` lists every value of the facet and has none
+ * for an archive, so the one archive hit of page 1 (`fileType: other`) counts
+ * as PDF there; its `fileType` comes from its media type, not from this.
+ */
 const APPLICATION_OF_FILE_TYPE = {
   pdf: 'PDF',
   word: 'Word',
@@ -54,7 +61,7 @@ const APPLICATION_OF_FILE_TYPE = {
   powerpoint: 'PowerPoint',
   web: 'HTML',
   image: 'Bild',
-  other: 'ZIP'
+  other: 'PDF'
 };
 
 /** A media type for each `application`, for the documents added to the fixtures'. */
@@ -171,7 +178,10 @@ export function contractCorpus() {
   const fixtureDocuments = hits.map((hit, index) => documentOfHit(hit, 100 - index));
 
   const sources = countsOf(page1, 'sourceName.keyword');
-  const applications = countsOf(page1, 'application.keyword');
+  // Every value of the file type facet, the five of page 1 and those beyond (`hasMore`).
+  const applications = Object.fromEntries(
+    contractFixture('facet-values.json').items.map(({ value, count }) => [value, count])
+  );
   const creators = countsOf(page1, 'creators.keyword');
   const fillerCount = page1.total - hits.length;
 
@@ -179,19 +189,20 @@ export function contractCorpus() {
     sources,
     tally(fixtureDocuments.map(document => [document.sourceName]))
   );
-  // The values beyond the five page 1 shows (`hasMore`) are the fixtures' own
-  // (HTML, Bild, ZIP), topped up with HTML, each rarer than the fifth.
   const fillerApplications = remaining(
     applications,
     tally(fixtureDocuments.map(document => [document.fields.application]))
   );
-  while (fillerApplications.length < fillerCount) fillerApplications.push('HTML');
   const fillerCreators = remaining(
     creators,
     tally(fixtureDocuments.map(document => document.fields.creators))
   );
-  if (fillerSources.length !== fillerCount || fillerCreators.length > fillerCount) {
-    throw new Error('The facet counts of search-page1.json do not add up to its total');
+  if (
+    fillerSources.length !== fillerCount ||
+    fillerApplications.length !== fillerCount ||
+    fillerCreators.length > fillerCount
+  ) {
+    throw new Error('The facet counts of the contract fixtures do not add up to their total');
   }
 
   const fillers = Array.from({ length: fillerCount }, (_, index) => {

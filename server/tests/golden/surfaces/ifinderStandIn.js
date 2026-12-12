@@ -10,6 +10,8 @@
  *   of the user, as the searchbar of iFinder gets them;
  * - `POST /public-api/retrieval/api/v1/search-profiles/{profile}/_search`: the
  *   hits of a query, paged with `size` and `from`;
+ * - `POST /public-api/retrieval/api/v1/search-profiles/{profile}/facets/{facet}/_search`:
+ *   the values of one facet (an evaluating result set only, see below);
  * - `GET /public-api/retrieval/api/v1/search-profiles/{profile}/docs/{id}`: a
  *   document with its content.
  *
@@ -46,6 +48,14 @@
  *   10) and `has_more` beyond;
  * - a document's `fields` (raw index fields, each a list or one value) and
  *   `teasers` (the public API's `metadata.teasers`) go into its hit;
+ * - the facet endpoint (`…/facets/{facet}/_search`, slice S4a) counts the
+ *   values of one field over every document the query and the `filters[]`
+ *   find, under the same profile and ACL, as iFinder's `FacetsController`
+ *   does (`publicapi/FacetsController.java:40-127`): `size` values (default
+ *   10, iFinder's), most frequent first (`sort=count:desc`, the default) or by
+ *   value (`value:asc`, `value:desc`), and `has_more` when there are more
+ *   than `size`; the counts react to the filters; a facet without values is
+ *   `results: []`;
  * - `configuration` and `fieldCatalog`, when the result set has them, answer
  *   the configuration action and the field catalog
  *   (`schema-types/document/fields`) verbatim.
@@ -293,6 +303,95 @@ function syntaxError(query) {
 }
 
 /**
+ * The documents a query and its `filters[]` find in a profile, under the
+ * caller's read rights (see the module comment), in the result set's order;
+ * or the error iFinder answers: 404 for an unknown profile, 400 for a query
+ * or filter it cannot parse.
+ *
+ * @param {Object} resultSet
+ * @param {string} profileId
+ * @param {Object|null} body - `{ query: { query }, filters: [{ query }] }`.
+ * @param {{subject?: string}} context
+ * @returns {{found: Object[]}|{error: {status: number, body: Object}}}
+ */
+function findDocuments(resultSet, profileId, body, context) {
+  if (!Object.hasOwn(resultSet.profileDocuments, profileId)) {
+    return { error: { status: 404, body: { error: 'unknown search profile' } } };
+  }
+  const query = body?.query?.query;
+  if (typeof query !== 'string' || !query.trim() || unreadable(query)) {
+    return { error: syntaxError(query) };
+  }
+  const byId = new Map(resultSet.documents.map(document => [document.id, document]));
+  const inProfile = new Set(resultSet.profileDocuments[profileId]);
+  const filters = (Array.isArray(body?.filters) ? body.filters : []).map(entry => entry?.query);
+  try {
+    return {
+      found: idsOfQuery(resultSet, query)
+        .filter(id => inProfile.has(id))
+        .map(id => byId.get(id))
+        .filter(Boolean)
+        .filter(document => !document.readers || document.readers.includes(context.subject))
+        .filter(document => filters.every(filter => filterHolds(document, filter)))
+    };
+  } catch {
+    return { error: syntaxError(query) };
+  }
+}
+
+/** iFinder's facet orders (`FacetsController.getFacetOrder`): by count, or by value either way. */
+const FACET_ORDERS = {
+  'count:desc': ([a, x], [b, y]) => y - x || byCodeUnit(a, b),
+  'value:asc': ([a], [b]) => byCodeUnit(a, b),
+  'value:desc': ([a], [b]) => byCodeUnit(b, a)
+};
+
+/**
+ * The answer of the facet endpoint of an evaluating result set (see the
+ * module comment): the values of `facetId` over every document found, as
+ * `FacetsController.createFacetsResultFromMetadata` writes them.
+ *
+ * @param {Object} resultSet
+ * @param {string} profileId
+ * @param {string} facetId
+ * @param {URLSearchParams} searchParams - `size`, `sort`.
+ * @param {Object|null} body
+ * @param {{subject?: string}} context
+ * @returns {{status: number, body: Object}}
+ */
+function evaluateFacetValues(resultSet, profileId, facetId, searchParams, body, context) {
+  const evaluated = findDocuments(resultSet, profileId, body, context);
+  if (evaluated.error) return evaluated.error;
+  const size = Number(searchParams.get('size') ?? 10);
+  const order =
+    FACET_ORDERS[searchParams.get('sort') ?? 'count:desc'] ?? FACET_ORDERS['count:desc'];
+  const counts = new Map();
+  for (const document of evaluated.found) {
+    for (const value of new Set(fieldValues(document, facetId).map(String))) {
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+  }
+  const values = [...counts].sort(order).map(([value, count]) => ({ value, count }));
+  return {
+    status: 200,
+    body: {
+      metadata: { took: 2 },
+      results:
+        values.length === 0
+          ? []
+          : [
+              {
+                id: facetId,
+                type: 'TERMS',
+                has_more: values.length > size,
+                values: values.slice(0, size)
+              }
+            ]
+    }
+  };
+}
+
+/**
  * The answer to a search of an evaluating result set (see the module comment).
  *
  * @param {Object} resultSet
@@ -303,25 +402,9 @@ function syntaxError(query) {
  * @returns {{status: number, body: Object}}
  */
 function evaluateSearch(resultSet, profileId, searchParams, body, context) {
-  if (!Object.hasOwn(resultSet.profileDocuments, profileId)) {
-    return { status: 404, body: { error: 'unknown search profile' } };
-  }
-  const query = body?.query?.query;
-  if (typeof query !== 'string' || !query.trim() || unreadable(query)) return syntaxError(query);
-  const byId = new Map(resultSet.documents.map(document => [document.id, document]));
-  const inProfile = new Set(resultSet.profileDocuments[profileId]);
-  const filters = (Array.isArray(body?.filters) ? body.filters : []).map(entry => entry?.query);
-  let found;
-  try {
-    found = idsOfQuery(resultSet, query)
-      .filter(id => inProfile.has(id))
-      .map(id => byId.get(id))
-      .filter(Boolean)
-      .filter(document => !document.readers || document.readers.includes(context.subject))
-      .filter(document => filters.every(filter => filterHolds(document, filter)));
-  } catch {
-    return syntaxError(query);
-  }
+  const evaluated = findDocuments(resultSet, profileId, body, context);
+  if (evaluated.error) return evaluated.error;
+  let { found } = evaluated;
   const sort = searchParams.get('sort');
   if (sort === 'modificationDate:desc' || sort === 'modificationDate:asc') {
     const direction = sort.endsWith(':desc') ? -1 : 1;
@@ -400,6 +483,8 @@ function recordedQuery(searchParams) {
 }
 
 const SEARCH = /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/_search$/;
+const FACETS =
+  /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/facets\/([^/]+)\/_search$/;
 const DOCUMENT = /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/docs\/([^/]+)$/;
 const CONFIGURATION = '/internal-api/v2/search';
 const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
@@ -437,6 +522,11 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
   }
   if (method === 'GET' && pathname === FIELDS && resultSet.fieldCatalog) {
     return { status: 200, body: resultSet.fieldCatalog };
+  }
+  const facets = FACETS.exec(pathname);
+  if (method === 'POST' && facets && resultSet.profileDocuments) {
+    const [, profileId, facetId] = facets.map(decodeURIComponent);
+    return evaluateFacetValues(resultSet, profileId, facetId, searchParams, body, context);
   }
   const search = SEARCH.exec(pathname);
   if (method === 'POST' && search && resultSet.profileDocuments) {
@@ -495,10 +585,11 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
  *
  * @param {string} method
  * @param {string} pathname
- * @returns {'search'|'configuration'|'fields'|'document'|'other'}
+ * @returns {'search'|'facets'|'configuration'|'fields'|'document'|'other'}
  */
 export function requestKind(method, pathname) {
   if (method === 'POST' && SEARCH.test(pathname)) return 'search';
+  if (method === 'POST' && FACETS.test(pathname)) return 'facets';
   if (pathname === CONFIGURATION) return 'configuration';
   if (pathname === FIELDS) return 'fields';
   if (DOCUMENT.test(pathname)) return 'document';
@@ -509,7 +600,7 @@ export function requestKind(method, pathname) {
  * A fault the stand-in plays instead of its answer.
  *
  * @typedef {Object} StandInFault
- * @property {'search'|'configuration'|'fields'|'document'|'any'} [on='search'] - Which requests.
+ * @property {'search'|'facets'|'configuration'|'fields'|'document'|'any'} [on='search'] - Which requests.
  * @property {number} [times=1] - For how many of them; `Infinity` for all.
  * @property {number} [status] - Answer with this status ...
  * @property {Object|string} [body] - ... and this body (JSON, or text as it is) ...

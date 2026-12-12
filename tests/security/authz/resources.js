@@ -1223,6 +1223,8 @@ export const EXEMPT_ROUTES = {
   'GET /api/integrations/:id/icon': 'Icon of an admin-installed integration',
   'GET /api/integrations/ifinder/profiles/:profileId':
     'An iFinder search profile id, not a user-owned iHub resource; answered only when it is in the caller’s own iFinder profile list, else 403 (ifinderBrowserRoutes.profiles.test.js)',
+  'POST /api/integrations/ifinder/facets/:facetId/_search':
+    'An iFinder facet field id, not a user-owned iHub resource; answered only when it is one of the facets of the caller’s own iFinder profile, else 404 before iFinder is asked (ifinderBrowserRoutes.facets.test.js)',
   'POST /api/integrations/:id/_connect':
     'Connects the caller’s own account to an installed integration; needs an OAuth provider',
   'POST /api/integrations/:id/_reconnect':

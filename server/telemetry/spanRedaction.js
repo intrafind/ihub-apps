@@ -47,8 +47,16 @@ const PATH_ATTRIBUTES = ['url.path'];
  *   (SERVER spans of the files routes; the file name after `content` too);
  * - inbound `/api/integrations/ifinder/profiles/<profile>` (SERVER spans of
  *   the browser's E2; E1, `/profiles` with no segment, names no profile);
- * - outbound iFinder `…/search-profiles/<profile>/docs/<id>` and
+ * - inbound `/api/integrations/ifinder/facets/<facet>/_search` (SERVER spans
+ *   of the browser's E4: the facet id is the field the user lists, and an id
+ *   the profile does not have is the user's own text);
+ * - outbound iFinder `…/search-profiles/<profile>/docs/<id>`,
+ *   `…/search-profiles/<profile>/facets/<facet>/_search` and
  *   `…/search-profiles/<profile>/_search` (CLIENT spans of `httpFetch`).
+ *
+ * Every pattern ignores case: express routes `/API/Integrations/IFINDER/…`
+ * as it routes `/api/integrations/ifinder/…`, so a path in another case
+ * reaches the same handler and must lose its value the same way.
  *
  * The route family stays readable (`/files/{id}/content`); the value is gone.
  * The patterns are anchored to these paths: they run on every span, and a
@@ -56,11 +64,13 @@ const PATH_ATTRIBUTES = ['url.path'];
  * is.
  */
 const ID_SEGMENTS = [
-  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/g, '$1{id}$2{name}'],
-  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/g, '$1{id}'],
-  [/(\/integrations\/ifinder\/profiles\/)[^/?#]+/g, '$1{profile}'],
-  [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/g, '$1{profile}$2{id}'],
-  [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}']
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/gi, '$1{id}$2{name}'],
+  [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/gi, '$1{id}'],
+  [/(\/integrations\/ifinder\/profiles\/)[^/?#]+/gi, '$1{profile}'],
+  [/(\/integrations\/ifinder\/facets\/)[^/?#]+/gi, '$1{facet}'],
+  [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/gi, '$1{profile}$2{id}'],
+  [/(\/search-profiles\/)[^/?#]+(\/facets\/)[^/?#]+/gi, '$1{profile}$2{facet}'],
+  [/(\/search-profiles\/)[^/?#]+/gi, '$1{profile}']
 ];
 
 /**

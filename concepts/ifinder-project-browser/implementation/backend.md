@@ -291,6 +291,82 @@ expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
 | a filter value or level the internal API cannot carry (`\|`, `[`, `]`, `*`, `?`) | 400 | `VALIDATION_FAILED` (`code: "UNSUPPORTED_CHARACTERS"`) on this call only (aligns with security S-D5) |
 | `node` sent for a facet whose kind is not `tree` (*decided in S6a, 2026-12-03*) | 400 | `VALIDATION_FAILED`, `errors: [{ pointer: "/node", code: "FACET_NOT_TREE" }]` |
 
+**As built in slice S4a (2026-12-04, terms facets only).** Where this differs from the text above, this
+wins; the traceability note `2026-12-04 12 S4a test traceability.md` maps every rule to its test.
+
+- **Unknown facet → 404 `NOT_FOUND`** (coordinator decision), not 400 `UNKNOWN_FACET`: the facet is the
+  path's resource. A `facetId` that fails the `FIELD` pattern, or that the profile's facet list (E2) does
+  not hold, is answered `404` with `detail` "Facet not found", whether or not iFinder knows the field.
+  No facet call is made; the profile listing and configuration are read (they are cached), because the
+  facet list comes from them. `UNKNOWN_FACET` stays the item code of a `filters[]` entry.
+- **Fields no filter can name are no facets** (S4a fix round, security L4): E2 drops every name of a
+  profile's `facetConfig` that `filterCompiler.js` `isCompilableField` refuses (a meta field starting with
+  `_` such as `_index` or `_id`, an operator word such as `OR`, `AND`, `NOT`), in `profileConfig.js`
+  `facetsFromConfig`. So E2 never offers such a facet, E4 answers 404 for it without a facet call, and the
+  ids E2 offers and E3 compiles can never differ. If every listed name is dropped, the profile falls back
+  with `fallbackReason: "unreadable"`, as for names that are no field ids.
+- **`profileId` is optional** (as E3): absent, the user's default profile. The body above shows it
+  without `?`.
+- **Folder facet** (`kind: tree`) → 502 `IFINDER_FACET_UNAVAILABLE`, `details.reason: "unsupported"`, with
+  no iFinder call, until slice 4b. Outcome `upstream_error`.
+- **Date facet** (`kind: date`) → 400 `VALIDATION_FAILED`, item `/facetId` `FACET_KIND_MISMATCH`: it has
+  no values to list (the client filters it by range).
+- **`node`** on a terms facet → item `/node` `FACET_NOT_TREE` (also `node: []`); `prefix` with `node` → item
+  `/prefix` `custom`, both answered with every other body issue at once. A `node` the schema already refuses
+  at `/node` (`node: null`, `invalid_type`) is not reported a second time as `FACET_NOT_TREE`: one issue per
+  pointer.
+- **The public facet endpoint**, not `getfacetentries`: `POST
+  /public-api/retrieval/api/v1/search-profiles/{profile}/facets/{facet}/_search?size=&sort=count:desc` with the
+  query and the compiled `filters[]` (minus the facet's own) in the body. iFinder computes the facet in the
+  same filtered no-hits search (`publicapi/FacetsController.java:48-54`, filters as
+  `filter.query.public-api.<i>`, `ParameterBuilder.java:119-135`), so the counts react to every other
+  filter: `filtered` is always `true` for a terms facet. `sFilter` is never sent.
+- **`has_more`**: iFinder asks OpenSearch for `size + 1` terms and answers `has_more = terms > size`
+  (`FacetsController.java:68,105`); a facet without terms is `results: []` (`:65-66`). iHub reads it as
+  `has_more === true` only (as E3 does).
+- **Prefix: iFinder is asked for 1000 values** (S4a fix round, engineering concept "fetching ≤1000 values
+  and filtering in iHub"). Without a prefix, `size = limit` and nothing else changes. With a prefix, `size =
+  1000` (`IFINDER_MAX_FACET_VALUES`), iHub keeps the values whose label matches and cuts them to `limit`.
+  `complete = has_more !== true && matches ≤ limit`: `true` means every matching value of the facet for this
+  search is in the answer. **Limitation**: only the 1000 most frequent values are searched; a rarer value
+  that matches is not found, and then `complete` is `false` (iFinder had more).
+- **Blank prefix**: leading whitespace of `prefix` is dropped before matching (labels are trimmed); a prefix
+  that is empty after that counts as no prefix (`size = limit`, every value). Trailing whitespace counts:
+  "Ada " does not match "Adams".
+- **Prefix match** (`browserFacets.js` `prefixMatcher`): on the value's label, with
+  `Intl.Collator('en', { usage: 'search', sensitivity: 'base' })`, case- and accent-insensitive: "hu" matches
+  "Hubert", "Hünig", "HUBER", not "Schulz". The collation compares some texts of different length as equal
+  ("ß" = "ss", "æ" = "ae", "ﬁ" = "fi", "q̇" = "q" in ICU 78), so a label matches when **any start of it, cut by
+  code points from 1 to `2 × prefix length + 4`** and normalised to NFC, compares equal with the prefix:
+  "Straßenbau" matches "strasse" and "strass", "Strassenbau" matches "straß", "Weiß, Anna" matches "weiss",
+  "quark" matches "q̇". A cut that sorts after the prefix but before the prefix with U+FFFF appended also
+  matches: the prefix then ends inside a letter the collation expands, so "Weiß, Anna" matches "weis" and
+  "Æsop" matches "a". The cut is found by bisection (a cut that sorts before the prefix even with U+FFFF,
+  the highest primary weight, appended differs from it, so no longer cut can match), so a value costs about
+  `2 × log2(2n + 4)` comparisons.
+- **Prefix cost is bounded** (security L1): the prefix is trimmed and normalised once per request; only the
+  first `2 × prefix length + 4` code points of a label are read and normalised, so a 500-character label of
+  combining marks (NFC orders a run of marks in quadratic time) costs no more than a short one.
+- **iFinder's answer is read strictly** (S4a fix round, security L3): E4 calls
+  `getFacetValues({ …, strict: true })`, which takes only the block whose `id` is the facet (no other block
+  in its place), only entries whose `value` is a string or a finite number (no `key`, `label`,
+  `'(unknown)'` or bare string), and `has_more === true`, as E3's `facetBlocks` reads a search's facets.
+  The AI tool and the native connector keep the lenient default.
+- **Values** are built by `hitView.js` `toFacetValueView`, shared with E3's facet blocks: a value
+  `isIFinderFilterValue` refuses (control, format, bidi, zero-width character, more than 500 characters) or
+  blank is not offered; the label is the cleaned display text.
+- **One profile check for E3 and E4** (S4a fix round): `browserProfile.js` `resolveBrowserContext` resolves
+  the profile and its configuration for a body (a `profileId` that is no profile id resolves nothing; a
+  failure while the body has issues answers the issues). E3's restore passes `withConfig: false`.
+- **Limit**: default 100, cap 1000. The cap is iHub's (`iFinderService.getFacetValues`, `size` clamped to
+  1–1000); iFinder's own `Size` has no maximum (`openapi.yaml:1056-1061`).
+- **Telemetry**: operation `facet_values`; one `retrieval ifinder` span with `ihub.retrieval.operation:
+  facet_values` and `ihub.result.count` (values iFinder answered); the span redaction replaces the facet id
+  in `/integrations/ifinder/facets/{facet}` and `…/search-profiles/{profile}/facets/{facet}`, in any letter
+  case (express routes `/API/Integrations/IFINDER/Facets/x/_search` to E4 too; security L2).
+  `getFacetValues` no longer logs the facet id, and the browser call neither emits tool progress nor logs
+  its failure (the route's error handling does, without the request's text).
+
 #### E5 `POST /api/projects/{projectId}/items` with `{ items }` (iHub tier)
 
 Body: `{ "items": [ { "kind": "ifinder-document", "ref": { "documentId": "…", "searchProfile": "contracts" } } ] }`
@@ -374,7 +450,7 @@ plan 4.4 (amended after S3a). Any other refusal of a Zod schema carries the code
 | serialized filters | ≤ 8 KiB | same |
 | `limit` E3 | default 20, cap 50 | E3 |
 | deep paging | `offset + limit ≤ 1000` | cursor |
-| E4 values | default 100, cap 1000 (iFinder max, `iFinderService.js:897`) | E4 |
+| E4 values | default 100, cap 1000 (iHub's clamp in `iFinderService.getFacetValues`; iFinder's `Size` has no maximum) | E4 |
 | `prefix` | ≤ 100 | E4 |
 | batch | 1–200 (`MAX_FILES_CEILING`, `projectConstants.js:129`) | E5/E6 |
 | `documentId` | ≤ 1024, no control chars (was 500, `linkKinds.js:118`; matches `routes/integrations/files.js:46`) | ref |
@@ -641,7 +717,7 @@ and every other id lookup (`_id:`, the title and existence checks of project ite
 
 ### Slice 4a: E4 terms values (S; after 3b)
 
-- **Files:** route; `browserFacets.js`. **AC:** Given `prefix: "hu"`, then only values starting with "Hu"/"hü" (accent-insensitive) and `complete` reflects iFinder's `has_more`; given a facet not in the profile, 400 `UNKNOWN_FACET`. **Tests:** `server/tests/ifinderBrowserRoutes.facets.test.js`.
+- **Files:** route; `browserFacets.js`. **AC:** Given `prefix: "hu"`, then only values starting with "Hu"/"hü" (accent-insensitive) and `complete` reflects iFinder's `has_more`; given a facet not in the profile, ~~400 `UNKNOWN_FACET`~~ **404 `NOT_FOUND`** (coordinator decision, 2026-12-04; see "As built in slice S4a" under E4). **Tests:** `server/tests/ifinderBrowserRoutes.facets.test.js`.
 
 ### Slice 4b: E4 folder children via `getfacetentries` (M; after 4a; **gated by a recorded fixture**)
 
