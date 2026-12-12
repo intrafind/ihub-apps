@@ -42,10 +42,17 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null
 }));
+// `focusComposerOnStart` is a boolean, or a function the chat asks when it would take the
+// focus (app-test-panel-start-focus.test.jsx); the stand-in asks it when it renders.
 jest.mock('../../../client/src/features/apps/pages/AppChat', () => ({
   __esModule: true,
   default: ({ focusComposerOnStart }) => (
-    <div data-testid="app-chat" data-focus-on-start={String(focusComposerOnStart)} />
+    <div
+      data-testid="app-chat"
+      data-focus-on-start={String(
+        typeof focusComposerOnStart === 'function' ? focusComposerOnStart() : focusComposerOnStart
+      )}
+    />
   )
 }));
 
