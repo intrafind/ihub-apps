@@ -286,9 +286,15 @@ fetch the source through the provider that owns it. The route is one for all pro
 is the source's `provider`; `:id` is its URL-encoded `ref.id`):
 
 ```
-GET /api/integrations/:integration/files/:id/content[/:filename][?scope=<ref.scope>&format=original|pdf|text]
-GET /api/integrations/:integration/files/:id[?scope=<ref.scope>]
+GET /api/integrations/:integration/files/:id/content[/:filename][?scope=<ref.scope>&format=original|pdf|text&appId=<app>]
+GET /api/integrations/:integration/files/:id[?scope=<ref.scope>&appId=<app>]
 ```
+
+The scope is checked, never replaced: for iFinder, `scope` must be a search profile the user may
+search, or one that the app named by `appId` (an app the user may use) pins or starts in; anything
+else answers `403 INTEGRATION_SCOPE_NOT_ALLOWED` with the profiles the user may ask for in
+`details.available`. A user whose groups do not grant the integration gets
+`403 INTEGRATION_NOT_GRANTED` before the id or the scope is looked at.
 
 A provider is server code, registered by its integration. It fetches with the signed-in user's own
 permissions in that system:

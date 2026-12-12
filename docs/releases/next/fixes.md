@@ -1,5 +1,71 @@
 # Fixes — Unreleased
 
+## Documents: files that could run scripts download instead of opening
+
+**For:** users · admins
+
+From a source card or a project, a document of type HTML, SVG, XML or JavaScript opened in the
+browser tab. A script inside it could run on iHub's address.
+
+- Such documents from iFinder or any other connected system now download as a file. A sandbox
+  keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab.
+
+## iFinder: a document id can no longer widen a search to other documents
+
+**For:** admins
+
+A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
+search filters before it asks iFinder.
+
+- Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
+  `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
+- Saved search filters refuse invisible and control characters, dates that do not exist or end
+  before they start, and lists over 8 KiB.
+
+Which search profile a document opens in is now checked too: see the breaking changes.
+
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
+
+## iFinder: search terms, document ids and e-mail stay out of the log
+
+**For:** operators · admins
+
+The server log held what users searched for in iFinder, their e-mail address and the id of every
+document read. It now holds the operation, the profile, the length of the search terms, the status
+and the user id.
+
+- Progress in a chat, error messages and audit summaries hold no search terms or e-mail either.
+- Outgoing requests of every integration are logged by host only, without the URL's path or query.
+- Authentication debug logging writes names and e-mail addresses as `[REDACTED]`, unless raw data
+  logging is on too.
+
+**Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
+
+## Apps: the test chat no longer takes the focus from the form
+
+**For:** users
+
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Restart** still moves the focus into the test chat, and so does **Test**,
+except in the conversation view, where the test chat opens beside the conversation and the focus
+stays there.
+
+## Projects: the add dialog and document preview work with the keyboard
+
+**For:** users
+
+In a project's **Add item** dialog, each kind of item was a separate Tab stop.
+
+- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
+- Already linked or added items have a readable label, no longer dimmed.
+- A screen reader announces the document preview as a dialog with the document's name. Enter and
+  Shift+Enter step through the highlights.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
+
 ## iFinder: lookups iHub makes for you stay out of iFinder's query log
 
 **For:** users
@@ -31,6 +97,14 @@ Some parts of the chat were hard to see or to use with a screen reader:
 - Small labels and badges are now at least 12 pixels in size.
 
 **Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: the search keeps the keys typed right after Cmd+K
+
+**For:** admins
+
+The admin search (Cmd+K or Ctrl+K) lost the first keys you typed right after the shortcut. Typing
+"New app" and Enter could then open another page. Everything you type after the shortcut now lands
+in the search.
 
 ## Admin: a changed rating counts once in the feedback reports
 
