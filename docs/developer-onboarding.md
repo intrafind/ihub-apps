@@ -853,6 +853,7 @@ A pull request runs only the jobs that the files it changes can affect. The firs
 | `server` | `server/`, `shared/`, `docker/` | test-integration, Server boots, Response shapes, Fault tests (smoke), Cross-user authorization |
 | `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, Semgrep |
 | `build` | the above, `docs/`, `browser-extension/` | Build Check |
+| `ifinder` | the iFinder browser, projects and the iFinder integration in `client/`, `server/` and `shared/i18n/`, the server's startup, defaults and migrations (`IFINDER_BROWSER_PATHS` in the script) | iFinder browser (real server) |
 
 Some files count for every area, because every job depends on them: the root `package.json` and `package-lock.json`, `tests/`, `scripts/`, the files under `.github/` that are not Markdown, and any path the script does not name. Some files count for none: `concepts/`, `.claude/`, Markdown outside `client/`, `server/` and `shared/`, and the configuration files of review bots.
 
@@ -975,6 +976,36 @@ The full run is the `full` job of the same workflow: every test of the suite, th
 An overlay of the matrix may set only features that `server/featureRegistry.js` knows; `agents-run.mjs` stops on any other key. A `@matrix` test should also show that its overlay is in effect, as `smoke.spec.js` does for the chat connection with `watchChatRequests` (`helpers.mjs`): otherwise the run repeats the seeded one.
 
 Two rules are checked by `server/tests/e2e-agents-suite.test.js`: every test has a tag, and no spec answers an `/api` request itself (`page.route` with `route.fulfill`). `route.abort()` and `route.continue()` are fine: they lose or delay a real response, they do not invent one.
+
+### iFinder Browser End-to-End Suite (Real Server)
+
+The specs in `tests/e2e-ifinder/` add iFinder documents to a project in a real browser against the real server: search, select, review, add, the outcome and Undo, on a user project page and in the admin project editor. Nothing in the browser is mocked. The only stand-in is iFinder: the stand-in of the golden tests (`server/tests/golden/surfaces/ifinderStandIn.js`), served over HTTP. It checks the token iHub signs and answers each user with the documents that user may read. The mocked spec `tests/e2e/ifinder-browser.spec.js` stays for layout and keyboard; this suite covers what only the server can show.
+
+The suite starts its own stack on its own ports and contents directory (`contents-e2e-ifinder/`, deleted and seeded again on every start), so it needs no iFinder, no model key and no network. The server serves the production build of the client, at `/` on port 5601 and under `/ihub` on port 5602 (Playwright projects `root` and `subpath`; `E2E_IFINDER_PUBLIC_PORT`, `E2E_IFINDER_SUBPATH_PORT`), so build the client first. The `/ihub` port answers nothing outside the prefix, as a reverse proxy would not, so a request that drops the base path fails there.
+
+```bash
+# Node 24 is required (see .nvmrc)
+(cd client && NODE_ENV=production npm run build)
+npm run test:e2e:ifinder                         # both deployments
+npm run test:e2e:ifinder -- --project=root       # only at /
+PW_CHROMIUM_PATH=/path/to/chromium npm run test:e2e:ifinder
+```
+
+Outside CI, Playwright reuses a stack that is already running. Start one by hand with `node tests/config/ifinder-e2e-server.mjs` when you change only specs; every test resets the stand-in first. Stop it with Ctrl+C, and restart it after you change the harness or rebuild the client.
+
+What the stack seeds (`tests/config/ifinder-e2e-server.mjs`, names in `tests/config/ifinder-e2e-scenario.mjs`):
+
+- the features `projects` and `userProjects`, and a project quota of 6 items (`platform.projects.limits.maxFiles`);
+- the users `ifinder-ada` and `ifinder-bob` (group `users`, which grants iFinder) next to the default admin. One document of the search, `ADA_ONLY`, can be read by Ada and the admin only, so Bob's search finds one result less;
+- the iFinder installation, pointing at the stand-in, with its own key pair. The server signs with the private half (`IFINDER_PRIVATE_KEY`); the stand-in checks with the public half.
+
+A spec changes iFinder through the helper's control port (`tests/e2e-ifinder/helpers/ifinderHarness.js`): `changeDocument(id, { title })` renames a document, `changeDocument(id, { readers })` changes who may read it, `standInRequests()` lists what iHub asked, with the token's claims, and `resetStandIn()` puts everything back.
+
+The pull request job **iFinder browser (real server)** in `.github/workflows/e2e.yml` builds the client and runs the suite. It runs when a pull request changes a path of `IFINDER_BROWSER_PATHS` in `scripts/ci-changed-areas.js` (the browser, projects, the iFinder integration, the server's startup, defaults and migrations) or anything under `tests/`. When you move one of those files, update the list; `server/tests/ci-changed-areas.test.js` fails when a path names nothing.
+
+**Screens and the how-to video.** `npm run test:e2e:ifinder:walkthrough` plays the user journey of the browser on the same stack (its own Playwright config and project `walkthrough`, root deployment, 1440×900; the suite's projects never run it) and writes `tests/e2e-ifinder/walkthrough-output/` (gitignored): clean screenshots at twice the pixel density in `screens/NN-slug.png`, listed with title, one-sentence description, viewport, theme and language in `manifest.json`; and in `video/` a captioned recording of steps 1–8 (`ifinder-browser-walkthrough.webm`, about 65 s), a short Undo clip, and `chapters.json` with the start second of each step. With `ffmpeg` on the PATH each clip is also converted to `.mp4` (H.264, `yuv420p`, `+faststart`). The caption bar and the highlight ring exist only in the recorded browser context; a screenshot refuses a page that has them. The CI job above runs the walkthrough after the suite and uploads the folder as the artifact `ifinder-browser-walkthrough`. The screen list and how the walkthrough is built are in the concept document below.
+
+`server/tests/e2e-ifinder-suite.test.js` checks that no file of the suite intercepts a request (`page.route`, `route.fulfill`, `routeFromHAR`), and that the stand-in's index is what the specs expect. The scenarios and how each maps to the plan are in `concepts/ifinder-project-browser/2026-12-10 13 S6c real-server e2e.md`.
 
 ### Manual Testing Checklist
 
