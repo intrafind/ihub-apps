@@ -37,6 +37,7 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
 }));
 
 const { default: registerDataRoutes } = await import('../routes/chat/dataRoutes.js');
+const { default: logger } = await import('../utils/logger.js');
 
 const app = express();
 registerDataRoutes(app);
@@ -58,5 +59,23 @@ describe('GET /api/translations/:lang', () => {
     const res = await request(app).get('/api/translations/fr');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ common: { save: 'Save' } });
+  });
+
+  // RV1 (#4126): the logger adds the request's `requestId` (`X-Request-Id`)
+  // to a line only when the line has none of its own; an id the route minted
+  // itself hid the request's id from every line of the route.
+  test('Given a suspicious language code, when the route logs the fallback, then its lines carry no request id of their own', async () => {
+    logger.warn.mockClear();
+    logger.info.mockClear();
+    logger.debug.mockClear();
+    const res = await request(app).get('/api/translations/x%3Cscript%3E');
+    expect(res.status).toBe(200);
+    const calls = [
+      ...logger.warn.mock.calls,
+      ...logger.info.mock.calls,
+      ...logger.debug.mock.calls
+    ];
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [, data] of calls) expect(data).not.toHaveProperty('requestId');
   });
 });

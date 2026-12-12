@@ -23,7 +23,8 @@ import { webPageKind } from './webPageKind.js';
 import {
   ifinderDocumentIdSchema,
   ifinderFiltersSchema,
-  ifinderSortSchema
+  ifinderSortSchema,
+  strictObject
 } from '../../../validators/ifinderBrowserSchema.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../../integrations/ifinderGrant.js';
 
@@ -126,14 +127,15 @@ export const ifinderDocumentKind = registerItemKind({
   credentials: 'reading-user',
   picker: { type: 'ifinder', mode: 'document' },
   enabled: ifinderConfigured,
-  refSchema: z
-    .object({
-      // The one iFinder document id rule (≤ 1024, no query syntax characters).
-      documentId: ifinderDocumentIdSchema,
-      searchProfile: z.string().trim().max(200).optional(),
-      maxLength: z.number().int().positive().max(1_000_000).optional()
-    })
-    .strict(),
+  // `strictObject`: an unknown member is refused without its name in the
+  // message, which reaches the INVALID_REF answer and the logs.
+  refSchema: strictObject({
+    // The one iFinder document id rule (`utils/ifinderDocumentId.js`): not
+    // trimmed; query syntax allowed, quoted and escaped where it goes into a query.
+    documentId: ifinderDocumentIdSchema,
+    searchProfile: z.string().trim().max(200).optional(),
+    maxLength: z.number().int().positive().max(1_000_000).optional()
+  }),
   prepare: checkSearchProfile,
   describe: ref => ({ name: ref.documentId, site: 'iFinder' })
 });
@@ -146,21 +148,21 @@ export const ifinderQueryKind = registerItemKind({
   credentials: 'reading-user',
   picker: { type: 'ifinder', mode: 'query' },
   enabled: ifinderConfigured,
-  refSchema: z
-    .object({
-      // Empty means the model supplies the query at use time (a tool-exposed
-      // iFinder source with neither documentId nor query).
-      query: z.string().trim().max(1000).prefault(''),
-      searchProfile: z.string().trim().max(200).optional(),
-      maxResults: z.number().int().min(1).max(100).optional(),
-      maxLength: z.number().int().positive().max(1_000_000).optional(),
-      // Accepted and stored, not used yet: the project browser saves a search
-      // with its filters and order in a later release. Accepting them a release
-      // earlier keeps a rollback to this release able to read such a search.
-      filters: ifinderFiltersSchema.optional(),
-      sort: ifinderSortSchema.optional()
-    })
-    .strict(),
+  // `strictObject`: an unknown member is refused without its name in the
+  // message (security review of S3a, L3).
+  refSchema: strictObject({
+    // Empty means the model supplies the query at use time (a tool-exposed
+    // iFinder source with neither documentId nor query).
+    query: z.string().trim().max(1000).prefault(''),
+    searchProfile: z.string().trim().max(200).optional(),
+    maxResults: z.number().int().min(1).max(100).optional(),
+    maxLength: z.number().int().positive().max(1_000_000).optional(),
+    // Accepted and stored, not used yet: the project browser saves a search
+    // with its filters and order in a later release. Accepting them a release
+    // earlier keeps a rollback to this release able to read such a search.
+    filters: ifinderFiltersSchema.optional(),
+    sort: ifinderSortSchema.optional()
+  }),
   prepare: checkSearchProfile,
   describe: ref => ({ name: ref.query || 'iFinder search', site: 'iFinder' })
 });
