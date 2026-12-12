@@ -91,7 +91,7 @@ All tests are in `tests/e2e-ifinder/ifinder-browser-real.spec.js` and run in bot
 | 4 | A document already in the project | "a document already in the project …" | A document added before the search is marked "In project" and is `aria-disabled`. Of three selected, one is added meanwhile: answer `alreadyMember` = that one, `added` = the other two. Banner counts 2, two "New" rows, the member's row is not "New". Undo removes the two; the earlier member and the one added meanwhile stay. |
 | 5 | Admin adds through the admin project editor (E6) | "the admin adds through the admin project editor (E6) …" | Admin project created through the admin API; "Add item" → iFinder tab → two documents → E6 at `/api/admin/projects/{id}/items` answers 201. Stored names are iFinder's titles; the existence check reached iFinder as the admin. |
 | 6 | Cross-origin POST to E5 | "a batch add from another origin or a plain form is refused …" | `Origin: https://evil.example` → 403 `FORBIDDEN` (`application/problem+json`); no `Origin` but `Sec-Fetch-Site: cross-site` → 403; a form post with nested keys → 415 `JSON_REQUIRED`; E3 from another origin → 403. Nothing was added and iFinder was never asked. |
-| 7 | Browse by folder (S8) | "browses a folder: the Folder group lists the top folders iFinder answers …" | A browse without a query shows 143 documents. The Folder group is first and closed; opened, it lists SharePoint (99), Fileshare (33), Exchange (11) at level 1, described "Counts include subfolders", from one `getfacetentries` call for the top level (`sPath` empty) as Ada, signed with the installation's key. Enter on SharePoint: selected, chip "In: SharePoint", "99 documents in SharePoint", sort "Newest first", the search to iFinder carries the folder. "hosting" inside it: 9 results, the chip stays. Opening a folder (→) is not asserted: see "Folders (S8)" below. |
+| 7 | Browse by folder (S8) | "browses folders: the Folder group lists the folders iFinder answers, → opens two levels, Enter chooses a subfolder …" | A browse without a query shows 143 documents. The Folder group is first and closed; opened, it lists SharePoint (99), Fileshare (33), Exchange (11) at level 1, each with `aria-expanded="false"`, described "Counts include subfolders". → on SharePoint opens it (Einkauf 61, Vertrieb 38) and focus moves to Einkauf; → again opens Einkauf (Archiv 45, Verträge 9, Lieferantenbewertung 3, Planung 3, Organisation 1, level 3). iFinder got one `getfacetentries` call per level, in order: `sPath` empty, `SharePoint`, `SharePoint␟Einkauf` (U+001F), each as Ada and signed with the installation's key. → on Organisation gets an empty answer: it loses `aria-expanded` and its chevron, focus stays. ↓ from Archiv to Verträge, Enter: selected, chip "In: SharePoint › Einkauf › Verträge", "9 documents in Verträge", sort "Newest first", the search to iFinder carries `(navigationTree:"SharePoint␟Einkauf␟Verträge")`. "hosting" inside it: 3 results, the chip stays. |
 
 ## Screens and the how-to video (walkthrough)
 
@@ -117,7 +117,7 @@ the screens and video of the run before):
 | `video/ifinder-browser-walkthrough.webm` / `.mp4` | Steps 1–8 at 1440×900, about 65 s, with a caption bar ("3 · Search iFinder from the project"), a ring around the element about to be clicked, typing key by key, and a pause per step. |
 | `video/ifinder-browser-undo.webm` / `.mp4` | A short clip (about 15 s): two documents added quickly, then Undo (steps 9a–9c). |
 | `video/ifinder-browser-saved-search.webm` / `.mp4` | A clip of its own (about 65 s): keep a search with a filter, find its row, "Edit search", narrow it, rename it and save (steps 12–15). Separate from the main video, which stays about a minute. |
-| `video/ifinder-browser-folders.webm` / `.mp4` | A short clip (about 35 s): browse without a query, open the Folder group, choose a folder, search inside it (steps 16–18). |
+| `video/ifinder-browser-folders.webm` / `.mp4` | A short clip (about 45 s): browse without a query, open the Folder group, open SharePoint and Einkauf inside it, choose Verträge, search inside it (steps 16–19). |
 | `video/chapters.json` | Per clip: its files, its length, and the start second and caption of each step. |
 | `test-results/` | Playwright's own output; a trace when a step fails. |
 
@@ -173,9 +173,10 @@ The screens, by step (11 holds the states testers ask for):
 | `21-edit-search-review` | 15 | "Edit this search": filters "PDF" and "SharePoint Einkauf", 50 match, still the best 3, the name changed by hand. |
 | `22-edited-search-row` | 15 | The same row with the new name; still four rows and 6 of 6 ("Search saved." is announced to screen readers only). |
 | `23-folder-tree` | 16 | A browse of all 143 documents, newest first; the Folder group, first among the filters, open with SharePoint (99), Fileshare (33), Exchange (11) and "Counts include subfolders". |
-| `24-folder-chosen` | 17 | "SharePoint" chosen: "99 documents in SharePoint", newest first, the chip "In: SharePoint". |
-| `25-search-in-folder` | 18 | "hosting" inside SharePoint: 9 results by relevance, the chip still on, the folder counts following the query. |
-| `26-phone-folder-tree` | 16 | 390 px: the Folder group first in the filter sheet, open with the top folders. |
+| `24-subfolders-open` | 17 | SharePoint and Einkauf open: Einkauf (61), Vertrieb (38) under SharePoint; Archiv (45), Verträge (9), Lieferantenbewertung (3), Planung (3), Organisation (1) under Einkauf, each level indented. |
+| `25-subfolder-chosen` | 18 | "Verträge" chosen: "9 documents in Verträge", newest first, the chip "In: SharePoint › Einkauf › Verträge". |
+| `26-search-in-folder` | 19 | "hosting" inside Verträge: 3 results by relevance, the chip still on, the folder counts following the query. |
+| `27-phone-folder-tree` | 16 | 390 px: the Folder group first in the filter sheet, SharePoint open with Einkauf and Vertrieb indented under it. |
 
 What the journey does not show, because the UI does not offer it: selecting the document that is
 already in the project (its row is disabled and says "In project"; the review's "already in the
@@ -191,18 +192,13 @@ Ada renames the search by hand).
 
 **Folders (S8).** `suiteCorpus()` sets `facetEntries: {}`, so the stand-in answers iFinder's folder
 call (`action=getfacetentries`); without it E4 was `502 IFINDER_FACET_UNAVAILABLE` and the browser
-hid the Folder group. The index's folders: SharePoint (99) › Einkauf (61) › Verträge (9) › 2025 (4),
-Vertrieb (38); Fileshare (33); Exchange (11). The real-server test "browses a folder" and screens
-23–26 show the top level only: **against the real server no folder can be opened yet.** E4 never
-sends `hasChildren: true` (iFinder does not say whether a folder has children; the server sends
-`hasChildren: false` only at the depth limit, `server/services/integrations/iFinderFacetEntries.js`
-`parseFacetEntries`), but the tree offers → only when `hasChildren === true`
-(`client/src/features/ifinder-browser/components/IFinderTree.jsx:28` and `:98`). The mocked e2e and
-the unit tests do not see it, because the S6a fixtures `tree-root.json` / `tree-child.json` carry
-`hasChildren: true`. Once the client treats a missing `hasChildren` as "may have children", extend
-`browseFolders()` with → SharePoint, → Einkauf, ↓ Verträge, Enter (9 documents) and the
-real-server test with the subfolder calls (`sPath` `SharePoint`, then `SharePoint␟Einkauf`);
-the counts are in the list above.
+hid the Folder group. The index's folders: SharePoint (99) › Einkauf (61) › Archiv (45), Verträge
+(9) › 2025 (4), …; Vertrieb (38); Fileshare (33); Exchange (11). iFinder does not say whether a
+folder has subfolders, so every folder offers → until its answer comes back empty (Organisation,
+1 document, is such a leaf). The levels and counts the specs use are `FOLDER` in
+`tests/config/ifinder-e2e-scenario.mjs`; the guard test checks them against the index. The
+walkthrough opens folders by their chevrons (a click on the name chooses the folder), the
+real-server test by keyboard.
 
 A local container whose Playwright ffmpeg is not the version this Playwright expects cannot record
 ("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a
@@ -211,18 +207,23 @@ with `libvpx-vp9`; CI is not affected (`playwright install chromium` installs th
 
 ## Results of the run with the folders (2026-12-12)
 
-- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `13 passed (4.9m)`; 26 screens, four clips:
-  the main clip 67.3 s, the Undo clip 15.8 s, the kept-search clip 61.2 s, the folders clip 33.4 s
-  (1.0 MB `.mp4`, 5.3 MB `.webm`; chapters 16 at 1.6 s, 17 at 14.0 s, 18 at 22.2 s).
-- `npm run test:e2e:ifinder` with `CI=1`: `16 passed (59.4s)`, 8 tests × 2 projects; the folder
+Run after the S8 tree fix (every folder offers → unless `hasChildren` is `false`; an empty answer
+makes it a leaf), merged from `feat/ifinder-browser-s8` at 53db98b265.
+
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `13 passed (5.0m)`; 27 screens, four clips:
+  the main clip 65.2 s, the Undo clip 15.8 s, the kept-search clip 60.7 s, the folders clip 44.9 s
+  (1.3 MB `.mp4`, 6.9 MB `.webm`; chapters 16 at 1.8 s, 17 at 14.2 s, 18 at 23.5 s, 19 at 31.7 s).
+- `npm run test:e2e:ifinder` with `CI=1`: `16 passed (54.1s)`, 8 tests × 2 projects; the folder
   test passes in `root` and `subpath`.
 - `server/tests/e2e-ifinder-suite.test.js`: 7 of 7.
 - Screens 01–22 with the Folder group first and closed in the filter panel (desktop and the phone
   sheet): nothing looks wrong; the group takes one row above "Source".
-- One product bug: no folder can be opened against the real server (`hasChildren`, see
-  "Folders (S8)" above). Smaller things seen: the folder rows keep an empty indent where the
-  chevron would be; with a folder chosen the tree keeps the counts of the other folders (as the
-  other groups do for their own filter).
+- Seen in the new screens, none of it a failure: a folder offers → until it is opened, so a leaf
+  such as Organisation shows a chevron that goes away once its empty answer is in; the header
+  "9 documents in Verträge" names the folder, and the profile is "Verträge (SharePoint)" as well, so
+  the two read alike; the rows' paths show the last three levels ("Einkauf › Verträge › 2025"),
+  the chip the whole path; with a folder chosen the tree keeps the counts of the other folders (as
+  the other groups do for their own filter).
 
 ## Results of the run with the kept search (2026-12-12)
 

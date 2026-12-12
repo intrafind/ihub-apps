@@ -54,9 +54,10 @@ import {
  * read, the admin project editor, dark mode, German), 18–22 a kept search
  * (steps 12–15, {@link keepAndEditSearch}): "Keep this search" with a filter,
  * the search's row in the project, "Edit search" with the search restored,
- * another filter and a new name saved into the same item; 23–26 the folders
- * (steps 16–18, {@link browseFolders}): the Folder group open, a folder
- * chosen, a query inside it, and the tree in the filter sheet at phone width.
+ * another filter and a new name saved into the same item; 23–27 the folders
+ * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
+ * folders open, a subfolder chosen, a query inside it, and the tree in the
+ * filter sheet at phone width.
  * The videos: steps 1–8, a short Undo clip, the kept search and the folders
  * as clips of their own, so the main video stays about a minute.
  */
@@ -511,11 +512,15 @@ async function keepAndEditSearch(page, d, projectId) {
 
 /** The profile's name in the result heading of a browse. */
 const ALL_IN_PROFILE = `${TOTAL_HITS} documents in ${PROFILE_NAME}`;
-/** The folder the journey chooses, with its count (`FOLDER` of the scenario). */
-const CHOSEN_FOLDER = FOLDER.top.find(folder => folder.name === FOLDER.chosen);
-/** A folder's row in the tree: "SharePoint, 99 documents". */
+/** A folder's row in the tree: "SharePoint, 99 documents", "Organisation, 1 document". */
 const folderItem = (tree, folder) =>
-  tree.getByRole('treeitem', { name: `${folder.name}, ${folder.count} documents` });
+  tree.getByRole('treeitem', {
+    name: `${folder.name}, ${folder.count} document${folder.count === 1 ? '' : 's'}`
+  });
+/** The subfolder the journey chooses, with its count (`FOLDER` of the scenario). */
+const CHOSEN_FOLDER = { name: FOLDER.chosen.path.at(-1), count: FOLDER.chosen.count };
+/** The chosen folder's path as its chip and the screens show it: "SharePoint › Einkauf › Verträge". */
+const CHOSEN_PATH = FOLDER.chosen.path.join(' › ');
 
 /**
  * Open "Add documents" → iFinder and browse the profile without a query
@@ -535,12 +540,11 @@ async function browseProfile(page, d) {
 }
 
 /**
- * The journey of the folders, steps 16–18: browse the profile without a
- * query, open the Folder group (first among the filters), choose a folder
- * (newest first, the header names it, a chip "In: …"), then search inside it.
- *
- * Only the top level is shown: against the real server a folder cannot be
- * opened yet (E4 never sends `hasChildren: true`, which the tree waits for).
+ * The journey of the folders, steps 16–19: browse the profile without a
+ * query, open the Folder group (first among the filters), open a folder and
+ * a folder inside it (their subfolders load with their counts), choose a
+ * subfolder (newest first, the header names it, a chip "In: …" with its
+ * path), then search inside it.
  *
  * @param {import('@playwright/test').Page} page
  * @param {ScreensDirector|VideoDirector} d
@@ -567,44 +571,63 @@ async function browseFolders(page, d, projectId) {
     description: `A browse without a query lists all ${TOTAL_HITS} documents newest first; the Folder group, first among the filters, is open with iFinder's top folders ${FOLDER.top.map(folder => `${folder.name} (${folder.count})`).join(', ')} and the note "Counts include subfolders".`
   });
 
-  // 17 · Choose a folder.
-  await d.step(17, 'Choose a folder: its documents, newest first');
+  // 17 · Open a folder, then one inside it, by their chevrons (a click on the name chooses).
+  await d.step(17, 'Open a folder and one inside it: their subfolders load, with counts');
+  for (const level of FOLDER.opened) {
+    const item = folderItem(tree, { name: level.path.at(-1), count: level.count });
+    await d.click(item.locator('[data-tree-toggle]'));
+    await expect(item).toHaveAttribute('aria-expanded', 'true');
+    for (const child of level.children) await expect(folderItem(tree, child)).toBeVisible();
+  }
+  const deepest = FOLDER.opened.at(-1);
+  await d.point(folderItem(tree, { name: deepest.path.at(-1), count: deepest.count }), 1500);
+  await d.pause();
+  await d.shot({
+    slug: '24-subfolders-open',
+    title: 'Folders opened',
+    description: `${FOLDER.opened.map(level => level.path.at(-1)).join(' and then ')} are open: their subfolders loaded from iFinder with their counts (${deepest.children.map(folder => `${folder.name} ${folder.count}`).join(', ')}), indented under the folder they are in.`
+  });
+
+  // 18 · Choose the subfolder.
+  await d.step(18, 'Choose a subfolder: its documents, newest first');
   const chosen = folderItem(tree, CHOSEN_FOLDER);
   await d.click(chosen);
   await expect(chosen).toHaveAttribute('aria-selected', 'true');
-  const chip = dialog.getByText(`In: ${CHOSEN_FOLDER.name}`, { exact: true });
+  const chip = dialog.getByText(`In: ${CHOSEN_PATH}`, { exact: true });
   await expect(chip).toBeVisible();
   await expect(
     dialog.getByRole('heading', {
-      name: `${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}`
+      name: `${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}`,
+      exact: true
     })
   ).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('-modificationDate');
   await d.point(chip);
   await d.pause();
   await d.shot({
-    slug: '24-folder-chosen',
-    title: 'A folder chosen',
-    description: `"${CHOSEN_FOLDER.name}" is chosen: the header reads "${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}", the list is newest first, and the folder shows as the chip "In: ${CHOSEN_FOLDER.name}".`
+    slug: '25-subfolder-chosen',
+    title: 'A subfolder chosen',
+    description: `"${CHOSEN_FOLDER.name}" is chosen: the header reads "${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}", the list is newest first, and the chip "In: ${CHOSEN_PATH}" names its path.`
   });
 
-  // 18 · A query inside the folder.
-  await d.step(18, 'Search inside the folder');
+  // 19 · A query inside the folder.
+  await d.step(19, 'Search inside the folder');
   const searchBox = dialog.getByRole('searchbox', { name: 'Search documents in iFinder' });
   await d.type(searchBox, FOLDER.query);
   await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
   await expect(
     dialog.getByRole('heading', {
-      name: `${FOLDER.queryHits} results for "${FOLDER.query}" in ${PROFILE_NAME}`
+      name: `${FOLDER.queryHits} results for "${FOLDER.query}" in ${PROFILE_NAME}`,
+      exact: true
     })
   ).toBeVisible();
   await expect(chip).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('relevance');
   await d.pause();
   await d.shot({
-    slug: '25-search-in-folder',
+    slug: '26-search-in-folder',
     title: 'Searching inside a folder',
-    description: `The query "${FOLDER.query}" inside "${CHOSEN_FOLDER.name}": ${FOLDER.queryHits} results by relevance, the chip "In: ${CHOSEN_FOLDER.name}" still on, and the folder counts follow the query.`
+    description: `The query "${FOLDER.query}" inside "${CHOSEN_FOLDER.name}": ${FOLDER.queryHits} results by relevance, the chip "In: ${CHOSEN_PATH}" still on, and the folder counts follow the query.`
   });
 }
 
@@ -874,11 +897,16 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await sheet.getByRole('button', { name: 'Folder', exact: true }).click();
       const tree = sheet.getByRole('tree', { name: 'Folder' });
       for (const folder of FOLDER.top) await expect(folderItem(tree, folder)).toBeVisible();
+      // One folder open, so the indent of a level shows at this width too.
+      const [first] = FOLDER.opened;
+      const opened = folderItem(tree, { name: first.path[0], count: first.count });
+      await opened.locator('[data-tree-toggle]').click();
+      for (const child of first.children) await expect(folderItem(tree, child)).toBeVisible();
       await d.pause();
       await d.shot({
-        slug: '26-phone-folder-tree',
+        slug: '27-phone-folder-tree',
         title: 'Folders at phone width',
-        description: `At 390 px the Folder group sits first in the filter sheet, open with the top folders and their counts.`
+        description: `At 390 px the Folder group sits first in the filter sheet, with ${first.path[0]} open: its subfolders ${first.children.map(folder => `${folder.name} (${folder.count})`).join(' and ')} indented under it.`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
@@ -956,7 +984,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
   });
 
   // A short clip of its own, as the Undo clip.
-  test('video: browse a folder (steps 16–18)', async ({ browser }, testInfo) => {
+  test('video: browse a folder (steps 16–19)', async ({ browser }, testInfo) => {
     const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
     const d = new VideoDirector(page, startedAt);
     try {

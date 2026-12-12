@@ -106,17 +106,17 @@ export const TOTAL_HITS = 143;
 /**
  * The folders the specs browse (slice S8), as the stand-in lists them for
  * Ada without a query (`suiteCorpus()` sets `facetEntries`, so the stand-in
- * answers `getfacetentries`):
+ * answers `getfacetentries`). Each folder counts the documents in it and
+ * below it; a level lists its folders most documents first.
  *
- * - `top`: the top level, most documents first, each with the documents in it
- *   and below it;
- * - `chosen`: the folder the specs choose; `query` / `queryHits`: a query
- *   inside it and how many documents match.
+ * - `top`: the top level;
+ * - `opened`: the two folders the specs open, in order (SharePoint, then
+ *   Einkauf inside it), each with the subfolders iFinder answers;
+ * - `chosen`: the subfolder the specs choose (the second of Einkauf's, one ↓
+ *   from the first), with its path and count;
+ * - `leaf`: a folder without subfolders: opening it gets an empty answer;
+ * - `query` / `queryHits`: a query inside `chosen` and how many documents match.
  *
- * Only the top level: the browser cannot open a folder against the real
- * server yet (E4 never sends `hasChildren: true`, the tree waits for it; see
- * the S8 walkthrough notes in the S6c real-server concept). Below `SharePoint`
- * the index holds Einkauf (61) › Verträge (9) › 2025 (4).
  * `server/tests/e2e-ifinder-suite.test.js` checks the counts against the index.
  */
 export const FOLDER = Object.freeze({
@@ -125,9 +125,31 @@ export const FOLDER = Object.freeze({
     Object.freeze({ name: 'Fileshare', count: 33 }),
     Object.freeze({ name: 'Exchange', count: 11 })
   ]),
-  chosen: 'SharePoint',
+  opened: Object.freeze([
+    Object.freeze({
+      path: Object.freeze(['SharePoint']),
+      count: 99,
+      children: Object.freeze([
+        Object.freeze({ name: 'Einkauf', count: 61 }),
+        Object.freeze({ name: 'Vertrieb', count: 38 })
+      ])
+    }),
+    Object.freeze({
+      path: Object.freeze(['SharePoint', 'Einkauf']),
+      count: 61,
+      children: Object.freeze([
+        Object.freeze({ name: 'Archiv', count: 45 }),
+        Object.freeze({ name: 'Verträge', count: 9 }),
+        Object.freeze({ name: 'Lieferantenbewertung', count: 3 }),
+        Object.freeze({ name: 'Planung', count: 3 }),
+        Object.freeze({ name: 'Organisation', count: 1 })
+      ])
+    })
+  ]),
+  chosen: Object.freeze({ path: Object.freeze(['SharePoint', 'Einkauf', 'Verträge']), count: 9 }),
+  leaf: Object.freeze({ path: Object.freeze(['SharePoint', 'Einkauf', 'Organisation']), count: 1 }),
   query: 'hosting',
-  queryHits: 9
+  queryHits: 3
 });
 
 /**

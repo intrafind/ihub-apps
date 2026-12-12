@@ -57,6 +57,16 @@ import {
 /** A document of page 1 by its position (`ifinder-e2e-scenario.mjs`). */
 const doc = index => PAGE1[index];
 
+/** A folder's row in the tree: "SharePoint, 99 documents", "Organisation, 1 document". */
+const folderItem = (tree, folder) =>
+  tree.getByRole('treeitem', {
+    name: `${folder.name}, ${folder.count} document${folder.count === 1 ? '' : 's'}`
+  });
+
+/** The rows of an open folder's subfolders (its `group`, which follows the row). */
+const subfoldersOf = item =>
+  item.locator('xpath=following-sibling::*[@role="group"][1]').getByRole('treeitem');
+
 test.describe('iFinder browser against the real server', () => {
   test.beforeEach(async () => {
     await resetStandIn();
@@ -476,7 +486,7 @@ test.describe('iFinder browser against the real server', () => {
     }
   });
 
-  test('browses a folder: the Folder group lists the top folders iFinder answers, Enter chooses one, and the results reload newest first', async ({
+  test('browses folders: the Folder group lists the folders iFinder answers, → opens two levels, Enter chooses a subfolder, and the results reload newest first', async ({
     page
   }, testInfo) => {
     const base = basePathOf(testInfo);
@@ -498,43 +508,85 @@ test.describe('iFinder browser against the real server', () => {
       await folderGroup.click();
       const tree = filters.getByRole('tree', { name: 'Folder' });
       await expect(tree).toHaveAccessibleDescription('Counts include subfolders');
-      // In iFinder's order: most documents first.
+      // In iFinder's order: most documents first. Every folder offers → until it proves a leaf.
       await expect(tree.getByRole('treeitem')).toHaveText(
         FOLDER.top.map(folder => `${folder.name} ${folder.count}`)
       );
       for (const folder of FOLDER.top) {
-        await expect(
-          tree.getByRole('treeitem', { name: `${folder.name}, ${folder.count} documents` })
-        ).toHaveAttribute('aria-level', '1');
+        const item = folderItem(tree, folder);
+        await expect(item).toHaveAttribute('aria-level', '1');
+        await expect(item).toHaveAttribute('aria-expanded', 'false');
       }
 
-      // Opening a folder (→) is not checked here: E4 never says a folder has children
-      // (`hasChildren` is only ever `false`, at the depth limit), and the tree offers to open
-      // a folder only when it is `true`, so against the real server no folder opens yet.
-
-      // iFinder's folder call, as Ada, for the top level of the profile's folder facet.
-      const folderCalls = (await standInRequests()).filter(
-        request => request.query?.action === 'getfacetentries'
+      // → opens a folder: its subfolders load once, with their counts, and focus moves to the
+      // first. Twice: SharePoint, then Einkauf inside it.
+      const [first, second] = FOLDER.opened;
+      const sharePoint = folderItem(tree, { name: first.path[0], count: first.count });
+      await sharePoint.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'true');
+      const einkauf = folderItem(tree, { name: second.path.at(-1), count: second.count });
+      await expect(einkauf).toBeFocused();
+      await expect(subfoldersOf(sharePoint)).toHaveText(
+        first.children.map(folder => `${folder.name} ${folder.count}`)
       );
-      expect(folderCalls).toHaveLength(1);
-      expect(folderCalls[0].query).toMatchObject({ sName: 'navigationTree', sPath: '' });
-      expect(folderCalls[0].bearer.claims.sub).toBe(ADA.email);
-      expect(folderCalls[0].bearer.signedWithInstallationKey).toBe(true);
+      await page.keyboard.press('ArrowRight');
+      await expect(einkauf).toHaveAttribute('aria-expanded', 'true');
+      await expect(einkauf).toHaveAttribute('aria-level', '2');
+      await expect(subfoldersOf(einkauf)).toHaveText(
+        second.children.map(folder => `${folder.name} ${folder.count}`)
+      );
+      await expect(folderItem(tree, second.children[0])).toBeFocused();
+      await expect(folderItem(tree, second.children[0])).toHaveAttribute('aria-level', '3');
 
-      // Enter chooses the folder: the chip, the count in the header, newest first.
-      const chosen = FOLDER.top.find(folder => folder.name === FOLDER.chosen);
-      const chosenItem = tree.getByRole('treeitem', {
-        name: `${chosen.name}, ${chosen.count} documents`
-      });
-      await chosenItem.focus();
+      // iFinder's folder calls, as Ada: the top level, then each opened folder, once each.
+      const folderCalls = async () =>
+        (await standInRequests()).filter(request => request.query?.action === 'getfacetentries');
+      const calls = await folderCalls();
+      expect(calls.map(call => call.query.sPath)).toEqual([
+        '',
+        ...FOLDER.opened.map(level => level.path.join('\u001f'))
+      ]);
+      for (const call of calls) {
+        expect(call.query.sName).toBe('navigationTree');
+        expect(call.bearer.claims.sub).toBe(ADA.email);
+        expect(call.bearer.signedWithInstallationKey).toBe(true);
+      }
+
+      // A folder whose answer is empty is a leaf: no more →, and focus stays on it.
+      const leafName = FOLDER.leaf.path.at(-1);
+      const leaf = folderItem(tree, { name: leafName, count: FOLDER.leaf.count });
+      await expect(leaf).toHaveAttribute('aria-expanded', 'false');
+      await leaf.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(leaf).not.toHaveAttribute('aria-expanded', /.*/);
+      await expect(leaf).toBeFocused();
+      await expect(leaf.locator('[data-tree-toggle]')).toHaveCount(0);
+      expect((await folderCalls()).map(call => call.query.sPath)).toEqual([
+        '',
+        ...FOLDER.opened.map(level => level.path.join('\u001f')),
+        FOLDER.leaf.path.join('\u001f')
+      ]);
+
+      // ↓ from the first subfolder of Einkauf, then Enter: that folder is the filter.
+      const chosenName = FOLDER.chosen.path.at(-1);
+      const chosenItem = folderItem(tree, { name: chosenName, count: FOLDER.chosen.count });
+      await folderItem(tree, second.children[0]).focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(chosenItem).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(chosenItem).toHaveAttribute('aria-selected', 'true');
-      const chip = dialog.getByText(`In: ${chosen.name}`, { exact: true });
+      // The chip names the whole path; the header names the folder.
+      const chip = dialog.getByText(`In: ${FOLDER.chosen.path.join(' › ')}`, { exact: true });
       await expect(chip).toBeVisible();
-      await expect(count).toHaveText(`${chosen.count} documents in ${chosen.name}`);
+      await expect(count).toHaveText(`${FOLDER.chosen.count} documents in ${chosenName}`);
       await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('-modificationDate');
       const lastSearch = (await standInSearches()).at(-1);
-      expect(JSON.stringify(lastSearch.body.filters)).toContain(chosen.name);
+      // iFinder gets the folder as one value of the path facet, its levels joined by U+001F.
+      expect(lastSearch.body.filters).toContainEqual({
+        query: `(navigationTree:"${FOLDER.chosen.path.join('\u001f')}")`,
+        query_type: 'QueryStringQuery'
+      });
 
       // A query inside the folder keeps the folder.
       await search(dialog, FOLDER.query);
