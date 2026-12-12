@@ -31,11 +31,10 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   addProjectItem,
-  fetchPickerIFinderProfiles,
+  addProjectItems,
   fetchProjectChats,
   fetchProjectItemText,
   fetchProjects,
-  searchPickerIFinder,
   updateProjectMembers,
   uploadProjectItem
 } from '../../../client/src/api/endpoints/projects.js';
@@ -115,43 +114,46 @@ describe('user projects API', () => {
     });
   });
 
-  test('searches iFinder with q', async () => {
-    const requests = captureRequests({ data: { results: [] }, status: 200, headers: {} });
-    await searchPickerIFinder('contract', { limit: 5 });
+  // S6c: the old document picker's search and profile routes are gone from the
+  // client; documents are linked in one batch (E5), which the add dialog's
+  // iFinder browser cancels when it closes.
+  test('links iFinder documents in one batch with { items }', async () => {
+    const requests = captureRequests({
+      data: { items: [], added: [], alreadyMember: [], skipped: [] },
+      status: 201,
+      headers: {}
+    });
+    const items = [{ kind: 'ifinder-document', ref: { documentId: 'd1', searchProfile: 'legal' } }];
+    await addProjectItems('p1', items);
     expect(requests[0]).toMatchObject({
-      url: '/projects/pickers/ifinder/search',
-      params: { q: 'contract', limit: 5 }
+      url: '/projects/p1/items',
+      method: 'post',
+      data: JSON.stringify({ items })
     });
   });
 
-  // CR1: closing the picker or replacing a search cancels the request, and
-  // the server then stops its iFinder request.
-  test('passes the caller’s AbortSignal to the iFinder search and the profile list', async () => {
+  test('passes the caller’s AbortSignal to the batch add', async () => {
     const requests = captureRequests({
-      data: { items: [], profiles: [] },
-      status: 200,
+      data: { items: [], added: [], alreadyMember: [], skipped: [] },
+      status: 201,
       headers: {}
     });
     const controller = new AbortController();
-    await searchPickerIFinder('contract', { profile: 'legal', signal: controller.signal });
-    await fetchPickerIFinderProfiles({ signal: controller.signal });
-    expect(requests[0]).toMatchObject({
-      url: '/projects/pickers/ifinder/search',
-      params: { q: 'contract', profile: 'legal' }
+    await addProjectItems('p1', [{ kind: 'ifinder-document', ref: { documentId: 'd1' } }], {
+      signal: controller.signal
     });
-    expect(requests[0].params).not.toHaveProperty('signal');
     expect(requests[0].signal).toBe(controller.signal);
-    expect(requests[1].url).toBe('/projects/pickers/ifinder/profiles');
-    expect(requests[1].signal).toBe(controller.signal);
   });
 
-  test('a cancelled iFinder search rejects as cancelled and is not logged as an API error', async () => {
-    captureRequests({ data: { items: [] }, status: 200, headers: {} });
+  test('a cancelled batch add rejects as cancelled and is not logged as an API error', async () => {
+    captureRequests({ data: { items: [] }, status: 201, headers: {} });
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
     const controller = new AbortController();
     controller.abort();
     await expect(
-      searchPickerIFinder('contract', { signal: controller.signal })
+      addProjectItems('p1', [{ kind: 'ifinder-document', ref: { documentId: 'd1' } }], {
+        signal: controller.signal
+      })
     ).rejects.toMatchObject({ isCancelled: true });
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();

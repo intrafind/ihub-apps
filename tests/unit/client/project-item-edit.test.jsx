@@ -11,10 +11,11 @@ describe('editing an item', () => {
   const url = { kind: 'url', name: 'Docs', ref: { url: 'https://a.example', maxContentLength: 9 } };
 
   test('only link kinds have a reference to edit', () => {
-    for (const kind of ['url', 'page', 'ifinder-document', 'ifinder-query']) {
+    for (const kind of ['url', 'page', 'ifinder-query']) {
       expect(isEditableItem({ kind })).toBe(true);
     }
-    for (const kind of ['upload', 'office365', 'project-item', undefined]) {
+    // A linked iFinder document keeps its reference (S6c): rename and remove only.
+    for (const kind of ['upload', 'office365', 'project-item', 'ifinder-document', undefined]) {
       expect(isEditableItem({ kind })).toBe(false);
     }
     expect(isEditableItem(null)).toBe(false);

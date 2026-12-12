@@ -56,8 +56,7 @@ export const CLOUD_PROVIDER_TYPE_BY_KIND = Object.freeze({
  * tab creates; the text tab writes an `upload` item from pasted text.
  *
  * Two optional static flags shape the dialog around a tab
- * (`utils/itemDialogLayout.js`); no tab sets them yet, the iFinder browser
- * (S6b PR 2) will set both:
+ * (`utils/itemDialogLayout.js`); the iFinder browser's tab sets both:
  * - `wide: true` — the dialog becomes the wide sheet (`itemDialogModalSizing`);
  * - `ownsUsage: true` — the tab shows the project's usage itself (in its
  *   footer, with what it has selected as the pending segment), so the dialog
@@ -70,8 +69,17 @@ export const ITEM_DIALOG_TABS = Object.freeze([
   { id: 'text', kind: 'upload' },
   { id: 'url', kind: 'url' },
   { id: 'page', kind: 'page' },
-  { id: 'ifinder-document', kind: 'ifinder-document' },
-  { id: 'ifinder-query', kind: 'ifinder-query' },
+  // The iFinder browser (S6c): search, select and add documents. It replaced
+  // the two old tabs (one document, one saved search); saved searches come back
+  // through the browser with S7 and are edited in the edit dialog meanwhile.
+  // `kind` decides whether the tab is offered; `kinds` lists what it stands for.
+  {
+    id: 'ifinder',
+    kind: 'ifinder-document',
+    kinds: ['ifinder-document', 'ifinder-query'],
+    wide: true,
+    ownsUsage: true
+  },
   ...CLOUD_ITEM_KINDS.map(kind => ({ id: kind, kind })),
   { id: PROJECT_ITEM_KIND, kind: PROJECT_ITEM_KIND }
 ]);
@@ -83,6 +91,7 @@ const KIND_ICONS = Object.freeze({
   url: 'link',
   'web-file': 'document-text',
   page: 'document-text',
+  ifinder: 'magnifying-glass',
   'ifinder-document': 'magnifying-glass',
   'ifinder-query': 'magnifying-glass',
   office365: 'cloud',
@@ -310,10 +319,11 @@ export function textOf(value) {
  *
  * @param {string} tabId - One of {@link ITEM_DIALOG_TABS}.
  * @param {{name?: string, pinned?: boolean, text?: string, url?: string,
- *   pageId?: string, language?: string, documentId?: string, query?: string}} draft
+ *   pageId?: string, language?: string, query?: string, searchProfile?: string}} draft
  * @returns {{body: Object|null, error: null|string}} The body, or an error code
- *   (`textRequired`, `urlInvalid`, `pageRequired`, `documentRequired`,
- *   `queryRequired`, `unsupported`).
+ *   (`textRequired`, `urlInvalid`, `pageRequired`, `queryRequired`, `unsupported`).
+ *   iFinder documents are not built here: the iFinder browser sends them as one
+ *   batch (`addProjectItems`).
  *
  * @example
  * buildItemRequest('url', { url: 'https://example.com' })
@@ -340,21 +350,6 @@ export function buildItemRequest(tabId, draft = {}) {
       const ref = { pageId, ...(draft.language ? { language: draft.language } : {}) };
       return { body: { kind: 'page', ref, ...common }, error: null };
     }
-    case 'ifinder-document': {
-      // The id as iFinder named it, not trimmed: an id may hold spaces, and one cut short
-      // names another document (the server quotes and escapes it).
-      const documentId = typeof draft.documentId === 'string' ? draft.documentId : '';
-      if (!documentId.trim()) return fail('documentRequired');
-      const searchProfile = (draft.searchProfile || '').trim();
-      return {
-        body: {
-          kind: 'ifinder-document',
-          ref: { documentId, ...(searchProfile ? { searchProfile } : {}) },
-          ...common
-        },
-        error: null
-      };
-    }
     case 'ifinder-query': {
       const query = (draft.query || '').trim();
       if (!query) return fail('queryRequired');
@@ -376,17 +371,13 @@ export function buildItemRequest(tabId, draft = {}) {
 /**
  * The kinds of item whose reference can be changed after it was added: the
  * link kinds, whose content stays where it is (a URL, an iHub page, an iFinder
- * document or search). An uploaded or written document has no reference to
- * change, a cloud document and a document linked from another project are
- * picked again instead. Every item can still be edited for its name and its
- * "For the AI" setting.
+ * search). An uploaded or written document has no reference to change, a cloud
+ * document and a document linked from another project are picked again
+ * instead, and a linked iFinder document is added again through the iFinder
+ * browser (S6c). Every item can still be edited for its name and its "For the
+ * AI" setting.
  */
-export const EDITABLE_ITEM_KINDS = Object.freeze([
-  'url',
-  'page',
-  'ifinder-document',
-  'ifinder-query'
-]);
+export const EDITABLE_ITEM_KINDS = Object.freeze(['url', 'page', 'ifinder-query']);
 
 /**
  * Whether an item's reference can be changed, not only its name and its

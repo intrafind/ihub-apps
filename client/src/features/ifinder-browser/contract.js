@@ -440,6 +440,9 @@ export function assertBatchItems(items) {
  * @property {Array<{pointer: string, code: string, message: string}>} errors
  * @property {number|null} retryAfter - Seconds, from `Retry-After` (seconds or an HTTP date).
  * @property {boolean} timeout - The client gave up waiting (no answer).
+ * @property {string|null} requestId - The server's id of the failed request, for support: the
+ *   `X-Request-Id` header or the problem's `requestId`, when either is sent and is a plain
+ *   token ({@link requestIdOf}); `null` otherwise. The server does not send one yet (S1b adds it).
  */
 
 /**
@@ -450,6 +453,8 @@ export function assertBatchItems(items) {
  * @property {string[]} [available] - `INTEGRATION_SCOPE_NOT_ALLOWED`: profile ids.
  * @property {number} [limit] - `QUOTA_FILES`.
  * @property {number} [used] - `QUOTA_FILES`.
+ * @property {string[]} [documentIds] - `DOCUMENT_NOT_READABLE` (a smart collection's add,
+ *   refused as a whole): the documents the user cannot read.
  */
 
 // ─────────────────────────── normalisers ───────────────────────────
@@ -851,7 +856,8 @@ function problemDetailsOf(details) {
     ...(isNonEmptyString(details.reason) ? { reason: details.reason } : {}),
     ...(Array.isArray(details.available) ? { available: stringsOf(details.available) } : {}),
     ...(Number.isInteger(details.limit) && details.limit >= 0 ? { limit: details.limit } : {}),
-    ...(Number.isInteger(details.used) && details.used >= 0 ? { used: details.used } : {})
+    ...(Number.isInteger(details.used) && details.used >= 0 ? { used: details.used } : {}),
+    ...(Array.isArray(details.documentIds) ? { documentIds: stringsOf(details.documentIds) } : {})
   };
   return Object.keys(known).length > 0 ? known : null;
 }
@@ -877,6 +883,45 @@ function retryAfterOf(response) {
   return Number.isFinite(at) ? Math.max(0, Math.ceil((at - Date.now()) / 1000)) : null;
 }
 
+/** A token as support reads it: 1–64 letters, digits, `-`, `_` or `.`. */
+const PLAIN_TOKEN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Whether a value is a plain token: a string of 1–64 letters, digits, `-`,
+ * `_` or `.`. Request ids and error codes pass this test before they are
+ * shown, so nothing the server echoed from the request (a query, a path) can
+ * reach the screen through them.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ *
+ * @example
+ * isPlainToken('req_7f3a.1');      // true
+ * isPlainToken('<img onerror=x>'); // false
+ */
+export function isPlainToken(value) {
+  return typeof value === 'string' && PLAIN_TOKEN.test(value);
+}
+
+/**
+ * The id of a failed request, for the "Error code" line of a server error:
+ * the `X-Request-Id` response header when it is a plain token, else the
+ * problem's `requestId` when that is one ({@link isPlainToken}).
+ *
+ * @param {Object|null} response - The axios response of the failed call.
+ * @param {Problem|null} problem
+ * @returns {string|null}
+ */
+function requestIdOf(response, problem) {
+  const headers = response?.headers;
+  const header =
+    typeof headers?.get === 'function'
+      ? headers.get('x-request-id')
+      : (headers?.['x-request-id'] ?? headers?.['X-Request-Id']);
+  if (isPlainToken(header)) return header;
+  return isPlainToken(problem?.requestId) ? problem.requestId : null;
+}
+
 /** axios' codes for a request that ran into its own timeout. */
 const TIMEOUT_CODES = Object.freeze(['ECONNABORTED', 'ETIMEDOUT']);
 
@@ -900,6 +945,7 @@ export function browserErrorOf(error) {
     details: problemDetailsOf(problem?.details),
     errors: validationErrorsOf(problem?.errors),
     retryAfter: retryAfterOf(response),
-    timeout: !response && (error?.isTimeout === true || TIMEOUT_CODES.includes(transport?.code))
+    timeout: !response && (error?.isTimeout === true || TIMEOUT_CODES.includes(transport?.code)),
+    requestId: requestIdOf(response, problem)
   };
 }

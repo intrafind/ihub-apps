@@ -9,8 +9,10 @@
  * One sentinel search term, one sentinel document id and one sentinel e-mail
  * (the iFinder JWT subject, `jwtSubjectField: "email"`) run through:
  *
- *   - the project picker (`/api/projects/pickers/ifinder/search` and `/metadata`)
- *     with iFinder answering ok, no hits, 400, 500 and a dropped connection;
+ *   - the iFinder browser's search (E3, `POST /api/integrations/ifinder/documents/_search`)
+ *     with iFinder answering ok, no hits, 400, 500 and a dropped connection, and
+ *     its restore of a stored id (`documentIds`). Until S6c these ran through the
+ *     project picker (`/api/projects/pickers/ifinder/search` and `/metadata`);
  *   - `iFinderService.search` with a caller deadline (the timeout path);
  *   - the files routes (`/api/integrations/ifinder/files/:id[/content]`);
  *   - a saved search read for a chat (`ItemTextService` → `IFinderHandler`) ok,
@@ -100,6 +102,18 @@ const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 const { default: filesRoutes } = await import('../routes/integrations/files.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const browser = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+/** E3 as Ada: a search, or the restore of stored ids (the body the client sends). */
+const browserSearch = q => post(browser.url, '/documents/_search', { q }, { 'x-test-user': 'ada' });
+const browserRestore = documentIds =>
+  post(
+    browser.url,
+    '/documents/_search',
+    { q: '', documentIds, facets: false },
+    { 'x-test-user': 'ada' }
+  );
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const IFINDER_DEFINITION = JSON.parse(
@@ -283,8 +297,6 @@ async function run(what, step) {
 }
 
 const route = {
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata'),
   create: h.handlersFor('post', '/api/projects'),
   addItem: h.handlersFor('post', '/api/projects/:projectId/items'),
   patchItem: h.handlersFor('patch', '/api/projects/:projectId/items/:itemId'),
@@ -324,6 +336,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   stopObserving?.();
+  await browser.close();
   for (const level of LEVELS) logger[level] = originalLogger[level];
   integrationRegistry.get = originalRegistryGet;
   server.closeAllConnections?.();
@@ -399,14 +412,12 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     ['answers 500 with a body echoing the terms', 500, null],
     ['drops the connection', 'reset', null]
   ])(
-    'Given iFinder %s, when the project picker searches for the sentinel, then the sentinel is nowhere',
+    'Given iFinder %s, when the browser searches for the sentinel, then the sentinel is nowhere',
     async (_label, how, status) => {
       mode.search = how;
-      const { value: res } = await run('picker search', () =>
-        h.drive(route.search, { user: ADA, query: { q: QUERY } })
-      );
-      if (status) expect(res.statusCode).toBe(status);
-      else expect(res.statusCode).toBeGreaterThanOrEqual(400);
+      const { value: res } = await run('browser search', () => browserSearch(QUERY));
+      if (status) expect(res.status).toBe(status);
+      else expect(res.status).toBeGreaterThanOrEqual(400);
       expect(records.length).toBeGreaterThan(0);
       expect(where(QUERY)).toEqual(nowhere);
       expect(where(BODY)).toEqual(nowhere);
@@ -592,10 +603,8 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
 
 describe('Given the iFinder token is issued for the e-mail, when every reachable iFinder path runs, then no log line, event, audit entry or answer holds the e-mail', () => {
   test('search, metadata, files, saved search, document item and the chat tool', async () => {
-    await run('picker search', () => h.drive(route.search, { user: ADA, query: { q: 'lease' } }));
-    await run('picker metadata', () =>
-      h.drive(route.metadata, { user: ADA, query: { documentId: DOC } })
-    );
+    await run('browser search', () => browserSearch('lease'));
+    await run('browser restore', () => browserRestore([DOC]));
     await run('files details', () =>
       request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`)
     );
@@ -618,9 +627,10 @@ describe('Given the iFinder token is issued for the e-mail, when every reachable
 
 /** The steps that read the sentinel document; each must succeed before its leak is judged. */
 const STEPS = {
-  'the picker metadata lookup': async () => {
-    const res = await h.drive(route.metadata, { user: ADA, query: { documentId: DOC } });
-    expect(res.statusCode).toBe(200);
+  'the browser restoring the document (an _id: lookup)': async () => {
+    const res = await browserRestore([DOC]);
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(item => item.documentId)).toEqual([DOC]);
   },
   'the files details route': async () => {
     const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`);
@@ -733,10 +743,26 @@ describe('Given a sentinel document id, when iFinder refuses or cannot serve it,
     }
   );
 
-  test('Given the picker looks up a document iFinder does not find, then 404, so the error middleware does not log it as a failure', async () => {
+  // Until S6c the picker metadata lookup was checked here; the files details
+  // route and the batch add of the iFinder browser are the lookups that remain.
+  test('Given the files details route looks up a document iFinder does not find, then 404, so the error middleware does not log it as a failure', async () => {
     mode.metadata = 'empty';
-    const res = await h.drive(route.metadata, { user: ADA, query: { documentId: DOC } });
-    expect(res.statusCode).toBe(404);
+    const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`);
+    expect(res.status).toBe(404);
+    expect(where(DOC).logs).toEqual([]);
+  });
+
+  test('Given the batch add asks for a document iFinder does not find, then it is skipped and no log line holds the id', async () => {
+    mode.metadata = 'empty';
+    const created = await h.drive(route.create, { user: ADA, method: 'POST', body: { name: 'P' } });
+    const res = await h.drive(route.addItem, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: created.body.id },
+      body: { items: [{ kind: 'ifinder-document', ref: { documentId: DOC } }] }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.skipped).toEqual([{ documentId: DOC, code: 'NOT_FOUND' }]);
     expect(where(DOC).logs).toEqual([]);
   });
 });

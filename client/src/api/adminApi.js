@@ -805,8 +805,8 @@ export const addAdminProjectItem = async (projectId, item) => {
  * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
  *   then rejects with axios' cancellation, which `isAbort(error)` recognises.
  * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
- *   skipped: Array<{documentId: string, code: string}>}>} `items`: the project items of
- *   `added` only.
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the stored project items
+ *   of `added` and `alreadyMember`, in that order (only those of `added` are new).
  */
 export const addAdminProjectItems = async (projectId, items, { signal } = {}) => {
   const path = `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`;
@@ -974,37 +974,6 @@ export const fetchAdminProjectItemText = async (projectId, itemId, { maxChars = 
  */
 export const fetchProjectPickerPages = async () => {
   const response = await makeAdminApiCall('/projects/pickers/pages');
-  return Array.isArray(response.data?.items) ? response.data.items : [];
-};
-
-/**
- * Search iFinder for documents to link.
- *
- * @param {string} query
- * @param {{profile?: string, limit?: number}} [options]
- * @returns {Promise<Array<{documentId: string, title: string, mimeType?: string, url?: string}>>}
- */
-/**
- * The iFinder search profiles the admin may search in for the item picker.
- *
- * @returns {Promise<{profiles: Array<{id: string, name: string, isDefault: boolean}>,
- *   defaultProfile: string|null, fixed: boolean}>}
- */
-export const fetchProjectPickerIFinderProfiles = async () => {
-  const response = await makeAdminApiCall('/projects/pickers/ifinder/profiles');
-  const data = response.data || {};
-  return {
-    profiles: Array.isArray(data.profiles) ? data.profiles : [],
-    defaultProfile: data.defaultProfile || null,
-    fixed: data.fixed === true
-  };
-};
-
-export const searchProjectPickerIFinder = async (query, { profile, limit } = {}) => {
-  const params = new URLSearchParams({ q: query });
-  if (profile) params.set('profile', profile);
-  if (limit) params.set('limit', String(limit));
-  const response = await makeAdminApiCall(`/projects/pickers/ifinder/search?${params}`);
   return Array.isArray(response.data?.items) ? response.data.items : [];
 };
 

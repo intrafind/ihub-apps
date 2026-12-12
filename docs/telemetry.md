@@ -461,12 +461,12 @@ Security:
   `share_created`, `integration_not_granted`, `cross_origin_refused`,
   `jira_attachment_address_refused`. Derived from the audit log entries (and the tool approval
   answer); `integration_not_granted` counts a request of a user whose groups do not grant iFinder
-  (the project pickers, the iFinder browser routes, adding or changing an iFinder project item,
-  writing to a smart collection); `cross_origin_refused` counts a request to the iFinder browser
-  routes (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items`
-  with `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the
-  CORS allow-list names (a `*` names none). Reading a project that holds iFinder items is not
-  counted: such a reader sees the items as unavailable on every turn.
+  (the iFinder browser routes, adding or changing an iFinder project item, writing to a smart
+  collection); `cross_origin_refused` counts a request to the iFinder browser routes
+  (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items` with
+  `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the CORS
+  allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted:
+  such a reader sees the items as unavailable on every turn.
   `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
   user's Jira site: iHub did not send the user's token there (the attachment proxy and the
   `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
@@ -509,14 +509,12 @@ iHub product counters & gauges:
   item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
   unknown kind. A saved search that finds nothing is not unreadable
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
-  (seconds) of the interactive iFinder requests of the project picker
-  (`/api/projects/pickers/ifinder/*`) and the iFinder browser
+  (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
   `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
-  and sort orders, `search` for a search of the picker or of the browser, `facet_values` for the
-  values of one facet of the browser, `metadata`; `folder_children` comes with the browser's
-  folder route) and
+  and sort orders, `search` for a search of the browser, `facet_values` for the values of one facet
+  of the browser; `folder_children` comes with the browser's folder route) and
   `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
   read, the configured default is offered; or a profile's own facets could not be used, the
   fallback facets are answered), `invalid_query` (iFinder cannot parse the
@@ -528,10 +526,9 @@ iHub product counters & gauges:
   (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
   500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
-  browse, `restore` when it looks up a stored selection again (`documentIds`); the picker's
-  search carries no such label, nor do the refusals of the browser's gate, limiter and JSON
+  browse, `restore` when it looks up a stored selection again (`documentIds`); the refusals of the browser's gate, limiter and JSON
   check (`forbidden`, `not_configured`, `not_granted`, `rate_limited`, and `invalid_request` for
-  a body that is not JSON), which come before the body is read. The duration carries the operation, the search kind
+  a body that is not JSON) carry none: they come before the body is read. The duration carries the operation, the search kind
   and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
   iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`; the search
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes

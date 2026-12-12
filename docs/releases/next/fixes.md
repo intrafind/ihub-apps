@@ -71,7 +71,7 @@ id. A search profile is no longer logged either.
 
 **For:** users
 
-When iFinder failed, the iFinder pickers in a project often showed only this message:
+When iFinder failed, the iFinder search in a project often showed only this message:
 
 > A server error occurred. Please try again later.
 
@@ -79,7 +79,7 @@ They now say what happened: iFinder cannot read the search, you may not use the 
 iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
 - A saved search that finds nothing now counts as "no matches now", not as a removed item.
-- If you close the picker, pick another search profile or start a different search while one
+- If you close the search, pick another search profile or start a different search while one
   runs, iHub stops the iFinder request it no longer needs.
 - A search that timed out is not sent a second time.
 

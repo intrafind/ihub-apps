@@ -1,0 +1,10 @@
+{
+  "type": "urn:ihub:problem:DOCUMENT_NOT_READABLE",
+  "title": "The document cannot be read.",
+  "status": 403,
+  "detail": "You cannot read this document in iFinder, so it cannot be added",
+  "code": "DOCUMENT_NOT_READABLE",
+  "details": {
+    "documentIds": ["sharepoint-vertrieb:ae3677d2-dbd9-20b1-92f8-6748906172be"]
+  }
+}

@@ -11,7 +11,8 @@
  *
  * Two layers are tested:
  *  - the mapping itself, as a table over statuses and kinds;
- *  - the old picker search route (`GET /api/projects/pickers/ifinder/search`)
+ *  - the search of the iFinder browser (E3, `POST /api/integrations/ifinder/documents/_search`;
+ *    until S6c the old picker search `GET /api/projects/pickers/ifinder/search`)
  *    against a stand-in iFinder that answers 400, 403, 429, 503 or 504 with a
  *    body holding a sentinel, refuses the connection, or never answers.
  *
@@ -91,9 +92,15 @@ async function closedPortUrl() {
   return `http://127.0.0.1:${port}`;
 }
 
-const searchRoute = h.handlersFor('get', '/api/projects/pickers/ifinder/search');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const app = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+/** E3 as Ada. */
+const search = q => post(app.url, '/documents/_search', { q }, { 'x-test-user': 'ada' });
 
 afterAll(async () => {
+  await app.close();
   server.closeAllConnections?.();
   await new Promise(resolve => server.close(resolve));
   await h.close();
@@ -235,11 +242,11 @@ describe('toServiceError: one mapping of iFinder failures (plan 4.4)', () => {
 /** Every string of an answer, flattened, to look for the sentinel in. */
 const textOf = value => JSON.stringify(value);
 
-describe('Given iFinder fails a picker search, then the answer names the cause and never the upstream body', () => {
-  test('Given iFinder answers 400, when the picker searches, then the answer is 400 VALIDATION_FAILED with pointer `/q`', async () => {
+describe('Given iFinder fails a search of the browser, then the answer names the cause and never the upstream body', () => {
+  test('Given iFinder answers 400, when the user searches, then the answer is 400 VALIDATION_FAILED with pointer `/q`', async () => {
     mode.search = 400;
-    const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease AND (' } });
-    expect(res.statusCode).toBe(400);
+    const res = await search('lease AND (');
+    expect(res.status).toBe(400);
     expect(res.body.code).toBe('VALIDATION_FAILED');
     expect(res.body.errors).toEqual([
       expect.objectContaining({ pointer: '/q', code: 'QUERY_SYNTAX' })
@@ -253,39 +260,39 @@ describe('Given iFinder fails a picker search, then the answer names the cause a
     ['answers 503', { search: 503 }, 503, 'SERVICE_UNAVAILABLE', '5'],
     ['answers 504', { search: 504 }, 502, 'UPSTREAM_ERROR', undefined]
   ])(
-    'Given iFinder %s, when the picker searches, then the answer is %i %s',
+    'Given iFinder %s, when the user searches, then the answer is %i %s',
     async (_label, how, status, code, retryAfter) => {
       mode = { ...mode, ...how };
-      const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-      expect(res.statusCode).toBe(status);
+      const res = await search('lease');
+      expect(res.status).toBe(status);
       expect(res.body.code).toBe(code);
-      expect(res.headers['retry-after']).toBe(retryAfter);
+      expect(res.headers.get('retry-after') ?? undefined).toBe(retryAfter);
       expect(textOf(res.body)).not.toContain(BODY_SENTINEL);
     }
   );
 
-  test('Given iFinder refuses the connection, when the picker searches, then the answer is 502 UPSTREAM_ERROR (unreachable)', async () => {
+  test('Given iFinder refuses the connection, when the user searches, then the answer is 502 UPSTREAM_ERROR (unreachable)', async () => {
     h.setPlatform({
       iFinder: { baseUrl: await closedPortUrl(), defaultSearchProfile: 'standard', timeout: 400 }
     });
-    const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(502);
+    const res = await search('lease');
+    expect(res.status).toBe(502);
     expect(res.body.code).toBe('UPSTREAM_ERROR');
     expect(res.body.details).toEqual({ reason: 'unreachable' });
   });
 
-  test('Given iFinder never answers, when the picker searches, then the answer is 504 TIMEOUT after the deadline', async () => {
+  test('Given iFinder never answers, when the user searches, then the answer is 504 TIMEOUT after the deadline', async () => {
     mode.search = 'hang';
     const started = Date.now();
-    const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(504);
+    const res = await search('lease');
+    expect(res.status).toBe(504);
     expect(res.body.code).toBe('TIMEOUT');
     expect(Date.now() - started).toBeLessThan(5000);
   });
 
   test('Given iFinder answers, then the search is asked exactly once (no retry of a refusal)', async () => {
     mode.search = 403;
-    await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
+    await search('lease');
     expect(searches).toBe(1);
   });
 });

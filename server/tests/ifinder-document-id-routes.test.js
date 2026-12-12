@@ -9,8 +9,11 @@
  * control C10, finding K10). `ifinder-document-id.test.js` covers the rule and
  * the service; this file drives the routes a client can call:
  *
- *   - `POST /api/projects/:projectId/items` (an `ifinder-document` reference),
- *   - `GET /api/projects/pickers/ifinder/metadata?documentId=`,
+ *   - `POST /api/projects/:projectId/items` (an `ifinder-document` reference,
+ *     and the batch add `{ items }` of the iFinder browser),
+ *   - the restore of the iFinder browser's search (E3,
+ *     `POST /api/integrations/ifinder/documents/_search` with `documentIds`); until S6c
+ *     the picker metadata lookup (`GET /api/projects/pickers/ifinder/metadata`) was here,
  *   - `GET /api/integrations/ifinder/files/:id` and `…/content`,
  *   - adding a document to a smart collection (the existence check).
  *
@@ -47,6 +50,10 @@ const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 const { default: filesRoutes } = await import('../routes/integrations/files.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const browser = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+afterAll(() => browser.close());
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const IFINDER_DEFINITION = JSON.parse(
@@ -68,7 +75,6 @@ const route = {
   addItem: h.handlersFor('post', '/api/projects/:projectId/items'),
   getItem: h.handlersFor('get', '/api/projects/:projectId/items/:itemId'),
   patchItem: h.handlersFor('patch', '/api/projects/:projectId/items/:itemId'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata'),
   addCollection: h.handlersFor('post', '/api/projects/_collections'),
   getProject: h.handlersFor('get', '/api/projects/:projectId')
 };
@@ -144,6 +150,19 @@ async function newProject() {
 const addItem = (projectId, body) =>
   drive(route.addItem, { user: ADA, method: 'POST', params: { projectId }, body });
 
+/** The batch add of the iFinder browser, one entry. */
+const addBatch = (projectId, documentId) =>
+  addItem(projectId, { items: [{ kind: 'ifinder-document', ref: { documentId } }] });
+
+/** The restore of E3 (the body the client sends for a stored selection). */
+const restore = documentIds =>
+  post(
+    browser.url,
+    '/documents/_search',
+    { q: '', documentIds, facets: false },
+    { 'x-test-user': 'ada' }
+  );
+
 const originalRegistryGet = integrationRegistry.get;
 afterAll(async () => {
   integrationRegistry.get = originalRegistryGet;
@@ -176,10 +195,25 @@ describe('Given a hostile document id, when a client sends it to any route that 
     expect(stored.items || []).toEqual([]);
   });
 
-  test.each(HOSTILE)('%s to the picker metadata lookup', async (_label, id) => {
-    const res = await drive(route.metadata, { user: ADA, query: { documentId: id } });
+  test.each(HOSTILE)('%s in a batch add', async (_label, id) => {
+    const projectId = await newProject();
+    ifinder.reset();
+    const res = await addBatch(projectId, id);
     expect(res.statusCode).toBe(400);
+    expect(res.body.errors.map(error => error.pointer)).toEqual(['/items/0/ref/documentId']);
     expect(ifinder.requests).toEqual([]);
+    const stored = await getProjectRepository().get(projectId);
+    expect(stored.items || []).toEqual([]);
+  });
+
+  // E3 reads the caller's profile list before it reads the body, so that read may happen; no
+  // search is sent, and no request to iFinder holds the id.
+  test.each(HOSTILE)('%s to the restore of the browser search', async (_label, id) => {
+    const res = await restore([id]);
+    expect(res.status).toBe(400);
+    expect(res.headers.get('content-type')).toMatch(/^application\/problem\+json/);
+    expect(ifinder.calls('search')).toEqual([]);
+    expect(ifinder.requests.filter(entry => JSON.stringify(entry).includes(id))).toEqual([]);
   });
 
   // A lone surrogate cannot be written into a URL (`encodeURIComponent` throws,
@@ -217,12 +251,13 @@ describe('Given a hostile document id, when a client sends it to any route that 
   });
 
   test('the answer names the rule, not the id', async () => {
-    const res = await drive(route.metadata, {
-      user: ADA,
-      query: { documentId: 'leak-marker\nsecond line' }
-    });
-    expect(res.statusCode).toBe(400);
-    expect(JSON.stringify(res.body)).not.toContain('leak-marker');
+    const projectId = await newProject();
+    const batch = await addBatch(projectId, 'leak-marker\nsecond line');
+    expect(batch.statusCode).toBe(400);
+    expect(JSON.stringify(batch.body)).not.toContain('leak-marker');
+    const restored = await restore(['leak-marker\nsecond line']);
+    expect(restored.status).toBe(400);
+    expect(JSON.stringify(restored.body)).not.toContain('leak-marker');
   });
 });
 
@@ -234,9 +269,12 @@ describe('Given a real document id, when it is added or looked up, then it reach
     expect(res.body.ref.documentId).toBe(id);
   });
 
-  test.each(REAL)('%s is looked up by the picker', async (_label, id, query) => {
-    const res = await drive(route.metadata, { user: ADA, query: { documentId: id } });
-    expect(res.statusCode).toBe(200);
+  test.each(REAL)('%s is looked up by the batch add', async (_label, id, query) => {
+    const projectId = await newProject();
+    ifinder.reset();
+    const res = await addBatch(projectId, id);
+    expect(res.statusCode).toBe(201);
+    expect(res.body.added).toEqual([id]);
     const [search] = ifinder.calls('search');
     // Quoted, every Lucene special character escaped, as iFinder escapes it.
     expect(search.body.query.query).toBe(query);
@@ -299,11 +337,18 @@ describe('Given a document id with query syntax, when a route takes it, then iFi
       widened: entry.widened === true
     }));
 
-  test.each(ADVERSARIAL)('%s is looked up by the picker', async (_label, id, query) => {
-    const res = await drive(route.metadata, { user: ADA, query: { documentId: id } });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.documentId).toBe(id);
-    expect(res.body.title).toMatch(/^Title of /);
+  test.each(ADVERSARIAL)('%s is looked up by the batch add', async (_label, id, query) => {
+    const projectId = await newProject();
+    ifinder.reset();
+    const res = await addBatch(projectId, id);
+    expect(res.statusCode).toBe(201);
+    expect(res.body.added).toEqual([id]);
+    const stored = await getProjectRepository().get(projectId);
+    // Named from iFinder's title, not the id; the item name is cleaned
+    // (`itemInfo.js`), which turns an ideographic space into a plain one.
+    expect(stored.items.map(item => [item.ref.documentId, item.name])).toEqual([
+      [id, expect.stringMatching(/^Title of /)]
+    ]);
     expect(idSearches()).toEqual([{ query, ids: [id], widened: false }]);
   });
 
@@ -392,9 +437,14 @@ describe('Given a document id with query syntax, when a route takes it, then iFi
     ]);
     expect(ifinder.documentIdsOf(collectionId(1))).toEqual([]);
 
-    const lookup = await drive(route.metadata, { user: ADA, query: { documentId: id } });
-    expect(lookup.statusCode).toBeGreaterThanOrEqual(400);
-    expect(JSON.stringify(lookup.body)).not.toContain('Secret plans');
+    const projectId = await newProject();
+    const batch = await addBatch(projectId, id);
+    expect(batch.statusCode).toBe(200);
+    expect(batch.body.added).toEqual([]);
+    expect(batch.body.skipped).toEqual([{ documentId: id, code: 'NOT_FOUND' }]);
+    expect(JSON.stringify(batch.body)).not.toContain('Secret plans');
+    const stored = await getProjectRepository().get(projectId);
+    expect(stored.items || []).toEqual([]);
   });
 
   test('the fake iFinder answers an id that broke out of its phrase with every document (the control case)', async () => {
@@ -420,17 +470,21 @@ describe('Given a document id with query syntax, when a route takes it, then iFi
   });
 });
 
-describe('Given an id with spaces around it, when the picker looks it up, then the lookup and the stored item name the same id', () => {
+describe('Given an id with spaces around it, when the batch add looks it up, then the lookup and the stored item name the same id', () => {
   const PADDED = ' Confluence page 42 ';
 
-  test('the picker sends the id as typed, spaces included, and answers with that id', async () => {
+  test('the batch add sends the id as typed, spaces included, and stores that id', async () => {
     ifinder.addDocument(PADDED, { title: 'Padded' });
     ifinder.addDocument('Confluence page 42', { title: 'Unpadded' });
+    const projectId = await newProject();
     ifinder.reset();
-    const res = await drive(route.metadata, { user: ADA, query: { documentId: PADDED } });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.documentId).toBe(PADDED);
-    expect(res.body.title).toBe('Padded');
+    const res = await addBatch(projectId, PADDED);
+    expect(res.statusCode).toBe(201);
+    expect(res.body.added).toEqual([PADDED]);
+    const stored = await getProjectRepository().get(projectId);
+    expect(stored.items.map(item => [item.ref.documentId, item.name])).toEqual([
+      [PADDED, 'Padded']
+    ]);
     const [search] = ifinder.calls('search');
     expect(search.body.query.query).toBe('_id:" Confluence page 42 "');
     expect(search.ids).toEqual([PADDED]);
@@ -447,21 +501,33 @@ describe('Given an id with spaces around it, when the picker looks it up, then t
     ['nothing', undefined],
     ['the empty string', ''],
     ['a list of ids', ['doc-a', 'doc-b']]
-  ])('a lookup with %s as the id is refused with 400', async (_label, documentId) => {
-    const res = await drive(route.metadata, { user: ADA, query: { documentId } });
+  ])('a batch entry with %s as the id is refused with 400', async (_label, documentId) => {
+    const projectId = await newProject();
+    ifinder.reset();
+    const res = await addBatch(projectId, documentId);
     expect(res.statusCode).toBe(400);
     expect(ifinder.requests).toEqual([]);
   });
 });
 
-describe('Given an id iFinder does not know, when the picker looks it up, then 404, not a server error', () => {
-  test.each([
+describe('Given an id iFinder does not know, then it is not found, not a server error', () => {
+  const UNKNOWN = [
     ['an id', 'no-such-doc'],
     ['an id that reads like an error', 'q3 timeout memo']
-  ])('%s', async (_label, id) => {
-    const res = await drive(route.metadata, { user: ADA, query: { documentId: id } });
-    expect(res.statusCode).toBe(404);
-    expect(res.body.code).toBe('NOT_FOUND');
+  ];
+
+  test.each(UNKNOWN)('%s is skipped by the batch add', async (_label, id) => {
+    const projectId = await newProject();
+    const res = await addBatch(projectId, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.body.skipped).toEqual([{ documentId: id, code: 'NOT_FOUND' }]);
+  });
+
+  test.each(UNKNOWN)('%s is a 404 at the files details route', async (_label, id) => {
+    const res = await request(filesApp()).get(
+      `/api/integrations/ifinder/files/${encodeURIComponent(id)}`
+    );
+    expect(res.status).toBe(404);
   });
 });
 

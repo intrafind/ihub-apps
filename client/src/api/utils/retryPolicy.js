@@ -14,7 +14,7 @@
  * second attempt doubles the wait (up to a minute) for an answer that is just
  * as unlikely to come.
  */
-const NO_TIMEOUT_RETRY_PATHS = [/\/integrations\/ifinder\//, /\/projects\/pickers\/ifinder\//];
+const NO_TIMEOUT_RETRY_PATHS = [/\/integrations\/ifinder\//];
 
 /**
  * Whether a request was cancelled by its caller (its `AbortSignal` fired:
@@ -49,7 +49,7 @@ export function isRequestTimeout(error) {
  * @returns {boolean}
  *
  * @example
- * shouldRetryOnce({ config: { method: 'get', url: '/projects/pickers/ifinder/search' }, code: 'ECONNABORTED' });
+ * shouldRetryOnce({ config: { method: 'get', url: '/integrations/ifinder/profiles' }, code: 'ECONNABORTED' });
  * // false
  */
 export function shouldRetryOnce(error) {

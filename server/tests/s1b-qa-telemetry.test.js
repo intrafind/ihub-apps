@@ -246,11 +246,15 @@ describe('Given a span that names a document or a profile, then the ids are repl
     }
   );
 
-  test('Given the old picker routes, when their SERVER span is redacted, then the document id and query in the query string are gone', () => {
-    const target = `/api/projects/pickers/ifinder/metadata?documentId=${SENTINEL_ID}&profile=${SENTINEL_PROFILE}`;
+  // Ran on the old picker metadata route (`?documentId=…&profile=…`) until S6c removed it. E2 is
+  // the inbound route that names a profile and takes a query string; whatever a client puts in
+  // the query (here a document id), the query is dropped.
+  test('Given the profile read of the browser (E2) with a query string, when its SERVER span is redacted, then the profile in the path and the id in the query are gone', () => {
+    const target = `/api/integrations/ifinder/profiles/${SENTINEL_PROFILE}?lang=de&documentId=${SENTINEL_ID}`;
     const span = spanOf(
-      'GET /api/projects/pickers/ifinder/metadata',
+      'GET /api/integrations/ifinder/profiles/:profileId',
       {
+        'url.path': target.split('?')[0],
         'http.target': target,
         'url.query': target.split('?')[1],
         'http.url': `https://ihub.example.com${target}`
@@ -261,6 +265,7 @@ describe('Given a span that names a document or a profile, then the ids are repl
     const text = JSON.stringify(span);
     expect(text).not.toContain(SENTINEL_ID);
     expect(text).not.toContain(SENTINEL_PROFILE);
+    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/profiles/{profile}');
   });
 
   test('Given a value that is not a string, when the ids are redacted, then it is returned unchanged', () => {
@@ -269,8 +274,11 @@ describe('Given a span that names a document or a profile, then the ids are repl
   });
 
   test('Given a path without ids, when the ids are redacted, then it is unchanged', () => {
-    expect(redactIdSegments('/api/projects/pickers/ifinder/search')).toBe(
-      '/api/projects/pickers/ifinder/search'
+    expect(redactIdSegments('/api/integrations/ifinder/documents/_search')).toBe(
+      '/api/integrations/ifinder/documents/_search'
+    );
+    expect(redactIdSegments('/api/integrations/ifinder/profiles')).toBe(
+      '/api/integrations/ifinder/profiles'
     );
   });
 });

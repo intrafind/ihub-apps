@@ -26,7 +26,7 @@ const IDENTITY_KEYS = new Set([
 
 /**
  * Keys whose value is a request URL: logged without the query string, which
- * can carry search terms (`/api/projects/pickers/ifinder/search?q=…`).
+ * can carry search terms (`/api/admin/search?q=…`).
  */
 const URL_KEYS = new Set(['url', 'originalurl']);
 

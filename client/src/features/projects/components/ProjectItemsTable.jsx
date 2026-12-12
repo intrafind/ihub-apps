@@ -65,6 +65,12 @@ function AiAccessBadge({ item }) {
   );
 }
 
+/** The "New" badge of a row just added from iFinder. */
+const NEW_BADGE_CLASS = 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-200'; // palette-ok: no token has these pairs (bg-primary-subtle-strong is primary-900 at 50 %)
+
+/** The background of a row just added from iFinder (with its "New" badge). */
+const NEW_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/30'; // palette-ok: on the table's fixed surface, whose text is fixed too; no token has this tint
+
 /**
  * The items of a project with their status and the actions that fit it:
  * preview the text, retry a failed picked item, refresh a stale or picked one,
@@ -103,6 +109,12 @@ function AiAccessBadge({ item }) {
  * @param {(ids: Set<string>) => void} [props.onSelectionChange]
  * @param {Object<string, Object>} [props.estimates] - The items of a token estimate by item
  *   id; adds a column with each item's tokens and whether it belongs in the prompt.
+ * @param {Set<string>} [props.newItemIds] - Items just added from iFinder: their rows
+ *   show "New" until the banner that offers Undo is dismissed (S6c).
+ * @param {import('react').ReactNode} [props.emptyAction] - A button in the empty state
+ *   ("Search iFinder").
+ * @param {{id: string}|null} [props.revealItem] - A request to show this item: the table turns
+ *   to the page that holds it ("Show" of the iFinder banner); a new object asks again.
  * @returns {JSX.Element}
  */
 function ProjectItemsTable({
@@ -121,7 +133,10 @@ function ProjectItemsTable({
   onDownloadOriginal,
   selectedIds,
   onSelectionChange,
-  estimates
+  estimates,
+  newItemIds,
+  emptyAction,
+  revealItem = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
@@ -191,9 +206,16 @@ function ProjectItemsTable({
       sortable: true,
       sortAccessor: item => (item.name || '').toLowerCase(),
       render: item => (
-        <div className="min-w-0">
+        <div className="min-w-0" data-item-id={item.id}>
           <div className="text-sm font-medium text-gray-900 dark:text-gray-100 break-words">
             {item.name}
+            {newItemIds?.has(item.id) && (
+              <span
+                className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 align-middle text-xs font-medium ${NEW_BADGE_CLASS}`}
+              >
+                {t('projects.items.newBadge', 'New')}
+              </span>
+            )}
           </div>
           {item.ref?.url && (
             <div className="text-xs text-gray-500 dark:text-gray-400 truncate">{item.ref.url}</div>
@@ -328,6 +350,10 @@ function ProjectItemsTable({
       getRowId={item => item.id}
       actions={actions}
       density="compact"
+      revealRow={revealItem}
+      rowClassName={
+        newItemIds?.size ? item => (newItemIds.has(item.id) ? NEW_ROW_CLASS : '') : undefined
+      }
       empty={{
         icon: 'folder-open',
         title: t('projects.items.empty', 'No items yet'),
@@ -336,7 +362,8 @@ function ProjectItemsTable({
           : t(
               'projects.items.emptyHint',
               'Add files, text, web pages, $t(product.nameShort) pages, cloud or iFinder documents.'
-            )
+            ),
+        action: readOnly ? undefined : emptyAction
       }}
     />
   );

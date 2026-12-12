@@ -5,10 +5,13 @@
  * The search profile a request names is checked like a profile picked in the
  * chat input (`iFinderScopes.validateScope`).
  *
- *  - The project pickers (`/api/projects/pickers/ifinder/search` and
- *    `/metadata`) behave like the chat input's picker: when the installation
- *    pins its default (`allowUserSearchProfileChange: false`), a request naming
- *    another profile searches the pinned one.
+ *  - The iFinder browser's search (E3, `POST /api/integrations/ifinder/documents/_search`)
+ *    never replaces a profile either: when the installation pins its default
+ *    (`allowUserSearchProfileChange: false`), a request naming another profile is
+ *    refused with the pinned one as the only one available, and a request
+ *    naming none searches the pinned one. (The project pickers it replaces,
+ *    gone with S6c, searched the pinned profile instead, as the chat input's
+ *    check `validateScope` still does: `integrationScopes.test.js`.)
  *  - The files routes (`/api/integrations/ifinder/files/:id?scope=&appId=`)
  *    never replace a profile (reviewer finding M1): a document request names
  *    the profile the document was found in, so a profile the user may not ask
@@ -20,7 +23,7 @@
  *  - When the user's own list of profiles cannot be read, the files routes
  *    accept only the configured default and an app's profile: a profile whose
  *    access cannot be confirmed is not passed on (fail-closed), while the chat
- *    input's picker keeps passing it on to the search.
+ *    input's check keeps passing it on.
  *
  * Unless a test says otherwise, iFinder lists the user's profiles as
  * `standard`, `legal` and `secret` (`USER_PROFILES`).
@@ -42,7 +45,7 @@ import { createHarness } from './helpers/ifinderTierHarness.js';
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
 
 const h = await createHarness({ users: [ADA] });
-const { ifinder, drive } = h;
+const { ifinder } = h;
 const { default: integrationRegistry } =
   await import('../services/integrations/definitions/IntegrationRegistry.js');
 const { registerConnector } =
@@ -54,6 +57,11 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: iFinderSearchProfiles } =
   await import('../services/integrations/iFinderSearchProfiles.js');
 const { fetchSourceFile } = await import('../services/chatFiles/fileSources.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { startBrowserApp, get, post } = await import('./helpers/ifinderBrowserApp.js');
+const { default: iFinderScopes } = await import('../services/integrations/scopes/iFinderScopes.js');
+const browser = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+const AS_ADA = { 'x-test-user': 'ada' };
 
 /** The search profiles iFinder lists for the user, unless a test makes the list unreadable. */
 const USER_PROFILES = ['standard', 'legal', 'secret'];
@@ -73,10 +81,10 @@ const IFINDER_DEFINITION = JSON.parse(
   )
 );
 
-const route = {
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata')
-};
+/** E3 as Ada. */
+const browserSearch = body => post(browser.url, '/documents/_search', body, AS_ADA);
+/** E2 as Ada. */
+const browserProfile = profileId => get(browser.url, `/profiles/${profileId}`, AS_ADA);
 
 /** The profiles of the searches iFinder received, in order. */
 const searchedProfiles = () =>
@@ -118,7 +126,10 @@ function allowList() {
 }
 
 const originalRegistryGet = integrationRegistry.get;
-after(() => h.close());
+after(async () => {
+  await browser.close();
+  await h.close();
+});
 beforeEach(() => {
   h.reset();
   ifinder.setSearchProfiles(USER_PROFILES);
@@ -132,31 +143,28 @@ afterEach(() => {
   integrationRegistry.get = originalRegistryGet;
 });
 
-describe('Given a pinned profile P and a request naming profile Q, when the picker searches, then iFinder receives P', () => {
-  it('the picker search sends the pinned profile, not the requested one', async () => {
+describe('Given a pinned profile P and a request naming profile Q, when the browser searches, then it refuses Q and never searches it', () => {
+  it('the browser search refuses Q with 403 INTEGRATION_SCOPE_NOT_ALLOWED and P as the one available, before any search', async () => {
     pinProfile();
-    const res = await drive(route.search, {
-      user: ADA,
-      query: { q: 'lease', profile: 'other' }
-    });
-    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const res = await browserSearch({ q: 'lease', profileId: 'other' });
+    assert.equal(res.status, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED');
+    assert.deepEqual(res.body.details, { available: ['pinned'] });
+    assert.deepEqual(searchedProfiles(), []);
+  });
+
+  it('a search without a profile searches the pinned one', async () => {
+    pinProfile();
+    const res = await browserSearch({ q: 'lease' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.profileId, 'pinned');
     assert.deepEqual(searchedProfiles(), ['pinned']);
   });
 
-  it('the picker metadata lookup sends the pinned profile, not the requested one', async () => {
+  it('a search naming P searches P', async () => {
     pinProfile();
-    const res = await drive(route.metadata, {
-      user: ADA,
-      query: { documentId: 'doc-a', profile: 'other' }
-    });
-    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-    assert.deepEqual(searchedProfiles(), ['pinned']);
-  });
-
-  it('a search without a profile searches the pinned one too', async () => {
-    pinProfile();
-    const res = await drive(route.search, { user: ADA, query: { q: 'lease' } });
-    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    const res = await browserSearch({ q: 'lease', profileId: 'pinned' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.deepEqual(searchedProfiles(), ['pinned']);
   });
 });
@@ -284,14 +292,15 @@ describe('Given an app that pins a profile outside the allow-list, when the file
 });
 
 describe('a profile outside the allow-list', () => {
-  it('is refused by the picker search and metadata with 403 INTEGRATION_SCOPE_NOT_ALLOWED, before any search', async () => {
+  // Was the picker search and metadata lookup; E2 (a profile's configuration) refuses the same way.
+  it('is refused by the browser search and profile read with 403 INTEGRATION_SCOPE_NOT_ALLOWED, before any search', async () => {
     allowList();
-    for (const [handlers, query] of [
-      [route.search, { q: 'lease', profile: 'secret' }],
-      [route.metadata, { documentId: 'doc-a', profile: 'secret' }]
+    for (const call of [
+      () => browserSearch({ q: 'lease', profileId: 'secret' }),
+      () => browserProfile('secret')
     ]) {
-      const res = await drive(handlers, { user: ADA, query });
-      assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+      const res = await call();
+      assert.equal(res.status, 403, JSON.stringify(res.body));
       assert.equal(res.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED');
       assert.deepEqual(res.body.details?.available?.sort(), ['legal', 'standard']);
     }
@@ -335,11 +344,8 @@ describe('a profile outside the allow-list', () => {
 
   it('an allowed profile is searched as asked', async () => {
     allowList();
-    const picked = await drive(route.search, {
-      user: ADA,
-      query: { q: 'lease', profile: 'legal' }
-    });
-    assert.equal(picked.statusCode, 200, JSON.stringify(picked.body));
+    const picked = await browserSearch({ q: 'lease', profileId: 'legal' });
+    assert.equal(picked.status, 200, JSON.stringify(picked.body));
     const opened = await request(filesApp(ADA)).get(
       '/api/integrations/ifinder/files/doc-a?scope=legal'
     );
@@ -443,11 +449,20 @@ describe("Given the user's profile list cannot be read, when the files routes ar
     assert.deepEqual(searchedProfiles(), ['legal']);
   });
 
-  it("the chat input's picker keeps passing an unconfirmed profile on to the search (its shared check is unchanged)", async () => {
+  // Ran through the project picker, which used the chat input's check, until S6c removed it.
+  it("the chat input's check keeps passing an unconfirmed profile on (its shared check is unchanged)", async () => {
     noAllowList();
     listUnreadable();
-    const res = await drive(route.search, { user: ADA, query: { q: 'lease', profile: 'legal' } });
-    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
-    assert.deepEqual(searchedProfiles(), ['legal']);
+    const result = await iFinderScopes.validateScope({ scopeId: 'legal', user: ADA, app: null });
+    assert.deepEqual(result, { ok: true, scopeId: 'legal', fixed: false });
+  });
+
+  it('the browser search, unlike the chat input, refuses the unconfirmed profile before any search', async () => {
+    noAllowList();
+    listUnreadable();
+    const res = await browserSearch({ q: 'lease', profileId: 'legal' });
+    assert.equal(res.status, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED');
+    assert.deepEqual(searchedProfiles(), []);
   });
 });
