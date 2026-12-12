@@ -499,8 +499,24 @@ const ROOT_LEVEL = '__ROOT__';
 function folderLevelsOf(searchParams) {
   const raw = searchParams.get('sPath') ?? '';
   if (JAVA_WHITESPACE.test(raw)) return [];
-  const path = raw.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '');
+  const path = javaTrim(raw);
   return path === ROOT_LEVEL ? [] : path.split(FOLDER_LEVEL_SEPARATOR);
+}
+
+/**
+ * Java's `String.trim`: every character up to U+0020 removed at both ends. A
+ * scan from each end, not a regular expression, so a long run of such
+ * characters inside the value costs linear time.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function javaTrim(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end -= 1;
+  return value.slice(start, end);
 }
 
 /**
@@ -540,6 +556,51 @@ function hasSFilterValue(document, { field, values }) {
 }
 
 /**
+ * The empty blocks of the date facets `facetEntries.datepicker` names, which
+ * `getfacetentries` lists after the folder's block.
+ *
+ * @param {Object} resultSet
+ * @returns {Object[]}
+ */
+function datepickerBlocksOf(resultSet) {
+  return (resultSet.facetEntries.datepicker ?? []).map(name => ({
+    facetname: name,
+    datepicker: true,
+    expanded: false,
+    hasMore: false,
+    hasMonolingual: false,
+    hierarchical: false,
+    termSort: '',
+    facets: []
+  }));
+}
+
+/**
+ * The entries one document gives the facet `facet` of `getfacetentries`, each
+ * once: for a hierarchical facet the direct children of the folder `levels`
+ * (the last level of each value one level below it); for any other facet its
+ * values whole, as a terms facet to iFinder (`sPath` not read, no level cut off,
+ * `FacetHitsHandler.java:121-142`).
+ *
+ * @param {Object} document
+ * @param {{facet: string, hierarchical: boolean, levels: string[]}} where
+ * @returns {Set<string>}
+ */
+function childrenOf(document, { facet, hierarchical, levels }) {
+  const values = fieldValues(document, facet).map(String);
+  if (!hierarchical) return new Set(values);
+  const children = new Set();
+  for (const value of values) {
+    const parts = value.split(FOLDER_LEVEL_SEPARATOR);
+    const below = parts.length === levels.length + 1;
+    if (below && levels.every((level, index) => parts[index] === level)) {
+      children.add(parts.at(-1));
+    }
+  }
+  return children;
+}
+
+/**
  * The answer of `getfacetentries` of an evaluating result set with `facetEntries` (slice
  * S4b; see the module comment), as `FacetHitsHandler` writes it
  * (`FacetHitsHandler.java:84-94, 121-166, 218-245`): the direct children of the folder
@@ -571,16 +632,7 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
     { query: { query: searchParams.get('sSearchTerm') ?? '*' } },
     context
   );
-  const datepickers = (resultSet.facetEntries.datepicker ?? []).map(name => ({
-    facetname: name,
-    datepicker: true,
-    expanded: false,
-    hasMore: false,
-    hasMonolingual: false,
-    hierarchical: false,
-    termSort: '',
-    facets: []
-  }));
+  const datepickers = datepickerBlocksOf(resultSet);
   // iFinder answers a query it cannot parse with an empty level, never with 400:
   // `SearchHandler.java:142-157` catches the engine's error and answers what it has.
   if (evaluated.error) {
@@ -596,19 +648,9 @@ function evaluateFacetEntries(resultSet, searchParams, context) {
   const levels = folderLevelsOf(searchParams);
   const counts = new Map();
   for (const document of found) {
-    const children = new Set();
-    for (const value of fieldValues(document, facet).map(String)) {
-      // A facet the profile does not list as hierarchical is a terms facet to iFinder:
-      // its values whole, `sPath` not read, no level cut off (`FacetHitsHandler.java:121-142`).
-      if (!hierarchical) {
-        children.add(value);
-        continue;
-      }
-      const parts = value.split(FOLDER_LEVEL_SEPARATOR);
-      if (parts.length !== levels.length + 1) continue;
-      if (levels.every((level, index) => parts[index] === level)) children.add(parts.at(-1));
+    for (const child of childrenOf(document, { facet, hierarchical, levels })) {
+      counts.set(child, (counts.get(child) ?? 0) + 1);
     }
-    for (const child of children) counts.set(child, (counts.get(child) ?? 0) + 1);
   }
   const maxcount = resultSet.facetEntries.maxcount ?? DEFAULT_MAXCOUNT;
   const entries = [...counts]
