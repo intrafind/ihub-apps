@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { usageLimitsSchema, zSafeId } from './common.js';
+import { groupRunLimitsSchema } from './runLimitsSchema.js';
 
 export const groupConfigSchema = z
   .object({
@@ -43,6 +44,8 @@ export const groupConfigSchema = z
     inherits: z.array(z.string()).optional(),
     // Token and file storage limits of the members (services/quota).
     usageLimits: usageLimitsSchema.optional(),
+    // Run limits the members get below `platform.runs` (services/run/limits.js).
+    runLimits: groupRunLimitsSchema.optional(),
     enabled: z.boolean().prefault(true)
   })
   .passthrough();

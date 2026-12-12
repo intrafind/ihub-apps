@@ -109,6 +109,13 @@ document by its id, the connection test, and the probe that maps what a search p
 (`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
 are still logged.
 
+## A Stopped Answer Keeps What It Had Written
+
+An answer stopped while it was being written (with **Stop answer**, by a newer message in the same
+chat, or at the time limit of an answer) showed its text until the chat was opened again; the
+stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
+everything that was shown, followed by the note that it was stopped.
+
 ## iFinder: the iFinder search skill loads again
 
 **For:** users

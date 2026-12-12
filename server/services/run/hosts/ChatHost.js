@@ -83,7 +83,6 @@ import { recordTextOutput } from '../../provenance/turnProvenance.js';
 import {
   COMPONENT,
   CHAT_MAX_TOOL_ROUNDS,
-  DURABLE_TURN_WALL_CLOCK_MS,
   chatCompactionModel,
   chatContextPolicies,
   chatToolPolicies,
@@ -97,6 +96,7 @@ import {
   withUsageAttribution
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
+import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -253,22 +253,70 @@ function streamOf({ emitter, streaming, chatId, persistence, runId }) {
   return { stream: NO_STREAM, bound: false };
 }
 
+/** The setting the time limit of an answer a person waits for is read from. */
+const INTERACTIVE_CEILING_KEY = 'runs.interactive.maxWallClockMinutes';
+
 /**
- * The budgets of the turn's loop. The wall-clock ceiling is only for a turn
- * that can outlive its client; see {@link DURABLE_TURN_WALL_CLOCK_MS}.
+ * Whose limits a turn runs under (`services/run/limits.js`): `interactive`
+ * when a person started it and waits for it (the chat, the inference API),
+ * `unattended` when it started without one (a scheduled run). The run
+ * context says it; without one (the kill switch off), the scheduled run's
+ * principal or trigger.
  *
- * @param {boolean} durable
- * @param {number|null} maxWallClockMs
+ * @param {Object} params - the turn's parameters
+ * @returns {'interactive'|'unattended'}
+ */
+function limitOriginOf(params) {
+  const context = params?.spec?.context;
+  if (isRunContext(context)) return context.origin === 'person' ? 'interactive' : 'unattended';
+  if (params?.user?.scheduledRun || params?.trigger?.type === 'schedule') return 'unattended';
+  return 'interactive';
+}
+
+/** A positive number of milliseconds, or null. */
+function positiveMs(value) {
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * The time limit of a turn a person waits for, in milliseconds: the
+ * interactive ceiling of `platform.runs` (lowered by the person's groups), or
+ * a caller's tighter one. Null when the turn is unattended: its limit is the
+ * loop's wall clock ({@link turnBudgets}).
+ *
+ * @returns {number|null}
+ */
+function interactiveCeilingMs(origin, limits, maxWallClockMs) {
+  if (origin !== 'interactive') return null;
+  const candidates = [minutesToMs(limits?.maxWallClockMinutes), positiveMs(maxWallClockMs)].filter(
+    Boolean
+  );
+  return candidates.length ? Math.min(...candidates) : null;
+}
+
+/**
+ * The budgets of the turn's loop. A turn a person waits for gets its tool
+ * rounds from `runs.interactive.maxToolRounds` and no wall clock in the loop:
+ * its time limit ends it through the stop path instead
+ * ({@link ChatHost#_armCeiling}), so what it wrote is kept as a stopped answer.
+ * An unattended turn keeps the loop's wall clock, the lower of the caller's
+ * (a scheduled task's `maxRunMinutes`) and `runs.unattended.maxWallClockMinutes`.
+ *
+ * @param {Object} turn
  * @returns {Object}
  */
-function turnBudgets(durable, maxWallClockMs) {
-  if (!durable) return { maxToolRounds: CHAT_MAX_TOOL_ROUNDS };
+function turnBudgets(turn) {
+  const limits = turn.limits || {};
+  if (turn.limitOrigin === 'interactive') {
+    return { maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS };
+  }
+  const wallClocks = [
+    minutesToMs(limits.maxWallClockMinutes),
+    positiveMs(turn.maxWallClockMs)
+  ].filter(Boolean);
   return {
     maxToolRounds: CHAT_MAX_TOOL_ROUNDS,
-    maxWallClockMs:
-      Number.isFinite(maxWallClockMs) && maxWallClockMs > 0
-        ? Math.min(maxWallClockMs, DURABLE_TURN_WALL_CLOCK_MS)
-        : DURABLE_TURN_WALL_CLOCK_MS
+    ...(wallClocks.length ? { maxWallClockMs: Math.min(...wallClocks) } : {})
   };
 }
 
@@ -462,8 +510,8 @@ export class ChatHost {
    *   it (and for a headless turn) a gated call gets `APPROVAL_REQUIRED_NO_USER`.
    * @param {{type: string, source?: string}} [params.trigger] - What started the turn, as the
    *   run ledger records it (default: a user).
-   * @param {number} [params.maxWallClockMs] - Tighter wall-clock ceiling for a durable turn
-   *   than {@link DURABLE_TURN_WALL_CLOCK_MS}.
+   * @param {number} [params.maxWallClockMs] - A tighter time limit than the one of
+   *   `platform.runs` for the turn's origin (a scheduled task's `maxRunMinutes`).
    * @param {string} [params.clientTimezone] - The user's IANA timezone, handed to the tools
    *   (the scheduling tools read it) and to the scheduling note in the system prompt.
    * @param {Object|null} [params.priorContext] - The `context` stored with the last answer
@@ -570,6 +618,7 @@ export class ChatHost {
     // pause shows its card before that, and a quick answer must not race it.
     const releaseRunHold =
       typeof svc.runLog.hold === 'function' ? svc.runLog.hold(turn.runId) : () => {};
+    const disarmCeiling = this._armCeiling(turn);
     try {
       const result = await this._runModel(turn, parts, start);
       await this._keepPending(turn, result, parts, start);
@@ -585,8 +634,42 @@ export class ChatHost {
       if (turn.trackRequest && activeRequests.get(turn.chatId) === turn.controller) {
         activeRequests.delete(turn.chatId);
       }
+      disarmCeiling();
       releaseRunHold();
     }
+  }
+
+  /**
+   * The time limit of a turn a person waits for (#3781): when it passes, the
+   * turn is stopped like a press of Stop, with the cause `time_limit` naming
+   * the limit. The answer keeps what it wrote, the chat says why it stopped,
+   * and the person can ask it to go on. Counted from the start of the turn.
+   *
+   * @private
+   * @returns {() => void} Clears the timer
+   */
+  _armCeiling(turn) {
+    if (!turn.ceilingMs) return () => {};
+    const minutes = Math.round((turn.ceilingMs / 60_000) * 100) / 100;
+    const remaining = Math.max(0, turn.ceilingMs - (Date.now() - turn.startedAt));
+    const timer = setTimeout(() => {
+      if (turn.controller.signal.aborted) return;
+      const cause = abortCause('time_limit', {
+        via: 'ChatHost.ceiling',
+        related: { runId: turn.runId },
+        limit: { key: INTERACTIVE_CEILING_KEY, value: minutes, unit: 'minutes' }
+      });
+      logger.info('Chat turn reached its time limit', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        limitMinutes: minutes,
+        limitSource: turn.limits?.sources?.maxWallClockMinutes || null
+      });
+      turn.controller.abort(abortReason(cause));
+    }, remaining);
+    timer.unref?.();
+    return () => clearTimeout(timer);
   }
 
   /**
@@ -646,6 +729,10 @@ export class ChatHost {
       toolSelection = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
+    // The run limits of the turn: whether a person waits for it, and what
+    // `platform.runs` and the principal's groups allow it.
+    const limitOrigin = limitOriginOf(params);
+    const limits = resolveRunLimits(limitOrigin, user, model);
     return {
       spec,
       prep,
@@ -672,6 +759,9 @@ export class ChatHost {
       canApproveTools,
       trigger,
       maxWallClockMs,
+      limitOrigin,
+      limits,
+      ceilingMs: interactiveCeilingMs(limitOrigin, limits, maxWallClockMs),
       clientTimezone,
       outputId,
       priorContext,
@@ -1112,7 +1202,7 @@ export class ChatHost {
       tools: turn.loopTools,
       resume: start.resume,
       archiveRunIds: turn.archiveRunIds,
-      budgets: turnBudgets(Boolean(turn.persist), turn.maxWallClockMs),
+      budgets: turnBudgets(turn),
       signal: turn.controller.signal,
       timeoutMs: turn.timeoutMs,
       refs: { ...turn.refs, userId: turn.user?.id }

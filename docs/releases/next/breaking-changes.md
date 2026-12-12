@@ -146,6 +146,7 @@ details.
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
+| [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 
@@ -217,6 +218,48 @@ are unchanged.
 projects.
 
 **Learn more:** [Scheduled tasks](../../scheduled-tasks.md)
+
+## Run Limits Move to platform.runs; Watched Answers End After 60 Minutes
+
+Every limit on how long a run may take and how many runs execute at once is now in one block,
+`platform.json → runs`, edited under **Admin → Usage Reports → Limits & quotas → Run limits**.
+A change applies to the next run, without a restart. Two things change for existing
+installations.
+
+- **An answer a person waits for ends after 60 minutes.** This holds for a chat answer and for an
+  app called through the OpenAI-compatible API, whether the chat is stored or not. Until now an
+  answer in an unstored chat had no time limit and one in a stored chat ended after 30 minutes
+  as a failed answer. At the limit the answer is now stopped as if **Stop answer** had been
+  pressed: what it wrote is kept, the chat says that it stopped at the time limit and names the
+  minutes, and **Continue** under the answer sends a new message that picks it up. An app called
+  through the API answers with what it wrote, cut short: `finish_reason: "length"` on
+  `/v1/chat/completions`, `status: "incomplete"` on `/v1/responses`, both marked
+  `ihub_stop_reason: "time_limit"`. The limit is
+  `runs.interactive.maxWallClockMinutes` (1 to 120 minutes). Scheduled runs keep their limit:
+  the task's `maxRunMinutes`, at most 30 minutes.
+- **How many scheduled runs execute at once moved.** `scheduledTasks.maxConcurrentRuns` is now
+  `runs.unattended.maxConcurrent`, and `scheduledTasks.maxConcurrentRunsPerUser` is now
+  `runs.unattended.maxConcurrentPerUser`. Migration V278 copies an admin's values one to one
+  (a value already set under `runs.unattended` wins) and removes the old keys. The two fields
+  are gone from **Admin → Scheduled Tasks → Limits**, and
+  `PUT /api/admin/scheduled-tasks/settings` answers `400` when a body still names them;
+  `GET /api/admin/scheduled-tasks` no longer returns them in `settings`. An environment override
+  of an old key (`IHUB_PLATFORM__SCHEDULED_TASKS__MAX_CONCURRENT_RUNS…`) has no effect any more;
+  use `IHUB_PLATFORM__RUNS__UNATTENDED__MAX_CONCURRENT` and `…__MAX_CONCURRENT_PER_USER`.
+- **Groups** can lower the per-user and per-run limits for their members with `runLimits` in
+  `groups.json` (the group's JSON view), resolved like the token limits: the most generous
+  group counts, and no group goes above the installation's value.
+
+The table of all run limits, with their defaults, ranges and which of them this version
+enforces, is in [Usage Limits](../../usage-limits.md#all-run-limits).
+
+**Before upgrading:** If users run answers that take longer than an hour (long research with many
+tool calls), raise `runs.interactive.maxWallClockMinutes` for the installation; a group cannot
+raise it, only lower it, so give groups that should keep a shorter limit a lower value with
+`runLimits`. Scripts and
+configuration management that set `scheduledTasks.maxConcurrentRuns` or
+`maxConcurrentRunsPerUser` must set `runs.unattended.maxConcurrent` and `maxConcurrentPerUser`
+instead.
 
 ## Proxy: URL patterns are matched without the query string
 

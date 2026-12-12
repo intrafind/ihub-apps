@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { usageLimitBucketSchema } from './common.js';
+import { runsConfigSchema } from './runLimitsSchema.js';
 import {
   KNOWLEDGE_MODES,
   MAX_EXTRACTION_MEMORY_MB,
@@ -923,32 +924,31 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
-    // Runs (#3772). `chatOnRunService` is an internal kill switch, not in
-    // Admin → Features: false runs chat turns, scheduled runs and the app
-    // turns of the inference API on the agent loop directly, as before they
-    // moved onto the run service (and a scheduled run of an admin keeps the
-    // admin rights). Absent means true. Needs a server restart (each turn
-    // reads it once, when it starts); removed one release after it shipped.
-    runs: z
-      .object({
-        chatOnRunService: z.boolean().prefault(true)
-      })
-      .passthrough()
-      .prefault({}),
+    // Runs (#3772, #3781): every run limit in one block, defaults in code
+    // (`validators/runLimitsSchema.js`, table in docs/usage-limits.md).
+    // Groups lower the per-user and per-run limits for their members
+    // (`runLimits` in groups.json, `services/run/limits.js`). Read on every
+    // run, so a change applies to the next one without a restart.
+    // `chatOnRunService` is an internal kill switch, not in Admin → Features:
+    // false runs chat turns, scheduled runs and the app turns of the inference
+    // API on the agent loop directly, as before they moved onto the run
+    // service (and a scheduled run of an admin keeps the admin rights). Absent
+    // means true. Needs a server restart (each turn reads it once, when it
+    // starts); removed one release after it shipped.
+    runs: runsConfigSchema.prefault({}),
     // Scheduled tasks: prompts users save to run by themselves, gated by
     // features.scheduledTasks (and durable chats, since every run is a chat).
     // Zero turns off `maxTasksPerUser`, `maxConsecutiveFailures`,
     // `runRetentionDays`, `maxRunsPerTask` and `maxRunChatsPerTask`. `memoryEnabled` switches the
     // notes a task keeps between runs off for the whole installation (the notes
     // are kept, runs do not use them); `memoryMaxChars` caps one task's notes
-    // and `maxHistoryReadChars` what one `get_task_run` call returns.
+    // and `maxHistoryReadChars` what one `get_task_run` call returns. How many
+    // runs execute at once is `runs.unattended` (moved there by V278).
     scheduledTasks: z
       .object({
         enabled: z.boolean().prefault(true),
         maxTasksPerUser: z.number().prefault(10),
         minIntervalMinutes: z.number().prefault(15),
-        maxConcurrentRuns: z.number().prefault(4),
-        maxConcurrentRunsPerUser: z.number().prefault(1),
         staggerMinutes: z.number().prefault(5),
         catchUpWindowHours: z.number().prefault(24),
         maxConsecutiveFailures: z.number().prefault(3),

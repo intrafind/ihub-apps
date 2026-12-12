@@ -27,12 +27,13 @@ const card = 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-
 const button =
   'px-2.5 py-1 rounded-md text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50';
 
-/** The numeric limits, in the order the form shows them, with their bounds. */
+/**
+ * The numeric limits, in the order the form shows them, with their bounds. How many runs execute
+ * at once is a run limit (Usage Reports → Limits & quotas → Run limits), not one of these.
+ */
 const NUMBER_SETTINGS = [
   ['maxTasksPerUser', 0, 10000],
   ['minIntervalMinutes', 1, 44640],
-  ['maxConcurrentRuns', 1, 100],
-  ['maxConcurrentRunsPerUser', 1, 100],
   ['staggerMinutes', 0, 60],
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
@@ -374,6 +375,20 @@ export default function AdminScheduledTasksPage() {
                 )}
               </p>
             </div>
+            <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {t(
+                'admin.scheduledTasks.concurrencyMoved',
+                'How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.'
+              )}{' '}
+              <Link
+                to="/admin/usage?tab=limits"
+                className={
+                  'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                }
+              >
+                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open run limits')}
+              </Link>
+            </p>
             <p className="text-xs text-gray-500">
               {t(
                 'admin.scheduledTasks.zeroHint',

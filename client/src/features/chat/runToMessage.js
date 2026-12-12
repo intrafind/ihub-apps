@@ -251,6 +251,9 @@ function addCompletionMetadata(extras, run, finished) {
     }
     // Where an answer that hit the output limit ran out, as the server decided.
     if (run.limitReachedIn) extras.limitReachedIn = run.limitReachedIn;
+    // Why the server stopped the answer (`run/ended.cause`), as a stored answer has it: a stop
+    // at the time limit of an answer is said under it.
+    if (run.status === 'aborted' && run.cause) extras.abortCause = run.cause;
   }
 }
 

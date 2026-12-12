@@ -44,8 +44,6 @@ const SETTINGS = {
   enabled: true,
   maxTasksPerUser: 10,
   minIntervalMinutes: 15,
-  maxConcurrentRuns: 4,
-  maxConcurrentRunsPerUser: 2,
   staggerMinutes: 0,
   catchUpWindowHours: 24,
   maxConsecutiveFailures: 5,
@@ -286,5 +284,26 @@ describe('AdminScheduledTasksPage: memory', () => {
     const history = screen.getByLabelText('Longest earlier answer a run may read (characters)');
     expect(history).toHaveAttribute('min', '1000');
     expect(history).toHaveAttribute('max', '50000');
+  });
+
+  it('has no concurrency fields and sends none: they are run limits now (V278)', async () => {
+    await renderPage();
+    expect(screen.queryByLabelText(/Runs at the same time/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open run limits' })).toHaveAttribute(
+      'href',
+      '/admin/usage?tab=limits'
+    );
+    fireEvent.change(screen.getByLabelText(/maxTasksPerUser|Tasks per user/i), {
+      target: { value: '11' }
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    });
+    await flush();
+    const put = makeAdminApiCall.mock.calls.find(
+      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+    );
+    expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRuns');
+    expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRunsPerUser');
   });
 });

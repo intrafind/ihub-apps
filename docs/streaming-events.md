@@ -413,10 +413,14 @@ with `run/ended { finishReason: 'tool_passthrough_complete', toolName }`. A
 failure is `stream/error` followed by `run/ended { status: 'error' }`; a stop
 or disconnect is `run/ended { status: 'aborted', finishReason: 'connection_closed', cause }`.
 `cause` says who stopped the run and from where: `{ kind, message, at, actor: { type, id?, owner? },
-origin: { via, source?, worker? }, related? }` with `kind` one of `user_stop`, `run_stop`,
+origin: { via, source?, worker? }, related?, limit? }` with `kind` one of `user_stop`, `run_stop`,
 `task_run_cancelled`, `task_deleted`, `task_disabled`, `chat_deleted`, `user_deleted`,
-`superseded`, `client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost` or
-`unknown`. The same object is on the ledger's `run/end`. Only a person's Stop (or the server)
+`superseded`, `client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost`,
+`time_limit` or `unknown`. `limit: { key, value, unit? }` is set when the stop enforced a limit:
+for `time_limit` (the answer reached
+[its time limit](usage-limits.md#the-time-limit-of-an-answer)) it is
+`{ key: 'runs.interactive.maxWallClockMinutes', value, unit: 'minutes' }`, the value in minutes.
+The same object is on the ledger's `run/end`. Only a person's Stop (or the server)
 ends a turn: a client that merely leaves or reconnects sends nothing.
 
 `run/ended.answerBasis` is what the answer is based on, and the only thing the
