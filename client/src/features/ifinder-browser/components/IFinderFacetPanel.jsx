@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
+import IFinderTree from './IFinderTree';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { datePresetLabel } from './IFinderFilterChips';
 import { FACET_VALUES_SHOWN } from '../config';
-import { isKnownDatePreset } from '../filters';
+import { folderNodeOf, isKnownDatePreset } from '../filters';
 
 /**
  * One facet group: a heading button that folds it (`aria-expanded`), and its
@@ -17,11 +19,18 @@ import { isKnownDatePreset } from '../filters';
  * @param {Object} props
  * @param {string} props.label
  * @param {boolean} props.initiallyOpen
- * @param {import('react').ReactNode} props.children
+ * @param {boolean} [props.open] - Controlled: the group's open state is the caller's (the
+ *   folder facet keeps it for the browser's session); `initiallyOpen` is then unused.
+ * @param {(open: boolean) => void} [props.onOpenChange] - With `open`: the heading was pressed.
+ * @param {import('react').ReactNode|((open: boolean) => import('react').ReactNode)} props.children -
+ *   The body, or a function of whether the group is open (the folder tree loads only once
+ *   its group is opened).
  * @returns {JSX.Element}
  */
-function FacetGroup({ label, initiallyOpen, children }) {
-  const [open, setOpen] = useState(initiallyOpen);
+function FacetGroup({ label, initiallyOpen, open: controlledOpen, onOpenChange, children }) {
+  const [ownOpen, setOwnOpen] = useState(initiallyOpen);
+  const controlled = controlledOpen !== undefined;
+  const open = controlled ? controlledOpen : ownOpen;
   const bodyId = useId();
   return (
     <div className="border-b border-line py-2">
@@ -30,7 +39,7 @@ function FacetGroup({ label, initiallyOpen, children }) {
           type="button"
           aria-expanded={open}
           aria-controls={bodyId}
-          onClick={() => setOpen(value => !value)}
+          onClick={() => (controlled ? onOpenChange(!open) : setOwnOpen(value => !value))}
           className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-fg-secondary uppercase pointer-coarse:min-h-11"
         >
           {label}
@@ -38,7 +47,7 @@ function FacetGroup({ label, initiallyOpen, children }) {
         </button>
       </h4>
       <div id={bodyId} hidden={!open}>
-        {children}
+        {typeof children === 'function' ? children(open) : children}
       </div>
     </div>
   );
@@ -106,6 +115,65 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
 }
 
 /**
+ * The folder facet (plan S8): the caption "Counts include subfolders", and the
+ * tree. The tree is on screen (`tree.activate()`) while the group is open
+ * (the profile's `expanded`, a chosen folder, or a click on its heading) and
+ * this panel is mounted; it asks nothing while the group is folded or the
+ * phone's filter sheet is closed (`tree.deactivate()`). While the top level
+ * loads the group says "Loading folders…". Whether the group is open is kept
+ * with the tree (`groupOpen`), so it outlives the phone's filter sheet.
+ *
+ * @param {Object} props
+ * @param {import('../contract').IFinderFacetConfig} props.facet
+ * @param {ReturnType<typeof import('../hooks/useIFinderFolderTree').useIFinderFolderTree>} props.tree
+ * @param {string[]|null} props.selectedNode
+ * @param {(node: string[]) => void} props.onSelect
+ * @param {boolean} props.open - The group is open.
+ * @param {import('react').MutableRefObject<boolean>} props.focusLostRef - Set to `true` when
+ *   the facet leaves the page while focus is inside it; the panel then moves focus.
+ * @param {() => void} props.onFocusLost - The focused folder left and no folder took focus.
+ * @returns {JSX.Element}
+ */
+function TreeFacet({ facet, tree, selectedNode, onSelect, open, focusLostRef, onFocusLost }) {
+  const { t } = useTranslation();
+  const captionId = useId();
+  const bodyRef = useRef(null);
+  const { activate, deactivate } = tree;
+  useEffect(() => {
+    if (!open) return undefined;
+    activate();
+    return deactivate;
+  }, [open, activate, deactivate]);
+  // A layout cleanup runs while the facet is still on the page: whether focus
+  // was in it is known only now (once it is gone, focus is on the page body).
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    return () => {
+      if (body?.contains(document.activeElement)) focusLostRef.current = true;
+    };
+  }, [focusLostRef]);
+  const root = tree.levelOf([]);
+  return (
+    <div ref={bodyRef}>
+      <p id={captionId} className="px-1 text-xs text-fg-tertiary">
+        {t('ifinderBrowser.tree.subfolderCounts')}
+      </p>
+      {root.items.length === 0 && root.status === 'loading' && (
+        <p className="px-1 py-1 text-sm text-fg-tertiary">{t('ifinderBrowser.tree.loading')}</p>
+      )}
+      <IFinderTree
+        label={facet.label}
+        describedBy={captionId}
+        tree={tree}
+        selectedNode={selectedNode}
+        onSelect={onSelect}
+        onFocusLost={onFocusLost}
+      />
+    </div>
+  );
+}
+
+/**
  * A date facet: "Any time" and the profile's presets as radios (v1 has
  * presets without counts, plan decision 13). Presets the browser cannot turn
  * into a range are left out.
@@ -143,14 +211,19 @@ function DateFacet({ facet, preset, onPreset }) {
 /**
  * The filter rail (frontend.md 1.2, 1.11; mockup s2 ③): one group per facet
  * of the profile, in the profile's order. Terms facets list page 1's counts;
- * a date facet offers presets. Tree facets are S8's (`IFinderTree`) and are
- * not rendered here.
+ * a date facet offers presets. The folder facet (kind `tree`, plan S8) comes
+ * first as an `IFinderTree`, when the caller passes `folder`: not while
+ * `capabilities.tree` is `false`, when the profile has no tree facet, or
+ * after the folder call failed (`folder.tree.hidden`); a top level without
+ * folders shows no group either, unless a folder is chosen.
  *
  * While the profile's config loads the panel lists nothing (it does not say
  * "no filters" yet); when it failed, it says the filters could not be loaded;
  * with `source: 'fallback'` it says the standard filters are shown. While a
  * search runs, the old counts stay, dimmed. "Reset" unmounts with its click
- * and gives focus to the panel's heading.
+ * and gives focus to the panel's heading. So does the Folder group when it
+ * goes while focus is in it (its folder call failed: then "The folders could
+ * not be loaded." is announced too).
  *
  * @param {Object} props
  * @param {import('../contract').IFinderFacetConfig[]} props.facets
@@ -163,6 +236,9 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {'idle'|'loading'|'ready'|'error'} [props.configStatus='ready'] - Of the profile config (E2).
  * @param {boolean} props.busy
  * @param {{profileId: string|null, q: string, lang?: string}} props.valuesContext - For E4.
+ * @param {{facet: import('../contract').IFinderFacetConfig,
+ *   tree: ReturnType<typeof import('../hooks/useIFinderFolderTree').useIFinderFolderTree>,
+ *   onSelect: (node: string[]) => void}|null} [props.folder] - The folder facet; `null` hides it.
  * @param {import('react').RefObject<HTMLElement>} [props.titleRef] - The heading of the
  *   container that names the panel already (the phone filter sheet). The panel then shows
  *   no heading of its own, so "Filters" is not said twice, and "Reset" focuses that one.
@@ -179,12 +255,17 @@ export default function IFinderFacetPanel({
   configStatus = 'ready',
   busy,
   valuesContext,
+  folder = null,
   titleRef
 }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const headingId = useId();
   const ownHeadingRef = useRef(null);
   const headingRef = titleRef ?? ownHeadingRef;
+  const focusHeading = () => headingRef.current?.focus();
+  /** The Folder group left the page while focus was in it (set by `TreeFacet`). */
+  const treeFocusLostRef = useRef(false);
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
   // The ticked values: an excluding filter (a saved search's) shows as its chip only.
@@ -193,6 +274,26 @@ export default function IFinderFacetPanel({
     [];
   const presetOf = facetId =>
     filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
+  const chosenFolder = folder ? folderNodeOf(filters, folder.facet.id) : null;
+  const folderRoot = folder && !folder.tree.hidden ? folder.tree.levelOf([]) : null;
+  // Open as the user left it, else as the profile says, and always with a folder chosen.
+  const folderOpen =
+    folder?.tree.groupOpen ?? ((folder?.facet.expanded ?? true) || chosenFolder !== null);
+  const folderShown =
+    folderRoot !== null &&
+    (folderRoot.status !== 'ready' || folderRoot.items.length > 0 || chosenFolder !== null);
+  const folderHidden = folder?.tree.hidden ?? false;
+
+  // The Folder group went with focus in it: focus goes to the panel's heading
+  // (not to the page body), and a failure is said.
+  useLayoutEffect(() => {
+    if (!treeFocusLostRef.current) return;
+    treeFocusLostRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    headingRef.current?.focus();
+    if (folderHidden) announce(t('ifinderBrowser.tree.failed'));
+  });
 
   return (
     <section
@@ -216,7 +317,7 @@ export default function IFinderFacetPanel({
             type="button"
             onClick={() => {
               onReset();
-              headingRef.current?.focus();
+              focusHeading();
             }}
             className={LINK_BUTTON_CLASS}
           >
@@ -230,8 +331,29 @@ export default function IFinderFacetPanel({
       {configStatus === 'error' && (
         <p className="mt-2 text-sm text-fg-secondary">{t('ifinderBrowser.facets.failed')}</p>
       )}
-      {configStatus === 'ready' && shown.length === 0 && (
+      {configStatus === 'ready' && shown.length === 0 && !folderShown && (
         <p className="mt-2 text-sm text-fg-tertiary">{t('ifinderBrowser.facets.none')}</p>
+      )}
+      {folderShown && (
+        <FacetGroup
+          key={folder.facet.id}
+          label={folder.facet.label}
+          initiallyOpen={folderOpen}
+          open={folderOpen}
+          onOpenChange={folder.tree.setGroupOpen}
+        >
+          {open => (
+            <TreeFacet
+              facet={folder.facet}
+              tree={folder.tree}
+              selectedNode={chosenFolder}
+              onSelect={folder.onSelect}
+              open={open}
+              focusLostRef={treeFocusLostRef}
+              onFocusLost={focusHeading}
+            />
+          )}
+        </FacetGroup>
       )}
       {shown.map(facet => {
         if (facet.kind === 'date') {

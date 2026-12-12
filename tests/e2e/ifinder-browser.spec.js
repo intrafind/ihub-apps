@@ -32,6 +32,13 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  *   search review (count and top 5 now, best 20 → 50), the kept reference;
  *   "Edit search" opens the browser with it, an unchanged save sends no
  *   PATCH, a changed count updates the same item.
+ * - The folder facet (S8), from the synthetic E4 fixtures (`tree-root.json`,
+ *   `tree-child.json`): without a query, the "Ordner" group opens, → on a
+ *   folder loads its children once and focuses the first, Enter makes it the
+ *   filter, the chip and the header name it and the results reload; on a
+ *   phone the tree sits in the filter sheet. The same fixtures without
+ *   `hasChildren`, as the real server sends folders: each offers →, and a
+ *   folder whose children come back empty becomes a leaf.
  */
 
 const PAGE1 = loadFixture('search-page1');
@@ -496,6 +503,183 @@ test.describe('iFinder browser: a saved search with filters (S7)', () => {
       await expect(page.getByRole('dialog')).toBeHidden();
       expect(saved.patched).toEqual([{ ref: { ...saved.kept[0].ref, maxResults: 30 } }]);
       expect(saved.kept).toHaveLength(1);
+    } finally {
+      await project.dispose();
+    }
+  });
+});
+
+test.describe('iFinder browser: the folder facet (S8)', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  /** The folder calls (E4 on the tree facet) the page made, as their `node`s. */
+  const folderNodes = project =>
+    project.requests.facetValues
+      .filter(request => new URL(request.url).pathname.endsWith('/facets/navigationTree/_search'))
+      .map(request => request.body.node);
+
+  test(`browse a folder by keyboard: expand, choose, the chip shows and the results reload${BASE_PATH ? ` under ${BASE_PATH}` : ''}`, async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const dialog = await project.openBrowser();
+      // No query: browse, newest first.
+      await dialog.getByRole('searchbox', { name: 'Search documents in iFinder' }).focus();
+      await page.keyboard.press('Enter');
+      const results = dialog.locator('[role="listbox"][aria-multiselectable="true"]');
+      await expect(results.getByRole('option').first()).toBeVisible();
+      expect(project.requests.search.at(-1).body.q).toBe('');
+
+      // The Folder group comes first; the profile keeps it closed until it is opened.
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      const folderGroup = filters.getByRole('button', { name: 'Ordner' });
+      await folderGroup.click();
+      const tree = filters.getByRole('tree', { name: 'Ordner' });
+      await expect(tree).toBeVisible();
+      await expect(tree).toHaveAccessibleDescription('Counts include subfolders');
+      const sharePoint = tree.getByRole('treeitem', { name: 'SharePoint, 99 documents' });
+      await expect(sharePoint).toHaveAttribute('tabindex', '0');
+      expect(folderNodes(project)).toEqual([[]]);
+
+      // → loads the children once, with counts, and focuses the first.
+      await sharePoint.focus();
+      await page.keyboard.press('ArrowRight');
+      const contracts = tree.getByRole('treeitem', { name: 'Verträge, 37 documents' });
+      await expect(contracts).toBeFocused();
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'true');
+      expect(folderNodes(project)).toEqual([[], ['SharePoint']]);
+      await page.keyboard.press('ArrowLeft');
+      await expect(sharePoint).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'false');
+      await page.keyboard.press('ArrowRight');
+      await expect(contracts).toBeFocused();
+      expect(folderNodes(project)).toEqual([[], ['SharePoint']]);
+
+      // Enter: the folder becomes the filter, as a list of levels, and the results reload.
+      const searched = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await page.keyboard.press('Enter');
+      await searched;
+      expect(project.requests.search.at(-1).body).toMatchObject({
+        q: '',
+        filters: [{ facet: 'navigationTree', node: ['SharePoint', 'Verträge'] }]
+      });
+      expect(project.requests.search.at(-1).body.sort).toBeUndefined();
+      await expect(contracts).toHaveAttribute('aria-selected', 'true');
+      await expect(dialog.getByText('In: SharePoint › Verträge', { exact: true })).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter Ordner: In: SharePoint › Verträge' })
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('heading', { name: `${PAGE1.total} documents in Verträge` })
+      ).toBeVisible();
+      await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('-modificationDate');
+      await expect(results.getByRole('option').first()).toBeVisible();
+      // Choosing the folder asked the tree nothing.
+      expect(folderNodes(project)).toEqual([[], ['SharePoint']]);
+    } finally {
+      await project.dispose();
+    }
+  });
+
+  test('folders as the real server sends them (no hasChildren): → opens one, an empty one becomes a leaf', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    /** A tree fixture without `hasChildren`: iFinder does not say whether a folder has any. */
+    const asSent = name => {
+      const fixture = loadFixture(name);
+      return {
+        ...fixture,
+        items: fixture.items.map(folder => {
+          const sent = { ...folder };
+          delete sent.hasChildren;
+          return sent;
+        })
+      };
+    };
+    const project = await openProjectWithIFinder(page, {
+      answers: {
+        facetValues: (body, { params }) => {
+          if (params.facetId !== 'navigationTree') return null;
+          const node = body.node ?? [];
+          if (node.length === 0) return { json: asSent('tree-root') };
+          // Fileshare has no subfolders; the others answer the child fixture.
+          if (node[0] === 'Fileshare') return { json: { ...asSent('tree-child'), items: [] } };
+          return { json: asSent('tree-child') };
+        }
+      }
+    });
+    try {
+      const dialog = await project.openBrowser();
+      await dialog.getByRole('searchbox', { name: 'Search documents in iFinder' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        dialog.locator('[role="listbox"][aria-multiselectable="true"]').getByRole('option').first()
+      ).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Ordner' }).click();
+      const tree = filters.getByRole('tree', { name: 'Ordner' });
+      const sharePoint = tree.getByRole('treeitem', { name: 'SharePoint, 99 documents' });
+      const fileshare = tree.getByRole('treeitem', { name: 'Fileshare, 33 documents' });
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'false');
+      await expect(fileshare).toHaveAttribute('aria-expanded', 'false');
+
+      await sharePoint.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(tree.getByRole('treeitem', { name: 'Verträge, 37 documents' })).toBeFocused();
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'true');
+
+      await fileshare.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(fileshare).not.toHaveAttribute('aria-expanded', /.*/);
+      await expect(fileshare).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(fileshare).toBeFocused();
+      expect(folderNodes(project)).toEqual([[], ['SharePoint'], ['Fileshare']]);
+    } finally {
+      await project.dispose();
+    }
+  });
+
+  test('on a phone the tree sits in the filter sheet and keeps its folders when the sheet closes', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      await expect(
+        dialog.locator('[role="listbox"][aria-multiselectable="true"]').getByRole('option').first()
+      ).toBeVisible();
+      const filtersButton = dialog.getByRole('button', { name: /^Filters/ });
+      await filtersButton.click();
+      const sheet = page.getByTestId('ifinder-filter-sheet');
+      await sheet.getByRole('button', { name: 'Ordner' }).click();
+      const sharePoint = sheet.getByRole('treeitem', { name: 'SharePoint, 99 documents' });
+      await sharePoint.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(sheet.getByRole('treeitem', { name: 'Verträge, 37 documents' })).toBeFocused();
+
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await filtersButton.click();
+      await expect(sharePoint).toHaveAttribute('aria-expanded', 'true');
+      await expect(sheet.getByRole('treeitem', { name: 'Verträge, 37 documents' })).toBeVisible();
+      expect(folderNodes(project)).toEqual([[], ['SharePoint']]);
     } finally {
       await project.dispose();
     }

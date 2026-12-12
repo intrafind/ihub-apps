@@ -950,6 +950,14 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    it). Search with words, `"phrases"` or `author:name`, or leave the field empty to browse.
 2. **Filters** narrow the results by the profile's facets (source, file type, author, date); on a
    phone they open as a sheet. **Sort** offers the profile's sort orders.
+   When the profile has a folder tree, its **Folder** group comes first: open a folder with its
+   arrow (→ on the keyboard) to see its subfolders, and click a folder (Enter) to show the documents
+   in it, with or without a search. iFinder does not say in advance which folders have subfolders,
+   so every folder has an arrow; one without subfolders loses it once opened. Without a search they
+   are sorted newest first, and the header
+   reads, for example, **37 documents in Hosting**. Counts include subfolders. The chosen folder is
+   a chip such as **In: SharePoint › … › Hosting**; remove the chip to leave the folder. When iFinder
+   cannot list the folders, the group is not shown and the other filters work as before.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has

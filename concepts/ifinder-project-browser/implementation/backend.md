@@ -278,11 +278,13 @@ or `prefix` with `node` → 400. The facet's own filter is removed from `filters
   *Decided in S6a (2026-12-03):* **depth limit.** A value's depth is `node.length + 1`. A path has at most 32 levels
   (§1.6), so E4 never reports `hasChildren: true` for a value at depth 32 (a request `node` of 31 levels): it sends
   `hasChildren: false` there, whatever iFinder says, because listing that folder's children would need a value path
-  of 33 levels. A value at depth 31 or less keeps iFinder's `hasChildren`. The client applies the same rule (fail
+  of 33 levels. A value at depth 31 or less carries no `hasChildren` at all: iFinder does not say whether a folder has
+  children (see the parser below), so the client offers every such folder as one that may open, and turns it into a
+  leaf when its children come back empty (S8 review). The client applies the same depth rule (fail
   closed: `normalizeFacetValuesPage` forces `hasChildren: false` at depth 32), and `childNodeOf` refuses with a
   `RangeError` to build a path of 33 levels (`MAX_TREE_DEPTH` in `client/src/features/ifinder-browser/contract.js`).
 
-Response `200`: `{ "items": [{ "value": "Verträge", "label": "Verträge", "count": 37, "hasChildren": true? }],
+Response `200`: `{ "items": [{ "value": "Verträge", "label": "Verträge", "count": 37, "hasChildren": false? }],
 "nextCursor": null, "complete": true, "filtered": true }`. *Decided in S6a (2026-12-03):* a value carries no `node`;
 the client builds a folder's path as the request's `node` plus `value`, as an array. `filtered: false` when a filter could not be
 expressed as `sFilterN` and the counts ignore it (§1.8.2). Errors as E3, plus:
