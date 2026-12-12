@@ -1279,7 +1279,10 @@ export const SECURITY_EVENTS = Object.freeze([
   'integration_not_granted',
   // A request to the iFinder browser routes from an origin that is neither
   // iHub's own nor one the CORS allow-list names (plan 8.1, CSRF row).
-  'cross_origin_refused'
+  'cross_origin_refused',
+  // Jira's metadata named an address for an attachment's bytes outside the
+  // user's Jira site, and the user's token was not sent there.
+  'jira_attachment_address_refused'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 

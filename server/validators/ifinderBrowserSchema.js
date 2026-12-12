@@ -126,12 +126,15 @@ export const ifinderSortSchema = z.enum(['relevance', '-modificationDate', 'modi
 
 /**
  * An iFinder document id after the one id rule (`utils/ifinderDocumentId.js`):
- * trimmed, then 1 to 1024 characters without whitespace, quotes, backslashes,
- * parentheses, `|` or control characters.
+ * 1 to 1024 characters, not spaces only, without control, line-separator or
+ * format characters or lone surrogates, not `.` or `..`. Not trimmed: ids may
+ * hold spaces, and an id with a space cut off names another document; an id
+ * of spaces only is refused instead. Query syntax in an id is allowed; it is
+ * quoted and escaped where the id goes into a query.
  */
 export const ifinderDocumentIdSchema = z
   .string()
-  .trim()
   .min(1)
   .max(IFINDER_DOCUMENT_ID_MAX_LENGTH)
+  .refine(value => value.trim() !== '', INVALID_IFINDER_DOCUMENT_ID_MESSAGE)
   .refine(isIFinderDocumentId, INVALID_IFINDER_DOCUMENT_ID_MESSAGE);

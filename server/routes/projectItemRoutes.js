@@ -655,7 +655,10 @@ export function registerProjectPickerRoutes(app) {
 
   app.get(route('/ifinder/metadata'), ...ifinderGate('metadata'), (req, res) =>
     runIFinderRequest(res, 'metadata', { target: 'document' }, async signal => {
-      const documentId = String(req.query?.documentId || '').trim();
+      // Not trimmed: the id is looked up as it will be stored (`ifinderDocumentIdSchema`
+      // keeps spaces around an id, which are part of it). A list (`?documentId=a&documentId=b`)
+      // is not an id.
+      const documentId = typeof req.query?.documentId === 'string' ? req.query.documentId : '';
       if (!documentId) throw new ServiceError('BAD_REQUEST', 'documentId is required');
       // The one document id rule, before any iFinder call.
       if (!isIFinderDocumentId(documentId)) {

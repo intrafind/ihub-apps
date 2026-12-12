@@ -341,8 +341,10 @@ export function buildItemRequest(tabId, draft = {}) {
       return { body: { kind: 'page', ref, ...common }, error: null };
     }
     case 'ifinder-document': {
-      const documentId = (draft.documentId || '').trim();
-      if (!documentId) return fail('documentRequired');
+      // The id as iFinder named it, not trimmed: an id may hold spaces, and one cut short
+      // names another document (the server quotes and escapes it).
+      const documentId = typeof draft.documentId === 'string' ? draft.documentId : '';
+      if (!documentId.trim()) return fail('documentRequired');
       const searchProfile = (draft.searchProfile || '').trim();
       return {
         body: {
