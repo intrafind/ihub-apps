@@ -40,6 +40,22 @@ addLogTransport(
   })()
 );
 
+/**
+ * The tool refusals audited since `before` (a set of entry ids), newest first.
+ * Matched by entry id, not by time: a refusal of the previous test can share
+ * the millisecond.
+ */
+async function newToolRefusals(before) {
+  const { entries } = await queryAuditLog({ resource: 'tool', result: 'failure', limit: 50 });
+  return entries.filter(entry => !before.has(entry.id));
+}
+
+/** The ids of the tool refusals audited so far. */
+async function auditedToolRefusals() {
+  const { entries } = await queryAuditLog({ resource: 'tool', result: 'failure', limit: 50 });
+  return new Set(entries.map(entry => entry.id));
+}
+
 let env;
 let users;
 let noSecret;
@@ -100,7 +116,7 @@ describe('the grant re-check of a run (run-service-headless)', () => {
   });
 
   it('tool-grant: a tool outside the grant is refused and audited; it runs only for the run principal', async () => {
-    const since = new Date().toISOString();
+    const before = await auditedToolRefusals();
     await assert.rejects(
       execute(integrationTool('lookup'), context(users, { toolGrant: ['secret'] })),
       refused(TOOL_REFUSAL_CODES.NOT_GRANTED)
@@ -111,8 +127,7 @@ describe('the grant re-check of a run (run-service-headless)', () => {
       refused(TOOL_REFUSAL_CODES.NOT_GRANTED)
     );
     assert.equal(calls.length, 0);
-    const { entries } = await queryAuditLog({ resource: 'tool', result: 'failure', limit: 50 });
-    const mine = entries.filter(entry => entry.ts >= since);
+    const mine = await newToolRefusals(before);
     assert.equal(mine.length, 2);
     assert.deepEqual(
       [mine[0].resourceId, mine[0].action, mine[0].source, mine[0].actor.id],
@@ -212,7 +227,7 @@ describe('the grant re-check of a run (run-service-headless)', () => {
   });
 
   it('tool-grant: the audit entry names the run that made the call, and its parent beside it', async () => {
-    const since = new Date().toISOString();
+    const before = await auditedToolRefusals();
     const parent = context(users, { parentRunId: 'mcp-1732300000000' });
     const run = withToolGrant(parent, ['secret'], { runId: 'subagent-run-1' });
     assert.equal(run.runId, 'subagent-run-1');
@@ -220,8 +235,7 @@ describe('the grant re-check of a run (run-service-headless)', () => {
       execute(integrationTool('lookup'), run),
       refused(TOOL_REFUSAL_CODES.NOT_GRANTED)
     );
-    const { entries } = await queryAuditLog({ resource: 'tool', result: 'failure', limit: 50 });
-    const [entry] = entries.filter(item => item.ts >= since);
+    const [entry] = await newToolRefusals(before);
     assert.equal(entry.details.runId, 'subagent-run-1');
     assert.equal(entry.details.parentRunId, 'mcp-1732300000000');
   });
