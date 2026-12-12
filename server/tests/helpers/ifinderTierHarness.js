@@ -42,7 +42,9 @@ export function captureRoutes(register) {
 }
 
 export function makeResponse() {
-  const res = { statusCode: 200, body: null, headers: {} };
+  const res = { statusCode: 200, body: null, headers: {}, locals: {}, writableEnded: false };
+  // The picker routes listen for the client closing the connection (`requestSignal`).
+  res.on = () => res;
   res.status = code => {
     res.statusCode = code;
     return res;
