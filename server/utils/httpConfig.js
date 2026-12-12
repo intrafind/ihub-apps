@@ -650,14 +650,18 @@ function compileProxyPattern(pattern) {
 }
 
 /**
- * The part of a URL `proxy.urlPatterns` are tested against: its origin and
- * path, without the query string and the fragment. The query of an outbound
- * request can carry what a user typed (a search, a folder level of the iFinder
- * browser, a filter value), and that text must not decide whether the request,
- * with the user's credentials, goes through the proxy or around it.
+ * The part of a URL `proxy.urlPatterns` are tested against: the URL as written,
+ * cut at its first `?` or `#`, so without the query string and the fragment.
+ * The query of an outbound request can carry what a user typed (a search, a
+ * folder level of the iFinder browser, a filter value), and that text must not
+ * decide whether the request, with the user's credentials, goes through the
+ * proxy or around it.
  *
- * A URL that does not parse, or whose origin is opaque (a scheme without a
- * host), is cut at its first `?` or `#` instead.
+ * The rest stays exactly as written, not as a URL parser would rebuild it: a
+ * parser adds a `/` to `https://api.openai.com`, and a pattern anchored at the
+ * host (`openai\.com$`) would then stop matching and send the request direct.
+ * A URL parser splits at the same first `?` or `#`, since neither may appear
+ * unencoded before the query.
  *
  * @param {string} url
  * @returns {string}
@@ -668,12 +672,6 @@ function compileProxyPattern(pattern) {
  */
 export function proxyPatternTarget(url) {
   const text = String(url ?? '');
-  try {
-    const parsed = new URL(text);
-    if (parsed.origin !== 'null') return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    // Not a URL: cut it by hand below.
-  }
   const end = text.search(/[?#]/);
   return end === -1 ? text : text.slice(0, end);
 }
@@ -681,9 +679,8 @@ export function proxyPatternTarget(url) {
 /**
  * Check if URL matches any of the configured URL patterns for selective proxy.
  *
- * The patterns are tested against the URL's origin and path only
- * ({@link proxyPatternTarget}): never against its query string or fragment,
- * which can hold a user's text.
+ * The patterns are tested against the URL without its query string and
+ * fragment ({@link proxyPatternTarget}), which can hold a user's text.
  *
  * Each pattern is compiled independently: one uncompilable entry is skipped with
  * a warning naming it, and the remaining patterns are still evaluated. Wrapping
@@ -701,7 +698,7 @@ export function matchesProxyPattern(url, patterns) {
   for (const pattern of patterns) {
     if (typeof pattern !== 'string') continue;
     const regex = compileProxyPattern(pattern);
-    if (regex && regex.test(target)) return true;
+    if (regex?.test(target)) return true;
   }
 
   return false;

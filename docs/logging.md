@@ -143,8 +143,8 @@ logger.info({
   id: 'msg-123',
   appId: 'platform',
   modelId: 'gpt-4',
-  sessionId: 'session-456',
-  user: 'john.doe'
+  sessionId: 'session-456'
+  // No user field: the request context adds the user (see below)
 });
 
 // Error level with component
@@ -167,8 +167,8 @@ logger.debug({
   component: 'RequestBuilder',
   message: 'Processing request',
   method: req.method,
-  url: req.url,
-  userId: req.user?.id
+  url: req.url
+  // The user is added from the request context, as telemetry.spans.userIdMode allows
 });
 ```
 
@@ -183,9 +183,8 @@ logger.warn('API key missing for provider:', providerName);
 logger.error('Failed to connect to database:', error);
 
 // String with metadata object
-logger.info('User logged in', { 
-  component: 'AuthService',
-  userId: user.id 
+logger.info('User logged in', {
+  component: 'AuthService'
 });
 ```
 
@@ -204,32 +203,44 @@ Use descriptive component names that identify the source of the log:
 - **RequestBuilder**: Request building
 - **[RouteName]**: Route-specific logs (e.g., DataRoutes, AdminRoutes)
 
-### Automatic Request Context (`requestId`, `userId`, `oauthClientId`, `ip`)
+### Automatic Request Context (`requestId`, user, `oauthClientId`, `ip`)
 
-Every log entry emitted while handling an HTTP request automatically carries these additional fields, so logs can be filtered by request, by who triggered them and from where:
+Every log entry emitted while handling an HTTP request automatically carries additional fields, so logs can be filtered by request, by who triggered them and from where:
 
 | Field | Source | Notes |
 |-------|--------|-------|
 | `requestId` | minted per request | The same id as the response header `X-Request-Id` and the `requestId` of an error body ([Error Responses](error-responses.md)). A user quotes it; the audit log holds it too. |
-| `userId` | `req.user.id` | The authenticated user. For OAuth client_credentials tokens this equals the OAuth client id (the token has no human subject). `'anonymous'` for unauthenticated traffic. |
+| `user.hash` / `userId` | `req.user.id` | The authenticated user, as `telemetry.spans.userIdMode` allows (see below). For OAuth client_credentials tokens the id is the OAuth client id (the token has no human subject). `'anonymous'` is treated like any other id. |
 | `oauthClientId` | OAuth metadata on `req.user` | Set when the request was authenticated via an OAuth client — either client_credentials / static API key (`req.user.isOAuthClient`) or user-delegated authorization_code (`req.user.clientId`). Omitted for non-OAuth requests. |
-| `ip` | `req.ip` | Calling IP address, resolved via Express `trust proxy` so `X-Forwarded-For` is honoured behind a reverse proxy. |
+| `ip` | `req.ip` | Calling IP address, resolved via Express `trust proxy` so `X-Forwarded-For` is honoured behind a reverse proxy. Masked or dropped with `logging.anonymizeIp`. |
 
-**How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in. Caller-supplied fields always win — e.g. if you explicitly log `{ userId: 'audited-subject' }` for an admin action, that value is not overwritten.
+**The user follows `telemetry.spans.userIdMode`** (**Admin → Telemetry → User on spans**), the setting that decides how a span names the user, whether telemetry is enabled or not:
+
+| `telemetry.spans.userIdMode` | User field on the log line |
+|------------------------------|----------------------------|
+| `pseudonymised` (default, also when the setting is missing) | `user.hash`: a keyed hash of the user id, the same value the user's spans carry, so a log line can be correlated with a trace without naming the user. Left out while the installation's encryption key is not loaded yet; never the clear id. |
+| `off` | No user field. |
+| `clear` | `userId` with the login in clear text. |
+
+A change of the setting applies to the next log line, without a restart. The pseudonym is an HMAC under a key derived from the installation's encryption key (see [Telemetry → User identity on spans](telemetry.md#user-identity-on-spans)); rotating that key changes every pseudonym.
+
+**How it works:** A middleware installed early in `server/middleware/setup.js` opens an `AsyncLocalStorage` scope per request (see `server/utils/requestContext.js`). The logger reads from this store on every call and merges the fields in; the user goes through `server/telemetry/identity.js`, the module that names the user on spans. Caller-supplied fields always win: a field you pass yourself is written as it is, whatever the mode. That is why a call site names a user only through `userLogFields()` (next section).
 
 So never log a `requestId` of your own: it would replace the request's id on that line, and the line would no longer turn up when you search for the id a user quoted. An id of something else goes under its own name. The LLM client, for example, logs the id of one model call as `llmRequestId` (`req-…`, also sent to the provider and kept in the usage records), next to the request's `requestId`.
 
-**Example output for an authenticated request:**
+**Example output for an authenticated request (default `pseudonymised`):**
+
+```json
+{"component":"AppsRoutes","level":"info","timestamp":"...","message":"App started","appId":"chat","user.hash":"3f0c9a1e5b7d24c68e1f0a9b2c4d6e8f","oauthClientId":"web-spa","ip":"203.0.113.7"}
+```
+
+**The same line with `userIdMode: clear`:**
 
 ```json
 {"component":"AppsRoutes","level":"info","timestamp":"...","message":"App started","appId":"chat","userId":"alice@example.com","oauthClientId":"web-spa","ip":"203.0.113.7"}
 ```
 
-**Example output for an anonymous request:**
-
-```json
-{"component":"AppsRoutes","level":"info","timestamp":"...","message":"App started","appId":"chat","userId":"anonymous","ip":"203.0.113.7"}
-```
+To find the pseudonym of a known user, look up a span of that user in the trace backend (its `user.hash` attribute), or set the mode to `clear` for the time of an investigation where your works agreement allows it.
 
 **Filtering by user / client / IP with `jq`:**
 
@@ -237,7 +248,13 @@ So never log a `requestId` of your own: it would replace the request's id on tha
 # Everything one request logged (the id a user quoted from an error)
 cat logs/app.log | jq 'select(.requestId == "0d6c2f7e-…")'
 
-# All actions by a specific user
+# All actions by a specific user (pseudonymised, the default)
+cat logs/app.log | jq 'select(.["user.hash"] == "3f0c9a1e5b7d24c68e1f0a9b2c4d6e8f")'
+
+# Lines about a specific user, as the request's user or as the account an admin changed
+cat logs/app.log | jq 'select(.["user.hash"] == "3f0c…" or .["target.user.hash"] == "3f0c…")'
+
+# All actions by a specific user (userIdMode: clear)
 cat logs/app.log | jq 'select(.userId == "alice@example.com")'
 
 # All traffic from a specific OAuth client
@@ -248,6 +265,71 @@ cat logs/app.log | jq 'select(.ip == "203.0.113.7")'
 ```
 
 Logs emitted outside a request (server startup, scheduled background jobs, cluster master) do not have these fields — the context store is unset in those code paths.
+
+#### Logging a user yourself: `userLogFields()`
+
+Every log line follows `telemetry.spans.userIdMode`, also a line whose call site names a user itself:
+a background job, a WebSocket handler, a sign-in before the user is known, or an admin acting on
+another account. Never write `userId`, `username`, `email` or a login into the fields or the message
+text yourself. Spread `userLogFields()` from `server/telemetry/identity.js` instead, the function the
+logger itself uses for the request's user:
+
+```javascript
+import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
+
+// The request's own user: nothing to do, the request context adds it.
+logger.info('App started', { component: 'AppsRoutes', appId });
+
+// A user the request context does not know (token endpoint, WebSocket, background job):
+logger.info('Refresh token rotated', { component: 'OAuth', clientId, ...userLogFields(tokenData.userId) });
+
+// A second person on the line: name them by their role. The admin who acted
+// is still added from the request context.
+logger.info('Deleted user', { component: 'AdminAuth', ...userLogFields(userId, 'target') });
+```
+
+| Mode | `userLogFields(id)` | `userLogFields(id, 'target')` |
+|------|---------------------|-------------------------------|
+| `pseudonymised` (default) | `user.hash` | `target.user.hash` |
+| `off` | nothing | nothing |
+| `clear` | `userId` | `targetUserId` |
+
+The pseudonym is the same value the person gets as the request's user, so a lookup by `user.hash`
+also finds their lines as `target.user.hash`. Roles in use: `target` (the account an admin changed,
+the person a directory lookup was about), `account` (the account whose tokens, consents or
+connections a shared service function reads or deletes), `owner` (the owner of a workflow execution
+or of personal OAuth clients), `author` (who wrote an agent's memory or inbox), `session` / `token`
+(the two users of an MCP session check) and `subject` (the iFinder JWT subject).
+
+A service or util function that an admin, a user deletion or a background job can call for someone
+else's account names that account with a role (`account`), never without one: a field without a
+role would replace the request's `user.hash`, and the admin who acted would vanish from the line.
+Do not name the request's own user a second time under a role either; the context already adds it.
+
+Who did something is not always a person. A system actor (`dcr`, `user-deletion`, `system`, an
+`agent:<id>`, `run:<id>` or `compose:<id>` principal) is written in clear as `actorKind`, never
+hashed. `actorLogFields(updatedBy, 'author')` does that split for an `updatedBy` / `createdBy`
+value: a system actor becomes `actorKind`, a person `author.user.hash`, and
+`memory-finalize:<userId>` both (`actorKind: 'memory-finalize'` plus the user it ran for).
+`systemActorFields(createdBy)` writes only the `actorKind`, for a call site whose person actor is
+always the request's user (OAuth client changes).
+
+Pass the id the auth layer sets as `req.user.id` where there is one, so the pseudonym matches the
+user's spans. Where only a login name or an email address is known (a failed sign-in, the iFinder JWT
+subject), pass that: it follows the same rule. To read such a value in clear while you investigate,
+set the mode to `clear` for that time, where your works agreement allows it.
+
+`server/tests/log-user-fields-guard.test.js` fails on a log call that writes a raw identity key
+(`userId:`, `username:`, `email:`, `createdBy:`, `rotatedBy:`, …) or reads one (`req.user.id`, `claims.sub`) into
+a field or the message, and names the file and line. A value whose name only looks like an identity
+(a mail subject, a GitHub organisation) carries `// log-identity-ignore: <reason>` on its line or the
+line before.
+
+The audit log (`server/services/AuditLogService.js`) is not a log line in this sense: it records
+the actor by design and has its own settings (`audit.includeEmail`, `audit.anonymizeIp`). Its
+optional mirror into the application log (`audit.winstonMirror`) keeps the actor as the audit entry
+has it.
 
 ### Log Format
 
@@ -296,7 +378,7 @@ This consistent ordering makes logs easier to read and parse, even when differen
 {"level":"info","timestamp":"...","message":"Request processed"}
 
 // Log with many extra fields
-{"component":"ChatService","level":"info","timestamp":"...","message":"Chat request","appId":"...","modelId":"...","userId":"..."}
+{"component":"ChatService","level":"info","timestamp":"...","message":"Chat request","appId":"...","modelId":"...","user.hash":"..."}
 ```
 
 Benefits:
@@ -512,14 +594,15 @@ cat logs/app.log | jq 'select(.type == "CHAT_REQUEST") | {modelId, user}' | jq -
 1. **Use structured logging with components**:
    ```javascript
    // Good: Structured with component
-   // (`requestId` and `userId` are added from the request context.)
+   // (`requestId` and the user are added from the request context, the user
+   // as telemetry.spans.userIdMode allows.)
    logger.info('Processing request', {
      component: 'ChatService',
      appId
    });
 
-   // Avoid: Concatenated string
-   logger.info(`Processing request for app ${appId}`);
+   // Avoid: Concatenated string, and a user id in clear text
+   logger.info(`Processing request for app ${appId} for user ${req.user.id}`);
    ```
 
 2. **Use appropriate log levels**:
