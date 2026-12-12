@@ -22,7 +22,11 @@ const ProjectUsageBar =
   require('../../../client/src/features/projects/components/ProjectUsageBar').default;
 
 const CONFIG = { limits: { maxFiles: 50, maxProjectBytes: 1000 } };
-const project = (items, bytes = 100) => ({ id: 'prj_1', items: [], usage: { items, bytes } });
+const project = (items, bytes = 100) => ({
+  id: 'prj_1',
+  items: [],
+  usage: { items, weight: items, bytes }
+});
 
 /** The class names of an element, as a sorted list without blanks. */
 const classesOf = element => element.className.split(/\s+/).filter(Boolean).sort();
