@@ -17,6 +17,27 @@ function firstValue(value) {
 }
 
 /**
+ * An error of this handler around one of the iFinder layer: a message of ours
+ * (no search terms) with the original as `cause`, and its `status`, `kind`,
+ * `code` and `retryAfterMs` copied, so a reader classifies the failure by its
+ * facts (`IFinderError.knowledgeCodeOf`), never by the text (plan 4.4, C8).
+ *
+ * @param {string} message - What failed; must not hold the query.
+ * @param {unknown} cause
+ * @returns {Error}
+ */
+export function wrapIFinderError(message, cause) {
+  const error = new Error(message, cause === undefined ? undefined : { cause });
+  if (cause && typeof cause === 'object') {
+    if (Number.isInteger(cause.status)) error.status = cause.status;
+    if (typeof cause.kind === 'string') error.kind = cause.kind;
+    if (typeof cause.code === 'string') error.code = cause.code;
+    if (Number.isFinite(cause.retryAfterMs)) error.retryAfterMs = cause.retryAfterMs;
+  }
+  return error;
+}
+
+/**
  * iFinder Source Handler
  *
  * Loads content from iFinder document management system using the existing
@@ -84,7 +105,7 @@ class IFinderHandler extends SourceHandler {
         maxResults
       });
     } catch (error) {
-      throw new Error(`Error loading from iFinder: ${error.message}`);
+      throw wrapIFinderError(`Error loading from iFinder: ${error.message}`, error);
     }
   }
 
@@ -114,7 +135,8 @@ class IFinderHandler extends SourceHandler {
       metadata: {
         type: 'ifinder',
         documentId,
-        link: metadataResult.url || `ifinder://document/${documentId}`, // Use document URL if available
+        // The id is one encoded path segment: ids may hold spaces, `#`, `?` or `/`.
+        link: metadataResult.url || `ifinder://document/${encodeURIComponent(documentId)}`,
         title: metadataResult.title,
         filename: firstValue(metadataResult.filename),
         author: metadataResult.author,
@@ -148,14 +170,29 @@ class IFinderHandler extends SourceHandler {
     });
 
     const hits = searchResults.results || [];
-    // The messages below reach the logs and the model: they name the search,
-    // never its terms.
+    // A search that finds nothing now is not an error and not "gone": the
+    // item reads as empty, with `totalFound: 0` (plan S1b, finding K6).
     if (hits.length === 0) {
-      throw new Error('No documents found for this iFinder search');
+      return {
+        content: '',
+        metadata: {
+          type: 'ifinder',
+          searchQuery: query,
+          searchProfile: searchResults.searchProfile,
+          totalFound: 0,
+          loadedDocuments: 0,
+          failedDocuments: [],
+          documents: [],
+          loadedAt: new Date().toISOString()
+        }
+      };
     }
 
+    // The messages below reach the logs and the model: they name the search,
+    // never its terms.
     const loaded = [];
     const failed = [];
+    let firstFailure;
     const concurrency = 3;
 
     // Load document contents in small batches to avoid overwhelming iFinder
@@ -174,6 +211,7 @@ class IFinderHandler extends SourceHandler {
             return { hit, contentResult };
           } catch (error) {
             failed.push({ documentId: hit.id, error: error.message });
+            if (!firstFailure) firstFailure = error;
             return null;
           }
         })
@@ -182,8 +220,11 @@ class IFinderHandler extends SourceHandler {
     }
 
     if (loaded.length === 0) {
-      throw new Error(
-        `Failed to load the documents of this iFinder search: ${failed.map(f => f.error).join('; ')}`
+      // The first failure is the cause: a timeout or a refusal of every
+      // document reads as that, not as "gone".
+      throw wrapIFinderError(
+        `Failed to load the documents of this iFinder search: ${failed.map(f => f.error).join('; ')}`,
+        firstFailure
       );
     }
 
@@ -212,7 +253,7 @@ class IFinderHandler extends SourceHandler {
           mimeType: hit.mimeType,
           size: hit.size,
           lastModified: hit.lastModified,
-          link: hit.url || hit.deepLink || `ifinder://document/${hit.id}`,
+          link: hit.url || hit.deepLink || `ifinder://document/${encodeURIComponent(hit.id)}`,
           contentLength: contentResult.contentLength,
           truncated: contentResult.truncated || false
         })),
@@ -232,6 +273,16 @@ class IFinderHandler extends SourceHandler {
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
       .replaceAll('"', '&quot;');
+  }
+
+  /**
+   * A search that found nothing is not cached: 0 hits means "no matches now"
+   * (K6), and a document indexed a minute later is found by the next read.
+   * @param {Object} data - The result of {@link loadContent}
+   * @returns {boolean}
+   */
+  isCacheable(data) {
+    return data?.metadata?.totalFound !== 0;
   }
 
   /**
@@ -288,11 +339,23 @@ class IFinderHandler extends SourceHandler {
 
   /**
    * Search for documents in iFinder
-   * @param {Object} searchConfig - { query: string, user: Object, chatId: string, maxResults?: number, searchProfile?: string }
+   * @param {Object} searchConfig - { query: string, user: Object, chatId: string, maxResults?: number, searchProfile?: string, signal?: AbortSignal, progress?: boolean }
+   *   `signal` aborts the search (the client went away, a deadline); `progress: false` emits no
+   *   progress event (an interactive call has no run to report to).
+   * @throws {Error} with the `status`, `kind` and `code` of the iFinder failure copied ({@link wrapIFinderError})
    * @returns {Promise<Array>} - Array of document metadata
    */
   async searchDocuments(searchConfig) {
-    const { query, user, chatId, maxResults = 10, searchProfile, returnFields } = searchConfig;
+    const {
+      query,
+      user,
+      chatId,
+      maxResults = 10,
+      searchProfile,
+      returnFields,
+      signal,
+      progress
+    } = searchConfig;
 
     if (!this.validateSearchConfig(searchConfig)) {
       throw new Error('Invalid search configuration for iFinder');
@@ -305,7 +368,9 @@ class IFinderHandler extends SourceHandler {
         user,
         maxResults,
         searchProfile,
-        returnFields
+        returnFields,
+        ...(signal ? { signal } : {}),
+        ...(progress === false ? { progress: false } : {})
       });
 
       // The fields the project item picker shows and names an item after are
@@ -325,7 +390,7 @@ class IFinderHandler extends SourceHandler {
         size: result.size
       }));
     } catch (error) {
-      throw new Error(`Error searching iFinder: ${error.message}`);
+      throw wrapIFinderError(`Error searching iFinder: ${error.message}`, error);
     }
   }
 
@@ -390,7 +455,7 @@ class IFinderHandler extends SourceHandler {
             metadata: {
               type: 'ifinder',
               documentId,
-              link: `ifinder://document/${documentId}`, // Provide link even on error
+              link: `ifinder://document/${encodeURIComponent(documentId)}`, // Provide link even on error
               error: error.message,
               loadedAt: new Date().toISOString()
             }

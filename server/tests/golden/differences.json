@@ -204,6 +204,17 @@
       "pr": "ifinder-browser-s1a",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "ifinder-content-progress-without-document-id",
+      "title": "The progress event of an iFinder document fetch no longer carries the document id",
+      "state": "proposed",
+      "decision": "Proposed: accept as a removed field. The tool/progress event of an iFinder document fetch (getContent) carried data.documentId to every listener of the run event bus. A document id names what a user looked at (iFinder project browser, slice S1b, carry-over of the S1a review), so the event now carries only the phase and data.searchProfile, as the search event does since slice S1a. In the golden six progress events lose data.documentId; no event is added, removed or moved, and nothing the model is sent changes. No client view renders the id of this event. No option to keep it: a progress event must not be a list of the documents a user opened.",
+      "goldens": ["legacy-workflow/law-consultation-ifinder.json"],
+      "parts": ["envelopes"],
+      "pr": "ifinder-browser-s1b",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }
