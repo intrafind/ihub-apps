@@ -170,6 +170,19 @@ get traces as well.
 | `off` | No user attribute |
 | `clear` | `user.id` with the login in clear text. A per-employee activity profile in the trace backend; agree it with the works council first |
 
+The same setting decides how the application log names the user. Every log line written while
+iHub handles a request carries the user of that request:
+
+| Value | On the log line |
+| --- | --- |
+| `pseudonymised` (default) | `user.hash`, the same value the user's spans carry, so a log line leads to the user's traces and back. No `userId` |
+| `off` | No user field |
+| `clear` | `userId` with the login in clear text, as before this setting covered log lines |
+
+This applies whether telemetry is enabled or not, and a change applies to the next log line
+without a restart. A field a log call sets itself (for example the `userId` of the account an
+admin changed) is written as it is; see [Logging](logging.md#automatic-request-context-user-oauthclientid-ip).
+
 `gen_ai.conversation.id` is hashed with the same key unless the mode is `clear`. Groups are never
 exported. Rotating the encryption key (`TOKEN_ENCRYPTION_KEY` or `contents/.encryption-key`)
 changes every pseudonym, which unlinks older traces. Per-user reports belong in
@@ -220,7 +233,10 @@ less:
 - the message (already redacted by the logger) and the severity,
 - the `component` and a short list of fields that carry no content or identity (codes, statuses,
   model and app ids, counts, durations), and `error.type` for an error,
-- the user only pseudonymised (`user.hash`, following `spans.userIdMode`), never the IP address,
+- the user as `spans.userIdMode` says: `user.hash` with `pseudonymised` (the default), no user
+  attribute with `off`, the clear-text login as `user.id` with `clear`; never the IP address. These
+  are the exported attributes. The local log line has `user.hash` with `pseudonymised`, no user
+  with `off`, and `userId` with `clear` (see [Logging](logging.md)),
 - the trace and span id of the active span.
 
 ### Health and readiness
