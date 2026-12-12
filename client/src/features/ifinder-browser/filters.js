@@ -28,6 +28,8 @@
  *   saved search may hold one already).
  */
 
+import { PATH_SEPARATOR } from './format';
+
 /** A preset id: a number and a unit, days, months or years (`7d`, `30d`, `12m`, `1y`). */
 const PRESET = /^(\d{1,3})([dmy])$/;
 
@@ -117,6 +119,39 @@ export function setDateFilter(filters, facet, preset, now) {
 }
 
 /**
+ * Choose the folder of a tree facet, or none. A folder facet holds at most one
+ * folder: the new one replaces the old. The path stays a list of levels (plan
+ * 4.2); the browser never joins it into one string for the server.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet - The tree facet's id.
+ * @param {string[]|null} node - The folder path, outermost level first; `null` or `[]` for none.
+ * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ *
+ * @example
+ * setTreeFilter([], 'navigationTree', ['SharePoint', 'Einkauf']);
+ * // [{ facet: 'navigationTree', node: ['SharePoint', 'Einkauf'] }]
+ */
+export function setTreeFilter(filters, facet, node) {
+  const rest = filters.filter(filter => !(filter.facet === facet && filter.node));
+  return Array.isArray(node) && node.length > 0 ? [...rest, { facet, node: [...node] }] : rest;
+}
+
+/**
+ * The folder chosen in a tree facet, or `null`.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string|null} [facet] - The tree facet's id; any folder filter when left out.
+ * @returns {string[]|null}
+ */
+export function folderNodeOf(filters, facet = null) {
+  const found = (filters ?? []).find(
+    filter => Array.isArray(filter.node) && (facet === null || filter.facet === facet)
+  );
+  return found ? found.node : null;
+}
+
+/**
  * Remove one chip: a single value of a terms facet (an excluded one from its
  * excluding filter), or a whole date range or folder.
  *
@@ -183,7 +218,9 @@ export function chipsOf(filters) {
       }));
     }
     if (filter.node) {
-      return [{ facet: filter.facet, node: [...filter.node], label: filter.node.join(' › ') }];
+      return [
+        { facet: filter.facet, node: [...filter.node], label: filter.node.join(PATH_SEPARATOR) }
+      ];
     }
     return [
       {

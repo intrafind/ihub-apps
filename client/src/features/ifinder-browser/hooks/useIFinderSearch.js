@@ -9,6 +9,7 @@ import {
   removeChip,
   removeFilterLike,
   setDateFilter,
+  setTreeFilter,
   toggleTermFilter,
   toWireFilters
 } from '../filters';
@@ -363,6 +364,19 @@ export function useIFinderSearch({
     [schedule]
   );
 
+  /**
+   * Choose the folder of a tree facet (`node`, a list of levels), or none
+   * (`null`); the folder replaces the facet's previous one. Runs after the
+   * quiet time, with or without a query.
+   */
+  const setTreeNode = useCallback(
+    (facet, node) => {
+      setFilters(current => setTreeFilter(current, facet, node));
+      schedule();
+    },
+    [schedule]
+  );
+
   const removeFilter = useCallback(
     chip => {
       setFilters(current => removeChip(current, chip));
@@ -595,6 +609,7 @@ export function useIFinderSearch({
     submit,
     toggleFilter,
     setDatePreset,
+    setTreeNode,
     removeFilter,
     clearFilters,
     setSort,
