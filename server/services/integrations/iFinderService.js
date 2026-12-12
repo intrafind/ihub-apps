@@ -839,7 +839,8 @@ class IFinderService {
     const projectedFields =
       fields.includes('id') || fields.includes('*') ? fields : ['id', ...fields];
 
-    // Use the search method with _id:documentId query
+    // Use the search method with _id:documentId query. Loading a document by
+    // its id is not a search anyone typed, so it stays out of iFinder's query log.
     const searchResult = await this.search({
       query: `_id:\"${documentId}\"`,
       chatId,
@@ -848,6 +849,7 @@ class IFinderService {
       searchProfile,
       returnFields: projectedFields,
       logDocumentKeys: true,
+      queryLogging: false,
       signal,
       progress
     });
@@ -1325,7 +1327,10 @@ class IFinderService {
       searchProfile,
       maxResults: Math.max(0, sampleSize),
       returnFacets: facets,
-      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree']
+      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree'],
+      // A probe maps what the profile holds; nobody searched for anything, so it
+      // stays out of iFinder's query log, with or without a scope query.
+      queryLogging: false
     });
 
     const sampleDocs = (searchResult.results || []).map(hit => ({
@@ -1591,7 +1596,11 @@ class IFinderService {
         action: 'search',
         sSearchTerm: `_id:"${documentId}"`,
         limit: '1',
-        ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {})
+        ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {}),
+        // A lookup by id stays out of iFinder's query log. The internal API's
+        // search already leaves it off; this says so explicitly
+        // (DataHandler.checkQueryLogging, ifinder/webapp/service/.../data/DataHandler.java:206-219).
+        disableQueryLog: 'true'
       });
 
     logger.info('Searching for document link', {

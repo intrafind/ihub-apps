@@ -4203,7 +4203,7 @@
       "userIdModePseudonymised": "Pseudonymisiert (empfohlen)",
       "userIdModeOff": "Nicht erfassen",
       "userIdModeClear": "Benutzerkennung im Klartext",
-      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern."
+      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern. Die Logzeilen von Anfragen folgen derselben Einstellung."
     },
     "systemResources": {
       "title": "Systemressourcen",
