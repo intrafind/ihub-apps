@@ -125,7 +125,7 @@ panels (`TestChat`) also show the facts and what to check
 | `grounding`                    | Google Search grounding                     | grounding metadata                                      |
 | `search`                       | Brave web search                            | `{ query, provider }`                                   |
 | `fetch.loading` / `fetch.parsing` / `fetch.extracting` | `read_url`   | `{ url, status, type? }`                                |
-| `ifinder_search` / `ifinder_content` / `ifinder_download` | iFinder tools        | `{ query? \| documentId, searchProfile, … }`             |
+| `ifinder_search` / `ifinder_content` | iFinder tools        | `{ searchProfile }` (search) or `{ documentId, searchProfile }` (content); never the search terms |
 | `agent.*`                      | agent runtime (workflow streams)            | the former internal event payload (task queue, plan, artifacts, inbox, memory, skills, hallucinated tools …) |
 | `args`                         | chat turn, while a tool call's arguments stream | `{ name, title?, integration?, activityKind?, outputKind?, argBytes, elapsedMs, occurrence? }` (first frame and every 5th after it), otherwise `{ argBytes, elapsedMs }`; frame also carries `step`, `callId`, `toolId` |
 | `args.ended`                   | chat turn, when that model call ends        | `{ outcome, argBytes, elapsedMs }`; frame also carries `step`, `callId`, `toolId` |
