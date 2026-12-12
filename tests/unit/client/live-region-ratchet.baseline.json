@@ -200,7 +200,6 @@
   "client/src/features/projects/components/RenameCollectionDialog.jsx": 3,
   "client/src/features/projects/components/item-dialog/CloudItemTab.jsx": 1,
   "client/src/features/projects/components/item-dialog/ItemFormBody.jsx": 2,
-  "client/src/features/projects/components/item-dialog/ItemPickers.jsx": 1,
   "client/src/features/projects/components/item-dialog/ProjectLinkTab.jsx": 1,
   "client/src/features/projects/components/item-dialog/SiteCrawlPanel.jsx": 2,
   "client/src/features/projects/components/item-dialog/UrlPreviewPanel.jsx": 2,

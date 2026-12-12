@@ -2,6 +2,11 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
+import { openProjectWithIFinder } from './helpers/ifinderBrowserProject.js';
+import { loadFixture as loadIFinderFixture } from './helpers/ifinderBrowserRoutes.js';
+
+/** Page 1 of the iFinder browser's search fixture (for its axe scans). */
+const IFINDER_PAGE1 = loadIFinderFixture('search-page1');
 
 /**
  * Accessibility End-to-End Tests
@@ -584,6 +589,110 @@ test.describe('Accessibility — a user project page', () => {
       await page.keyboard.press('Shift+Tab');
       const inside = await dialog.evaluate(node => node.contains(document.activeElement));
       expect(inside, 'focus left the modal dialog').toBe(true);
+    });
+  });
+});
+
+// The iFinder browser in the add dialog of a user project (plan 5.2 S6c):
+// iFinder and the batch add are mocked from the shared fixtures
+// (helpers/ifinderBrowserProject.js), the project is real. Each state the
+// browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
+// a filter, the preview, the review, a partial failure, "iFinder unavailable"
+// and the filter sheet on a phone.
+test.describe('Accessibility — the iFinder browser', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  /**
+   * Open the browser of a new project, search, run `body(dialog)` and clean up.
+   *
+   * @param {import('@playwright/test').Page} page
+   * @param {Object} options - For `openProjectWithIFinder`, plus `viewport`.
+   * @param {(dialog: import('@playwright/test').Locator) => Promise<void>} body
+   */
+  async function withIFinderResults(page, { viewport, ...options }, body) {
+    test.setTimeout(150_000);
+    await page.setViewportSize(viewport ?? { width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page, options);
+    try {
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      await body(dialog);
+    } finally {
+      await project.dispose();
+    }
+  }
+
+  /** The result rows of the browser. */
+  const resultOptions = dialog =>
+    dialog.locator('[role="listbox"][aria-multiselectable="true"]').getByRole('option');
+
+  test('results with a filter', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await filters.getByRole('checkbox').first().check();
+      await filtered;
+      // Scanned once the filtered results are in: while they load, the list and
+      // the counts are dimmed on purpose.
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(filters.getByRole('checkbox').first()).toBeChecked();
+      await expectNoBlockingViolations(page, 'iFinder browser — results with a filter');
+    });
+  });
+
+  test('the preview', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await resultOptions(dialog).nth(1).focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('button', { name: 'Open in iFinder' })).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — preview');
+    });
+  });
+
+  test('the review', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      for (const row of [1, 2]) await resultOptions(dialog).nth(row).click();
+      await dialog.getByRole('button', { name: 'Review and add (2)' }).click();
+      await expect(dialog.getByRole('heading', { name: '2 documents selected' })).toBeFocused();
+      await expectNoBlockingViolations(page, 'iFinder browser — review');
+    });
+  });
+
+  test('a partial failure', async ({ page }) => {
+    const failing = { [IFINDER_PAGE1.items[2].documentId]: 'NOT_FOUND' };
+    await withIFinderResults(page, { failing }, async dialog => {
+      for (const row of [1, 2]) await resultOptions(dialog).nth(row).click();
+      await dialog.getByRole('button', { name: 'Review and add (2)' }).click();
+      await dialog.getByRole('button', { name: 'Add 2 documents' }).click();
+      await expect(
+        dialog.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
+      ).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — partial failure');
+    });
+  });
+
+  test('"iFinder unavailable"', async ({ page }) => {
+    await withIFinderResults(page, { errors: { search: 'service-unavailable' } }, async dialog => {
+      await expect(dialog.getByText("iFinder can't be reached right now")).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — iFinder unavailable');
+    });
+  });
+
+  test('the filter sheet on a phone', async ({ page }) => {
+    await withIFinderResults(page, { viewport: { width: 390, height: 844 } }, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      await dialog.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = dialog.getByTestId('ifinder-filter-sheet');
+      await expect(sheet.getByRole('heading', { name: 'Filters' })).toBeFocused();
+      await expectNoBlockingViolations(page, 'iFinder browser — phone filter sheet');
     });
   });
 });

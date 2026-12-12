@@ -804,15 +804,22 @@ describe('E3 failures, timeout and abort', () => {
     }
   );
 
-  test('Given iFinder holds the search beyond the interactive timeout, when the user searches, then 504 TIMEOUT', async () => {
+  // Moved here from the old picker's s1b-qa-picker-abort.test.js: a timeout is answered on time,
+  // iFinder sees the hang-up, and the timeout has a duration (with `error.type`), unlike an abort.
+  test('Given iFinder holds the search beyond the interactive timeout, when the user searches, then 504 TIMEOUT on time, iFinder sees the hang-up, and the outcome timeout has a duration', async () => {
     configure({ timeout: 300 });
     standIn.inject({ hold: true });
+    const started = Date.now();
     const res = await search({ q: CONTRACT_QUERY });
     expect(res.status).toBe(504);
+    expect(Date.now() - started).toBeLessThan(3000);
     expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/timeout.json')));
-    await standIn.hangUp('search');
+    await expect(standIn.hangUp('search')).resolves.toBe('search');
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'timeout' }
+    ]);
+    expect(labelsOf('ihub.ifinder.browser.duration')).toEqual([
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'error.type': 'timeout' }
     ]);
   });
 
@@ -886,8 +893,7 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     );
     // Room for duplicates: twice the ids, at most 100 (restoreLookupSize).
     expect(asked.query.size).toBe('6');
-    // What the service sends for `queryLogging: false` (see restoreDocuments):
-    // iFinder logs a search that leaves the parameter out, so it says `disable`.
+    // Kept out of iFinder's query log (see restoreDocuments).
     expect(asked.query.query_logging).toBe('disable');
     expect(asked.query.return_facets).toBeUndefined();
     expect(asked.query.sort).toBeUndefined();

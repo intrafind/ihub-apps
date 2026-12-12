@@ -1651,12 +1651,11 @@ export function recordSecurityEvent(event) {
   safely('security event', () => securityEventsCounter.add(1, { 'security.event': event }));
 }
 
-/** The operations of `ihub.ifinder.browser.*`: the old picker routes and the browser routes. */
+/** The operations of `ihub.ifinder.browser.*`: the routes of the iFinder browser. */
 export const IFINDER_BROWSER_OPERATIONS = Object.freeze([
   'profiles',
   'profile_config',
   'search',
-  'metadata',
   'facet_values',
   'folder_children'
 ]);

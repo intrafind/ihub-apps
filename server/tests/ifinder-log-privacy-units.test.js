@@ -293,7 +293,7 @@ describe('Given auth debug logging is on, when a provider logs a user, then the 
       name: NAME,
       userName: NAME,
       preferred_username: EMAIL,
-      url: `/api/projects/pickers/ifinder/search?q=${TERMS}`,
+      url: `/api/admin/search?q=${TERMS}`,
       hasEmail: true
     });
     expect(records).toHaveLength(1);
@@ -302,7 +302,7 @@ describe('Given auth debug logging is on, when a provider logs a user, then the 
     const entry = records[0].args[1];
     expect(entry.userId).toBe('user-1');
     expect(entry.hasEmail).toBe(true);
-    expect(entry.url).toBe('/api/projects/pickers/ifinder/search');
+    expect(entry.url).toBe('/api/admin/search');
   });
 
   test('the authentication middleware line of a signed-in user carries no name', async () => {

@@ -628,6 +628,14 @@ describe('aborted calls', () => {
 });
 
 describe('problem+json errors (plan 4.4)', () => {
+  /**
+   * Fixtures whose `details` the browser does not read whole (`problemDetailsOf` keeps only the
+   * members of plan 4.4). The write outcome of a failed smart-collection add (`outcome`, `added`,
+   * `not`) is not read: the notice offers "Try again", and the server answers the documents that
+   * got in meanwhile as `alreadyMember`.
+   */
+  const READ_DETAILS = { 'ifinder-write-failed': null };
+
   test.each(ERROR_FIXTURES)('errors/%s.json: errorCodeOf returns its code', async name => {
     const problem = answerWithProblem(name);
 
@@ -641,10 +649,11 @@ describe('problem+json errors (plan 4.4)', () => {
       code: problem.code,
       status: problem.status,
       detail: problem.detail,
-      details: problem.details ?? null,
+      details: READ_DETAILS[name] === undefined ? (problem.details ?? null) : READ_DETAILS[name],
       errors: problem.errors ?? [],
       retryAfter: null,
-      timeout: false
+      timeout: false,
+      requestId: null
     });
   });
 
@@ -718,7 +727,11 @@ describe('problem+json errors (plan 4.4)', () => {
         'UPSTREAM_ERROR',
         'IFINDER_FACET_UNAVAILABLE',
         'TIMEOUT',
-        'QUOTA_FILES'
+        'QUOTA_FILES',
+        // The batch add of a smart collection (S5), refused as a whole.
+        'COLLECTION_BUSY',
+        'DOCUMENT_NOT_READABLE',
+        'IFINDER_WRITE_FAILED'
       ])
     );
     const validationItemCodes = ERROR_FIXTURES.flatMap(
@@ -917,15 +930,21 @@ describe('fixture shapes', () => {
     }
   });
 
-  test('the batch answers the hits of page 1: items for added only (what Undo removes)', () => {
+  test('the batch answers the hits of page 1: items for added and alreadyMember (S5)', () => {
     const batch = readFixture('batch-partial');
     const page1 = readFixture('search-page1');
     const inProjectHit = page1.items.find(hit => hit.inProject);
 
-    expect(batch.items.map(item => item.ref.documentId)).toEqual(batch.added);
+    // `items` holds the stored item of every document in the project after the add: the new
+    // ones and the members. Undo removes only those of `added` (`outcomeOfAdd`).
+    expect(batch.items.map(item => item.ref.documentId)).toEqual([
+      ...batch.added,
+      ...batch.alreadyMember
+    ]);
     expect(batch.alreadyMember).toEqual([inProjectHit.documentId]);
-    // The member item was in the project before; Undo must not remove it.
-    expect(batch.items.map(item => item.id)).not.toContain(inProjectHit.inProject.itemId);
+    const member = batch.items.find(item => item.ref.documentId === inProjectHit.documentId);
+    expect(member.id).toBe(inProjectHit.inProject.itemId);
+    expect(member.createdAt < batch.items[0].createdAt).toBe(true);
     for (const item of batch.items) {
       const hit = page1.items.find(entry => entry.documentId === item.ref.documentId);
       expect(item.name).toBe(hit.title);

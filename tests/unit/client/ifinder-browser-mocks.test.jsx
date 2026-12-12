@@ -227,7 +227,7 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
     expect(second.status).toBe(200);
   });
 
-  test('Given a batch of new, member and skipped ids, then added are the new ones, items are theirs only, 201 with Location', async () => {
+  test('Given a batch of new, member and skipped ids, then added are the new ones, items are the new one then the member, 201 with Location', async () => {
     const { page, ifinder } = await playwright();
     const fixture = readFixture('batch-partial');
     const newId = readFixture('search-page2').items[0].documentId;
@@ -248,7 +248,14 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
     expect(outcome.json.added).toEqual([newId]);
     expect(outcome.json.alreadyMember).toEqual(fixture.alreadyMember);
     expect(outcome.json.skipped).toEqual([fixture.skipped[0]]);
-    expect(outcome.json.items).toHaveLength(1);
+    // As ProjectService.addItems: the stored items of added, then of alreadyMember.
+    expect(outcome.json.items.map(item => item.ref.documentId)).toEqual([
+      newId,
+      fixture.alreadyMember[0]
+    ]);
+    expect(outcome.json.items[1]).toEqual(
+      fixture.items.find(item => item.ref.documentId === fixture.alreadyMember[0])
+    );
     expect(outcome.json.items[0]).toMatchObject({
       ref: { documentId: newId, searchProfile: 'contracts' },
       name: readFixture('search-page2').items[0].title,
@@ -286,7 +293,12 @@ describe('the Playwright helper (tests/e2e/helpers/ifinderBrowserRoutes.js)', ()
 
     expect(outcome.status).toBe(200);
     expect(outcome.headers).toEqual({});
-    expect(outcome.json).toEqual({ items: [], added: [], alreadyMember: [member], skipped: [] });
+    expect(outcome.json).toEqual({
+      items: [readFixture('batch-partial').items.find(item => item.ref.documentId === member)],
+      added: [],
+      alreadyMember: [member],
+      skipped: []
+    });
   });
 
   test.each([

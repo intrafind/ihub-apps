@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Projects: search, filter and add many iFinder documents at once
+
+**For:** users · **Available:** on by default
+
+**Add documents → iFinder** is now a document browser. Search one of your iFinder search profiles,
+narrow the results with filters, preview a document, and tick as many as the project has room for,
+across pages and profiles. **Review and add** shows how many fit and, in a shared project, that
+each member's iFinder rights apply; one click links them all.
+
+- A document that could not be added is listed with the reason; **Retry failed** tries again.
+- After adding, a message offers **Undo** until you close it, and the new rows say **New**.
+- An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
+- Smart collections use the same browser, with all your search profiles.
+
+**Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
+
 ## API: every response names its request
 
 **For:** developers · admins · **Available:** on by default
@@ -12,12 +28,12 @@ for the request, so an admin finds what happened.
 
 **Learn more:** [Error Responses](../../error-responses.md)
 
-## Telemetry: see how projects and the iFinder pickers are used and where they fail
+## Telemetry: see how projects and the iFinder browser are used and where they fail
 
 **For:** admins · **Available:** when metrics export is on
 
 Projects count the items added and the reads that failed, with the reason
-(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder pickers count their
+(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder browser counts its
 requests by outcome (`ihub.ifinder.browser.requests`) and their duration
 (`ihub.ifinder.browser.duration`). An admin sees whether
 users add iFinder content to projects, and whether a failed read comes from a missing grant, from
@@ -34,7 +50,7 @@ iFinder, or from a timeout.
 rights, that each document exists, names it after its iFinder title, and adds what fits in one
 write.
 
-- The answer lists the documents `added`, the ones the project held already (`alreadyMember`) and
+- The response lists the documents `added`, the ones the project held already (`alreadyMember`) and
   the ones `skipped`, each with its reason: not found, a search profile the caller may not use, or
   no room left.
 - One invalid entry refuses the whole batch with `400`, and nothing is written.

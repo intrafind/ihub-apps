@@ -4,9 +4,11 @@
 /**
  * The baseline metrics of the iFinder project browser (plan 4.8, slice S1b):
  *
- *  - `ihub.ifinder.browser.requests` {operation, outcome} and
- *    `ihub.ifinder.browser.duration` (s) {operation, error.type?} for the
- *    old picker routes (`/api/projects/pickers/ifinder/*`);
+ *  - `ihub.ifinder.browser.requests` {operation, outcome, search_kind?} and
+ *    `ihub.ifinder.browser.duration` (s) {operation, search_kind?, error.type?}
+ *    for the routes of the iFinder browser (E1 `GET /api/integrations/ifinder/profiles`,
+ *    E3 `POST /api/integrations/ifinder/documents/_search`). These tests ran on
+ *    the old project pickers (`/api/projects/pickers/ifinder/*`) until S6c removed them;
  *  - `ihub.projects.items.linked` {kind, origin, outcome, count_bucket} for
  *    the add routes of users and admins;
  *  - `ihub.projects.items.unreadable` {kind, reason} for refused or failed
@@ -49,6 +51,9 @@ const {
 const { configureSpans, resetSpansForTests } = await import('../telemetry/spans.js');
 const { RedactingSpanProcessor } = await import('../telemetry/spanRedaction.js');
 const { linkOutcomeOf } = await import('../services/projects/itemLinkTelemetry.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, get, post } = await import('./helpers/ifinderBrowserApp.js');
 
 // --- the stand-in iFinder -------------------------------------------------------
 
@@ -112,12 +117,22 @@ const records = [];
 const originalLogger = {};
 
 const route = {
-  profiles: h.handlersFor('get', '/api/projects/pickers/ifinder/profiles'),
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata'),
   create: h.handlersFor('post', '/api/projects'),
   addItem: h.handlersFor('post', '/api/projects/:projectId/items')
 };
+
+const app = await startBrowserApp({
+  router: browserRouter,
+  errorHandler,
+  users: { ada: ADA, bob: BOB }
+});
+/** E3 as a user (`ada` or `bob`). */
+const search = (body, as = 'ada') =>
+  post(app.url, '/documents/_search', body, { 'x-test-user': as });
+/** E1 as Ada. */
+const listProfiles = () => get(app.url, '/profiles', { 'x-test-user': 'ada' });
+/** The label E3 adds to the metrics of a search that got past the gate. */
+const SEARCH_KIND = { 'ihub.ifinder.search_kind': 'search' };
 
 beforeAll(() => {
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
@@ -130,6 +145,7 @@ beforeAll(() => {
 });
 
 afterAll(async () => {
+  await app.close();
   for (const level of LEVELS) logger[level] = originalLogger[level];
   resetSpansForTests();
   await provider.shutdown();
@@ -151,7 +167,7 @@ beforeEach(() => {
   exporter.reset();
 });
 
-describe('ihub.ifinder.browser.* on the old picker routes', () => {
+describe('ihub.ifinder.browser.* on the browser routes', () => {
   test.each([
     ['answers with a hit', 'ok', 'ok'],
     ['finds nothing', 'empty', 'empty'],
@@ -161,47 +177,51 @@ describe('ihub.ifinder.browser.* on the old picker routes', () => {
     ['answers 500', 500, 'upstream_error'],
     ['never answers', 'hang', 'timeout']
   ])(
-    'Given iFinder %s, when the picker searches, then the outcome is %s',
+    'Given iFinder %s, when the user searches, then the outcome is %s',
     async (_l, mode, outcome) => {
       searchMode = mode;
-      await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
+      await search({ q: QUERY_SENTINEL });
       expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-        { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': outcome }
+        { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': outcome }
       ]);
       const [duration] = recorded['ihub.ifinder.browser.duration'];
       expect(duration[0]).toBeGreaterThanOrEqual(0);
       expect(duration[1]['ihub.ifinder.operation']).toBe('search');
+      expect(duration[1]['ihub.ifinder.search_kind']).toBe('search');
       if (outcome === 'ok' || outcome === 'empty')
         expect(duration[1]).not.toHaveProperty('error.type');
       else expect(duration[1]['error.type']).toBe(outcome);
     }
   );
 
+  // The gate refuses before the body is read: no search kind.
   test('Given a user without the iFinder grant, when he searches, then the outcome is not_granted', async () => {
-    const res = await h.drive(route.search, { user: BOB, query: { q: QUERY_SENTINEL } });
-    expect(res.statusCode).toBe(403);
+    const res = await search({ q: QUERY_SENTINEL }, 'bob');
+    expect(res.status).toBe(403);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'not_granted' }
     ]);
   });
 
-  test('Given a search without a query, then the outcome is invalid_request', async () => {
-    await h.drive(route.search, { user: ADA, query: {} });
+  // The picker refused a search without a query; E3 browses then, so a body it cannot take is
+  // the invalid request here.
+  test('Given a search whose query is not a string, then the outcome is invalid_request', async () => {
+    const res = await search({ q: 42 });
+    expect(res.status).toBe(400);
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'invalid_request' }
+      {
+        ...SEARCH_KIND,
+        'ihub.ifinder.operation': 'search',
+        'ihub.ifinder.outcome': 'invalid_request'
+      }
     ]);
   });
 
-  test('Given iFinder cannot list the profiles, when the picker reads them, then the configured default is a fallback', async () => {
-    await h.drive(route.profiles, { user: ADA });
+  test('Given iFinder cannot list the profiles, when the user reads them, then the configured default is a fallback', async () => {
+    await listProfiles();
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'fallback' }
     ]);
-  });
-
-  test('Given the metadata of a document, then it is counted as operation metadata', async () => {
-    await h.drive(route.metadata, { user: ADA, query: { documentId: 'doc-1' } });
-    expect(labelsOf('ihub.ifinder.browser.requests')[0]['ihub.ifinder.operation']).toBe('metadata');
   });
 });
 
@@ -257,8 +277,8 @@ describe('closed label sets', () => {
   });
 
   test('the operation and outcome sets are the ones plan 4.8 lists', () => {
-    expect(IFINDER_BROWSER_OPERATIONS).toEqual(
-      expect.arrayContaining(['profiles', 'search', 'metadata', 'facet_values', 'folder_children'])
+    expect([...IFINDER_BROWSER_OPERATIONS].sort()).toEqual(
+      ['facet_values', 'folder_children', 'profile_config', 'profiles', 'search'].sort()
     );
     expect(IFINDER_BROWSER_OUTCOMES).toContain('aborted');
     expect(IFINDER_BROWSER_OUTCOMES).toContain('not_granted');
@@ -313,7 +333,7 @@ describe('Given a search for a sentinel that fails in every way, then the sentin
   test('labels, span attributes and logs', async () => {
     for (const mode of ['ok', 'empty', 400, 403, 429, 500, 'hang']) {
       searchMode = mode;
-      await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
+      await search({ q: QUERY_SENTINEL });
     }
     const everyLabel = Object.values(recorded).flatMap(entries => entries.map(([, l]) => l));
     expect(everyLabel.length).toBeGreaterThan(0);

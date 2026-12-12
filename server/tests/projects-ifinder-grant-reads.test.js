@@ -5,9 +5,10 @@
  * The iFinder grant beyond the cases of `projects-ifinder-grant.test.js`
  * (slice S1a of the iFinder project browser, controls C1 and C2, decision O5):
  *
- *   - the picker refusal is an RFC 9457 problem (`application/problem+json`,
- *     403, `INTEGRATION_NOT_GRANTED`) through real express and the global error
- *     handler, for every picker route;
+ *   - the grant refusal of the iFinder browser (E1, E2, E3; the project pickers
+ *     until S6c) is an RFC 9457 problem (`application/problem+json`, 403,
+ *     `INTEGRATION_NOT_GRANTED`) through real express and the global error
+ *     handler, for every route;
  *   - the admin project routes refuse an admin whose groups do not grant iFinder
  *     for each `ifinder-*` kind, before any iFinder call;
  *   - changing the reference of a stored iFinder item, reading its text through
@@ -55,9 +56,9 @@ const { providerFor } = await import('../services/knowledge/registry.js');
 const { resetIFinderTier } = await import('../services/projects/ifinder/IFinderTier.js');
 const { planKnowledgeScope, renderProjectsBlock } =
   await import('../services/knowledge/KnowledgeScopePlanner.js');
-const { default: registerProjectRoutes } = await import('../routes/projectRoutes.js');
 const { default: registerAdminProjectsRoutes } = await import('../routes/admin/projects.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
 
 {
   const groups = h.configCache.getGroups();
@@ -180,7 +181,9 @@ beforeEach(async () => {
   securityEvents.length = 0;
 });
 
-describe('Given a user whose groups lack the iFinder grant, when they call a picker route through express, then the answer is an RFC 9457 problem with 403 `INTEGRATION_NOT_GRANTED`', () => {
+// The project pickers (`/api/projects/pickers/ifinder/*`) are gone (S6c); the iFinder browser's
+// routes, which replace them, pass the same gate.
+describe('Given a user whose groups lack the iFinder grant, when they call a route of the iFinder browser through express, then the answer is an RFC 9457 problem with 403 `INTEGRATION_NOT_GRANTED`', () => {
   function app(caller) {
     const server = express();
     server.use(express.json());
@@ -188,17 +191,21 @@ describe('Given a user whose groups lack the iFinder grant, when they call a pic
       req.user = { ...caller, groups: [...caller.groups] };
       next();
     });
-    registerProjectRoutes(server);
+    server.use('/api/integrations/ifinder', browserRouter);
     server.use(errorHandler);
     return server;
   }
+  /** One call of the browser, as supertest builds it. */
+  const call = (caller, [method, url, body]) =>
+    method === 'POST' ? request(app(caller)).post(url).send(body) : request(app(caller)).get(url);
 
   test.each([
-    ['/api/projects/pickers/ifinder/profiles'],
-    ['/api/projects/pickers/ifinder/search?q=lease'],
-    ['/api/projects/pickers/ifinder/metadata?documentId=doc-a']
-  ])('GET %s', async url => {
-    const res = await request(app(NONE)).get(url);
+    ['GET', '/api/integrations/ifinder/profiles', null],
+    // The configured default of the tier harness.
+    ['GET', '/api/integrations/ifinder/profiles/searchprofile-standard', null],
+    ['POST', '/api/integrations/ifinder/documents/_search', { q: 'lease' }]
+  ])('%s %s', async (method, url, body) => {
+    const res = await call(NONE, [method, url, body]);
     expect(res.status).toBe(403);
     expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
     expect(res.body).toMatchObject({ status: 403, code: 'INTEGRATION_NOT_GRANTED' });
@@ -209,7 +216,11 @@ describe('Given a user whose groups lack the iFinder grant, when they call a pic
   });
 
   test('a granted user passes the same gate', async () => {
-    const res = await request(app(ADA)).get('/api/projects/pickers/ifinder/search?q=lease');
+    const res = await call(ADA, [
+      'POST',
+      '/api/integrations/ifinder/documents/_search',
+      { q: 'lease' }
+    ]);
     expect(res.status).toBe(200);
     expect(res.body.items.map(item => item.documentId)).toEqual(['doc-a']);
   });
