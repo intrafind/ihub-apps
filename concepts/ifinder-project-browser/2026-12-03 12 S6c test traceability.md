@@ -13,7 +13,7 @@ and how to continue. Read it before you change a file listed here.
 ## How to run
 
 ```bash
-export PATH=/opt/node24/bin:$PATH
+# Node 26 (see .nvmrc)
 npx jest --config tests/config/jest.config.js tests/unit/client/ifinder-browser-review.test.jsx
 npx jest --config tests/config/jest.config.js tests/unit/client/project-ifinder-add.test.jsx
 npx jest --config tests/config/jest.config.js tests/unit/client/ifinder-old-picker-routes.test.jsx

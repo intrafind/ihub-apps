@@ -521,7 +521,8 @@ describe('S4a QA: iFinder failing the facet call', () => {
     const res = await facetValues(FILE_TYPE, { q: CONTRACT_QUERY }, freshUser());
     expect(res.status).toBe(429);
     expect(res.body.code).toBe('RATE_LIMITED');
-    expect(res.headers.get('retry-after')).toBeTruthy();
+    // iFinder's own delay, not the error mapper's default of 5.
+    expect(res.headers.get('retry-after')).toBe('3');
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('rate_limited')]);
   });
 
@@ -583,9 +584,12 @@ describe('S4a QA: E3 and E4 agree', () => {
     expect(values.status).toBe(200);
     const block = search.body.facets.find(facet => facet.id === FILE_TYPE);
     const strip = ({ value, label, count }) => ({ value, label, count });
-    expect(block.values.map(strip)).toEqual(values.body.items.slice(0, block.values.length));
-    // The S6a fixtures say the same.
+    // The length comes from the S6a fixture, not from the live block: a block
+    // that lost a value must not shorten the comparison and pass.
     const page1 = fixture('search-page1.json').facets.find(facet => facet.id === FILE_TYPE);
+    expect(page1.values).toHaveLength(5);
+    expect(block.values.map(strip)).toEqual(values.body.items.slice(0, page1.values.length));
+    // The S6a fixtures say the same.
     expect(page1.values.map(strip)).toEqual(
       fixture('facet-values.json').items.slice(0, page1.values.length)
     );

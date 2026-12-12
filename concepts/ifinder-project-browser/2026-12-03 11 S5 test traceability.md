@@ -13,7 +13,7 @@ what the iFinder source says, and how to continue. Read it before you change a f
 ## How to run
 
 ```bash
-# Node 24.
+# Node 26 (see .nvmrc).
 cd server
 node --test tests/projects-batch-add.test.js       # E5, E6, Origin, telemetry, privacy
 node --test tests/projects-quota-weight.test.js    # D-4 at every quota site

@@ -23,7 +23,7 @@ search" picker (`IFinderQueryPicker` and its profile helpers) is gone.
 
 ```bash
 # from the repository root
-export PATH=/opt/node24/bin:$PATH
+# Node 26 (see .nvmrc); the server test runner refuses older versions
 
 # server (the runner takes a substring of the file name)
 node scripts/run-server-tests.js projects-saved-search-filters
