@@ -304,6 +304,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
 | `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
+| `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -462,8 +463,9 @@ Security:
   answer); `integration_not_granted` counts a request of a user whose groups do not grant iFinder
   (the project pickers, the iFinder browser routes, adding or changing an iFinder project item,
   writing to a smart collection); `cross_origin_refused` counts a request to the iFinder browser
-  routes (`/api/integrations/ifinder/profiles…`) from an origin that is neither iHub's own nor one
-  the CORS allow-list names (a `*` names none). Reading a project that holds iFinder items is not
+  routes (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items`
+  with `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the
+  CORS allow-list names (a `*` names none). Reading a project that holds iFinder items is not
   counted: such a reader sees the items as unavailable on every turn.
   `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
   user's Jira site: iHub did not send the user's token there (the attachment proxy and the
@@ -490,10 +492,11 @@ iHub product counters & gauges:
   one project), refreshed about every 10 seconds
 - `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
   (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
-  user route, `admin` for the admin route; `batch`, `empty_state` and `edit_search` come with the
-  iFinder browser), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`,
+  user route, `admin` for the admin route and its batch, `batch` for the batch add of the user
+  route; `empty_state` and `edit_search` come with the iFinder browser), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`,
   `skipped_scope`, `skipped_not_found`, `invalid`) and `ihub.item.count_bucket` (`1`, `2-5`,
-  `6-20`, `21+`). A refusal that says nothing about the item (a lock timeout, a refused grant) is
+  `6-20`, `21+`, the size of the request). A batch adds the number of its entries with each
+  outcome, so the counter counts documents, not requests. A refusal that says nothing about the item (a lock timeout, a refused grant) is
   not counted. File uploads are counted by `ihub.upload.requests`
 - `ihub.projects.items.unreadable` - counter of reads of project items that could not be
   served, by `ihub.item.kind` (`ifinder-document`, `ifinder-query`, `page`, `other` for a link)

@@ -84,6 +84,31 @@ default. Reading a document's text gets 30 seconds more, 60 seconds by default.
 of answering late.
 **Learn more:** [iFinder → Installation fields](../../iFinder-Integration.md#ifinder-installation-fields)
 
+## Projects: a saved iFinder search counts as its hits
+
+**For:** admins · **Action:** recommended, only if projects hold saved iFinder searches
+
+**Affects you if:** users keep saved iFinder searches in their projects or in admin projects.
+
+A saved iFinder search now takes as many places of a project's item limit as the documents it
+reads: its number of results, or 10 when none is set. Before, it counted as one item. In a project
+of 100 items, a search for 20 results leaves room for 80 more items.
+
+- Adding, uploading, importing, copying or moving an item, creating an admin project with items,
+  and asking a saved search for more results are refused when the project has no room for them:
+  413 `QUOTA_FILES`, with the weight used so far in `details.used`.
+- A project that is over its limit after the upgrade keeps every item. Only adding more is refused
+  until items are removed or searches ask for fewer results.
+- The usage bar of a project counts a saved search by its hits too, so it shows the room the limit
+  leaves. The API reports this as `usage.weight`; `usage.items` stays the number of items.
+
+**What to do:** check the projects that hold saved iFinder searches. If they need room, raise
+**Items per project** in **Admin → Projects → Project settings** (`projects.limits.maxFiles`,
+at most 200), or lower the number of results of their searches.
+
+**If you do nothing:** users of a full project cannot add items until they remove some.
+**Learn more:** [Projects → Platform settings](../../projects.md#platform-settings)
+
 ## Server: log lines name the user by pseudonym, not by login
 
 **For:** admins · operators · **Action:** required after upgrading, only if you search logs by

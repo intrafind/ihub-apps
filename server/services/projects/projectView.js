@@ -9,7 +9,7 @@
  * @module services/projects/projectView
  */
 import { getLocalizedContent } from '../../../shared/localize.js';
-import { isCollectionStub, isIFinderProjectId } from './projectConstants.js';
+import { isCollectionStub, isIFinderProjectId, quotaWeightOf } from './projectConstants.js';
 import { refreshScheduleOf } from './refreshTtl.js';
 
 /**
@@ -221,7 +221,7 @@ export function serializeProject(
         }
       : null,
     ...(showMembers ? { members: members.map(memberView) } : { memberCount: members.length }),
-    usage: project.usage || { items: items.length, bytes: 0 },
+    usage: project.usage || { items: items.length, weight: quotaWeightOf(items), bytes: 0 },
     ...(includeItems
       ? {
           items: (() => {

@@ -184,9 +184,21 @@ describe('project items — dialog tabs and uploads', () => {
     const small = { name: 'a', size: 50 };
     expect(validateUploads([], config, null)).toBe('fileRequired');
     expect(validateUploads([{ name: 'big', size: 101 }], config, null)).toBe('fileTooLarge');
-    expect(validateUploads([small, small], config, { items: 2, bytes: 0 })).toBe('quotaFiles');
-    expect(validateUploads([small], config, { items: 0, bytes: 480 })).toBe('quotaProjectBytes');
-    expect(validateUploads([small], config, { items: 0, bytes: 0 })).toBeNull();
+    expect(validateUploads([small, small], config, { items: 2, weight: 2, bytes: 0 })).toBe(
+      'quotaFiles'
+    );
+    expect(validateUploads([small], config, { items: 0, weight: 0, bytes: 480 })).toBe(
+      'quotaProjectBytes'
+    );
+    expect(validateUploads([small], config, { items: 0, weight: 0, bytes: 0 })).toBeNull();
+  });
+
+  test('the upload pre-check measures the weight: one saved search of 20 fills a limit of 20 (D-4)', () => {
+    const config = { limits: { maxFileBytes: 100, maxFiles: 20, maxProjectBytes: 500 } };
+    const small = { name: 'a', size: 50 };
+    // One item, as the cards count it, but 20 of 20 as the server's quota counts it.
+    expect(validateUploads([small], config, { items: 1, weight: 20, bytes: 0 })).toBe('quotaFiles');
+    expect(validateUploads([small], config, { items: 1, weight: 19, bytes: 0 })).toBeNull();
   });
 
   test('a stale item keeps its readable text', () => {
@@ -230,9 +242,19 @@ describe('project items — pages picked from a site crawl', () => {
 
   test('the item quota counts the pages to add', () => {
     const config = { limits: { maxFiles: 10 } };
-    expect(validateItemCount(3, config, { items: 7 })).toBeNull();
-    expect(validateItemCount(4, config, { items: 7 })).toBe('quotaFiles');
+    expect(validateItemCount(3, config, { items: 7, weight: 7 })).toBeNull();
+    expect(validateItemCount(4, config, { items: 7, weight: 7 })).toBe('quotaFiles');
     expect(validateItemCount(400, {}, null)).toBeNull();
+  });
+
+  test('the item quota measures the weight, not the count: five saved searches of 20 fill 100 (D-4)', () => {
+    const config = { limits: { maxFiles: 100 } };
+    const fiveSearches = { items: 5, weight: 100, bytes: 0 };
+    expect(validateItemCount(1, config, fiveSearches)).toBe('quotaFiles');
+    // One saved search of 20 beside 80 documents leaves no room either.
+    expect(validateItemCount(1, config, { items: 81, weight: 100, bytes: 0 })).toBe('quotaFiles');
+    expect(validateItemCount(1, config, { items: 4, weight: 80, bytes: 0 })).toBeNull();
+    expect(validateItemCount(21, config, { items: 4, weight: 80, bytes: 0 })).toBe('quotaFiles');
   });
 
   test('the URLs a project links already', () => {
@@ -264,10 +286,16 @@ describe('project items — pages picked from a site crawl', () => {
   });
 
   test('the items a project still takes', () => {
-    expect(remainingItemSlots({ limits: { maxFiles: 10 } }, { items: 7 })).toBe(3);
-    expect(remainingItemSlots({ limits: { maxFiles: 10 } }, { items: 12 })).toBe(0);
+    expect(remainingItemSlots({ limits: { maxFiles: 10 } }, { items: 7, weight: 7 })).toBe(3);
+    expect(remainingItemSlots({ limits: { maxFiles: 10 } }, { items: 12, weight: 12 })).toBe(0);
     expect(remainingItemSlots({ limits: { maxFiles: 10 } }, null)).toBe(10);
-    expect(remainingItemSlots(null, { items: 7 })).toBe(Infinity);
+    expect(remainingItemSlots(null, { items: 7, weight: 7 })).toBe(Infinity);
+  });
+
+  test('the items a project still takes are counted by weight: a saved search of 20 takes 20 (D-4)', () => {
+    const config = { limits: { maxFiles: 100 } };
+    expect(remainingItemSlots(config, { items: 1, weight: 20, bytes: 0 })).toBe(80);
+    expect(remainingItemSlots(config, { items: 5, weight: 100, bytes: 0 })).toBe(0);
   });
 });
 
@@ -463,7 +491,8 @@ describe('project page rules', () => {
     expect(quotaState(5, 5)).toMatchObject({ level: 'full' });
     expect(quotaState(1, undefined)).toMatchObject({ level: 'ok', limit: null });
     expect(
-      projectUsage({ usage: { items: 2, bytes: 10 } }, { limits: { maxFiles: 25 } }).items
+      projectUsage({ usage: { items: 2, weight: 2, bytes: 10 } }, { limits: { maxFiles: 25 } })
+        .items
     ).toMatchObject({
       used: 2,
       limit: 25
@@ -474,6 +503,42 @@ describe('project page rules', () => {
       'permission'
     );
     expect(projectCreation(null).reason).toBe('disabled');
+  });
+
+  test('the usage bar measures a saved search by its hits: five of 20 read 100 of 100 (D-4)', () => {
+    const config = {
+      limits: { maxFiles: 100, maxProjectBytes: 1000 },
+      ifinder: { maxDocuments: 200 }
+    };
+    const project = {
+      id: 'prj_a',
+      tier: 'ihub',
+      usage: { items: 5, weight: 100, bytes: 0 },
+      items: Array.from({ length: 5 }, (_, n) => ({
+        kind: 'ifinder-query',
+        ref: { query: `q${n}`, maxResults: 20 }
+      }))
+    };
+    expect(projectUsage(project, config).items).toEqual({
+      used: 100,
+      limit: 100,
+      ratio: 1,
+      level: 'full'
+    });
+    expect(
+      projectUsage({ ...project, usage: { items: 1, weight: 20, bytes: 0 } }, config).items
+    ).toMatchObject({ used: 20, limit: 100, level: 'ok' });
+    // An admin project is measured the same way.
+    expect(projectUsage({ ...project, id: 'faq', ownership: 'admin' }, config).items).toMatchObject(
+      { used: 100, level: 'full' }
+    );
+    // A smart collection keeps counting its documents against iFinder's cap.
+    expect(
+      projectUsage(
+        { id: 'ifc_x', tier: 'ifinder', usage: { items: 7, weight: 7, bytes: 0 } },
+        config
+      ).items
+    ).toMatchObject({ used: 7, limit: 200 });
   });
 
   test('maps members to shares and back, and finds the caller for "leave"', () => {

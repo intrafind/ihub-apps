@@ -548,6 +548,43 @@ export function withA2aTaskSpan({ skillKind, skillId, stream, userId }, fn) {
   );
 }
 
+/** Where a batch add came from (`ihub.item.origin` on `projects.items.add_batch`). */
+const BATCH_ADD_ORIGINS = new Set(['batch', 'admin']);
+
+/**
+ * Run one batch add of project items (`projects.items.add_batch`, plan 4.8,
+ * slice S5): the existence check in iFinder (its `retrieval ifinder` spans are
+ * children) and the one write. It carries counts only: how many entries the
+ * batch sent, and once `fn` is done how many were added, were members
+ * already or were skipped. Never a document id, a title, a profile, a project
+ * or a user. A client that went away ends it as aborted, not failed.
+ *
+ * @template T
+ * @param {Object} batch
+ * @param {'batch'|'admin'} batch.origin - The route: the project's own or the admin one
+ * @param {number} batch.count - The entries the batch sent
+ * @param {(span: import('./spans.js').SpanHandle) => Promise<T>} fn - Sets the
+ *   outcome counts with `span.setAttributes`
+ * @returns {Promise<T>}
+ *
+ * @example
+ * await withBatchAddSpan({ origin: 'batch', count: 40 }, async span => {
+ *   span.setAttributes({ 'ihub.item.added': 37 });
+ * });
+ */
+export function withBatchAddSpan({ origin, count }, fn) {
+  return withSpan(
+    'projects.items.add_batch',
+    {
+      attributes: {
+        'ihub.item.origin': bounded(origin, BATCH_ADD_ORIGINS),
+        ...(Number.isInteger(count) ? { 'ihub.item.count': count } : {})
+      }
+    },
+    fn
+  );
+}
+
 /** Forget remembered workflow carriers (tests only). */
 export function resetTracesForTests() {
   workflowCarriers.clear();

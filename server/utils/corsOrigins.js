@@ -117,7 +117,7 @@ export function isListedCorsOrigin(origin, corsConfig) {
   if (!resolved || resolved === true) return false;
   const listed = (Array.isArray(resolved) ? resolved : [resolved])
     .filter(entry => typeof entry === 'string' && entry.trim() !== '*')
-    .map(normalizeOriginForMatch)
+    .map(entry => normalizeOriginForMatch(entry))
     .filter(Boolean);
   return listed.includes(normalizeOriginForMatch(origin));
 }
