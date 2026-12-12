@@ -95,6 +95,31 @@ export function buildIntegrationUrl(baseUrl, path, query = {}) {
 }
 
 /**
+ * The URL of the connection test's search request: one hit for
+ * {@link TEST_SEARCH_QUERY} in the default search profile.
+ *
+ * The request asks iFinder not to write it to its query log. The log shows what
+ * people and the AI search for, and this probe is neither; iFinder logs a search
+ * whose request leaves `query_logging` out, so it is set explicitly.
+ *
+ * @param {{ baseUrl: string, defaultSearchProfile: string, endpoints: { search: string } }} cfg
+ *   The iFinder configuration under test
+ * @returns {string} Absolute URL of the probe
+ * @throws {Error} If the result would leave the configured origin
+ */
+export function connectionTestSearchUrl(cfg) {
+  const searchEndpoint = cfg.endpoints.search.replace(
+    '{profileId}',
+    encodeURIComponent(cfg.defaultSearchProfile)
+  );
+  return buildIntegrationUrl(cfg.baseUrl, searchEndpoint, {
+    query: TEST_SEARCH_QUERY,
+    size: 1,
+    query_logging: 'disable'
+  });
+}
+
+/**
  * Accept only known string fields from the request body, so the override cannot
  * be used to smuggle arbitrary structures into JWT generation.
  * @param {Object} raw - `user` object from the request body
