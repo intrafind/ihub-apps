@@ -25,6 +25,7 @@ import { mcpMeta } from '../provenance/httpProvenance.js';
 import { listMcpResources, readMcpResource } from './resourceAdapter.js';
 import { MCP_SCOPES } from './scopes.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { workflowAnswerParts } from '../workflow/answerParts.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
@@ -362,7 +363,7 @@ export async function gatewayApproval({ server, ctx, tool, args, user }) {
         logger.info('MCP gateway call approved by the user', {
           component: 'McpServerService',
           toolId: tool.id,
-          userId: user.id
+          ...userLogFields(user.id)
         });
         return { approved: true };
       }
@@ -460,7 +461,7 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
         logger.info('MCP gateway tool call', {
           component: 'McpServer',
           tool: name,
-          userId: user.id,
+          ...userLogFields(user.id),
           era
         });
         // A task-capable client gets a handle back at once; the span covers
@@ -601,7 +602,7 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
             logger.warn('MCP gateway tool call failed', {
               component: 'McpServerService',
               toolId: tool.id,
-              user: user.id,
+              ...userLogFields(user.id),
               error: err.message
             });
             return toolErrorResult(err.message || 'tool execution failed');
@@ -663,7 +664,7 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
               logger.warn('MCP gateway app invocation failed', {
                 component: 'McpServerService',
                 appId: app.id,
-                user: user.id,
+                ...userLogFields(user.id),
                 error: err.message
               });
               return toolErrorResult(err.message || 'app invocation failed');
@@ -746,7 +747,7 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
               logger.warn('MCP gateway workflow run failed', {
                 component: 'McpServerService',
                 workflowId: wf.id,
-                user: user.id,
+                ...userLogFields(user.id),
                 error: err.message
               });
               return toolErrorResult(err.message || 'workflow execution failed');
@@ -784,7 +785,7 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
             logger.warn('MCP gateway resource read failed', {
               component: 'McpServerService',
               uri: r.uri,
-              user: user.id,
+              ...userLogFields(user.id),
               error: err.message
             });
             // MCP resource reads don't have an isError sentinel; throwing

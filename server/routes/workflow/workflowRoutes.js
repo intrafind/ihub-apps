@@ -51,6 +51,7 @@ import { resolveChatStorage } from '../../services/chat/chatPersistence.js';
 import runLog from '../../services/loop/RunLog.js';
 import { isAnonymousUser, resolvePrincipal } from '../../services/loop/runIdentity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import configCache from '../../configCache.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { requireFeature } from '../../featureRegistry.js';
@@ -913,8 +914,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         logger.info('Workflow execution started', {
           component: 'WorkflowRoutes',
           workflowId: id,
-          executionId: state.executionId,
-          userId: req.user?.id
+          executionId: state.executionId
         });
 
         res.json({
@@ -1180,8 +1180,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         logger.info('Workflow execution restarted from terminated state', {
           component: 'WorkflowRoutes',
-          executionId,
-          userId: req.user?.id
+          executionId
         });
 
         res.json({
@@ -1267,8 +1266,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         logger.info('Workflow execution cancelled', {
           component: 'WorkflowRoutes',
           executionId,
-          reason,
-          userId: req.user?.id
+          reason
         });
 
         res.json({ executionId: state.executionId, status: state.status });
@@ -1352,7 +1350,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       logger.info('Workflow execution deleted', {
         component: 'WorkflowRoutes',
         executionId,
-        userId: execution.userId
+        ...userLogFields(execution.userId, 'owner')
       });
 
       res.status(204).end();
@@ -1417,7 +1415,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         component: 'WorkflowRoutes',
         executionId,
         archived,
-        userId: execution.userId
+        ...userLogFields(execution.userId, 'owner')
       });
 
       res.json(updated);
@@ -1514,8 +1512,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       logger.info('Workflow execution exported', {
         component: 'WorkflowRoutes',
-        executionId,
-        userId: req.user?.id
+        executionId
       });
     }
   );
