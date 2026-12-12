@@ -360,6 +360,33 @@ function AddProjectItemDialog({
     );
   };
 
+  let dialogTitle = t('projects.addItem.title', 'Add item');
+  if (isIFinderTab && editSearch) {
+    // "Edit search in Contracts": the browser saves into the saved search.
+    dialogTitle = (
+      <>
+        {t('projects.addItem.titleEditSearch', 'Edit search')}{' '}
+        <span className={`font-normal ${SECONDARY_TEXT}`}>
+          {t('projects.addItem.inProject', 'in {{name}}', {
+            name: localizedText(project?.name, language) || projectId
+          })}
+        </span>
+      </>
+    );
+  } else if (isIFinderTab) {
+    // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
+    dialogTitle = (
+      <>
+        {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
+        <span className={`font-normal ${SECONDARY_TEXT}`}>
+          {t('projects.addItem.toProject', 'to {{name}}', {
+            name: localizedText(project?.name, language) || projectId
+          })}
+        </span>
+      </>
+    );
+  }
+
   return (
     <Modal
       isOpen={isOpen}
@@ -386,29 +413,7 @@ function AddProjectItemDialog({
                   : `text-lg font-medium ${TITLE_TEXT}`
               }
             >
-              {isIFinderTab && editSearch ? (
-                // "Edit search in Contracts": the browser saves into the saved search.
-                <>
-                  {t('projects.addItem.titleEditSearch', 'Edit search')}{' '}
-                  <span className={`font-normal ${SECONDARY_TEXT}`}>
-                    {t('projects.addItem.inProject', 'in {{name}}', {
-                      name: localizedText(project?.name, language) || projectId
-                    })}
-                  </span>
-                </>
-              ) : isIFinderTab ? (
-                // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
-                <>
-                  {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
-                  <span className={`font-normal ${SECONDARY_TEXT}`}>
-                    {t('projects.addItem.toProject', 'to {{name}}', {
-                      name: localizedText(project?.name, language) || projectId
-                    })}
-                  </span>
-                </>
-              ) : (
-                t('projects.addItem.title', 'Add item')
-              )}
+              {dialogTitle}
             </h3>
             {showUsage && !layout.compact && (
               <ProjectUsageBar project={project} config={config} className="mt-3" />

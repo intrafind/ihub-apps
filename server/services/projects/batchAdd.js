@@ -156,6 +156,8 @@ async function boundedAll(inputs, limit, work) {
   const lane = async () => {
     while (next < inputs.length) {
       const at = next++;
+      // Sequential within a lane on purpose: the lanes are the parallelism, and
+      // awaiting here is what keeps at most `limit` calls running at once.
       results[at] = await work(inputs[at]);
     }
   };

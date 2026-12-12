@@ -358,6 +358,9 @@ export function restoreQuery(ids) {
  */
 async function restoreDocuments({ user, profile, listing, ids, inProject, signal }) {
   const found = new Map();
+  // One batch after the other on purpose: a restore is one user's lookup, not
+  // worth fanning out iFinder's load for, and a later batch is not asked once
+  // one failed or the signal fired (see `@throws`).
   for (let start = 0; start < ids.length; start += RESTORE_BATCH_SIZE) {
     // Not `throwIfAborted()`: its bare `AbortError`/`TimeoutError` carries no
     // iFinder facts, and the route would answer it as iHub's own fault (500,
