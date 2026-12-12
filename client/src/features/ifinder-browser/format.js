@@ -107,7 +107,7 @@ export const PATH_SEPARATOR = ' › ';
 export function middleTruncatedPath(levels) {
   if (!Array.isArray(levels)) return '';
   if (levels.length <= FOLDER_LEVELS_SHOWN) return levels.join(PATH_SEPARATOR);
-  return [levels[0], PATH_GAP, levels[levels.length - 1]].join(PATH_SEPARATOR);
+  return [levels[0], PATH_GAP, levels.at(-1)].join(PATH_SEPARATOR);
 }
 
 /**

@@ -23,7 +23,7 @@
  * `results.inFolder`) are checked in English and German by
  * `ifinder-browser-i18n.test.jsx` (literal scan and the frontend.md 1.15 table).
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -51,6 +51,11 @@ const IFinderBrowser =
 const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
 const { enT } = require('./helpers/i18nMock');
 const { MAX_TREE_DEPTH } = require('../../../client/src/features/ifinder-browser/contract');
+const {
+  TREE_CACHE_LIMIT,
+  useIFinderFolderTree,
+  withCappedEntry
+} = require('../../../client/src/features/ifinder-browser/hooks/useIFinderFolderTree');
 const {
   chipsOf,
   folderNodeOf,
@@ -641,6 +646,73 @@ describe('the folder tree: hidden', () => {
   });
 });
 
+describe('the folder tree: iFinder does not say which folders have subfolders', () => {
+  /** An E4 folder answer as the server sends it: no `hasChildren`, unless at the depth limit. */
+  const folderPage = items => ({ items, nextCursor: null, complete: true, filtered: true });
+  const ROOT_AS_SENT = folderPage([
+    { value: 'SharePoint', label: 'SharePoint', count: 99 },
+    { value: 'Fileshare', label: 'Fileshare', count: 33 },
+    { value: 'Tief', label: 'Tief', count: 2, hasChildren: false }
+  ]);
+  const CHILDREN_AS_SENT = folderPage([
+    { value: 'Verträge', label: 'Verträge', count: 37 },
+    { value: 'Planung', label: 'Planung', count: 8 }
+  ]);
+
+  test('Given folders without hasChildren, then each offers → (chevron, aria-expanded="false") and → loads its subfolders once; a folder with hasChildren: false never does', async () => {
+    api.__control.resolveNext('searchIFinderFacetValues', ROOT_AS_SENT);
+    api.__control.resolveNext('searchIFinderFacetValues', CHILDREN_AS_SENT);
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    const sharePoint = item('SharePoint, 99 documents');
+    expect(sharePoint.getAttribute('aria-expanded')).toBe('false');
+    expect(sharePoint.querySelector('[data-tree-toggle]')).not.toBeNull();
+    const deep = item('Tief, 2 documents');
+    expect(deep.hasAttribute('aria-expanded')).toBe(false);
+    expect(deep.querySelector('[data-tree-toggle]')).toBeNull();
+
+    act(() => sharePoint.focus());
+    await press('ArrowRight');
+    expect(treeCalls().map(request => request.node)).toEqual([[], ['SharePoint']]);
+    expect(item('SharePoint, 99 documents').getAttribute('aria-expanded')).toBe('true');
+    expect(focused()).toBe(item('Verträge, 37 documents'));
+    // Its subfolders say nothing either: they offer → too.
+    expect(item('Verträge, 37 documents').getAttribute('aria-expanded')).toBe('false');
+
+    await press('ArrowLeft');
+    await press('ArrowLeft');
+    await press('ArrowRight');
+    expect(treeCalls()).toHaveLength(2);
+
+    act(() => item('Tief, 2 documents').focus());
+    await press('ArrowRight');
+    expect(treeCalls()).toHaveLength(2);
+    expect(focused()).toBe(item('Tief, 2 documents'));
+  });
+
+  test('Given a folder without hasChildren, when its subfolders come back empty, then it is a leaf: no chevron, no aria-expanded, focus stays, and → asks nothing more', async () => {
+    api.__control.resolveNext('searchIFinderFacetValues', ROOT_AS_SENT);
+    api.__control.resolveNext('searchIFinderFacetValues', folderPage([]));
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item('Fileshare, 33 documents').focus());
+
+    await press('ArrowRight');
+    const fileshare = item('Fileshare, 33 documents');
+    expect(treeCalls().map(request => request.node)).toEqual([[], ['Fileshare']]);
+    expect(fileshare.hasAttribute('aria-expanded')).toBe(false);
+    expect(fileshare.hasAttribute('aria-owns')).toBe(false);
+    expect(fileshare.querySelector('[data-tree-toggle]')).toBeNull();
+    expect(focused()).toBe(fileshare);
+
+    await press('ArrowRight');
+    expect(treeCalls()).toHaveLength(2);
+    expect(focused()).toBe(fileshare);
+  });
+});
+
 describe('the folder tree: depth limit', () => {
   test(`Given folders ${MAX_TREE_DEPTH} levels deep, then the folder at level ${MAX_TREE_DEPTH} has no expand state and → asks nothing`, async () => {
     await renderBrowser();
@@ -714,6 +786,351 @@ describe('the folder chip', () => {
     act(() => item(ROOT[0]).focus());
     await press('ArrowRight');
     expect(item(CHILDREN[0]).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+/** Choose another profile in the scope select and let its config and search answer. */
+async function switchProfile(name) {
+  fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+  fireEvent.click(screen.getByRole('option', { name }));
+  await flush();
+}
+
+/** The heading button of the Folder group. */
+const folderHeading = () => screen.getAllByRole('button', { name: 'Ordner' })[0];
+
+/** The labels of the folders on screen. */
+const shownFolders = () =>
+  screen.getAllByRole('treeitem').map(node => node.getAttribute('aria-label'));
+
+describe('the folder tree: profile switches', () => {
+  test('Given both profiles open the folder facet, when the user switches A → B → A, then the tree of A loads again: → opens a folder and a new search asks for its counts', async () => {
+    const contracts = loadFixture('profile-config');
+    contracts.facets.find(facet => facet.kind === 'tree').expanded = true;
+    const intranet = { ...loadFixture('profile-config'), id: 'intranet' };
+    intranet.facets = intranet.facets.map(facet =>
+      facet.kind === 'tree' ? { ...facet, expanded: true } : facet
+    );
+    api.__control.resolveNext('fetchIFinderProfileConfig', contracts);
+    api.__control.resolveNext('fetchIFinderProfileConfig', intranet);
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await switchProfile('Intranet (English)');
+    await switchProfile('Verträge (SharePoint)');
+    expect(folderHeading().getAttribute('aria-expanded')).toBe('true');
+    const before = treeCalls().length;
+
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    expect(
+      treeCalls()
+        .slice(before)
+        .map(request => [request.profileId, request.node])
+    ).toEqual([['contracts', ['SharePoint']]]);
+    expect(item(ROOT[0]).getAttribute('aria-expanded')).toBe('true');
+    expect(focused()).toBe(item(CHILDREN[0]));
+
+    await search('vertrag');
+    expect(
+      treeCalls()
+        .slice(before + 1)
+        .map(request => [request.profileId, request.q, request.node])
+    ).toEqual([
+      ['contracts', 'vertrag', []],
+      ['contracts', 'vertrag', ['SharePoint']]
+    ]);
+  });
+
+  test('Given a folder chosen in A, when the user switches to B, opens its Folder group and presses "Switch back", then the tree of A answers → again', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    await press('Enter');
+    await settleSearch();
+    await switchProfile('Intranet (English)');
+    fireEvent.click(folderHeading());
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Switch back' }));
+    await flush();
+    await settleSearch();
+    expect(folderHeading().getAttribute('aria-expanded')).toBe('true');
+    const before = treeCalls().length;
+
+    act(() => item(ROOT[1]).focus());
+    await press('ArrowRight');
+    expect(
+      treeCalls()
+        .slice(before)
+        .map(request => [request.profileId, request.node])
+    ).toEqual([['contracts', ['Fileshare']]]);
+    expect(item(ROOT[1]).getAttribute('aria-expanded')).toBe('true');
+    expect(focused().getAttribute('aria-level')).toBe('2');
+  });
+});
+
+describe('the folder tree: asks only while it is on screen', () => {
+  test('Given the Folder group folded, then three new searches ask no folder; unfolded, it shows the folders it had and asks once for the current search', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    fireEvent.click(folderHeading());
+    await flush();
+    const before = treeCalls().length;
+
+    await search('a');
+    await search('b');
+    await search('c');
+    expect(treeCalls()).toHaveLength(before);
+
+    const root = api.__control.deferNext('searchIFinderFacetValues');
+    const child = api.__control.deferNext('searchIFinderFacetValues');
+    fireEvent.click(folderHeading());
+    await flush();
+    // The folders shown before stay while the current search's counts load.
+    expect(shownFolders()).toEqual([ROOT[0], ...CHILDREN, ROOT[1], ROOT[2]]);
+    await act(async () => {
+      root.resolve(loadFixture('tree-root'));
+      child.resolve(loadFixture('tree-child'));
+    });
+    await flush();
+    expect(
+      treeCalls()
+        .slice(before)
+        .map(request => [request.q, request.node])
+    ).toEqual([
+      ['c', []],
+      ['c', ['SharePoint']]
+    ]);
+  });
+
+  test('Given the phone filter sheet closed, then new searches ask no folder; reopened, it asks once for the current search', async () => {
+    window.matchMedia = query => ({
+      matches: query === '(max-width: 1023px)' || query === '(max-width: 639px)',
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {}
+    });
+    await renderBrowser();
+    await search('rahmenvertrag');
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    await flush();
+    fireEvent.click(
+      within(screen.getByTestId('ifinder-filter-sheet')).getByRole('button', { name: 'Ordner' })
+    );
+    await flush();
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    fireEvent.click(
+      within(screen.getByTestId('ifinder-filter-sheet')).getByRole('button', {
+        name: 'Close filters'
+      })
+    );
+    await flush();
+    const before = treeCalls().length;
+
+    await search('a');
+    await search('b');
+    expect(treeCalls()).toHaveLength(before);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+    await flush();
+    expect(
+      treeCalls()
+        .slice(before)
+        .map(request => [request.q, request.node])
+    ).toEqual([
+      ['b', []],
+      ['b', ['SharePoint']]
+    ]);
+    expect(item(CHILDREN[0])).toBeTruthy();
+  });
+});
+
+describe('the folder tree: focus and announcements', () => {
+  test('Given focus on a folder, when its subfolders answer IFINDER_FACET_UNAVAILABLE and the group goes, then focus moves to the Filters heading and the failure is announced', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item(ROOT[0]).focus());
+    api.__control.rejectNext('searchIFinderFacetValues', 'ifinder-facet-unavailable');
+    await press('ArrowRight');
+
+    expect(screen.queryByRole('tree')).toBeNull();
+    expect(focused()).not.toBe(document.body);
+    expect(focused().tagName).toBe('H3');
+    expect(focused().textContent).toBe('Filters');
+    expect(spokenText()).toContain('The folders could not be loaded.');
+  });
+
+  test('Given a subfolder fails to load, then the failure is announced too, not only described', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item(ROOT[0]).focus());
+    api.__control.rejectNext('searchIFinderFacetValues', 'timeout');
+    await press('ArrowRight');
+
+    expect(item(ROOT[0]).hasAttribute('aria-describedby')).toBe(true);
+    expect(mockAnnounce).toHaveBeenCalledWith('The folders could not be loaded.');
+    expect(focused()).toBe(item(ROOT[0]));
+  });
+
+  test('Given focus on a subfolder, when a new search answers without it, then focus moves to its parent folder', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    await press('ArrowDown');
+    expect(focused()).toBe(item(CHILDREN[1]));
+
+    api.__control.resolveNext('searchIFinderFacetValues', loadFixture('tree-root'));
+    api.__control.resolveNext('searchIFinderFacetValues', {
+      ...loadFixture('tree-child'),
+      items: [{ value: 'Neu', label: 'Neu', count: 2, hasChildren: false }]
+    });
+    await search('vertrag');
+
+    expect(screen.queryByRole('treeitem', { name: CHILDREN[1] })).toBeNull();
+    expect(focused()).toBe(item(ROOT[0]));
+    expect(item(ROOT[0]).tabIndex).toBe(0);
+  });
+});
+
+describe('the folder tree: a new search loading', () => {
+  test("Given open folders, while a new search's folders load, then the tree and the open folder's group are aria-busy and dimmed; once they arrive, not any more", async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    const tree = await openFolders();
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    const group = () => document.getElementById(item(ROOT[0]).getAttribute('aria-owns'));
+    expect(tree.hasAttribute('aria-busy')).toBe(false);
+
+    const root = api.__control.deferNext('searchIFinderFacetValues');
+    const child = api.__control.deferNext('searchIFinderFacetValues');
+    await search('vertrag');
+    expect(shownFolders()).toEqual([ROOT[0], ...CHILDREN, ROOT[1], ROOT[2]]);
+    expect(tree.getAttribute('aria-busy')).toBe('true');
+    expect(tree.className).toContain('opacity-70');
+    expect(group().getAttribute('aria-busy')).toBe('true');
+
+    await act(async () => root.resolve(loadFixture('tree-root')));
+    await flush();
+    expect(tree.hasAttribute('aria-busy')).toBe(false);
+    expect(tree.className).not.toContain('opacity-70');
+    expect(group().getAttribute('aria-busy')).toBe('true');
+    expect(group().className).toContain('opacity-70');
+
+    await act(async () => child.resolve(loadFixture('tree-child')));
+    await flush();
+    expect(group().hasAttribute('aria-busy')).toBe(false);
+    expect(group().className).not.toContain('opacity-70');
+  });
+
+  test('Given the top level failed (not IFINDER_FACET_UNAVAILABLE), when the same search runs again, then the top level is asked once more and the group comes back', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    api.__control.rejectNext('searchIFinderFacetValues', 'timeout');
+    fireEvent.click(folderHeading());
+    await flush();
+    expect(screen.queryAllByRole('button', { name: 'Ordner' })).toHaveLength(0);
+
+    await search('rahmenvertrag');
+    expect(treeCalls().map(request => [request.q, request.node])).toEqual([
+      ['rahmenvertrag', []],
+      ['rahmenvertrag', []]
+    ]);
+    expect(screen.getByRole('tree', { name: 'Ordner' })).toBeTruthy();
+  });
+
+  test('Given IFINDER_FACET_UNAVAILABLE, when the same search runs again, then nothing is asked: it stays hidden for the profile', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    api.__control.rejectNext('searchIFinderFacetValues', 'ifinder-facet-unavailable');
+    fireEvent.click(folderHeading());
+    await flush();
+    await search('rahmenvertrag');
+    expect(treeCalls()).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: 'Ordner' })).toHaveLength(0);
+  });
+});
+
+describe('the folder tree: the chosen folder and the pointer', () => {
+  test('Given a kept search chose a folder inside a top-level folder other than the first, then that top-level folder is the Tab stop', async () => {
+    await renderBrowser({
+      start: { filters: [{ facet: 'navigationTree', node: ['Fileshare', 'Archiv'] }] }
+    });
+    await search('rahmenvertrag');
+    expect(item(ROOT[1]).tabIndex).toBe(0);
+    expect(item(ROOT[0]).tabIndex).toBe(-1);
+  });
+
+  test('Given a folder with subfolders, then its chevron is a target of at least 24 × 24 px (WCAG 2.2 2.5.8)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    const chevron = item(ROOT[0]).querySelector('[data-tree-toggle]');
+    expect(chevron.className.split(' ')).toEqual(expect.arrayContaining(['h-6', 'w-6']));
+  });
+});
+
+describe('the folder tree: memory', () => {
+  const FILTERS = [];
+  const propsOf = q => ({
+    profileId: 'contracts',
+    facetId: 'navigationTree',
+    q,
+    filters: FILTERS,
+    lang: 'en',
+    searchRunning: false
+  });
+
+  test(`Given more than ${TREE_CACHE_LIMIT} searches, then the oldest search's folders are forgotten and asked again; a recent one's are not`, async () => {
+    const { result, rerender } = renderHook(props => useIFinderFolderTree(props), {
+      initialProps: propsOf('q0')
+    });
+    act(() => result.current.activate());
+    await flush();
+    for (let index = 1; index <= TREE_CACHE_LIMIT; index += 1) {
+      rerender(propsOf(`q${index}`));
+      await flush();
+    }
+    expect(treeCalls()).toHaveLength(TREE_CACHE_LIMIT + 1);
+
+    rerender(propsOf(`q${TREE_CACHE_LIMIT - 1}`));
+    await flush();
+    expect(treeCalls()).toHaveLength(TREE_CACHE_LIMIT + 1);
+    expect(result.current.levelOf([]).status).toBe('ready');
+
+    rerender(propsOf('q0'));
+    await flush();
+    expect(treeCalls()).toHaveLength(TREE_CACHE_LIMIT + 2);
+    expect(treeCalls().at(-1).q).toBe('q0');
+  });
+
+  test('withCappedEntry keeps the newest entries, moves a set key to the end, never drops a kept key, and copies the map', () => {
+    const base = new Map([
+      ['a', 1],
+      ['b', 2],
+      ['c', 3]
+    ]);
+    expect([...withCappedEntry(base, 'd', 4, 3).keys()]).toEqual(['b', 'c', 'd']);
+    expect([...withCappedEntry(base, 'a', 9, 3).entries()]).toEqual([
+      ['b', 2],
+      ['c', 3],
+      ['a', 9]
+    ]);
+    expect([...withCappedEntry(base, 'd', 4, 3, key => key === 'a').keys()]).toEqual([
+      'a',
+      'c',
+      'd'
+    ]);
+    expect([...base.keys()]).toEqual(['a', 'b', 'c']);
   });
 });
 
