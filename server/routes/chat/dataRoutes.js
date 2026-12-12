@@ -27,7 +27,6 @@ import { projectsClientConfig } from '../../services/projects/projectSettings.js
 import { getProjectRepository } from '../../services/projects/ProjectRepository.js';
 import { uploadsClientConfig } from '../../services/chatFiles/chatFilePolicy.js';
 import { getChatFileRepository } from '../../services/chatFiles/ChatFileRepository.js';
-import crypto from 'node:crypto';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
@@ -430,12 +429,12 @@ export default function registerDataRoutes(app) {
    */
   app.get(buildServerPath('/api/translations/:lang'), async (req, res) => {
     const originalLang = req.params.lang;
-    let requestId = `${Date.now()}-${crypto.randomUUID().replaceAll('-', '').substring(0, 9)}`;
+    // No id of its own on the log lines: the logger adds the request's
+    // `requestId` (the `X-Request-Id` a user quotes) to every line.
 
     try {
       logger.debug('Translation request', {
         component: 'DataRoutes',
-        requestId,
         language: originalLang
       });
 
@@ -446,7 +445,6 @@ export default function registerDataRoutes(app) {
       if (!isValidLanguageCode(lang)) {
         logger.warn('Suspicious language parameter received', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
         lang = defaultLang;
@@ -459,7 +457,6 @@ export default function registerDataRoutes(app) {
       if (!supportedLanguages.includes(lang) && supportedLanguages.includes(baseLanguage)) {
         logger.info('Language not directly supported, falling back to base language', {
           component: 'DataRoutes',
-          requestId,
           requestedLang: lang,
           fallbackLang: baseLanguage
         });
@@ -469,7 +466,6 @@ export default function registerDataRoutes(app) {
       if (!supportedLanguages.includes(lang)) {
         logger.info('Language not supported, falling back to default language', {
           component: 'DataRoutes',
-          requestId,
           requestedLang: lang,
           defaultLang
         });
@@ -483,7 +479,6 @@ export default function registerDataRoutes(app) {
       if (!translations) {
         logger.warn('Translations not in cache, attempting to load', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
 
@@ -494,7 +489,6 @@ export default function registerDataRoutes(app) {
         } catch (loadError) {
           logger.error('Failed to load locale', {
             component: 'DataRoutes',
-            requestId,
             lang,
             error: loadError.message,
             stack: loadError.stack
@@ -505,14 +499,12 @@ export default function registerDataRoutes(app) {
       if (!translations) {
         logger.error('Failed to load translations for language', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
 
         if (lang !== defaultLang) {
           logger.info('Attempting fallback to default language', {
             component: 'DataRoutes',
-            requestId,
             defaultLang
           });
           // Try to get default translations from cache first
@@ -526,7 +518,6 @@ export default function registerDataRoutes(app) {
             } catch (fallbackLoadError) {
               logger.error('Failed to load fallback locale', {
                 component: 'DataRoutes',
-                requestId,
                 defaultLang,
                 error: fallbackLoadError.message,
                 stack: fallbackLoadError.stack
@@ -537,7 +528,6 @@ export default function registerDataRoutes(app) {
           if (enTranslations) {
             logger.info('Returning fallback translations', {
               component: 'DataRoutes',
-              requestId,
               defaultLang
             });
             return res.json(enTranslations);
@@ -552,14 +542,12 @@ export default function registerDataRoutes(app) {
 
       logger.debug('Successfully returning translations', {
         component: 'DataRoutes',
-        requestId,
         lang
       });
       res.json(translations);
     } catch (error) {
       logger.error('Error fetching translations', {
         component: 'DataRoutes',
-        requestId,
         language: originalLang,
         error: error.message,
         stack: error.stack
@@ -578,7 +566,6 @@ export default function registerDataRoutes(app) {
           } catch (fallbackLoadError) {
             logger.error('Failed to load fallback locale', {
               component: 'DataRoutes',
-              requestId,
               error: fallbackLoadError.message,
               stack: fallbackLoadError.stack
             });
@@ -587,15 +574,13 @@ export default function registerDataRoutes(app) {
 
         if (enTranslations) {
           logger.info('Returning emergency fallback translations', {
-            component: 'DataRoutes',
-            requestId
+            component: 'DataRoutes'
           });
           return res.json(enTranslations);
         }
       } catch (fallbackError) {
         logger.error('Failed to load fallback translations', {
           component: 'DataRoutes',
-          requestId,
           error: fallbackError.message,
           stack: fallbackError.stack
         });
