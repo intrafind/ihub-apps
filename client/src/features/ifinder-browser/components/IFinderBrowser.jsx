@@ -322,7 +322,7 @@ function IFinderBrowserForUser({
   // The folder facet (S8): the profile's first tree facet, unless E1 says the
   // installation cannot list folders (`capabilities.tree: false`). Its tree
   // lives here, not in the panel, so the loaded folders outlive the phone's
-  // filter sheet and the rail folding away: each folder is asked once.
+  // filter sheet and the rail folding away: each folder is asked once per search.
   const treeFacet =
     listing?.capabilities.tree === false
       ? null
@@ -332,7 +332,8 @@ function IFinderBrowserForUser({
     facetId: treeFacet?.id ?? null,
     q: search.submittedQuery.trim(),
     filters: search.filters,
-    lang
+    lang,
+    searchRunning: search.status === 'loading'
   });
   /**
    * The label of the order a kept search reads in, from the profile's sort

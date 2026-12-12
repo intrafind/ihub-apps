@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
 import IFinderTree from './IFinderTree';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
@@ -115,10 +116,12 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
 
 /**
  * The folder facet (plan S8): the caption "Counts include subfolders", and the
- * tree. The top level is asked when the group is first open (the profile's
- * `expanded`, a chosen folder, or a click on its heading); while it loads the
- * group says "Loading folders…". Whether the group is open is kept with the
- * tree (`groupOpen`), so it outlives the phone's filter sheet.
+ * tree. The tree is on screen (`tree.activate()`) while the group is open
+ * (the profile's `expanded`, a chosen folder, or a click on its heading) and
+ * this panel is mounted; it asks nothing while the group is folded or the
+ * phone's filter sheet is closed (`tree.deactivate()`). While the top level
+ * loads the group says "Loading folders…". Whether the group is open is kept
+ * with the tree (`groupOpen`), so it outlives the phone's filter sheet.
  *
  * @param {Object} props
  * @param {import('../contract').IFinderFacetConfig} props.facet
@@ -126,18 +129,32 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
  * @param {string[]|null} props.selectedNode
  * @param {(node: string[]) => void} props.onSelect
  * @param {boolean} props.open - The group is open.
+ * @param {import('react').MutableRefObject<boolean>} props.focusLostRef - Set to `true` when
+ *   the facet leaves the page while focus is inside it; the panel then moves focus.
+ * @param {() => void} props.onFocusLost - The focused folder left and no folder took focus.
  * @returns {JSX.Element}
  */
-function TreeFacet({ facet, tree, selectedNode, onSelect, open }) {
+function TreeFacet({ facet, tree, selectedNode, onSelect, open, focusLostRef, onFocusLost }) {
   const { t } = useTranslation();
   const captionId = useId();
-  const { activate } = tree;
+  const bodyRef = useRef(null);
+  const { activate, deactivate } = tree;
   useEffect(() => {
-    if (open) activate();
-  }, [open, activate]);
+    if (!open) return undefined;
+    activate();
+    return deactivate;
+  }, [open, activate, deactivate]);
+  // A layout cleanup runs while the facet is still on the page: whether focus
+  // was in it is known only now (once it is gone, focus is on the page body).
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    return () => {
+      if (body?.contains(document.activeElement)) focusLostRef.current = true;
+    };
+  }, [focusLostRef]);
   const root = tree.levelOf([]);
   return (
-    <>
+    <div ref={bodyRef}>
       <p id={captionId} className="px-1 text-xs text-fg-tertiary">
         {t('ifinderBrowser.tree.subfolderCounts')}
       </p>
@@ -150,8 +167,9 @@ function TreeFacet({ facet, tree, selectedNode, onSelect, open }) {
         tree={tree}
         selectedNode={selectedNode}
         onSelect={onSelect}
+        onFocusLost={onFocusLost}
       />
-    </>
+    </div>
   );
 }
 
@@ -203,7 +221,9 @@ function DateFacet({ facet, preset, onPreset }) {
  * "no filters" yet); when it failed, it says the filters could not be loaded;
  * with `source: 'fallback'` it says the standard filters are shown. While a
  * search runs, the old counts stay, dimmed. "Reset" unmounts with its click
- * and gives focus to the panel's heading.
+ * and gives focus to the panel's heading. So does the Folder group when it
+ * goes while focus is in it (its folder call failed: then "The folders could
+ * not be loaded." is announced too).
  *
  * @param {Object} props
  * @param {import('../contract').IFinderFacetConfig[]} props.facets
@@ -239,9 +259,13 @@ export default function IFinderFacetPanel({
   titleRef
 }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const headingId = useId();
   const ownHeadingRef = useRef(null);
   const headingRef = titleRef ?? ownHeadingRef;
+  const focusHeading = () => headingRef.current?.focus();
+  /** The Folder group left the page while focus was in it (set by `TreeFacet`). */
+  const treeFocusLostRef = useRef(false);
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
   // The ticked values: an excluding filter (a saved search's) shows as its chip only.
@@ -258,6 +282,18 @@ export default function IFinderFacetPanel({
   const folderShown =
     folderRoot !== null &&
     (folderRoot.status !== 'ready' || folderRoot.items.length > 0 || chosenFolder !== null);
+  const folderHidden = folder?.tree.hidden ?? false;
+
+  // The Folder group went with focus in it: focus goes to the panel's heading
+  // (not to the page body), and a failure is said.
+  useLayoutEffect(() => {
+    if (!treeFocusLostRef.current) return;
+    treeFocusLostRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    headingRef.current?.focus();
+    if (folderHidden) announce(t('ifinderBrowser.tree.failed'));
+  });
 
   return (
     <section
@@ -281,7 +317,7 @@ export default function IFinderFacetPanel({
             type="button"
             onClick={() => {
               onReset();
-              headingRef.current?.focus();
+              focusHeading();
             }}
             className={LINK_BUTTON_CLASS}
           >
@@ -313,6 +349,8 @@ export default function IFinderFacetPanel({
               selectedNode={chosenFolder}
               onSelect={folder.onSelect}
               open={open}
+              focusLostRef={treeFocusLostRef}
+              onFocusLost={focusHeading}
             />
           )}
         </FacetGroup>

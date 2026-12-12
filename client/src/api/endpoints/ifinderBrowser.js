@@ -165,8 +165,9 @@ export const searchIFinderDocuments = async ({ signal, ...request } = {}) => {
  * @param {import('../../features/ifinder-browser/contract').IFinderFacetValuesRequest
  *   & {facetId: string, signal?: AbortSignal}} request - `facetId` is one path segment
  *   (`pathSegment`). For a tree facet, the path of a returned value is
- *   `childNodeOf(request.node, value)`; a value 32 levels deep never has
- *   `hasChildren: true` (`MAX_TREE_DEPTH`).
+ *   `childNodeOf(request.node, value)`. The server sends `hasChildren` only as `false`, for a
+ *   value 32 levels deep (`MAX_TREE_DEPTH`); iFinder does not say whether any other folder has
+ *   children.
  * @returns {Promise<import('../../features/ifinder-browser/contract').IFinderFacetValuesPage>}
  */
 export const searchIFinderFacetValues = async ({ facetId, signal, ...request } = {}) => {

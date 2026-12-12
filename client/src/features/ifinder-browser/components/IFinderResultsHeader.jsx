@@ -30,7 +30,7 @@ export function countTextOf(t, { q, total, profileName, folder = null }) {
   if (Array.isArray(folder) && folder.length > 0) {
     return t('ifinderBrowser.results.inFolder', {
       count: total,
-      folder: folder[folder.length - 1]
+      folder: folder.at(-1)
     });
   }
   return profileName

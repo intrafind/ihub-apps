@@ -14,8 +14,9 @@ what is left open, and how to continue. Read it before you change a file listed 
 When the profile has a folder (tree) facet, the browser shows it as the first filter group,
 **Folder**, with the note "Counts include subfolders". The group is an ARIA tree: → opens a folder
 and moves focus to its first subfolder, Enter or a click makes the folder the filter, with or
-without a query; each folder's children are asked once (E4 with `node`) and kept for the browser's
-session. The chosen folder is a chip "In: A › … › C" (cut in the middle, the whole path in its
+without a query; each folder's children are asked once per search (E4 with `node`), only while
+the group is open on screen, and kept for the browser's session. iFinder does not say which folders
+have subfolders, so every folder offers → until its children come back empty. The chosen folder is a chip "In: A › … › C" (cut in the middle, the whole path in its
 accessible name), and without a query the header reads "N documents in C", newest first. The group
 is not shown while E1 says `capabilities.tree: false`, when the profile has no tree facet, or when
 the folder call fails; the other facets work as before.
@@ -46,7 +47,9 @@ In a container where the browser that `@playwright/test` expects is not installe
 Do not run `playwright install`.
 
 The unit tests and the mocked e2e answer E4 from the S6a fixtures: `tree-root.json` for
-`node: []`, `tree-child.json` for any other node.
+`node: []`, `tree-child.json` for any other node. Those fixtures carry `hasChildren: true`, which
+the real server never sends (see "Folders without `hasChildren`" below), so the tests for that case
+answer inline folder lists without it.
 
 ## Where the code is
 
@@ -54,11 +57,11 @@ All paths are under `client/src/features/ifinder-browser/`.
 
 | What | File |
 | --- | --- |
-| Folder loading: one request per folder and search, the session cache, stale counts while a new search loads, abort, failure rules | `hooks/useIFinderFolderTree.js` (`useIFinderFolderTree` :160, `storeReducer` :61) |
+| Folder loading: one request per folder and search while on screen (`activate` / `deactivate`, per profile and facet), the session cache and its cap, stale counts while a new search loads, abort, failure rules, the top level asked again when a search starts again | `hooks/useIFinderFolderTree.js` (`useIFinderFolderTree` :220, `storeReducer` :99, `withCappedEntry` :39, `TREE_CACHE_LIMIT` :20) |
 | The E4 body, shared by the value list and the tree | `hooks/useIFinderFacetValues.js` (`facetValuesBodyOf` :33) |
-| The tree: rows, keyboard, typeahead, focus after → | `components/IFinderTree.jsx` (`FolderNode` :92, `IFinderTree` :207) |
-| The Folder group first, its caption, when it shows | `components/IFinderFacetPanel.jsx` (`TreeFacet` :131, `folderOpen` / `folderShown` :256) |
-| Which facet is the tree; the wiring to the search | `components/IFinderBrowser.jsx` (`treeFacet` :326) |
+| The tree: rows, which folder can open, keyboard (`keyActions`), typeahead, focus after →, focus when the focused row goes, busy and dimmed stale levels, the failure announcement | `components/IFinderTree.jsx` (`isExpandable` :26, `FolderNode` :153, `IFinderTree` :310, `keyActions` :413) |
+| The Folder group first, its caption, when it shows, activation while open, focus and announcement when the group goes with focus in it | `components/IFinderFacetPanel.jsx` (`TreeFacet` :137, `folderOpen` / `folderShown` :280, the focus fallback :289) |
+| Which facet is the tree; the wiring to the search (`searchRunning`) | `components/IFinderBrowser.jsx` (`treeFacet` :326) |
 | The folder filter `{ facet, node: string[] }` | `filters.js` (`setTreeFilter` :135, `folderNodeOf` :147); `hooks/useIFinderSearch.js` (`setTreeNode` :372) |
 | The chip text cut in the middle | `format.js` (`PATH_SEPARATOR` :91, `middleTruncatedPath`); `components/IFinderFilterChips.jsx` (`chipShortTextOf` :101); `config.js` (`FOLDER_LEVELS_SHOWN`) |
 | "N documents in C" | `components/IFinderResultsHeader.jsx` (`countTextOf` :20) |
@@ -72,7 +75,7 @@ named.
 | --- | --- |
 | Given a tree facet, when a node is expanded with →, then its children load once with counts and focus moves to the first child | "Given a closed folder, when → is pressed, then its children load once with counts and focus moves to the first child"; describe "loaded once per folder" (all five tests); e2e "browse a folder by keyboard: expand, choose, …" |
 | When Enter, then the node becomes the filter and the results reload, with or without a query | "Given a query, when Enter is pressed on a folder, …"; "Given no query, when Enter chooses a folder, then the results reload newest first, …"; e2e "browse a folder by keyboard …" (empty query) |
-| Given the folder call fails or the profile has no tree facet, then no Folder group renders and the other facets work | describe "the folder tree: hidden" (the `test.each` over unavailable and upstream error, sticky unavailable, retry on the next search, `expanded: true` with a failure, a subfolder answering unavailable, no tree facet, `capabilities.tree` false) |
+| Given the folder call fails or the profile has no tree facet, then no Folder group renders and the other facets work | describe "the folder tree: hidden" (the `test.each` over unavailable and upstream error, sticky unavailable, retry on the next search, `expanded: true` with a failure, a subfolder answering unavailable, no tree facet, `capabilities.tree` false); describe "a new search loading" (the same search run again asks a failed top level once more; unavailable stays) |
 
 ### The scope and test items without their own acceptance line
 
@@ -91,6 +94,19 @@ named.
 | The tree's own filter is never sent to the tree | "Given another facet filtered, then the tree is asked with that filter, never with its own" |
 | Accessibility with the tree open and a folder chosen | `tests/e2e/accessibility.spec.js` → "the folder tree expanded, a folder chosen (S8)" (axe, nothing added to `KNOWN_VIOLATIONS`) |
 | Texts in en and de | `ifinder-browser-i18n.test.jsx` (the S8 keys existed already: `ifinderBrowser.tree.*`, `chips.inFolder`, `results.inFolder_*`; no JSON changed) |
+
+### Added after the first review (PR #4254)
+
+| Item | Test |
+| --- | --- |
+| Folders as the real server sends them (no `hasChildren`): each offers →, → loads once, an empty answer makes a leaf, `hasChildren: false` never opens | describe "iFinder does not say which folders have subfolders" (2 tests); e2e "folders as the real server sends them (no hasChildren): …" |
+| A profile switch A → B → A with the group open, and "Switch back" after a folder was chosen: the tree of A asks again | describe "profile switches" (2 tests) |
+| Nothing is asked while the group is folded or the phone sheet is closed; on reopening, the last folders show and the current search is asked once | describe "asks only while it is on screen" (2 tests) |
+| Focus never falls to the page: the group goes (unavailable) → the Filters heading, with "The folders could not be loaded." announced; the focused subfolder is gone after a new search → its parent | describe "focus and announcements" (3 tests, the third also checks the subfolder failure is announced) |
+| A stale level (the last search's folders while the current ones load) is `aria-busy` and dimmed (`opacity-70`), the tree for the top level, the `group` for a folder | "Given open folders, while a new search's folders load, …" (answers held with `deferNext`) |
+| A chosen folder inside a closed one: the top-level folder that holds it is the Tab stop | "Given a kept search chose a folder inside a top-level folder other than the first, …" |
+| The chevron is at least 24 × 24 px (WCAG 2.2 2.5.8) | "Given a folder with subfolders, then its chevron is a target of at least 24 × 24 px" |
+| The cache keeps the newest 200 lists, never the current search's | describe "memory" (a hook test over 201 searches; `withCappedEntry`) |
 
 ## Decisions taken in this slice
 
@@ -112,11 +128,35 @@ named.
   chip says the folder.
 - **Three kinds of failure.** `IFINDER_FACET_UNAVAILABLE` (iFinder cannot list folders) hides the
   group for the profile for the rest of the session. Any other failure of the top level hides it
-  for that search only; the next search tries again. A failed subfolder closes again with an inline
-  note, and → tries once more.
+  for that search only; the next search, or the same search run again (the hook's `searchRunning`
+  turns `true`), tries again. A failed subfolder closes again with an inline note, said through the
+  live region too, and → tries once more.
 - **Only the first tree facet** of a profile is used. No known profile has two.
-- **Stale counts while a new search loads.** The tree keeps the last counts on screen and marks the
-  level busy, so it does not jump.
+- **Stale counts while a new search loads.** The tree keeps the last counts on screen, so it does
+  not jump, and marks that level `aria-busy="true"` and dimmed (`opacity-70`, as the panel during a
+  search): the `tree` for the top level, the folder's `group` for its subfolders. A group inside a
+  dimmed level is not dimmed a second time.
+- **Folders without `hasChildren`.** iFinder does not say whether a folder has subfolders; the
+  server leaves `hasChildren` out and sends `false` only at `MAX_TREE_DEPTH`. So a folder is
+  expandable unless `hasChildren === false` (`isExpandable` in `IFinderTree.jsx`). When its children
+  come back empty, the hook closes it again and the row is a leaf for that search: no chevron, no
+  `aria-expanded`, focus stays, → asks nothing. A new search may offer → on it again (its children
+  can differ by query).
+- **The tree asks only while it is on screen.** `TreeFacet` calls `tree.activate()` while its group
+  is open and `tree.deactivate()` when the group folds or the panel unmounts (the phone sheet
+  closes). Activation is stored per profile and facet (`activeScope`), so a switch A → B → A cannot
+  leave A's tree switched off while its group is open; `FacetGroup` is keyed by the facet id, which
+  two profiles can share, so `TreeFacet` does not remount on a switch.
+- **Focus is never left on the page body.** A row that unmounts while it has focus tells the tree
+  (a layout cleanup runs while the row is still on the page); the tree then focuses the nearest
+  folder on screen that held it, else the Tab stop. When the whole group goes with focus in it,
+  `TreeFacet` tells the panel the same way, and the panel focuses its heading (the sheet's heading
+  on a phone) and, when the folder call failed, announces "The folders could not be loaded.".
+- **The cache is capped** at `TREE_CACHE_LIMIT` (200) lists for `cache` and `lastShown` each,
+  oldest first by insertion. The current search's entries are never dropped: dropping a folder that
+  is open would ask for it again, and again.
+- **A chosen folder inside a closed one** makes the nearest folder on screen that holds it the Tab
+  stop. The parents are not opened by themselves; see "Left open".
 - **The DOM structure** is the APG navigation tree: `li role="none"` holds the row
   (`role="treeitem"`) and a sibling `ul role="group"`, linked by `aria-owns`. With the group inside
   the treeitem, axe reported `label-content-name-mismatch`, because a treeitem's visible text
@@ -142,11 +182,21 @@ named.
 - A test on recorded iFinder responses (plan: "added when S4b lands") is not part of S8.
 - `*` typeahead, and a "load more" for a folder with more children than one answer holds (E4
   answers `complete`; the client does not read it yet).
+- **Opening the parents of a chosen folder by themselves** (a restored or edited kept search), so
+  the `aria-selected` row is on screen at once, was asked for in the review but not built: the
+  existing test "Given a chosen folder, then the Folder group opens at once, though the profile
+  closes it" asserts that only the top level is asked (`[[]]`) right after the search. Opening the
+  parents means asking for them, which breaks that assertion. Decide which behaviour is wanted,
+  then change that test and the hook (expand `selectedNode`'s parents once per scope after
+  activation). Until then, the top-level folder that holds the chosen one is the Tab stop.
+- The real-server suite (`tests/e2e-ifinder/`) needs a step for folders without `hasChildren`;
+  that is done on another branch.
 
 ## How to continue
 
 Start with `hooks/useIFinderFolderTree.js`: what is asked, when, and what is kept is decided in
-its store, and the tests in describe "loaded once per folder" and "hidden" say why. The tree
+its store, and the tests in describe "loaded once per folder", "asks only while it is on screen"
+and "hidden" say why. The tree
 component only renders levels and moves focus. A change to the filter shape needs `filters.js`
 `setTreeFilter` / `toWireFilters` and the S7 saved-search round trip
 (`ifinder-saved-search.test.jsx`) to change together.
