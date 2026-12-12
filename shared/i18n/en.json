@@ -3696,7 +3696,7 @@
       "userIdModePseudonymised": "Pseudonymised (recommended)",
       "userIdModeOff": "Not recorded",
       "userIdModeClear": "Clear text user id",
-      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement."
+      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting."
     },
     "systemResources": {
       "title": "System resources",
@@ -12020,7 +12020,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task"
-    }
+    },
+    "ifinderSearch": "Document search"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -14977,6 +14978,13 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "ifinderSearch": {
+    "title": "Document search",
+    "loading": "Loading the iFinder search…",
+    "errorTitle": "The iFinder search could not be loaded",
+    "errorHint": "iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.",
+    "retry": "Try again"
   },
   "appCard": {
     "info": "About {{name}}"

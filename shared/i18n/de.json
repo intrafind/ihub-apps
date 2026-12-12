@@ -4223,7 +4223,7 @@
       "userIdModePseudonymised": "Pseudonymisiert (empfohlen)",
       "userIdModeOff": "Nicht erfassen",
       "userIdModeClear": "Benutzerkennung im Klartext",
-      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern."
+      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern. Die Logzeilen von Anfragen folgen derselben Einstellung."
     },
     "systemResources": {
       "title": "Systemressourcen",
@@ -12019,7 +12019,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Geplante Aufgabe"
-    }
+    },
+    "ifinderSearch": "Dokumentensuche"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -14976,6 +14977,13 @@
     "recognizedPagesTruncated": "Text nur aus den ersten {{count}} Seite(n) erkannt",
     "recognizedPagesFailed": "Text aus {{count}} Seite(n) erkannt; {{failed}} Seite(n) konnten nicht gelesen werden",
     "recognizedBy": "Erkannt von {{model}}"
+  },
+  "ifinderSearch": {
+    "title": "Dokumentensuche",
+    "loading": "Die iFinder-Suche wird geladen…",
+    "errorTitle": "Die iFinder-Suche konnte nicht geladen werden",
+    "errorHint": "iFinder ist gerade vielleicht nicht erreichbar. Versuchen Sie es gleich noch einmal. Wenn es weiter fehlschlägt, wenden Sie sich an Ihren Administrator.",
+    "retry": "Erneut versuchen"
   },
   "appCard": {
     "info": "Über {{name}}"

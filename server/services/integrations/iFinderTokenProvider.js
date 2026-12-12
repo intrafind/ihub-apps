@@ -37,6 +37,7 @@ import { withFileLock } from '../../utils/fileLock.js';
 import { LockTimeoutError } from '../../storage/errors.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import {
   OAuthRefreshError,
   REFRESH_ERROR_CODES,
@@ -297,7 +298,7 @@ export async function storeLoginTokens(
   if (!keptRefreshToken) {
     logger.warn(
       'OIDC sign-in returned no refresh token; iFinder access will end when the access token expires. Add "offline_access" to the provider scopes.',
-      { component: COMPONENT, providerName, userId }
+      { component: COMPONENT, providerName, ...userLogFields(userId) }
     );
   }
   await tokenStorageService.storeUserTokens(
@@ -311,7 +312,8 @@ export async function storeLoginTokens(
       // moves with every write.
       authorizedAt: new Date().toISOString()
     },
-    providerName
+    providerName,
+    { accountId: String(userId) }
   );
   clearExchangedTokenCache(userId);
 }
@@ -327,7 +329,9 @@ export async function deleteLoginTokens(userId, providerName) {
   clearExchangedTokenCache(userId);
   const storageId = storageIdOf(userId);
   if (providerName) {
-    return tokenStorageService.deleteUserTokens(storageId, OIDC_LOGIN_TOKEN_SERVICE, providerName);
+    return tokenStorageService.deleteUserTokens(storageId, OIDC_LOGIN_TOKEN_SERVICE, providerName, {
+      accountId: String(userId)
+    });
   }
   const removed = await tokenStorageService.deleteAllTokensForStorageIds([storageId], {
     serviceName: OIDC_LOGIN_TOKEN_SERVICE
@@ -527,11 +531,12 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
               expiresIn: lifetimeSeconds(refreshed.expiresIn, refreshed.accessToken),
               authorizedAt: current.authorizedAt
             },
-            settings.providerName
+            settings.providerName,
+            { accountId: String(user.id) }
           );
           logger.info('Refreshed the OIDC sign-in tokens for iFinder', {
             component: COMPONENT,
-            userId: user.id,
+            ...userLogFields(user.id),
             providerName: settings.providerName
           });
           return refreshed.accessToken;
@@ -539,7 +544,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
           if (isTerminalRefreshError(error)) {
             logger.warn('OIDC sign-in can no longer be refreshed; stored tokens deleted', {
               component: COMPONENT,
-              userId: user.id,
+              ...userLogFields(user.id),
               providerName: settings.providerName,
               code: error.code
             });
@@ -548,7 +553,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
           }
           logger.error('Refreshing the OIDC sign-in for iFinder failed', {
             component: COMPONENT,
-            userId: user.id,
+            ...userLogFields(user.id),
             providerName: settings.providerName,
             error
           });
@@ -566,7 +571,7 @@ async function refreshUnderLock(user, settings, staleAccessToken) {
     if (error instanceof LockTimeoutError) {
       logger.warn('Timed out waiting for the OIDC sign-in refresh lock', {
         component: COMPONENT,
-        userId: user.id,
+        ...userLogFields(user.id),
         providerName: settings.providerName
       });
       throw createUnavailableError(`The sign-in provider ${settings.displayName}`, error);
@@ -684,7 +689,7 @@ async function exchangeForUser(user, settings, scope) {
     if (!SUBJECT_TOKEN_REJECTED.has(error.providerCode)) throw error;
     logger.info('Subject token rejected by the exchange; refreshing the sign-in once', {
       component: COMPONENT,
-      userId: user.id,
+      ...userLogFields(user.id),
       providerCode: error.providerCode
     });
     const refreshed = await getLoginAccessToken(user, settings, {
@@ -718,8 +723,9 @@ export async function exchangeForDiagnostics(user, options = {}) {
 
 /**
  * The exchanged token for `user` and `scope`, from the cache when it is still
- * good for more than a minute.
- * @returns {Promise<string>}
+ * good for more than a minute, and when it expires (null when the provider
+ * said nothing about its lifetime).
+ * @returns {Promise<{token: string, expiresAtMs: number|null}>}
  */
 async function getExchangedToken(user, options, platform) {
   assertAuthenticated(user);
@@ -731,7 +737,7 @@ async function getExchangedToken(user, options, platform) {
   const now = Date.now();
   const cached = exchangedTokens.get(key);
   if (cached && cached.expiresAtMs - EXPIRY_SKEW_MS > now) {
-    return cached.token;
+    return { token: cached.token, expiresAtMs: cached.expiresAtMs };
   }
 
   const pending = inFlight.get(key);
@@ -748,7 +754,7 @@ async function getExchangedToken(user, options, platform) {
           userId: String(user.id)
         });
       }
-      return result.accessToken;
+      return { token: result.accessToken, expiresAtMs: result.expiresAtMs };
     })
     .finally(() => inFlight.delete(key));
   inFlight.set(key, promise);
@@ -766,7 +772,19 @@ export async function getAuthorizationHeader(user, options = {}) {
   if (getAuthMode(getIFinderConfig()) === IFINDER_AUTH_MODES.IHUB_SIGNED) {
     return getIFinderAuthorizationHeader(user, options);
   }
-  return `Bearer ${await getExchangedToken(user, options, platform)}`;
+  return `Bearer ${(await getExchangedToken(user, options, platform)).token}`;
+}
+
+/**
+ * The token the OIDC token exchange gives `user`, and when it expires: for a
+ * caller that hands the token on and must know when to ask again (the iFinder
+ * search page in the browser). Exchange mode only.
+ * @param {Object} user - Authenticated user
+ * @param {{scope?: string}} [options] - iHub-side scope
+ * @returns {Promise<{token: string, expiresAtMs: number|null}>}
+ */
+export async function getExchangedAccessToken(user, options = {}) {
+  return getExchangedToken(user, options, configCache.getPlatform() || {});
 }
 
 export default {

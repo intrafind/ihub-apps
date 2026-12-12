@@ -73,6 +73,7 @@ import { projectSettings } from '../../projects/projectSettings.js';
 import { awaitFreshScope } from '../../projects/readFreshness.js';
 import { workflowProjectLinks } from '../projectNodes.js';
 import logger from '../../../utils/logger.js';
+import { userLogFields } from '../../../telemetry/identity.js';
 import { getAgentToolIds } from '../../../agents/runtime/agentToolRegistrar.js';
 import { readMemoryBodyForPrompt } from '../../../agents/memory/memoryFile.js';
 import { writeArtifactDirect } from '../../../agents/runtime/artifactStore.js';
@@ -2119,7 +2120,7 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
     if (!user?.isAgent || !user?.profileId) {
       this.logger.info('Agent profile not resolved: not an agent run', {
         component: 'PromptNodeExecutor',
-        userId: user?.id,
+        ...userLogFields(user?.id),
         isAgent: user?.isAgent,
         hasProfileId: !!user?.profileId,
         executionId: context?.executionId

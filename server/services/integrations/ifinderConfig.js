@@ -118,6 +118,14 @@ export function iFinderConfigFromInstance(instance) {
       audience: v.tokenExchangeAudience || '',
       scopeMap,
       extraScopes: stringList(v.tokenExchangeExtraScopes)
+    },
+    // The iFinder search page inside iHub: off unless an admin turns it on.
+    // `url` is where iFinder serves its web UI; empty means `baseUrl`.
+    searchUi: {
+      enabled: v.searchUiEnabled === true,
+      // Whose colours the search page shows: iHub's theme unless the admin keeps iFinder's.
+      colors: v.searchUiColors === 'ifinder' ? 'ifinder' : 'ihub',
+      url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : ''
     }
   };
 }
@@ -129,6 +137,28 @@ export function iFinderConfigFromInstance(instance) {
  */
 export function isIFinderConfigured(cfg = getIFinderConfig()) {
   return cfg?.enabled === true && typeof cfg.baseUrl === 'string' && cfg.baseUrl.trim() !== '';
+}
+
+/**
+ * Whether iHub shows iFinder's own search page: iFinder is usable and the
+ * admin turned the page on.
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {boolean}
+ */
+export function isIFinderSearchUiEnabled(cfg = getIFinderConfig()) {
+  return isIFinderConfigured(cfg) && cfg.searchUi?.enabled === true;
+}
+
+/**
+ * Where iFinder serves its web UI, without a trailing slash: the configured
+ * web UI address, else the iFinder base URL.
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {string}
+ */
+export function getIFinderSearchUiUrl(cfg = getIFinderConfig()) {
+  let url = (cfg.searchUi?.url || cfg.baseUrl || '').trim();
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  return url;
 }
 
 /**
