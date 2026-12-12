@@ -3,9 +3,10 @@
 
 import winston from 'winston';
 import { getContext } from './requestContext.js';
+import { currentRunScope } from './runScope.js';
 import { anonymizeIp } from './ipAnonymizer.js';
 import { activeTraceIds } from '../telemetry/spans.js';
-import { userLogFields } from '../telemetry/identity.js';
+import { getUserIdMode, pseudonymise, userLogFields } from '../telemetry/identity.js';
 
 // Default log level and format (fallback if not configured)
 const DEFAULT_LOG_LEVEL = 'info';
@@ -370,10 +371,16 @@ function processLogArgs(args) {
     }
   }
 
+  // An Error's message, name and stack are not enumerable: the spreads below
+  // would drop them. Turn it into plain fields first.
+  if (logData instanceof Error) logData = errorToLogFields(logData);
+
   // Merge per-request context (the user as `telemetry.spans.userIdMode` allows,
   // oauthClientId, ip) so logs are attributable without each call site having
   // to pass them through. Caller-provided fields always win.
   logData = mergeRequestContext(logData);
+  // The same for the run the line was written for (`runScope.js`): its ids.
+  logData = mergeRunScope(logData);
 
   // The trace this line belongs to, so a log line leads to its trace and back
   // (Loki → Tempo). Only inside an active, valid span.
@@ -384,6 +391,22 @@ function processLogArgs(args) {
 
   // Redact sensitive information from the log data
   return redactSensitiveData(logData);
+}
+
+/**
+ * The fields of an Error as a new plain object: `message`, `name`, `stack`,
+ * then its own enumerable keys (`code`, `statusCode`, …) not already set. The
+ * Error itself is left unchanged.
+ *
+ * @param {Error} err
+ * @returns {Object}
+ */
+function errorToLogFields(err) {
+  const fields = { message: err.message, name: err.name, stack: err.stack };
+  for (const key of Object.keys(err)) {
+    if (!(key in fields)) fields[key] = err[key];
+  }
+  return fields;
 }
 
 /**
@@ -424,6 +447,57 @@ function mergeRequestContext(logData) {
     }
   }
   return merged;
+}
+
+/**
+ * Merge the ids of the run the line was written for (`utils/runScope.js`):
+ * `runId`, `parentRunId`, `kind`, `principalId`, `agentId`, `chatId`,
+ * `modelId`. A field the caller set wins. Outside a run only a `principalId`
+ * the caller set is changed.
+ *
+ * `principalId` names a user, so it follows `telemetry.spans.userIdMode` like
+ * the span attribute `ihub.principal.id` (`telemetry/identity.js`): left out
+ * with `off`, pseudonymised (the same value as on the spans) by default, and in
+ * clear text only with `clear`. Without a key the default mode leaves it out;
+ * `clear` writes it without one. The rule holds for a `principalId` the caller set as
+ * well, inside a run or outside one.
+ *
+ * @param {Object} logData - Structured log data.
+ * @returns {Object}
+ */
+function mergeRunScope(logData) {
+  let merged = logData;
+  if (logData.principalId !== undefined) {
+    merged = { ...logData };
+    const value = principalLogValue(logData.principalId);
+    if (value === undefined) delete merged.principalId;
+    else merged.principalId = value;
+  }
+  const scope = currentRunScope();
+  if (!scope) return merged;
+  for (const [key, scopeValue] of Object.entries(scope)) {
+    // The caller's field wins, even where its value was left out above.
+    if (logData[key] !== undefined) continue;
+    const value = key === 'principalId' ? principalLogValue(scopeValue) : scopeValue;
+    if (value === undefined) continue;
+    if (merged === logData) merged = { ...logData };
+    merged[key] = value;
+  }
+  return merged;
+}
+
+/**
+ * The `principalId` a log line carries, by the user id mode in effect.
+ *
+ * @param {unknown} principalId
+ * @returns {string|undefined}
+ */
+function principalLogValue(principalId) {
+  if (principalId === null || principalId === '') return undefined;
+  const mode = getUserIdMode();
+  if (mode === 'off') return undefined;
+  if (mode === 'clear') return String(principalId);
+  return pseudonymise(principalId, 'user');
 }
 
 /**
@@ -476,13 +550,7 @@ function redactSensitiveData(data) {
   // Serialize Error objects to plain objects — Error properties (message, stack, name)
   // are non-enumerable and invisible to Object.keys(), which would produce empty {}
   if (data instanceof Error) {
-    const serialized = { message: data.message, name: data.name, stack: data.stack };
-    for (const key of Object.keys(data)) {
-      if (!(key in serialized)) {
-        serialized[key] = data[key];
-      }
-    }
-    return redactSensitiveData(serialized);
+    return redactSensitiveData(errorToLogFields(data));
   }
 
   // List of sensitive field names (exact match or starts with pattern)

@@ -3,9 +3,9 @@
   "entries": [
     {
       "path": "services/run/hosts/ChatHost.js",
-      "approval": "'seam'",
+      "approval": "<not readable from the call>",
       "count": 1,
-      "reason": "The chat turn's tool calls run inside the chat's agent loop, after the approval seam, which is the first seam of the turn."
+      "reason": "The chat turn's tool calls run inside the chat's agent loop, after the approval seam, which is the first seam of the turn; the call takes its tool context from ChatHost._toolContext, which states approval: 'seam'."
     },
     {
       "path": "services/chat/chatSeams.js",

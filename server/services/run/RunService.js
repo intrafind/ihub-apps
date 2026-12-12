@@ -27,8 +27,24 @@
  * tools, the ones tool search can load, the web search fallback); the runner
  * refuses and audits any other.
  *
- * Callers today: an app called through the MCP gateway or by an A2A agent
- * (`mcp/appInvoker.js`).
+ * Two kinds of spec:
+ *
+ * - `app` ({@link appRunSpec}): an app run without a client, assembled here.
+ *   Callers: an app called through the MCP gateway or by an A2A agent
+ *   (`mcp/appInvoker.js`).
+ * - `turn` ({@link turnRunSpec}): a chat turn the caller assembled
+ *   (`assemble/fromApp.js`, `assembleTurn`): a person's chat
+ *   (`chat/chatTurnStart.js`), a scheduled run
+ *   (`scheduler/tasks/taskExecution.js`) and an app turn of the inference API
+ *   (`inference/appTurn.js`, `/v1/chat/completions` and `/v1/responses`). The
+ *   chat host (`hosts/ChatHost.js`) opens the turn (ledger, stored question,
+ *   stream), calls {@link RunService#run} with the turn's loop inputs, and
+ *   closes it with what the run returns.
+ *
+ * Every run runs inside the scope of its ids (`utils/runScope.js`): the log
+ * lines and model-call spans written for it carry `runId`, `parentRunId`,
+ * `kind`, `principalId`, `agentId`, `chatId` and `modelId`, and the gauge
+ * `ihub.runs.active` counts it by kind and model while it runs.
  *
  * @module services/run/RunService
  */
@@ -38,12 +54,14 @@ import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
-import ChatService, {
+import {
   CHAT_MAX_TOOL_ROUNDS,
   chatCompactionModel,
   chatContextPolicies,
   chatToolPolicies
-} from '../chat/ChatService.js';
+} from '../chat/chatTurnPolicies.js';
+import { registerRunObservers } from '../../telemetry/metrics.js';
+import { withRunScope } from '../../utils/runScope.js';
 import { markInteractiveTools } from '../loop/seams/index.js';
 import { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { createPageReadGate, resolveMaxPageReads } from '../chat/pageReadLimit.js';
@@ -75,6 +93,135 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The principal may not open the app. */
   APP_NOT_PERMITTED: 'APP_NOT_PERMITTED'
 });
+
+let bypassLogged = false;
+
+/**
+ * Whether chat turns, scheduled runs and the app turns of the inference API
+ * run on the run service: the internal kill switch
+ * `platform.runs.chatOnRunService` (default on). It is read from the cached
+ * platform config on every call, so a refresh of `platform.json` applies from
+ * the next turn or run; each caller reads it once and keeps its answer for the
+ * turn or run it starts. The documented way to change it is an edit and a
+ * server restart. Off, a turn runs on the agent loop directly, as before it
+ * moved onto the run service, and its callers keep the request's principal as
+ * it is. Not in Admin → Features; removed one release after it shipped.
+ *
+ * @param {Object|null} [platform] - platform configuration (default: the cached one)
+ * @returns {boolean}
+ */
+export function chatOnRunService(platform = configCache.getPlatform?.()) {
+  const on = platform?.runs?.chatOnRunService !== false;
+  if (!on && !bypassLogged) {
+    bypassLogged = true;
+    logger.warn(
+      'Chat turns, scheduled runs and app turns of the inference API bypass the run service (platform.runs.chatOnRunService is false)',
+      { component: COMPONENT }
+    );
+  }
+  return on;
+}
+
+/** Who can answer the interactions of a turn's run (`seamProfiles.js`). */
+const TURN_INTERACTIONS = Object.freeze(['none', 'person', 'owner']);
+
+/** Runs in progress in this process, by kind and model: the gauge `ihub.runs.active`. */
+const activeRuns = new Map();
+
+/**
+ * Count a run as active until the returned function is called (once).
+ *
+ * @param {string} kind
+ * @param {string|null|undefined} model
+ * @returns {() => void}
+ */
+export function trackActiveRun(kind, model) {
+  const key = `${kind}\u0000${model || ''}`;
+  const entry = activeRuns.get(key) || { kind, model: model || 'unknown', count: 0 };
+  entry.count += 1;
+  activeRuns.set(key, entry);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    entry.count -= 1;
+    if (entry.count <= 0) activeRuns.delete(key);
+  };
+}
+
+/**
+ * The runs in progress in this process: one entry per kind and model.
+ *
+ * @returns {Array<{kind: string, model: string, count: number}>}
+ */
+export function activeRunCounts() {
+  return [...activeRuns.values()].map(entry => ({ ...entry }));
+}
+
+registerRunObservers({ getActiveRuns: activeRunCounts });
+
+/**
+ * The ids a run's log lines and spans carry (`utils/runScope.js`).
+ *
+ * @param {Object} params
+ * @returns {Object}
+ */
+function runScopeOf({ runId, kind, context, chatId, model }) {
+  return {
+    runId,
+    parentRunId: context?.parentRunId,
+    kind,
+    principalId: context?.principal?.id,
+    agentId: context?.agentId,
+    chatId,
+    modelId: model?.id
+  };
+}
+
+/**
+ * The spec of a chat turn: the run context and the request the caller
+ * assembled (`assemble/fromApp.js`, `assembleTurn`). The chat host adds the
+ * turn's own inputs (its run id, the messages after a continuation, its
+ * budgets and abort signal) with {@link turnLoopSpec} when the turn reaches
+ * its model.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>} params.context - the run context (`createRunContext`)
+ * @param {Object} params.prep - the assembled request (`prepareChatRequest().data`)
+ * @param {'chat'|'schedule'|'inference'} [params.caller='chat'] - who asked, for the audit log
+ * @returns {Readonly<Object>} the spec
+ */
+export function turnRunSpec({ context, prep, caller = 'chat' }) {
+  return Object.freeze({
+    kind: 'turn',
+    context,
+    prep,
+    appId: prep?.app?.id ?? null,
+    caller
+  });
+}
+
+/**
+ * A turn spec with the inputs of the turn's loop.
+ *
+ * @param {Readonly<Object>} spec - built by {@link turnRunSpec}
+ * @param {Object} turn
+ * @param {string} turn.runId - the turn's run id (minted, or the paused run it continues)
+ * @param {string} turn.chatId
+ * @param {string} turn.language
+ * @param {Array<Object>} turn.messages - what the loop starts from
+ * @param {Array<Object>} turn.tools - the tools offered to the model (`markInteractiveTools`)
+ * @param {Object|null} [turn.resume] - the call(s) the loop runs first (approval, connect)
+ * @param {string[]} [turn.archiveRunIds]
+ * @param {Object} turn.budgets - `policies.budgets`
+ * @param {AbortSignal} turn.signal
+ * @param {number} [turn.timeoutMs]
+ * @param {Object} turn.refs - correlation ids of the ledger and telemetry
+ * @returns {Readonly<Object>}
+ */
+export function turnLoopSpec(spec, turn) {
+  return Object.freeze({ ...spec, runId: turn.runId, turn: Object.freeze({ ...turn }) });
+}
 
 /**
  * The spec of an app's run.
@@ -121,20 +268,30 @@ export function appRunSpec({
  * can load into it, and the search tool the loop falls back to when the
  * provider turns native web search down.
  *
+ * The fallback is resolved here once, and the loop is handed the same tools
+ * (`nativeWebSearchFallbackTools`): resolved again later, an `auto` engine
+ * could pick another engine after an admin change, and the loop would offer
+ * a tool the grant does not hold. `fallbackTools` is `undefined` when the run
+ * asks for no native web search.
+ *
  * @private
+ * @returns {Promise<{ ids: string[], fallbackTools: Array|undefined }>}
  */
 async function grantedToolIds({ tools, toolSearch, llmOptions, agentLoop, language, principal }) {
   const ids = new Set(tools.map(tool => tool?.id).filter(Boolean));
   for (const tool of toolSearch?.deferred || []) if (tool?.id) ids.add(tool.id);
   const directive = llmOptions?.nativeWebSearch;
+  let fallbackTools;
   if (directive && typeof agentLoop?.resolveNativeWebSearchFallbackTools === 'function') {
+    fallbackTools = [];
     try {
       const fallback = await agentLoop.resolveNativeWebSearchFallbackTools(directive, {
         app: llmOptions.appConfig,
         language,
         user: principal
       });
-      for (const tool of fallback || []) if (tool?.id) ids.add(tool.id);
+      fallbackTools = Array.isArray(fallback) ? fallback.filter(tool => tool?.id) : [];
+      for (const tool of fallbackTools) ids.add(tool.id);
     } catch (error) {
       logger.warn('Could not resolve the web search fallback for the tool grant', {
         component: COMPONENT,
@@ -142,7 +299,7 @@ async function grantedToolIds({ tools, toolSearch, llmOptions, agentLoop, langua
       });
     }
   }
-  return [...ids];
+  return { ids: [...ids], fallbackTools };
 }
 
 /** The run service. One per process; collaborators are injectable for tests. */
@@ -156,9 +313,19 @@ export class RunService {
     this._chatService = chatService || null;
   }
 
-  /** @private */
-  get chatService() {
-    this._chatService ??= new ChatService();
+  /**
+   * The chat service the runs prepare their requests with and keep their
+   * ledger in: the one given, else one of its own. Loaded on demand: the chat
+   * service's module loads the chat host, which loads this module, and this
+   * module loads neither.
+   *
+   * @returns {Promise<import('../chat/ChatService.js').default>}
+   */
+  async chatServiceOf() {
+    if (!this._chatService) {
+      const { default: ChatService } = await import('../chat/ChatService.js');
+      this._chatService ??= new ChatService();
+    }
     return this._chatService;
   }
 
@@ -195,13 +362,18 @@ export class RunService {
   /**
    * Run one piece of model work.
    *
-   * @param {Readonly<Object>} spec - built by {@link appRunSpec}
+   * @param {Readonly<Object>} spec - built by {@link appRunSpec}, or a chat turn's
+   *   ({@link turnLoopSpec})
    * @param {{interactions?: string, seams?: Function, failed?: Function, completed?: Function}|null} host -
-   *   who receives the run (`hosts/HeadlessHost.js`); anything else is refused
+   *   who receives the run (`hosts/HeadlessHost.js`, the chat host's turn); anything else is
+   *   refused
    * @returns {Promise<Object>} what the host makes of the run (`HeadlessHost.completed` /
    *   `failed`); a refusal is a failed run with `error.code` from {@link RUN_REFUSAL_CODES}
    */
   async run(spec, host) {
+    // A chat turn already runs inside its span (`ChatService.runTurn`).
+    if (spec?.kind === 'turn') return this._runTurn(spec, host);
+
     // The run's trace span (`invoke_agent {app.id}`, `ihub.turn.kind=subagent`).
     // A run for an MCP client or an A2A agent is that client's turn
     // (surface `api`, counted in `ihub.turns`); a run of any other caller is
@@ -287,7 +459,7 @@ export class RunService {
 
   /** @private */
   async _runApp(spec, host, runId) {
-    const svc = this.chatService;
+    const svc = await this.chatServiceOf();
     const { context, language } = spec;
     const principal = context.principal;
     const parentRunId = context.parentRunId;
@@ -326,18 +498,15 @@ export class RunService {
     } = assembled.data;
 
     // The run may call what it offers its model, and nothing else.
-    const run = withToolGrant(
-      context,
-      await grantedToolIds({
-        tools,
-        toolSearch,
-        llmOptions,
-        agentLoop: svc.agentLoop,
-        language,
-        principal
-      }),
-      { runId }
-    );
+    const grant = await grantedToolIds({
+      tools,
+      toolSearch,
+      llmOptions,
+      agentLoop: svc.agentLoop,
+      language,
+      principal
+    });
+    const run = withToolGrant(context, grant.ids, { runId });
 
     await svc._startLedgerRun({
       runId,
@@ -371,57 +540,66 @@ export class RunService {
     const pageReads = createPageReadGate(resolveMaxPageReads(app));
     const turnSkills = createTurnSkillLog();
     const budget = context.budget || {};
-    const result = await svc.agentLoop.run({
-      runId,
-      kind: 'subagent',
-      model,
-      messages: llmMessages,
-      tools: markInteractiveTools(tools),
-      toolSearch,
-      toolExecution: 'server',
-      policies: {
-        budgets: {
-          maxToolRounds: budget.maxToolRounds || CHAT_MAX_TOOL_ROUNDS,
-          maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS
-        },
-        // One call at a time unless the feature allows reads side by side and
-        // the model does not opt out (`parallelToolCalls: false`).
-        tools: chatToolPolicies({ app, model }),
-        context: chatContextPolicies(model)
-      },
-      summaryModel: chatCompactionModel({ model, user: principal }),
-      options: { maxTokens, responseFormat, responseSchema, ...llmOptions },
-      language,
-      signal: spec.signal,
-      timeoutMs: budget.timeoutMs || DEFAULT_MODEL_TIMEOUT_MS,
-      refs: { chatId, appId: app.id, userId: principal?.id, executionId: parentRunId },
-      // Seams read the run's context here; it is frozen.
-      meta: { run },
-      seams,
-      executeTool: (call, { toolId, toolDef, args, signal }) =>
-        svc.toolRunner.execute(call, {
-          toolId,
-          toolDef,
-          args,
-          signal,
-          toolContext: {
-            origin,
-            // The approval seam above refuses a gated call: nobody can approve here.
-            approval: 'seam',
-            run,
-            principal,
-            chatId,
-            appConfig: app,
-            language,
-            // A caller over MCP or A2A picks no integration scopes.
-            integrationScopes: {},
-            turnSkills,
-            // No chat whose tool selection a proposed scheduled task could copy.
-            chatToolSelection: null,
-            pageReads
-          }
+    // The gauge names the model as the inference metrics do: the id sent to
+    // the provider, or the config id for a model without one.
+    const release = trackActiveRun('subagent', model?.modelId || model?.id);
+    const result = await withRunScope(
+      runScopeOf({ runId, kind: 'subagent', context, chatId, model }),
+      () =>
+        svc.agentLoop.run({
+          runId,
+          kind: 'subagent',
+          model,
+          messages: llmMessages,
+          tools: markInteractiveTools(tools),
+          toolSearch,
+          // The fallback the grant holds, not one resolved again later.
+          ...(grant.fallbackTools ? { nativeWebSearchFallbackTools: grant.fallbackTools } : {}),
+          toolExecution: 'server',
+          policies: {
+            budgets: {
+              maxToolRounds: budget.maxToolRounds || CHAT_MAX_TOOL_ROUNDS,
+              maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS
+            },
+            // One call at a time unless the feature allows reads side by side and
+            // the model does not opt out (`parallelToolCalls: false`).
+            tools: chatToolPolicies({ app, model }),
+            context: chatContextPolicies(model)
+          },
+          summaryModel: chatCompactionModel({ model, user: principal }),
+          options: { maxTokens, responseFormat, responseSchema, ...llmOptions },
+          language,
+          signal: spec.signal,
+          timeoutMs: budget.timeoutMs || DEFAULT_MODEL_TIMEOUT_MS,
+          refs: { chatId, appId: app.id, userId: principal?.id, executionId: parentRunId },
+          // Seams read the run's context here; it is frozen.
+          meta: { run },
+          seams,
+          executeTool: (call, { toolId, toolDef, args, signal }) =>
+            svc.toolRunner.execute(call, {
+              toolId,
+              toolDef,
+              args,
+              signal,
+              toolContext: {
+                origin,
+                // The approval seam above refuses a gated call: nobody can approve here.
+                approval: 'seam',
+                run,
+                principal,
+                chatId,
+                appConfig: app,
+                language,
+                // A caller over MCP or A2A picks no integration scopes.
+                integrationScopes: {},
+                turnSkills,
+                // No chat whose tool selection a proposed scheduled task could copy.
+                chatToolSelection: null,
+                pageReads
+              }
+            })
         })
-    });
+    ).finally(release);
 
     if (result.status === 'error' || result.status === 'aborted') {
       svc._endLedgerRun(runId, {
@@ -458,6 +636,140 @@ export class RunService {
       startedAt
     });
     return host.completed({ runId, result, model, provenance });
+  }
+
+  /**
+   * Run the model part of a chat turn (`hosts/ChatHost.js`): check the spec,
+   * grant the run the tools it offers its model, build its seams from the
+   * profile of who can answer (approval first, the host's after), run the loop
+   * and hand the result to the host.
+   *
+   * A refusal (no context the run service built, a host it does not run on)
+   * is audited and handed to the host as a failed run: the turn is told like
+   * any other failed turn.
+   *
+   * @private
+   * @param {Readonly<Object>} spec - {@link turnLoopSpec}
+   * @param {Object} host - the turn: `interactions`, `principal`, `buildLogData`,
+   *   `interactionBindings`, `structuredOutput`, `projectionSeams`, `seams`, `meta`,
+   *   `channel`, `toolContext(info)`, `completed`, `failed`
+   * @returns {Promise<Object>}
+   */
+  async _runTurn(spec, host) {
+    const runId = spec.runId;
+    const refuse = (code, message) => this._refuse({ host, runId, spec, code, message });
+    if (
+      !host ||
+      !TURN_INTERACTIONS.includes(host.interactions) ||
+      typeof host.completed !== 'function' ||
+      typeof host.failed !== 'function'
+    ) {
+      return refuse(RUN_REFUSAL_CODES.HOST_INVALID, 'The run has no host it can run on');
+    }
+    if (!spec.prep?.app || !spec.prep?.model || !spec.turn || !isValidRunId(runId)) {
+      return refuse(RUN_REFUSAL_CODES.SPEC_INVALID, 'The turn names no app, model or run');
+    }
+    if (!isRunContext(spec.context)) {
+      return refuse(
+        RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        'The run has no context with a resolved principal'
+      );
+    }
+    // The app was checked by the caller, with the same rule (the chat route's
+    // `chatAuthRequired`, `authorizeRun` of a scheduled run, the inference API's
+    // target resolution), before the question was stored.
+    const svc = await this.chatServiceOf();
+    const { context, prep, turn } = spec;
+    const { app, model, toolSearch = null, llmOptions = {}, userFileData } = prep;
+    const integrationScopes = prep.integrationScopes || {};
+    // The identity the tools run as: the run's principal (the request's own
+    // object for a person's chat; the tool runner holds it to the context's).
+    const principal = host.principal ?? context.principal;
+
+    // The run may call what it offers its model, and nothing else.
+    const grant = await grantedToolIds({
+      tools: turn.tools,
+      toolSearch,
+      llmOptions,
+      agentLoop: svc.agentLoop,
+      language: turn.language,
+      principal
+    });
+    const run = withToolGrant(context, grant.ids, { runId });
+    const seams = buildSeams({
+      interactions: host.interactions,
+      structuredOutput: host.structuredOutput || null,
+      host,
+      bindings: {
+        chatId: turn.chatId,
+        app,
+        principal,
+        run,
+        platform: configCache.getPlatform?.() || null,
+        userFileData,
+        integrationScopes,
+        buildLogData: host.buildLogData,
+        logInteraction: svc.logInteraction,
+        toolRunner: svc.toolRunner,
+        // Who asked (`chat`, `schedule`, `inference`): the runner logs it and
+        // audits a refused passthrough call under it.
+        origin: spec.caller || 'chat',
+        ...host.interactionBindings
+      }
+    });
+    const release = trackActiveRun('chat', model.modelId || model.id);
+    try {
+      const result = await withRunScope(
+        runScopeOf({ runId, kind: 'chat', context, chatId: turn.chatId, model }),
+        () =>
+          svc.agentLoop.run({
+            runId,
+            kind: 'chat',
+            model,
+            messages: turn.messages,
+            ...(turn.resume ? { resume: turn.resume } : {}),
+            tools: turn.tools,
+            toolSearch,
+            // The fallback the grant holds, not one resolved again later.
+            ...(grant.fallbackTools ? { nativeWebSearchFallbackTools: grant.fallbackTools } : {}),
+            toolExecution: 'server',
+            policies: {
+              budgets: turn.budgets,
+              // Chat tools have side effects: one call at a time, except the
+              // trusted reads of a step when the feature is on.
+              tools: chatToolPolicies({ app, model }),
+              context: chatContextPolicies(model)
+            },
+            summaryModel: chatCompactionModel({ model, user: principal }),
+            ...(turn.archiveRunIds?.length ? { archiveRunIds: turn.archiveRunIds } : {}),
+            options: {
+              maxTokens: prep.maxTokens,
+              responseFormat: prep.responseFormat,
+              responseSchema: prep.responseSchema,
+              ...llmOptions
+            },
+            language: turn.language,
+            signal: turn.signal,
+            timeoutMs: turn.timeoutMs,
+            refs: turn.refs,
+            // Seams read the run's context here; it is frozen.
+            meta: { ...host.meta, run },
+            seams,
+            channel: host.channel ?? null,
+            executeTool: (call, { toolId, toolDef, args, info, signal }) =>
+              svc.toolRunner.execute(call, {
+                toolId,
+                toolDef,
+                args,
+                signal,
+                toolContext: { ...host.toolContext(info), origin: spec.caller || 'chat', run }
+              })
+          })
+      );
+      return host.completed({ runId, result, run });
+    } finally {
+      release();
+    }
   }
 }
 

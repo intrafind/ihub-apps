@@ -145,6 +145,7 @@ details.
 | [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
+| [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 
@@ -188,6 +189,34 @@ them. A workflow that reads a profile's memory file (the iFinder corpus map of
 text of that workflow's **agentProfileId** start field still names the removed endpoint
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
 [Agent Factory (Removed)](../../agents.md).
+
+## Scheduled tasks: unattended runs never use admin rights
+
+**For:** admins · **Action:** recommended before upgrading
+
+**Affects you if:** an admin owns scheduled tasks that use workflows or projects (check **Admin →
+Scheduled Tasks** or `GET /api/admin/scheduled-tasks`).
+
+A scheduled run now gets only the workflows its owner's groups grant, also when the owner is an
+admin. It loses the admin's compliance access to other people's projects: it reaches the projects
+the owner owns or is a member of. An enabled admin project stays usable when an app, workflow or
+agent that the owner may use links it. This also holds for a run started with **Run now**. Chats
+are unchanged.
+
+**What to do:**
+
+1. Grant the workflows to a group of the owner (**Admin → Groups**).
+2. Add the owner to the projects.
+3. (Optional, this release only) set `"runs": { "chatOnRunService": false }` in `platform.json`
+   and restart the server to get the old behaviour back.
+4. Resume each task that already paused with `TOOL_NOT_AVAILABLE` (**Admin → Scheduled Tasks**).
+   A paused task has no next run, so steps 1 to 3 alone do not start it again. Done before the
+   upgrade, they prevent the pause.
+
+**If you do nothing:** such tasks pause with `TOOL_NOT_AVAILABLE` or no longer reach those
+projects.
+
+**Learn more:** [Scheduled tasks](../../scheduled-tasks.md)
 
 ## Proxy: URL patterns are matched without the query string
 

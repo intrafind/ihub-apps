@@ -24,6 +24,7 @@ import {
 import { isWebSearchEngineTool } from '../../search/webSearchEngines.js';
 import { SCHEDULING_TOOLS } from './toolGate.js';
 import { requiresApproval } from './runSeams.js';
+import { withoutAdminRights } from '../../run/principalResolver.js';
 
 /** The page reader that comes with web search (`webSearchResolver.js`). */
 const READ_URL_TOOL_ID = 'read_url';
@@ -47,20 +48,49 @@ export function isWebSearchTool(tool) {
 }
 
 /**
- * The tools an app offers a user, as a run loads them (with their `_mcp`,
- * `_integration`, … internals), without the scheduling tools and without web
- * search, which a task switches with `websearchEnabled`.
+ * The principal a scheduled run of this owner acts as, for what its tools
+ * are: on the run service, the owner without admin rights (nobody is there,
+ * `principalResolver.scheduledRunContext`), so the task editor offers and a
+ * save accepts exactly the tools a run gets. With the kill switch
+ * `platform.runs.chatOnRunService` off, the owner as they are.
+ *
+ * @param {Object} user
+ * @returns {Promise<Object>}
+ */
+async function scheduledRunPrincipalOf(user) {
+  const { chatOnRunService } = await import('../../run/RunService.js');
+  return chatOnRunService() && user ? withoutAdminRights(user) : user;
+}
+
+/**
+ * The tools an app offers a scheduled run of the user, as a run loads them
+ * (with their `_mcp`, `_integration`, … internals), without the scheduling
+ * tools and without web search, which a task switches with `websearchEnabled`.
  *
  * @param {Object} app
- * @param {Object} user
+ * @param {Object} user - the owner, or with `asRunPrincipal` a run's principal
  * @param {string} language
  * @param {Object} [options]
  * @param {boolean} [options.websearchEnabled=false] - Include the web search tools
+ * @param {boolean} [options.asRunPrincipal=false] - `user` is the principal a
+ *   run already acts as (`taskExecution.runPrincipalOf`): used as it is, so the
+ *   run's tools are checked with the rights it runs with, whatever the kill
+ *   switch reads now
  * @returns {Promise<Object[]>}
  */
-export async function offeredToolsOf(app, user, language, { websearchEnabled = false } = {}) {
+export async function offeredToolsOf(
+  app,
+  user,
+  language,
+  { websearchEnabled = false, asRunPrincipal = false } = {}
+) {
   const { getToolsForApp } = await import('../../tools/appTools.js');
-  const tools = await getToolsForApp(app, language, { user, language, websearchEnabled });
+  const runPrincipal = asRunPrincipal ? user : await scheduledRunPrincipalOf(user);
+  const tools = await getToolsForApp(app, language, {
+    user: runPrincipal,
+    language,
+    websearchEnabled
+  });
   const seen = new Set();
   const out = [];
   for (const tool of Array.isArray(tools) ? tools : []) {
@@ -79,11 +109,16 @@ export async function offeredToolsOf(app, user, language, { websearchEnabled = f
  * @param {Object} app
  * @param {Object} user
  * @param {string} language
+ * @param {Object} [options]
+ * @param {boolean} [options.asRunPrincipal=false] - As in {@link offeredToolsOf}
  * @returns {Promise<Set<string>>}
  */
-export async function webSearchToolIds(app, user, language) {
+export async function webSearchToolIds(app, user, language, { asRunPrincipal = false } = {}) {
   if (!app?.websearch?.enabled) return new Set();
-  const tools = await offeredToolsOf(app, user, language, { websearchEnabled: true });
+  const tools = await offeredToolsOf(app, user, language, {
+    websearchEnabled: true,
+    asRunPrincipal
+  });
   return new Set(tools.filter(isWebSearchTool).map(tool => tool.id));
 }
 

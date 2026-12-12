@@ -6,6 +6,8 @@
  * Implements https://opentelemetry.io/docs/specs/semconv/gen-ai/
  */
 
+import { principalSpanAttributes } from './identity.js';
+
 // Operation name mappings
 const OPERATION_MAP = {
   chat: 'chat',
@@ -190,4 +192,30 @@ export function buildServerAttributes(model = {}) {
   }
 
   return attributes;
+}
+
+/** The ids of a run (`utils/runScope.js`) and the span attribute each becomes. */
+const RUN_ATTRIBUTES = Object.freeze([
+  ['runId', 'ihub.run.id'],
+  ['parentRunId', 'ihub.run.parent_id'],
+  ['kind', 'ihub.run.kind'],
+  ['agentId', 'ihub.agent.id']
+]);
+
+/**
+ * The span attributes of the run a model call belongs to (`utils/runScope.js`),
+ * when it runs on the run service. The run ids are opaque and match the fields
+ * of the server's log lines; whom the run acts as follows
+ * `telemetry.spans.userIdMode` like the user (`identity.js`).
+ *
+ * @param {Object|null|undefined} run - The run scope
+ * @returns {Object} `ihub.run.*`, `ihub.principal.id`, `ihub.agent.id`
+ */
+export function runSpanAttributes(run) {
+  if (!run || typeof run !== 'object') return {};
+  const attributes = {};
+  for (const [key, attribute] of RUN_ATTRIBUTES) {
+    if (run[key]) attributes[attribute] = String(run[key]);
+  }
+  return { ...attributes, ...principalSpanAttributes(run.principalId) };
 }

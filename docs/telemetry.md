@@ -20,7 +20,7 @@ Developers adding spans or metrics: follow the [Observability Guidelines](observ
 | Signal type | Examples | Where it ends up |
 | --- | --- | --- |
 | **Spans** | `chat gpt-4o`, `generate_content gemini-2.5-pro` | Jaeger, Tempo, OTLP collector |
-| **Metrics** | `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.duration`, `ihub.app.usage`, `ihub.active.users` | Prometheus, OTLP collector |
+| **Metrics** | `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.duration`, `ihub.app.usage`, `ihub.active.users`, `ihub.runs.active` | Prometheus, OTLP collector |
 | **Captured content** (opt-in) | `gen_ai.input.messages`, `gen_ai.output.messages` | Attributes of the LLM span |
 | **Logs**    | Activity summary, structured server logs | Stdout, file, OTLP log collector |
 
@@ -364,6 +364,23 @@ iHub-specific span attributes:
 | `ihub.aborted` | `true` when the user stopped the answer or the client went away. Not an error: the status stays unset and no duration is recorded |
 | `conversation.is_follow_up` | True when the chat already had >2 messages |
 | `conversation.message_count` | Length of the message array |
+| `ihub.run.id` | The run the call belongs to (a chat turn, a scheduled run, an app turn of the OpenAI-compatible API, an app called through MCP or A2A) |
+| `ihub.run.parent_id` | The run or call that started it (an app called through MCP or A2A: the caller's id) |
+| `ihub.run.kind` | `chat` or `subagent` |
+| `ihub.principal.id` | Whom the run acts as; hashed like `user.hash` (the same value for the same user), in clear text only with `userIdMode: clear`, left out with `off` |
+| `ihub.agent.id` | The agent the run belongs to (not set until agents exist) |
+
+The `ihub.run.id` and `ihub.run.kind` attributes are set for every model call of a run on the
+run service. The others are set when they have a value: a chat has no `ihub.run.parent_id`,
+`ihub.agent.id` is not set until agents exist, and `ihub.principal.id` is left out with
+`userIdMode: off`. The span names are unchanged. The server's own log lines
+written for a run carry the same ids as fields (`runId`, `parentRunId`, `kind`, `principalId`,
+`agentId`, `chatId`, `modelId`), so the lines and the spans of one run can be found together.
+`principalId` on a log line follows `spans.userIdMode` like `ihub.principal.id`: pseudonymised
+(the same value as on the spans) by default, in clear text only with `clear`, and left out with
+`off`. Pseudonymising needs the installation key: until it is loaded, the default mode leaves
+`principalId` out, while `clear` writes it without a key. The same rule applies to a `principalId`
+that the code writing the line sets itself.
 
 ## Metrics
 
@@ -570,6 +587,13 @@ iHub product counters & gauges:
   `com.intrafind/ifinder`), `project` for the project provider, or `unknown`; two installations
   of one integration share a label. The server sees the request, not the button, so a preview
   and a download are both `content`, and opens of an external link are not counted
+- `ihub.runs.active` - **observable gauge**, the runs on the run service in progress in this
+  process (chat turns, scheduled runs and app turns of the OpenAI-compatible API as `chat`, apps
+  called through MCP or A2A as `subagent`), labelled by `run.kind` and
+  `gen_ai.request.model`, the model id sent to the provider as on the `gen_ai.client.*` metrics
+  (the model's config id when it names none). A run is counted from when its tool grant is
+  resolved to its end; a run still resolving its grant is not counted.
+  Per process: sum over the workers for the pod
 - `ihub.structured_output.validation` - server-side structured-output checks of
   the inference API, labelled by `structured_output.outcome` (`valid`,
   `valid_after_retry`, `invalid`, `skipped`, `not_reached`) and
