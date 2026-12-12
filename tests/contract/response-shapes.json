@@ -4645,6 +4645,9 @@
         "logoUrl": "string",
         "primaryColor": "string"
       },
+      "ifinderSearch": {
+        "enabled": "boolean"
+      },
       "jira": {
         "enabled": "boolean"
       },
@@ -5773,6 +5776,16 @@
     "status": 200,
     "shape": {
       "enabled": "boolean"
+    }
+  },
+  "GET /api/integrations/ifinder/search-ui": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/integrations/jira/attachment/:attachmentId": {
