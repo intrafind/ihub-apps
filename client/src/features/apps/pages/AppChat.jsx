@@ -90,6 +90,7 @@ import useChats, {
   useChatPersistenceResolving
 } from '../../../shared/hooks/useChats';
 import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/tokenEstimatorClient.js';
+import { holdStartFocus } from '../../../shared/utils/focusPolicy';
 import ChatInput from '../../chat/components/ChatInput';
 import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
@@ -322,9 +323,11 @@ const UsageGuideDialog = lazyWithRetry(() => import('../../chat/components/Usage
  *   nothing this browser remembers about the app is read or written: chat id,
  *   settings, variables, recent apps, the iAssistant conversation. Every mount is a
  *   new chat that starts from the app's own defaults, as a new user would see it.
- * @param {boolean} [props.focusComposerOnStart=true] - Whether the message box takes the
- *   focus when the chat starts. A host page that keeps the focus elsewhere passes false;
- *   after the first message the box behaves as always.
+ * @param {boolean|(() => boolean)} [props.focusComposerOnStart=true] - Whether the message
+ *   box takes the focus when the chat starts. A host page that keeps the focus elsewhere
+ *   passes false; a host that decides by where the focus is at that moment passes a
+ *   function, asked when the box would take it. After the first message the box behaves
+ *   as always.
  * @param {string|null} [props.appId] - The app to show when `embedded`
  * @param {string|null} [props.testProjectId] - When `embedded`: the admin project this chat
  *   tests (Admin → Projects → Try in chat, #3309). Every turn names it, and the server runs
@@ -3337,9 +3340,10 @@ function AppChat({
           // The guide is a modal dialog: an answer that finishes while it is open
           // must not move the focus to the composer behind it.
           // A host that keeps the focus (a restart after the app editor saved) holds it
-          // back until the first message.
+          // back until the first message; a host that decides when the chat has loaded
+          // (`focusComposerOnStart` as a function) is asked then.
           autoFocusSuspended={
-            usageGuideViewerOpen || (!focusComposerOnStart && messages.length === 0)
+            usageGuideViewerOpen || (messages.length === 0 && holdStartFocus(focusComposerOnStart))
           }
         />
       </>
