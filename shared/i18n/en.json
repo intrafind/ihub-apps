@@ -14104,7 +14104,8 @@
     "USER_APP_ACCESS_CHANGED": "Your access to this app changed. Reload the page.",
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
-    "OCR_NO_TEXT": "No text was found in the image or the scanned pages."
+    "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",
+    "RUN_AGAIN_NOT_AVAILABLE": "There is nothing to run again for this answer, or what to do about it was decided already."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -14628,5 +14629,44 @@
     "more": "More chat actions",
     "deleteChat": "Delete chat",
     "parameters": "Parameters"
+  },
+  "needsAttention": {
+    "title": "Needs attention",
+    "loading": "Loading what this answer needs…",
+    "reasons": {
+      "UNKNOWN_OUTCOME": "The server stopped while \"{{action}}\" was in progress. Whether it took effect is not known, so it was not repeated."
+    },
+    "unknownOutcome": {
+      "expected": "Check in {{target}} whether it took effect. Run it again only if it did not.",
+      "expectedNoTarget": "Check whether it took effect. Run it again only if it did not."
+    },
+    "inFlight": {
+      "action": "Action",
+      "target": "Where",
+      "startedAt": "Started",
+      "details": "Called with"
+    },
+    "actions": {
+      "leaveAsIs": "Leave as is",
+      "runAgain": "Run again…"
+    },
+    "confirm": {
+      "title": "Run \"{{action}}\" again?",
+      "message": "It started at {{time}} and may have taken effect already. Running it again can do it twice.",
+      "messageTarget": "It started at {{time}} in {{target}} and may have taken effect already. Running it again can do it twice.",
+      "approval": "If the action needs your approval, you are asked again.",
+      "confirm": "Run again",
+      "deny": "Cancel"
+    },
+    "resolution": {
+      "left": "Left as is at {{time}}. Nothing was repeated.",
+      "rerun": "Ran again at {{time}}. The new answer follows below.",
+      "leftNoTime": "Left as is. Nothing was repeated.",
+      "rerunNoTime": "Ran again. The new answer follows below.",
+      "continued": "A message was written instead at {{time}}. Nothing was repeated.",
+      "continuedNoTime": "A message was written instead. Nothing was repeated."
+    },
+    "started": "Running it again. The new answer follows in this chat.",
+    "notOwner": "Only the person this run belongs to can choose what happens next."
   }
 }

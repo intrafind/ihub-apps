@@ -14103,7 +14103,8 @@
     "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
-    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden."
+    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
+    "RUN_AGAIN_NOT_AVAILABLE": "Für diese Antwort gibt es nichts erneut auszuführen, oder es wurde bereits entschieden, wie es weitergeht."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -14627,5 +14628,44 @@
     "more": "Weitere Chat-Aktionen",
     "deleteChat": "Chat löschen",
     "parameters": "Parameter"
+  },
+  "needsAttention": {
+    "title": "Aktion erforderlich",
+    "loading": "Laden, was diese Antwort braucht …",
+    "reasons": {
+      "UNKNOWN_OUTCOME": "Der Server wurde angehalten, während „{{action}}“ ausgeführt wurde. Ob die Aktion wirksam wurde, ist nicht bekannt; sie wurde deshalb nicht wiederholt."
+    },
+    "unknownOutcome": {
+      "expected": "Prüfen Sie in {{target}}, ob die Aktion wirksam wurde. Führen Sie sie nur erneut aus, wenn das nicht der Fall ist.",
+      "expectedNoTarget": "Prüfen Sie, ob die Aktion wirksam wurde. Führen Sie sie nur erneut aus, wenn das nicht der Fall ist."
+    },
+    "inFlight": {
+      "action": "Aktion",
+      "target": "Wo",
+      "startedAt": "Gestartet",
+      "details": "Aufgerufen mit"
+    },
+    "actions": {
+      "leaveAsIs": "So belassen",
+      "runAgain": "Erneut ausführen …"
+    },
+    "confirm": {
+      "title": "„{{action}}“ erneut ausführen?",
+      "message": "Die Aktion wurde um {{time}} gestartet und ist möglicherweise bereits wirksam geworden. Wenn Sie sie erneut ausführen, geschieht sie unter Umständen zweimal.",
+      "messageTarget": "Die Aktion wurde um {{time}} in {{target}} gestartet und ist möglicherweise bereits wirksam geworden. Wenn Sie sie erneut ausführen, geschieht sie unter Umständen zweimal.",
+      "approval": "Braucht die Aktion Ihre Freigabe, werden Sie erneut gefragt.",
+      "confirm": "Erneut ausführen",
+      "deny": "Abbrechen"
+    },
+    "resolution": {
+      "left": "Um {{time}} so belassen. Nichts wurde wiederholt.",
+      "rerun": "Um {{time}} erneut ausgeführt. Die neue Antwort folgt unten.",
+      "leftNoTime": "So belassen. Nichts wurde wiederholt.",
+      "rerunNoTime": "Erneut ausgeführt. Die neue Antwort folgt unten.",
+      "continued": "Um {{time}} wurde stattdessen eine Nachricht geschrieben. Nichts wurde wiederholt.",
+      "continuedNoTime": "Stattdessen wurde eine Nachricht geschrieben. Nichts wurde wiederholt."
+    },
+    "started": "Die Aktion wird erneut ausgeführt. Die neue Antwort folgt in diesem Chat.",
+    "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht."
   }
 }

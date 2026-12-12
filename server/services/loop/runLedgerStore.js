@@ -99,6 +99,10 @@ export const JOURNAL_SWEPT_KINDS = new Set(['chat', 'inference']);
 export function journalSweepable(summary, cutoffMs) {
   if (!JOURNAL_SWEPT_KINDS.has(summary?.kind) || summary.journalDeletedAt) return false;
   if (summary.status === 'paused') return false;
+  // Stopped at a call whose outcome is unknown, and its owner has not chosen
+  // yet: "Run again" starts from this journal, and the card reads the call
+  // from it (`services/run/needsAttention.js`).
+  if (summary.attention && !summary.attention.resolution) return false;
   const ended = Date.parse(summary.endedAt || '');
   return Number.isFinite(ended) && ended < cutoffMs;
 }
@@ -489,6 +493,7 @@ export class RunLedgerStore {
    * @param {string|null} summary.finishReason - Why it finished.
    * @param {Object} [summary.usage] - Token usage rollup.
    * @param {string} summary.endedAt - ISO timestamp.
+   * @param {Object|null} [summary.attention] - What the run needs from its owner.
    * @returns {void}
    */
   recordRunEnd(summary) {
@@ -498,7 +503,10 @@ export class RunLedgerStore {
         finishReason: summary.finishReason ?? null,
         usage: summary.usage,
         endedAt: summary.endedAt,
-        updatedAt: summary.endedAt
+        updatedAt: summary.endedAt,
+        // What the run needs from its owner (a call whose outcome is unknown);
+        // an end without it clears an earlier one.
+        attention: summary.attention ?? null
       })
     );
   }
@@ -547,7 +555,8 @@ export class RunLedgerStore {
         status: 'running',
         finishReason: null,
         endedAt: null,
-        updatedAt: at
+        updatedAt: at,
+        attention: null
       })
     );
   }

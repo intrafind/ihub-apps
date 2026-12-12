@@ -853,7 +853,8 @@ export class RunLog {
           status: parsed.status,
           finishReason: parsed.finishReason ?? null,
           usage: parsed.usage,
-          endedAt: event.ts
+          endedAt: event.ts,
+          attention: parsed.attention ?? null
         });
         // The kind may be a lazy default ('chat'); the sweep re-checks the
         // summary, which is authoritative.
@@ -887,7 +888,8 @@ export class RunLog {
       answerBasis,
       limitReachedIn,
       cause,
-      provenance
+      provenance,
+      attention
     } = {}
   ) {
     return this.append(runId, RUN_LOG_EVENTS.RUN_END, {
@@ -901,7 +903,10 @@ export class RunLog {
       ...(limitReachedIn ? { limitReachedIn } : {}),
       ...(provenance ? { provenance } : {}),
       // Who stopped an aborted run (`services/chat/abortCause.js`).
-      ...(cause ? { cause } : {})
+      ...(cause ? { cause } : {}),
+      // What the run needs from its owner: a call whose outcome is unknown
+      // (`services/run/needsAttention.js`). Ids only.
+      ...(attention ? { attention } : {})
     });
   }
 

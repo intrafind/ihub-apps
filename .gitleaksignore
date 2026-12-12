@@ -37,3 +37,8 @@ c8d7622c449445d778c9fd2c62be3ac52a469084:server/tests/app-unpublished-access.tes
 # (admin-eu-ai-act.spec.js) in a commit already pushed. The line itself now uses
 # a stopword value (.gitleaks.toml).
 649915f6a618aa385c84ee55282dbac986686f47:tests/e2e/admin-eu-ai-act.spec.js:generic-api-key:23
+
+# A test fixture, not a secret: the token of the redaction test
+# (needsAttention.test.js) in a commit already pushed, which cannot be
+# rewritten. The line itself now carries a `gitleaks:allow` comment.
+b99baca5a45102a3ccea53acad374504ec6388f6:server/tests/run/needsAttention.test.js:generic-api-key:42

@@ -91,7 +91,12 @@ export function outcomeOfTaskRun(run) {
   }
   const state = RUN_STATE[run.status];
   if (!state) return { state: 'cancelled', code: 'NOT_STARTED' };
-  return { state, code: run.reason?.code || (state === 'done' ? 'DONE' : 'RUN_FAILED') };
+  return {
+    state,
+    code: run.reason?.code || (state === 'done' ? 'DONE' : 'RUN_FAILED'),
+    // A call whose outcome is unknown: the job records what it needs (ids only).
+    ...(Array.isArray(run.needs) && run.needs.length > 0 ? { needs: run.needs } : {})
+  };
 }
 
 /** The status a task run gets when its job ended without the host. */

@@ -154,6 +154,22 @@ export const answerBasisSchema = z.array(
   })
 );
 
+/**
+ * What a run that ended at a call whose outcome is unknown needs from its
+ * owner (`services/run/needsAttention.js`): ids only, never the arguments.
+ */
+export const attentionData = z.object({
+  code: z.string(),
+  needs: z.array(
+    z.object({
+      kind: z.string(),
+      callId: z.string().optional(),
+      toolId: z.string().optional(),
+      action: z.string().optional()
+    })
+  )
+});
+
 export const runEndData = z.object({
   status: runStatusSchema,
   finishReason: z.string().nullable().prefault(null),
@@ -170,6 +186,8 @@ export const runEndData = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */
   cause: abortCauseSchema.optional(),
+  /** What the run needs from its owner: a call whose outcome is unknown. */
+  attention: attentionData.optional(),
   error: z
     .object({
       code: z.string(),
@@ -185,6 +203,16 @@ export const runPausedData = z.object({
   step: z.number().int().nonnegative().optional(),
   /** Wall-clock at pause so budgets can suspend deadlines. */
   pausedAt: ts.optional()
+});
+
+/**
+ * A run started by "Run again" (`POST /api/runs/{runId}/_run-again`): the
+ * call it repeats under a new id, and the call it repeats.
+ */
+export const runRerunData = z.object({
+  callId: z.string(),
+  toolId: z.string().optional(),
+  of: z.object({ runId: z.string(), callId: z.string() })
 });
 
 export const runResumedData = z.object({
@@ -590,6 +618,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_END), data: runEndData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_PAUSED), data: runPausedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_RESUMED), data: runResumedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_RERUN), data: runRerunData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SEGMENT_START), data: segmentStartData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.REQUEST_HEADER), data: requestHeaderData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.REQUEST_RETRY), data: requestRetryData }),
@@ -643,6 +672,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.RUN_END]: runEndData,
   [RUN_LOG_EVENTS.RUN_PAUSED]: runPausedData,
   [RUN_LOG_EVENTS.RUN_RESUMED]: runResumedData,
+  [RUN_LOG_EVENTS.RUN_RERUN]: runRerunData,
   [RUN_LOG_EVENTS.SEGMENT_START]: segmentStartData,
   [RUN_LOG_EVENTS.REQUEST_HEADER]: requestHeaderData,
   [RUN_LOG_EVENTS.REQUEST_RETRY]: requestRetryData,
