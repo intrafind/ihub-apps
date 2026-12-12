@@ -110,6 +110,50 @@ written", and the person had to ask again.
   `platform.json` and restart; a value already set there is kept. Supported settings, topology and
   the upgrade procedure: [Background Runs](../../background-runs.md).
 
+## API: every response names its request
+
+**For:** developers · admins · **Available:** on by default
+
+Every response now carries an `X-Request-Id` header, and every error body carries the same id as
+`requestId`. Quote it when you report a problem: the server log and the audit log hold the same id
+for the request, so an admin finds what happened.
+
+- iHub creates the id itself. An `X-Request-Id` header sent by a client is not taken over.
+
+**Learn more:** [Error Responses](../../error-responses.md)
+
+## Telemetry: see how projects and the iFinder pickers are used and where they fail
+
+**For:** admins · **Available:** when metrics export is on
+
+Projects count the items added and the reads that failed, with the reason
+(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder pickers count their
+requests by outcome (`ihub.ifinder.browser.requests`) and their duration
+(`ihub.ifinder.browser.duration`). An admin sees whether
+users add iFinder content to projects, and whether a failed read comes from a missing grant, from
+iFinder, or from a timeout.
+
+**Learn more:** [Telemetry → Metrics](../../telemetry.md#metrics)
+
+## Projects: iFinder documents with unusual ids can be added
+
+**For:** users · **Available:** on by default
+
+Some iFinder sources give documents ids with spaces, quotes or brackets, such as Confluence Data
+Center or custom ids of the iFinder Indexing API. You can now add these documents to a project, read
+them in a chat and download them. Before, iHub refused many of them.
+
+- iHub sends each id to iFinder as one exact value, as iFinder does itself. It never matches other
+  documents.
+- Ids with `/` or over 100 characters also fit a smart collection.
+- Ids with a line break, another control character or an invisible character (such as a
+  zero-width space or a text-direction mark), ids of spaces only and ids over 1,024 characters are
+  still refused.
+- With iFinder 6.9 or older, the text of such a document may not be found. Details and the download
+  work.
+
+**Learn more:** [iFinder → Document ids](../../iFinder-Integration.md#document-ids)
+
 ## Apps: new app cards, and Help in the account menu
 
 **For:** users · **Available:** on by default
