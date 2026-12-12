@@ -1,0 +1,356 @@
+# Ragtime as the Chat Engine for iHub
+
+Status: proposal · 2026-12-10 · nothing implemented
+Companion concept (Ragtime side): `intrafind/ifinder`,
+`ifinder/rag/ragtime/service/docs/concepts/ihub-chat-engine/01_a_RagtimeAsChatEngineForIHub.md`
+
+## Summary
+
+We propose that Ragtime, the conversation service of iFinder that powers iAssistant, runs iHub's
+chat turns and stores iHub's conversations. iHub keeps everything that makes an app an app: the
+configuration, the prompt templates, skills, integrations, user OAuth tokens and the UI.
+
+The split works like this:
+
+- **Ragtime runs the turn.** It calls the model, decides when the turn is done, runs its own
+  capabilities (retrieval, conversational search, document skills) and stores the conversation,
+  including every tool call.
+- **iHub hosts the tools.** When the model calls a tool that iHub owns (Jira, an MCP server, web
+  search, `create_pdf`, a workflow), Ragtime calls iHub back through a **tool host** endpoint. iHub
+  runs the tool with its existing code and returns the result. User credentials never leave iHub.
+- **Skills need no engine support.** An iHub skill is a catalog entry in the system prompt plus the
+  tools `activate_skill`, `read_skill_resource` and `find_skill`. iHub renders the catalog into the
+  prompt and offers the three tools through the tool host, so every `SKILL.md` skill works as it
+  does today.
+
+Most of the work is in Ragtime. Today Ragtime has no native tool calling, no configurable system
+prompt and no tool items in its message model. The companion concept lists that work. This
+document covers the overall design, the iHub side, and the tool host protocol, which iHub owns.
+
+Several decisions are open and change the scope a lot, above all whether iHub must still run
+without iFinder (see [Decisions needed](#decisions-needed)).
+
+## Why
+
+iHub and iAssistant are two chat products of the same company with two chat engines, two
+conversation stores and two ways to configure an assistant. Customers who run both see two
+transcripts of the same chat: iHub's iAssistant app stores the answer in iHub's chat store, and
+Ragtime stores the same conversation in OpenSearch (`ConversationStateManager` only maps one to the
+other).
+
+Each engine has strengths the other lacks:
+
+- **iHub** has a general agent loop (`server/services/loop/AgentLoop.js`) with native tool calling
+  for every provider, `SKILL.md` skills, integrations with per-user OAuth, an MCP client, tool
+  approval, questions to the user, steering, compaction, and an evidence record per answer.
+- **Ragtime** has the retrieval pipeline, iFinder document permissions, long-running tasks with
+  delivery and notifications, artifacts, guardrails, provenance marking for the EU AI Act, and
+  conversation storage that scales with OpenSearch.
+
+The goal is one engine and one store, without losing iHub's flexibility to build apps from
+configuration.
+
+## Today
+
+### iHub
+
+A chat turn enters at `POST /api/apps/:appId/chat/:chatId` (`server/routes/chat/sessionRoutes.js`).
+`chatTurnStart.prepareTurn()` checks the request and assembles the history from the stored
+transcript. `ChatService.runTurn()` builds the request through `RequestBuilder`: it renders the
+system prompt with variables, adds the skill catalog and active skills, and collects the app's
+tools from its integrations, workflows, projects and skills (`server/services/tools/appTools.js`).
+`AgentLoop.run()` then calls the model through `LLMClient`, runs tool calls through `runTool()`, and
+streams SSE v2 frames. `chatMaterializer` stores the answer, and `evidenceRecord.js` writes the
+evidence record from the run journal.
+
+### iHub's use of Ragtime
+
+Ragtime is a model adapter today (`server/adapters/iassistant-conversation.js`, model file
+`server/defaults/models/iassistant-conversation.json` with `supportsTools: "none"`):
+
+- iHub sends only the last user message. Ragtime keeps the history itself, linked by `parent_id`.
+- The app's system prompt, skills and tools do not reach Ragtime. Only a `system_prompt_preamble`,
+  `extra_context` and a search profile do.
+- Ragtime's SSE events (`ANSWER`, `REFERENCES`, `IFINDER_SEARCH_*`, `TASK_CREATED`, …) are turned
+  into iHub chunks and sources.
+- iHub signs a per-user token for every call (`iFinderTokenProvider`), so iFinder document
+  permissions apply.
+
+A second path, the `iassistant__ask` tool (`server/services/integrations/iAssistantAsk.js`), lets
+another model run one Ragtime turn as a tool.
+
+### Ragtime
+
+The companion concept describes Ragtime in detail. The facts that shape this design:
+
+- A turn runs a **workflow**, a Java state machine chosen by a **conversation profile**. The two
+  workflows are `standard-workflow` and `skill-loop-workflow`.
+- `skill-loop-workflow` already loops: an LLM decides between `RESPOND`, `RAG` and
+  `CONVERSATIONAL_SEARCH`, a skill runs, the LLM decides again. The decision is a structured JSON
+  answer, not a native tool call.
+- Skills are Java classes. No skill, prompt or tool can be added by configuration.
+- `core/llm-client` has no `tools` field, and its `Role` enum has only `USER` and `ASSISTANT`.
+- The model gateway supports OpenAI, Azure OpenAI, Mistral and vLLM.
+- Conversations, tasks and artifacts are stored in OpenSearch. A message is `USER`, `ASSISTANT` or
+  `ERROR`, with text content.
+
+## Proposal
+
+### Who does what
+
+| Concern | Owner | Notes |
+|---|---|---|
+| App configuration, admin UI, app access | iHub | Unchanged |
+| Prompt templating, variables, user context | iHub | iHub renders the system prompt per turn |
+| Skill catalog, skill access, skill files | iHub | Unchanged; offered as tools |
+| Integrations, MCP connections, OAuth tokens | iHub | Unchanged; run behind the tool host |
+| Tool approval policy | iHub | Sent to Ragtime as a flag per tool |
+| The model loop, budgets, stopping, guardrails | Ragtime | New native tool-calling workflow |
+| Retrieval, conversational search, document skills | Ragtime | Offered to the model as native tools |
+| Conversation and message storage | Ragtime | Including tool calls and results |
+| Long-running tasks, artifacts, notifications | Ragtime | Unchanged |
+| Chat list metadata (app, variables, sharing) | iHub | A thin index that points to the Ragtime conversation |
+| SSE to the browser, tool labels | iHub | Translates Ragtime events into SSE v2 |
+
+### A turn, step by step
+
+1. The user sends a message to iHub, on the same route as today.
+2. iHub resolves the app as it does today: model, rendered system prompt, skill catalog, active
+   skills, and the tool list the app allows for this user.
+3. iHub creates a **tool grant**: a short-lived token, signed by iHub, that names the user, the app,
+   the chat and the tool ids this turn may call. Details are under [Tool grant](#tool-grant).
+4. iHub sends the message to Ragtime (`POST …/conversations/{id}/messages`) with a **turn spec**: the
+   rendered system prompt, the model and its parameters, and the tool definitions. Each tool is
+   marked as **native** (Ragtime runs it) or **remote** (Ragtime calls the tool host). The grant
+   and the tool host URL travel with it.
+5. Ragtime runs the tool-loop workflow. It calls the model with all tool definitions. For a native
+   tool call it runs its own skill. For a remote tool call it sends the call to iHub's tool host,
+   with the grant.
+6. iHub's tool host checks the grant and calls `runTool()`, the same function the agent loop uses
+   today. It returns the result, or a structured error such as `INTEGRATION_AUTH_REQUIRED`.
+7. Ragtime streams events to iHub: answer deltas, tool started and finished, references, questions
+   to the user. iHub translates them into SSE v2 frames for the browser.
+8. Ragtime stores the user message, the tool calls with arguments and results, and the answer. iHub
+   updates its chat index (title, last activity, run state).
+
+Ragtime decides the order of steps and stores the outcome. iHub decides what the model is told,
+which tools exist and how they run.
+
+### Tool host
+
+The tool host is the one endpoint through which Ragtime runs iHub tools. iHub owns its definition.
+
+We propose **MCP over streamable HTTP**. MCP (Model Context Protocol) is the open protocol for
+offering tools to a model host: the client lists tools and calls them with JSON arguments. The
+reasons:
+
+- iHub already runs an inbound MCP server (`server/services/mcp/McpServerService.js`) for the MCP
+  gateway, so most of the server side exists.
+- An MCP client in Ragtime could also reach other MCP servers directly later, without iHub.
+- MCP has a standard error result and progress notifications, which map to iHub's `tool/progress`.
+
+A plain REST endpoint (`POST /api/runs/{runId}/tool-calls`) would also work and is simpler to secure.
+We have not decided between the two; MCP is the preference, not a decision.
+
+Behaviour of the tool host:
+
+- It accepts only tools named in the grant. A call to another tool is refused.
+- It calls `runTool()` with the user, app and chat from the grant. Integration OAuth, the connector
+  registry, chat files, chat sources and system-skill tools work as today.
+- When a user connection is missing, it returns `INTEGRATION_AUTH_REQUIRED` with the connect URL.
+  Ragtime passes this to iHub as an event, and iHub shows the Connect card as today.
+- It limits the result size. Today `AgentLoop` stores a result above
+  `policies.context.spillThresholdBytes` in the run's spill store and keeps a 16 KB preview in the
+  transcript. The tool host needs the same limit, because Ragtime would otherwise send the whole
+  result to the model.
+- It writes the call into the run journal, so iHub's evidence record and the activity panel keep
+  working during the migration.
+
+### Tool grant
+
+Ragtime must call iHub on behalf of the user, but iHub must not trust a user id that Ragtime sends.
+The grant solves both problems:
+
+- iHub signs it with its own OIDC key pair (`useOidcKeyPair`), which iHub already publishes in
+  `/.well-known/jwks.json`.
+- Claims: `sub` (the user), `app`, `chat`, `run`, the allowed tool ids, and an expiry a little longer
+  than the turn budget.
+- Ragtime treats the grant as opaque and sends it back unchanged.
+- A long-running Ragtime task that needs remote tools after the turn has ended needs a grant that
+  lives longer, or a way to renew it. This is an open point.
+
+### Skills
+
+Skills stay entirely in iHub:
+
+- The catalog of skill names and descriptions goes into the rendered system prompt, as today
+  (`buildSkillCatalog`).
+- `activate_skill`, `read_skill_resource` and `find_skill` are remote tools.
+- Active skills are kept per chat by iHub and rendered into the system prompt as `<active_skill>`
+  blocks on every turn.
+- System skills that bring built-in tools (`create_pdf` and others) bring them as remote tools.
+
+Ragtime sees only a longer system prompt and more tools. It needs no skill loader. Ragtime's own
+Java skills (RAG, conversational search, document skills) appear in the same tool list as native
+tools, so the model chooses between an iFinder search and a Jira lookup in one decision.
+
+### Events
+
+Ragtime's events are translated into SSE v2 frames by iHub. The rule from `CLAUDE.md` stays: the
+server decides what a tool call is and how it is labelled (`server/utils/toolDisplay.js`).
+
+| Ragtime event (new ones marked) | SSE v2 frame |
+|---|---|
+| `REQUEST_MESSAGE_ID` | `run/started` |
+| `ANSWER` | `step/delta` |
+| `TOOL_CALL_STARTED` (new) | `tool/started` |
+| `TOOL_CALL_FINISHED` (new) | `tool/completed` |
+| `IFINDER_SEARCH_STARTED`, `IFINDER_SEARCH_FINISHED` | `tool/progress` of the search tool call |
+| `REFERENCES`, `RESULT_ITEMS` | `sources/added` |
+| `INTERACTION_RAISED` (new) | `interaction/raised` |
+| `TASK_CREATED` | `meta` (as today) |
+| `RESPONSE_MESSAGE_ID` | `meta` with the stored message id; the run goes on |
+| `GENERATION_STOPPED`, `ERROR` | recorded as the outcome of the run |
+| `DONE` | `run/ended`, with the recorded outcome |
+
+Only `DONE` ends the run. Ragtime documents that `GENERATION_STOPPED` may still follow
+`RESPONSE_MESSAGE_ID`, and the browser closes the stream on `run/ended`
+(`client/src/shared/hooks/useEventSource.js`).
+
+### Storage
+
+With this proposal Ragtime is the only store of the transcript. iHub keeps a chat document for its
+own purposes:
+
+- `chats/<chatId>` keeps the metadata it has today (owner, app, model, variables, settings, title,
+  sharing) and adds the Ragtime conversation id.
+- `chat-messages/<chatId>` is no longer written for Ragtime-backed chats. The chat view reads
+  messages from Ragtime through iHub, which maps them into the shape the client expects.
+
+Deleting or expiring a chat must also delete its Ragtime conversation. Today the cascade in
+`server/services/chat/chatDeletion.js` removes runs, workflow state and shares. It gets one more
+step: delete the Ragtime conversation by its stored id. A failed remote delete must be retried, so
+iHub keeps the conversation id until Ragtime confirms the deletion. The same applies to
+`chatRetention.js` and to the deletion of a user's data.
+
+Existing chats keep the engine they were created with. The read path decides per chat: a chat
+with a Ragtime conversation id reads from Ragtime, a chat without one reads `chat-messages` as
+today. Switching an app's engine therefore does not hide old history. Whether old transcripts are
+ever imported into Ragtime is open; we do not plan it for the first phases.
+
+How the evidence record moves is open. Options are listed under [Decisions needed](#decisions-needed).
+
+## What changes in iHub
+
+The following components are new or change:
+
+- **`RagtimeEngine`** (new, `server/services/engine/`). `ChatService.runTurn()` calls it instead of
+  `AgentLoop.run()` when the app's engine is Ragtime. It builds the turn spec, creates the grant,
+  calls Ragtime and feeds the translated events into the existing `chatChannel`.
+- **Tool host** (new route plus a scoped variant of `McpServerService`).
+- **Chat read path.** `ChatRepository` reads messages of Ragtime-backed chats from Ragtime.
+- **The iAssistant model adapter** (`server/adapters/iassistant-conversation.js`), its registration
+  in `server/adapters/index.js`, its model file and `ConversationStateManager` are deleted once the
+  iAssistant app runs on the new engine and no chat uses the model any more.
+- **App configuration.** A per-app field selects the engine during the migration, for example
+  `engine: "ragtime"`. This needs a config migration (`server/migrations/`) and the same change in
+  `server/defaults/`. If iHub later uses Ragtime for every app, the field goes away again.
+
+The following iHub features are built on the agent loop or the chat store. Each needs a home:
+
+| Feature | Proposed home | Confidence |
+|---|---|---|
+| Tool approval | Ragtime pauses before a tool flagged `requiresApproval`, iHub shows the approval as today | Probably; needs the pause in Ragtime |
+| `ask_user` questions | Same pause mechanism as approval | Probably |
+| Steering (messages into a running answer) | Ragtime, later; dropped in the first phase | Open |
+| Context compaction | Ragtime (it already compresses short-term memory) | Probably |
+| Chat files and image uploads | Files stay in iHub's chat file store; images go to Ragtime as message parts | Open |
+| Evidence record | See decisions | Open |
+| Temporary chats | Ragtime's `ephemeral` conversations | Likely; ephemeral conversations allow no tasks |
+| Compare mode | Two Ragtime conversations | Likely |
+| Structured output (`outputSchema`) | Ragtime turn spec | Open |
+| Image generation | Stays on iHub's loop | Open |
+| `/v1` OpenAI-compatible API, MCP gateway, A2A | Stay on iHub's loop at first | Decided for phase 1 only |
+| Workflows, agents, scheduled tasks | Stay on iHub's loop at first | Decided for phase 1 only |
+| Usage and quota accounting | iHub reads usage from Ragtime's `run/ended` equivalent | Open |
+| Model providers outside the gateway (Anthropic, Google, Bedrock) | Model gateway or a Ragtime transport | Open, and large |
+
+## Alternatives considered
+
+**Port everything into Ragtime.** Ragtime would get an MCP client, the integration connectors, the
+OAuth token store and a skill loader, and iHub would become a configuration UI. We reject this
+for now. It duplicates large, working parts of iHub in Java, and it moves every user's OAuth tokens
+into a second service.
+
+**Ragtime as storage only.** iHub's agent loop keeps running and stores turns in Ragtime. This does
+not meet the goal of one engine. It is also not possible with Ragtime's API today: a message can
+only be stored by running a workflow.
+
+**Tools executed by the caller.** Instead of calling the tool host, Ragtime ends the step with the
+tool calls, iHub runs them and posts the results, and Ragtime continues. OpenAI's Assistants API
+works this way. Advantages: Ragtime makes no outbound call and needs no grant, and the request
+always goes through the iFinder webapp. Disadvantages: one turn becomes several HTTP requests, and
+Ragtime must store a paused turn after every tool round. Ragtime needs a paused turn anyway for
+approvals and questions, so this alternative is a serious candidate. The two teams should decide
+between callback and caller-executed tools before building either.
+
+## Decisions needed
+
+1. **Does iHub still run without iFinder?** If it does, iHub keeps `AgentLoop` as a second engine
+   for every installation without Ragtime. That contradicts the decision of
+   `2026-08-26 One Agentic Loop` that there is exactly one loop. If it does not, every iHub
+   installation needs Ragtime, OpenSearch with the Insight Plugin license, and the model gateway.
+2. **Turn spec per message or a synced profile?** iHub could send the rendered prompt and tools with
+   every message, or sync each app into a Ragtime profile and send only what changes per turn.
+   Our preference is a mix: the profile holds the model, parameters and tool definitions; the
+   message carries the rendered system prompt, the active skills and the grant. The prompt must be
+   per message because iHub renders it with user data, the date and variables.
+3. **Who may send a system prompt to Ragtime?** Today any user with iAssistant access can call the
+   public API. If the API accepts a system prompt and tools, Ragtime must know that the caller is
+   iHub. One option is a token exchange that gives iHub's token an `act` claim (RFC 8693, "acting
+   party"), so the token names both the user and iHub.
+4. **Callback or caller-executed tools?** See the alternatives above.
+5. **Where does the audit record live?** Options: Ragtime stores everything, including the model
+   input per call; or Ragtime stores tool calls and answers and iHub keeps the evidence record of
+   the prompts it sent.
+6. **Anonymous users.** Ragtime stores an owner on every conversation and has no anonymous mode.
+   Anonymous iHub apps either stay on iHub's loop or get a per-session pseudonym.
+7. **Which surfaces move?** This concept moves interactive chat only. Workflows, agents, scheduled
+   tasks, the `/v1` API and the MCP gateway are a second decision.
+
+## Phases
+
+1. **Contract.** Both teams agree on the turn spec, the tool host protocol, the grant and the event
+   list. Output: an OpenAPI change in Ragtime and an API description of the tool host.
+2. **Ragtime milestone.** Native tool calling in `core/llm-client` and the model gateway, tool items
+   in the message model, and a minimal tool-loop workflow with RAG as a native tool and one remote
+   tool. Details in the companion concept.
+3. **iHub milestone.** `RagtimeEngine` behind the per-app engine switch, the tool host, and event
+   translation. Pilot: the iAssistant app with one integration (for example Jira) and one
+   `SKILL.md` skill.
+4. **Parity.** Approvals and questions, files and images, the audit record, usage accounting, and
+   then scheduled tasks.
+5. **Decision on iHub's own loop** for chat, based on the answer to decision 1.
+
+## Observability
+
+- iHub propagates the W3C `traceparent` header to Ragtime, and Ragtime propagates it back on tool
+  host calls. One trace then covers the browser request, the Ragtime turn and every remote tool.
+- The tool host gets a SERVER span `execute_tool {tool.name}` and records into the existing tool
+  metrics, so dashboards stay comparable across both engines.
+- The call from iHub to Ragtime is an outbound dependency: a CLIENT span and a duration histogram
+  with `error.type`, through `httpFetch()` so that `ssl.domainWhitelist` applies.
+- No prompts, tool arguments or results on spans or metrics, as `docs/observability-guidelines.md`
+  requires.
+
+## Risks
+
+- **Scope in Ragtime.** Native tool calling touches the LLM client, the model gateway, the message
+  model and its OpenSearch schema, and the workflow layer. This is the largest part of the plan.
+- **Provider coverage.** iHub customers use Anthropic, Google and Bedrock models. If the gateway
+  does not support them with tool calling, those customers lose their models.
+- **Latency.** Every remote tool call adds a round trip from Ragtime to iHub. For most tools the
+  tool itself dominates. For fast local tools such as `read_skill_resource` the extra hop is
+  visible.
+- **Two engines during the migration.** As long as the engine switch exists, features must be built
+  twice or marked as engine-specific.
