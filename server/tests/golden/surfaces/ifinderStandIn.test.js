@@ -116,12 +116,12 @@ test('the search profiles are answered as the searchbar gets them; anything else
     {
       value: Buffer.from('searchprofile-standard').toString('base64'),
       name: 'Standard',
-      default: true
+      isDefault: true
     },
     {
       value: Buffer.from('searchprofile-archiv').toString('base64'),
       name: 'Archiv',
-      default: false
+      isDefault: false
     }
   ]);
   assert.equal(ask(resultSet, 'GET', '/internal-api/v2/search').status, 400);

@@ -16,6 +16,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
+import { FetchError } from 'node-fetch';
+import { withHostOnlyMessage } from '../utils/httpConfig.js';
 import {
   DiagnosticsReport,
   STATUS,
@@ -273,6 +275,43 @@ describe('describeNetworkError', () => {
     );
     assert.match(hints.join(' '), /DNS lookup for "ifinder" failed/);
     assert.match(hints.join(' '), /fully qualified domain name/);
+  });
+
+  /**
+   * What `httpFetch` rejects with for a failed DNS lookup: node-fetch's `FetchError` around the
+   * system error, its message rewritten to name the host only (`withHostOnlyMessage`).
+   */
+  function fetchFailure(systemError, url = 'https://ifinder.example.com/internal-api/v2/search') {
+    const error = new FetchError(
+      `request to ${url} failed, reason: ${systemError.message}`,
+      'system',
+      systemError
+    );
+    return withHostOnlyMessage(error, url);
+  }
+
+  it('Given a temporary DNS failure (EAI_AGAIN) from httpFetch, when it is described, then it points at DNS', () => {
+    const error = fetchFailure(
+      Object.assign(new Error('getaddrinfo EAI_AGAIN ifinder.example.com'), {
+        code: 'EAI_AGAIN',
+        errno: -3001,
+        syscall: 'getaddrinfo'
+      })
+    );
+    // The message names the host and the code only: nothing for a message pattern to find.
+    assert.equal(error.message, 'request to ifinder.example.com failed, reason: EAI_AGAIN');
+    const hints = describeNetworkError(error, { hostname: 'ifinder.example.com' });
+    assert.match(hints.join(' '), /DNS lookup for "ifinder\.example\.com" failed/);
+  });
+
+  it('Given a DNS failure known only by its system call or a wrapped cause, when it is described, then it points at DNS', () => {
+    for (const error of [
+      { code: 'EAI_FAIL', erroredSysCall: 'getaddrinfo', message: 'request to h failed' },
+      { message: 'lookup failed', cause: { code: 'ENOTFOUND', syscall: 'getaddrinfo' } }
+    ]) {
+      const hints = describeNetworkError(error, { hostname: 'h' });
+      assert.match(hints.join(' '), /DNS lookup for "h" failed/, JSON.stringify(error));
+    }
   });
 
   it('points at the port for ECONNREFUSED', () => {
