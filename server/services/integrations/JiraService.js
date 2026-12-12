@@ -9,6 +9,7 @@ import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { logAudit } from '../AuditLogService.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { isUnavailableError } from './oauthRefreshError.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
 import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
@@ -767,10 +768,17 @@ class JiraService {
       // Double-check by trying to make a lightweight API call
       await this.makeApiRequest('/myself', 'GET', null, userId);
 
-      logger.info('User has valid JIRA authentication', { component: 'JiraService', userId });
+      logger.info('User has valid JIRA authentication', {
+        component: 'JiraService',
+        ...userLogFields(userId)
+      });
       return true;
     } catch (error) {
-      logger.info('User JIRA authentication failed', { component: 'JiraService', userId, error });
+      logger.info('User JIRA authentication failed', {
+        component: 'JiraService',
+        ...userLogFields(userId),
+        error
+      });
       return false;
     }
   }

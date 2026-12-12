@@ -204,8 +204,7 @@ export default function registerAdminAgentsRoutes(app) {
     await configCache.refreshAgentProfilesCache();
     logger.info('Created agent profile', {
       component: 'AdminAgents',
-      profileId: profile.id,
-      actor: req.user?.id
+      profileId: profile.id
     });
     sendCreated(res, `/api/admin/agents/profiles/${segment(profile.id)}`, profile);
   });
@@ -227,8 +226,7 @@ export default function registerAdminAgentsRoutes(app) {
     await configCache.refreshAgentProfilesCache();
     logger.info('Updated agent profile', {
       component: 'AdminAgents',
-      profileId,
-      actor: req.user?.id
+      profileId
     });
     res.json(profile);
   });
@@ -264,8 +262,7 @@ export default function registerAdminAgentsRoutes(app) {
       await configCache.refreshAgentProfilesCache();
       logger.info('Deleted agent profile', {
         component: 'AdminAgents',
-        profileId,
-        actor: req.user?.id
+        profileId
       });
       res.status(204).end();
     }
