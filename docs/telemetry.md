@@ -440,6 +440,13 @@ Workflows:
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
+Users:
+
+- `ihub.user_cleanup.runs` + `ihub.user_cleanup.duration` - cleanups after a deleted user, by
+  `ihub.user_cleanup.outcome` (`completed`, `failed` = a step failed and runs again at the next
+  start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
+  start). Which step failed is in the audit log (resource `user`) and the server log, never a label
+
 Capacity and dependencies:
 
 - `ihub.llm.requests.inflight` - up-down counter of model calls in progress, by

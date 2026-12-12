@@ -27,6 +27,7 @@ import { jest } from '@jest/globals';
 import os from 'os';
 import path from 'path';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync, readFileSync } from 'fs';
+import { createHash } from 'crypto';
 
 const state = {
   rootDir: mkdtempSync(path.join(os.tmpdir(), 'ihub-user-deletion-')),
@@ -62,8 +63,17 @@ const { deletePersonalClientsByOwner, loadOAuthClients } =
 const { default: tokenStorageService } = await import('../services/TokenStorageService.js');
 const { tokenStorageIdFor } = await import('../services/integrations/auth/tokenSecrets.js');
 const { deleteChatsOfOwner } = await import('../services/chat/chatDeletion.js');
-const { USER_CLEANUP_STEPS, cleanUpDeletedUser, startUserCleanup, waitForUserCleanups } =
-  await import('../services/userDeletion.js');
+const {
+  USER_CLEANUP_STEPS,
+  USER_CLEANUPS_NAMESPACE,
+  cleanUpDeletedUser,
+  startUserCleanup,
+  waitForUserCleanups,
+  retryUserCleanups,
+  retryUserCleanupsAtBoot,
+  cleanupRetryAuditEntry,
+  BOOT_RETRY_LOCK_WAIT_MS
+} = await import('../services/userDeletion.js');
 
 const SCOPES = ['openid'];
 
@@ -483,8 +493,18 @@ describe('the cleanup', () => {
       'integrationTokens',
       'integrationConnections',
       'mcpConnections',
+      'integrationSignIns',
+      'protocolTasks',
+      'interactions',
+      'workflowExecutions',
       'scheduledTasks',
       'chats',
+      'chatsSharedWithUser',
+      'runs',
+      'workflowState',
+      'conversationState',
+      'websiteCorpus',
+      'provenanceRecords',
       'runEvidence',
       'userPrompts',
       'aiAcknowledgements',
@@ -493,9 +513,15 @@ describe('the cleanup', () => {
       'userApps',
       'userSkills',
       'integrationRequests',
+      'usageLimitCounters',
       'shortLinks'
     ]);
     expect(names.indexOf('scheduledTasks')).toBeLessThan(names.indexOf('chats'));
+  });
+
+  it('stops everything that acts as the user before any content goes', () => {
+    const kinds = USER_CLEANUP_STEPS.map(entry => entry.kind);
+    expect(kinds.lastIndexOf('access')).toBeLessThan(kinds.indexOf('content'));
   });
 
   it('tells what lets something act as the user from what the user made', () => {
@@ -507,18 +533,29 @@ describe('the cleanup', () => {
       'integrationTokens',
       'integrationConnections',
       'mcpConnections',
+      'integrationSignIns',
+      'protocolTasks',
+      'interactions',
+      'workflowExecutions',
       'scheduledTasks'
     ]) {
       expect(kindOf(name)).toBe('access');
     }
     for (const name of [
       'chats',
+      'chatsSharedWithUser',
+      'runs',
+      'workflowState',
+      'conversationState',
+      'websiteCorpus',
+      'provenanceRecords',
       'runEvidence',
       'userPrompts',
       'aiAcknowledgements',
       'userApps',
       'userSkills',
       'integrationRequests',
+      'usageLimitCounters',
       'shortLinks'
     ]) {
       expect(kindOf(name)).toBe('content');
@@ -625,5 +662,516 @@ describe('the cleanup', () => {
     });
     expect(await consumeRefreshToken(token)).toBeNull();
     expect(JSON.parse(readFileSync(CLIENTS_FILE, 'utf8')).clients).toEqual({});
+  });
+});
+
+/**
+ * The singleton interaction service binds to the first provider it sees, so
+ * these share one storage for the whole section.
+ */
+describe('with the storage provider', () => {
+  let storage;
+  const stepFor = name => USER_CLEANUP_STEPS.find(entry => entry.name === name);
+
+  beforeAll(async () => {
+    const { startTestStorage } = await import('./helpers/testStorage.js');
+    storage = await startTestStorage({ prefix: 'ihub-user-deletion-stores-' });
+  });
+
+  afterAll(async () => {
+    await storage.stop();
+  });
+
+  describe('pending approvals and questions of the deleted user', () => {
+    const approval = (principalId, runId) => ({
+      runId,
+      kind: 'approval',
+      origin: 'tool',
+      prompt: { message: 'May I send the mail?' },
+      policy: { approverGroups: ['approvers'] },
+      source: { principalId, chatId: `chat-of-${principalId}` }
+    });
+
+    it('are cancelled and gone, and the run waiting on one ends; a second user keeps theirs', async () => {
+      const { InteractionService, INTERACTIONS_NAMESPACE } =
+        await import('../services/loop/InteractionService.js');
+      const service = new InteractionService({
+        documents: storage.provider.documents,
+        locks: storage.provider.locks,
+        bus: { publish: () => undefined, subscribe: () => () => undefined }
+      });
+      try {
+        const pending = await service.raise(approval('alice', 'run-alice'));
+        const answered = await service.raise(approval('alice', 'run-alice-earlier'));
+        await service.answer(
+          answered.id,
+          { decision: 'approve' },
+          { user: { id: 'carol', groups: ['approvers'] } }
+        );
+        const bobs = await service.raise(approval('bob', 'run-bob'));
+        // The run of the approval waits for it in this process.
+        const waiting = service.waitForAnswer(pending.id).catch(error => error);
+        const cancelled = jest.fn();
+        service.on('cancelled', cancelled);
+
+        const outcome = await service.forgetPrincipals(['alice']);
+
+        expect(outcome).toEqual({ cancelled: 1, removed: 2 });
+        expect(await waiting).toMatchObject({ code: 'CANCELLED' });
+        expect(cancelled).toHaveBeenCalledWith(
+          expect.objectContaining({ id: pending.id, status: 'cancelled' })
+        );
+        // Nobody can answer it any more and continue the run as alice.
+        expect(await service.get(pending.id)).toBeNull();
+        expect(await service.listPending({ kind: 'approval' })).toEqual([
+          expect.objectContaining({ id: bobs.id })
+        ]);
+        const stored = await storage.provider.documents.list(INTERACTIONS_NAMESPACE, {
+          includeData: true
+        });
+        expect(stored.items.map(doc => doc.data.id)).toEqual([bobs.id]);
+        // A second run removes nothing more and does not fail.
+        expect(await service.forgetPrincipals(['alice'])).toEqual({ cancelled: 0, removed: 0 });
+      } finally {
+        await service.stop();
+      }
+    });
+
+    it('runs as an access step, before any content step', async () => {
+      const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'interactions');
+      expect(step.kind).toBe('access');
+      const { default: interactionService } =
+        await import('../services/loop/InteractionService.js');
+      const pending = await interactionService.raise(approval('dora', 'run-dora'));
+      const waiting = interactionService.waitForAnswer(pending.id).catch(error => error);
+
+      expect(await step.run('dora', {})).toEqual({ cancelled: 1, removed: 1 });
+      expect(await waiting).toMatchObject({ code: 'CANCELLED' });
+    });
+  });
+
+  describe('a step that fails', () => {
+    const record = async userId =>
+      (await storage.provider.documents.get(USER_CLEANUPS_NAMESPACE, userId))?.data ?? null;
+
+    /** A step that throws the first `failures` times it runs. */
+    const flaky = (name, failures) => {
+      let calls = 0;
+      return {
+        name,
+        kind: 'content',
+        run: jest.fn(async () => {
+          calls += 1;
+          if (calls <= failures) throw new Error('store unreadable');
+          return { removed: 1 };
+        })
+      };
+    };
+    const ok = name => ({ name, kind: 'content', run: jest.fn(async () => ({ removed: 0 })) });
+
+    it('is stored in failed[], runs again at the next start, and the record goes', async () => {
+      const first = ok('first');
+      const broken = flaky('broken', 1);
+      const steps = [first, broken];
+      const onDone = jest.fn();
+
+      await startUserCleanup({ userId: 'erin', platform: {}, steps, onDone });
+      await waitForUserCleanups();
+
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ failed: ['broken'] }));
+      expect(await record('erin')).toMatchObject({
+        userId: 'erin',
+        outstanding: ['broken'],
+        failed: ['broken'],
+        attempts: 1
+      });
+
+      const retried = jest.fn();
+      const summary = await retryUserCleanups({
+        platform: {},
+        steps,
+        userExists: async () => false,
+        onDone: retried
+      });
+
+      expect(summary).toEqual({ retried: 1, completed: 1, failed: 0, skipped: 0 });
+      expect(retried).toHaveBeenCalledWith('erin', {
+        results: { broken: { removed: 1 } },
+        failed: []
+      });
+      // Only the failed step ran again.
+      expect(first.run).toHaveBeenCalledTimes(1);
+      expect(broken.run).toHaveBeenCalledTimes(2);
+      expect(await record('erin')).toBeNull();
+
+      // The next start finds nothing to do.
+      expect(
+        await retryUserCleanups({ platform: {}, steps, userExists: async () => false })
+      ).toEqual({ retried: 0, completed: 0, failed: 0, skipped: 0 });
+      expect(broken.run).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays stored while it keeps failing, with the attempts counted', async () => {
+      const broken = flaky('broken', 5);
+      await startUserCleanup({ userId: 'fred', platform: {}, steps: [broken] });
+      await waitForUserCleanups();
+      await retryUserCleanups({ platform: {}, steps: [broken], userExists: async () => false });
+
+      expect(await record('fred')).toMatchObject({ outstanding: ['broken'], attempts: 2 });
+      await storage.provider.documents.delete(USER_CLEANUPS_NAMESPACE, 'fred');
+    });
+
+    it('runs every step again when the process ended before the cleanup finished', async () => {
+      const steps = [ok('first'), ok('second')];
+      // What `startUserCleanup` stores before the first step runs.
+      await storage.provider.documents.put(USER_CLEANUPS_NAMESPACE, 'gina', {
+        v: 1,
+        userId: 'gina',
+        deletedAt: new Date().toISOString(),
+        outstanding: ['first', 'second'],
+        failed: [],
+        attempts: 0
+      });
+
+      const summary = await retryUserCleanups({
+        platform: {},
+        steps,
+        userExists: async () => false
+      });
+
+      expect(summary.completed).toBe(1);
+      expect(steps.map(step => step.run.mock.calls.length)).toEqual([1, 1]);
+      expect(await record('gina')).toBeNull();
+    });
+
+    it('runs every step when the record names a step that no longer exists', async () => {
+      const steps = [ok('first'), ok('renamed')];
+      await storage.provider.documents.put(USER_CLEANUPS_NAMESPACE, 'gus', {
+        v: 1,
+        userId: 'gus',
+        outstanding: ['oldName'],
+        failed: ['oldName'],
+        attempts: 1
+      });
+
+      await retryUserCleanups({ platform: {}, steps, userExists: async () => false });
+
+      expect(steps.map(step => step.run.mock.calls.length)).toEqual([1, 1]);
+      expect(await record('gus')).toBeNull();
+    });
+
+    it('is not run again for a user who exists again under the same id', async () => {
+      const steps = [flaky('broken', 1)];
+      await startUserCleanup({ userId: 'hank', platform: {}, steps });
+      await waitForUserCleanups();
+      const onDone = jest.fn();
+
+      const summary = await retryUserCleanups({
+        platform: {},
+        steps,
+        userExists: async () => true,
+        onDone
+      });
+
+      expect(summary.skipped).toBe(1);
+      expect(steps[0].run).toHaveBeenCalledTimes(1);
+      expect(onDone).toHaveBeenCalledWith('hank', {
+        skipped: 'user_exists',
+        outstanding: ['broken']
+      });
+      expect(await record('hank')).toBeNull();
+    });
+
+    it('keeps the record when it cannot tell whether the user exists again', async () => {
+      const steps = [flaky('broken', 1)];
+      await startUserCleanup({ userId: 'ivy', platform: {}, steps });
+      await waitForUserCleanups();
+
+      await retryUserCleanups({ platform: {}, steps, userExists: async () => null });
+
+      expect(steps[0].run).toHaveBeenCalledTimes(1);
+      expect(await record('ivy')).toMatchObject({ outstanding: ['broken'] });
+      await storage.provider.documents.delete(USER_CLEANUPS_NAMESPACE, 'ivy');
+    });
+
+    it('leaves no record behind when every step ran', async () => {
+      await startUserCleanup({ userId: 'jade', platform: {}, steps: [ok('first')] });
+      await waitForUserCleanups();
+
+      expect(await record('jade')).toBeNull();
+    });
+
+    it('is run again at boot by the real steps, idempotently', async () => {
+      // A real step that throws once: the interactions step, while the store is unreadable.
+      const { default: interactionService } =
+        await import('../services/loop/InteractionService.js');
+      const pending = await interactionService.raise({
+        runId: 'run-kim',
+        kind: 'question',
+        origin: 'tool',
+        prompt: { message: 'Which folder?' },
+        source: { principalId: 'kim' }
+      });
+      const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'interactions');
+      const original = step.run;
+      step.run = jest.fn(async () => {
+        throw new Error('store unreadable');
+      });
+      try {
+        await startUserCleanup({ userId: 'kim', platform: {}, steps: [step] });
+        await waitForUserCleanups();
+      } finally {
+        step.run = original;
+      }
+      expect(await record('kim')).toMatchObject({ failed: ['interactions'] });
+      expect(await interactionService.get(pending.id)).toMatchObject({ status: 'pending' });
+
+      // At boot: the users file has no record of kim, so the step runs again.
+      await retryUserCleanupsAtBoot();
+
+      expect(await record('kim')).toBeNull();
+      expect(await interactionService.get(pending.id)).toBeNull();
+      // Run again, it finds nothing and fails nothing.
+      expect(await step.run('kim', {})).toEqual({ cancelled: 0, removed: 0 });
+    });
+    it('waits out the lease of a process that died during the cleanup', async () => {
+      const steps = [ok('first')];
+      await storage.provider.documents.put(USER_CLEANUPS_NAMESPACE, 'lena', {
+        v: 1,
+        userId: 'lena',
+        outstanding: ['first'],
+        failed: [],
+        attempts: 0
+      });
+      // The lease of the cleanup lock as a process that died left it: nobody
+      // refreshes it, and it ages out after its ttl.
+      const { leasePayload } = await import('../utils/fileLock.js');
+      const digest = createHash('sha256')
+        .update('user-cleanup:lena', 'utf8')
+        .digest('hex')
+        .slice(0, 40);
+      const locksDir = path.join(storage.dir, 'data', 'locks');
+      mkdirSync(locksDir, { recursive: true });
+      writeFileSync(path.join(locksDir, `${digest}.lock`), leasePayload('dead-process', 400));
+
+      const tooShort = await retryUserCleanups({
+        platform: {},
+        steps,
+        userExists: async () => false,
+        lockWaitMs: 50
+      });
+      expect(tooShort.retried).toBe(0);
+      expect(await record('lena')).toMatchObject({ outstanding: ['first'] });
+
+      const longEnough = await retryUserCleanups({
+        platform: {},
+        steps,
+        userExists: async () => false,
+        lockWaitMs: 3_000
+      });
+      expect(longEnough).toMatchObject({ retried: 1, completed: 1 });
+      expect(await record('lena')).toBeNull();
+      // At boot the wait is longer than any lease of the cleanup lives.
+      expect(BOOT_RETRY_LOCK_WAIT_MS).toBeGreaterThan(30_000);
+    });
+
+    it('does not run a cleanup again that finished while it waited for the lock', async () => {
+      const first = ok('first');
+      await storage.provider.documents.put(USER_CLEANUPS_NAMESPACE, 'mia', {
+        v: 1,
+        userId: 'mia',
+        outstanding: ['first'],
+        failed: [],
+        attempts: 0
+      });
+      const { getStorage } = await import('../storage/bootstrap.js');
+      const release = Promise.withResolvers();
+      const held = getStorage().locks.withLock(
+        'user-cleanup:mia',
+        async () => {
+          await release.promise;
+          await storage.provider.documents.delete(USER_CLEANUPS_NAMESPACE, 'mia');
+        },
+        { ttlMs: 30_000, waitMs: 2_000, fence: false }
+      );
+      const retry = retryUserCleanups({
+        platform: {},
+        steps: [first],
+        userExists: async () => false,
+        lockWaitMs: 5_000
+      });
+      release.resolve();
+      await held;
+      expect(await retry).toMatchObject({ retried: 0 });
+      expect(first.run).not.toHaveBeenCalled();
+    });
+
+    it('audits a cleanup run again at boot as a cleanup, like the first run', () => {
+      expect(cleanupRetryAuditEntry('nina', { results: {}, failed: [] })).toMatchObject({
+        action: 'cleanup',
+        resource: 'user',
+        resourceId: 'nina',
+        source: 'schedule',
+        result: 'success',
+        actor: expect.objectContaining({ id: 'system' })
+      });
+      expect(cleanupRetryAuditEntry('nina', { results: {}, failed: ['chats'] })).toMatchObject({
+        action: 'cleanup',
+        result: 'failure',
+        summary: expect.stringContaining('except: chats')
+      });
+      expect(
+        cleanupRetryAuditEntry('nina', { skipped: 'user_exists', outstanding: ['chats'] })
+      ).toMatchObject({ action: 'cleanup', result: 'failure' });
+    });
+  });
+
+  describe('workflows running on another worker', () => {
+    const stepNamed = name => USER_CLEANUP_STEPS.find(entry => entry.name === name);
+
+    /**
+     * Swap methods of the engine singleton and of the relayed-cancel helpers
+     * for the length of a test.
+     */
+    async function withEngine(overrides, fn) {
+      const [{ getWorkflowEngine }, { relayedCancel }] = await Promise.all([
+        import('../services/workflow/WorkflowEngine.js'),
+        import('../services/workflow/relayedCancel.js')
+      ]);
+      const engine = getWorkflowEngine();
+      const swap = (target, keys) => {
+        const saved = Object.fromEntries(keys.map(key => [key, target[key]]));
+        Object.assign(target, Object.fromEntries(keys.map(key => [key, overrides[key]])));
+        return () => Object.assign(target, saved);
+      };
+      const helperKeys = Object.keys(overrides).filter(key => Object.hasOwn(relayedCancel, key));
+      const engineKeys = Object.keys(overrides).filter(key => !helperKeys.includes(key));
+      const restoreHelpers = swap(relayedCancel, helperKeys);
+      const restoreEngine = swap(engine, engineKeys);
+      try {
+        return await fn(engine);
+      } finally {
+        restoreEngine();
+        restoreHelpers();
+      }
+    }
+
+    async function seedExecution(executionId, ownerId, status) {
+      const { getWorkflowStateRepository } =
+        await import('../services/workflow/WorkflowStateRepository.js');
+      await getWorkflowStateRepository().write(
+        executionId,
+        { executionId, workflowId: 'demo', status, data: {} },
+        { ownerId }
+      );
+    }
+
+    it('waits for a relayed cancellation to take effect, and fails when it does not', async () => {
+      await seedExecution('wf-olga-1', 'olga', 'running');
+      const cancelAnywhere = jest.fn(async () => ({ cancelRelayed: true }));
+      const settled = await withEngine(
+        { cancelAnywhere, waitUntilStoppedElsewhere: jest.fn(async () => true) },
+        () => stepNamed('workflowExecutions').run('olga', {})
+      );
+      expect(settled).toEqual({ cancelled: 1, relayed: 1 });
+      expect(cancelAnywhere).toHaveBeenCalledWith('wf-olga-1', 'user_deleted');
+
+      await expect(
+        withEngine({ cancelAnywhere, waitUntilStoppedElsewhere: jest.fn(async () => false) }, () =>
+          stepNamed('workflowExecutions').run('olga', {})
+        )
+      ).rejects.toThrow('1 workflow executions still run on another worker');
+    });
+
+    it('leaves the state and run of an execution another worker still runs for the next run', async () => {
+      await seedExecution('wf-pia-running', 'pia', 'cancelled');
+      await seedExecution('wf-pia-done', 'pia', 'completed');
+      const { getWorkflowStateRepository } =
+        await import('../services/workflow/WorkflowStateRepository.js');
+      const isRunningElsewhere = (_engine, id) => id === 'wf-pia-running';
+
+      await expect(
+        withEngine({ isRunningElsewhere }, () => stepNamed('workflowState').run('pia', {}))
+      ).rejects.toThrow('1 workflow states left: still running on another worker');
+      expect(await getWorkflowStateRepository().read('wf-pia-done')).toBeNull();
+      expect(await getWorkflowStateRepository().read('wf-pia-running')).not.toBeNull();
+
+      // Once it stopped there, the next run removes it.
+      await withEngine({ isRunningElsewhere: () => false }, () =>
+        stepNamed('workflowState').run('pia', {})
+      );
+      expect(await getWorkflowStateRepository().read('wf-pia-running')).toBeNull();
+    });
+  });
+
+  describe('chats shared with the deleted user', () => {
+    it("take the user off the sharer's share, with name, email and views", async () => {
+      const { getChatShareRepository } = await import('../services/chat/ChatShareRepository.js');
+      const shares = getChatShareRepository();
+      const detail = id => ({ id, name: `Name of ${id}`, email: `${id}@example.com` });
+      const both = await shares.createShare({
+        chatId: 'chat-of-quinn',
+        ownerId: 'quinn',
+        mode: 'users',
+        recipients: ['rosa', 'sam'],
+        recipientDetails: [detail('rosa'), detail('sam')],
+        messages: [{ id: 'm1', role: 'user', content: 'Hello' }]
+      });
+      const onlyRosa = await shares.createShare({
+        chatId: 'chat-of-quinn',
+        ownerId: 'quinn',
+        mode: 'users',
+        recipients: ['rosa'],
+        recipientDetails: [detail('rosa')],
+        messages: [{ id: 'm1', role: 'user', content: 'Hello' }]
+      });
+      await shares.recordView(both.id, 'rosa');
+      await shares.recordView(both.id, 'sam');
+
+      const outcome = await stepFor('chatsSharedWithUser').run('rosa', {});
+
+      expect(outcome).toEqual({ removed: 2, sharesUpdated: 2 });
+      const kept = await shares.getShare(both.id);
+      expect(kept).toMatchObject({
+        recipients: ['sam'],
+        recipientDetails: [detail('sam')],
+        recipientViews: { sam: expect.objectContaining({ count: 1 }) },
+        revokedAt: null
+      });
+      expect(JSON.stringify(kept)).not.toContain('rosa');
+      expect(kept.views).toHaveLength(2);
+      // Nobody is left on the other one: it ends.
+      expect((await shares.getShare(onlyRosa.id)).revokedAt).toEqual(expect.any(String));
+      expect(await shares.listSharesForRecipient('sam')).toHaveLength(1);
+      expect(await stepFor('chatsSharedWithUser').run('rosa', {})).toEqual({
+        removed: 0,
+        sharesUpdated: 0
+      });
+    });
+  });
+
+  describe('started sign-ins to an integration', () => {
+    it("are removed for the user, and another user's stay", async () => {
+      const { getOAuthFlowStore } = await import('../services/integrations/auth/oauthFlowStore.js');
+      await tokenStorageService.initializeEncryptionKey();
+      const flow = userId => ({
+        userId,
+        installationId: 'jira-main',
+        stack: 'jira',
+        returnUrl: '/integrations',
+        redirectUri: 'https://ihub.example.com/api/integrations/oauth/callback',
+        codeVerifier: 'v'.repeat(43)
+      });
+      const store = getOAuthFlowStore();
+      const tinas = await store.create(flow('tina'));
+      await store.create(flow('tina'));
+      const umas = await store.create(flow('uma'));
+
+      expect(await stepFor('integrationSignIns').run('tina', {})).toEqual({ removed: 2 });
+
+      expect(await store.peek(tinas)).toBeNull();
+      expect(await store.peek(umas)).toMatchObject({ userId: 'uma' });
+      expect(await store.forgetUser('tina')).toBe(0);
+    });
   });
 });

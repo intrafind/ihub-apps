@@ -20,11 +20,17 @@
  * `canceled` state — the running worker re-reads the task before it records a
  * result and drops the result when the task was cancelled meanwhile.
  *
+ * Deleting a user ({@link A2aTaskStore#forgetOwner}) also tells every worker
+ * to drop its copies of that user's tasks, and a worker never writes back a
+ * copy whose document it wrote before and that is gone now: a run that ends
+ * after the delete does not put the task of a deleted user in place again.
+ *
  * @module services/mcp/a2aTaskStore
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { walkDocuments } from '../../storage/walk.js';
 import { publish, subscribe } from '../../clusterBus.js';
 import logger from '../../utils/logger.js';
 
@@ -50,6 +56,8 @@ const SWEEP_PAGE_SIZE = 200;
 export const FINAL_TASK_STATES = Object.freeze(['completed', 'canceled', 'failed', 'rejected']);
 
 const CANCEL_CHANNEL = 'a2a:cancel';
+/** Tells every worker to drop its copies of tasks whose owner was deleted. */
+const FORGET_CHANNEL = 'a2a:forget';
 
 /**
  * @param {string} state
@@ -119,11 +127,32 @@ export class A2aTaskStore {
      *  same page forever. */
     this._taskSweepCursor = null;
     this._contextSweepCursor = null;
-    this._unsubscribe = relayCancel
-      ? subscribe(CANCEL_CHANNEL, payload => {
-          const taskId = payload?.taskId;
-          if (typeof taskId === 'string') this.abortLocal(taskId);
-        })
+    /**
+     * Tasks whose document this worker wrote. When such a document is gone
+     * (the owner was deleted, or retention removed it), this worker's copy is
+     * not written back.
+     * @type {Map<string, true>}
+     */
+    this._stored = new Map();
+    /**
+     * Tasks of deleted owners: never loaded or written again on this worker.
+     * @type {Map<string, true>}
+     */
+    this._forgotten = new Map();
+    const unsubscribers = relayCancel
+      ? [
+          subscribe(CANCEL_CHANNEL, payload => {
+            const taskId = payload?.taskId;
+            if (typeof taskId === 'string') this.abortLocal(taskId);
+          }),
+          subscribe(FORGET_CHANNEL, payload => {
+            const taskIds = Array.isArray(payload?.taskIds) ? payload.taskIds : [];
+            this.forgetLocal(taskIds.filter(id => typeof id === 'string'));
+          })
+        ]
+      : [];
+    this._unsubscribe = unsubscribers.length
+      ? () => unsubscribers.forEach(unsubscribe => unsubscribe())
       : null;
   }
 
@@ -217,6 +246,7 @@ export class A2aTaskStore {
 
   async _loadTask(taskId) {
     if (typeof taskId !== 'string' || !taskId) return null;
+    if (this._forgotten.has(taskId)) return null;
     const local = this.tasks.get(taskId);
     try {
       const doc = await this._docs().get(A2A_TASKS_NAMESPACE, taskId);
@@ -229,6 +259,14 @@ export class A2aTaskStore {
         remember(this.tasks, taskId, entry);
         return entry;
       }
+      if (local && this._stored.has(taskId)) {
+        // Its document was written and is gone: another worker deleted the
+        // task with its owner (or retention removed it). Writing this copy
+        // back would put the task of a deleted user in place again.
+        this.tasks.delete(taskId);
+        this._stored.delete(taskId);
+        return null;
+      }
     } catch (error) {
       logger.warn("A2A task read failed; using this worker's copy of the task", {
         component: COMPONENT,
@@ -240,11 +278,13 @@ export class A2aTaskStore {
   }
 
   async _saveTask(entry) {
+    if (this._forgotten.has(entry.task.id)) return;
     remember(this.tasks, entry.task.id, entry);
     try {
       await this._docs().put(A2A_TASKS_NAMESPACE, entry.task.id, entry, {
         ownerId: entry.ownerId
       });
+      remember(this._stored, entry.task.id, true);
     } catch (error) {
       logger.warn('A2A task write failed; task is visible on this worker only', {
         component: COMPONENT,
@@ -420,6 +460,68 @@ export class A2aTaskStore {
       logger.warn('A2A retention sweep failed', { component: COMPONENT, error: error.message });
     }
     return removed;
+  }
+
+  /**
+   * Cancel and delete every task and context of an owner: what deleting a
+   * user does here. A task still running is cancelled first, wherever it
+   * runs, so it stops acting for a user who no longer exists.
+   *
+   * @param {string|null|undefined} ownerId - Anything but a non-empty string removes nothing
+   * @returns {Promise<{cancelled: number, tasks: number, contexts: number}>}
+   */
+  async forgetOwner(ownerId) {
+    const result = { cancelled: 0, tasks: 0, contexts: 0 };
+    if (typeof ownerId !== 'string' || !ownerId) return result;
+    const documents = this._docs();
+    const taskIds = new Set();
+    for await (const doc of walkDocuments(documents, A2A_TASKS_NAMESPACE, {
+      ownerId,
+      includeData: false
+    })) {
+      taskIds.add(doc.key);
+    }
+    for (const [taskId, entry] of this.tasks) {
+      if (entry?.ownerId === ownerId) taskIds.add(taskId);
+    }
+    for (const taskId of taskIds) {
+      const { cancelable } = await this.cancelTask(taskId, ownerId);
+      if (cancelable) result.cancelled += 1;
+    }
+    // Every worker drops its copies before the documents go, so a run that
+    // ends there after the delete does not write its task back.
+    const forgotten = [...taskIds];
+    this.forgetLocal(forgotten);
+    if (forgotten.length > 0) publish(FORGET_CHANNEL, { taskIds: forgotten });
+    for (const taskId of forgotten) {
+      if (await documents.delete(A2A_TASKS_NAMESPACE, taskId)) result.tasks += 1;
+    }
+    const contextKeys = [];
+    for await (const doc of walkDocuments(documents, A2A_CONTEXTS_NAMESPACE, {
+      ownerId,
+      includeData: false
+    })) {
+      contextKeys.push(doc.key);
+    }
+    for (const key of contextKeys) {
+      if (await documents.delete(A2A_CONTEXTS_NAMESPACE, key)) result.contexts += 1;
+    }
+    return result;
+  }
+
+  /**
+   * Drop this worker's copies of tasks of a deleted owner, abort their runs,
+   * and refuse to load or write them again.
+   *
+   * @param {string[]} taskIds
+   */
+  forgetLocal(taskIds) {
+    for (const taskId of taskIds) {
+      this.abortLocal(taskId);
+      this.tasks.delete(taskId);
+      this._stored.delete(taskId);
+      remember(this._forgotten, taskId, true);
+    }
   }
 
   /** Stop listening on the cluster bus (tests). */

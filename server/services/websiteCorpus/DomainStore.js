@@ -342,6 +342,58 @@ export class DomainStore {
   }
 
   /**
+   * What deleting a user does to the list of websites: their requests are
+   * withdrawn. A request only they made goes; on a host others asked for too,
+   * or one an admin decided on, they are taken off the requesters, and an entry
+   * filed under them is filed under the next requester, or under nobody. An
+   * approval or refusal stays: it is the admin's decision about the host, not
+   * the user's.
+   *
+   * @param {string|null|undefined} userId - Anything but a non-empty string removes nothing
+   * @returns {Promise<{removed: number, updated: number}>}
+   */
+  async forgetUser(userId) {
+    const result = { removed: 0, updated: 0 };
+    if (!this.isAvailable() || typeof userId !== 'string' || !userId) return result;
+    const ids = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(DOMAINS_NAMESPACE, {
+        limit: 200,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items || []) {
+        const entry = doc.data;
+        const named = (entry?.requesters || []).some(item => item?.userId === userId);
+        if (doc.ownerId === userId || entry?.ownerId === userId || named) ids.push(doc.key);
+      }
+      cursor = page.nextCursor || null;
+    } while (cursor);
+    for (const id of ids) {
+      await this._locked(id, async () => {
+        const doc = await this.documents.get(DOMAINS_NAMESPACE, id);
+        const entry = doc?.data;
+        if (!entry) return;
+        const requesters = (entry.requesters || []).filter(item => item?.userId !== userId);
+        if (entry.status === DOMAIN_STATUSES.REQUESTED && requesters.length === 0) {
+          try {
+            if (await this.documents.delete(DOMAINS_NAMESPACE, id)) result.removed += 1;
+          } finally {
+            this._changed();
+          }
+          return;
+        }
+        const filedUnderUser = doc.ownerId === userId || entry.ownerId === userId;
+        const ownerId = filedUnderUser ? (requesters[0]?.userId ?? 'system') : entry.ownerId;
+        await this._write({ ...entry, requesters, ownerId });
+        result.updated += 1;
+      });
+    }
+    return result;
+  }
+
+  /**
    * One page of entries, open requests first.
    *
    * @param {{limit?: number, cursor?: string|null}} [options]
