@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The search profile a request of the iFinder project browser runs in: one of
+ * the caller's own list (`iFinderScopes.listScopes`), else
+ * `403 INTEGRATION_SCOPE_NOT_ALLOWED` with `details.available` (plan 4.4).
+ * The one helper of E2 (`GET /profiles/{profileId}`) and E3
+ * (`POST /documents/_search`), so both refuse a profile in the same shape.
+ *
+ * @module services/integrations/ifinder/browserProfile
+ */
+import iFinderScopes, { SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } from '../scopes/iFinderScopes.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
+
+/**
+ * The refusal of a profile the caller may not use: `403
+ * INTEGRATION_SCOPE_NOT_ALLOWED`, `details.available` the ids of the caller's
+ * own profiles. The detail never names the profile asked for (plan 4.8,
+ * control C21).
+ *
+ * @param {{scopes: Array<{id: string}>}} listing - The caller's profile list.
+ * @param {Object} [options]
+ * @param {string} [options.message] - The `detail`; the scope check's own by default.
+ * @param {unknown} [options.cause] - The failure behind the refusal (iFinder's 403).
+ * @returns {ServiceError}
+ *
+ * @example
+ * throw profileRefusal(listing); // 403, details.available: ['contracts', 'offers']
+ */
+export function profileRefusal(
+  listing,
+  { message = SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE, cause } = {}
+) {
+  return new ServiceError('INTEGRATION_SCOPE_NOT_ALLOWED', message, {
+    ...(cause ? { cause } : {}),
+    details: { available: listing.scopes.map(scope => scope.id) }
+  });
+}
+
+/**
+ * The profile a browser request runs in: `requested`, or the caller's default
+ * profile when it names none, and only one of the caller's own list. Unlike a
+ * chat search, a profile that could not be checked is not answered either.
+ *
+ * @param {Object} params
+ * @param {Object} params.user - `req.user`.
+ * @param {string|undefined} params.requested - The profile id the request names.
+ * @param {AbortSignal} [params.signal]
+ * @returns {Promise<{profile: {id: string, name: string}, listing: Object}>} The
+ *   profile and the caller's whole list (for `getProfileConfig` and a later
+ *   {@link profileRefusal}).
+ * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
+ *
+ * @example
+ * const { profile } = await resolveBrowserProfile({ user: req.user, requested: 'contracts', signal });
+ */
+export async function resolveBrowserProfile({ user, requested, signal }) {
+  const listing = await iFinderScopes.listScopes({ user, app: null, signal });
+  const wanted = requested ?? listing.defaultScope;
+  const profile = listing.scopes.find(scope => scope.id === wanted);
+  if (!profile) throw profileRefusal(listing);
+  return { profile, listing };
+}

@@ -206,19 +206,47 @@ function resolveTarget(nsOrDir) {
 }
 
 /**
+ * What the line about a missing file names: the directory of a per-entity
+ * file (`projects/`, `apps/`, `agents/profiles/`, every declared namespace but
+ * `config`), else the path itself.
+ *
+ * A per-entity file is read by an id, and the id can be a caller's: E3 of the
+ * iFinder browser loads `projects/<projectId>.json` for any `projectId` a user
+ * sends, and a project id that names no project must reach no log line (plan
+ * 4.8). A global file of `config/` is named by iHub, never by a caller, and
+ * its name is what tells an operator which configuration is missing.
+ *
+ * @param {string} relPath - Path relative to `contents/`
+ * @returns {string} e.g. `projects/` for `projects/p_1.json`, `config/ui.json` for itself.
+ */
+function missingPathOf(relPath) {
+  if (typeof relPath !== 'string') return relPath;
+  const normalized = relPath.replaceAll('\\', '/').replace(/^\.\//, '');
+  const lastSlash = normalized.lastIndexOf('/');
+  if (lastSlash <= 0) return relPath;
+  const dir = normalized.slice(0, lastSlash);
+  const target = resolveTarget(dir);
+  return target?.ns && target.ns !== 'config' ? `${dir}/` : relPath;
+}
+
+/**
  * Report a configuration file that is not there.
  *
  * A missing locale override stays silent — `configLoader` has always treated it
  * as the ordinary case — and everything else is a debug line, because the
  * layers above (`configCache`, `resourceLoader`) already report a missing
- * configuration in terms their caller understands.
+ * configuration in terms their caller understands. The line names the
+ * directory of a per-entity file, not the file ({@link missingPathOf}).
  *
  * @param {string} relPath - Path relative to `contents/`
  * @returns {void}
  */
 function logMissing(relPath) {
   if (typeof relPath === 'string' && relPath.includes('locales/')) return;
-  logger.debug('Configuration file not available', { component: COMPONENT, path: relPath });
+  logger.debug('Configuration file not available', {
+    component: COMPONENT,
+    path: missingPathOf(relPath)
+  });
 }
 
 /**

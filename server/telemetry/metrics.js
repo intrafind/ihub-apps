@@ -98,6 +98,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
+  'ihub.ifinder.search_kind',
   'ihub.ifinder.fallback_reason',
   'ihub.item.kind',
   'ihub.item.origin',
@@ -1684,6 +1685,15 @@ export const IFINDER_BROWSER_OUTCOMES = Object.freeze([
 ]);
 const IFINDER_OUTCOME_SET = new Set(IFINDER_BROWSER_OUTCOMES);
 
+/**
+ * The `ihub.ifinder.search_kind` of a browser search (E3, operation `search`):
+ * `search` for a query or a browse, `restore` for the lookup of a stored
+ * selection (`documentIds`). Any other value is recorded as `other`. The old
+ * picker search names none and carries no such label.
+ */
+export const IFINDER_SEARCH_KINDS = Object.freeze(['search', 'restore']);
+const IFINDER_SEARCH_KIND_SET = new Set(IFINDER_SEARCH_KINDS);
+
 /** The kinds `ihub.item.kind` tells apart; every other kind is `other`. */
 export const PROJECT_ITEM_KINDS = Object.freeze([
   'ifinder-document',
@@ -1743,23 +1753,32 @@ function countBucketOf(count) {
  * @param {string} request.operation - One of {@link IFINDER_BROWSER_OPERATIONS}; else `other`
  * @param {string} request.outcome - One of {@link IFINDER_BROWSER_OUTCOMES}; else `other`
  * @param {number} [request.seconds] - How long the request took
+ * @param {string} [request.searchKind] - One of {@link IFINDER_SEARCH_KINDS}, else `other`;
+ *   left out, the request carries no `ihub.ifinder.search_kind` label
  *
  * @example
  * recordIFinderBrowserRequest({ operation: 'search', outcome: 'timeout', seconds: 10.02 });
+ * recordIFinderBrowserRequest({ operation: 'search', outcome: 'ok', seconds: 0.4, searchKind: 'restore' });
  */
-export function recordIFinderBrowserRequest({ operation, outcome, seconds }) {
+export function recordIFinderBrowserRequest({ operation, outcome, seconds, searchKind }) {
   if (!ifinderBrowserRequestsCounter) return;
   const op = inSet(operation, IFINDER_OPERATION_SET);
   const result = inSet(outcome, IFINDER_OUTCOME_SET);
+  const kind =
+    searchKind === undefined
+      ? {}
+      : { 'ihub.ifinder.search_kind': inSet(searchKind, IFINDER_SEARCH_KIND_SET) };
   safely('iFinder browser request', () => {
     ifinderBrowserRequestsCounter.add(1, {
       'ihub.ifinder.operation': op,
-      'ihub.ifinder.outcome': result
+      'ihub.ifinder.outcome': result,
+      ...kind
     });
     if (result === 'aborted' || !Number.isFinite(seconds) || seconds < 0) return;
     const failed = result !== 'ok' && result !== 'empty' && result !== 'fallback';
     ifinderBrowserDurationHistogram.record(seconds, {
       'ihub.ifinder.operation': op,
+      ...kind,
       ...(failed ? { 'error.type': result } : {})
     });
   });

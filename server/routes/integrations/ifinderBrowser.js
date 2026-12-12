@@ -2,16 +2,18 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The iFinder project browser (plan 4.2, slice S2): the search profiles a user
- * may browse (E1) and the facets and sort orders of one (E2). Both run as the
- * user against iFinder and do not need the projects feature: the browser reads
- * iFinder, it does not write to a project.
+ * The iFinder project browser (plan 4.2): the search profiles a user may
+ * browse (E1) and the facets and sort orders of one (E2, slice S2), and the
+ * document search (E3, slice S3b). All run as the user against iFinder and do
+ * not need the projects feature: the browser reads iFinder, it does not write
+ * to a project (E3 only reads one, for its `inProject` marks).
  *
  * Every route passes, in this order: sign-in (`authenticatedOnly`, 401), the
  * iFinder gate (`ifinderGate`: a request from an origin the CORS allow-list
  * does not name, or a cross-site one without `Origin`, is 403; then
  * configured, else 404; then the user's groups grant iFinder, else 403), then
- * the per-user limiter (429).
+ * the per-user limiter (429). A POST route then takes a JSON body only
+ * (`ifinderJsonBody`, 415).
  *
  * Mounted at `/api/integrations/ifinder` (`server/startup/routes.js`), next to
  * the authorization routes of `ifinder.js`.
@@ -32,13 +34,13 @@ import {
   IFINDER_NOT_GRANTED_MESSAGE,
   checkIFinderGrant
 } from '../../services/integrations/ifinderGrant.js';
-import iFinderScopes, {
-  SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE
-} from '../../services/integrations/scopes/iFinderScopes.js';
+import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
+import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
+import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
 import { recordIFinderBrowserRequest } from '../../telemetry/metrics.js';
 import { responseEtag, shortHash } from '../../utils/etag.js';
-import { parseProfileIdParam } from '../../validators/ifinderProfileSchema.js';
+import { isRestoreBody, parseProfileIdParam } from '../../validators/ifinderBrowserSchema.js';
 import { runIFinderRequest } from './ifinderRequest.js';
 
 const router = express.Router();
@@ -68,12 +70,19 @@ function sendProfiles(res, body) {
   res.json(body);
 }
 
+/** The `ihub.ifinder.operation` of each browser route, by the path it is mounted on. */
+const OPERATION_BY_ROUTE = Object.freeze({
+  '/profiles': 'profiles',
+  '/profiles/:profileId': 'profile_config',
+  '/documents/_search': 'search'
+});
+
 /**
  * The `ihub.ifinder.operation` of a browser route, by the path it is mounted on.
  * The gate and the limiter count their refusals under it.
  */
 function browserOperation(req) {
-  return req.route?.path === '/profiles/:profileId' ? 'profile_config' : 'profiles';
+  return OPERATION_BY_ROUTE[req.route?.path] ?? 'profiles';
 }
 
 /**
@@ -128,6 +137,29 @@ export function ifinderGate(req, _res, next) {
     });
     recordIFinderBrowserRequest({ operation, outcome: 'not_granted' });
     throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  next();
+}
+
+/**
+ * The browser's POST routes take a JSON body only (plan 8.1, CSRF row: "a
+ * form-encoded POST is refused"): a request of another type is 415
+ * `JSON_REQUIRED` before any iFinder call, counted as outcome
+ * `invalid_request`. An HTML form can only send `application/x-www-form-urlencoded`,
+ * `multipart/form-data` or `text/plain` without a CORS preflight, and the
+ * server's body parsers read the first one too. Mounted after the gate and
+ * the limiter on E3, and meant for every later POST of the browser (E5, E6).
+ *
+ * @type {import('express').RequestHandler}
+ *
+ * @example
+ * router.post('/documents/_search', authenticatedOnly, ifinderGate, ifinderBrowserLimiter,
+ *   ifinderJsonBody, handler);
+ */
+export function ifinderJsonBody(req, _res, next) {
+  if (!req.is('application/json')) {
+    recordIFinderBrowserRequest({ operation: browserOperation(req), outcome: 'invalid_request' });
+    throw new ServiceError('JSON_REQUIRED', 'Send the request as a JSON body');
   }
   next();
 }
@@ -407,21 +439,13 @@ router.get(
       'profile_config',
       { target: 'profile' },
       async signal => {
-        const listing = await iFinderScopes.listScopes({ user: req.user, app: null, signal });
         // Only a profile of the user's own list: unlike a chat search, the
-        // browser shows the profile's facets and name, so a profile that could
-        // not be checked is not answered either.
-        const profile = listing.scopes.find(scope => scope.id === profileId);
-        if (!profile) {
-          // Not the requested id in the detail (plan 4.8, control C21).
-          throw new ServiceError(
-            'INTEGRATION_SCOPE_NOT_ALLOWED',
-            SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE,
-            {
-              details: { available: listing.scopes.map(scope => scope.id) }
-            }
-          );
-        }
+        // browser shows the profile's facets and name.
+        const { profile, listing } = await resolveBrowserProfile({
+          user: req.user,
+          requested: profileId,
+          signal
+        });
         const body = await getProfileConfig({
           user: req.user,
           profile,
@@ -433,6 +457,258 @@ router.get(
         return { body, outcome: body.source === 'ifinder' ? 'ok' : 'fallback' };
       },
       { component: BROWSER_COMPONENT, send: sendWithEtag }
+    );
+  }
+);
+
+/**
+ * Where a query iFinder cannot read is pointed at (plan 4.4): `/q`, or
+ * `/filters` when the request browses without a query (iFinder then read only
+ * the filters, which iHub compiled), or `/documentIds` for a restore (iFinder
+ * then read only the `_id:(…)` lookup iHub built from them).
+ *
+ * @param {unknown} body - The request body.
+ * @returns {'/q'|'/filters'|'/documentIds'}
+ */
+function queryPointerOf(body) {
+  if (isRestoreBody(body)) return '/documentIds';
+  const q = body && typeof body === 'object' ? body.q : undefined;
+  return typeof q === 'string' && q.trim() ? '/q' : '/filters';
+}
+
+/**
+ * @swagger
+ * /integrations/ifinder/documents/_search:
+ *   post:
+ *     summary: Search the documents of an iFinder search profile
+ *     description: |
+ *       The project browser's document search, run as the signed-in user in one
+ *       of their search profiles (`profileId`, the default profile when it is
+ *       left out). An empty `q` browses the profile newest first. `filters`
+ *       name facets of the profile (as `GET /integrations/ifinder/profiles/{profileId}`
+ *       lists them, fallback set included): a facet's values (`values`, or with
+ *       `exclude: true` none of them), a folder (`node`, its levels outermost
+ *       first) or a date range (`range`). Filters combine with AND, the values of
+ *       one filter with OR.
+ *
+ *       A page holds `limit` hits (default 20; more than 50 is cut to 50). The
+ *       next page is asked for with the opaque `nextCursor` and the same search;
+ *       a cursor of another search or another user is refused
+ *       (`INVALID_CURSOR`). Paging stops at 1,000 hits: the page that ends there
+ *       has no `nextCursor` and `truncated: true` when iFinder found more.
+ *
+ *       Facet counts (`facets`) come on the first page only, for the profile's
+ *       terms facets, at most ten; `null` with a cursor or `facets: false`.
+ *       Snippets are text segments; `match: true` marks the words the search
+ *       found. With `projectId`, the hits already in that project carry
+ *       `inProject.itemId`; a project the caller may not use answers 404 for the
+ *       whole request. The request waits at most 10 seconds for iFinder. Rate
+ *       limited to 120 requests a minute per user, shared with the other browser
+ *       routes.
+ *
+ *       With `documentIds` the request restores a stored selection instead: it
+ *       looks those documents up as the caller and answers the ones the caller
+ *       can open now, in the order sent, with `nextCursor: null`,
+ *       `truncated: false`, `facets: null` and `total` the number of items. Ids
+ *       that do not come back are left out without a word. A restore takes no
+ *       `q` with text, `filters`, `sort` or `cursor` (400 `VALIDATION_FAILED`,
+ *       `NOT_WITH_DOCUMENT_IDS` at that member); `limit` and `facets` are
+ *       ignored, `projectId` and `lang` apply as for a search.
+ *     tags:
+ *       - Integrations
+ *     security:
+ *       - bearerAuth: []
+ *       - sessionAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             additionalProperties: false
+ *             properties:
+ *               profileId:
+ *                 type: string
+ *                 minLength: 1
+ *                 maxLength: 200
+ *               q:
+ *                 type: string
+ *                 maxLength: 1000
+ *                 description: The search query; empty browses newest first
+ *               filters:
+ *                 type: array
+ *                 maxItems: 20
+ *                 description: At most 8 KiB serialized
+ *                 items:
+ *                   type: object
+ *                   additionalProperties: false
+ *                   required: [facet]
+ *                   properties:
+ *                     facet:
+ *                       type: string
+ *                       pattern: '^[A-Za-z_][A-Za-z0-9_.]{0,99}$'
+ *                     values:
+ *                       type: array
+ *                       minItems: 1
+ *                       maxItems: 50
+ *                       items: { type: string, minLength: 1, maxLength: 500 }
+ *                     exclude: { type: boolean }
+ *                     node:
+ *                       type: array
+ *                       minItems: 1
+ *                       maxItems: 32
+ *                       items: { type: string, minLength: 1, maxLength: 500 }
+ *                     range:
+ *                       type: object
+ *                       additionalProperties: false
+ *                       properties:
+ *                         from: { type: string, format: date }
+ *                         to: { type: string, format: date }
+ *               sort:
+ *                 type: string
+ *                 enum: [relevance, -modificationDate, modificationDate]
+ *                 description: '`relevance` with a query, `-modificationDate` without one, when left out'
+ *               limit:
+ *                 type: integer
+ *                 minimum: 1
+ *                 default: 20
+ *                 description: More than 50 is cut to 50
+ *               cursor:
+ *                 type: string
+ *                 maxLength: 200
+ *                 nullable: true
+ *               facets:
+ *                 type: boolean
+ *                 default: true
+ *                 description: Ignored with a cursor
+ *               projectId:
+ *                 type: string
+ *                 maxLength: 200
+ *                 pattern: '^[a-zA-Z0-9._-]+$'
+ *                 description: Marks the hits already in this project
+ *               lang:
+ *                 type: string
+ *                 description: The language of the facet labels
+ *               documentIds:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 200
+ *                 uniqueItems: true
+ *                 description: Restores a stored selection; at most 1024 characters an id, without whitespace, quotes, backslashes, parentheses, `|` or control characters
+ *                 items: { type: string, minLength: 1, maxLength: 1024 }
+ *     responses:
+ *       200:
+ *         description: One page of hits
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [items, nextCursor, total, truncated, facets, profileId]
+ *               properties:
+ *                 items:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     required: [documentId, title, fileType, creators, path, snippets]
+ *                     description: '`title`, `fileName`, `creators`, `source` and the `path` levels are plain text without invisible characters (control, format and bidirectional characters); `title` and `fileName` have at most 1,000 characters, the others at most 500 each'
+ *                     properties:
+ *                       documentId: { type: string }
+ *                       title: { type: string, maxLength: 1000 }
+ *                       fileName: { type: string, nullable: true, maxLength: 1000 }
+ *                       mediaType: { type: string, nullable: true }
+ *                       fileType:
+ *                         type: string
+ *                         enum: [pdf, word, excel, powerpoint, email, web, image, other]
+ *                       sizeBytes: { type: integer, nullable: true }
+ *                       modifiedAt: { type: string, format: date-time, nullable: true }
+ *                       creators:
+ *                         type: array
+ *                         items: { type: string }
+ *                       source: { type: string, nullable: true }
+ *                       path:
+ *                         type: array
+ *                         items: { type: string }
+ *                       deepLink: { type: string, format: uri, nullable: true }
+ *                       snippets:
+ *                         type: array
+ *                         maxItems: 3
+ *                         items:
+ *                           type: array
+ *                           items:
+ *                             type: object
+ *                             properties:
+ *                               text: { type: string }
+ *                               match: { type: boolean }
+ *                       selectable:
+ *                         type: boolean
+ *                         enum: [false]
+ *                         description: Present (and `false`) only on a hit whose `documentId` cannot be restored or added to a project (it holds whitespace, a quote, a backslash, a parenthesis, `|` or a control character, or is longer than 1024 characters); the browser shows it but does not offer it for selection
+ *                       inProject:
+ *                         type: object
+ *                         properties:
+ *                           itemId: { type: string }
+ *                 nextCursor: { type: string, nullable: true }
+ *                 total: { type: integer }
+ *                 truncated: { type: boolean }
+ *                 facets:
+ *                   type: array
+ *                   nullable: true
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id: { type: string }
+ *                       label: { type: string }
+ *                       kind:
+ *                         type: string
+ *                         enum: [terms, tree, date]
+ *                       values:
+ *                         type: array
+ *                         items:
+ *                           type: object
+ *                           properties:
+ *                             value: { type: string }
+ *                             label: { type: string }
+ *                             count: { type: integer }
+ *                             selected: { type: boolean }
+ *                       hasMore: { type: boolean }
+ *                 profileId: { type: string }
+ *       400:
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query, or `NOT_WITH_DOCUMENT_IDS` at a member a restore does not take), or the cursor belongs to another search (`INVALID_CURSOR`)
+ *       401:
+ *         description: Authentication required (`AUTH_REQUIRED`)
+ *       403:
+ *         description: The user may not use this profile (`INTEGRATION_SCOPE_NOT_ALLOWED`, `details.available`), iFinder refused the user (`FORBIDDEN`, `details.reason` `upstream`), the groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or the origin is not allowed (`FORBIDDEN`)
+ *       404:
+ *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`), or the project does not exist or the user may not use it (`NOT_FOUND`)
+ *       409:
+ *         description: iHub holds no iFinder sign-in for the user (`INTEGRATION_AUTH_REQUIRED`)
+ *       415:
+ *         description: The body is not `application/json`, e.g. a form post (`JSON_REQUIRED`); iFinder is not asked
+ *       429:
+ *         description: Too many requests, here or at iFinder (`RATE_LIMITED`, with `Retry-After`)
+ *       502:
+ *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`)
+ *       503:
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
+ *       504:
+ *         description: iFinder did not answer in time (`TIMEOUT`)
+ */
+router.post(
+  '/documents/_search',
+  authenticatedOnly,
+  ifinderGate,
+  ifinderBrowserLimiter,
+  ifinderJsonBody,
+  async (req, res) => {
+    await runIFinderRequest(
+      res,
+      'search',
+      { queryPointer: queryPointerOf(req.body), target: 'profile' },
+      signal => searchDocuments({ user: req.user, body: req.body, signal }),
+      {
+        component: BROWSER_COMPONENT,
+        searchKind: isRestoreBody(req.body) ? 'restore' : 'search'
+      }
     );
   }
 );

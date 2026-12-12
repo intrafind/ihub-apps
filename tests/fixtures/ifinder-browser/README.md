@@ -59,7 +59,11 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
    the closed set `pdf`, `word`, `excel`, `powerpoint`, `email`, `web`, `image`, `other`, decided by the
    server (backend.md 1.3); frontend.md's `fileTypeLabel`, `restricted`, `addable` and `notAddableCode` are
    not in the contract. `deepLink` is an absolute `http:` or `https:` URL; the client drops any other.
-   `modifiedAt` is ISO 8601 in UTC.
+   `modifiedAt` is ISO 8601 in UTC. `selectable: false` (S3b) is present only on a hit whose `documentId`
+   breaks the one document id rule (a space, a parenthesis, …): the server would refuse that id in a
+   restore and in a project add, so the browser shows the hit but does not offer it for selection. No
+   fixture hit carries it, since the server's tests read these files; the mocks answer one such hit for
+   the query `nicht-auswaehlbar` (`UNSELECTABLE_QUERY` in `tests/utils/ifinderBrowserAnswers.js`).
 3. **Snippets** are segments, never HTML: only iFinder's `<em>` became `match: true`. Text such as
    `<Stand 03/2025>` in hit 3 is text, as the server decodes entities.
 4. **Tree values carry no `node`** (backend.md E4): `{ value, label, count, hasChildren }`, with `value` and
@@ -76,14 +80,19 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
    `multi`, `defaultSort` and `browseSort` are not in the contract.
 8. **Cursors are opaque** (backend.md 1.3). The client sends `nextCursor` back unchanged and never reads it.
    The fixtures carry example values in the structure of plan 4.3, `base64url({ v: 1, o, h })`, with the
-   offsets 20 and 40 of the pages and a made-up `h` of 32 hex digits. The server (S3b) computes `h` as
-   HMAC-SHA-256 with its own key over the search and the user, truncated to at least 128 bits (32 hex
-   digits), and compares it in constant time. A server test that checks the binding computes its own cursors.
+   offsets 20 and 40 of the pages and a made-up `h` of 32 hex digits. The server (S3b) computes `h` as the
+   first 32 hex digits of a plain SHA-256 over the canonical search and the user (no key, security.md
+   S-D8: the cursor carries no authority), checks that it is exactly 32 lower-case hex digits and compares
+   it in constant time. A server test that checks the binding computes its own cursors.
 9. **E3 body.** `q` is always sent (`''` browses, also for a `q` that is `undefined` or `null`); other
    `null` and `undefined` members are left out; members the plan does not list are dropped, because the
-   server schema is strict. A restore sends `documentIds` (1–200 ids, never with a `cursor`; the client
-   refuses anything else before sending); the server then ignores `q`, `filters`, `sort`, `limit` and
-   `facets` (backend.md E3), and so do the mocks.
+   server schema is strict. A restore sends `{ q: '', documentIds }` (1–200 ids, never with a `cursor`;
+   the client refuses anything else before sending). A restore is a lookup, not a search: the server
+   refuses a `q` with text, `filters` that are not empty, any `sort` and a `cursor` beside `documentIds`
+   with 400 `VALIDATION_FAILED` and one `NOT_WITH_DOCUMENT_IDS` item at each such member (`/q`,
+   `/filters`, `/sort`, `/cursor`), and ignores `limit` and `facets` (backend.md E3). The mocks refuse the
+   same members with `validation-not-with-document-ids.json`. A body that is not JSON gets 415
+   `JSON_REQUIRED`; the client always sends JSON, so there is no fixture for it.
 10. **Batch answer** (backend.md E5). `items` are the project items of `added` only, in that order: Undo
     removes exactly `items`, and an `alreadyMember` document was in the project before. They are serialized
     as the project routes serialize items, with `provenance.origin: "linked"` (what a linked item gets today;
@@ -94,7 +103,8 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
     problem only when its `type` starts with `urn:ihub:problem:`.
 12. **`IFINDER_FACET_UNAVAILABLE`** fixture title "The folder view of iFinder is not available." is a
     proposal; S4b registers the code and the text in `shared/i18n`.
-13. **`INTEGRATION_SCOPE_NOT_ALLOWED` `details.available`** lists profile ids.
+13. **`INTEGRATION_SCOPE_NOT_ALLOWED` `details.available`** lists profile ids. E2 and E3 answer it the same
+    way, also when iFinder itself refuses the profile (its 403 or 404 on a search or a restore).
 14. **No client cache** in the API module: the hooks cache per dialog (frontend.md 1.6).
 
 ## Errors (`errors/`, `application/problem+json`)
@@ -112,6 +122,7 @@ send `Retry-After: 30` with the 429.
 | `validation-node-not-tree.json`          | 400    | `VALIDATION_FAILED`             | E4: a `node` for a facet that is no tree (`errors: [{ pointer: "/node", code: "FACET_NOT_TREE" }]`)                                                               |
 | `validation-facet-kind-mismatch.json`    | 400    | `VALIDATION_FAILED`             | E3: values on a facet that is no terms facet, or a range on one that is no date facet (`errors: [{ pointer: "/filters/0/values", code: "FACET_KIND_MISMATCH" }]`) |
 | `validation-invalid-sort.json`           | 400    | `VALIDATION_FAILED`             | E3: a sort order the browser does not offer (`errors: [{ pointer: "/sort", code: "INVALID_SORT" }]`)                                                              |
+| `validation-not-with-document-ids.json`  | 400    | `VALIDATION_FAILED`             | E3: a restore with a `q` that has text (`errors: [{ pointer: "/q", code: "NOT_WITH_DOCUMENT_IDS" }]`; `/filters`, `/sort`, `/cursor` likewise)                    |
 | `invalid-cursor.json`                    | 400    | `INVALID_CURSOR`                | Cursor of another search or user                                                                                                                                  |
 | `auth-required.json`                     | 401    | `AUTH_REQUIRED`                 | Not signed in                                                                                                                                                     |
 | `integration-not-configured.json`        | 404    | `INTEGRATION_NOT_CONFIGURED`    | iFinder not configured                                                                                                                                            |

@@ -237,6 +237,10 @@ export async function startBrowserApp({ router, errorHandler, users }) {
       : { id: 'anonymous', groups: ['anonymous'] };
     next();
   });
+  // The body parsers of the server (`server/middleware/setup.js`): JSON, and
+  // form posts too, so a test sees what a cross-site form would reach.
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ limit: '1mb', extended: true }));
   app.use(MOUNT, router);
   app.use(errorHandler);
   const server = http.createServer(app);
@@ -260,7 +264,28 @@ export async function startBrowserApp({ router, errorHandler, users }) {
  * @param {Object<string, string>} [headers]
  */
 export async function get(baseUrl, path, headers = {}) {
-  const response = await fetch(`${baseUrl}${MOUNT}${path}`, { headers });
+  return readAnswer(await fetch(`${baseUrl}${MOUNT}${path}`, { headers }));
+}
+
+/**
+ * One POST to the app with a JSON body: `{ status, headers, body }`.
+ *
+ * @param {string} baseUrl
+ * @param {string} path - below {@link MOUNT}
+ * @param {unknown} body - sent as JSON; a string is sent as it is
+ * @param {Object<string, string>} [headers]
+ */
+export async function post(baseUrl, path, body, headers = {}) {
+  const response = await fetch(`${baseUrl}${MOUNT}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: typeof body === 'string' ? body : JSON.stringify(body)
+  });
+  return readAnswer(response);
+}
+
+/** A fetch response as `{ status, headers, body }`, the body parsed when it is JSON. */
+async function readAnswer(response) {
   const text = await response.text();
   let body = text;
   try {

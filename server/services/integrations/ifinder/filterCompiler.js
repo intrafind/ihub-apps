@@ -117,19 +117,20 @@ const QUERY_OPERATOR_WORDS = Object.freeze(['AND', 'OR', 'NOT', 'UND', 'ODER', '
 const KIND_OF_SHAPE = Object.freeze({ values: 'terms', node: 'tree', range: 'date' });
 
 const ISSUE_MESSAGES = Object.freeze({
-  UNKNOWN_FACET: "The filter's facet is not one of the search profile's facets",
+  UNKNOWN_FACET: 'This search profile has no such facet.',
   FACET_NOT_TREE: 'A folder filter needs a folder facet',
-  FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet',
+  FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet.',
   INVALID: 'The filters are not valid',
-  INVALID_SORT: 'Not a sort order of the browser'
+  INVALID_SORT: 'Not a sort order of the browser.'
 });
 
 /**
  * Whether an index field can be written as the field of a filter: it matches
  * {@link IFINDER_FIELD_PATTERN}, is not an operator word, and does not start
  * with `_` (a meta field such as `_id`, or `_exists_`, which would read the
- * filter's value as a field name). S2 must leave such a field out of a
- * profile's facet list (E2); the compiler treats a facet that fails it as
+ * filter's value as a field name). E2 leaves such a field out of a
+ * profile's facet list (`profileConfig.js` `facetsFromConfig`), so E4 never
+ * lists it either; the compiler still treats a facet that fails it as
  * absent.
  *
  * @param {unknown} id
