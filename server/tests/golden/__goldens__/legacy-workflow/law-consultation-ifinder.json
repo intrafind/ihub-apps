@@ -360,7 +360,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0001",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -388,7 +387,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0002",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -416,7 +414,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0004",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -444,7 +441,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0003",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -488,7 +484,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0005",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -516,7 +511,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0006",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"

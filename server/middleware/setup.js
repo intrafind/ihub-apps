@@ -308,13 +308,22 @@ export function setupMiddleware(app, platformConfig = {}) {
   // the request's async chain gets userId / oauthClientId / ip merged in
   // automatically. The store is a mutable object: the auth chain below
   // mutates it with user/client info once authentication has resolved.
+  //
+  // The request id is also the `X-Request-Id` header of every response and
+  // the `requestId` member of every problem+json body (`errorResponse.js`),
+  // so a user can quote it and an admin finds the request's log lines and
+  // audit entries. It is always minted here: a client-sent `X-Request-Id`
+  // is not trusted into the logs.
   app.use((req, res, next) => {
+    const requestId = randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+    res.locals.requestId = requestId;
     runWithContext(
       {
         ip: req.ip,
         userId: undefined,
         oauthClientId: undefined,
-        requestId: randomUUID(),
+        requestId,
         // Only for `telemetry/channel.js` (which client a turn came through);
         // the logger does not copy it into log lines.
         channelPath: req.path
@@ -400,7 +409,12 @@ export function setupMiddleware(app, platformConfig = {}) {
       'traceparent',
       'tracestate'
     ];
-    const REQUIRED_EXPOSED_HEADERS = ['Content-Disposition', 'ETag', 'Default-Model-Assigned'];
+    const REQUIRED_EXPOSED_HEADERS = [
+      'Content-Disposition',
+      'ETag',
+      'Default-Model-Assigned',
+      'X-Request-Id'
+    ];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
       const seen = new Set(corsConfig.allowedHeaders.map(h => String(h).toLowerCase()));
@@ -423,6 +437,8 @@ export function setupMiddleware(app, platformConfig = {}) {
       // ETag a cross-origin admin client cannot read the config revision it
       // must send back as If-Match. Without Default-Model-Assigned it cannot
       // tell the admin that saving a model made another one the default.
+      // Without X-Request-Id it cannot name the request a failure belongs to
+      // when the body is not a problem document.
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,
