@@ -25,6 +25,20 @@ import {
 import { createRunContext, withToolGrant } from '../../services/run/RunContext.js';
 import { queryAuditLog } from '../../services/AuditLogService.js';
 import { instanceFrom } from '../../migrations/V198__people_directories_installed_integrations.js';
+import winston from 'winston';
+import { addLogTransport } from '../../utils/logger.js';
+import { runWithContext } from '../../utils/requestContext.js';
+
+// What really reaches the log (after the request-context merge and redaction).
+const logLines = { capturing: false, entries: [] };
+addLogTransport(
+  new (class extends winston.Transport {
+    log(info, callback) {
+      if (logLines.capturing) logLines.entries.push(info);
+      callback();
+    }
+  })()
+);
 
 let env;
 let users;
@@ -148,6 +162,32 @@ describe('the grant re-check of a run (run-service-headless)', () => {
     assert.equal(calls.length, 0);
     await execute(integrationTool('secret'), context(users, { toolGrant: ['secret'] }));
     assert.equal(calls.length, 1);
+  });
+
+  it('tool-grant: the refusal warning names no principal in clear, even inside a request context', async () => {
+    logLines.entries = [];
+    logLines.capturing = true;
+    try {
+      // The request context carries the user too: the logger merges it into
+      // every line written while the request runs.
+      await new Promise((resolve, reject) => {
+        runWithContext({ userId: 'u-users' }, () => {
+          execute(integrationTool('lookup'), context(users, { toolGrant: ['secret'] })).then(
+            () => reject(new Error('expected a refusal')),
+            error => (refused(TOOL_REFUSAL_CODES.NOT_GRANTED)(error) ? resolve() : reject(error))
+          );
+        });
+      });
+    } finally {
+      logLines.capturing = false;
+    }
+    const warning = logLines.entries.find(
+      entry => entry.message === 'Refused a tool call outside the grant of its run'
+    );
+    assert.ok(warning, 'the refusal is logged');
+    assert.equal(warning.toolId, 'lookup');
+    assert.equal(warning.userId, undefined);
+    assert.ok(!JSON.stringify(warning).includes('u-users'), JSON.stringify(warning));
   });
 
   it('tool-grant: the audit entry names the run that made the call, and its parent beside it', async () => {

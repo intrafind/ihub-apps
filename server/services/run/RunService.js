@@ -36,6 +36,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
 import ChatService, {
   CHAT_MAX_TOOL_ROUNDS,
@@ -172,7 +173,7 @@ export class RunService {
       component: COMPONENT,
       code,
       appId: spec?.appId || null,
-      userId: principal?.id || null,
+      ...userLogFields(principal?.id),
       caller: spec?.caller || null
     });
     auditRefusal({

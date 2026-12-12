@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ServiceError } from './ServiceError.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import configCache from '../configCache.js';
 import { hasIdCaseInsensitive } from './resourceLookup.js';
 import { effectiveDefaultModelId } from './resourceDependants.js';
@@ -896,8 +897,7 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
 
   logger.debug('User enhancement complete', {
     component: 'Authorization',
-    userId: user.id,
-    userName: user.name,
+    ...userLogFields(user.id),
     groups: user.groups,
     isAdmin: user.isAdmin,
     isOAuthClient: user.isOAuthClient || false,
@@ -1026,7 +1026,7 @@ export function enhanceUserGroups(user, authConfig, providerConfig = null) {
 
   logger.debug('Enhancing user groups', {
     component: 'Authorization',
-    userId: user.id,
+    ...userLogFields(user.id),
     provider: user.provider,
     initialGroups: user.groups
   });
@@ -1049,7 +1049,7 @@ export function enhanceUserGroups(user, authConfig, providerConfig = null) {
 
   logger.debug('Group enhancement complete for user', {
     component: 'Authorization',
-    userId: user.id,
+    ...userLogFields(user.id),
     finalGroups: user.groups
   });
 

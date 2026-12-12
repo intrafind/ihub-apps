@@ -497,7 +497,7 @@ describe('tool runner checks (S10)', () => {
     assert.deepEqual(calls[1].options, {});
   });
 
-  it('display: a call is logged with the closed-set display fields, never its title', async () => {
+  it('display: a call is logged with the closed-set display fields, never its title or the clear user', async () => {
     const logger = (await import('../../utils/logger.js')).default;
     const seen = [];
     const original = logger.info;
@@ -519,7 +519,10 @@ describe('tool runner checks (S10)', () => {
       const { toolDisplayOf, startedDisplayOf } = await import('../../utils/toolDisplay.js');
       assert.equal(seen.length, 1);
       assert.equal(seen[0].origin, 'mcp');
-      assert.equal(seen[0].userId, 'alice');
+      // The caller is named as telemetry.spans.userIdMode allows: by default
+      // a pseudonym, never the login in clear.
+      assert.equal(seen[0].userId, undefined);
+      assert.equal(JSON.stringify(seen[0]).includes('alice'), false);
       const display = toolDisplayOf(integrationTool);
       for (const key of ['activityKind', 'activityOrigin']) {
         assert.deepEqual(seen[0][key], display[key], key);
