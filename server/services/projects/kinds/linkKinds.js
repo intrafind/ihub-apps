@@ -20,6 +20,12 @@ import { isIFinderConfigured } from '../../integrations/ifinderConfig.js';
 import { ProjectError } from '../projectErrors.js';
 import configCache from '../../../configCache.js';
 import { webPageKind } from './webPageKind.js';
+import {
+  ifinderDocumentIdSchema,
+  ifinderFiltersSchema,
+  ifinderSortSchema
+} from '../../../validators/ifinderBrowserSchema.js';
+import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../../integrations/ifinderGrant.js';
 
 /** The web page kind, registered with the link kinds it was one of before #3622. */
 export const urlKind = webPageKind;
@@ -76,17 +82,24 @@ export const pageKind = registerItemKind({
 });
 
 /**
- * The search profile an iFinder item is read in, checked like a profile picked
- * in the chat input (`iFinderScopes.validateScope`): the caller's own and within
- * the admin's allow-list. A profile the installation pins replaces the one sent.
- * An item without a profile is read in the default and needs no check.
+ * What every iFinder item is checked for before it is added or its reference
+ * changes: the adder's groups grant the iFinder integration
+ * (`ifinderGrant.js`), and the search profile it is read in is one the adder
+ * may search, checked like a profile picked in the chat input
+ * (`iFinderScopes.validateScope`): the caller's own and within the admin's
+ * allow-list. A profile the installation pins replaces the one sent. An item
+ * without a profile is read in the default and needs no profile check.
  *
  * @param {Object} ref - The checked reference.
  * @param {{user?: Object}} ctx
  * @returns {Promise<{ref: Object}|null>}
- * @throws {ProjectError} `SOURCE_FORBIDDEN` for a profile the caller may not search.
+ * @throws {ProjectError} `INTEGRATION_NOT_GRANTED` for a user whose groups do not grant
+ *   iFinder; `SOURCE_FORBIDDEN` for a profile the caller may not search.
  */
 async function checkSearchProfile(ref, { user } = {}) {
+  if (!checkIFinderGrant(user)) {
+    throw new ProjectError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
   if (!ref?.searchProfile) return null;
   const { default: iFinderScopes } = await import('../../integrations/scopes/iFinderScopes.js');
   const check = await iFinderScopes.validateScope({
@@ -115,7 +128,8 @@ export const ifinderDocumentKind = registerItemKind({
   enabled: ifinderConfigured,
   refSchema: z
     .object({
-      documentId: z.string().trim().min(1).max(500),
+      // The one iFinder document id rule (≤ 1024, no query syntax characters).
+      documentId: ifinderDocumentIdSchema,
       searchProfile: z.string().trim().max(200).optional(),
       maxLength: z.number().int().positive().max(1_000_000).optional()
     })
@@ -139,7 +153,12 @@ export const ifinderQueryKind = registerItemKind({
       query: z.string().trim().max(1000).prefault(''),
       searchProfile: z.string().trim().max(200).optional(),
       maxResults: z.number().int().min(1).max(100).optional(),
-      maxLength: z.number().int().positive().max(1_000_000).optional()
+      maxLength: z.number().int().positive().max(1_000_000).optional(),
+      // Accepted and stored, not used yet: the project browser saves a search
+      // with its filters and order in a later release. Accepting them a release
+      // earlier keeps a rollback to this release able to read such a search.
+      filters: ifinderFiltersSchema.optional(),
+      sort: ifinderSortSchema.optional()
     })
     .strict(),
   prepare: checkSearchProfile,
