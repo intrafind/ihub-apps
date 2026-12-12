@@ -752,8 +752,7 @@ export default function registerAdminBrowserExtensionRoutes(app) {
       logger.info('Browser extension package downloaded', {
         component: 'AdminBrowserExtension',
         format: 'zip',
-        extensionId: cfg.signingKey.extensionId,
-        userId: req.user?.id || 'admin'
+        extensionId: cfg.signingKey.extensionId
       });
     }
   );
@@ -805,8 +804,7 @@ export default function registerAdminBrowserExtensionRoutes(app) {
       logger.info('Browser extension package downloaded', {
         component: 'AdminBrowserExtension',
         format: 'crx',
-        extensionId: cfg.signingKey.extensionId,
-        userId: req.user?.id || 'admin'
+        extensionId: cfg.signingKey.extensionId
       });
     }
   );
