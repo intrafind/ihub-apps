@@ -18,6 +18,7 @@ export * from './endpoints/exports';
 export * from './endpoints/scheduledTasks';
 export * from './endpoints/projects';
 export * from './endpoints/integrationPicker';
+export * from './endpoints/ifinderBrowser';
 export * from './endpoints/usage';
 export * from './endpoints/aiAcknowledgement';
 export * from './endpoints/artifactLibraries';

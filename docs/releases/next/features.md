@@ -25,6 +25,22 @@ iFinder, or from a timeout.
 
 **Learn more:** [Telemetry → Metrics](../../telemetry.md#metrics)
 
+## Projects: add up to 200 iFinder documents in one request
+
+**For:** developers · **Available:** on by default
+
+`POST /api/projects/{projectId}/items` and `POST /api/admin/projects/{id}/items` take
+`{ "items": [...] }` with up to 200 iFinder documents. iHub checks with iFinder, with the caller's
+rights, that each document exists, names it after its iFinder title, and adds what fits in one
+write.
+
+- The answer lists the documents `added`, the ones the project held already (`alreadyMember`) and
+  the ones `skipped`, each with its reason: not found, a search profile the caller may not use, or
+  no room left.
+- One invalid entry refuses the whole batch with `400`, and nothing is written.
+
+**Learn more:** [Projects → API](../../projects.md#adding-ifinder-documents-in-one-request)
+
 ## Projects: iFinder documents with unusual ids can be added
 
 **For:** users · **Available:** on by default
