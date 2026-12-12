@@ -304,6 +304,9 @@ export class ToolRunner {
    * @param {Object} [request.args] - The call's arguments; repaired from `call` when left out
    * @param {AbortSignal} [request.signal] - The caller's abort signal; reaches integration
    *   tools
+   * @param {string} [request.idempotencyKey] - `<runId>:<callId>`, the same for every attempt
+   *   of one call (`AgentLoop`); reaches integration tools (`options.idempotencyKey`, a
+   *   native connector's `ctx.idempotencyKey`)
    * @param {Object} request.toolContext - What the caller vouches for:
    * @param {string} request.toolContext.origin - `chat`, `schedule`, `inference`, `subagent`, `mcp`,
    *   `a2a` (logged, and the audit source of a refused call)
@@ -334,7 +337,7 @@ export class ToolRunner {
    * @returns {Promise<unknown>} The tool's result
    * @throws {ToolCallRefusedError} When a check refuses the call
    */
-  async execute(call, { toolId, toolDef, args, signal, toolContext } = {}) {
+  async execute(call, { toolId, toolDef, args, signal, toolContext, idempotencyKey } = {}) {
     const context = toolContext || {};
     if (!isValidId(toolId)) {
       throw new ToolCallRefusedError(TOOL_REFUSAL_CODES.INVALID_TOOL_ID, 'Invalid tool id');
@@ -424,6 +427,10 @@ export class ToolRunner {
 
     const options = {};
     if (signal) options.signal = signal;
+    // `<runId>:<callId>`: the same for every attempt of one call (`AgentLoop`).
+    if (typeof idempotencyKey === 'string' && idempotencyKey) {
+      options.idempotencyKey = idempotencyKey;
+    }
     if (typeof context.onMcpAppResult === 'function') {
       options.onMcpAppResult = context.onMcpAppResult;
     }

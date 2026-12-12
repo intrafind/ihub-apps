@@ -193,8 +193,13 @@ export async function startAppRunEnv({
         description: 'Look up a record',
         parameters: { type: 'object', properties: { key: { type: 'string' } } },
         run: (args, ctx) => {
-          // The scope the call ran in (#3050), when the run is bound to one.
-          toolRuns.lookup.push({ ...args, scope: ctx?.scope?.id ?? null });
+          // The scope the call ran in (#3050), when the run is bound to one, and
+          // the idempotency key the connector got (`<runId>:<callId>`).
+          toolRuns.lookup.push({
+            ...args,
+            scope: ctx?.scope?.id ?? null,
+            idempotencyKey: ctx?.idempotencyKey ?? null
+          });
           return {
             found: args.key,
             sources: [

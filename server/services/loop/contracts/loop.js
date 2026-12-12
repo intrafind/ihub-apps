@@ -196,6 +196,43 @@ export const llmRequestSchema = z.object({
   maxRetries: z.number().int().nonnegative().optional()
 });
 
+/**
+ * What the loop does with a call it finds in `resume.pendingCalls` before its
+ * first model call:
+ *
+ * - `run`: run the call now, through the seams, with its arguments
+ *   (`call.function.arguments`): the call a person approved, a call that
+ *   stopped on a missing connection.
+ * - `result`: run nothing; `result` is the call's result (a refused approval,
+ *   a result that is already recorded).
+ */
+export const RESUME_DISPOSITIONS = Object.freeze(['run', 'result']);
+
+/** One call of a resumed turn that has no result in the transcript yet. */
+export const pendingCallSchema = z.object({
+  /** The call as the model made it: `{ id, type: 'function', function: { name, arguments } }`. */
+  call: z.object({
+    id: z.string().min(1),
+    type: z.literal('function').prefault('function'),
+    function: z.object({ name: z.string().min(1), arguments: z.string().prefault('{}') })
+  }),
+  disposition: z.enum(RESUME_DISPOSITIONS),
+  /** The call's result (disposition `result`): a string, or a value serialised as JSON. */
+  result: z.any().optional()
+});
+
+/**
+ * Continue a turn that stopped (an approval, a connect): the transcript to go
+ * on from, and the calls in it that have no result yet, in the order the loop
+ * handles them. Its tool message for such a call is a placeholder that the
+ * call's result replaces.
+ */
+export const loopResumeSchema = z.object({
+  /** The transcript to continue; the request's own `messages` when absent. */
+  messages: z.array(z.any()).optional(),
+  pendingCalls: z.array(pendingCallSchema).prefault([])
+});
+
 export const loopRequestSchema = z.object({
   runId: z.string().optional(),
   kind: z.enum(RUN_KINDS).prefault('chat'),
@@ -211,14 +248,8 @@ export const loopRequestSchema = z.object({
   language: z.string().prefault('en'),
   /** Free-form correlation refs (chatId, appId, executionId, nodeId, profileId …). */
   refs: z.record(z.any()).prefault({}),
-  /** Resume from a paused step (interaction answered). */
-  resume: z
-    .object({
-      interactionId: z.string(),
-      step: z.number().int().nonnegative(),
-      completedCallIds: z.array(z.string()).prefault([])
-    })
-    .optional()
+  /** Continue a turn that stopped (see `loopResumeSchema`). */
+  resume: loopResumeSchema.optional()
 });
 
 export const loopResultSchema = z.object({

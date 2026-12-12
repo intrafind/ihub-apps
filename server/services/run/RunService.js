@@ -656,12 +656,13 @@ export class RunService {
           // Seams read the run's context here; it is frozen.
           meta: { run },
           seams,
-          executeTool: (call, { toolId, toolDef, args, signal }) =>
+          executeTool: (call, { toolId, toolDef, args, signal, idempotencyKey }) =>
             svc.toolRunner.execute(call, {
               toolId,
               toolDef,
               args,
               signal,
+              idempotencyKey,
               toolContext: {
                 origin,
                 // The approval seam above refuses a gated call: nobody can approve here.
@@ -838,12 +839,13 @@ export class RunService {
             meta: { ...host.meta, run },
             seams,
             channel: host.channel ?? null,
-            executeTool: (call, { toolId, toolDef, args, info, signal }) =>
+            executeTool: (call, { toolId, toolDef, args, info, signal, idempotencyKey }) =>
               svc.toolRunner.execute(call, {
                 toolId,
                 toolDef,
                 args,
                 signal,
+                idempotencyKey,
                 toolContext: { ...host.toolContext(info), origin: spec.caller || 'chat', run }
               })
           })

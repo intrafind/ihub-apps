@@ -656,9 +656,13 @@ test('connectResumeMessages appends the stored step after the history and does n
   assert.equal(out[0].content, 'Q');
   // An app without chat history: the stored question is put back in front.
   assert.equal(connectResumeMessages([], transcript, { question: 'Q2' })[0].content, 'Q2');
-  const resume = loopResumeOf([{ id: 'c1', name: 'n', args: { a: 1 } }]);
-  assert.deepEqual(resume.toolCalls[0].args, { a: 1 });
-  assert.equal(resume.toolCalls[0].toolCall.function.arguments, '{"a":1}');
+  const pending = loopResumeOf([{ id: 'c1', name: 'n', args: { a: 1 } }]);
+  assert.deepEqual(pending, [
+    {
+      call: { id: 'c1', type: 'function', function: { name: 'n', arguments: '{"a":1}' } },
+      disposition: 'run'
+    }
+  ]);
 });
 
 // ───────────────────────── review follow-ups ─────────────────────────

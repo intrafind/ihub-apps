@@ -43,6 +43,7 @@ import { sameId } from '../../utils/resourceDependants.js';
 import { pausedTurnQuestion, pausedTurnTranscript } from './chatToolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { logAudit } from '../AuditLogService.js';
+import { callToRun } from '../loop/loopResume.js';
 
 const COMPONENT = 'ChatConnectResume';
 
@@ -234,18 +235,15 @@ export function connectResumeMessages(llmMessages, transcript, { question = null
   return out;
 }
 
-/** What the loop's `resume.toolCalls` takes for the stored calls of one integration. */
+/**
+ * The pending calls of the loop's `resume` (`services/loop/loopResume.js`) for
+ * the stored calls of one integration: each runs again, in order.
+ *
+ * @param {Array<{id: string, name: string, args?: Object}>} calls
+ * @returns {Array<{call: Object, disposition: 'run'}>}
+ */
 export function loopResumeOf(calls) {
-  return {
-    toolCalls: calls.map(call => ({
-      toolCall: {
-        id: call.id,
-        type: 'function',
-        function: { name: call.name, arguments: JSON.stringify(call.args || {}) }
-      },
-      args: call.args || {}
-    }))
-  };
+  return calls.map(call => callToRun(call));
 }
 
 /** Remove the record from the chat; never fatal. */

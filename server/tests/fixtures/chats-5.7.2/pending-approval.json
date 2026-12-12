@@ -1,0 +1,41 @@
+{
+  "toolApproval": {
+    "grants": [],
+    "pending": {
+      "interactionId": "approve-set-by-the-test",
+      "runId": "chat-00000000-0000-4000-8000-000000000572",
+      "call": {
+        "id": "call_1",
+        "name": "dangerous",
+        "toolId": "dangerous",
+        "args": {
+          "target": "ACME-12"
+        }
+      },
+      "transcript": [
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "call_1",
+              "type": "function",
+              "function": {
+                "name": "dangerous",
+                "arguments": "{\"target\":\"ACME-12\"}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "call_1",
+          "name": "dangerous",
+          "content": "{\"status\":\"awaiting_approval\",\"message\":\"This action needs the user’s approval. Nothing was sent; the turn is paused until they approve or reject it.\",\"interactionId\":\"approve-set-by-the-test\"}"
+        }
+      ],
+      "question": "Please change ACME-12",
+      "createdAt": "2026-10-01T09:00:00.000Z"
+    }
+  }
+}
