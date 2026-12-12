@@ -6,9 +6,13 @@
  * capability of its definition; `services/integrations/documentAccess.js`):
  *
  *   GET /api/integrations/:integration/files                        the probe
- *   GET /api/integrations/:integration/files/:id[?scope=]           the document's details
- *   GET /api/integrations/:integration/files/:id/content[?scope=&format=]
+ *   GET /api/integrations/:integration/files/:id[?scope=&appId=]    the document's details
+ *   GET /api/integrations/:integration/files/:id/content[?scope=&format=&appId=]
  *   GET /api/integrations/:integration/files/:id/content/:filename  the same bytes under a name
+ *
+ * `appId` (optional) names the app the document was found for: a connector may accept a scope
+ * that app pins or defaults to (iFinder: its search profile) although it is not one the user may
+ * pick. It is passed to the connector only when the request carries it.
  *
  * The document is a resource of the integration: its id is a path segment (URL-encoded, as
  * iFinder's own API takes it), which leaves room for more under `/files/:id` and for a listing
@@ -86,6 +90,17 @@ function refOf(req) {
 }
 
 /**
+ * What a request adds to the connector call besides the reference: `{ appId }` when it names
+ * an app (`?appId=`), else nothing. Throws a 400 for an app id of an unusable shape.
+ */
+function appOf(req) {
+  const { appId } = req.query;
+  if (appId === undefined) return {};
+  if (typeof appId !== 'string' || !isValidId(appId)) throw badRequest('Invalid appId parameter');
+  return { appId };
+}
+
+/**
  * The content, named by the request's `:filename` when the integration named it neither in a
  * `Content-Disposition` nor as `fileName`, encoded so that any name is a valid header.
  */
@@ -120,7 +135,10 @@ function failureOf(error, what) {
       : (CODE_BY_STATUS[status] ?? 'BAD_REQUEST');
   return new ServiceError(code, error?.message || `Integration ${what} failed`, {
     status,
-    cause: error
+    cause: error,
+    // What the connector says the user may ask for instead (`available` profiles of a refused
+    // `INTEGRATION_SCOPE_NOT_ALLOWED`).
+    ...(error?.details && typeof error.details === 'object' ? { details: error.details } : {})
   });
 }
 
@@ -144,9 +162,10 @@ router.get(
     }
     const provider = await resolve(req);
     const ref = refOf(req);
+    const app = appOf(req);
     let content;
     try {
-      content = await provider.content({ ref, user: req.user, format });
+      content = await provider.content({ ref, user: req.user, format, ...app });
     } catch (error) {
       throw failureOf(error, 'content');
     }
@@ -158,11 +177,12 @@ router.get(
 router.get('/:integration/files/:id', authRequired, async (req, res) => {
   const provider = await resolve(req);
   const ref = refOf(req);
+  const app = appOf(req);
   if (typeof provider.metadata !== 'function') {
     throw new ServiceError('DOCUMENT_DETAILS_UNAVAILABLE', 'This integration has no details');
   }
   try {
-    const details = await provider.metadata({ ref, user: req.user });
+    const details = await provider.metadata({ ref, user: req.user, ...app });
     recordSourceAction(documentProviderCategory(req.params.integration), 'details');
     return res.json(details);
   } catch (error) {

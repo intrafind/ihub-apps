@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What the iFinder project browser's inputs refuse (slice S1a, security review
+ * #11 and reviewer nits), before anything is stored or sent to iFinder:
+ *
+ *   - a filter value or folder level with a control character (C0 with
+ *     U+001F, DEL, C1) or a format character (`\p{Cf}`: zero-width characters,
+ *     bidirectional overrides);
+ *   - a date range end that is no calendar day, or a range that ends before it
+ *     starts;
+ *   - a `filters` list longer than 8 KiB in UTF-8 bytes (not characters);
+ *   - a search profile id longer than 200 characters on the picker's metadata
+ *     lookup, which is refused, not cut to another id.
+ */
+const { ifinderFiltersSchema, MAX_FILTERS_JSON_BYTES } =
+  await import('../validators/ifinderBrowserSchema.js');
+
+const accepts = filters => ifinderFiltersSchema.safeParse(filters).success;
+
+describe('Given a value filter, when a value holds an invisible or control character, then it is refused', () => {
+  test.each([
+    ['U+001F, the folder separator', 'Ada\u001fGrace'],
+    ['a NUL', 'Ada\u0000'],
+    ['DEL', 'Ada\u007f'],
+    ['a C1 control (NEL)', 'Ada\u0085'],
+    ['a C1 control (CSI)', 'Ada\u009b'],
+    ['a zero-width space', 'Ada\u200bGrace'],
+    ['a right-to-left override', '\u202eAda'],
+    ['a byte order mark', '\ufeffAda']
+  ])('%s', (_label, value) => {
+    expect(accepts([{ facet: 'creators.keyword', values: [value] }])).toBe(false);
+  });
+
+  test.each([
+    ['a folder level with a zero-width joiner', ['Legal', 'Con\u200dtracts']],
+    ['a folder level with a C1 control', ['Legal\u0090']]
+  ])('%s', (_label, node) => {
+    expect(accepts([{ facet: 'navigationTree', node }])).toBe(false);
+  });
+
+  test('the control case: values in any script, with spaces and punctuation, are accepted', () => {
+    expect(
+      accepts([
+        { facet: 'creators.keyword', values: ['Ada Lovelace', 'Müller, Jörg', '山田 太郎'] },
+        { facet: 'navigationTree', node: ['Recht & Verträge', 'Q1/2026'] }
+      ])
+    ).toBe(true);
+  });
+});
+
+describe('Given a date range filter, when its ends are not calendar days or out of order, then it is refused', () => {
+  const range = value => [{ facet: 'modificationDate', range: value }];
+
+  test.each([
+    ['30 February', { from: '2026-02-30' }],
+    ['month 13', { to: '2026-13-01' }],
+    ['day 00', { from: '2026-01-00' }],
+    ['29 February of a common year', { from: '2025-02-29' }],
+    ['an end before the start', { from: '2026-03-02', to: '2026-03-01' }]
+  ])('%s', (_label, value) => {
+    expect(accepts(range(value))).toBe(false);
+  });
+
+  test.each([
+    ['one day', { from: '2026-03-01', to: '2026-03-01' }],
+    ['29 February of a leap year', { from: '2024-02-29' }],
+    ['an open end', { from: '2026-01-01' }],
+    ['an open start', { to: '2026-12-31' }]
+  ])('%s is accepted', (_label, value) => {
+    expect(accepts(range(value))).toBe(true);
+  });
+});
+
+describe('Given a filters list, when its size is counted, then UTF-8 bytes count, not characters', () => {
+  /** One value filter of `valueChars` characters of `char`, in values of at most 400. */
+  function filtersOf(char, valueChars) {
+    const values = [];
+    for (let left = valueChars; left > 0; left -= 400)
+      values.push(char.repeat(Math.min(400, left)));
+    return [{ facet: 'creators.keyword', values }];
+  }
+
+  test('a list under 8 KiB in characters but over it in bytes is refused', () => {
+    // 4200 characters of `ä` are 8400 bytes, plus the JSON around them.
+    const filters = filtersOf('ä', 4200);
+    expect(JSON.stringify(filters).length).toBeLessThan(MAX_FILTERS_JSON_BYTES);
+    expect(Buffer.byteLength(JSON.stringify(filters), 'utf8')).toBeGreaterThan(
+      MAX_FILTERS_JSON_BYTES
+    );
+    expect(accepts(filters)).toBe(false);
+  });
+
+  test('the same number of ASCII characters is accepted', () => {
+    expect(accepts(filtersOf('a', 4200))).toBe(true);
+  });
+});
+
+describe('Given the picker metadata lookup, when the profile id is longer than 200 characters, then it answers 400 before any iFinder call', () => {
+  const ADA = {
+    id: 'user-ada',
+    name: 'ada',
+    email: 'ada@example.com',
+    groups: ['authenticated']
+  };
+  let h;
+  let metadata;
+
+  beforeAll(async () => {
+    const { createHarness } = await import('./helpers/ifinderTierHarness.js');
+    h = await createHarness({ users: [ADA] });
+    metadata = h.handlersFor('get', '/api/projects/pickers/ifinder/metadata');
+  });
+  afterAll(() => h?.close());
+  beforeEach(() => {
+    h.reset();
+    h.ifinder.addDocument('doc-a', { title: 'Lease agreement' });
+    h.ifinder.reset();
+  });
+
+  test('201 characters are a 400 BAD_REQUEST', async () => {
+    const res = await h.drive(metadata, {
+      user: ADA,
+      query: { documentId: 'doc-a', profile: 'p'.repeat(201) }
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.code).toBe('BAD_REQUEST');
+    expect(h.ifinder.requests).toEqual([]);
+  });
+
+  test('the control case: 200 characters reach the profile check', async () => {
+    const res = await h.drive(metadata, {
+      user: ADA,
+      query: { documentId: 'doc-a', profile: 'p'.repeat(200) }
+    });
+    expect(res.statusCode).not.toBe(400);
+  });
+});
