@@ -212,7 +212,7 @@ describe('ProvenanceStore', () => {
 
   it('contains no output text anywhere on disk', async () => {
     const text =
-      'ZQXJ-secret-marker-9f3a This sentence must never be written to the provenance store anywhere.';
+      'ZQUX-secret-marker-9f3a This sentence must never be written to the provenance store anywhere.';
     await store.record(make(text));
     // Even a record built with the text still hidden in an unexpected field is cut down.
     const sneaky = { ...make(text), text, content: text, prompt: text };
@@ -230,7 +230,7 @@ describe('ProvenanceStore', () => {
     const touched = [];
     for (const file of files) {
       const raw = await fs.readFile(file, 'utf8');
-      if (raw.includes('ZQXJ')) touched.push(file);
+      if (raw.includes('ZQUX')) touched.push(file);
       for (let i = 0; i + 20 <= text.length; i += 5) {
         assert.equal(raw.includes(text.slice(i, i + 20)), false, `${file} holds text`);
       }

@@ -112,10 +112,7 @@ export default function registerAdminEuAiActConformityRoutes(app) {
         actor,
         statementVersion: STATEMENT_VERSION
       });
-      logger.warn('EU AI Act features switched off', {
-        component: 'EuAiActConformity',
-        actor: actor.id
-      });
+      logger.warn('EU AI Act features switched off', { component: 'EuAiActConformity' });
       logAudit({
         req,
         action: 'toggle',
