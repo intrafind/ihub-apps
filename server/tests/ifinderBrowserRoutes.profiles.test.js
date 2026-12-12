@@ -371,6 +371,26 @@ describe('E2 GET /api/integrations/ifinder/profiles/{profileId}', () => {
     expect(labelsOf('ihub.ifinder.profile_config.fallbacks')).toEqual([]);
   });
 
+  // Security L4 (S4a review): a field no filter can name is never offered as
+  // a facet (`filterCompiler.js` `isCompilableField`).
+  test('Given a profile whose facetConfig lists _index, _id and OR among its facets, when the user reads it, then they are left out and the others kept, in order, with source ifinder', async () => {
+    standIn.state.configuration = configurationOf([
+      source('contracts', 'Verträge (SharePoint)', {
+        isDefault: true,
+        facets: facetConfig({
+          standard: ['_index', 'application.keyword', 'OR', 'creators.keyword', '_id', 'AND']
+        })
+      })
+    ]);
+    const res = await get(app.url, '/profiles/contracts?lang=en', AS_ADA);
+    expect(res.status).toBe(200);
+    expect(res.body.source).toBe('ifinder');
+    expect(res.body.facets.map(facet => facet.id)).toEqual([
+      'application.keyword',
+      'creators.keyword'
+    ]);
+  });
+
   test('Given a profile without a facet block, when the user reads it in English, then the answer is profile-config-fallback.json and the fallback counter rises by 1 (unavailable)', async () => {
     const res = await get(app.url, '/profiles/offers?lang=en', AS_ADA);
     expect(res.status).toBe(200);

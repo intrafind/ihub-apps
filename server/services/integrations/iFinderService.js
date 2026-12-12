@@ -387,6 +387,9 @@ class IFinderService {
   /**
    * Search for documents in iFinder
    * @param {Object} params - Search parameters
+   * @param {boolean} [params.logDocumentKeys=false] - Log the field names of
+   *   the first hit at info (`Metadata raw doc keys`, `Metadata empty keys`):
+   *   the diagnostic of `getMetadata`, which sets it. No other caller does.
    * @param {boolean} [params.queryLogging=true] - Whether iFinder writes the search
    *   to its query log. `false` sends `query_logging=disable`; leaving the parameter
    *   out would not do, since iFinder then logs the search.
@@ -451,6 +454,7 @@ class IFinderService {
     sort,
     filter,
     queryLogging = true,
+    logDocumentKeys = false,
     signal,
     progress = true
   }) {
@@ -576,8 +580,10 @@ class IFinderService {
         });
       }
 
-      // Diagnostic logging for metadata queries (_id: lookups)
-      if (query.startsWith('_id:') && data.results?.length > 0) {
+      // Diagnostic logging for metadata lookups: only when the caller asks
+      // (`getMetadata`), not for every `_id:` query (a restore of the
+      // project browser, the title and existence checks of project items).
+      if (logDocumentKeys && data.results?.length > 0) {
         const rawDoc = data.results[0].document || {};
         const rawKeys = Object.keys(rawDoc);
         const emptyKeys = rawKeys.filter(k => {
@@ -937,6 +943,7 @@ class IFinderService {
       maxResults: 1,
       searchProfile,
       returnFields: projectedFields,
+      logDocumentKeys: true,
       queryLogging: false,
       signal,
       progress

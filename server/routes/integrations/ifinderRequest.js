@@ -58,6 +58,8 @@ export const IFINDER_ABORT_GRACE_MS = 250;
  * @param {string} [options.component='ProjectPickers'] - The log component of the caller.
  * @param {(res: import('express').Response, body: Object) => void} [options.send] - Sends the
  *   answer; `res.json(body)` when omitted. A route with an ETag sends its own.
+ * @param {'search'|'restore'} [options.searchKind] - E3's `ihub.ifinder.search_kind`;
+ *   left out, the metrics carry no such label.
  * @returns {Promise<void>}
  *
  * @example
@@ -70,7 +72,7 @@ export async function runIFinderRequest(
   operation,
   mapping,
   work,
-  { component = 'ProjectPickers', send = (response, body) => response.json(body) } = {}
+  { component = 'ProjectPickers', send = (response, body) => response.json(body), searchKind } = {}
 ) {
   const startedAt = performance.now();
   const seconds = () => (performance.now() - startedAt) / 1000;
@@ -86,24 +88,34 @@ export async function runIFinderRequest(
     );
   } catch (error) {
     if (clientLeft()) {
-      recordIFinderBrowserRequest({ operation, outcome: 'aborted' });
+      recordIFinderBrowserRequest({ operation, outcome: 'aborted', searchKind });
       logger.debug('The client left before iFinder answered', { component, operation });
       return;
     }
     if (!isIFinderFailure(error)) {
-      recordIFinderBrowserRequest({ operation, outcome: 'other', seconds: seconds() });
+      recordIFinderBrowserRequest({ operation, outcome: 'other', seconds: seconds(), searchKind });
       throw error;
     }
     // The outcome of the answer the caller gets: a 400 of a query call is
     // `invalid_query` only once the route's mapping (`queryPointer`) applies.
     const answer = toServiceError(error, mapping);
-    recordIFinderBrowserRequest({ operation, outcome: outcomeOf(answer), seconds: seconds() });
+    recordIFinderBrowserRequest({
+      operation,
+      outcome: outcomeOf(answer),
+      seconds: seconds(),
+      searchKind
+    });
     throw answer;
   }
   if (clientLeft()) {
-    recordIFinderBrowserRequest({ operation, outcome: 'aborted' });
+    recordIFinderBrowserRequest({ operation, outcome: 'aborted', searchKind });
     return;
   }
-  recordIFinderBrowserRequest({ operation, outcome: result.outcome || 'ok', seconds: seconds() });
+  recordIFinderBrowserRequest({
+    operation,
+    outcome: result.outcome || 'ok',
+    seconds: seconds(),
+    searchKind
+  });
   send(res, result.body);
 }

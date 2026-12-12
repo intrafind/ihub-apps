@@ -111,6 +111,16 @@ describe('Given a SERVER span of the iFinder browser profile routes', () => {
     expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/profiles');
     expect(span.name).toBe('GET /api/integrations/ifinder/profiles');
   });
+
+  test('when E3 searches, then the path names no id and is left as it is (query and profile travel in the body)', () => {
+    const span = exported(SpanKind.SERVER, 'POST /api/integrations/ifinder/documents/_search', {
+      'http.target': '/api/integrations/ifinder/documents/_search',
+      'url.path': '/api/integrations/ifinder/documents/_search',
+      'http.route': '/api/integrations/ifinder/documents/_search'
+    });
+    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/documents/_search');
+    expect(span.name).toBe('POST /api/integrations/ifinder/documents/_search');
+  });
 });
 
 describe('Given a CLIENT span of an iFinder call', () => {
@@ -131,6 +141,18 @@ describe('Given a CLIENT span of an iFinder call', () => {
     expect(span.attributes['url.full']).toBe(
       'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/_search'
     );
+  });
+
+  test('when the browser search (E3) pages with facets, then the profile is replaced and the query string is dropped', () => {
+    const query =
+      'size=20&from=20&return_fields=id&return_facets=sourceName.keyword&sort=modificationDate%3Adesc&query_logging=enable';
+    const span = exported(SpanKind.CLIENT, 'POST', {
+      'url.full': `https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/${PROFILE}/_search?${query}`
+    });
+    expect(span.attributes['url.full']).toBe(
+      'https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/{profile}/_search'
+    );
+    expect(sentinelsIn(span)).toEqual([]);
   });
 });
 
