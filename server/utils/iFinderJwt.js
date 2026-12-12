@@ -8,6 +8,7 @@ import configCache from '../configCache.js';
 import tokenStorageService from '../services/TokenStorageService.js';
 import credentialService from '../services/CredentialService.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getIFinderConfig as getInstalledIFinderConfig } from '../services/integrations/ifinderConfig.js';
 
 /**
@@ -270,15 +271,18 @@ export function generateIFinderJWT(user, options = {}) {
   const algorithm = iFinderConfig.useOidcKeyPair ? 'RS256' : iFinderConfig.algorithm || 'RS256';
   const issuer = getEffectiveIssuer(iFinderConfig);
 
-  // The subject (an e-mail or a login name), the display name and the user id
-  // are personal data: no log line carries them, at any level.
-  logger.debug('Generating iFinder JWT', {
-    component: 'iFinderJwt',
-    scope,
-    issuer,
-    expiresIn,
-    useOidcKeyPair: iFinderConfig.useOidcKeyPair
-  });
+  // The subject is what iFinder matches its users against. It is named as
+  // telemetry.spans.userIdMode allows; to read it in clear while diagnosing a
+  // wrong jwtSubjectField, switch the mode to `clear` for the investigation.
+  logger.info(
+    `Generating iFinder JWT with scope '${scope}', issuer '${issuer}', expiresIn ${expiresIn}s`,
+    {
+      component: 'iFinderJwt',
+      useOidcKeyPair: iFinderConfig.useOidcKeyPair,
+      jwtSubjectField: iFinderConfig.jwtSubjectField || 'email',
+      ...userLogFields(payload.sub, 'subject')
+    }
+  );
 
   const signOptions = {
     algorithm,
@@ -295,8 +299,10 @@ export function generateIFinderJWT(user, options = {}) {
 
   logger.debug('iFinder JWT claims and sign options', {
     component: 'iFinderJwt',
+    // Claim names only: the values of sub and name identify the user.
     claims: Object.keys(payload),
     scope: payload.scope,
+    ...userLogFields(payload.sub, 'subject'),
     signOptions: {
       algorithm: signOptions.algorithm,
       expiresIn: signOptions.expiresIn,

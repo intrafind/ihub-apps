@@ -62,6 +62,96 @@ an error, the feature does not help: repair the connection or the iFinder servic
 works.
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
+## Server: log lines name the user by pseudonym, not by login
+
+**For:** admins · operators · **Action:** required after upgrading, only if you search logs by
+user
+
+**Affects you if:** your saved log queries or alerts (console, `logs/app.log`, Loki or another log
+store) filter on the `userId`, `username` or `email` field, or on a login in the message text.
+
+Log lines carried the user's login, email address or Windows name in clear text. Every log line
+now follows **Admin → Telemetry → User on spans**, also when telemetry is off:
+
+- **Pseudonymised** (default): `user.hash`, the same value as on the user's spans. No `userId`,
+  `username` or `email`.
+- **Not recorded**: no user.
+- **Clear text user id**: `userId` in the local log, as before. Logs exported through OpenTelemetry
+  (to Loki, for example) carry the login as `user.id`.
+
+This covers the user of a request and the lines that name a user themselves: sign-ins (NTLM,
+LDAP, OIDC, proxy), OAuth tokens and consents, integrations, MCP, workflows, voice and admin
+actions. A line that names a second person, such as the account an admin changed, names them by
+role: `target.user.hash` (or `targetUserId` in clear text mode) next to the admin's `user.hash`;
+the account whose tokens, consents or connections were revoked is `account.user.hash`. An actor
+that is not a person (dynamic client registration, user deletion, an agent or a run) is written in
+clear as `actorKind`. The iFinder JWT subject is no longer in the message text; it is `subject.user.hash`. The audit log
+is not changed.
+
+**What to do:**
+
+1. Switch log queries on `userId`, `username` or `email` to `user.hash` (and `target.user.hash`
+   for admin actions on an account). A user's spans show their `user.hash`. With **Not recorded**
+   there is no `user.hash`: choose **Pseudonymised** first, where your policy allows it.
+2. Or choose **Clear text user id**, where your works agreement allows it. Lines that used to
+   carry `username` or `email` then carry the `userId`; queries on exported logs use `user.id`.
+
+**If you do nothing:** queries on `userId`, `username` or `email` find nothing.
+**Configure:** `telemetry.spans.userIdMode`: `pseudonymised` (default), `off` or `clear`; no
+restart needed.
+**Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip),
+[Logging → Logging a user yourself](../../logging.md#logging-a-user-yourself-userlogfields)
+
+## Upgrade checklist
+
+**For:** admins · operators
+
+Go through the lists, skip the lines that do not apply to you, and open the linked entry for the
+details.
+
+### Required
+
+| Check | Affects you if |
+| --- | --- |
+| [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+
+### Recommended
+
+| Check | Affects you if |
+| --- | --- |
+| [Back up `contents/config/ui.json`, then check the look](#ihub-6-the-intrafind-look-is-the-standard-for-every-install) | you upgrade an existing iHub |
+| [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
+| [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
+| [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
+| [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
+
+## Proxy: URL patterns are matched without the query string
+
+**For:** admins · **Action:** recommended, only if a URL pattern matches the query string or ends in `$`
+
+**Affects you if:** a pattern in **Admin → Security → Outbound Proxy** (`proxy.urlPatterns`) matches
+text after `?` or `#`, such as `api-version=` or a full URL with its query, or ends in `$`.
+
+Each pattern was tested against the whole URL, query string included, so text a user typed, such as
+an iFinder search, could decide whether a request went through the proxy. Patterns now see the URL
+cut at its first `?` or `#`; everything before it is tested as before.
+
+The change works in both directions:
+
+- **A pattern that matched only through the query now misses.** `openai\.azure\.com.*api-version=`
+  no longer matches, so those requests go direct.
+- **A pattern anchored at the end of the path now matches requests with a query.** `/models$`
+  used to miss `/v1/models?stream=1`; now that request goes through the proxy.
+
+**What to do:** rewrite query patterns to match the host or the path, for example
+`openai\.azure\.com` instead of `openai\.azure\.com.*api-version=`. Check patterns ending in `$`
+and confirm the requests they now also match should use the proxy.
+
+**If you do nothing:** requests that matched only through their query string go direct instead of
+through the proxy; where the network allows outbound traffic only through the proxy, they fail.
+Requests to a path a `$` pattern names now use the proxy even when they carry a query.
+**Learn more:** [Proxy configuration → `proxy.urlPatterns`](../../proxy-configuration.md#proxyurlpatterns)
+
 ## iHub 6: the IntraFind look is the standard for every install
 
 **For:** admins · **Action:** recommended before and after upgrading; check your custom CSS

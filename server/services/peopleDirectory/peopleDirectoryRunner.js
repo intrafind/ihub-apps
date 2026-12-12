@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { throttledRun } from '../../requestThrottler.js';
 import { DiagnosticsReport, STATUS } from '../integrations/integrationDiagnostics.js';
 import { DirectoryConnectionError, openDirectoryConnection } from './connection.js';
@@ -98,7 +99,7 @@ export async function runPeopleDirectoryTool(tool, params = {}, deps = {}) {
       component: COMPONENT,
       directoryId,
       action,
-      userId: params.user?.id || null
+      ...userLogFields(params.user?.id)
     });
     throw new Error(`Tool ${tool.id} is not available`);
   }
@@ -118,7 +119,7 @@ export async function runPeopleDirectoryTool(tool, params = {}, deps = {}) {
       component: COMPONENT,
       directoryId,
       action,
-      userId: params.user?.id || null,
+      ...userLogFields(params.user?.id),
       resultCount: resultCount(result),
       durationMs: Date.now() - startedAt
     });
@@ -128,7 +129,8 @@ export async function runPeopleDirectoryTool(tool, params = {}, deps = {}) {
       directoryId,
       action,
       query: params.query,
-      personId: params.personId
+      // The person looked up (a directory DN), as telemetry.spans.userIdMode allows.
+      ...userLogFields(params.personId, 'target')
     });
     return result;
   } catch (error) {
@@ -139,7 +141,7 @@ export async function runPeopleDirectoryTool(tool, params = {}, deps = {}) {
       component: COMPONENT,
       directoryId,
       action,
-      userId: params.user?.id || null,
+      ...userLogFields(params.user?.id),
       code: error?.code,
       step: error?.step,
       error: error?.message,

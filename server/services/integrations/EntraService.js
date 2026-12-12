@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { getEntraConfig, isEntraConfigured } from './entraConfig.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 /**
  * What a cached token was acquired with. The secret goes in as a hash so a
@@ -15,6 +16,21 @@ import logger from '../../utils/logger.js';
 function tokenCacheKey(cfg) {
   const secretHash = createHash('sha256').update(cfg.clientSecret).digest('hex');
   return `${cfg.tenantId}|${cfg.clientId}|${secretHash}`;
+}
+
+/**
+ * A Graph endpoint as a log line may carry it: the user segment of
+ * `/users/<id or UPN>/…` replaced by `{user}` and the query string dropped,
+ * since a UPN is a person's login and a `$filter` such as
+ * `startswith(displayName,'<name>')` carries the name searched for. Group and
+ * team ids are directory object ids, not people, and stay.
+ *
+ * @param {string} endpoint - Graph path below the API root, e.g. `/users/a@b/manager`
+ * @returns {string} e.g. `/users/{user}/manager`
+ */
+export function graphEndpointForLog(endpoint) {
+  const path = String(endpoint).split('?')[0];
+  return path.replace(/^\/users\/[^/]+/, '/users/{user}');
 }
 
 /**
@@ -129,13 +145,16 @@ class EntraService {
 
       if (!response.ok) {
         if (response.status === 404) {
-          logger.info('Resource not found at endpoint', { component: 'EntraService', endpoint });
+          logger.info('Resource not found at endpoint', {
+            component: 'EntraService',
+            endpoint: graphEndpointForLog(endpoint)
+          });
           return null;
         }
         const errorData = await response.json().catch(() => ({}));
         logger.error('Error calling Graph API endpoint', {
           component: 'EntraService',
-          endpoint,
+          endpoint: graphEndpointForLog(endpoint),
           error: errorData
         });
         return null;
@@ -148,7 +167,7 @@ class EntraService {
     } catch (error) {
       logger.error('Error calling Graph API endpoint', {
         component: 'EntraService',
-        endpoint,
+        endpoint: graphEndpointForLog(endpoint),
         error
       });
       return null;
@@ -156,7 +175,8 @@ class EntraService {
   }
 
   async findUser(name) {
-    logger.info('Searching for user', { component: 'EntraService', name });
+    // The search term is a person's name (or part of one), not an id: not logged.
+    logger.info('Searching for user', { component: 'EntraService' });
     const encodedName = encodeURIComponent(name);
     const endpoint = `/users?$filter=startswith(displayName,'${encodedName}') or startswith(mail,'${encodedName}')&$select=id,displayName,mail,jobTitle,department,officeLocation`;
     const result = await this._makeGraphRequest(endpoint);
@@ -164,17 +184,26 @@ class EntraService {
   }
 
   async getAllUserDetails(userId) {
-    logger.info('Getting all details for user', { component: 'EntraService', userId });
+    logger.info('Getting all details for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     return this._makeGraphRequest(`/users/${userId}`);
   }
 
   async getUserManager(userId) {
-    logger.info('Getting manager for user', { component: 'EntraService', userId });
+    logger.info('Getting manager for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     return this._makeGraphRequest(`/users/${userId}/manager`);
   }
 
   async getUserPhotoBase64(userId) {
-    logger.info('Getting photo for user', { component: 'EntraService', userId });
+    logger.info('Getting photo for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     const photoBuffer = await this._makeGraphRequest(`/users/${userId}/photo/$value`, {
       responseType: 'arraybuffer'
     });
@@ -182,7 +211,10 @@ class EntraService {
   }
 
   async getUserGroups(userId) {
-    logger.info('Getting groups for user', { component: 'EntraService', userId });
+    logger.info('Getting groups for user', {
+      component: 'EntraService',
+      ...userLogFields(userId, 'target')
+    });
     const endpoint = `/users/${userId}/memberOf?$select=id,displayName,description,resourceProvisioningOptions`;
     const result = await this._makeGraphRequest(endpoint);
     const teams = result?.value.filter(group =>
