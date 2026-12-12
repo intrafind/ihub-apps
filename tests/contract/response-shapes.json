@@ -6542,20 +6542,31 @@
       "source": "string"
     }
   },
+  "GET /api/runs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/runs/:runId": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/events": {
     "skipped": "streams"
   },
   "GET /api/runs/:runId/evidence": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/evidence/content/:sha256": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/interactions": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/scheduled-tasks": {
     "status": 200,

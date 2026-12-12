@@ -587,6 +587,37 @@ test.describe('Accessibility — a user project page', () => {
   });
 });
 
+// Activity (#3782): a preview feature that ships switched off, so `/activity` is not in
+// CLEAN_PAGES (with the feature off the path shows the "not found" page, and the scan would pass
+// on the wrong page). The test switches it on, checks that the page itself is there, scans it with
+// the sidebar's Activity entry, and puts the feature back. The page with rows in both sections is
+// scanned in tests/e2e-agents/activity.spec.js, where a run can be held open.
+test.describe('Accessibility — the Activity page', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  test('/activity should not have critical or serious accessibility violations', async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    const features = await page.request.get('/api/admin/features');
+    const wasOn = (await features.json()).features?.find(f => f.id === 'activity')?.enabled;
+    await page.request.put('/api/admin/features', { data: { activity: true } });
+    try {
+      await gotoSettled(page, '/activity');
+      expect(new URL(page.url()).pathname).toBe('/activity');
+      await expect(page.getByRole('heading', { level: 1, name: 'Activity' })).toBeVisible();
+      await expect(page.getByTestId('activity-needs-you')).toBeVisible();
+      await expectNoBlockingViolations(page, 'Activity page');
+    } finally {
+      if (wasOn !== true) {
+        await page.request.put('/api/admin/features', { data: { activity: false } });
+      }
+    }
+  });
+});
+
 // The iFinder search page (/search): only offered with an iFinder installation
 // whose search page is on, so a plain load of the route would scan the 404.
 // The installation points at the iFinder stand-in, and the page is scanned once

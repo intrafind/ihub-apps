@@ -4,6 +4,7 @@
 /**
  * Run routes — the unified runtime's HTTP surface (concept §5.4–§5.6).
  *
+ *   GET    /api/runs                                  the signed-in user's own running and waiting runs
  *   GET    /api/runs/:runId                           run metadata (owner, admin, or anonymous-run id possession)
  *   GET    /api/runs/:runId/events?cursor=&lt;c&gt;       ledger events (`view=sse` → SSE v2 envelopes for re-sync)
  *   DELETE /api/runs/:runId                           erase a run with cascade (owner, or admin: audited)
@@ -20,7 +21,9 @@
  *
  * An admin lists, and stops, every run through `/api/admin/runs`
  * (`routes/admin/runs.js`), where each stop is audited. `GET /api/runs` is
- * not served until it lists the signed-in user's own runs.
+ * the caller's own list (the Activity page, feature `activity`): it takes no
+ * user, owner or "mine" parameter, and lists the caller's runs whatever is
+ * sent (`services/run/myActivity.js`).
  *
  * Workflow executions and agent runs are ledger runs too (runId === executionId),
  * so a paused `human` node is answered here; the answer resumes the execution
@@ -28,7 +31,9 @@
  *
  * @module routes/runs
  */
-import { limitFrom, offsetCursor, offsetFromCursor } from '../utils/pagination.js';
+import { limitFrom, offsetCursor, offsetFromCursor, pageOfList } from '../utils/pagination.js';
+import { requireFeature } from '../featureRegistry.js';
+import { listMyActivity } from '../services/run/myActivity.js';
 import { authRequired } from '../middleware/authRequired.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId, isValidId } from '../utils/pathSecurity.js';
@@ -238,6 +243,65 @@ export async function queuedChatRun(
  */
 export default function registerRunRoutes(app, deps = {}) {
   const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
+
+  /**
+   * @swagger
+   * /api/runs:
+   *   get:
+   *     summary: The signed-in user's own running and waiting runs
+   *     description: >-
+   *       What runs for the caller and what waits for them (the Activity page): chat answers,
+   *       runs of their scheduled tasks and workflow runs that run or wait to start, runs that
+   *       wait for the caller's approval or answer, and runs that ended as `needs_attention`
+   *       and wait for the caller's choice. Only the caller's own runs: the server reads every
+   *       source by the caller's id, and there is no parameter for another user (an admin lists
+   *       every run through `GET /api/admin/runs`). Every other query parameter is ignored.
+   *       Sorted 'Needs you' first, then 'Running', newest activity first in each.
+   *
+   *       A row carries `section` (`needs_you` or `running`), `kind` with `kindLabelKey` and
+   *       the English `kindLabel`, `title`, `chatId`, `taskId`, `target` (where the row opens:
+   *       `{ type: 'chat', appId, chatId, runId }`, `{ type: 'task', taskId }` or
+   *       `{ type: 'workflow', executionId }`), `state`, `stalled`, `stopping`, `runsAs` (`{ type: 'user', self: true }`),
+   *       `startedAt`, `lastActivityAt`, `reason` and `expectedAction` (each
+   *       `{ labelKey, params, text }`; `reason` also has a `code`), `actions[]`
+   *       (`{ id: 'open' | 'stop' | 'retry', labelKey, text }`; a `stop` also has `via`, where
+   *       the stop is sent: `{ type: 'run', runId }` for `POST /api/runs/{runId}/human-events`,
+   *       `{ type: 'task_run', taskId, taskRunId }` for
+   *       `POST /api/scheduled-tasks/{taskId}/runs/{taskRunId}/_cancel`) and `childCount`, the
+   *       runs it started that have not ended. A row never carries message text or tool arguments.
+   *       Behind the feature `activity`.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ items, nextCursor, counts: { needsYou, running } }`; `counts` are for the whole
+   *           list, not the page.
+   *       400: { description: The cursor is not valid (INVALID_CURSOR) }
+   *       403:
+   *         description: >-
+   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   */
+  app.get(
+    buildServerPath('/api/runs'),
+    authRequired,
+    requireFeature('activity'),
+    async (req, res) => {
+      if (isAnonymousUser(req.user)) {
+        throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');
+      }
+      // Only `limit` and `cursor` are read: nothing in the query names whose runs these are.
+      const limit = limitFrom(req.query.limit, { fallback: 100, max: 200 });
+      const { rows, counts } = await listMyActivity(req.user, deps.activity);
+      const page = pageOfList(rows, { limit, cursor: req.query.cursor });
+      res.json({ ...page, counts });
+    }
+  );
 
   app.get(buildServerPath('/api/runs/:runId'), authRequired, async (req, res) => {
     const { runId } = req.params;

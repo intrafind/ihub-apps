@@ -130,7 +130,21 @@ const CHAT_SUITES =
 /** @type {ReadonlyArray<InventoryRow>} */
 export const ROUTE_INVENTORY = Object.freeze([
   // ── /api/runs ────────────────────────────────────────────────────────────
-  // `GET /api/runs` is not served: the admin's list moved to `/api/admin/runs`.
+  {
+    // The caller's own list (the Activity page): no parameter names another
+    // user, so every signed-in caller gets 200 with their own runs only
+    // (server/tests/myActivityRoute.test.js asserts the content); an anonymous
+    // caller has no list.
+    route: 'GET /api/runs',
+    cases: [
+      {
+        check: 'the caller’s own runs (listMyActivity)',
+        intent: 'read',
+        expect: statuses(200, 200, 200, 403, 403),
+        probe: {}
+      }
+    ]
+  },
   {
     route: 'GET /api/runs/:runId',
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]

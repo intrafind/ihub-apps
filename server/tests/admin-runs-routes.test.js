@@ -369,10 +369,18 @@ describe('GET /api/admin/runs', () => {
 });
 
 describe('GET /api/runs', () => {
-  it('is not served: the admin list moved to /api/admin/runs', async () => {
-    for (const caller of [admin, { user: USERS.owner }]) {
-      const res = await h.send('get', '/api/runs', caller);
-      assert.equal(res.status, 404);
+  it('is no longer the admin list: an admin gets their own runs only (Activity, #3782)', async () => {
+    const { running, gate } = await runningAndQueued();
+    try {
+      // The admin list holds alice's run; the caller's own list of the admin does not.
+      const listed = await h.send('get', '/api/admin/runs', admin);
+      assert.ok(listed.body.items.some(row => row.runId === running.runId));
+      const res = await h.send('get', '/api/runs', admin);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.deepEqual(res.body.items, []);
+      assert.equal('persisted' in res.body, false);
+    } finally {
+      gate.release();
     }
   });
 });
