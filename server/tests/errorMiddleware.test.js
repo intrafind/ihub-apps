@@ -153,6 +153,65 @@ describe('toErrorResponse', () => {
     assert.equal(body.errors[1].pointer, '/c');
   });
 
+  it('writes the code a schema set on its check (params.code) for a ZodError entry', () => {
+    const result = z
+      .object({
+        value: z.string().refine(value => !value.includes('\u0007'), {
+          error: 'No control characters',
+          params: { code: 'UNSUPPORTED_CHARACTERS' }
+        })
+      })
+      .safeParse({ value: 'a\u0007' });
+    const { body } = toErrorResponse(result.error);
+    assert.deepEqual(body.errors, [
+      { pointer: '/value', code: 'UNSUPPORTED_CHARACTERS', message: 'No control characters' }
+    ]);
+  });
+
+  it("keeps Zod's own code for every ZodError entry without params.code, as other routes answer", () => {
+    const schema = z.strictObject({
+      type: z.string(),
+      big: z.string().max(2),
+      small: z.array(z.number()).min(1),
+      format: z.string().email(),
+      choice: z.enum(['a', 'b']),
+      union: z.union([z.string(), z.number()]),
+      refined: z.string().refine(value => value === 'ok', 'Not ok'),
+      // `params` without a code, or with a code that is no string, changes nothing.
+      noCode: z.string().refine(value => value === 'ok', { error: 'No', params: { hint: 1 } }),
+      badCode: z.string().refine(value => value === 'ok', { error: 'No', params: { code: 7 } })
+    });
+    const result = schema.safeParse({
+      type: 1,
+      big: 'abc',
+      small: [],
+      format: 'x',
+      choice: 'c',
+      union: true,
+      refined: 'no',
+      noCode: 'no',
+      badCode: 'no',
+      extra: 1
+    });
+    const { body } = toErrorResponse(result.error);
+    assert.deepEqual(
+      body.errors.map(entry => entry.code),
+      result.error.issues.map(issue => issue.code)
+    );
+    assert.deepEqual(body.errors.map(entry => entry.code).sort(), [
+      'custom',
+      'custom',
+      'custom',
+      'invalid_format',
+      'invalid_type',
+      'invalid_union',
+      'invalid_value',
+      'too_big',
+      'too_small',
+      'unrecognized_keys'
+    ]);
+  });
+
   it('moves details.issues of a ServiceError into errors, and leaves other details alone', () => {
     const listed = toErrorResponse(
       new ServiceError('VALIDATION_FAILED', 'Invalid task', {

@@ -6,10 +6,12 @@
  *
  * Both reach the service from model tool calls, and a model that lost the id
  * of a document it listed earlier passes the title, the file name or the
- * deep link instead. These specs pin down that such a value is refused with
- * a hint that says what to pass, that getMetadata always fetches the hit's
- * own `id` and refuses a hit that is a different document, and that the
- * default metadata projection covers authors and dates.
+ * deep link instead. These specs pin down that a link is refused with a hint
+ * that says what to pass; that a title, which may be an id (ids may hold
+ * spaces), is looked up quoted and escaped and answered "not found" with the
+ * same hint; that getMetadata always fetches the hit's own `id` and refuses a
+ * hit that is a different document; and that the default metadata projection
+ * covers authors and dates.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,25 +39,28 @@ async function withSearch(stub, fn) {
   }
 }
 
-test('looksLikeDocumentId: an opaque token yes, a title or link no', () => {
+test('looksLikeDocumentId: an opaque token or an id with spaces yes, a link no', () => {
   assert.equal(looksLikeDocumentId('onedrive-d4HF8X5AZOWTbeGW'), true);
   assert.equal(looksLikeDocumentId('fileshare_ab12.cd34'), true);
-  assert.equal(looksLikeDocumentId('Präsentation IntraFind Software AG'), false);
+  // Ids may hold spaces (Confluence Data Center, custom ids of the Indexing
+  // API), so a title can no longer be told from an id by its shape: iFinder
+  // answers it with a 404 that carries the hint (see below).
+  assert.equal(looksLikeDocumentId('Präsentation IntraFind Software AG'), true);
   assert.equal(looksLikeDocumentId('https://ifinder.sharepoint.com/sites/x/Doc.aspx'), false);
   assert.equal(looksLikeDocumentId('file://fs01/Public/report.pptx'), false);
   assert.equal(looksLikeDocumentId(''), false);
   assert.equal(looksLikeDocumentId(42), false);
 });
 
-test('getContent refuses a title before any request is made', async () => {
+test('getContent refuses a link before any request is made', async () => {
   await assert.rejects(
     iFinderService.getContent({
-      documentId: 'Präsentation IntraFind Software AG',
+      documentId: 'file://fs01/Public/report.pptx',
       chatId: CHAT,
       user: USER
     }),
     error => {
-      assert.match(error.message, /Invalid document ID "Präsentation IntraFind Software AG"/);
+      assert.match(error.message, /Invalid document ID "file:\/\/fs01\/Public\/report.pptx"/);
       assert.ok(error.message.includes(DOCUMENT_ID_HINT));
       return true;
     }
@@ -70,20 +75,38 @@ test('getContent refuses a title before any request is made', async () => {
   );
 });
 
-test('getMetadata refuses a title with the same hint', async () => {
+test('Given a title passed as a document id, when getMetadata looks it up, then it is one quoted id and "not found" carries the hint', async () => {
+  await withSearch(
+    () => ({ results: [] }),
+    async calls => {
+      await assert.rejects(
+        iFinderService.getMetadata({
+          documentId: 'Schulungsangebot 2026 (Entwurf)',
+          chatId: CHAT,
+          user: USER
+        }),
+        error => {
+          assert.match(error.message, /^Document not found: Schulungsangebot 2026 \(Entwurf\)\./);
+          assert.ok(error.message.includes(DOCUMENT_ID_HINT));
+          return true;
+        }
+      );
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].query, '_id:"Schulungsangebot 2026 \\(Entwurf\\)"');
+    }
+  );
+});
+
+test('getMetadata refuses an id with a line break before any search', async () => {
   await withSearch(
     () => {
       throw new Error('search must not run');
     },
     async calls => {
       await assert.rejects(
-        iFinderService.getMetadata({
-          documentId: 'Schulungsangebot 2026',
-          chatId: CHAT,
-          user: USER
-        }),
+        iFinderService.getMetadata({ documentId: 'doc\nid', chatId: CHAT, user: USER }),
         error => {
-          assert.match(error.message, /Invalid document ID format "Schulungsangebot 2026"/);
+          assert.match(error.message, /Invalid document ID format/);
           assert.ok(error.message.includes(DOCUMENT_ID_HINT));
           return true;
         }
@@ -111,7 +134,8 @@ test('getMetadata queries by _id, always projects the id and returns the hit', a
       });
 
       assert.equal(calls.length, 1);
-      assert.equal(calls[0].query, '_id:"onedrive-d4HF8X5AZOWTbeGW"');
+      // Quoted, `-` escaped: the term iFinder builds (ParameterHelper.escapeSpecialChar).
+      assert.equal(calls[0].query, '_id:"onedrive\\-d4HF8X5AZOWTbeGW"');
       assert.equal(calls[0].maxResults, 1);
       assert.deepEqual(calls[0].returnFields, DEFAULT_METADATA_FIELDS);
       assert.equal(metadata.documentId, 'onedrive-d4HF8X5AZOWTbeGW');

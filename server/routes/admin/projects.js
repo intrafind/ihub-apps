@@ -23,6 +23,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { auditItemName, auditPublished } from '../../services/projects/projectAudit.js';
+import { countedAdd } from '../../services/projects/itemLinkTelemetry.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import {
@@ -721,9 +722,9 @@ export default function registerAdminProjectsRoutes(app) {
       }
       const project = await loadAdminProject(req);
       const body = parseBody(addItemSchema, req);
-      const { item, project: stored } = await getProjectService().addItem(project.id, body, {
-        user: req.user
-      });
+      const { item, project: stored } = await countedAdd({ kind: body.kind, origin: 'admin' }, () =>
+        getProjectService().addItem(project.id, body, { user: req.user })
+      );
       logAudit({
         req,
         action: 'create',
