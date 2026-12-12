@@ -22,8 +22,9 @@
  * `{ wait: { kind, id } }` for a run that waits (an approval). `signal`
  * aborts the run: a stop request, or the server shutting down.
  *
- * Today one source exists: a scheduled run (`scheduledTask`). Chat turns,
- * event wakes, sub-agents and workflow steps follow.
+ * Two sources exist: a scheduled run (`scheduledTask`) and the turn of a
+ * kept chat (`app`, `services/chat/chatTurnJob.js`). Event wakes, sub-agents
+ * and workflow steps follow.
  *
  * @module services/run/jobs/recipes
  */
@@ -152,6 +153,35 @@ export function createScheduledTaskHost({ deps = () => ({}) } = {}) {
 export const scheduledTaskHost = createScheduledTaskHost();
 
 registerRecipe(SCHEDULED_TASK_SOURCE, scheduledTaskHost);
+
+/** The source of a chat turn's recipe: `{ source: 'app', appId, chatId, messageId }`. */
+export const APP_TURN_SOURCE = 'app';
+
+/**
+ * The host of a chat turn's job: the turn is rebuilt from its stored question
+ * and the turn snapshot on it (`prepareTurn`) and run (`runPreparedTurn`).
+ */
+export const appTurnHost = Object.freeze({
+  async execute(params) {
+    const { executeChatTurnJob } = await import('../../chat/chatTurnJob.js');
+    return executeChatTurnJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { chatTurnJobEnded } = await import('../../chat/chatTurnJob.js');
+    await chatTurnJobEnded(head, end);
+  },
+
+  async onPaused(head, { code }, executor) {
+    // A person's turn never waits for a sign-in: the person is there. A claim
+    // that would pause it ends it instead.
+    await executor.cancel(head.runId, { by: 'system', code });
+    const { chatTurnJobEnded } = await import('../../chat/chatTurnJob.js');
+    await chatTurnJobEnded(head, { state: 'cancelled', code });
+  }
+});
+
+registerRecipe(APP_TURN_SOURCE, appTurnHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from

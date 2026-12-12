@@ -35,12 +35,12 @@ import {
 import { aiAcknowledgementRequired } from '../../middleware/aiAcknowledgementRequired.js';
 
 import ChatService from '../../services/chat/ChatService.js';
+import { principalRefOf, refusalError } from '../../services/chat/chatTurnStart.js';
 import {
-  prepareTurn,
-  principalRefOf,
-  refusalError,
-  runPreparedTurn
-} from '../../services/chat/chatTurnStart.js';
+  configureChatTurnJobs,
+  startChatTurn,
+  stopChatJob
+} from '../../services/chat/chatTurnJob.js';
 import { authorizeChat } from '../../services/chat/chatAccess.js';
 import { emitFailedRun } from '../../services/chat/failedRun.js';
 import validate from '../../validators/validate.js';
@@ -75,7 +75,7 @@ function refusal(status, message, { code, details } = {}) {
  * @param {import('express').Request} req
  * @returns {boolean}
  */
-function wantsEventStream(req) {
+export function wantsEventStream(req) {
   const accept = req.get?.('accept') || '';
   return (
     /\btext\/event-stream\b/i.test(accept) &&
@@ -159,10 +159,32 @@ export function turnRequestOf(req) {
  */
 function answerTurnAsJson(res, chatId, outcome) {
   if (outcome.status === 'failed') {
-    res.json({ status: 'error', message: outcome.error.message, code: outcome.error.code });
-  } else if (outcome.status === 'ran') {
+    res.json({
+      status: 'error',
+      message: outcome.error?.message || 'The answer did not run.',
+      code: outcome.error?.code || 'RUN_FAILED'
+    });
+  } else if (outcome.status !== 'refused') {
+    // A refusal is answered by the route as problem+json once the turn let go.
     res.json({ status: 'streaming', chatId });
   }
+}
+
+/**
+ * The problem a turn that ended before it ran answers on a POST that asked
+ * for a stream, which was never opened: a registered code for each way.
+ */
+function turnNotRunError(outcome) {
+  const code = outcome.error?.code;
+  if (code === 'SUPERSEDED' || code === 'ABORTED') {
+    return new ServiceError('ABORTED', 'The answer was stopped before it started', {
+      status: 409
+    });
+  }
+  if (code === 'QUESTION_MISSING') {
+    return new ServiceError('NOT_FOUND', 'Chat session not found', { status: 404 });
+  }
+  return new ServiceError('INTERNAL_ERROR', 'The answer did not run', { status: 500 });
 }
 
 /**
@@ -237,6 +259,14 @@ export async function settleChatClarifications({ chatId, user, lastMessage }) {
 
 export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }) {
   const chatService = new ChatService();
+  // A chat turn's job that runs in a process that took no request for it runs
+  // with these (`services/chat/chatTurnJob.js`).
+  configureChatTurnJobs({
+    chatService,
+    getLocalizedError,
+    timeoutMs: DEFAULT_TIMEOUT,
+    settleClarifications: settleChatClarifications
+  });
 
   /**
    * @swagger
@@ -815,7 +845,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *       200:
    *         description: >-
    *           The turn ran. JSON: its answer was streamed over the chat's SSE connection.
-   *           `text/event-stream` (when asked for): the turn's frames.
+   *           `text/event-stream` (when asked for): the turn's frames. With
+   *           `platform.runs.chatJobs` on, a stored run that this server process could not take
+   *           at once (no place is free, or another process took it) is answered with JSON
+   *           `{ status: 'streaming', chatId }` at once, also to `text/event-stream`; its
+   *           frames come over the chat's SSE connection.
    *         content:
    *           text/event-stream:
    *             schema:
@@ -874,7 +908,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *                 code:
    *                   type: string
    *       404:
-   *         description: App or model not found
+   *         description: >-
+   *           App or model not found. With `Accept: text/event-stream`, also `NOT_FOUND`
+   *           when the turn's stored run ended before the turn ran because its chat or
+   *           question was gone (the stream was never opened); a JSON request gets
+   *           `200` with `{ status: 'error', code: 'QUESTION_MISSING' }` instead.
    *         content:
    *           application/json:
    *             schema:
@@ -884,6 +922,23 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *                   type: string
    *                 code:
    *                   type: string
+   *       409:
+   *         description: >-
+   *           `CHAT_BUSY` — only when `platform.runs.chatJobs` is on: the answer this
+   *           message stops did not end within 15 seconds, or another message took the
+   *           chat meanwhile (a chat has one run at a time; a second message stops the
+   *           running one and then starts). With the switch off a second message stops
+   *           the running answer and starts at once, as before. With
+   *           `Accept: text/event-stream`, also `ABORTED` when the turn's stored run was
+   *           stopped or superseded by a newer message before the turn ran (the stream
+   *           was never opened); a JSON request gets `200` with
+   *           `{ status: 'error', code }` instead. A turn refused just before it ran
+   *           (for example `CHAT_CONTAINER_CHANGED`) is answered with its own code, as
+   *           JSON and as `text/event-stream`.
+   *       429:
+   *         description: >-
+   *           `RUN_QUEUE_FULL` — the caller has as many runs waiting and running as
+   *           allowed (only when `platform.runs.chatJobs` is on).
    *       500:
    *         description: Internal server error
    *       503:
@@ -907,31 +962,40 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
         ? { open: turn => openChatPostStream({ req, res, ...turn }) }
         : { answer: outcome => answerTurnAsJson(res, chatId, outcome) };
       try {
-        const prepared = await prepareTurn(turnRequestOf(req), {
+        // The turn claims the chat; a turn still running in it is stopped first
+        // (a second message supersedes), and the turn runs as a job
+        // (`services/chat/chatTurnJob.js`).
+        const started = await startChatTurn(turnRequestOf(req), {
           user: req.user,
-          getLocalizedError,
-          settleClarifications: settleChatClarifications,
-          appMemoKey: req
-        });
-        if (prepared.refusal) throw refusalError(prepared.refusal);
-        // An `@workflow` mention: the workflow took the message and runs on the GET stream.
-        if (prepared.answer) {
-          res.json(prepared.answer);
-          return;
-        }
-
-        const outcome = await runPreparedTurn(prepared.turn, {
-          sink,
+          appMemoKey: req,
           chatService,
           getLocalizedError,
+          settleClarifications: settleChatClarifications,
           timeoutMs: DEFAULT_TIMEOUT,
-          // The messages sent into the answer that it did not read become the
-          // next turn, started with this same host once the answer ended.
-          leftover: { settleClarifications: settleChatClarifications }
+          sink,
+          supersede: true
         });
+        if (started.refusal) throw refusalError(started.refusal);
+        // An `@workflow` mention: the workflow took the message and runs on the GET stream.
+        if (started.answer) {
+          res.json(started.answer);
+          return;
+        }
+        // A stored job another process runs: its turn is told on the chat's stream.
+        if (!started.done) {
+          res.json({ status: 'streaming', chatId });
+          return;
+        }
+        const outcome = await started.done;
         // Refused when it was about to run, with no stream to say so: answered
         // here, after the turn let go of the chat.
         if (outcome.status === 'refused' && !outcome.told) throw refusalError(outcome.refusal);
+        // Its stored job ended before the turn ran (the chat or the question
+        // went, a supersede or a stop came first): nothing told the caller.
+        if (!res.headersSent) {
+          if (sink.answer) answerTurnAsJson(res, chatId, outcome);
+          else throw turnNotRunError(outcome);
+        }
       } catch (error) {
         const expected = error instanceof ServiceError || isLLMError(error);
         // Only an unexpected failure is logged here.
@@ -1011,7 +1075,12 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // stop. It no longer is: a persisted turn keeps running after its client
       // is gone, and that is exactly the turn a user needs to be able to stop.
       // Anything in flight for this chat, anywhere in the cluster, qualifies.
-      if (!hasChatClient(chatId) && !isChatDurable(chatId) && !hasActiveChatRequest(chatId)) {
+      const inFlight =
+        hasChatClient(chatId) || isChatDurable(chatId) || hasActiveChatRequest(chatId);
+      // A stored chat turn that waits for its place (`platform.runs.chatJobs`)
+      // has none of these yet: its run is stopped through the chat's run claim.
+      let jobStopped = inFlight ? false : await stopChatJob(chatId, { code: 'CANCELLED' });
+      if (!inFlight && !jobStopped) {
         throw new ServiceError('NOT_FOUND', 'Chat session not found');
       }
 
@@ -1070,6 +1139,13 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // The abort is deliberately the unconditional one — Stop overrides
       // durability, which only ever protects a run from a *disconnect*.
       const aborted = abortChatRequest(chatId, cause);
+      // An open GET stream is no turn: a stored job that still waits for its
+      // place (or has not registered its request yet) is stopped through the
+      // chat's run claim. After the abort, so a running turn keeps the cause
+      // of this stop.
+      if (!aborted && !jobStopped) {
+        jobStopped = await stopChatJob(chatId, { code: 'CANCELLED' });
+      }
 
       // Also cancel any running workflow execution for this chatId
       const workflowCancelled = await cancelChatWorkflow(chatId);
@@ -1088,7 +1164,7 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
       // mark alone, and a mark can outlive the thing it marks by the width of
       // this handler — answering `success: true` there would tell the user a
       // turn was stopped when nothing was found to stop.
-      if (!aborted && !workflowCancelled && !closed) {
+      if (!aborted && !workflowCancelled && !closed && !jobStopped) {
         logger.info('Chat stop found nothing in flight', { component: 'sessionRoutes', chatId });
         throw new ServiceError('NOT_FOUND', 'Chat session not found');
       }

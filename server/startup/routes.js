@@ -126,7 +126,8 @@ const ROUTE_STEPS = [
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
-  app => registerStoredChatRoutes(app),
+  (app, { DEFAULT_TIMEOUT }) =>
+    registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
   app => registerChatShareRoutes(app),
   app => registerShareEmbedPageRoutes(app),
   app => registerArtifactLibraryRoutes(app),

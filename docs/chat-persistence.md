@@ -492,9 +492,11 @@ pseudonym the browser cannot match to its own.
 
 A shared chat keeps only the explanation of a stop (`kind` and `message`): the
 actor, the code path and the worker stay with the owner, in the snapshot and in
-what a viewer receives. A follow-up message supersedes a turn still running on
-another worker of a cluster; the relayed abort names the moment the new turn
-started, so a late arrival never cancels it.
+what a viewer receives. With `platform.runs.chatJobs` off, a follow-up message
+on the app chat POST supersedes a turn still running on another worker of a
+cluster; the relayed abort names the moment the new turn started, so a late
+arrival never cancels it. With the switch on, the follow-up stops the running
+turn and starts only once it has ended (see [Sending a message](#sending-a-message)).
 
 Only kept chats' turns are protected. A temporary chat's turn — an anonymous
 visitor's, an incognito one, any while the history is off — is aborted on
@@ -752,6 +754,10 @@ index can answer "list my chats" without scanning:
     { id, role, content, ts, runId,
       clientMessageId?, usage?, finishReason?, error?, attachments?, artifacts?,
       mcpApps?, sources?,
+      // on the question of a stored run: the turn snapshot it is rebuilt from
+      // (ids and settings only, never sent to a client or a share), see
+      // "How a turn runs" below
+      turn?,
       // inference API turns: on a user message the variables it was rendered
       // with and the rendered text the model saw; on an answer the validated
       // structured output and the model identifier that produced it
@@ -859,6 +865,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 | `GET /api/chats/:chatId/artifacts/:artifactId/provenance` | What the provider embedded in a generated image (its Content Credentials); `404` when no record was kept |
 | `PATCH /api/chats/:chatId` | `{ title }` — rename; capped at 200 characters and marked as user-set. `{ temporary: false }` — keep a temporary chat (there is no way back; not combinable with `projectId` or `attachedProjectIds`) |
 | `DELETE /api/chats/:chatId` | Erase the chat, its transcript and its runs                             |
+| `POST /api/chats/:chatId/messages` | Send one message and start its turn; see [Sending a message](#sending-a-message) |
 
 `GET /api/chats` returns the chat documents exactly as stored. App name, colour
 and icon are joined on the client from the apps list it already holds, so the
@@ -877,6 +884,98 @@ and `PATCH { temporary: false }` answer `503` with
 tell "not configured" from "not found" and hide the history. Reading, the
 artifacts, `DELETE` and every other `PATCH` (rename, projects) answer as long as
 storage is up: they are what temporary chats need.
+
+## Sending a message
+
+`POST /api/chats/:chatId/messages` sends one new message to a chat and starts
+its turn. The body is the one of the app chat POST
+(`POST /api/apps/:appId/chat/:chatId`) with `message` (the one new message)
+instead of `messages`, the app as `appId`, and optionally the sender's
+`clientTimezone`. A new chat starts with its first message.
+
+- **`Accept: application/json`** (or nothing): `202 { runId }` with
+  `Location: /api/runs/{runId}`, at once. The turn goes on without the
+  request; it is told on the chat's stream
+  (`GET /api/apps/:appId/chat/:chatId`) and its run is read through
+  `GET /api/runs/{runId}`.
+- **`Accept: text/event-stream`**: the turn streams on the response, as the app
+  chat POST does with that header; its first frame, `stream/connected`, names
+  the turn's run as `turnRunId` (see [Streaming Events](streaming-events.md)).
+  A stored run that this server process could not take at once (no place is
+  free, it waits in the queue, or another process took it) is answered with
+  `202 { runId }` as JSON as well; its frames come over the chat's stream.
+- **A chat has one run at a time.** A message while an answer is still being
+  written, or while a stored run waits for its place, answers `409 CHAT_BUSY`
+  (problem+json, `details.runId` names the run); so does a message while an
+  answer the app chat POST started without a claim is written. **Stop**
+  (`POST /api/apps/:appId/chat/:chatId/stop`) also ends a run that waits.
+- The app chat POST keeps its contract instead: a second message replaces the
+  running answer. With `platform.runs.chatJobs` off (the default, and always
+  with `chatOnRunService: false`) it does so as in v5.7.2: the new turn starts
+  at once and the running one is stopped. With the switch on it stops the
+  running answer, waits until it has ended (up to 15 seconds) and then starts
+  its own turn; when the running answer does not end in that time, or another
+  message took the chat meanwhile, it answers `409 CHAT_BUSY`. A stored run it
+  could not take at once is answered with `{ status: 'streaming', chatId }` as
+  JSON, also when the request asked for `text/event-stream`; the frames come
+  over the chat's stream.
+- Refusals are those of the app chat POST (`400`, `403`, `404`, `428`, `503`),
+  plus, with `platform.runs.chatJobs` on and for a stored run only,
+  `429 RUN_QUEUE_FULL` when the caller has as many runs waiting and running as
+  `platform.runs.maxQueuedPerUser` allows (see
+  [Usage Limits](usage-limits.md#run-limits)).
+
+### How a turn runs
+
+Both chat routes start a turn the same way (the app chat POST with
+`platform.runs.chatJobs` off skips the claim, see above):
+
+1. **The chat's run claim.** Before anything else the turn claims the chat: a
+   small document in `chat-run-claims`, keyed `<chatId>__<seq>` and filed under
+   the chat's owner, written create-only. Whoever created the highest claim may
+   start a turn; every other message is `CHAT_BUSY`. A claim holds ids only
+   (chat, run, server process, time), never message text. It ends with the
+   turn: with its stored run when the turn is one, by the process that ran it
+   otherwise, and, for a process that ended without saying so, once that
+   process is known to have ended (never because of its age). A chat keeps two
+   claim documents; they are deleted with the chat. The chat's `activeRunId`
+   stays as a field for lists and the client; nothing decides by it. A chat
+   that cannot be claimed (no chat storage) lives in one server process and is
+   checked there.
+2. **The preparation** checks the turn and refuses it as before; a refusal ends
+   the claim. The first message of a new chat that is refused leaves no claim
+   behind.
+3. **The run.**
+   - With `platform.runs.chatJobs` off (the default), the turn runs as an
+     **in-memory run** of the server process that took the request, as before:
+     nothing is stored for it beyond the claim, and it ends with that process.
+   - With `platform.runs.chatJobs` on, the turn of a **kept chat** is a **stored
+     run** (`run-jobs`, kind `chat`, recipe `{ source: 'app', appId, chatId,
+     messageId }`, ids only). The message is stored first, together with a
+     **turn snapshot** (`turn` on the stored message: the model, style, output
+     format, language, client time zone, whether the client draws approval
+     cards, the integrations and files the turn names, the skills and
+     documents it asks for; never a token, a key or text). The run executor
+     takes the run and rebuilds the turn from the stored message and its
+     snapshot, so the turn outlives its request. Integration tokens are not
+     stored: they are resolved again for the user when the run starts. The
+     app's prompt template is not stored either: the snapshot says only that
+     the message carried the app's own template, which is read from the app
+     again (a message with any other template runs in memory). The snapshot
+     never leaves the server: it is not sent to a client, a share or an
+     export.
+   - Always in memory, whatever the switch says: temporary chats, guests and
+     anonymous visitors, programs (OAuth clients, personal API keys), a message
+     that answers a paused turn (an approval, a question, a connect), a
+     message that carries pictures, sound, the item a host shows or what open
+     MCP App views reported, and an app that offers a legacy `workflow_*`
+     tool. The OpenAI-compatible API, MCP and A2A never start stored chat runs.
+   - A stored run is resumable only while the run ledger records
+     (`RunLog.isEnabled()`); the server says so at start. Resuming a turn after
+     a restart is not part of this version: a turn interrupted by a restart
+     ends as before.
+
+The switch rules are in [Platform configuration](platform.md#run-limits-and-switches).
 
 ## Messages for the running answer
 
@@ -1131,14 +1230,18 @@ Temporary chats keep expiring either way.
   the request that sent the message: there is no separate reply to lose, and
   the browser sets no overall time limit on that connection, only a limit of
   60 seconds without data (the server sends a heartbeat every 30).
-- **One in-flight turn per chat, still.** Starting a turn on a chat that is
-  already producing aborts the first one. Two tabs on the same chat cannot
-  corrupt the stored transcript, but they can cut each other off. The aborted
-  turn's partial answer is stored next to the question it was answering rather
-  than after the newer one, and it does not release the chat — the turn that
-  took it over owns `status` and `activeRunId` until it finishes. Durability is
+- **One in-flight turn per chat, still.** With `platform.runs.chatJobs` off
+  (the default) starting a turn on the app chat POST of a chat that is already
+  producing aborts the first one. Two tabs on the same chat cannot corrupt the
+  stored transcript, but they can cut each other off. The aborted turn's
+  partial answer is stored next to the question it was answering rather than
+  after the newer one, and it does not release the chat — the turn that took it
+  over owns `status` and `activeRunId` until it finishes. Durability is
   reference-counted for the same reason: the mark is released when the last
-  turn on the chat ends, not the first.
+  turn on the chat ends, not the first. `POST /api/chats/:chatId/messages`
+  answers `409 CHAT_BUSY` instead, and with the switch on the app chat POST
+  waits for the turn it stopped (see [Sending a message](#sending-a-message)):
+  then the two turns never overlap.
 - **Listing is an in-memory sort.** `DocumentStore.list` orders by key and only
   the owner filter is index-backed, so `GET /api/chats` loads the owner's chat
   documents (an indexed directory read plus one small read each), sorts them by

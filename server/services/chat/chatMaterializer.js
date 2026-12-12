@@ -286,6 +286,8 @@ function failedError(info) {
  *   when that is not the message itself (an `@workflow` turn: the text without the mention)
  * @param {boolean} [params.temporary] - create the chat as a temporary one
  *   (`chatPersistence.resolveChatStorage`); a chat that already exists keeps what it is
+ * @param {boolean} [params.questionStored] - the question is stored already, under `runId`
+ *   (a turn rebuilt from its job, `chatTurnJob.js`): write the turn's patch and no message
  * @param {boolean} [params.onlyWhileClaimed] - the chat was claimed for `runId` before
  *   the turn started (a next turn made of an answer's leftover): write nothing unless
  *   `runId` still holds it, checked under the chat lock
@@ -329,6 +331,7 @@ export async function settleUserTurn({
   titleText = null,
   temporary = false,
   silent = false,
+  questionStored = false,
   onlyWhileClaimed = false
 }) {
   // `chatStored`: the chat exists in the store, so what the turn produces can
@@ -413,8 +416,9 @@ export async function settleUserTurn({
     }
     // A resume after a connect (#3752) claims the chat for its run but stores
     // no user message: nobody wrote one. Without projects nothing above wrote
-    // the turn's patch, so the claim is that patch on its own.
-    if (silent) {
+    // the turn's patch, so the claim is that patch on its own. A turn rebuilt
+    // from its job (`chatTurnJob.js`) stored its question when it was posted.
+    if (silent || questionStored) {
       if (coalesced) await repository.updateChat(chatId, turnPatch);
       return { message: null, refusal: null, chatStored };
     }

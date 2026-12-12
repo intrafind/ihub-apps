@@ -576,7 +576,11 @@ another adds to it. See [Usage Reporting](usage-reporting.md#where-a-call-came-f
 restart) runs chat turns, scheduled runs and `/v1` app turns on the agent loop directly, with
 the seams they had before, and the callers keep their principals as they were (a scheduled
 run of an admin keeps the admin rights). Each turn reads the switch once, when its caller
-starts it, and keeps that answer to its end. It is removed one release after it shipped.
+starts it, and keeps that answer to its end. It is removed one release after it shipped. It also
+turns `platform.runs.chatJobs` off (chat turns as stored runs, see
+[Platform → Run Limits and Switches](platform.md#run-limits-and-switches)), so the app chat POST
+takes no chat run claim and supersedes as in v5.7.2; `POST /api/chats/{chatId}/messages` keeps its
+claim and its `409 CHAT_BUSY`.
 
 **Architecture guards** (`server/tests/architecture/`): no `agentLoop.run(`,
 `new AgentLoop(` or `runTool(` outside `server/services/run/` except

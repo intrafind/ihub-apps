@@ -564,6 +564,14 @@ async function recoverWorkflowsAndStartScheduler() {
   try {
     const { initRunExecutor } = await import('../services/run/jobs/RunExecutor.js');
     initRunExecutor();
+    // How chat turns run (`platform.runs.chatJobs`), said once at start.
+    if (!cluster.isWorker || process.env.WORKER_INDEX === '0') {
+      const [{ logChatJobSwitches }, { default: runLog }] = await Promise.all([
+        import('../services/run/RunService.js'),
+        import('../services/loop/RunLog.js')
+      ]);
+      logChatJobSwitches({ ledgerOn: () => runLog.isEnabled() });
+    }
   } catch (error) {
     logger.error({
       component: 'Server',

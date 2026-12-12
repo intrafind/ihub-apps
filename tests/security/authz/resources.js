@@ -455,7 +455,12 @@ export const RESOURCES = [
         stream: true
       },
       { route: 'POST /api/apps/:appId/chat/:chatId/stop', data: {} },
-      { route: 'GET /api/apps/:appId/chat/:chatId/status' }
+      { route: 'GET /api/apps/:appId/chat/:chatId/status' },
+      {
+        // Another owner's chat answers 404: the turn must not start on it.
+        route: 'POST /api/chats/:chatId/messages',
+        data: { appId: 'chat', message: { role: 'user', content: 'pwned', messageId: 'x2' } }
+      }
     ]
   },
   {
@@ -897,6 +902,17 @@ export const USER_APP_MATRIX = [
     expect: row(404, 200, 200, 200, READ)
   },
   {
+    // The app in the body decides who may send the message.
+    route: 'POST /api/chats/:chatId/messages',
+    data: appId => ({
+      appId,
+      message: { role: 'user', content: 'hello', messageId: 'p2' }
+    }),
+    headers: { accept: 'text/event-stream' },
+    stream: true,
+    expect: row(404, 200, 200, 200, READ)
+  },
+  {
     route: 'PATCH /api/apps/:appId',
     data: { description: { en: 'changed' } },
     ifMatch: true,
@@ -1062,6 +1078,15 @@ export const UNPUBLISHED_APP = [
       method: 'POST',
       url: `/api/apps/${appId}/chat/${randomUUID()}`,
       data: { messages: [{ role: 'user', content: 'hello', messageId: 'u1' }] }
+    })
+  },
+  {
+    // The app is named in the body; without `Accept: text/event-stream`.
+    route: 'POST /api/chats/:chatId/messages',
+    request: appId => ({
+      method: 'POST',
+      url: `/api/chats/${randomUUID()}/messages`,
+      data: { appId, message: { role: 'user', content: 'hello', messageId: 'u2' } }
     })
   },
   {

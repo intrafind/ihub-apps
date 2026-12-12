@@ -1314,7 +1314,7 @@ export const RUN_JOB_EVENTS = Object.freeze([
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
-export const RUN_JOB_KINDS = Object.freeze(['scheduled']);
+export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat']);
 const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
 const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
 

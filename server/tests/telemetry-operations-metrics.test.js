@@ -142,12 +142,14 @@ describe('closed label sets', () => {
   test('the run executor records events by a closed set and the kind of run, never a run or user', () => {
     recordRunJobEvent('admitted', 'scheduled');
     recordRunJobEvent('interrupted', 'scheduled');
+    recordRunJobEvent('done', 'chat');
     recordRunJobEvent('st-1.r2', 'ada');
     recordRunJobSweep('ok', 0.2);
     recordRunJobSweep('alice', 0.1);
     expect(labelsOf('ihub.run_job.events')).toEqual([
       { 'ihub.run_job.event': 'admitted', 'run.kind': 'scheduled' },
       { 'ihub.run_job.event': 'interrupted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'done', 'run.kind': 'chat' },
       { 'ihub.run_job.event': 'other', 'run.kind': 'other' }
     ]);
     expect(labelsOf('ihub.run_job.sweep.duration')).toEqual([

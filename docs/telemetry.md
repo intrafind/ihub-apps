@@ -455,12 +455,14 @@ Users:
   start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
   start). Which step failed is in the audit log (resource `user`) and the server log, never a label
 
-Runs that wait to start or to continue (the run executor, scheduled runs today):
+Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns when
+`platform.runs.chatJobs` is on):
 
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, `recovered` = a claim that stopped before its create, put back
-  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`).
+  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`,
+  `chat`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)

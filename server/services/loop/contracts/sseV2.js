@@ -45,7 +45,12 @@ export const streamConnectedData = z.object({
    * On a chat turn's own POST stream: whether the turn outlives the connection
    * (a kept chat) or ends with it (a temporary one). Decided by the server.
    */
-  durable: z.boolean().optional()
+  durable: z.boolean().optional(),
+  /**
+   * On the POST stream of `POST /api/chats/{chatId}/messages`: the run of the
+   * turn this stream tells (`GET /api/runs/{runId}`).
+   */
+  turnRunId: z.string().optional()
 });
 
 /**

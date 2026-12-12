@@ -744,6 +744,12 @@ test('alice can do what the attackers could not (the routes are reachable)', asy
     await alice.patch(`/api/chats/${ids.chatId}`, { data: { title: 'Renamed' } })
   );
   await expectOk(
+    'send chat message',
+    await alice.post(`/api/chats/${ids.chatId}/messages`, {
+      data: { appId: 'chat', message: { role: 'user', content: 'more', messageId: 'a2' } }
+    })
+  );
+  await expectOk(
     'answer checkpoint',
     await alice.post(`/api/runs/${ids.executionId}/interactions/${ids.interactionId}/answer`, {
       data: { value: 'approve' }
