@@ -18,8 +18,8 @@ browser tab. A script inside it could run on iHub's address.
 A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
 search filters before it asks iFinder.
 
-- Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
-  `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
+- Document ids go to iFinder quoted and escaped, as iFinder does it itself. Ids with control
+  characters or over 1,024 characters are refused.
 - Saved search filters refuse invisible and control characters, dates that do not exist or end
   before they start, and lists over 8 KiB.
 
