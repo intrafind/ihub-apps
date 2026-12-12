@@ -1336,6 +1336,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -1844,6 +1845,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -1854,6 +1856,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2053,6 +2056,7 @@
       "code": "string",
       "detail": "string",
       "details": {},
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2067,6 +2071,7 @@
         "instanceId": "string",
         "reason": "string"
       },
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2299,6 +2304,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2881,6 +2887,7 @@
       "details": {
         "providerId": "string"
       },
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -3444,6 +3451,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -3999,6 +4007,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -4493,6 +4502,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -4503,6 +4513,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5614,6 +5625,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5624,6 +5636,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5643,6 +5656,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5653,6 +5667,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5666,6 +5681,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5676,6 +5692,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5695,6 +5712,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5705,6 +5723,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5721,6 +5740,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5737,6 +5757,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5756,6 +5777,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5766,6 +5788,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5779,6 +5802,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5801,6 +5825,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5811,6 +5836,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5821,6 +5847,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5831,6 +5858,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5860,6 +5888,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5870,6 +5899,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5893,6 +5923,7 @@
           "pointer": "string"
         }
       ],
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6170,6 +6201,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6264,6 +6296,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6274,6 +6307,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6284,6 +6318,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6387,6 +6422,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6954,6 +6990,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -7001,6 +7038,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"

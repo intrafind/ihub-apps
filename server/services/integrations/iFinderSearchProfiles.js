@@ -46,11 +46,36 @@
 import { throttledFetch } from '../../requestThrottler.js';
 import iFinderTokenProvider from './iFinderTokenProvider.js';
 import logger from '../../utils/logger.js';
+import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import { untilAborted } from '../../utils/requestSignal.js';
 
 export const CONFIGURATION_PATH = '/internal-api/v2/search';
 
 /** How long a user's profile list is kept when the caller passes no TTL. */
 export const DEFAULT_CACHE_TTL_MS = 300000;
+
+/**
+ * How long a refusal (403: a user without `fi_ifinder_allow`) is remembered
+ * per user (control C12): a user who opens the picker repeatedly does not send
+ * one refused request after another. Other failures are not remembered.
+ */
+export const NEGATIVE_CACHE_TTL_MS = 60000;
+
+/** The deadline of the shared read when the caller passes no `timeout`. */
+export const DEFAULT_TIMEOUT_MS = 30000;
+
+/**
+ * Wait for the shared read under one caller's signal: a caller that goes away
+ * stops waiting without touching the read others wait for.
+ *
+ * @template T
+ * @param {Promise<T>} promise
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<T>}
+ */
+function waitUnder(promise, signal) {
+  return untilAborted(promise, signal, aborted => fromFailure('profiles', aborted.reason, aborted));
+}
 
 /** The iFinder application whose profile list is read: the searchbar's. */
 export const DEFAULT_APPLICATION = 'ifinder';
@@ -108,33 +133,63 @@ export function parseSearchProfiles(payload) {
   return profiles.map(({ id, name }) => ({ id, name, isDefault: chosen?.id === id }));
 }
 
+/** Whether a failed read is iFinder's refusal (403), the one failure that is remembered. */
+function isRefusal(error) {
+  return error instanceof IFinderError && error.kind === 'http' && error.status === 403;
+}
+
 class IFinderSearchProfiles {
   constructor() {
     /** @type {Map<string, { value: Array, expiresAt: number }>} */
     this.cache = new Map();
     /** @type {Map<string, Promise<Array>>} in-flight reads, keyed as the cache */
     this.inFlight = new Map();
+    /**
+     * Refusals (403), keyed as the cache. Every caller of one user is answered
+     * with the same `Error` instance for the TTL: never attach anything of one
+     * request to it (a request id, a signal, a caller's message).
+     * @type {Map<string, { error: Error, expiresAt: number }>}
+     */
+    this.failures = new Map();
+    /**
+     * Counts the resets. A read writes its answer, its refusal and its end
+     * only while the count is the one it started under: a read that was in
+     * flight when the config was reloaded must not write into the state
+     * after it.
+     */
+    this.generation = 0;
     this.fetch = throttledFetch;
   }
 
-  /** Drop every cached list. Called from the config reload hooks. */
+  /** Drop every cached list and refusal. Called from the config reload hooks. */
   reset() {
+    this.generation += 1;
     this.cache.clear();
     this.inFlight.clear();
+    this.failures.clear();
   }
 
   /**
    * The search profiles the user may search with, cached per user.
+   *
+   * Concurrent reads for one user share one request (single flight). That
+   * request runs with its own deadline (`timeout`) only, never with a
+   * caller's signal: each caller waits for it under its own `signal`, so a
+   * caller that goes away stops waiting without failing the others (finding
+   * K7). A 403 is remembered for {@link NEGATIVE_CACHE_TTL_MS} (control C12);
+   * other failures are not.
    *
    * @param {Object} params
    * @param {Object} params.user - authenticated user; the request is made as them
    * @param {string} params.baseUrl - iFinder base URL
    * @param {string} [params.application] - iFinder application whose assignments are read
    * @param {number} [params.ttlMs] - how long the list is cached
-   * @param {number} [params.timeout] - request timeout in ms
-   * @param {AbortSignal} [params.signal]
+   * @param {number} [params.timeout] - deadline of the shared request in ms
+   * @param {AbortSignal} [params.signal] - this caller's signal; it ends this caller's wait only
    * @returns {Promise<Array<{id: string, name: string, isDefault: boolean}>>}
-   * @throws when iFinder cannot be asked or answers with something unreadable
+   * @throws {IFinderError} when iFinder cannot be asked, refuses, or answers with
+   *   something unreadable (`kind: 'shape'`); `kind: 'aborted'` or `'timeout'`
+   *   when this caller's signal fired
    */
   getUserSearchProfiles({
     user,
@@ -153,27 +208,60 @@ class IFinderSearchProfiles {
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
 
-    const pending = this.inFlight.get(key);
-    if (pending) return pending;
+    const refused = this.failures.get(key);
+    if (refused && refused.expiresAt > Date.now()) return Promise.reject(refused.error);
+    if (refused) this.failures.delete(key);
 
-    const lookup = this.fetchSearchProfiles({ user, baseUrl, application, timeout, signal })
+    const lookup = this.inFlight.get(key);
+    if (lookup) return waitUnder(lookup, signal);
+    // A caller that has gone already starts no read nobody waits for.
+    if (signal?.aborted) return Promise.reject(fromFailure('profiles', signal.reason, signal));
+    return waitUnder(this.startLookup(key, { user, baseUrl, application, ttlMs, timeout }), signal);
+  }
+
+  /**
+   * Start the shared read of one key and register it as in flight. Its
+   * answer, its refusal and its end are written only while no reset() ran
+   * since it started ({@link IFinderSearchProfiles#generation}).
+   *
+   * @private
+   * @returns {Promise<Array>}
+   */
+  startLookup(key, { user, baseUrl, application, ttlMs, timeout }) {
+    const generation = this.generation;
+    const current = () => this.generation === generation;
+    const lookup = this.fetchSearchProfiles({
+      user,
+      baseUrl,
+      application,
+      timeout: timeout || DEFAULT_TIMEOUT_MS
+    })
       .then(profiles => {
-        this.cache.set(key, { value: profiles, expiresAt: Date.now() + ttlMs });
+        if (current()) this.cache.set(key, { value: profiles, expiresAt: Date.now() + ttlMs });
         return profiles;
       })
+      .catch(error => {
+        // iFinder's own refusal only, not a token exchange that wants a new sign-in.
+        if (current() && isRefusal(error)) {
+          this.failures.set(key, { error, expiresAt: Date.now() + NEGATIVE_CACHE_TTL_MS });
+        }
+        throw error;
+      })
       .finally(() => {
-        this.inFlight.delete(key);
+        // Only its own entry: after a reset the key holds the next read.
+        if (this.inFlight.get(key) === lookup) this.inFlight.delete(key);
       });
-
+    // Every waiter may have left; the shared request still settles quietly.
+    lookup.catch(() => {});
     this.inFlight.set(key, lookup);
     return lookup;
   }
 
   /**
-   * One uncached read of the user's profiles.
+   * One uncached read of the user's profiles, with its own deadline.
    * @private
    */
-  async fetchSearchProfiles({ user, baseUrl, application, timeout, signal }) {
+  async fetchSearchProfiles({ user, baseUrl, application, timeout }) {
     const url =
       `${baseUrl.replace(/\/+$/, '')}${CONFIGURATION_PATH}?` +
       new URLSearchParams({
@@ -181,29 +269,38 @@ class IFinderSearchProfiles {
         'searchprofile.applications': application || DEFAULT_APPLICATION
       });
 
-    const response = await this.fetch('iFinderSearchProfiles', url, {
-      method: 'GET',
-      headers: {
-        Authorization: await iFinderTokenProvider.getAuthorizationHeader(user),
-        Accept: 'application/json'
-      },
-      ...(timeout ? { timeout } : {}),
-      ...(signal ? { signal } : {})
-    });
+    const authorization = await iFinderTokenProvider.getAuthorizationHeader(user);
+    let response;
+    try {
+      response = await this.fetch('iFinderSearchProfiles', url, {
+        method: 'GET',
+        headers: { Authorization: authorization, Accept: 'application/json' },
+        ...(timeout ? { timeout } : {})
+      });
+    } catch (error) {
+      throw fromFailure('profiles', error);
+    }
 
     if (!response.ok) {
       // The body is read to free the connection and dropped: a raw upstream
-      // body never goes into a message or a log line.
+      // body never goes into a message or a log line. 403 is a user without
+      // `fi_ifinder_allow`; callers tell it apart by `status`.
       await response.text().catch(() => '');
-      const error = new Error(`Reading the iFinder search profiles failed (${response.status})`);
-      // 403 is a user without `fi_ifinder_allow`; callers tell it apart.
-      error.status = response.status;
-      throw error;
+      throw fromResponse('profiles', response, 'Reading the iFinder search profiles');
     }
 
-    const profiles = parseSearchProfiles(await response.json());
+    let payload;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      throw fromFailure('profiles', error);
+    }
+    const profiles = parseSearchProfiles(payload);
     if (!profiles) {
-      throw new Error('The iFinder configuration response lists no search profiles block');
+      throw new IFinderError('The iFinder configuration response lists no search profiles block', {
+        kind: 'shape',
+        operation: 'profiles'
+      });
     }
 
     logger.debug('Read the iFinder search profiles of a user', {

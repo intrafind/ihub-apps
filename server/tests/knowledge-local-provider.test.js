@@ -25,6 +25,7 @@ import {
   evictItemText
 } from '../services/knowledge/ItemTextService.js';
 import { KnowledgeError } from '../services/knowledge/types.js';
+import { IFinderError } from '../services/integrations/ifinder/IFinderError.js';
 import { createSourceManager } from '../sources/index.js';
 import URLHandler from '../sources/URLHandler.js';
 import {
@@ -919,19 +920,22 @@ describe('Given iFinder items that are not ready, when a reader without the iFin
 });
 
 describe('a link item its source could not hand over', () => {
-  it('is SOURCE_GONE when the message says so, even if it also says forbidden; SOURCE_FORBIDDEN when it only says forbidden', async () => {
+  // An iFinder item is classified by the facts its error carries (status,
+  // kind), never by the message (S1b, K6/C8): a message that says "forbidden"
+  // does not make a 404 a refusal, and an error without facts is SOURCE_FAILED.
+  it('an iFinder item is classified by the status and kind of its error, never by the message', async () => {
     const handler = createSourceManager().getHandler('ifinder');
     const original = handler.getCachedContent;
     const failing = await repo.createUser({ owner: ADA, content: { name: 'Failing' } });
     const cases = [
-      ['404 Not Found', 'SOURCE_GONE'],
-      ['the document is gone', 'SOURCE_GONE'],
-      ['403 Forbidden', 'SOURCE_FORBIDDEN'],
-      ['access denied', 'SOURCE_FORBIDDEN'],
-      ['401 Unauthorized', 'SOURCE_FORBIDDEN'],
-      ['not found: access forbidden', 'SOURCE_GONE'],
-      ['403 Forbidden, then 404', 'SOURCE_GONE'],
-      ['connection reset', 'SOURCE_GONE']
+      [new IFinderError('404 Not Found', { status: 404 }), 'SOURCE_GONE'],
+      [new IFinderError('access forbidden', { status: 404 }), 'SOURCE_GONE'],
+      [new IFinderError('not found', { status: 403 }), 'SOURCE_FORBIDDEN'],
+      [new IFinderError('Unauthorized', { status: 401 }), 'SOURCE_FORBIDDEN'],
+      [new IFinderError('no answer', { kind: 'timeout' }), 'SOURCE_TIMEOUT'],
+      [new Error('403 Forbidden'), 'SOURCE_FAILED'],
+      [new Error('404 Not Found'), 'SOURCE_FAILED'],
+      [new Error('connection reset'), 'SOURCE_FAILED']
     ];
     const items = cases.map((_case, index) => ({
       id: `itm_failing_${index}`,
@@ -946,14 +950,14 @@ describe('a link item its source could not hand over', () => {
     }));
     await repo.mutate(failing.id, p => ({ ...p, items }));
     try {
-      for (const [index, [message, code]] of cases.entries()) {
+      for (const [index, [thrown, code]] of cases.entries()) {
         handler.getCachedContent = async () => {
-          throw new Error(message);
+          throw thrown;
         };
         await assert.rejects(
           getItemText(failing, items[index], { user: ADA, chatId: 'c-failing', language: 'en' }),
           error => error instanceof KnowledgeError && error.code === code,
-          message
+          `${thrown.message} (status ${thrown.status ?? 'none'})`
         );
       }
     } finally {
