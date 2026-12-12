@@ -3,13 +3,20 @@
 
 import { useCallback, useEffect, useId, useImperativeHandle, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import IFinderResultRow from './IFinderResultRow';
+import IFinderResultRow, { RESULT_CARD_CLASS } from './IFinderResultRow';
 import { SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { BUSY_TEXT_AFTER_MS, MAX_RESULTS, PAGE_SIZE } from '../config';
 import { useRovingListbox } from '../hooks/useRovingListbox';
 
 /** Placeholder rows while the first page loads; hidden from screen readers. */
 const SKELETON_ROWS = 5;
+
+/**
+ * The sunken background the result cards sit on, with the gap between them
+ * (UI brief 16). The listbox and the skeleton share it, so the first page
+ * replaces the placeholders without a jump.
+ */
+const CARD_LIST_CLASS = 'flex flex-col gap-2 bg-sunken p-2 sm:p-3';
 
 /**
  * The result list: a multi-select `listbox` with roving focus (frontend.md
@@ -47,6 +54,7 @@ const SKELETON_ROWS = 5;
  * @param {number|null} props.previewedIndex
  * @param {import('react').Ref<{focusIndex: (index: number) => void}>} [props.apiRef]
  *   `focusIndex` focuses a row; ↓ in the query field uses it to enter the list.
+ * @param {boolean} [props.compact=false] - A phone (below 640 px): the cards take the small file type tile.
  * @returns {JSX.Element}
  */
 export default function IFinderResultList({
@@ -66,7 +74,8 @@ export default function IFinderResultList({
   onLoadMore,
   onActiveChange,
   previewedIndex,
-  apiRef
+  apiRef,
+  compact = false
 }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -131,7 +140,7 @@ export default function IFinderResultList({
           aria-describedby={hintId}
           aria-busy={busy}
           onKeyDown={roving.onKeyDown}
-          className={`min-h-48 flex-1 overflow-y-auto scroll-pb-24 ${busy ? 'opacity-60' : ''}`}
+          className={`min-h-48 flex-1 overflow-y-auto scroll-pb-24 ${CARD_LIST_CLASS} ${busy ? 'opacity-60' : ''}`}
         >
           {hits.map((hit, index) => (
             <IFinderResultRow
@@ -147,16 +156,17 @@ export default function IFinderResultList({
               onOptionFocus={roving.onOptionFocus}
               onClick={handleClick}
               onPreview={onPreview}
+              tileSize={compact ? 'sm' : 'md'}
             />
           ))}
         </div>
       )}
       {busy && hits.length === 0 && (
-        <div aria-hidden="true" className="space-y-px">
+        <div aria-hidden="true" className={CARD_LIST_CLASS} data-testid="ifinder-result-skeleton">
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <div
               key={index}
-              className="h-16 animate-pulse bg-subtle motion-reduce:animate-none dark:bg-subtle/50"
+              className={`h-24 shrink-0 animate-pulse motion-reduce:animate-none ${RESULT_CARD_CLASS}`}
             />
           ))}
         </div>

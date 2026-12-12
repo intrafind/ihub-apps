@@ -428,6 +428,80 @@ export function quotaSegmentWidths(state, pending = null) {
 }
 
 /**
+ * The quota that binds a project: the one of items and bytes that is closer
+ * to its limit once the `pending` items are added (UI brief 16, "one usage
+ * meter"). The usage meter fills to this quota and says its state in words.
+ *
+ * - Items are compared as `(used + pending) / limit`, bytes as `used / limit`:
+ *   pending items are linked documents, which weigh 0 bytes, so they only
+ *   ever add to items.
+ * - A tie goes to items. A quota without a limit is ignored; with no limit at
+ *   all, `key` is `null` and no bar is drawn.
+ * - `level` is the state of the meter, from the projected ratio:
+ *   `ok` below {@link QUOTA_WARN_RATIO} (80 %), `near` from there up to but
+ *   not including 100 %, `full` at exactly the limit, `over` above it.
+ *
+ * @param {ReturnType<typeof projectUsage>} usage - From {@link projectUsage}.
+ * @param {number} [pending=0] - Items chosen but not added yet; anything that
+ *   is not a positive number counts as none, fractions count whole items.
+ * @returns {{
+ *   key: 'items'|'bytes'|null,
+ *   state: ReturnType<typeof quotaState>|null,
+ *   pending: ReturnType<typeof pendingQuotaState>|null,
+ *   level: 'ok'|'near'|'full'|'over',
+ *   percent: number,
+ *   remaining: number,
+ *   excess: number
+ * }} `state` is the binding quota as it is now (it sizes the solid segment);
+ *   `pending` is set only when items bind and something is pending (the
+ *   hatched segment); `percent` is the projected share of the limit in whole
+ *   percent, rounded down and capped at 100 (the meter's `aria-valuenow`;
+ *   it reads 100 only when full or over); `remaining` is what
+ *   is left after the pending items (items, or bytes) and `excess` how far
+ *   the projection passes the limit, both 0 where they do not apply.
+ *
+ * @example
+ * bindingQuota(projectUsage({ usage: { weight: 3, bytes: 212 } },
+ *   { limits: { maxFiles: 6, maxProjectBytes: 524288000 } }), 3);
+ * // => { key: 'items', level: 'full', percent: 100, remaining: 0, excess: 0, … }
+ */
+export function bindingQuota(usage, pending = 0) {
+  const items = usage.items;
+  const bytes = usage.bytes;
+  const itemsPending = pendingQuotaState(items, pending);
+  const itemsRatio = items.limit === null ? null : itemsPending.total / items.limit;
+  const bytesRatio = bytes.limit === null ? null : bytes.used / bytes.limit;
+
+  let key = null;
+  if (itemsRatio !== null && (bytesRatio === null || itemsRatio >= bytesRatio)) key = 'items';
+  else if (bytesRatio !== null) key = 'bytes';
+  if (key === null) {
+    return { key, state: null, pending: null, level: 'ok', percent: 0, remaining: 0, excess: 0 };
+  }
+
+  const state = key === 'items' ? items : bytes;
+  const projected = key === 'items' ? itemsPending.total : bytes.used;
+  const ratio = key === 'items' ? itemsRatio : bytesRatio;
+  let level = 'ok';
+  if (projected > state.limit) level = 'over';
+  else if (projected === state.limit) level = 'full';
+  else if (ratio >= QUOTA_WARN_RATIO) level = 'near';
+
+  return {
+    key,
+    state,
+    pending: key === 'items' && itemsPending.pending > 0 ? itemsPending : null,
+    level,
+    // Rounded down below the limit, so a meter that is not full never says 100.
+    // `projected * 100 / limit`, not `ratio * 100`: 29 / 100 * 100 is 28.999….
+    percent:
+      level === 'full' || level === 'over' ? 100 : Math.floor((projected * 100) / state.limit),
+    remaining: Math.max(0, state.limit - projected),
+    excess: Math.max(0, projected - state.limit)
+  };
+}
+
+/**
  * The project's usage against the installation's limits (spec 1 §9.4).
  *
  * A user or admin project is measured by `usage.weight`, the share of

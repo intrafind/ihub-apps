@@ -277,7 +277,7 @@ async function addFromIFinder(page, d, projectId) {
     slug: '05-selection',
     title: 'Three documents selected',
     description:
-      'Three PDFs are selected: the bar below counts them and the meter shows "3 + 3 of 6"; "Rahmenvertrag Hosting 2025", already in the project, says "In project", and the rows that no longer fit say so.'
+      'Three PDFs are selected: the bar below counts them and the meter "Project limits" shows "3 + 3 of 6 items" and "No room left after these"; "Rahmenvertrag Hosting 2025", already in the project, says "In project", and the rows that no longer fit say so.'
   });
 
   // 6 · Review.
@@ -287,14 +287,16 @@ async function addFromIFinder(page, d, projectId) {
   await expect(dialog.getByRole('region', { name: 'Verträge (SharePoint)' })).toContainText(
     CHOSEN[0].title
   );
-  await expect(dialog).toContainText('3 + 3 of 6');
-  await d.point(dialog.getByText('3 + 3 of 6', { exact: true }).filter({ visible: true }).first());
+  await expect(dialog).toContainText('3 + 3 of 6 items');
+  await d.point(
+    dialog.getByText('3 + 3 of 6 items', { exact: true }).filter({ visible: true }).first()
+  );
   await d.pause();
   await d.shot({
     slug: '06-review',
     title: 'Review before the add',
     description:
-      'The review lists the three documents under their search profile and the usage meter shows "3 + 3 of 6": they fit.'
+      'The review lists the three documents under their search profile and the usage meter shows "3 + 3 of 6 items": they fit, and no room is left after them.'
   });
 
   // 7 · Add.
@@ -847,8 +849,8 @@ test.describe('walkthrough of the iFinder project browser', () => {
           title: look.language === 'de' ? 'Review step in German' : 'Review step in dark mode',
           description:
             look.language === 'de'
-              ? 'The review of three documents with the usage meter, in German ("3 Dokumente ausgewählt", "3 + 3 von 6").'
-              : 'The review of three documents with the usage meter "3 + 3 of 6", in dark mode.'
+              ? 'The review of three documents with the usage meter, in German ("3 Dokumente ausgewählt", "3 + 3 von 6 Elementen").'
+              : 'The review of three documents with the usage meter "3 + 3 of 6 items", in dark mode.'
         });
       } finally {
         await deleteUserProject(page.request, '', projectId);

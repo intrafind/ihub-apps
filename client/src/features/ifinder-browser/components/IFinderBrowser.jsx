@@ -45,6 +45,23 @@ const PREVIEW_FOLLOW_MS = 250;
  */
 const SELECTION_ANNOUNCE_MS = 400;
 
+/**
+ * Whether the project has no free place left for the selection: nothing more
+ * can be chosen, and it is the project's room that ran out, not the
+ * selection's own cap.
+ *
+ * @param {{remaining: number, count: number}} selection - From `useSelection`.
+ * @param {{remaining: number}|null} room - The destination's free places (`Infinity` without a limit).
+ * @returns {boolean}
+ */
+export function projectRoomUsedUp(selection, room) {
+  return (
+    selection.remaining === 0 &&
+    Number.isFinite(room?.remaining) &&
+    selection.count >= room.remaining
+  );
+}
+
 /** Below this width the rail folds into "Filters (n)" and the preview covers the browser. */
 const NARROW_QUERY = '(max-width: 1023px)';
 
@@ -614,13 +631,39 @@ function IFinderBrowserForUser({
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
-  /** Say a selection change once the user pauses ({@link SELECTION_ANNOUNCE_MS}). */
+  const roomRef = useRef(destination.room ?? null);
+  roomRef.current = destination.room ?? null;
+  /** Whether the room was used up before the first change of the pending announcement; `null` between announcements. */
+  const roomUsedUpBeforeRef = useRef(null);
+
+  /**
+   * Say a selection change once the user pauses ({@link SELECTION_ANNOUNCE_MS}).
+   * When the changes since the last announcement took the project's last
+   * free place, the same message ends with "No room left in the project."
+   * (one message, not two; the usage meter has no live region of its own).
+   *
+   * @param {string} text
+   * @param {{noteFull?: boolean}} [options] - `noteFull: false` for a message
+   *   that already says the project is full ("Selected 3 of 5; the project is full.").
+   */
   const announceSelection = useCallback(
-    text => {
+    (text, { noteFull = true } = {}) => {
       clearTimeout(selectionAnnounceRef.current);
-      selectionAnnounceRef.current = setTimeout(() => announce(text), SELECTION_ANNOUNCE_MS);
+      if (roomUsedUpBeforeRef.current === null) {
+        roomUsedUpBeforeRef.current = projectRoomUsedUp(selectionRef.current, roomRef.current);
+      }
+      selectionAnnounceRef.current = setTimeout(() => {
+        const usedUpBefore = roomUsedUpBeforeRef.current;
+        roomUsedUpBeforeRef.current = null;
+        const usedUpNow = projectRoomUsedUp(selectionRef.current, roomRef.current);
+        announce(
+          noteFull && !usedUpBefore && usedUpNow
+            ? `${text} ${t('ifinderBrowser.selection.announceFull')}`
+            : text
+        );
+      }, SELECTION_ANNOUNCE_MS);
     },
-    [announce]
+    [announce, t]
   );
 
   /** A change of the selection: an earlier "Selection cleared." or restore note no longer holds. */
@@ -631,7 +674,8 @@ function IFinderBrowserForUser({
 
   const announceToggle = useCallback(
     (outcome, count) => {
-      if (outcome === 'refused') announceSelection(t('ifinderBrowser.results.noRoom'));
+      if (outcome === 'refused')
+        announceSelection(t('ifinderBrowser.results.noRoom'), { noteFull: false });
       else if (outcome === 'added')
         announceSelection(t('ifinderBrowser.selection.announceSelected', { count }));
       else announceSelection(t('ifinderBrowser.selection.announceDeselected', { count }));
@@ -662,7 +706,8 @@ function IFinderBrowserForUser({
         const { added, refusedForRoom } = current.addMany(range, hitsProfileRef.current);
         if (refusedForRoom > 0) {
           announceSelection(
-            t('ifinderBrowser.selection.pageCapped', { selected: added, total: range.length })
+            t('ifinderBrowser.selection.pageCapped', { selected: added, total: range.length }),
+            { noteFull: false }
           );
         } else {
           announceSelection(
@@ -703,7 +748,11 @@ function IFinderBrowserForUser({
     const selectedOfShown = shown.length - refusedForRoom;
     if (refusedForRoom > 0) {
       announceSelection(
-        t('ifinderBrowser.selection.pageCapped', { selected: selectedOfShown, total: shown.length })
+        t('ifinderBrowser.selection.pageCapped', {
+          selected: selectedOfShown,
+          total: shown.length
+        }),
+        { noteFull: false }
       );
     } else {
       announceSelection(
@@ -1202,6 +1251,7 @@ function IFinderBrowserForUser({
                   onActiveChange={onActiveChange}
                   previewedIndex={previewIndex}
                   apiRef={listApiRef}
+                  compact={phone}
                 />
               </div>
               {preview && !previewLayer && <div className="flex w-96 shrink-0">{preview}</div>}
