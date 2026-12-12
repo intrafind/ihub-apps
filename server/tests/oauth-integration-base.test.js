@@ -422,7 +422,9 @@ describe('_makeApiRequestWithRetry: 401 handling', () => {
     expect(error.message).toBe('Test Drive authentication expired. Please reconnect your account.');
     expect(httpFetch).toHaveBeenCalledTimes(1);
     expect(service.refreshAccessToken).not.toHaveBeenCalled();
-    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER);
+    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER, {
+      accountId: USER
+    });
   });
 
   it('deletes the tokens and reports an expired session when the refresh token is rejected', async () => {
@@ -433,7 +435,9 @@ describe('_makeApiRequestWithRetry: 401 handling', () => {
 
     expect(error.message).toBe('Test Drive authentication expired. Please reconnect your account.');
     expect(httpFetch).toHaveBeenCalledTimes(1);
-    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER);
+    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER, {
+      accountId: USER
+    });
     expect(tokenStorage.storeUserTokens).not.toHaveBeenCalled();
   });
 
@@ -619,7 +623,9 @@ describe('getUserTokens', () => {
 
     expect(error.message).toBe('Test Drive authentication expired. Please reconnect your account.');
     expect(service.refreshAccessToken).not.toHaveBeenCalled();
-    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER);
+    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER, {
+      accountId: USER
+    });
   });
 
   it('deletes the tokens and reports an expired session when the refresh token is rejected', async () => {
@@ -629,7 +635,9 @@ describe('getUserTokens', () => {
     const error = await rejection(service.getUserTokens(USER, PROVIDER));
 
     expect(error.message).toBe('Test Drive authentication expired. Please reconnect your account.');
-    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER);
+    expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(USER, 'testdrive', PROVIDER, {
+      accountId: USER
+    });
   });
 
   it.each(temporaryRefreshFailures)(
