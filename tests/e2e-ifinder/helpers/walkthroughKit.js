@@ -21,9 +21,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
+import { hasFfmpeg, toMp4, durationOf } from '../../walkthrough/kit.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -289,63 +289,6 @@ export class VideoDirector {
   async shot() {}
 }
 
-/** Whether an `ffmpeg` is on the PATH. */
-export function hasFfmpeg() {
-  const probe = spawnSync('ffmpeg', ['-hide_banner', '-version'], { stdio: 'ignore' });
-  return probe.status === 0;
-}
-
-/**
- * Convert a recorded `.webm` to an `.mp4` that plays everywhere (H.264,
- * `yuv420p`, `+faststart`).
- *
- * @param {string} webm
- * @param {string} mp4
- */
-export function toMp4(webm, mp4) {
-  const run = spawnSync(
-    'ffmpeg',
-    [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-y',
-      '-i',
-      webm,
-      '-c:v',
-      'libx264',
-      '-preset',
-      'medium',
-      '-crf',
-      '20',
-      '-pix_fmt',
-      'yuv420p',
-      '-movflags',
-      '+faststart',
-      '-an',
-      mp4
-    ],
-    { encoding: 'utf8' }
-  );
-  if (run.status !== 0) throw new Error(`ffmpeg failed: ${run.stderr}`);
-}
-
-/**
- * The length of a video in seconds, from `ffprobe` when it is there.
- *
- * @param {string} file
- * @returns {number|null}
- */
-export function durationOf(file) {
-  const probe = spawnSync(
-    'ffprobe',
-    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file],
-    { encoding: 'utf8' }
-  );
-  const seconds = Number.parseFloat(probe.stdout);
-  return probe.status === 0 && Number.isFinite(seconds) ? Math.round(seconds * 10) / 10 : null;
-}
-
 /**
  * Save the recording of a closed context as `<name>.webm` (and `.mp4` when
  * ffmpeg is there) and list its chapters in `chapters.json`.
@@ -377,3 +320,6 @@ export async function saveRecording(video, name, director, title) {
   });
   return { webm, mp4, duration };
 }
+
+// The media helpers find ffmpeg and ffprobe by full path, never through PATH.
+export { hasFfmpeg, toMp4, durationOf };
