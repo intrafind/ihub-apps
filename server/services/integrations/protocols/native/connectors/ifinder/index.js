@@ -21,7 +21,7 @@ import { enableAssistantModelOnIFinderSetup } from '../../../../iAssistantModelA
 import { DiagnosticsReport, STATUS } from '../../../../integrationDiagnostics.js';
 import {
   TEST_SEARCH_QUERY,
-  buildIntegrationUrl,
+  connectionTestSearchUrl,
   describeSigningKey,
   runApiRequestStep,
   runJwtSteps,
@@ -147,14 +147,10 @@ async function test({ instance, user }) {
       );
       return;
     }
-    const searchEndpoint = cfg.endpoints.search.replace(
-      '{profileId}',
-      encodeURIComponent(cfg.defaultSearchProfile)
-    );
     const result = await runApiRequestStep(report, {
       id: 'search',
       label: 'iFinder search API request',
-      url: buildIntegrationUrl(cfg.baseUrl, searchEndpoint, { query: TEST_SEARCH_QUERY, size: 1 }),
+      url: connectionTestSearchUrl(cfg),
       method: 'GET',
       headers: { Authorization: jwtResult.authHeader, Accept: 'application/json' },
       token: jwtResult.token,
