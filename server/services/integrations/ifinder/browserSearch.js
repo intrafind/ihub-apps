@@ -314,8 +314,10 @@ function facetBlocks(answer, asked, resolved) {
 /**
  * The `_id:(…)` query of one restore lookup: each id as one quoted phrase
  * (`quotePhrase`, the filter compiler's quoting), never a raw string. The ids
- * have passed the one document id rule, so they hold no quote, backslash,
- * parenthesis, `|` or whitespace; the quoting is the second line of defence.
+ * have passed the document id rule (`isIFinderDocumentId`), which allows
+ * quotes, backslashes, brackets, `|` and whitespace; `quotePhrase` escapes the
+ * quote and the backslash, so the phrase always stays closed and every other
+ * character inside it is plain text.
  *
  * @param {string[]} ids - At most {@link RESTORE_BATCH_SIZE}.
  * @returns {string}
