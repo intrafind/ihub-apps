@@ -754,27 +754,31 @@ describe('E3 when iFinder refuses the profile', () => {
 });
 
 describe('E3 selectable: hits whose id cannot be restored or added', () => {
-  test('Given iFinder answers hits whose ids hold a space and a parenthesis, when the user searches, then those carry selectable: false and the other hit carries no such member', async () => {
+  test('Given iFinder answers hits whose ids hold a control character and a bidi control, when the user searches, then those carry selectable: false and the hits whose ids hold a space or a parenthesis carry no such member', async () => {
     const hit = (id, title) => ({ document: { id: [id], title: [title] }, metadata: { score: 1 } });
     standIn.inject({
       status: 200,
       body: {
-        metadata: { total_hits: 3, took: 1 },
+        metadata: { total_hits: 4, took: 1 },
         results: [
+          hit('confluence:Space\u0007Page', 'Mit Steuerzeichen'),
+          hit('report\u202Efdp.exe', 'Mit Richtungszeichen'),
+          // Since the wide id rule, spaces and parentheses are part of an id.
           hit('confluence:Space Page 12', 'Mit Leerzeichen'),
-          hit('indexing-api:report(2025)', 'Mit Klammer'),
-          hit('sharepoint:8798f082', 'Gewöhnlich')
+          hit('indexing-api:report(2025)', 'Mit Klammer')
         ]
       }
     });
     const res = await search({ q: 'bericht', facets: false });
     expect(res.status).toBe(200);
     expect(res.body.items.map(item => [item.documentId, item.selectable])).toEqual([
-      ['confluence:Space Page 12', false],
-      ['indexing-api:report(2025)', false],
-      ['sharepoint:8798f082', undefined]
+      ['confluence:Space\u0007Page', false],
+      ['report\u202Efdp.exe', false],
+      ['confluence:Space Page 12', undefined],
+      ['indexing-api:report(2025)', undefined]
     ]);
     expect(Object.hasOwn(res.body.items[2], 'selectable')).toBe(false);
+    expect(Object.hasOwn(res.body.items[3], 'selectable')).toBe(false);
   });
 });
 
@@ -952,8 +956,8 @@ describe('E3 restore of a stored selection (documentIds)', () => {
     ['no id', [], [['/documentIds', 'too_small']]],
     ['ids that are no list', 'doc-1', [['/documentIds', 'invalid_type']]],
     [
-      'a quote, "||", a control character and a repeated id',
-      ['ok-1', 'a"b', 'a||b', 'a\u0007b', 'ok-1'],
+      'a control character, a bidi control, ".." and a repeated id',
+      ['ok-1', 'a\u0007b', 'a\u202Eb', '..', 'ok-1'],
       [
         ['/documentIds/1', 'custom'],
         ['/documentIds/2', 'custom'],
@@ -969,7 +973,9 @@ describe('E3 restore of a stored selection (documentIds)', () => {
       expect(res.headers.get('content-type')).toContain(PROBLEM);
       expect(res.body.code).toBe('VALIDATION_FAILED');
       expect(issuesOf(res.body)).toEqual(expected);
-      expect(JSON.stringify([res.body.detail, res.body.errors])).not.toMatch(/a"b|a\|\|b|ok-1/);
+      expect(JSON.stringify([res.body.detail, res.body.errors])).not.toMatch(
+        /a\\u0007b|a\u202Eb|ok-1/
+      );
       expect(searches()).toEqual([]);
     }
   );

@@ -4,7 +4,7 @@
 // JIRA Integration Tool
 // Provides comprehensive JIRA ticket management capabilities
 
-import JiraService from '../services/integrations/JiraService.js';
+import JiraService, { isJiraAttachmentId } from '../services/integrations/JiraService.js';
 import logger from '../utils/logger.js';
 import { JIRA_INSTANCE_ID } from '../services/integrations/jiraConfig.js';
 import { getIntegrationConnectionService } from '../services/integrations/auth/IntegrationConnectionService.js';
@@ -312,6 +312,14 @@ export async function transitionTicket({
  * @returns {Object} Attachment information with passthrough URL or base64 for analysis
  */
 export async function getAttachment({ attachmentId, returnBase64 = false, user }) {
+  // Checked before anything is asked: another value would change which Jira API path the
+  // user's token is sent to, and the proxy URL below.
+  if (!isJiraAttachmentId(attachmentId)) {
+    return {
+      error: 'INVALID_ATTACHMENT_ID',
+      message: 'The attachment ID must be the number Jira gives the attachment, such as 10001.'
+    };
+  }
   try {
     const missing = await jiraConnectionMissing(
       user,
