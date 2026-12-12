@@ -10,6 +10,7 @@ import { toolRunner, workflowToolDef } from '../run/ToolRunner.js';
 import { requestRunContext } from '../run/principalResolver.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { getA2aTaskStore, taskStatus } from './a2aTaskStore.js';
@@ -838,7 +839,7 @@ async function runTaskTraced({
       component: 'A2A',
       taskId: task.id,
       skillId: skill.id,
-      userId: user.id,
+      ...userLogFields(user.id),
       state: finalState,
       error: error.message
     });
@@ -924,7 +925,7 @@ async function handleMessage(params, { user, platform, fixedSkillId, store, emit
     taskId: task.id,
     contextId: task.contextId,
     skillId: skill.id,
-    userId: user.id,
+    ...userLogFields(user.id),
     streaming: typeof emit === 'function',
     blocking: configuration.blocking !== false
   });

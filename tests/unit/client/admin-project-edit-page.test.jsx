@@ -626,7 +626,8 @@ describe('AdminProjectEditPage – items', () => {
     expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled();
 
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Text' }));
-    fireEvent.change(within(dialog).getByLabelText('Text'), {
+    // The tab panel is labelled "Text" by its tab as well: ask for the field.
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Text' }), {
       target: { value: 'Vacation is 30 days.' }
     });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Vacation' } });

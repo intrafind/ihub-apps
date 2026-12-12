@@ -47,6 +47,7 @@
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { isValidId } from '../../utils/pathSecurity.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { RESERVED_TOOL_CONTEXT_KEYS } from '../../utils/toolCallContext.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
@@ -416,7 +417,7 @@ export class ToolRunner {
       component: COMPONENT,
       toolId,
       origin: context.origin || null,
-      userId: context.principal?.id || null,
+      ...userLogFields(context.principal?.id),
       ...(activityKind ? { activityKind } : {}),
       ...(activityOrigin ? { activityOrigin } : {})
     });
