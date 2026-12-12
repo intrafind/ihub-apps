@@ -59,10 +59,22 @@ async function addAll(api, projectId, picks) {
  * @param {Object|null} [props.config] - `_config`; its `limits.maxFileBytes`
  *   caps the files the browser lets the user pick.
  * @param {(item: Object) => void} props.onAdded
- * @param {() => void} props.onClose
+ * @param {() => void} props.onClose - Closes the dialog without asking (after an add).
+ * @param {() => void} [props.requestClose] - What the file browser's Cancel calls:
+ *   closes the dialog through its dirty guard (`ItemDialogTabLayoutProps`);
+ *   defaults to `onClose`.
  * @returns {JSX.Element}
  */
-function CloudItemTab({ kind, kindEntry, projectId, api, config = null, onAdded, onClose }) {
+function CloudItemTab({
+  kind,
+  kindEntry,
+  projectId,
+  api,
+  config = null,
+  onAdded,
+  onClose,
+  requestClose = onClose
+}) {
   const { t } = useTranslation();
   const [providers, setProviders] = useState(null);
   const [providerId, setProviderId] = useState('');
@@ -180,7 +192,7 @@ function CloudItemTab({ kind, kindEntry, projectId, api, config = null, onAdded,
                 provider={provider}
                 uploadConfig={uploadConfig}
                 isFileSupported={isFileSupported || undefined}
-                onClose={onClose}
+                onClose={requestClose}
                 onPick={handlePick}
                 pickLabel={t('projects.addItem.cloudAdd', 'Add to project')}
               />
