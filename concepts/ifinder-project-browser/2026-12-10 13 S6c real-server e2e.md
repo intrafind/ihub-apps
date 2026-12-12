@@ -102,7 +102,7 @@ browser is mocked or intercepted.
 ```bash
 # Node 26 (see .nvmrc)
 (cd client && NODE_ENV=production npm run build)
-npm run test:e2e:ifinder:walkthrough          # about 3 minutes; screens, then the two clips
+npm run test:e2e:ifinder:walkthrough          # about 4.5 minutes; screens, then the three clips
 npm run test:e2e:ifinder:walkthrough -- -g screens   # only the screens (about 40 s)
 ```
 
@@ -115,6 +115,7 @@ the screens and video of the run before):
 | `manifest.json` | One entry per screen: `file`, `step`, `title`, `description` (one sentence), `viewport` (with the scale), `theme`, `language`. |
 | `video/ifinder-browser-walkthrough.webm` / `.mp4` | Steps 1–8 at 1440×900, about 65 s, with a caption bar ("3 · Search iFinder from the project"), a ring around the element about to be clicked, typing key by key, and a pause per step. |
 | `video/ifinder-browser-undo.webm` / `.mp4` | A short clip (about 15 s): two documents added quickly, then Undo (steps 9a–9c). |
+| `video/ifinder-browser-saved-search.webm` / `.mp4` | A clip of its own (about 65 s): keep a search with a filter, find its row, "Edit search", narrow it, rename it and save (steps 12–15). Separate from the main video, which stays about a minute. |
 | `video/chapters.json` | Per clip: its files, its length, and the start second and caption of each step. |
 | `test-results/` | Playwright's own output; a trace when a step fails. |
 
@@ -138,6 +139,11 @@ How it is built:
   context's API client before the page exists; the video opens on the project, and the chapter times
   count from the page's creation.
 
+- **The kept search is one journey, played twice.** `keepAndEditSearch()` holds steps 12–15 for
+  the screens and the clip. It seeds the bid (3 of 6 items), so the search is kept with "uses the
+  best 3": a kept search counts as its best N (D-4), and the default 20 would not fit (the clip
+  shows the warning before Ada picks 3).
+
 The screens, by step (11 holds the states testers ask for):
 
 | Screen | Step | Shows |
@@ -159,16 +165,36 @@ The screens, by step (11 holds the states testers ask for):
 | `15-admin-editor-added` | 11 | The managed project's items after the add, under their iFinder titles. |
 | `16-review-dark-mode` | 11 | The review step in dark mode. |
 | `17-review-german` | 11 | The review step in German. |
+| `18-keep-search-review` | 12 | "Keep this search" for "rahmenvertrag" with "PDF": 64 match now, the top 5, the best 3 (counts as 3 items, meter "3 + 3 of 6"), the name "PDF in Verträge (SharePoint)". |
+| `19-kept-search-row` | 13 | The project's documents: the search as one row "iFinder search", "Linked", with the "Edit search" action (magnifier); 6 of 6. |
+| `20-edit-search-restored` | 14 | "Edit search in Bid: …": the query, the "PDF" filter ticked and its 64 results, restored. |
+| `21-edit-search-review` | 15 | "Edit this search": filters "PDF" and "SharePoint Einkauf", 50 match, still the best 3, the name changed by hand. |
+| `22-edited-search-row` | 15 | The same row with the new name; still four rows and 6 of 6 ("Search saved." is announced to screen readers only). |
 
 What the journey does not show, because the UI does not offer it: selecting the document that is
 already in the project (its row is disabled and says "In project"; the review's "already in the
 project" note appears only when a document is added elsewhere during the review), and a review
 grouped under more than one profile (the journey stays in one profile, so the review has one group).
 
+What the kept-search journey does not show, and why: a second file type in the edit (once "PDF" is
+ticked, the stand-in's file type filter lists only the values of the documents found, so it is
+narrowed by a source instead); a visible confirmation after "Keep this search" or "Save search"
+(the browser announces it to screen readers only, and the page banner is for documents only, S7
+decision); and the name following the filters on an edit (the review offers the stored name, so
+Ada renames the search by hand).
+
 A local container whose Playwright ffmpeg is not the version this Playwright expects cannot record
 ("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a
 folder that links the installed browsers and holds `ffmpeg-1013/ffmpeg-linux` → a system ffmpeg
 with `libvpx-vp9`; CI is not affected (`playwright install chromium` installs the matching one).
+
+## Results of the run with the kept search (2026-12-12)
+
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `10 passed (4.1m)`; 22 screens, the main
+  clip 65.8 s, the Undo clip 16.0 s, the kept-search clip 63.9 s (1.9 MB `.mp4`, 8.8 MB `.webm`).
+- `npm run test:e2e:ifinder` with `CI=1`: `14 passed (55.2s)`.
+- The kept search runs against the real server and the stand-in unchanged: keeping, listing,
+  restoring and saving the `ifinder-query` item need no change to the stand-in.
 
 ## Results of the last run (2026-12-10)
 

@@ -43,7 +43,12 @@ import {
  *
  * Screens 01–09 are the journey and Undo, 10–11 the phone width, 12–17 the
  * states testers ask for (a full project, a document the adder may no longer
- * read, the admin project editor, dark mode, German).
+ * read, the admin project editor, dark mode, German), 18–22 a kept search
+ * (steps 12–15, {@link keepAndEditSearch}): "Keep this search" with a filter,
+ * the search's row in the project, "Edit search" with the search restored,
+ * another filter and a new name saved into the same item. The videos: steps
+ * 1–8, a short Undo clip, and the kept search as a clip of its own, so the
+ * main video stays about a minute.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -312,6 +317,188 @@ async function addFromIFinder(page, d, projectId) {
   return banner;
 }
 
+/** The search profile the journey searches in, as the browser names it. */
+const PROFILE_NAME = 'Verträge (SharePoint)';
+/** The name the search review offers for the search filtered to PDFs: filters and profile, never the query. */
+const KEPT_NAME = `PDF in ${PROFILE_NAME}`;
+/** The source Ada narrows the kept search to when she edits it. */
+const EDITED_SOURCE = 'SharePoint Einkauf';
+/** The name Ada gives the edited search: what the review offers a new search with both filters. */
+const EDITED_NAME = `PDF · ${EDITED_SOURCE} in ${PROFILE_NAME}`;
+/**
+ * How many documents the kept search reads each time: the bid holds 3 of 6
+ * items, and a kept search counts as its best N (D-4), so 3 fit.
+ */
+const KEPT_COUNT = 3;
+
+/** The page's one live region (`AnnouncerProvider`): visually hidden, read by screen readers. */
+const announcer = page => page.getByTestId('announcer');
+
+/** Scroll a project item row to the middle of the window: the list and its meter show around it. */
+const centre = row => row.evaluate(element => element.scrollIntoView({ block: 'center' }));
+
+/**
+ * Scroll the search review to its end, so the name and its hint show above
+ * the sticky "Keep this search" bar. (They lie inside the review's scroll
+ * area, under the bar, so neither Playwright nor `scrollIntoView` scrolls
+ * them out from under it.)
+ */
+const showName = review =>
+  review.evaluate(section => {
+    const area = section.querySelector('.overflow-y-auto');
+    area.scrollTop = area.scrollHeight;
+  });
+
+/**
+ * The journey of a kept search, steps 12–15: keep a search with a filter in
+ * the project, find it in the document list, open it again with "Edit search",
+ * narrow it to one source and save it into the same item. (A second file type
+ * cannot be added: once "PDF" is ticked, the file type filter lists only the
+ * values of the documents found.) Each step is
+ * checked; the director decides how it is shown.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @param {string} projectId
+ */
+async function keepAndEditSearch(page, d, projectId) {
+  // 12 · Search with a filter, then "Keep this search".
+  await page.goto(`/projects/${projectId}`);
+  await expect(page.locator('[data-item-id]')).toHaveCount(3);
+  await d.step(
+    12,
+    'Keep a search instead of single documents: the project reads it again each time'
+  );
+  await d.click(page.getByRole('button', { name: 'Add documents', exact: true }).first());
+  const dialog = page.getByRole('dialog');
+  await d.click(dialog.getByRole('tab', { name: 'iFinder' }));
+  const searchBox = dialog.getByRole('searchbox', { name: 'Search documents in iFinder' });
+  await d.type(searchBox, QUERY);
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS} results for "${QUERY}"`);
+  await d.click(dialog.getByRole('checkbox', { name: /^PDF, / }));
+  await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
+  const pdfCount = await resultCount(dialog);
+  await d.click(dialog.getByRole('button', { name: 'Keep this search', exact: true }));
+  const review = dialog.getByTestId('ifinder-search-review');
+  await expect(dialog.getByRole('heading', { name: 'This search, kept up to date' })).toBeFocused();
+  await expect(review).toContainText(`${pdfCount} documents match now.`);
+  const best = review.getByLabel('Documents the project uses each time');
+  await expect(best).toHaveValue('20');
+  await expect(
+    review.getByRole('button', { name: 'Keep this search', exact: true })
+  ).toBeDisabled();
+  await d.point(best, 1500);
+  await best.selectOption(String(KEPT_COUNT));
+  await expect(review).toContainText(`Counts as ${KEPT_COUNT} items of the project.`);
+  await expect(review.getByLabel('Name in the project')).toHaveValue(KEPT_NAME);
+  await showName(review);
+  await d.pause();
+  await d.shot({
+    slug: '18-keep-search-review',
+    title: 'Keep this search: the review',
+    description: `The search "${QUERY}" with the filter "PDF", ${pdfCount} documents matching now and the top 5; the project uses the best ${KEPT_COUNT}, which counts as ${KEPT_COUNT} items, and the name is made from the filter and the profile.`
+  });
+
+  // 13 · The kept search is one row of the project.
+  await d.step(13, 'The search is one row of the project, under the name from its filter');
+  await d.click(review.getByRole('button', { name: 'Keep this search', exact: true }));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(announcer(page)).toHaveText('Search kept in the project.');
+  const stored = await readUserProject(page.request, '', projectId);
+  const kept = stored.items.find(item => item.kind === 'ifinder-query');
+  expect(kept).toMatchObject({
+    name: KEPT_NAME,
+    ref: {
+      query: QUERY,
+      maxResults: KEPT_COUNT,
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    }
+  });
+  const row = itemRow(page, kept.id);
+  await expect(row).toContainText(KEPT_NAME);
+  await centre(row);
+  await d.point(row);
+  await d.pause();
+  await d.shot({
+    slug: '19-kept-search-row',
+    title: 'The kept search in the project',
+    description: `The project's documents list the search as one row "${KEPT_NAME}" next to the two files and the iFinder document, marked "iFinder search" and "Linked", with "Edit search" (the magnifier) among its actions; the meter shows 6 of 6, since the search counts as ${KEPT_COUNT}.`
+  });
+
+  // 14 · "Edit search" opens the browser with the search restored.
+  await d.step(14, '"Edit search" opens the search again, with its query and filter');
+  // The row's actions sit in the table row around the name cell.
+  const tableRow = page.getByRole('row').filter({ has: row });
+  await d.click(tableRow.getByRole('button', { name: 'Edit search' }));
+  const editDialog = page.getByRole('dialog', { name: /^Edit search/ });
+  await expect(editDialog).toBeVisible();
+  await expect(
+    editDialog.getByRole('searchbox', { name: 'Search documents in iFinder' })
+  ).toHaveValue(QUERY);
+  await expect(resultsHeading(editDialog)).toContainText(`${pdfCount} results for "${QUERY}"`);
+  await expect(editDialog.getByRole('checkbox', { name: /^PDF, / })).toBeChecked();
+  await d.pause();
+  await d.shot({
+    slug: '20-edit-search-restored',
+    title: 'Edit search: the search restored',
+    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results.`
+  });
+
+  // 15 · Another filter, then save into the same item.
+  await d.step(15, 'Narrow it to one source, rename it and save: the same row is updated');
+  await d.click(editDialog.getByRole('checkbox', { name: new RegExp(`^${EDITED_SOURCE}, `) }));
+  await expect(resultsHeading(editDialog)).not.toContainText(`${pdfCount} results`);
+  const editedCount = await resultCount(editDialog);
+  expect(editedCount).toBeLessThan(pdfCount);
+  await d.click(editDialog.getByRole('button', { name: 'Keep this search', exact: true }));
+  const editReview = editDialog.getByTestId('ifinder-search-review');
+  await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
+  await expect(editReview).toContainText(`${editedCount} documents match now.`);
+  await expect(editReview.getByLabel('Documents the project uses each time')).toHaveValue(
+    String(KEPT_COUNT)
+  );
+  // The review offers the stored name, which no longer says what the search reads.
+  const name = editReview.getByLabel('Name in the project');
+  await expect(name).toHaveValue(KEPT_NAME);
+  await showName(editReview);
+  await name.fill('');
+  await d.type(name, EDITED_NAME);
+  await d.pause();
+  await d.shot({
+    slug: '21-edit-search-review',
+    title: 'Edit search: the review',
+    description: `The review of the changed search: the filters "PDF" and "${EDITED_SOURCE}", ${editedCount} documents matching now, the project still uses the best ${KEPT_COUNT}, and the name is changed to "${EDITED_NAME}".`
+  });
+  await d.click(editReview.getByRole('button', { name: 'Save search', exact: true }));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(announcer(page)).toHaveText('Search saved.');
+  const after = await readUserProject(page.request, '', projectId);
+  const saved = after.items.filter(item => item.kind === 'ifinder-query');
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({
+    id: kept.id,
+    name: EDITED_NAME,
+    ref: {
+      query: QUERY,
+      maxResults: KEPT_COUNT,
+      filters: expect.arrayContaining([
+        { facet: 'application.keyword', values: ['PDF'] },
+        { facet: 'sourceName.keyword', values: [EDITED_SOURCE] }
+      ])
+    }
+  });
+  await expect(row).toContainText(EDITED_NAME);
+  await centre(row);
+  await d.point(row);
+  await d.pause();
+  await d.shot({
+    slug: '22-edited-search-row',
+    title: 'The edited search in the project',
+    description: `The same row now reads "${EDITED_NAME}"; no item was added (still four rows, 6 of 6), and the page announces "Search saved." to screen readers only.`
+  });
+}
+
 test.describe('walkthrough of the iFinder project browser', () => {
   // Each test seeds and removes its own project: one that fails does not stop the others.
   test.beforeEach(async () => {
@@ -538,6 +725,17 @@ test.describe('walkthrough of the iFinder project browser', () => {
     }
   });
 
+  test('screens: keep a search and edit it later (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      await keepAndEditSearch(page, new ScreensDirector(page), projectId);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
   test('video: add documents from iFinder (steps 1–8)', async ({ browser }, testInfo) => {
     const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
     const d = new VideoDirector(page, startedAt);
@@ -586,6 +784,25 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await context.close();
     }
     await saveRecording(page.video(), 'ifinder-browser-undo', d, 'Undo an add from iFinder');
+  });
+
+  // A clip of its own, as the Undo clip: the main video stays about a minute.
+  test('video: keep a search and edit it later (steps 12–15)', async ({ browser }, testInfo) => {
+    const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
+    const d = new VideoDirector(page, startedAt);
+    try {
+      await keepAndEditSearch(page, d, projectId);
+      await d.pause(2500);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+    await saveRecording(
+      page.video(),
+      'ifinder-browser-saved-search',
+      d,
+      'Keep an iFinder search in a project and edit it later'
+    );
   });
 });
 
