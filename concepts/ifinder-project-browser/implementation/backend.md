@@ -70,7 +70,7 @@ encodes the same wrong key, `server/tests/golden/surfaces/ifinderStandIn.js:146-
 | G9 | Interactive vs tool timeout: one `timeout` (30 s) for all (`ifinderConfig.js:105`); D-9 allows only one new setting | Interactive routes use `min(cfg.timeout, 10 s)` as a **code constant** `IFINDER_INTERACTIVE_TIMEOUT_MS`, combined with the client signal through `AbortSignal.any` (precedent `SmartCollectionsService.js:174`) |
 | G10 | Labels "decided by the server" need the request language | `lang` query param / `Accept-Language` (`sanitizeLanguageCode`, `pathSecurity.js:172`); labels from iFinder `translations` → `shared/i18n` `ifinder.facets.<field>` → field id without `.keyword` |
 | G11 | Date facet: the public API is terms-only | v1 date facet = fixed presets without counts (`7d`, `30d`, `12m`, custom range); counts are a later change |
-| G12 | Existence/title check on batch add (Eng 2.3 step 2) costs one search per 50 ids with an `_id:(…)` length limit nobody knows | **Resolved in the plan (section 2.3): mandatory.** One `_id:(…)` search as the adder per ≤ 50 ids, ids checked by the strict id rule first; the item name is iFinder's title; ids iFinder does not return are `skipped: NOT_FOUND`; a client-sent name is ignored |
+| G12 | Existence/title check on batch add (Eng 2.3 step 2) costs one search per 50 ids with an `_id:(…)` length limit nobody knows | **Resolved in the plan (section 2.3): mandatory.** One `_id:(…)` search as the adder per ≤ 50 ids, ids checked by the id rule first and quoted and escaped in the query; the item name is iFinder's title; ids iFinder does not return are `skipped: NOT_FOUND`; a client-sent name is ignored |
 | G13 | Old routes `/api/projects/pickers/ifinder/{profiles,search,metadata}` | Removed in the PR that switches the client (slice 6). No shim (D-1, D-10); contract file updated |
 | G14 | `files.js` preview fetch has no `dependency: 'ifinder'` and no timeout (`connectors/ifinder/files.js:84`) | Fix in slice 1b (one line each); preview is part of the browser |
 
@@ -665,7 +665,7 @@ and every other id lookup (`_id:`, the title and existence checks of project ite
   - Given 201 entries, then 400.
   - Given an id iFinder does not return for the adder (existence check as the adder, ≤ 50 ids per `_id:(…)` call), then that entry is `skipped: NOT_FOUND` and nothing is stored for it.
   - Given an entry with a client-sent `name`, then the stored item name is the title iFinder returned, not the sent one.
-  - Given a hostile id such as `a"||*:*||"b`, then 400 before any iFinder call (strict id rule of slice 1a).
+  - Given a hostile id such as `a"||*:*||"b`, then it is sent quoted and escaped (`_id:"a\"\|\|\*\:\*\|\|\"b"`) and asks for that one id; given an id with a control character, then 400 before any iFinder call (id rule of slice 1a as widened on 2026-12-04, see [09](../2026-12-04%2009%20Wide%20document%20id%20rule.md)).
 - **Tests:** `server/tests/projects-batch-add.test.js` (existence check with the stand-in's per-user ACL), `server/tests/projects-quota-weight.test.js` (all sites), extend `server/tests/projects-routes.test.js`, `projects-ifinder-tier.test.js` (Location).
 - **Parallel:** fully parallel with 2–4 after 1a.
 

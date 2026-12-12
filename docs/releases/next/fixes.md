@@ -25,12 +25,14 @@ listed, instead of presenting it as one of the user's own profiles.
 
 **For:** users · admins
 
-From a source card or a project, a document of type HTML, SVG, XML or JavaScript opened in the
-browser tab. A script inside it could run on iHub's address.
+From a source card, a project or a Jira attachment link, a document of type HTML, SVG, XML or
+JavaScript opened in the browser tab. A script inside it could run on iHub's address.
 
-- Such documents from iFinder or any other connected system now download as a file. A sandbox
-  keeps a script from running even when the browser opens it.
-- Images, PDF, plain text, audio and video still open in the tab.
+- Such documents from iFinder, Jira or any other connected system now download as a file. A
+  sandbox keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab. Of Jira attachments, only PNG,
+  JPEG, GIF and WebP images open there; other images download.
+- A Jira attachment whose name holds quotes or umlauts now downloads under its real name.
 
 ## iFinder: a document id can no longer widen a search to other documents
 
@@ -39,8 +41,8 @@ browser tab. A script inside it could run on iHub's address.
 A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
 search filters before it asks iFinder.
 
-- Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
-  `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
+- Document ids go to iFinder quoted and escaped, as iFinder does it itself. Ids with control
+  characters or over 1,024 characters are refused.
 - Saved search filters refuse invisible and control characters, dates that do not exist or end
   before they start, and lists over 8 KiB.
 
@@ -82,6 +84,17 @@ iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 - A search that timed out is not sent a second time.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
+
+## Apps: the test chat no longer takes the focus from the form
+
+**For:** users
+
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Restart** still moves the focus into the test chat, and so does **Test**,
+except in the conversation view, where the test chat opens beside the conversation and the focus
+stays there.
 
 ## Projects: the add dialog and document preview work with the keyboard
 
@@ -127,6 +140,14 @@ Some parts of the chat were hard to see or to use with a screen reader:
 - Small labels and badges are now at least 12 pixels in size.
 
 **Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: the search keeps the keys typed right after Cmd+K
+
+**For:** admins
+
+The admin search (Cmd+K or Ctrl+K) lost the first keys you typed right after the shortcut. Typing
+"New app" and Enter could then open another page. Everything you type after the shortcut now lands
+in the search.
 
 ## Admin: a changed rating counts once in the feedback reports
 

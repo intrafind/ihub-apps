@@ -38,7 +38,7 @@
 import { createHash } from 'node:crypto';
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
+import { ifinderDocumentIdQuery, isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
 import { mayUseIFinder } from '../../integrations/ifinderGrant.js';
 import { resolveJwtSubject } from '../../../utils/iFinderJwt.js';
 import iFinderService from '../../integrations/iFinderService.js';
@@ -570,16 +570,17 @@ async function titlesFor(user, principal, tenant, collectionId, documentIds, sig
     if (cached === undefined) missing.push(id);
     else if (cached) found.set(id, cached);
   }
-  // Ids go into a query (`_id:"…"`): only ids that follow the one iFinder id
-  // rule are asked for, the rest keep their id as a name (such an id cannot be
-  // read either). The rule, not `isValidId`: real ids carry `/`, `:` and `+`.
+  // Ids go into a query, quoted and escaped as iFinder does
+  // (`ifinderDocumentIdQuery`): only ids that follow the one iFinder id rule
+  // are asked for, the rest keep their id as a name (such an id cannot be read
+  // either). The rule, not `isValidId`: real ids carry `/`, `:`, `+` and spaces.
   const askable = missing.filter(id => isIFinderDocumentId(id));
   for (let start = 0; start < askable.length; start += TITLE_BATCH) {
     if (signal?.aborted) break;
     const batch = askable.slice(start, start + TITLE_BATCH);
     try {
       const result = await iFinderService.search({
-        query: batch.map(id => `_id:"${id}"`).join(' OR '),
+        query: batch.map(id => ifinderDocumentIdQuery(id)).join(' OR '),
         chatId: `project-collection-${collectionId}`,
         user,
         maxResults: batch.length,

@@ -210,11 +210,15 @@ function standIn(req, res) {
     }
     if (url.pathname === '/internal-api/v2/search') {
       if (url.searchParams.get('action') === 'getconfiguration') return json(404, {});
-      return answer(mode.link, () =>
+      // `noaccess`: the document is found, but iFinder offers no original of it.
+      return answer(mode.link, how =>
         json(200, {
           documents: [
             {
-              links: [{ type: 'ACCESS', url: `internal-api/v2/docs?id=${encodeURIComponent(DOC)}` }]
+              links:
+                how === 'noaccess'
+                  ? []
+                  : [{ type: 'ACCESS', url: `internal-api/v2/docs?id=${encodeURIComponent(DOC)}` }]
             }
           ]
         })
@@ -687,6 +691,78 @@ describe('Given a sentinel document id, when it is read through each iFinder pat
     const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}/content`);
     expect(res.status).toBeGreaterThanOrEqual(500);
     expect(res.body.detail).not.toContain(BODY);
+    expect(where(DOC).logs).toEqual([]);
+  });
+});
+
+describe('Given a sentinel document id, when iFinder refuses or cannot serve it, then no log line holds it (plan 4.8)', () => {
+  // A failure's message names the document ("No download link found for
+  // document: <id>", "Document not found: <id>"). A log line takes the
+  // failure's status, code and kind (`errorFacts`), never its message.
+  test('Given iFinder offers no original of the document, when the files content route is opened, then 500 and no log line holds the id', async () => {
+    mode.link = 'noaccess';
+    const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}/content`);
+    expect(res.status).toBe(500);
+    expect(records.some(entry => entry.level === 'error')).toBe(true);
+    expect(where(DOC).logs).toEqual([]);
+  });
+
+  test.each([
+    ['finds nothing', 'empty', 404],
+    ['answers 500', 500, 500]
+  ])(
+    'Given iFinder %s for the details, when the files details route is opened, then no log line holds the id',
+    async (_label, how, status) => {
+      mode.metadata = how;
+      const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`);
+      expect(res.status).toBe(status);
+      expect(where(DOC).logs).toEqual([]);
+    }
+  );
+
+  test.each([
+    ['refuses it (403)', 403],
+    ['does not find it (404)', 404],
+    ['fails (500)', 500]
+  ])(
+    'Given iFinder %s, when its text is read through the files route, an item read and the chat tool, then no log line holds the id',
+    async (_label, status) => {
+      mode.docs = status;
+      await run('files text', () =>
+        request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}/content?format=text`)
+      );
+      const project = await projectWith([linkedDocument]);
+      await run('item read', () =>
+        getItemText(project, project.items[0], { user: ADA, chatId: CHAT })
+      );
+      await run('tool content', () =>
+        iFinderTool.getContent({ documentId: DOC, chatId: CHAT, user: ADA })
+      );
+      expect(records.length).toBeGreaterThan(0);
+      expect(where(DOC).logs).toEqual([]);
+    }
+  );
+
+  // Until S6c the picker metadata lookup was checked here; the files details
+  // route and the batch add of the iFinder browser are the lookups that remain.
+  test('Given the files details route looks up a document iFinder does not find, then 404, so the error middleware does not log it as a failure', async () => {
+    mode.metadata = 'empty';
+    const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`);
+    expect(res.status).toBe(404);
+    expect(where(DOC).logs).toEqual([]);
+  });
+
+  test('Given the batch add asks for a document iFinder does not find, then it is skipped and no log line holds the id', async () => {
+    mode.metadata = 'empty';
+    const created = await h.drive(route.create, { user: ADA, method: 'POST', body: { name: 'P' } });
+    const res = await h.drive(route.addItem, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: created.body.id },
+      body: { items: [{ kind: 'ifinder-document', ref: { documentId: DOC } }] }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.skipped).toEqual([{ documentId: DOC, code: 'NOT_FOUND' }]);
     expect(where(DOC).logs).toEqual([]);
   });
 });

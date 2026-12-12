@@ -458,15 +458,19 @@ Security:
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`, `integration_not_granted`, `cross_origin_refused`. Derived from the audit log
-  entries (and the tool approval answer); `integration_not_granted` counts a request of a user
-  whose groups do not grant iFinder (the iFinder browser routes, adding or
-  changing an iFinder project item, writing to a smart collection); `cross_origin_refused` counts
-  a request to the iFinder browser routes (`/api/integrations/ifinder/profiles…`) or a batch add
-  of project items (`POST …/items` with `{ items }`, user and admin route) from an origin
-  that is neither iHub's own nor one the CORS allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted: such a reader
-  sees the items as unavailable on every turn. Who and what is in the audit log, never on the
-  metric
+  `share_created`, `integration_not_granted`, `cross_origin_refused`,
+  `jira_attachment_address_refused`. Derived from the audit log entries (and the tool approval
+  answer); `integration_not_granted` counts a request of a user whose groups do not grant iFinder
+  (the iFinder browser routes, adding or changing an iFinder project item, writing to a smart
+  collection); `cross_origin_refused` counts a request to the iFinder browser routes
+  (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items` with
+  `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the CORS
+  allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted:
+  such a reader sees the items as unavailable on every turn.
+  `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
+  user's Jira site: iHub did not send the user's token there (the attachment proxy and the
+  `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
+  names the host only). Who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 
