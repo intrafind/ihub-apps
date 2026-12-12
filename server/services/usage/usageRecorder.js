@@ -13,13 +13,20 @@
  *   id — so one person appears as one user per conversation.
  * A call without a user (system work) has no `uid`.
  *
+ * The agent and the scheduled task a call was made for (`agt`, `task`) are
+ * kept as they are, like the conversation id, except in `anonymous` mode,
+ * where they are one-way fingerprints too, with their own prefixes (`agt_…`,
+ * `task_…`), never read as a user's `usr_…`. In `pseudonymous` mode the plain
+ * task id links the runs of one task, each in its own conversation
+ * (`docs/usage-reporting.md`, tracking mode).
+ *
  * @module services/usage/usageRecorder
  */
 import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
 import { recordFeedbackEvent as recordFeedbackMetric } from '../../telemetry/metrics.js';
-import { fingerprint, fingerprintConversation } from '../UserFingerprint.js';
+import { fingerprint, fingerprintConversation, fingerprintRunId } from '../UserFingerprint.js';
 import { appendUsageRecord } from '../UsageEventLog.js';
 import { quotaUserKey, recordModelUsage } from '../quota/quotaService.js';
 import { buildCallRecord, buildFeedbackRecord, reportGroupsOf } from './callRecord.js';
@@ -27,7 +34,7 @@ import { buildCallRecord, buildFeedbackRecord, reportGroupsOf } from './callReco
 const TRACKING_MODES = ['anonymous', 'pseudonymous', 'identified'];
 
 /** The one-way fingerprint functions identities are resolved with. */
-const FINGERPRINTS = Object.freeze({ fingerprint, fingerprintConversation });
+const FINGERPRINTS = Object.freeze({ fingerprint, fingerprintConversation, fingerprintRunId });
 
 /** Whether usage tracking is on (`features.usageTracking`). */
 export function isUsageTrackingEnabled() {
@@ -69,6 +76,27 @@ export async function resolveIdentity({ user, conversationId, mode }, deps = FIN
 }
 
 /**
+ * The agent and scheduled task ids of a call for the tracking mode: as they
+ * are, or `agt_…` / `task_…` fingerprints in `anonymous` mode.
+ *
+ * @param {Object} params
+ * @param {string|null} [params.agentId]
+ * @param {string|null} [params.taskId]
+ * @param {string} params.mode
+ * @param {Object} [deps] - fingerprint functions (tests)
+ * @returns {Promise<{agentId: string|null, taskId: string|null}>}
+ */
+export async function resolveRunIds({ agentId, taskId, mode }, deps = FINGERPRINTS) {
+  const plain = value => (typeof value === 'string' && value ? value : null);
+  const ids = { agentId: plain(agentId), taskId: plain(taskId) };
+  if (mode !== 'anonymous') return ids;
+  return {
+    agentId: ids.agentId ? await deps.fingerprintRunId('agent', ids.agentId) : null,
+    taskId: ids.taskId ? await deps.fingerprintRunId('task', ids.taskId) : null
+  };
+}
+
+/**
  * Record one finished model call. Never throws.
  *
  * The one place a call is captured: the tokens it used are counted against the
@@ -102,7 +130,8 @@ export async function recordLlmCall(call) {
       ...call,
       uid,
       conversationId: cid,
-      groups: reportGroupsOf(call.user)
+      groups: reportGroupsOf(call.user),
+      ...(await resolveRunIds({ agentId: call.agentId, taskId: call.taskId, mode }))
     });
     appendUsageRecord(record);
     return record;

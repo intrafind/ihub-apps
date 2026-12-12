@@ -14,7 +14,7 @@
  */
 import { readDayEvents, flushQueue } from '../UsageEventLog.js';
 import { resolveRange, UsageQueryError } from './usageQuery.js';
-import { OUTCOMES, SURFACES } from './callRecord.js';
+import { OUTCOMES, SURFACES, USAGE_ORIGINS } from './callRecord.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_PAGE = 200;
@@ -49,7 +49,7 @@ function text(value, max = 200) {
  * One page of call records.
  *
  * @param {Object} params - range params plus filters `user`, `app`, `model`,
- *   `surface`, `outcome`, and `limit`, `cursor`
+ *   `surface`, `outcome`, `origin`, and `limit`, `cursor`
  * @param {number} [now]
  * @returns {Promise<{items: Object[], nextCursor: string|null, from: string, to: string}>}
  */
@@ -60,13 +60,17 @@ export async function queryCalls(params = {}, now = Date.now()) {
     app: text(params.app),
     model: text(params.model),
     surf: text(params.surface),
-    st: text(params.outcome)
+    st: text(params.outcome),
+    orig: text(params.origin)
   };
   if (filters.surf && !SURFACES.includes(filters.surf)) {
     throw new UsageQueryError(`Unknown surface: ${filters.surf}`);
   }
   if (filters.st && !OUTCOMES.includes(filters.st)) {
     throw new UsageQueryError(`Unknown outcome: ${filters.st}`);
+  }
+  if (filters.orig && !USAGE_ORIGINS.includes(filters.orig)) {
+    throw new UsageQueryError(`Unknown origin: ${filters.orig}`);
   }
   const limit = Math.min(Math.max(Number.parseInt(params.limit, 10) || 50, 1), MAX_PAGE);
   const cursor = decodeCursor(params.cursor);

@@ -33,6 +33,13 @@
  * Who sent a message is metadata (`_origin: 'person'`, `_steerId`); the marker
  * the model reads is rendered from it, and the same characters in a tool
  * result, a file or a report are neutralised (`shared/steerMarker.js`). A
+ * steer is a person's event (`run/events/envelope.js`, origin `person`, set
+ * by the human-events route): its message is built where every event's is
+ * (`run/assemble/dataFrame.js`). The rule fails closed: a steer is queued only
+ * when its origin is `person` (one without an origin is refused as well), the
+ * queue entry keeps that origin through a move to the next turn and a relay
+ * to the owning worker, and {@link steerMessage} refuses to render anything
+ * else. A
  * workflow answer (`services/workflow/questionPause.js`) carries `_steer` but
  * never `_steerId`, so it is never reported as a message the person sent.
  *
@@ -53,6 +60,8 @@ import { RunStreamEmitter } from './RunStream.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { STEER_MARKER, neutraliseSteerMarker } from '../../../shared/steerMarker.js';
 import logger from '../../utils/logger.js';
+import { personEnvelope } from '../run/events/envelope.js';
+import { personMessage } from '../run/assemble/dataFrame.js';
 
 export { STEER_MARKER };
 
@@ -88,6 +97,7 @@ const SWEEP_ABOVE = 1000;
  * @property {string|null} by - The sender's actor id, in the run's identity mode.
  * @property {string} at - When it was sent.
  * @property {string|null} chatId - The chat whose stream is told about it.
+ * @property {'person'} origin - Who wrote it: always a person ({@link enqueueSteer}).
  * @property {string|null} [originRunId] - The run it was sent to, when it moved to the
  *   next turn's run since ({@link moveSteers}): the run the caller removes it under.
  * @property {number} expiresAt
@@ -219,14 +229,18 @@ function isClosed(runId, now) {
  * @param {string} [steer.at]
  * @param {string|null} [steer.chatId]
  * @param {string|null} [steer.originRunId] - see {@link QueuedSteer}
+ * @param {string} steer.origin - who wrote it, as the route set it; anything but `person`,
+ *   a missing origin included, queues nothing (only a person steers)
  * @param {Object} [options]
  * @param {number} [options.now]
  * @returns {boolean} whether the message was queued: false for a blank one, an
- *   id already used for this run, or a run whose answer has ended
+ *   id already used for this run, a run whose answer has ended, or one that a
+ *   person did not send
  */
 export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
   const message = typeof steer.message === 'string' ? steer.message.trim() : '';
   if (typeof runId !== 'string' || !runId || !message) return false;
+  if (steer.origin !== 'person') return false;
   if (isClosed(runId, now)) return false;
   sweep(now);
   const live = pruneExpired(runId, now);
@@ -240,6 +254,7 @@ export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
     by: steer.by ?? null,
     at: steer.at || new Date(now).toISOString(),
     chatId: typeof steer.chatId === 'string' && steer.chatId ? steer.chatId : null,
+    origin: 'person',
     ...(typeof steer.originRunId === 'string' && steer.originRunId
       ? { originRunId: steer.originRunId }
       : {}),
@@ -259,7 +274,7 @@ export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
  * @param {string} runId
  * @param {Object} [options]
  * @param {number} [options.now]
- * @returns {Array<{id: string, message: string, by: string|null, at: string}>}
+ * @returns {Array<{id: string, message: string, by: string|null, at: string, origin: 'person'}>}
  */
 export function takeSteers(runId, { now = Date.now() } = {}) {
   if (!runId) return [];
@@ -270,7 +285,7 @@ export function takeSteers(runId, { now = Date.now() } = {}) {
   if (kept.length > 0) queues.set(runId, kept);
   else queues.delete(runId);
   for (const entry of taken) settle(runId, entry.id, 'applied', now);
-  return taken.map(({ id, message, by, at }) => ({ id, message, by, at }));
+  return taken.map(({ id, message, by, at, origin }) => ({ id, message, by, at, origin }));
 }
 
 /**
@@ -433,15 +448,35 @@ export function dropSteers(runId, entries, reason, { now = Date.now() } = {}) {
   for (const entry of entries) drop(runId, entry, reason, now);
 }
 
-/** The transcript message the loop appends for a steer (explicit trust marker). */
+/**
+ * The transcript message the loop appends for a steer (explicit trust
+ * marker): a person's event, so a `role: 'user'` message
+ * (`run/assemble/dataFrame.js`).
+ *
+ * @param {{origin?: string, message: string, id?: string, by?: string|null}} steer - a
+ *   queued steer ({@link takeSteers}), or a stored one the person sent; its
+ *   origin must be `person`
+ * @returns {Object}
+ * @throws {TypeError} for a steer whose origin is not `person`: nothing else
+ *   speaks with the person's voice
+ */
 export function steerMessage(steer) {
+  if (steer?.origin !== 'person') {
+    throw new TypeError('A steer message is built only for a steer a person sent');
+  }
+  const envelope = personEnvelope({
+    type: 'steer',
+    by: typeof steer.by === 'string' && steer.by ? steer.by : null,
+    text: String(steer.message ?? '')
+  });
   return {
-    role: 'user',
-    content: `${STEER_MARKER} Mid-run instruction from the person running this task: ${neutraliseSteerMarker(steer.message)}`,
+    ...personMessage(
+      envelope,
+      `${STEER_MARKER} Mid-run instruction from the person running this task: ${neutraliseSteerMarker(steer.message)}`
+    ),
     // Kept for the readers that tell the person's own question from what the
     // loop or a person added mid-run (toolChoice, findingsDigest).
     _steer: true,
-    _origin: 'person',
     ...(steer.id ? { _steerId: steer.id } : {})
   };
 }

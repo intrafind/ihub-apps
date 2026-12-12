@@ -87,6 +87,28 @@ export async function fingerprintConversation(chatId) {
   return `conv_${hash.substring(0, 16)}`;
 }
 
+/** The prefixes of the fingerprints of the ids a usage record names besides the user. */
+const ID_FINGERPRINT_PREFIXES = Object.freeze({ agent: 'agt_', task: 'task_' });
+
+/**
+ * Hash the id of an agent or a scheduled task for anonymous tracking. Each kind
+ * has its own prefix (`agt_…`, `task_…`), so it is never read as a user
+ * (`usr_…`) or a conversation (`conv_…`), and its own input, so the same
+ * string as a user id and as a task id gives two fingerprints.
+ *
+ * @param {'agent'|'task'} kind
+ * @param {string|null|undefined} id
+ * @returns {Promise<string|null>}
+ */
+export async function fingerprintRunId(kind, id) {
+  const prefix = ID_FINGERPRINT_PREFIXES[kind];
+  if (!prefix) throw new TypeError(`Unknown id kind: ${kind}`);
+  if (!id) return null;
+  const p = await loadOrCreatePepper();
+  const hash = crypto.createHash('sha256').update(`${kind}:${id}${p}`).digest('hex');
+  return `${prefix}${hash.substring(0, 16)}`;
+}
+
 /**
  * Resolve user identity based on tracking mode.
  * - "anonymous": one-way SHA-256 fingerprint

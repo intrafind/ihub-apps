@@ -12,10 +12,19 @@
  * `pt`/`ct` prompt/completion tokens (`pt` includes cached tokens),
  * `cr`/`cw` cache read/write, `rt` reasoning, `ws` provider web searches,
  * `src` provider|estimate, `st` outcome, `err` normalized error code,
- * `lat`/`ttft` total ms and time to first token, `tc` tool calls.
+ * `lat`/`ttft` total ms and time to first token, `tc` tool calls,
+ * `orig` where the work came from (`interactive`, `sub-agent`, `scheduled`,
+ * `trigger`, `follow-up`; `usage/usageAttribution.js`), `agt` the agent,
+ * `task` the scheduled task, `trg` what started a scheduled run (`schedule`,
+ * `manual`, `catch-up`). The last four are left out where they do not apply
+ * and on records written before they existed.
  *
  * @module services/usage/callRecord
  */
+
+import { USAGE_ORIGINS, USAGE_TRIGGERS } from './usageAttribution.js';
+
+export { USAGE_ORIGINS, USAGE_TRIGGERS };
 
 export const USAGE_SCHEMA_VERSION = 2;
 
@@ -132,6 +141,10 @@ function count(value) {
  * @param {number} [call.latencyMs]
  * @param {number|null} [call.ttftMs]
  * @param {number} [call.toolCalls]
+ * @param {string} [call.origin] - one of {@link USAGE_ORIGINS}
+ * @param {string|null} [call.agentId] - already resolved for the tracking mode
+ * @param {string|null} [call.taskId] - already resolved for the tracking mode
+ * @param {string} [call.trigger] - one of {@link USAGE_TRIGGERS}
  * @returns {Object}
  */
 export function buildCallRecord(call) {
@@ -169,6 +182,10 @@ export function buildCallRecord(call) {
   const ttft = count(call.ttftMs);
   if (ttft !== undefined) record.ttft = ttft;
   record.tc = count(call.toolCalls) || 0;
+  if (USAGE_ORIGINS.includes(call.origin)) record.orig = call.origin;
+  if (call.agentId) record.agt = String(call.agentId);
+  if (call.taskId) record.task = String(call.taskId);
+  if (USAGE_TRIGGERS.includes(call.trigger)) record.trg = call.trigger;
   return record;
 }
 

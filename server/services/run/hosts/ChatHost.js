@@ -91,6 +91,11 @@ import {
 } from '../../chat/chatTurnPolicies.js';
 import { RunService, chatOnRunService, turnLoopSpec } from '../RunService.js';
 import { createRunContext, isRunContext } from '../RunContext.js';
+import {
+  currentUsageAttribution,
+  usageAttributionOfRun,
+  withUsageAttribution
+} from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
@@ -181,6 +186,24 @@ function turnContextOf(spec, user, interactions) {
     origin: 'person',
     approvalRoute: APPROVAL_ROUTE_OF[interactions]
   });
+}
+
+/**
+ * Where the model calls of a turn come from (`usage/usageAttribution.js`):
+ * what the caller's run context says; without one, a scheduled run's task
+ * from the principal's `scheduledRun` (the kill switch off), else what a
+ * scope around the turn already says, else a person's request.
+ *
+ * @param {Object} params - the turn's parameters
+ * @returns {Object}
+ */
+function turnUsageAttribution(params) {
+  const context = params?.spec?.context;
+  if (isRunContext(context)) return usageAttributionOfRun(context);
+  const scheduled = params?.user?.scheduledRun;
+  if (scheduled?.taskId) return { origin: 'scheduled', taskId: String(scheduled.taskId) };
+  if (currentUsageAttribution().origin) return {};
+  return { origin: 'interactive' };
 }
 
 /**
@@ -463,6 +486,14 @@ export class ChatHost {
    *   pendingInteraction?, toolName?, error?, errorInfo?, structuredOutput?, refusal?, leftover? }`
    */
   async runTurn(params) {
+    // Every model call of the turn (the answer, its title) is recorded with
+    // where it came from, in both positions of the kill switch; on the run
+    // service the run context says it again for the loop's calls.
+    return withUsageAttribution(turnUsageAttribution(params), () => this._runTurnScoped(params));
+  }
+
+  /** {@link ChatHost#runTurn} inside the turn's usage attribution. @private */
+  async _runTurnScoped(params) {
     const svc = this.svc;
     const turn = this._turnOf(params);
 
