@@ -190,7 +190,14 @@ export const runPausedData = z.object({
 export const runResumedData = z.object({
   interactionId: z.string().optional(),
   step: z.number().int().nonnegative().optional(),
-  pausedMs: z.number().int().nonnegative().optional()
+  pausedMs: z.number().int().nonnegative().optional(),
+  /**
+   * A run continued after a restart (`services/run/jobs/resume.js`): the
+   * attempt it continues as and why (`pickup`). What the run streamed of the
+   * step it was in is discarded; the step is made again.
+   */
+  attempt: z.number().int().positive().optional(),
+  reason: z.enum(['pickup']).optional()
 });
 
 /**
@@ -222,6 +229,13 @@ export const requestHeaderData = z.object({
   requestHash: z.string(),
   /** SHA-256 over the model-visible messages array (pre-adapter). */
   messagesHash: z.string(),
+  /**
+   * SHA-256 over the same messages without `fileData`, which the ledger copy
+   * leaves out: what a resume after a restart checks its rebuilt transcript
+   * against. Recorded only when a message carried `fileData` (otherwise it is
+   * `messagesHash`).
+   */
+  contentHash: z.string().optional(),
   messageCount: z.number().int().nonnegative(),
   /**
    * Full messages are recorded on 'initial' and 'change'; 'append' records only
@@ -445,7 +459,14 @@ export const toolResultData = z.object({
   name: z.string(),
   resultPreview: z.any(),
   resultBytes: z.number().int().nonnegative().optional(),
+  /** The original result, stored when it exceeded the transcript limit. */
   spillRef: spillRefSchema.optional(),
+  /**
+   * The tool message's content as the model got it (the bounded wrapper of a
+   * spilled result, the full text otherwise), stored when `resultPreview`
+   * cuts it; a run continued after a restart hands the model this.
+   */
+  contentSpill: spillRefSchema.optional(),
   error: z
     .object({
       code: z.string().optional(),

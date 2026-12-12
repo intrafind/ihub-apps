@@ -1298,7 +1298,8 @@ const USER_CLEANUP_TRIGGER_SET = new Set(USER_CLEANUP_TRIGGERS);
  * What happened to a run in the run executor: admitted, refused over the
  * quota, claimed, ended (done, failed, cancelled), started to wait, settled as
  * interrupted after its process ended, a claim recovered behind a fence by the
- * sweep, a slot nobody held freed.
+ * sweep, a slot nobody held freed, put back at a shutdown, picked up again
+ * after its process ended or put it back.
  */
 export const RUN_JOB_EVENTS = Object.freeze([
   'admitted',
@@ -1310,7 +1311,9 @@ export const RUN_JOB_EVENTS = Object.freeze([
   'waiting',
   'interrupted',
   'recovered',
-  'slot_freed'
+  'slot_freed',
+  'released',
+  'picked_up'
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */

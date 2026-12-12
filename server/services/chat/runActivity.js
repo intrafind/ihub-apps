@@ -262,15 +262,7 @@ function finished(run) {
  */
 export async function rebuildRunActivity(runLog, runId) {
   try {
-    const events = await runLog.readEvents(runId);
-    const frames = events
-      .flatMap(ev => projectLedgerEvent(ev))
-      .map(slim)
-      .filter(Boolean);
-    if (frames.length === 0) return null;
-    const state = reduceRunEvents(createStreamState(runId), frames);
-    const run = state.runs[runId];
-    return run ? buildRunActivity(finished(run)) : null;
+    return activityOfLedger(runId, await runLog.readEvents(runId));
   } catch (error) {
     logger.warn('Run activity not rebuilt from the ledger', {
       component: COMPONENT,
@@ -278,6 +270,53 @@ export async function rebuildRunActivity(runLog, runId) {
       error: error.message
     });
     return null;
+  }
+}
+
+/** The ledger events of a run as the frames its activity folds. */
+function ledgerFrames(events) {
+  return (Array.isArray(events) ? events : [])
+    .flatMap(ev => projectLedgerEvent(ev))
+    .map(slim)
+    .filter(Boolean);
+}
+
+/**
+ * A run's activity from ledger events already read (a run continued after a
+ * restart has its journal in hand). Null when they hold nothing to show.
+ *
+ * @param {string} runId
+ * @param {Object[]} events - The run's ledger events, oldest first
+ * @returns {Object|null}
+ */
+export function activityOfLedger(runId, events) {
+  const frames = ledgerFrames(events);
+  if (frames.length === 0) return null;
+  const state = reduceRunEvents(createStreamState(runId), frames);
+  const run = state.runs[runId];
+  return run ? buildRunActivity(finished(run)) : null;
+}
+
+/**
+ * Fold a run's journal into its recording before its live frames: a run
+ * continued after a restart stores the calls the process before made as well
+ * as its own (and the live-only frames of its own, which the ledger lacks).
+ * Does nothing when the run is not recorded.
+ *
+ * @param {string} runId
+ * @param {Object[]} events - The journal of the process before, oldest first
+ */
+export function seedRunActivity(runId, events) {
+  const recording = recordings.get(runId);
+  if (!recording) return;
+  try {
+    recording.state = reduceRunEvents(recording.state, ledgerFrames(events));
+  } catch (error) {
+    logger.warn('Run activity not seeded from the ledger', {
+      component: COMPONENT,
+      runId,
+      error: error.message
+    });
   }
 }
 

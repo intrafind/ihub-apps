@@ -274,6 +274,28 @@
       "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In'; runs as jobs are described in docs/scheduled-tasks.md, 'Exactly one run per slot'."
     },
     {
+      "id": "resume-content-hash",
+      "title": "A model call whose messages carried uploaded documents records the hash a resume checks",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added field. The request/header of a model call whose messages carried fileData gains contentHash, the SHA-256 over the same messages without fileData. The run ledger's copy leaves fileData out, so messagesHash cannot be rebuilt from it; a run continued after a restart checks its rebuilt transcript against contentHash instead of skipping the check. A call without fileData records no contentHash (it would equal messagesHash). Nothing the model is sent changes, and no other field of the ledger changes.",
+      "goldens": ["mcp/file-lift.json"],
+      "parts": ["ledger"],
+      "pr": "resume-after-restart",
+      "signedBy": null,
+      "signedOn": null
+    },
+    {
+      "id": "resume-tool-content",
+      "title": "A tool result longer than the ledger preview records the message the model got",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added field. A tool/result whose tool message is longer than the 1 KB preview gains contentSpill, a reference to a copy of that message in the run's spill store (the bounded wrapper for a result over the transcript limit, the full text otherwise). A run continued after a restart hands the model exactly this message instead of the cut preview or the spilled original. Nothing the model is sent changes, and no event is added, removed or moved.",
+      "goldens": ["chat/compaction.json", "chat/compaction-post-stream.json"],
+      "parts": ["ledger"],
+      "pr": "resume-after-restart",
+      "signedBy": null,
+      "signedOn": null
+    },
+    {
       "id": "ifinder-search-progress-without-terms",
       "title": "The progress event of an iFinder search no longer carries the search terms",
       "state": "proposed",

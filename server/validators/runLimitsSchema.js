@@ -76,7 +76,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 10],
       scope: 'run',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'heartbeatMs',
@@ -103,7 +103,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 1440],
       scope: 'run',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'principalMaxAgeDays',

@@ -7,6 +7,8 @@ import {
   scheduleToForm,
   toLocalInput
 } from '../../../client/src/features/tasks/utils/taskFormat';
+import en from '../../../shared/i18n/en.json';
+import de from '../../../shared/i18n/de.json';
 
 /**
  * The task form edits a schedule the server owns: what it loads must come back
@@ -107,6 +109,29 @@ describe('reasonText', () => {
       'The server stopped'
     );
     expect(reasonText(t, null)).toBe('');
+  });
+
+  it('translates every code a run continued after a restart can end with, in en and de', () => {
+    const codes = [
+      'PICKUP_LIMIT',
+      'RESUME_EXPIRED',
+      'RESUME_FORMAT_OUTDATED',
+      'RESUME_TRANSCRIPT_CHANGED',
+      'RESUME_FILE_MISSING',
+      'UNKNOWN_OUTCOME'
+    ];
+    for (const bundle of [en, de]) {
+      const reasons = bundle.scheduledTasks.reasons;
+      const tl = makeT(
+        Object.fromEntries(
+          Object.entries(reasons).map(([code, text]) => [`scheduledTasks.reasons.${code}`, text])
+        )
+      );
+      for (const code of codes) {
+        expect(typeof reasons[code]).toBe('string');
+        expect(reasonText(tl, { code, message: 'English server text' })).toBe(reasons[code]);
+      }
+    }
   });
 });
 

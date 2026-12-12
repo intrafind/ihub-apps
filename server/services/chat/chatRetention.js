@@ -52,7 +52,7 @@ import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.js';
 import { deleteChatWithCascade } from './chatDeletion.js';
-import { isChatRunAlive, isChatRunClaimed } from './chatRecovery.js';
+import { isChatRunAlive, isChatRunHeld } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 
 const COMPONENT = 'ChatRetention';
@@ -139,18 +139,21 @@ function isChatBusy(chat) {
 }
 
 /**
- * Whether the chat's run claim holds (`chatRunClaim.js`): a post that claimed
- * the chat and has not stored its question yet, a stored job that waits for
- * its place, or one held by a process not seen to end, keeps its chat. The
- * claim decides, not `activeRunId` (written only with the question). Read for
- * a chat a rule would delete only.
+ * Whether a run holds the chat, asked the way `chatRecovery` asks it
+ * (`isChatRunHeld`): a turn that produces into it, the chat's run claim (a
+ * post that claimed the chat and has not stored its question yet, a stored
+ * job that waits for its place, one held by a process not seen to end), or a
+ * job that is not final — one put back at a shutdown or waiting to be picked
+ * up after a restart, a scheduled run's among them. A chat that is resumed is
+ * never deleted under its run. Read for a chat a rule would delete only.
  *
  * @param {Object|null|undefined} chat - Chat document data.
  * @param {string} chatId
+ * @param {Object} [deps] - `{ readJob }` (tests)
  * @returns {Promise<boolean>}
  */
-function isChatClaimed(chat, chatId) {
-  return isChatRunClaimed({ ...chat, id: chat?.id || chatId });
+function isChatHeld(chat, chatId, deps = {}) {
+  return isChatRunHeld({ ...chat, id: chat?.id || chatId }, deps);
 }
 
 /**
@@ -179,7 +182,7 @@ function isChatClaimed(chat, chatId) {
  *   when temporary chats are not swept this time.
  * @returns {Promise<{expired: string[], owners: Set<string>, scanned: number, temporary: number}>}
  */
-async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
+async function scanChats(documents, cutoff, temporaryCutoff, pageSize, held = {}) {
   const expired = [];
   const owners = new Set();
   let scanned = 0;
@@ -199,7 +202,7 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
       // Busy (a turn writes into it, or its run claim holds): not a candidate
       // this time, but still its owner's chat. The claim is read only for a
       // chat the age rule would delete.
-      if (isChatBusy(doc.data) || (tooOld && (await isChatClaimed(doc.data, doc.key)))) {
+      if (isChatBusy(doc.data) || (tooOld && (await isChatHeld(doc.data, doc.key, held)))) {
         const busyOwner = doc.data?.ownerId ?? doc.ownerId ?? null;
         if (busyOwner && !isTemporary) owners.add(busyOwner);
         continue;
@@ -236,7 +239,7 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
  * @param {string} ownerId - Owner to check.
  * @param {number} maxChatsPerUser - Cap; zero or less disables the rule.
  * @param {number} pageSize - Documents per index read.
- * @returns {Promise<string[]>} Chat ids past the cap, oldest first.
+ * @returns {Promise<Array<{id: string, data: Object}>>} Chats past the cap, oldest first.
  */
 async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize) {
   if (!(maxChatsPerUser > 0)) return [];
@@ -260,12 +263,12 @@ async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize
       // No need to exclude what the age rule already took: that ran first and
       // its deletes removed the index entries, so a chat listed here is one
       // that is still stored.
-      owned.push({ id: doc.key, ownerId, activeAt: activityTime(doc) });
+      owned.push({ id: doc.key, ownerId, activeAt: activityTime(doc), data: doc.data });
     }
     cursor = page.nextCursor;
   } while (cursor && owned.length < MAX_OWNER_CHATS);
   if (owned.length <= maxChatsPerUser) return [];
-  return overflowingChats(owned, maxChatsPerUser).map(chat => chat.id);
+  return overflowingChats(owned, maxChatsPerUser).map(chat => ({ id: chat.id, data: chat.data }));
 }
 
 /**
@@ -330,6 +333,8 @@ function overflowingChats(chats, maxChatsPerUser) {
  *   so a test can drive the walk across page boundaries, which is where the
  *   ceiling this replaced used to lose the tail of the namespace.
  * @param {() => number} [options.now] - Clock, for tests.
+ * @param {(runId: string) => Promise<Object|null>} [options.readJob] - How the job of a
+ *   chat's run is read (`JobStore.read`), for tests.
  * @returns {Promise<{removed: number}>} How many chats were removed.
  */
 export async function sweepChats({
@@ -342,8 +347,11 @@ export async function sweepChats({
   deleteRun = runId => runLog.deleteRun(runId),
   removeWorkflowState = runId => getWorkflowStateRepository().remove(runId),
   pageSize = SCAN_PAGE_SIZE,
-  now = Date.now
+  now = Date.now,
+  readJob
 } = {}) {
+  // How a chat's job is read (`JobStore.read`); injectable for a test without the store.
+  const held = readJob ? { readJob } : {};
   if (originalRetentionDays > 0 && typeof repository?.fileStore === 'function') {
     try {
       await repository.fileStore().discardExpiredOriginals({ originalRetentionDays, now });
@@ -379,7 +387,8 @@ export async function sweepChats({
     documents,
     cutoff,
     temporaryCutoff,
-    pageSize
+    pageSize,
+    held
   );
 
   let removed = 0;
@@ -435,9 +444,10 @@ export async function sweepChats({
       });
       continue;
     }
-    for (const chatId of overflow) {
-      // A chat its run claim holds (a stored job waiting for its place) stays.
-      if (await isChatRunClaimed({ id: chatId })) continue;
+    for (const { id: chatId, data } of overflow) {
+      // A chat a run holds (a stored job waiting for its place, or one to be
+      // continued after a restart) stays.
+      if (await isChatHeld(data, chatId, held)) continue;
       byCount += 1;
       // Kept chats only, and never one a turn is producing into.
       await remove(chatId, chat => Boolean(chat) && chat.temporary !== true && !isChatBusy(chat));

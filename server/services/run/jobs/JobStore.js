@@ -627,6 +627,7 @@ export class JobStore {
         workerId,
         ...(ground ? { ground } : {}),
         attempt: planned.attempt,
+        ...(planned.coversRelease ? { coversRelease: true } : {}),
         ownerId: job.ownerId,
         head: job.head,
         previous: job.latest
@@ -691,6 +692,8 @@ export class JobStore {
       endState: isFinalState(initialState) ? endStateOf(endState, at) : null,
       needs: needsOf(needs),
       ...(snapshot ? { principal: principalSnapshotOf(snapshot) } : {}),
+      // A fence over a holder's release (`lease.releasedByHolder`).
+      ...(reason === 'recovered' && plan.coversRelease === true ? { coversRelease: true } : {}),
       createdAt: at
     });
     const key = epochKey(runId, epoch);
