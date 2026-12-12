@@ -41,6 +41,7 @@ import {
   integrationAuthRequiredResult
 } from '../integrations/auth/integrationAuthRequired.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 const COMPONENT = 'McpOAuth';
 
@@ -224,6 +225,10 @@ export async function refreshUserTokens({
       resource: binding.resource
     })
   );
-  logger.info('MCP user tokens refreshed', { component: COMPONENT, serverId, userId });
+  logger.info('MCP user tokens refreshed', {
+    component: COMPONENT,
+    serverId,
+    ...userLogFields(userId)
+  });
   return readUserTokens(userId, serverId);
 }

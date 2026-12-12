@@ -3296,7 +3296,7 @@
       "userIdModePseudonymised": "Pseudonymised (recommended)",
       "userIdModeOff": "Not recorded",
       "userIdModeClear": "Clear text user id",
-      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement."
+      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting."
     },
     "systemResources": {
       "title": "System resources",
@@ -11709,6 +11709,9 @@
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",
     "nextMatch": "Next highlight",
+    "previousMatchShortcut": "Previous highlight (Shift+Enter)",
+    "nextMatchShortcut": "Next highlight (Enter)",
+    "documentText": "Document text",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "highlight": "Highlight",
@@ -13306,6 +13309,11 @@
       "bytesOf": "{{used}} of {{limit}}",
       "items": "Items",
       "itemsOf": "{{used}} of {{limit}}",
+      "itemsPending": "{{used}} + {{pending}}",
+      "itemsPendingOf": "{{used}} + {{pending}} of {{limit}}",
+      "itemsPendingOfOver": "{{used}} + {{pending}} of {{limit}} (over the limit)",
+      "pendingValueText": "{{used}} added, {{pending}} selected, limit {{limit}}",
+      "pendingValueTextOver": "{{used}} added, {{pending}} selected, limit {{limit}} exceeded",
       "storage": "Storage",
       "documents": "Documents"
     },
