@@ -32,7 +32,8 @@ const PROJECT_SENTINEL = 'zq-sentinel-project-5d2e';
 /** A document id: one the index holds, one it does not, one the id rule refuses. */
 const DOCUMENT_SENTINEL = 'zq-sentinel-document:3e8a';
 const MISSING_DOCUMENT_SENTINEL = 'zq-sentinel-missing-document:7b41';
-const BAD_DOCUMENT_SENTINEL = 'zq-sentinel-bad"document||4c02';
+// A control character: since the wide id rule, quotes and "||" are part of an id.
+const BAD_DOCUMENT_SENTINEL = 'zq-sentinel-bad\u0007document:4c02';
 const SENTINELS = [QUERY_SENTINEL, FILTER_SENTINEL, TITLE_SENTINEL, PROJECT_SENTINEL];
 
 const { createHarness } = await import('./helpers/ifinderTierHarness.js');
