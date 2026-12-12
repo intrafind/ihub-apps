@@ -6,6 +6,37 @@ import configCache from '../configCache.js';
 import logger from './logger.js';
 
 /**
+ * Keys whose value names a person in clear text: an e-mail address, a login
+ * or a display name. Compared in lower case.
+ */
+const IDENTITY_KEYS = new Set([
+  'email',
+  'mail',
+  'emailaddress',
+  'useremail',
+  'name',
+  'username',
+  'user_name',
+  'preferred_username',
+  'upn',
+  'displayname',
+  'given_name',
+  'family_name'
+]);
+
+/**
+ * Keys whose value is a request URL: logged without the query string, which
+ * can carry search terms (`/api/projects/pickers/ifinder/search?q=…`).
+ */
+const URL_KEYS = new Set(['url', 'originalurl']);
+
+/** A request URL without its query string. */
+function withoutQuery(url) {
+  const question = url.indexOf('?');
+  return question === -1 ? url : url.slice(0, question);
+}
+
+/**
  * Centralized authentication debugging service
  * Provides secure logging for authentication providers via Winston
  */
@@ -113,6 +144,17 @@ class AuthDebugService {
         }
       });
     }
+
+    // No clear-text identity and no query string on an auth debug line: the
+    // user id says whose request it was (CLAUDE.md, observability privacy).
+    Object.keys(sanitized).forEach(key => {
+      const lowerKey = key.toLowerCase();
+      if (IDENTITY_KEYS.has(lowerKey) && typeof sanitized[key] === 'string' && sanitized[key]) {
+        sanitized[key] = '[REDACTED]';
+      } else if (URL_KEYS.has(lowerKey) && typeof sanitized[key] === 'string') {
+        sanitized[key] = withoutQuery(sanitized[key]);
+      }
+    });
 
     // Password redaction
     if (redactPasswords) {

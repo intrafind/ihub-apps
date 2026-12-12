@@ -18,12 +18,21 @@
  */
 import fs from 'node:fs/promises';
 import { isIFinderConfigured } from '../services/integrations/ifinderConfig.js';
+import {
+  IFINDER_NOT_GRANTED_MESSAGE,
+  checkIFinderGrant
+} from '../services/integrations/ifinderGrant.js';
+import {
+  INVALID_IFINDER_DOCUMENT_ID_MESSAGE,
+  isIFinderDocumentId
+} from '../utils/ifinderDocumentId.js';
 import multer from 'multer';
 import configCache from '../configCache.js';
 import { listCloudStorageProvidersFor } from '../services/integrations/cloudStorageConfig.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { logAudit } from '../services/AuditLogService.js';
+import { auditItemName } from '../services/projects/projectAudit.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -357,7 +366,7 @@ export async function refreshItem(req, res, { project, authorize }) {
     action: 'update',
     resource: 'projectItem',
     resourceId: project.id,
-    summary: `Refreshed ${item.kind} item "${item.name}" in project "${projectName(project)}"`
+    summary: `Refreshed ${item.kind} item "${auditItemName(item)}" in project "${projectName(project)}"`
   });
   res
     .status(item.status === 'pending' || item.status === 'extracting' ? 202 : 200)
@@ -389,7 +398,7 @@ export async function replaceItemText(req, res, { project, authorize }) {
     action: 'update',
     resource: 'projectItem',
     resourceId: project.id,
-    summary: `Edited the text of ${item.kind} item "${item.name}" in project "${projectName(project)}"`
+    summary: `Edited the text of ${item.kind} item "${auditItemName(item)}" in project "${projectName(project)}"`
   });
   res.json(serializeItem(item));
 }
@@ -421,7 +430,7 @@ export async function sendItemText(req, res, { project }) {
       action: 'read',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Read ${item.kind} item "${item.name}" (${item.text?.format || 'link'}) of project "${projectName(project)}"`
+      summary: `Read ${item.kind} item "${auditItemName(item)}" (${item.text?.format || 'link'}) of project "${projectName(project)}"`
     });
   }
   const download = req.query?.download === '1' || req.query?.download === 'true';
@@ -487,6 +496,67 @@ function ifinderConfigured() {
   return isIFinderConfigured();
 }
 
+/**
+ * The gate of every `/api/projects/pickers/ifinder/*` route, after sign-in:
+ *
+ * 1. the caller's groups grant the iFinder integration (`*`, `ifinder` or
+ *    `com.intrafind/ifinder`), else 403 `INTEGRATION_NOT_GRANTED`
+ *    (counted as the security event `integration_not_granted` and audited);
+ * 2. iFinder is configured, else 404.
+ *
+ * The grant is checked first, so a user without it learns nothing about
+ * whether iFinder is set up.
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} _res
+ * @param {import('express').NextFunction} next
+ */
+function ifinderPickerGate(req, _res, next) {
+  if (!checkIFinderGrant(req.user)) {
+    logAudit({
+      req,
+      action: 'read',
+      resource: 'integration',
+      resourceId: 'ifinder',
+      result: 'failure',
+      summary: 'Refused an iFinder project picker: the groups do not grant iFinder'
+    });
+    throw new ServiceError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
+  next();
+}
+
+/**
+ * The search profile a picker request searches in: the requested one checked
+ * like a profile picked in the chat input (`iFinderScopes.validateScope`), and a
+ * profile the installation pins in place of whatever was asked for. `undefined`
+ * means the configured default.
+ *
+ * @param {Object} user
+ * @param {string|undefined} requested - The profile the client named.
+ * @returns {Promise<string|undefined>}
+ * @throws {ServiceError} 403 `INTEGRATION_SCOPE_NOT_ALLOWED` for a profile the caller may not use.
+ */
+async function pickerSearchProfile(user, requested) {
+  const { default: iFinderScopes } =
+    await import('../services/integrations/scopes/iFinderScopes.js');
+  const check = await iFinderScopes.validateScope({
+    scopeId: requested || undefined,
+    user,
+    app: null
+  });
+  if (!check.ok) {
+    throw new ServiceError(check.code || 'FORBIDDEN', check.message, {
+      status: 403,
+      ...(check.available ? { details: { available: check.available } } : {})
+    });
+  }
+  // The validated profile is the one searched: a pinned profile replaces the
+  // requested one.
+  return check.scopeId ?? (requested || undefined);
+}
+
 function readablePage(pageConfig, user) {
   const { authRequired = false, allowedGroups } = pageConfig || {};
   if (authRequired && (!user || user.id === 'anonymous')) return false;
@@ -495,6 +565,9 @@ function readablePage(pageConfig, user) {
   }
   return true;
 }
+
+/** The longest search profile id the iFinder pickers take, as `ifinderPickerSchema` does. */
+const MAX_PICKER_PROFILE_CHARS = 200;
 
 /** Users with a site crawl running in this process. */
 const crawlsRunning = new Set();
@@ -524,8 +597,9 @@ export function registerProjectPickerRoutes(app) {
   // them (`services/integrations/scopes/iFinderScopes.js`): their own, narrowed
   // to the admin's allow-list, or the configured default when iFinder cannot
   // say. No app is involved, so no app pins one.
-  app.get(route('/ifinder/profiles'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
+  const ifinderGate = [...gate, ifinderPickerGate];
+
+  app.get(route('/ifinder/profiles'), ...ifinderGate, async (req, res) => {
     const { default: iFinderScopes } =
       await import('../services/integrations/scopes/iFinderScopes.js');
     const listing = await iFinderScopes.listScopes({ user: req.user, app: null });
@@ -537,24 +611,11 @@ export function registerProjectPickerRoutes(app) {
     });
   });
 
-  app.get(route('/ifinder/search'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
+  app.get(route('/ifinder/search'), ...ifinderGate, async (req, res) => {
     const parsed = ifinderPickerSchema.safeParse(req.query || {});
     if (!parsed.success) throw new ServiceError('BAD_REQUEST', 'A search query is required');
     const { q, profile, limit } = parsed.data;
-    // A profile picked here is checked like one picked in the chat input.
-    if (profile) {
-      const { default: iFinderScopes } =
-        await import('../services/integrations/scopes/iFinderScopes.js');
-      const check = await iFinderScopes.validateScope({
-        scopeId: profile,
-        user: req.user,
-        app: null
-      });
-      if (!check.ok) {
-        throw new ServiceError(check.code || 'FORBIDDEN', check.message, { status: 403 });
-      }
-    }
+    const searchProfile = await pickerSearchProfile(req.user, profile);
     const { default: IFinderHandler } = await import('../sources/IFinderHandler.js');
     const handler = new IFinderHandler();
     const results = await handler.searchDocuments({
@@ -562,21 +623,35 @@ export function registerProjectPickerRoutes(app) {
       user: req.user,
       chatId: `project-picker-${req.user.id}`,
       maxResults: limit,
-      ...(profile ? { searchProfile: profile } : {})
+      ...(searchProfile ? { searchProfile } : {})
     });
     res.json({ items: results });
   });
 
-  app.get(route('/ifinder/metadata'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
+  app.get(route('/ifinder/metadata'), ...ifinderGate, async (req, res) => {
     const documentId = String(req.query?.documentId || '').trim();
     if (!documentId) throw new ServiceError('BAD_REQUEST', 'documentId is required');
+    // The one document id rule, before any iFinder call.
+    if (!isIFinderDocumentId(documentId)) {
+      throw new ServiceError('BAD_REQUEST', INVALID_IFINDER_DOCUMENT_ID_MESSAGE);
+    }
+    // A profile id longer than the search picker takes is refused, not cut:
+    // a cut id names another profile, or none.
+    const rawProfile = typeof req.query?.profile === 'string' ? req.query.profile.trim() : '';
+    if (rawProfile.length > MAX_PICKER_PROFILE_CHARS) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `profile may hold at most ${MAX_PICKER_PROFILE_CHARS} characters`
+      );
+    }
+    const requested = rawProfile || undefined;
+    const searchProfile = await pickerSearchProfile(req.user, requested);
     const { default: iFinder } = await import('../services/integrations/iFinderService.js');
     const metadata = await iFinder.getMetadata({
       documentId,
       chatId: `project-picker-${req.user.id}`,
       user: req.user,
-      ...(req.query?.profile ? { searchProfile: String(req.query.profile) } : {})
+      ...(searchProfile ? { searchProfile } : {})
     });
     res.json(metadata);
   });
