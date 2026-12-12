@@ -1063,6 +1063,29 @@ export const GROUP_GATED = [
 ];
 
 /**
+ * Routes a signed-in user may call only while their groups grant the iFinder
+ * integration (`permissions.integrations`: `*`, `ifinder` or
+ * `com.intrafind/ifinder`). Carol's groups grant no iFinder: she gets 403
+ * `INTEGRATION_NOT_GRANTED`, before anything is looked up, so the answer is the
+ * same whether iFinder is configured or not. Anonymous visitors get 401.
+ *
+ * Alice (`users`, granted `*`) passes the grant; the suite configures no iFinder,
+ * so she gets the 404 of an unconfigured iFinder, never `INTEGRATION_NOT_GRANTED`.
+ * No path parameter: these routes are not in the coverage guard's scope.
+ */
+export const INTEGRATION_GATED = [
+  { route: 'GET /api/projects/pickers/ifinder/profiles' },
+  { route: 'GET /api/projects/pickers/ifinder/search?q=lease' },
+  { route: 'GET /api/projects/pickers/ifinder/metadata?documentId=doc-1' }
+];
+
+/** Carol's answer on an {@link INTEGRATION_GATED} route: 403 `INTEGRATION_NOT_GRANTED`. */
+export const integrationNotGranted = res =>
+  res.status === 403 && res.json?.code === 'INTEGRATION_NOT_GRANTED'
+    ? null
+    : `expected 403 INTEGRATION_NOT_GRANTED, got ${res.status}`;
+
+/**
  * An app that is not published (`enabled: false`, `UNPUBLISHED_APP_ID`): one
  * entry per route that looks an app up with `configCache.getAppForRequest`,
  * which lets a content admin try such an app in the interactive chat. For a
