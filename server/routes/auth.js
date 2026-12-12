@@ -681,7 +681,7 @@ export default function registerAuthRoutes(app) {
 
     // Log the event for analytics
     if (req.user && req.user.id !== 'anonymous') {
-      logger.info('User logged out', { component: 'Auth', userId: req.user.id });
+      logger.info('User logged out', { component: 'Auth' });
     }
 
     res.json({ oidcLogoutRequired });
