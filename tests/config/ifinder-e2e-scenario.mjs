@@ -104,6 +104,33 @@ export const PAGE1 = JSON.parse(
 export const TOTAL_HITS = 143;
 
 /**
+ * The folders the specs browse (slice S8), as the stand-in lists them for
+ * Ada without a query (`suiteCorpus()` sets `facetEntries`, so the stand-in
+ * answers `getfacetentries`):
+ *
+ * - `top`: the top level, most documents first, each with the documents in it
+ *   and below it;
+ * - `chosen`: the folder the specs choose; `query` / `queryHits`: a query
+ *   inside it and how many documents match.
+ *
+ * Only the top level: the browser cannot open a folder against the real
+ * server yet (E4 never sends `hasChildren: true`, the tree waits for it; see
+ * the S8 walkthrough notes in the S6c real-server concept). Below `SharePoint`
+ * the index holds Einkauf (61) › Verträge (9) › 2025 (4).
+ * `server/tests/e2e-ifinder-suite.test.js` checks the counts against the index.
+ */
+export const FOLDER = Object.freeze({
+  top: Object.freeze([
+    Object.freeze({ name: 'SharePoint', count: 99 }),
+    Object.freeze({ name: 'Fileshare', count: 33 }),
+    Object.freeze({ name: 'Exchange', count: 11 })
+  ]),
+  chosen: 'SharePoint',
+  query: 'hosting',
+  queryHits: 9
+});
+
+/**
  * The document of page 1 that only Ada and the admin may read: the stand-in
  * leaves it out of Bob's searches, and out of the existence check of a batch
  * he sends.

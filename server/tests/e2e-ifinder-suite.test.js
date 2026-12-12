@@ -30,6 +30,7 @@ import {
   ADA,
   ADA_ONLY,
   ADMIN,
+  FOLDER,
   PAGE1,
   PROFILE,
   TOTAL_HITS
@@ -90,6 +91,24 @@ test('the stand-in restricts one document of the profile, to Ada and the admin',
     [[ADA_ONLY.documentId, [ADA.email, ADMIN.email]]]
   );
   assert.equal(inProfile.size, TOTAL_HITS);
+});
+
+test('the stand-in lists folders: the top level the specs browse, with its counts (S8)', () => {
+  const corpus = suiteCorpus();
+  // Without it the stand-in answers getfacetentries with "Invalid action" and the browser hides
+  // the Folder group.
+  assert.deepEqual(corpus.facetEntries, {});
+  const inProfile = new Set(corpus.profileDocuments[PROFILE]);
+  const counts = new Map();
+  for (const document of corpus.documents.filter(entry => inProfile.has(entry.id))) {
+    const [top] = document.fields.navigationTree;
+    counts.set(top, (counts.get(top) ?? 0) + 1);
+  }
+  const listed = [...counts]
+    .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+    .map(([name, count]) => ({ name, count }));
+  assert.deepEqual(listed, FOLDER.top);
+  assert.ok(FOLDER.top.some(folder => folder.name === FOLDER.chosen));
 });
 
 test('each call returns a fresh index, so a reset undoes a change', () => {
