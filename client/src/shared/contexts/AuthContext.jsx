@@ -158,7 +158,11 @@ export function AuthProvider({ children }) {
             authMode: data.authMode,
             anonymousAuth: data.anonymousAuth,
             authMethods: data.authMethods,
-            autoRedirect: data.autoRedirect
+            autoRedirect: data.autoRedirect,
+            // Per user: whether this viewer is offered the iFinder search
+            // page. Kept here, not in the platform config, because it is
+            // reloaded on every sign-in and sign-out.
+            ifinderSearch: data.ifinderSearch
           }
         });
 

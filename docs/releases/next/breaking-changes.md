@@ -1,5 +1,33 @@
 # Breaking Changes — Unreleased
 
+## Upgrade checklist
+
+**For:** admins · operators
+
+Go through the lists, skip the lines that do not apply to you, and open the linked entry for the
+details.
+
+### Required
+
+| Check | Affects you if |
+| --- | --- |
+| [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+| [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
+| [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
+
+### Recommended
+
+| Check | Affects you if |
+| --- | --- |
+| [Back up `contents/config/ui.json`, then check the look](#ihub-6-the-intrafind-look-is-the-standard-for-every-install) | you upgrade an existing iHub |
+| [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
+| [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
+| [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
+| [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
+| [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
+| [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
+| [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
+
 ## The Admin Run List Moves to /api/admin/runs
 
 The list of every run and the admin's stop of another user's run have their own API now, under
@@ -217,6 +245,33 @@ so the liveness probe does not kill a start that waits.
 
 **Learn more:** [Multi-Server Deployment](../../multi-server-deployment.md),
 [Kubernetes](../../scaling.md#kubernetes)
+
+## Proxy: URL patterns are matched without the query string
+
+**For:** admins · **Action:** recommended, only if a URL pattern matches the query string or ends in `$`
+
+**Affects you if:** a pattern in **Admin → Security → Outbound Proxy** (`proxy.urlPatterns`) matches
+text after `?` or `#`, such as `api-version=` or a full URL with its query, or ends in `$`.
+
+Each pattern was tested against the whole URL, query string included, so text a user typed, such as
+an iFinder search, could decide whether a request went through the proxy. Patterns now see the URL
+cut at its first `?` or `#`; everything before it is tested as before.
+
+The change works in both directions:
+
+- **A pattern that matched only through the query now misses.** `openai\.azure\.com.*api-version=`
+  no longer matches, so those requests go direct.
+- **A pattern anchored at the end of the path now matches requests with a query.** `/models$`
+  used to miss `/v1/models?stream=1`; now that request goes through the proxy.
+
+**What to do:** rewrite query patterns to match the host or the path, for example
+`openai\.azure\.com` instead of `openai\.azure\.com.*api-version=`. Check patterns ending in `$`
+and confirm the requests they now also match should use the proxy.
+
+**If you do nothing:** requests that matched only through their query string go direct instead of
+through the proxy; where the network allows outbound traffic only through the proxy, they fail.
+Requests to a path a `$` pattern names now use the proxy even when they carry a query.
+**Learn more:** [Proxy configuration → `proxy.urlPatterns`](../../proxy-configuration.md#proxyurlpatterns)
 
 ## iHub 6: the IntraFind look is the standard for every install
 
