@@ -11580,7 +11580,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task"
-    }
+    },
+    "ifinderSearch": "Document search"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -14537,6 +14538,13 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "ifinderSearch": {
+    "title": "Document search",
+    "loading": "Loading the iFinder search…",
+    "errorTitle": "The iFinder search could not be loaded",
+    "errorHint": "iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.",
+    "retry": "Try again"
   },
   "appCard": {
     "info": "About {{name}}"
