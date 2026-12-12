@@ -864,10 +864,7 @@ describe('fixture shapes', () => {
 
     expect(result.success ? [] : result.error.issues).toEqual([]);
     expect(problem.type).toBe(`urn:ihub:problem:${problem.code}`);
-    // IFINDER_FACET_UNAVAILABLE is the one new code (plan 2.4.6); S4b registers it.
-    const registered =
-      API_ERROR_CODES[problem.code] ?? { IFINDER_FACET_UNAVAILABLE: 502 }[problem.code];
-    expect(registered).toBe(problem.status);
+    expect(API_ERROR_CODES[problem.code]).toBe(problem.status);
     expect(problem.errors === undefined || problem.code === 'VALIDATION_FAILED').toBe(true);
   });
 
