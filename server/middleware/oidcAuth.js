@@ -11,6 +11,7 @@ import { validateAndPersistExternalUser } from '../utils/userManager.js';
 import { generateJwt } from '../utils/tokenService.js';
 import authDebugService from '../utils/authDebugService.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { setAuthCookie } from '../utils/cookieSettings.js';
 import { appendQueryParams } from '../utils/appendQueryParams.js';
@@ -259,7 +260,7 @@ export function configureOidcProviders() {
                 logger.error('Could not store the OIDC sign-in tokens for iFinder', {
                   component: 'OidcAuth',
                   providerName: provider.name,
-                  userId: validatedUser.id,
+                  ...userLogFields(validatedUser.id),
                   error
                 });
               }

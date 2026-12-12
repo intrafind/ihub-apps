@@ -112,7 +112,9 @@ async function addAllUrls(api, projectId, pages, { pinned }) {
  *   the project has already.
  * @param {(item: Object) => void} props.onAdded - Called after an add, with the
  *   item added (once for several files or pages, with the last one).
- * @param {() => void} props.onClose
+ * @param {() => void} props.onClose - Closes the dialog without asking (after an add).
+ * @param {() => void} [props.requestClose] - What Cancel calls: closes the dialog
+ *   through its dirty guard (`ItemDialogTabLayoutProps`); defaults to `onClose`.
  * @param {(busy: boolean) => void} [props.onBusyChange] - Items are being added:
  *   the dialog must not close.
  * @param {boolean} [props.hideItemOptions=false] - Leave out the name and the pinned
@@ -129,6 +131,7 @@ function ItemFormBody({
   existingUrls,
   onAdded,
   onClose,
+  requestClose = onClose,
   onBusyChange,
   hideItemOptions = false
 }) {
@@ -338,7 +341,12 @@ function ItemFormBody({
 
       <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
         {/* Closing while items are being added would leave them half added. */}
-        <button type="button" onClick={onClose} disabled={submitting} className={SECONDARY_BUTTON}>
+        <button
+          type="button"
+          onClick={requestClose}
+          disabled={submitting}
+          className={SECONDARY_BUTTON}
+        >
           {t('common.cancel', 'Cancel')}
         </button>
         <button type="submit" disabled={!tab.enabled || submitting} className={PRIMARY_BUTTON}>

@@ -90,10 +90,16 @@ const run = (overrides = {}, host = new HeadlessHost()) =>
 const toolMessages = (model, index) =>
   model.requests[index].body.messages.filter(message => message.role === 'tool');
 
-/** The audit entries written since the test started, of one resource. */
-async function auditEntries(resource, since) {
+/**
+ * The refusals audited for the runs `runIds`, of one resource. Matched by run
+ * id, not by time: an entry of an earlier test can share the millisecond.
+ */
+async function auditEntries(resource, runIds) {
+  const ids = new Set([runIds].flat());
+  // A missing run id would match every refusal written without one.
+  assert.ok(ids.size > 0 && [...ids].every(Boolean), 'every refusal has a run id');
   const { entries } = await queryAuditLog({ resource, result: 'failure', limit: 50 });
-  return entries.filter(entry => entry.ts >= since);
+  return entries.filter(entry => ids.has(entry.details?.runId));
 }
 
 describe('the seams of a run', () => {
@@ -239,29 +245,29 @@ describe('the run context is frozen', () => {
 describe('what the service refuses before the model is called', () => {
   it('a spec without a run context the service built (and so any bare principal)', async t => {
     env.script(t, []);
-    const since = new Date().toISOString();
     const bare = { id: 'bare', groups: ['users'] };
+    const runIds = [];
     for (const context of [null, { principal: bare }, { ...callerContext() }]) {
       const result = await run({ context });
       assert.equal(result.status, 'error');
       assert.equal(result.error.code, RUN_REFUSAL_CODES.CONTEXT_INVALID);
+      runIds.push(result.runId);
     }
     assert.equal(eventsOf(RUN_LOG_EVENTS.RUN_START).length, 0);
-    const audited = await auditEntries('app', since);
+    const audited = await auditEntries('app', runIds);
     assert.equal(audited.length, 3);
     assert.equal(audited[0].details.code, RUN_REFUSAL_CODES.CONTEXT_INVALID);
   });
 
   it('an app the principal may not open, audited with the principal as the actor', async t => {
     env.script(t, []);
-    const since = new Date().toISOString();
     const result = await run({ appId: 'restricted' });
     assert.deepEqual(result.error, {
       code: RUN_REFUSAL_CODES.APP_NOT_PERMITTED,
       message: 'You do not have permission to access app restricted'
     });
     assert.equal(eventsOf(RUN_LOG_EVENTS.RUN_START).length, 0);
-    const [entry] = await auditEntries('app', since);
+    const [entry] = await auditEntries('app', result.runId);
     assert.equal(entry.resourceId, 'restricted');
     assert.equal(entry.actor.id, 'u1');
     assert.equal(entry.action, 'execute');
@@ -318,7 +324,6 @@ describe('the grant of a run', () => {
 
   it('a tool whose installation was disabled after it was offered is refused and audited', async t => {
     t.after(() => mock.restoreAll());
-    const since = new Date().toISOString();
     const model = env.script(t, [
       disablingFirst(
         'lookup',
@@ -330,7 +335,7 @@ describe('the grant of a run', () => {
     assert.equal(result.status, 'ok');
     assert.equal(toolRuns.lookup.length, 0, 'the tool did not run');
     assert.match(toolMessages(model, 1)[0].content, /not permitted for this caller/);
-    const [entry] = await auditEntries('tool', since);
+    const [entry] = await auditEntries('tool', result.runId);
     assert.equal(entry.resourceId, 'lookup');
     assert.equal(entry.actor.id, 'u1');
     assert.equal(entry.source, 'web');
@@ -350,7 +355,6 @@ describe('the grant of a run', () => {
   ]) {
     it(`a tool refused in a run of an ${caller} caller is audited as its call`, async t => {
       t.after(() => mock.restoreAll());
-      const since = new Date().toISOString();
       env.script(t, [
         disablingFirst(
           'lookup',
@@ -361,7 +365,7 @@ describe('the grant of a run', () => {
       const result = await run({ caller });
       assert.equal(result.status, 'ok');
       assert.equal(toolRuns.lookup.length, 0, 'the tool did not run');
-      const [entry] = await auditEntries('tool', since);
+      const [entry] = await auditEntries('tool', result.runId);
       assert.deepEqual(
         [entry.resourceId, entry.source, entry.details.origin],
         ['lookup', source, caller]
