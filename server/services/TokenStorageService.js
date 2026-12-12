@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { atomicWriteFile } from '../utils/atomicWrite.js';
 import { getContentsPath } from '../utils/contentsPath.js';
 
@@ -590,8 +591,16 @@ class TokenStorageService {
    * Office 365 tenants or two Nextcloud servers) without each
    * overwriting the others. Callers should always pass the providerId
    * from the OAuth state — only tests omit it.
+   *
+   * @param {string} userId - The id the tokens are filed under (the storage id)
+   * @param {string} serviceName
+   * @param {Object} tokens
+   * @param {string|null} [providerId]
+   * @param {Object} [options]
+   * @param {string} [options.accountId] - The real user id behind the storage id,
+   *   for the log line (see `deleteUserTokens`)
    */
-  async storeUserTokens(userId, serviceName, tokens, providerId = null) {
+  async storeUserTokens(userId, serviceName, tokens, providerId = null, { accountId } = {}) {
     try {
       const encryptedTokens = this.encryptTokens(tokens, userId, serviceName);
       const now = new Date();
@@ -616,7 +625,7 @@ class TokenStorageService {
       logger.info('Tokens stored for user', {
         component: 'TokenStorage',
         serviceName,
-        userId,
+        ...userLogFields(accountId || userId, 'account'),
         providerId: tokenData.providerId
       });
       return true;
@@ -685,16 +694,30 @@ class TokenStorageService {
   }
 
   /**
-   * Delete user tokens for a specific service + provider (disconnect)
+   * Delete user tokens for a specific service + provider (disconnect).
+   *
+   * The log line names the account by the `account` role: an admin can delete
+   * another user's tokens (deactivating them, disconnecting an integration),
+   * and the admin is then still the line's `user.hash`, added from the request
+   * context. Callers pass the real user id as `accountId`: the storage id of an
+   * id that is not file-name safe is `u_<sha>`, whose pseudonym would not
+   * match the user's spans.
+   *
+   * @param {string} userId - The id the tokens are filed under (the storage id)
+   * @param {string} serviceName
+   * @param {string|null} [providerId]
+   * @param {Object} [options]
+   * @param {string} [options.accountId] - The real user id behind the storage id
+   * @returns {Promise<boolean>} True when a file was removed
    */
-  async deleteUserTokens(userId, serviceName, providerId = null) {
+  async deleteUserTokens(userId, serviceName, providerId = null, { accountId } = {}) {
     try {
       const tokenFile = await this._resolveExistingTokenFilePath(userId, serviceName, providerId);
       await fs.unlink(tokenFile);
       logger.info('Tokens deleted for user', {
         component: 'TokenStorage',
         serviceName,
-        userId,
+        ...userLogFields(accountId || userId, 'account'),
         providerId
       });
       return true;

@@ -73,3 +73,15 @@ describe('inbox store', () => {
     assert.equal(items.find(i => i.text.startsWith('beta')).status, 'open');
   });
 });
+
+describe('inbox author', () => {
+  it('records who marked an item done in the inbox file, not "system"', async () => {
+    await inbox.addInboxItem('box-author', { text: 'review the draft', updatedBy: 'alice' });
+    await inbox.markInboxItemDone('box-author', { text: 'review the draft', updatedBy: 'bob' });
+    const raw = await fs.readFile(
+      path.join(ROOT, 'contents', 'data', 'agent-inboxes', 'box-author.md'),
+      'utf8'
+    );
+    assert.match(raw, /updatedBy: "?bob"?/);
+  });
+});

@@ -323,6 +323,9 @@ class IFinderService {
    * @param {boolean} [params.logDocumentKeys=false] - Log the field names of
    *   the first hit at info (`Metadata raw doc keys`, `Metadata empty keys`):
    *   the diagnostic of `getMetadata`, which sets it. No other caller does.
+   * @param {boolean} [params.queryLogging=true] - Whether iFinder writes the search
+   *   to its query log. `false` sends `query_logging=disable`; leaving the parameter
+   *   out would not do, since iFinder then logs the search.
    * @returns {Object} Search results
    */
   async _searchTraced({
@@ -455,9 +458,9 @@ class IFinderService {
         sort.forEach(sortCriteria => params.append('sort', sortCriteria));
       }
 
-      if (queryLogging) {
-        params.append('query_logging', 'enable');
-      }
+      // iFinder logs a search whose request leaves `query_logging` out, so a
+      // lookup that must stay out of its query log says `disable` explicitly.
+      params.append('query_logging', queryLogging ? 'enable' : 'disable');
 
       // Build request body. iFinder POST search expects:
       //   { "query":   { "query": "<q>",       "query_type": "QueryStringQuery" },
@@ -848,7 +851,8 @@ class IFinderService {
     const projectedFields =
       fields.includes('id') || fields.includes('*') ? fields : ['id', ...fields];
 
-    // Use the search method with _id:documentId query
+    // Use the search method with _id:documentId query. Loading a document by
+    // its id is not a search anyone typed, so it stays out of iFinder's query log.
     const searchResult = await this.search({
       query: `_id:\"${documentId}\"`,
       chatId,
@@ -857,6 +861,7 @@ class IFinderService {
       searchProfile,
       returnFields: projectedFields,
       logDocumentKeys: true,
+      queryLogging: false,
       signal,
       progress
     });
@@ -1357,7 +1362,10 @@ class IFinderService {
       searchProfile,
       maxResults: Math.max(0, sampleSize),
       returnFacets: facets,
-      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree']
+      returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree'],
+      // A probe maps what the profile holds; nobody searched for anything, so it
+      // stays out of iFinder's query log, with or without a scope query.
+      queryLogging: false
     });
 
     const sampleDocs = (searchResult.results || []).map(hit => ({
@@ -1671,7 +1679,11 @@ class IFinderService {
         action: 'search',
         sSearchTerm: `_id:"${documentId}"`,
         limit: '1',
-        ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {})
+        ...(profile ? { profileId: Buffer.from(String(profile), 'utf8').toString('base64') } : {}),
+        // A lookup by id stays out of iFinder's query log. The internal API's
+        // search already leaves it off; this says so explicitly
+        // (DataHandler.checkQueryLogging, ifinder/webapp/service/.../data/DataHandler.java:206-219).
+        disableQueryLog: 'true'
       });
 
     logger.info('Searching for document link', {

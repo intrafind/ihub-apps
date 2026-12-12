@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getContentsPath } from './contentsPath.js';
 import { hashPasswordWithUserId, loadUsers, saveUsers } from './userManager.js';
 
@@ -35,7 +36,7 @@ async function rehashUserPasswords() {
 
     logger.info('Rehashing passwords for existing users', { component: 'RehashPasswords' });
 
-    for (const [userId, user] of Object.entries(usersData.users)) {
+    for (const userId of Object.keys(usersData.users)) {
       if (knownPasswords[userId]) {
         const plainPassword = knownPasswords[userId];
         const newHash = await hashPasswordWithUserId(plainPassword, userId);
@@ -43,14 +44,12 @@ async function rehashUserPasswords() {
         usersData.users[userId].passwordHash = newHash;
         logger.info('Rehashed password for user', {
           component: 'RehashPasswords',
-          username: user.username,
-          userId
+          ...userLogFields(userId)
         });
       } else {
         logger.info('Skipped user - password unknown', {
           component: 'RehashPasswords',
-          username: user.username,
-          userId
+          ...userLogFields(userId)
         });
       }
     }
