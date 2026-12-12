@@ -287,20 +287,25 @@ jest.mock('../../../client/src/features/chat/components/StreamingMarkdown', () =
   __esModule: true,
   default: ({ content }) => <div data-testid="guide-body">{content}</div>
 }));
-// The composer renders what AppChat hands it for the line below the input.
+// The composer renders what AppChat hands it for the line below the input, and keeps
+// the `autoFocusSuspended` it got last as it is (a boolean, or a function it asks).
+const mockComposer = { autoFocusSuspended: undefined };
 jest.mock('../../../client/src/features/chat/components/ChatInput', () => ({
   __esModule: true,
-  default: ({ formRef, onSubmit, onChange, value, leadingAction, autoFocusSuspended }) => (
-    <form
-      ref={formRef}
-      onSubmit={onSubmit}
-      data-testid="composer"
-      data-autofocus-suspended={String(Boolean(autoFocusSuspended))}
-    >
-      <input data-testid="composer-input" value={value} onChange={onChange} />
-      <div data-testid="composer-leading">{leadingAction}</div>
-    </form>
-  )
+  default: ({ formRef, onSubmit, onChange, value, leadingAction, autoFocusSuspended }) => {
+    mockComposer.autoFocusSuspended = autoFocusSuspended;
+    return (
+      <form
+        ref={formRef}
+        onSubmit={onSubmit}
+        data-testid="composer"
+        data-autofocus-suspended={String(Boolean(autoFocusSuspended))}
+      >
+        <input data-testid="composer-input" value={value} onChange={onChange} />
+        <div data-testid="composer-leading">{leadingAction}</div>
+      </form>
+    );
+  }
 }));
 
 const AppChat = require('../../../client/src/features/apps/pages/AppChat').default;
@@ -333,13 +338,16 @@ const START_FORM_APP = {
   startForm: { enabled: true, submitLabel: { en: 'Draft it' } }
 };
 
-function renderApp(app = APP, url = '/apps/acme') {
+function renderApp(app = APP, url = '/apps/acme', chatProps = {}) {
   window.history.replaceState({}, '', url);
   return render(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
-        <Route path="/apps/:appId" element={<AppChat preloadedApp={app} />} />
-        <Route path="/apps/:appId/c/:chatId" element={<AppChat preloadedApp={app} />} />
+        <Route path="/apps/:appId" element={<AppChat preloadedApp={app} {...chatProps} />} />
+        <Route
+          path="/apps/:appId/c/:chatId"
+          element={<AppChat preloadedApp={app} {...chatProps} />}
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -356,6 +364,7 @@ beforeEach(() => {
   mockStream.opened = 0;
   mockHeader.props = null;
   mockMessageList.props = null;
+  mockComposer.autoFocusSuspended = undefined;
   mockUpload.config = { enabled: false, localUploadEnabled: false };
   mockPersistence.on = false;
   fetchChat.mockReset();
@@ -473,5 +482,52 @@ describe('AppChat usage guide', () => {
     expect(
       within(dialog).getByRole('heading', { name: 'How do I use this app?' })
     ).toBeInTheDocument();
+  });
+});
+
+/**
+ * A host that decides when the chat has loaded whether the message box may take the
+ * focus (the app editor's test panel) passes `focusComposerOnStart` as a function. The
+ * composer gets a function it asks at the moment it would take the focus, and the
+ * answer is the host's, inverted (suspended = not allowed). Once a message exists the
+ * start is over and nothing is held back.
+ */
+describe('AppChat focusComposerOnStart as a function', () => {
+  test('a host that says no: the composer gets a function that holds the focus back', async () => {
+    // Given a host that does not let the composer take the focus now
+    renderApp(APP, '/apps/acme', { focusComposerOnStart: () => false });
+
+    // When the chat has rendered its composer
+    await screen.findAllByTestId('composer');
+
+    // Then the composer is handed a function, and asking it says "suspended"
+    expect(typeof mockComposer.autoFocusSuspended).toBe('function');
+    expect(mockComposer.autoFocusSuspended()).toBe(true);
+  });
+
+  test('a host that says yes: the composer gets a function that lets the focus go', async () => {
+    // Given a host that lets the composer take the focus now
+    renderApp(APP, '/apps/acme', { focusComposerOnStart: () => true });
+
+    // When the chat has rendered its composer
+    await screen.findAllByTestId('composer');
+
+    // Then the function the composer asks says "not suspended"
+    expect(typeof mockComposer.autoFocusSuspended).toBe('function');
+    expect(mockComposer.autoFocusSuspended()).toBe(false);
+  });
+
+  test('once a message exists, nothing is held back', async () => {
+    // Given a host that does not let the composer take the focus at the start
+    renderApp(APP, '/apps/acme', { focusComposerOnStart: () => false });
+    await screen.findAllByTestId('composer');
+
+    // When the first message is sent
+    fireEvent.change(screen.getAllByTestId('composer-input')[0], { target: { value: 'Hello' } });
+    fireEvent.submit(screen.getAllByTestId('composer')[0]);
+    await screen.findAllByTestId('transcript');
+
+    // Then the composer gets a plain `false`
+    expect(mockComposer.autoFocusSuspended).toBe(false);
   });
 });
