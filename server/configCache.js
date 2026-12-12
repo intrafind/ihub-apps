@@ -106,7 +106,10 @@ function cacheKeyForStorageChange(event) {
  * - `count(data)` is the item count logged for non-array data. Omitted:
  *   `data.length` for arrays, no count otherwise.
  * - `emptyOnError` marks a best-effort loader: a thrown error is logged as a
- *   warning and boot caches this value instead of failing the entry.
+ *   warning and boot caches this value instead of failing the entry. The
+ *   entry is then marked as failed ({@link ConfigCache#loadFailed}) until a
+ *   later load of it succeeds, so a reader that must not take the fallback
+ *   for real data can tell the two apart.
  *
  * Keys not listed here load through the same default as an entry that omits
  * `load`, under the label "config".
@@ -233,6 +236,9 @@ class ConfigCache {
     // Entries whose last reload failed and still serve older data, by key:
     // `{ message, at }`. Shown on the admin Overview (`getRefreshErrors`).
     this.refreshErrors = new Map();
+    // Keys that hold their loader's `emptyOnError` fallback because the load
+    // failed; cleared when the entry is next stored or reloaded successfully.
+    this.loadFailures = new Set();
     this.isInitialized = false;
     this.localeLoadingLocks = new Map();
     this.apiKeyVerifier = new ApiKeyVerifier();
@@ -317,6 +323,7 @@ class ConfigCache {
             error: err.message
           });
           this.setCacheEntry(configPath, loader.emptyOnError);
+          this.loadFailures.add(configPath);
           return;
         }
 
@@ -489,6 +496,7 @@ class ConfigCache {
    * @private
    */
   _storeEntry(key, { data, etag, storageEtag = null }) {
+    this.loadFailures.delete(key);
     this.cache.set(key, {
       data,
       etag,
@@ -635,6 +643,7 @@ class ConfigCache {
 
       const entry = this._resolveEntry(key, data);
       this.refreshErrors.delete(key);
+      this.loadFailures.delete(key);
       if (this.cache.get(key)?.etag === entry.etag) {
         // Unchanged: nothing to store, and nothing downstream to invalidate —
         // but the chain continues, see _armRefreshTimer().
@@ -814,6 +823,18 @@ class ConfigCache {
       this.storageChangeDraining = false;
       if (this.pendingStorageChanges.size > 0) this._scheduleStorageChangeDrain();
     }
+  }
+
+  /**
+   * Whether the entry holds its loader's `emptyOnError` fallback because its
+   * load failed, rather than data that was read. A failed refresh keeps the
+   * cached data, so this stays true until a load of the entry succeeds.
+   *
+   * @param {string} key - Cache key
+   * @returns {boolean}
+   */
+  loadFailed(key) {
+    return this.loadFailures.has(key);
   }
 
   /**
@@ -1424,6 +1445,7 @@ class ConfigCache {
     // The diagnostics name entries that are gone now; the Overview must not
     // report a failed refresh for an entry the cache no longer holds.
     this.refreshErrors.clear();
+    this.loadFailures.clear();
 
     // Queued invalidations name entries that no longer exist. The subscription
     // itself stays: the provider is still up, and `initialize()` re-attaching

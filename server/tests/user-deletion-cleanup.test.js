@@ -497,6 +497,7 @@ describe('the cleanup', () => {
       'protocolTasks',
       'interactions',
       'workflowExecutions',
+      'runJobs',
       'scheduledTasks',
       'chats',
       'chatsSharedWithUser',
@@ -537,6 +538,7 @@ describe('the cleanup', () => {
       'protocolTasks',
       'interactions',
       'workflowExecutions',
+      'runJobs',
       'scheduledTasks'
     ]) {
       expect(kindOf(name)).toBe('access');
@@ -747,6 +749,110 @@ describe('with the storage provider', () => {
 
       expect(await step.run('dora', {})).toEqual({ cancelled: 1, removed: 1 });
       expect(await waiting).toMatchObject({ code: 'CANCELLED' });
+    });
+  });
+
+  describe('runs of the deleted user that wait to start or to continue', () => {
+    it('go with their claims and the quota record, and the deletion time is recorded; a second user keeps theirs', async () => {
+      const [
+        { JobStore, RUN_JOBS_NAMESPACE, RUN_CLAIMS_NAMESPACE },
+        { createJobSeal },
+        { deletedAtOf },
+        { RUNTIME_NAMESPACES }
+      ] = await Promise.all([
+        import('../services/run/jobs/JobStore.js'),
+        import('../services/run/jobs/jobSeal.js'),
+        import('../services/run/jobs/deletedPrincipals.js'),
+        import('../storage/namespaces.js')
+      ]);
+      const documents = storage.provider.documents;
+      const jobs = new JobStore({
+        documents,
+        seal: createJobSeal({ keySource: () => 'aa'.repeat(32) })
+      });
+      for (const owner of ['frank', 'gina']) {
+        await jobs.create({
+          runId: `job-of-${owner}`,
+          kind: 'scheduled',
+          origin: 'schedule',
+          recipe: { source: 'task', taskId: `task-of-${owner}` },
+          principal: { id: owner, groups: ['users'], authMode: 'local' }
+        });
+        await jobs.claimNext(`job-of-${owner}`, { reason: 'start', workerId: 'boot:0:1' });
+        await documents.put(
+          RUNTIME_NAMESPACES.runAdmission,
+          `${owner}__00000001`,
+          { v: 1, seq: 1, entries: [] },
+          { ownerId: owner }
+        );
+      }
+      // A claim whose head is already gone (a delete that stopped half way).
+      await documents.put(
+        RUN_CLAIMS_NAMESPACE,
+        'job-orphan__00000001',
+        { v: 1 },
+        {
+          ownerId: 'frank'
+        }
+      );
+
+      const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'runJobs');
+      expect(step.kind).toBe('access');
+      const outcome = await step.run('frank', {});
+
+      expect(outcome).toEqual({ removed: 1, claimsRemoved: 1, admissionRemoved: 1 });
+      expect(await deletedAtOf('frank', { documents })).toEqual(expect.any(String));
+      expect(await documents.get(RUN_JOBS_NAMESPACE, 'job-of-frank')).toBeNull();
+      expect((await documents.list(RUN_CLAIMS_NAMESPACE, { ownerId: 'frank' })).items).toEqual([]);
+      expect(
+        (await documents.list(RUNTIME_NAMESPACES.runAdmission, { ownerId: 'frank' })).items
+      ).toEqual([]);
+      // The other user's job, claims and quota record stay.
+      expect((await jobs.read('job-of-gina')).state).toBe('running');
+      expect(await documents.get(RUNTIME_NAMESPACES.runAdmission, 'gina__00000001')).not.toBeNull();
+      expect(await deletedAtOf('gina', { documents })).toBeNull();
+      // A second run removes nothing more and does not fail.
+      expect(await step.run('frank', {})).toEqual({
+        removed: 0,
+        claimsRemoved: 0,
+        admissionRemoved: 0
+      });
+    });
+
+    it('stop a run that is held while the user is deleted: its holder writes nothing back under the user', async () => {
+      const [{ JobStore, JobGoneError, RUN_CLAIMS_NAMESPACE }, { createJobSeal }] =
+        await Promise.all([
+          import('../services/run/jobs/JobStore.js'),
+          import('../services/run/jobs/jobSeal.js')
+        ]);
+      const documents = storage.provider.documents;
+      const holder = new JobStore({
+        documents,
+        seal: createJobSeal({ keySource: () => 'aa'.repeat(32) })
+      });
+      await holder.create({
+        runId: 'job-of-hank',
+        kind: 'scheduled',
+        origin: 'schedule',
+        recipe: { source: 'task', taskId: 'task-of-hank' },
+        principal: { id: 'hank', groups: ['users'], authMode: 'local' }
+      });
+      const { handle } = await holder.claimNext('job-of-hank', {
+        reason: 'start',
+        workerId: 'boot:0:1'
+      });
+
+      const step = USER_CLEANUP_STEPS.find(entry => entry.name === 'runJobs');
+      expect((await step.run('hank', {})).removed).toBe(1);
+
+      // The holder learns at its next step, and its heartbeat and finish are refused.
+      expect(await holder.isStopRequested('job-of-hank')).toBe(true);
+      await expect(holder.heartbeat(handle)).rejects.toBeInstanceOf(JobGoneError);
+      await expect(
+        holder.transition(handle, 'finish', { state: 'done', endState: { code: 'DONE' } })
+      ).rejects.toBeInstanceOf(JobGoneError);
+      expect((await documents.list(RUN_CLAIMS_NAMESPACE, { ownerId: 'hank' })).items).toEqual([]);
+      expect(await holder.read('job-of-hank')).toBeNull();
     });
   });
 
