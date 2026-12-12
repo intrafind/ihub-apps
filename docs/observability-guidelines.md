@@ -136,6 +136,9 @@ These hold for every signal: span attributes, span events, metric labels, resour
   `console.*`.
 - A log line is for detail you need for one case. A rate or a count is a metric; do not count log lines.
 - Log lines inside a request carry the trace id so logs and traces can be joined.
+- Log lines inside a request carry the user as `telemetry.spans.userIdMode` allows (`user.hash` by default), added
+  by the logger from the request context. Do not pass `userId: req.user.id` yourself: a caller's field is written as
+  it is, in clear text.
 - The privacy rules of [§5](#5-privacy-and-security) apply to log lines as well.
 
 ## 7. Context propagation
@@ -186,7 +189,8 @@ Issue #4008 brought the existing code to these rules. What exists to build on:
   (turn, tool, workflow, job, retrieval, extraction, inference, MCP, A2A). The LLM call
   (`GenAIInstrumentation.js`) and the tool call (`AgentLoop._executeOne`) are the references to copy.
 - **Identity:** `server/telemetry/identity.js` (`userSpanAttributes`, `conversationSpanAttributes`),
-  following `telemetry.spans.userIdMode` (default `pseudonymised`).
+  following `telemetry.spans.userIdMode` (default `pseudonymised`). The logger uses it for the user
+  it adds to every request log line, so a log line carries the same `user.hash` as the span.
 - **Startup:** `server/instrumentation.mjs` (`node --import`) starts the SDK before the app, so
   HTTP and Express are instrumented and an incoming `traceparent` is honoured.
 - **Metrics:** `ihub.surface`, `ihub.client.channel` (`telemetry/channel.js`), `ihub.turns` with

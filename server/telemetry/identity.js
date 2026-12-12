@@ -21,6 +21,11 @@
  * Conversation and run ids are hashed with the same key in every mode but
  * `clear`, so the turns of one chat still line up.
  *
+ * The logger follows the same mode for the user it adds to every request log
+ * line (`utils/logger.js`): the same `user.hash`, nothing, or the clear
+ * `userId`. A log line and a span of one user therefore carry the same
+ * pseudonym.
+ *
  * The key is derived (HKDF-SHA256) from the installation's encryption key
  * (`contents/.encryption-key` or `TOKEN_ENCRYPTION_KEY`), the key that already
  * protects every other platform secret. Nothing new has to be stored or backed
