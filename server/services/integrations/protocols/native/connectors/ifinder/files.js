@@ -23,6 +23,11 @@ import logger from '../../../../../../utils/logger.js';
 import iFinderService from '../../../../iFinderService.js';
 import { sourceProviderError } from '../../../../../sources/providers.js';
 import { iFinderConfigFromInstance, isIFinderConfigured } from '../../../../ifinderConfig.js';
+import {
+  INVALID_IFINDER_DOCUMENT_ID_MESSAGE,
+  isIFinderDocumentId
+} from '../../../../../../utils/ifinderDocumentId.js';
+import { IFINDER_NOT_GRANTED_MESSAGE, mayUseIFinder } from '../../../../ifinderGrant.js';
 
 /** The status an iFinder service error stands for. */
 function statusOf(error) {
@@ -33,9 +38,168 @@ function statusOf(error) {
   return 500;
 }
 
-/** Throw an iFinder service error as a provider error with the status it stands for. */
+/**
+ * Throw an iFinder service error as a provider error with the status it stands for. A document
+ * iFinder offers no original of stays marked `noOriginal`, so a reader can take its text instead
+ * (`chatFiles/fileSources.js`); its status stays what it was (500), as the browser's attach falls
+ * back to the text on that status and not on a 404.
+ */
 function rethrow(error) {
-  throw sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+  const failure = sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+  if (error?.noOriginal === true) failure.noOriginal = true;
+  throw failure;
+}
+
+/** A provider error with a registry code, the status it stands for and optional details. */
+function refusal(status, code, message, details) {
+  const error = sourceProviderError(status, message);
+  error.code = code;
+  if (details) error.details = details;
+  return error;
+}
+
+/**
+ * Whether `appId` names an app the user may use: a config app their groups
+ * grant, or a personal app of theirs or shared with them. Never throws.
+ *
+ * @param {string|undefined} appId
+ * @param {Object} user
+ * @returns {Promise<Object|null>} the app, or null
+ */
+async function usableApp(appId, user) {
+  if (typeof appId !== 'string' || !appId) return null;
+  try {
+    const { resolveAppForChat } = await import('../../../../../userApps/resolveApp.js');
+    const { canUserAccessResource, getPermissionsForUser } =
+      await import('../../../../../../utils/authorization.js');
+    // A user from the request carries its resolved permissions; a caller in the
+    // server may hand over the user with its groups only.
+    const reader = user?.permissions
+      ? user
+      : { ...user, permissions: getPermissionsForUser(user?.groups || []) };
+    const found = await resolveAppForChat(appId, reader);
+    if (!found?.app) return null;
+    return found.userApp || canUserAccessResource(reader, 'apps', found.app.id) ? found.app : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The checked reference of a request, before any iFinder call, in this order:
+ *
+ * 1. the user's groups grant the iFinder integration, else 403
+ *    `INTEGRATION_NOT_GRANTED` (security review #1: the grant comes first, so
+ *    a user without it learns nothing about the document or its profile);
+ * 2. the document id follows the one iFinder id rule
+ *    (`utils/ifinderDocumentId.js`), else 400;
+ * 3. the search profile (`scope`), when one is asked for, is accepted as it
+ *    is, never replaced (reviewer finding M1). It is accepted when it is
+ *    - the installation's configured default (the admin's own choice), or the
+ *      profile the installation pins,
+ *    - one of the user's own profiles within the admin's allow-list, from a
+ *      list iFinder actually answered (`listScopes().verified`), or
+ *    - the profile an app the user may use pins or defaults to, when the
+ *      request names that app (`appId`);
+ *    else 403 `INTEGRATION_SCOPE_NOT_ALLOWED` with `details.available`, the
+ *    profiles the user may ask for. Replacing a profile with the pinned one is
+ *    what the chat input's picker does; a document request names the profile
+ *    the document was found in, and a different profile is a different answer.
+ *
+ *    Fail-closed: when the user's list cannot be read (iFinder down, or a user
+ *    without `fi_ifinder_allow`), no other profile is accepted, not even one on
+ *    the allow-list. The chat input's check (`iFinderScopes.validateScope`)
+ *    passes such a profile on, as the search itself then answers for it; a
+ *    document read names the profile it reads in, so it is not left to that.
+ *
+ * A request without a profile is read in the installation's default.
+ *
+ * Both the files routes (`GET /api/integrations/ifinder/files/:id[/content]?scope=&appId=`)
+ * and the `ifinder` source provider reach iFinder through here, so the checks
+ * hold for every caller.
+ *
+ * Reads ask the grant with `mayUseIFinder`, which records no security event: the
+ * files route has refused an ungranted user at its gate already (and counted it),
+ * and a project's link item is read many times.
+ *
+ * @param {{id: string, scope?: string}} ref
+ * @param {Object} user
+ * @param {{appId?: string}} [options] - The app the request is made for, if any.
+ * @returns {Promise<{id: string, scope?: string}>}
+ * @throws {Error} with `status`, and `code` (and `details`) for a refusal
+ *
+ * @example
+ * await checkedRef({ id: 'doc-1', scope: 'contracts' }, user, { appId: 'legal' });
+ * // → { id: 'doc-1', scope: 'contracts' }, or a 403 INTEGRATION_SCOPE_NOT_ALLOWED
+ */
+async function checkedRef(ref, user, { appId } = {}) {
+  if (!mayUseIFinder(user)) {
+    throw refusal(403, 'INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
+  if (!isIFinderDocumentId(ref?.id)) {
+    throw sourceProviderError(400, INVALID_IFINDER_DOCUMENT_ID_MESSAGE);
+  }
+  const requested = typeof ref.scope === 'string' && ref.scope ? ref.scope : undefined;
+  if (!requested) return { id: ref.id };
+  const { default: iFinderScopes, SearchProfileNotAllowedError } =
+    await import('../../../../scopes/iFinderScopes.js');
+  const listing = await iFinderScopes.listScopes({ user, app: null });
+  const defaultProfile = iFinderService.getConfig().defaultSearchProfile;
+  if (listingConfirms(listing, requested, defaultProfile)) return { id: ref.id, scope: requested };
+  const app = await usableApp(appId, user);
+  if (app) {
+    // The app's own choice, as the installation's default is the admin's: the
+    // profile it pins, or the one it starts its chats in.
+    const { appScopeSettings } = await import('../../../../scopes/common.js');
+    const { defaultScope, pinnedScope } = appScopeSettings(app, 'ifinder');
+    if (requested === defaultScope || requested === pinnedScope) {
+      return { id: ref.id, scope: requested };
+    }
+  }
+  throw refusal(
+    403,
+    'INTEGRATION_SCOPE_NOT_ALLOWED',
+    listing.fixed
+      ? 'This search profile is not one you may search'
+      : new SearchProfileNotAllowedError(requested).message,
+    { available: askableProfiles(listing, defaultProfile) }
+  );
+}
+
+/**
+ * Whether the user's profile listing (`iFinderScopes.listScopes`, without an
+ * app) lets a document be read in `requested`: the profile the installation
+ * pins when it pins one; else the configured default, or a profile of a list
+ * iFinder answered. A list that could not be read (`verified: false`) is only
+ * the configured fallback, and confirms nothing but the default.
+ *
+ * @param {{scopes: Array<{id: string}>, defaultScope: string, fixed: boolean,
+ *   verified: boolean}} listing
+ * @param {string} requested
+ * @param {string} defaultProfile - The installation's configured default.
+ * @returns {boolean}
+ */
+function listingConfirms(listing, requested, defaultProfile) {
+  if (listing.fixed) return requested === listing.defaultScope;
+  if (requested === defaultProfile) return true;
+  return listing.verified === true && listing.scopes.some(scope => scope.id === requested);
+}
+
+/**
+ * The profiles a refused request may ask for instead, as {@link listingConfirms}
+ * accepts them: the pinned profile; else the configured default and, from a
+ * list iFinder answered, the user's listed profiles. The default is accepted for
+ * every user, so naming it tells a user nothing they may not use.
+ *
+ * @param {{scopes: Array<{id: string}>, defaultScope: string, fixed: boolean,
+ *   verified: boolean}} listing
+ * @param {string} defaultProfile
+ * @returns {string[]}
+ */
+function askableProfiles(listing, defaultProfile) {
+  if (listing.fixed) return [listing.defaultScope].filter(Boolean);
+  const listed = listing.verified === true ? listing.scopes.map(scope => scope.id) : [];
+  return [...new Set([...listed, defaultProfile])].filter(Boolean);
 }
 
 /**
@@ -61,10 +225,12 @@ async function textContent({ ref, user }) {
 }
 
 /**
- * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text'}} request
+ * @param {{ref: {id: string, scope?: string}, user: Object, format?: 'original'|'pdf'|'text',
+ *   appId?: string}} request - `appId`: the app the request is made for (see {@link checkedRef}).
  * @returns {Promise<Object>} see `services/sources/providers.js`
  */
-async function content({ ref, user, format = 'original' }) {
+async function content({ ref: requested, user, format = 'original', appId }) {
+  const ref = await checkedRef(requested, user, { appId });
   if (format === 'text') return textContent({ ref, user });
   let documentUrl;
   try {
@@ -83,9 +249,10 @@ async function content({ ref, user, format = 'original' }) {
   let baseUrl = iFinderService.getConfig().baseUrl;
   while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
   const fullUrl = `${baseUrl}/${documentUrl.startsWith('/') ? documentUrl.slice(1) : documentUrl}`;
+  // No document id on a log line (plan 4.8): the operation and the status say enough.
   logger.debug('iFinder document proxy: fetching document', {
     component: 'iFinder',
-    documentId: ref.id
+    operation: 'download'
   });
   const response = await httpFetch(fullUrl, {
     headers: { Authorization: await iFinderTokenProvider.getAuthorizationHeader(user) }
@@ -93,8 +260,8 @@ async function content({ ref, user, format = 'original' }) {
   if (!response.ok) {
     logger.warn('iFinder document proxy returned non-OK status', {
       component: 'iFinder',
-      status: response.status,
-      documentId: ref.id
+      operation: 'download',
+      status: response.status
     });
     throw sourceProviderError(response.status, `iFinder returned ${response.status}`);
   }
@@ -117,10 +284,11 @@ function scalar(value, fallback = '') {
  * accepts raw `document_id` values from the conversation API — unlike the
  * public document API, which requires a clean id without prefixes.
  *
- * @param {{ref: {id: string, scope?: string}, user: Object}} request
+ * @param {{ref: {id: string, scope?: string}, user: Object, appId?: string}} request
  * @returns {Promise<Object>}
  */
-async function metadata({ ref, user }) {
+async function metadata({ ref: requested, user, appId }) {
+  const ref = await checkedRef(requested, user, { appId });
   let result;
   try {
     result = await iFinderService.getMetadata({
