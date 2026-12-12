@@ -1,0 +1,893 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import useMediaQuery from '../../../shared/hooks/useMediaQuery';
+import Icon from '../../../shared/components/Icon';
+import IFinderQueryBar from './IFinderQueryBar';
+import IFinderResultsHeader, { countTextOf } from './IFinderResultsHeader';
+import IFinderFilterChips, { chipLabelOf } from './IFinderFilterChips';
+import IFinderFacetPanel from './IFinderFacetPanel';
+import IFinderResultList from './IFinderResultList';
+import IFinderPreviewPane from './IFinderPreviewPane';
+import IFinderSelectionBar from './IFinderSelectionBar';
+import IFinderStateNotice from './IFinderStateNotice';
+import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
+import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
+import { useIFinderSearch } from '../hooks/useIFinderSearch';
+import { canSelectHit, useSelection } from '../hooks/useSelection';
+import {
+  isQuerySyntaxError,
+  listingNoticeKindOf,
+  mismatchedFilterIndexOf,
+  noticeKindOf,
+  noticeTitleOf
+} from '../errorStates';
+import { chipsOf } from '../filters';
+
+/** Delay before the preview follows the focused row (frontend.md 1.8). */
+const PREVIEW_FOLLOW_MS = 250;
+
+/**
+ * Quiet time before a selection change is announced: ticking several rows in
+ * a row says the last count once, not every step (trailing edge).
+ */
+const SELECTION_ANNOUNCE_MS = 400;
+
+/** Below this width the rail folds into "Filters (n)" and the preview covers the browser. */
+const NARROW_QUERY = '(max-width: 1023px)';
+
+/** The refusal of a profile the user may no longer search in (E2, E3). */
+const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
+
+/**
+ * "No results for "x" in P", or "No documents in P" for a browse without a
+ * query: the empty result, shown and announced.
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {string} query - The query searched for; `''` for a browse.
+ * @param {string} profile - The profile's name.
+ * @returns {string}
+ */
+function noResultsTextOf(t, query, profile) {
+  return query
+    ? t('ifinderBrowser.states.noResults', { query, profile })
+    : t('ifinderBrowser.states.noResultsBrowse', { profile });
+}
+
+/**
+ * The selection count after a toggle, before the hook's count catches up on
+ * the next render.
+ *
+ * @param {number} count - The count before the toggle.
+ * @param {'added'|'removed'|'refused'} outcome
+ * @returns {number}
+ */
+function countAfterToggle(count, outcome) {
+  if (outcome === 'added') return count + 1;
+  if (outcome === 'removed') return count - 1;
+  return count;
+}
+
+/**
+ * The notice that replaces the browser while the profile listing cannot be
+ * searched in (it failed, or lists nothing); `null` when it can.
+ *
+ * @param {{status: string, error: Object|null}} profiles - `useIFinderProfiles`.
+ * @param {import('../contract').IFinderProfileListing|null} listing
+ * @returns {string|null}
+ */
+function listingKindOf(profiles, listing) {
+  return profiles.status === 'error' ? noticeKindOf(profiles.error) : listingNoticeKindOf(listing);
+}
+
+/**
+ * Where the preview and the filter rail go.
+ *
+ * - `previewLayer`: below lg the preview covers the browser; everything under
+ *   it is inert.
+ * - `railShown`: the rail beside the results, on wide screens, while no
+ *   preview takes its place.
+ *
+ * @param {{narrow: boolean, previewShown: boolean, previewOpen: boolean}} state
+ * @returns {{previewLayer: boolean, railShown: boolean}}
+ */
+function layoutOf({ narrow, previewShown, previewOpen }) {
+  return { previewLayer: narrow && previewShown, railShown: !narrow && !previewOpen };
+}
+
+/**
+ * @typedef {Object} BrowserDestination
+ * @property {string} key - Storage namespace of the selection: `project:<id>`, `adminProject:<id>`.
+ * @property {string|null} [projectId] - Sent as `projectId`: hits already in it are marked.
+ * @property {{used: number, limit: number|null, remaining: number}|null} [room] - Free places.
+ */
+
+/**
+ * The iFinder browser's select step (plan S6b core; frontend.md 1.1–1.13):
+ * search in a profile, filter, page through the results, preview, and
+ * collect a selection across pages and profiles. The review step, the add
+ * itself and the folder tree come later (S6c, S8); S6c renders this inside
+ * the add dialog's `ifinder` tab and passes the dialog's layout callbacks.
+ *
+ * **A user change starts over.** Everything the browser holds — the search
+ * and its hits, the profile listing, the profile configs, the facet values,
+ * the selection — belongs to the user who saw it. When `userId` changes the
+ * browser mounts afresh for the new user (security L2). S6c renders it with
+ * `key={userId}` as well; this keeps the browser safe when a caller does not.
+ *
+ * @param {Object} props
+ * @param {BrowserDestination} props.destination
+ * @param {string} props.userId - The signed-in user's id (selection storage key).
+ * @param {{profile?: string, query?: string, filters?: Array, sort?: string}} [props.start]
+ * @param {(entries: import('../hooks/useSelection').SelectionEntry[]) => void} [props.onReview]
+ *   "Review and add (n)" (S6c).
+ * @param {(tabId: string) => void} [props.onRequestTab] - "Upload files instead" asks for `upload`.
+ * @param {(dirty: boolean) => void} [props.onDirtyChange] - `true` while documents are selected.
+ * @param {(compact: boolean) => void} [props.onCompactChange] - The dialog header collapses.
+ * @param {(pending: number) => import('react').ReactNode} [props.renderUsage] - The usage meter.
+ * @param {() => void} [props.onKeepSearch] - "Keep this search" (S6c/S7).
+ * @returns {JSX.Element}
+ *
+ * @example
+ * <IFinderBrowser
+ *   key={user.id}
+ *   userId={user.id}
+ *   destination={{ key: `project:${id}`, projectId: id, room }}
+ *   onReview={entries => setStep({ name: 'review', entries })}
+ * />
+ */
+export default function IFinderBrowser(props) {
+  return <IFinderBrowserForUser key={String(props.userId ?? '')} {...props} />;
+}
+
+/**
+ * The browser for one user; see {@link IFinderBrowser}.
+ *
+ * It composes the hooks and keeps only what belongs to the screen: which hit
+ * is previewed, whether the filters are folded out, the note after a profile
+ * switch. It speaks through the page's one live region (`useAnnounce`, K15):
+ * results, "Showing 21–40 of 143", a failed search, a slow search, a profile
+ * taken away, selection changes (after {@link SELECTION_ANNOUNCE_MS} of quiet),
+ * a profile switch that removed filters, a restore.
+ *
+ * @param {Object} props - As {@link IFinderBrowser}.
+ * @returns {JSX.Element}
+ */
+function IFinderBrowserForUser({
+  destination,
+  userId,
+  start = {},
+  onReview,
+  onRequestTab,
+  onDirtyChange,
+  onCompactChange,
+  renderUsage,
+  onKeepSearch
+}) {
+  const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const lang = i18n.language;
+  const headingId = useId();
+  const filtersPanelId = useId();
+  const queryRef = useRef(null);
+  const scopeButtonRef = useRef(null);
+  const listApiRef = useRef(null);
+  const followTimerRef = useRef(null);
+  const selectionAnnounceRef = useRef(null);
+  const restoreControllerRef = useRef(null);
+  const aliveRef = useRef(true);
+  /** The row focus returns to once the closed preview is gone. */
+  const returnFocusRef = useRef(null);
+  const [previewIndex, setPreviewIndex] = useState(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [switchNote, setSwitchNote] = useState(null);
+  /**
+   * The note of a profile switch while its "Switch back" search runs. The note
+   * goes when Switch back is pressed; if that search is cancelled and the
+   * switched-to profile comes back, the note (and the filters it can restore)
+   * comes back with it. Cleared when a first page arrives.
+   */
+  const switchBackRef = useRef(null);
+  /** Counts Cancel presses; focus follows each one once the reset is committed. */
+  const [cancelCount, setCancelCount] = useState(0);
+  useLayoutEffect(() => {
+    if (cancelCount > 0) queryRef.current?.focus();
+  }, [cancelCount]);
+  const [profileGone, setProfileGone] = useState(null);
+  const [cleared, setCleared] = useState(null);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreMessages, setRestoreMessages] = useState([]);
+  const narrow = useMediaQuery(NARROW_QUERY);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      clearTimeout(followTimerRef.current);
+      clearTimeout(selectionAnnounceRef.current);
+      restoreControllerRef.current?.abort();
+    };
+  }, []);
+
+  const profiles = useIFinderProfiles({ lang });
+  const listing = profiles.listing;
+  const nameOf = useCallback(
+    id => listing?.items.find(item => item.id === id)?.name ?? null,
+    [listing]
+  );
+
+  const announceSettledRef = useRef(null);
+  // No profile until the listing says which ones the user may search in: a
+  // start profile that is not listed falls back to the default (below).
+  const search = useIFinderSearch({
+    initialProfileId: null,
+    projectId: destination.projectId ?? null,
+    lang,
+    initial: start,
+    onSettled: settled => announceSettledRef.current?.(settled)
+  });
+  const { initProfile } = search;
+  const config = useIFinderProfileConfig(search.profileId, { lang });
+  const facetLabelOf = useCallback(
+    facetId => config.config?.facets.find(facet => facet.id === facetId)?.label ?? facetId,
+    [config.config]
+  );
+
+  announceSettledRef.current = settled => {
+    if (settled.kind === 'page') switchBackRef.current = null;
+    const profileName = nameOf(settled.profileId) ?? '';
+    if (settled.kind === 'more') {
+      if (settled.from > 0) {
+        announce(
+          t('ifinderBrowser.results.showing', {
+            from: settled.from,
+            to: settled.to,
+            total: settled.total
+          })
+        );
+      }
+      return;
+    }
+    if (settled.total === 0) {
+      announce(noResultsTextOf(t, settled.q, profileName));
+      return;
+    }
+    const text = settled.q
+      ? t('ifinderBrowser.announce.results', {
+          count: settled.total,
+          query: settled.q,
+          profile: profileName
+        })
+      : `${countTextOf(t, { q: '', total: settled.total, profileName })}.`;
+    const filterLabels = chipsOf(settled.filters).map(chip => chipLabelOf(t, chip, facetLabelOf));
+    announce(
+      filterLabels.length > 0
+        ? `${text} ${t('ifinderBrowser.announce.filtered', { filters: filterLabels.join(', ') })}`
+        : text
+    );
+  };
+
+  const selection = useSelection({
+    userId,
+    destinationKey: destination.key,
+    room: destination.room ?? null
+  });
+
+  // The listing arrived: search in the start profile when the user may, else the default.
+  useEffect(() => {
+    if (!listing) return;
+    const usable = listing.items.some(item => item.id === start.profile);
+    initProfile(usable ? start.profile : initialProfileOf(listing));
+  }, [listing, start.profile, initProfile]);
+
+  // The query field takes focus once, when it first appears (frontend.md 1.9).
+  const queryFocusedRef = useRef(false);
+  useEffect(() => {
+    if (!listing || queryFocusedRef.current) return;
+    queryFocusedRef.current = true;
+    queryRef.current?.focus();
+  }, [listing]);
+
+  // A profile taken away while the dialog is open, refused by a search (E3)
+  // or by its config (E2): read the listing again and fall back to the
+  // default. Each refusal is handled once. E2 and E3 refuse the same switch
+  // as two errors, so a second reload can start while the first runs; it
+  // aborts the first, which then resolves with `null`. Only the latest reload
+  // decides (`scopeReloadRef`): a superseded one must not read as "no usable
+  // profile".
+  const handledScopeErrorRef = useRef(null);
+  const scopeReloadRef = useRef(0);
+  const [scopeLost, setScopeLost] = useState(false);
+  const { error: searchError, profileId: searchProfileId, setProfile } = search;
+  const { reload: reloadProfiles } = profiles;
+  const scopeError =
+    [searchError, config.error].find(error => error?.code === SCOPE_NOT_ALLOWED) ?? null;
+  useEffect(() => {
+    if (!scopeError || handledScopeErrorRef.current === scopeError) return;
+    handledScopeErrorRef.current = scopeError;
+    scopeReloadRef.current += 1;
+    const reload = scopeReloadRef.current;
+    reloadProfiles().then(next => {
+      if (!aliveRef.current || reload !== scopeReloadRef.current) return;
+      const fallback = initialProfileOf(next);
+      if (!fallback || fallback === searchProfileId) {
+        setScopeLost(true);
+        announce(t('ifinderBrowser.states.forbiddenTitle'));
+        return;
+      }
+      // A usable profile exists: a later refusal is a profile gone, not iFinder forbidden.
+      setScopeLost(false);
+      const gone = {
+        profile: nameOf(searchProfileId) ?? searchProfileId ?? '',
+        fallback: next.items.find(item => item.id === fallback)?.name ?? fallback
+      };
+      setProfileGone(gone);
+      announce(t('ifinderBrowser.states.profileGone', gone));
+      setProfile(fallback);
+    });
+  }, [scopeError, searchProfileId, setProfile, reloadProfiles, nameOf, announce, t]);
+
+  // A failed search or "Load more" says so (frontend.md 1.9: focus stays, the
+  // notice is announced). A profile taken away is announced above.
+  useEffect(() => {
+    const kind = noticeKindOf(searchError);
+    if (!kind || kind === 'profileGone') return;
+    announce(noticeTitleOf(kind, { seconds: searchError.retryAfter ?? 0 }, t));
+  }, [searchError, announce, t]);
+
+  // "iFinder is taking longer than usual…", once per slow search.
+  useEffect(() => {
+    if (search.slow) announce(t('ifinderBrowser.states.slow'));
+  }, [search.slow, announce, t]);
+
+  const hasSearched = search.ran !== null || search.status !== 'idle';
+  const lowScreen = useMediaQuery('(max-height: 819px)');
+  useEffect(() => {
+    onCompactChange?.(lowScreen || hasSearched);
+  }, [lowScreen, hasSearched, onCompactChange]);
+
+  useEffect(() => {
+    onDirtyChange?.(selection.count > 0);
+  }, [selection.count, onDirtyChange]);
+
+  // Hits by index for the stable callbacks below. A tick records the profile
+  // the hit was found in, which is not the chosen profile while a switch runs.
+  const hitsRef = useRef(search.hits);
+  hitsRef.current = search.hits;
+  const hitsProfileRef = useRef(search.hitsProfileId);
+  hitsProfileRef.current = search.hitsProfileId;
+  const anchorRef = useRef(null);
+
+  const disabledReasonOf = useCallback(
+    hit => {
+      if (hit.inProject) return 'inProject';
+      if (hit.selectable === false) return 'notSelectable';
+      if (!selection.has(hit.documentId) && selection.remaining <= 0) return 'noRoom';
+      return null;
+    },
+    [selection]
+  );
+  const isSelected = useCallback(hit => selection.has(hit.documentId), [selection]);
+
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+
+  /** Say a selection change once the user pauses ({@link SELECTION_ANNOUNCE_MS}). */
+  const announceSelection = useCallback(
+    text => {
+      clearTimeout(selectionAnnounceRef.current);
+      selectionAnnounceRef.current = setTimeout(() => announce(text), SELECTION_ANNOUNCE_MS);
+    },
+    [announce]
+  );
+
+  /** A change of the selection: an earlier "Selection cleared." or restore note no longer holds. */
+  const selectionChanged = useCallback(() => {
+    setCleared(null);
+    setRestoreMessages([]);
+  }, []);
+
+  const announceToggle = useCallback(
+    (outcome, count) => {
+      if (outcome === 'refused') announceSelection(t('ifinderBrowser.results.noRoom'));
+      else if (outcome === 'added')
+        announceSelection(t('ifinderBrowser.selection.announceSelected', { count }));
+      else announceSelection(t('ifinderBrowser.selection.announceDeselected', { count }));
+    },
+    [announceSelection, t]
+  );
+
+  const onToggle = useCallback(
+    (index, { shift } = {}) => {
+      const hits = hitsRef.current;
+      const hit = hits[index];
+      const current = selectionRef.current;
+      if (!hit) return;
+      if (hit.inProject) {
+        // Space on a row already in the project: say why nothing changed.
+        announceSelection(t('ifinderBrowser.results.inProject'));
+        return;
+      }
+      if (hit.selectable === false) {
+        // Space or a click on a row that cannot be added: say why nothing changed.
+        announceSelection(t('ifinderBrowser.results.notSelectable'));
+        return;
+      }
+      selectionChanged();
+      if (shift && anchorRef.current !== null && anchorRef.current !== index) {
+        const [from, to] = [Math.min(anchorRef.current, index), Math.max(anchorRef.current, index)];
+        const range = hits.slice(from, to + 1).filter(canSelectHit);
+        const { added, refusedForRoom } = current.addMany(range, hitsProfileRef.current);
+        if (refusedForRoom > 0) {
+          announceSelection(
+            t('ifinderBrowser.selection.pageCapped', { selected: added, total: range.length })
+          );
+        } else {
+          announceSelection(
+            t('ifinderBrowser.selection.announceSelected', { count: current.count + added })
+          );
+        }
+        anchorRef.current = index;
+        return;
+      }
+      anchorRef.current = index;
+      const outcome = current.toggle(hit, hitsProfileRef.current);
+      announceToggle(outcome, countAfterToggle(current.count, outcome));
+    },
+    [announceSelection, announceToggle, selectionChanged, t]
+  );
+
+  const onExtend = useCallback(
+    index => {
+      const hit = hitsRef.current[index];
+      const current = selectionRef.current;
+      if (!canSelectHit(hit) || current.has(hit.documentId)) return;
+      selectionChanged();
+      const outcome = current.toggle(hit, hitsProfileRef.current);
+      announceToggle(outcome, current.count + (outcome === 'added' ? 1 : 0));
+    },
+    [announceToggle, selectionChanged]
+  );
+
+  /**
+   * "Select all shown" and Ctrl/Cmd+A: every hit loaded so far that may be
+   * selected (not in the project, not `selectable: false`), as many as fit.
+   */
+  const onSelectPage = useCallback(() => {
+    const shown = hitsRef.current.filter(canSelectHit);
+    const current = selectionRef.current;
+    selectionChanged();
+    const { added, refusedForRoom } = current.addMany(shown, hitsProfileRef.current);
+    const selectedOfShown = shown.length - refusedForRoom;
+    if (refusedForRoom > 0) {
+      announceSelection(
+        t('ifinderBrowser.selection.pageCapped', { selected: selectedOfShown, total: shown.length })
+      );
+    } else {
+      announceSelection(
+        t('ifinderBrowser.selection.announceSelected', { count: current.count + added })
+      );
+    }
+  }, [announceSelection, selectionChanged, t]);
+
+  const previewOpen = previewIndex !== null;
+  const previewOpenRef = useRef(previewOpen);
+  previewOpenRef.current = previewOpen;
+
+  const onPreview = useCallback(index => setPreviewIndex(index), []);
+  const closePreview = useCallback(() => {
+    clearTimeout(followTimerRef.current);
+    returnFocusRef.current = previewIndex;
+    setPreviewIndex(null);
+  }, [previewIndex]);
+
+  // Focus goes back to the row once the preview is gone (and the list is no
+  // longer inert under a full-screen preview).
+  useEffect(() => {
+    if (previewIndex !== null || returnFocusRef.current === null) return;
+    const index = returnFocusRef.current;
+    returnFocusRef.current = null;
+    listApiRef.current?.focusIndex(index);
+  }, [previewIndex]);
+
+  const onActiveChange = useCallback(
+    index => {
+      if (!previewOpen) return;
+      clearTimeout(followTimerRef.current);
+      followTimerRef.current = setTimeout(() => {
+        // The preview may have closed, or the list been replaced, meanwhile.
+        if (previewOpenRef.current) setPreviewIndex(index);
+      }, PREVIEW_FOLLOW_MS);
+    },
+    [previewOpen]
+  );
+
+  // A new result list closes the preview of the old one.
+  const [seenGeneration, setSeenGeneration] = useState(search.generation);
+  if (seenGeneration !== search.generation) {
+    setSeenGeneration(search.generation);
+    setPreviewIndex(null);
+  }
+  useEffect(() => {
+    clearTimeout(followTimerRef.current);
+  }, [search.generation]);
+
+  const handleProfileChange = profileId => {
+    const { removed, previousProfileId } = search.setProfile(profileId);
+    switchBackRef.current = null;
+    setProfileGone(null);
+    setScopeLost(false);
+    if (removed.length > 0) {
+      const count = chipsOf(removed).length;
+      const note = {
+        count,
+        profileId,
+        profileName: nameOf(profileId) ?? '',
+        previousProfileId,
+        removed
+      };
+      setSwitchNote(note);
+      announce(t('ifinderBrowser.facets.removedOnSwitch', { count, profile: note.profileName }));
+    } else {
+      setSwitchNote(null);
+    }
+  };
+
+  const switchBack = () => {
+    if (!switchNote) return;
+    search.restoreProfile({ profileId: switchNote.previousProfileId, filters: switchNote.removed });
+    // Only a search that runs can be cancelled (none runs before the first search).
+    switchBackRef.current = hasSearched ? switchNote : null;
+    setSwitchNote(null);
+    // "Switch back" goes with the note; focus to where the profile is chosen.
+    (scopeButtonRef.current ?? queryRef.current)?.focus();
+  };
+
+  /**
+   * The remedy of a search the server refused for a filter or a sort the
+   * profile does not offer (`NOTICES[kind].action`): the hook searches again
+   * at once. The notice and its button go with the new search, so focus
+   * moves to the query field rather than to the document body.
+   *
+   * @param {'removeFilter'|'resetSort'} action
+   */
+  const handleNoticeAction = action => {
+    if (action === 'removeFilter') search.removeSentFilter(mismatchedFilterIndexOf(search.error));
+    else if (action === 'resetSort') search.resetSort();
+    queryRef.current?.focus();
+  };
+
+  /**
+   * Cancel of the slow notice: the search stops and the controls go back to
+   * the results on screen (`search.cancel()`), but never to a profile the
+   * listing no longer offers.
+   *
+   * - A profile switch undone this way never took effect, so its "filters
+   *   were removed" note goes; a cancelled "Switch back" brings its note back.
+   * - Focus moves to the query field once the reset is committed (the layout
+   *   effect on `cancelCount`), so a screen reader reads the restored query,
+   *   not the cancelled one. The notice and its button disappear, so focus
+   *   would otherwise fall to the page.
+   * - A reset is announced once, politely; a cancel that changed no control
+   *   (a "Load more", the same search again) announces nothing.
+   */
+  const cancelSlow = () => {
+    const chosenProfileId = search.profileId;
+    const pendingNote = switchBackRef.current;
+    switchBackRef.current = null;
+    const isUsableProfile = id => !listing || listing.items.some(item => item.id === id);
+    const reset = search.cancel({ isUsableProfile });
+    if (reset && reset.inputs.profileId !== chosenProfileId) {
+      setSwitchNote(pendingNote?.profileId === reset.inputs.profileId ? pendingNote : null);
+    }
+    setCancelCount(count => count + 1);
+    if (reset) {
+      announce(
+        reset.from === 'shown'
+          ? t('ifinderBrowser.announce.cancelled')
+          : t('ifinderBrowser.announce.cancelledBeforeResults')
+      );
+    }
+  };
+
+  const handleClear = () => {
+    setRestoreMessages([]);
+    // The count goes with the token: after Undo the hook's count is not new until the next render.
+    setCleared({ token: selection.clear(), count: selection.count });
+    announceSelection(t('ifinderBrowser.selection.cleared'));
+  };
+  const handleUndoClear = () => {
+    if (cleared && selection.undoClear(cleared.token)) {
+      announceSelection(t('ifinderBrowser.selection.announceUndone', { count: cleared.count }));
+    }
+    setCleared(null);
+  };
+  const handleRemove = documentId => {
+    const current = selectionRef.current;
+    if (!current.has(documentId)) return;
+    selectionChanged();
+    current.remove(documentId);
+    announceSelection(
+      t('ifinderBrowser.selection.announceDeselected', { count: current.count - 1 })
+    );
+  };
+
+  /** Restore the stored selection; resolves to the outcome for the footer's focus. */
+  const handleRestore = async () => {
+    restoreControllerRef.current?.abort();
+    const controller = new AbortController();
+    restoreControllerRef.current = controller;
+    setRestoring(true);
+    const outcome = await selection.acceptRestore({
+      listing,
+      projectId: destination.projectId ?? null,
+      lang,
+      signal: controller.signal
+    });
+    if (!aliveRef.current) return outcome;
+    setRestoring(false);
+    if (outcome.cancelled) return outcome;
+    const messages = [];
+    if (outcome.unavailable > 0) {
+      messages.push(
+        t('ifinderBrowser.selection.restoreUnavailable', { count: outcome.unavailable })
+      );
+    }
+    if (outcome.droppedProfiles > 0) {
+      messages.push(
+        t('ifinderBrowser.selection.restoreDropped', { count: outcome.droppedProfiles })
+      );
+    }
+    if (outcome.refusedForRoom > 0) {
+      messages.push(t('ifinderBrowser.selection.restoreNoRoom', { count: outcome.refusedForRoom }));
+    }
+    if (outcome.error) messages.push(t('ifinderBrowser.selection.restoreFailed'));
+    setRestoreMessages(messages);
+    const said =
+      outcome.restored > 0
+        ? [t('ifinderBrowser.selection.restored', { count: outcome.restored })]
+        : [];
+    if (said.length + messages.length > 0) announce([...said, ...messages].join(' '));
+    return outcome;
+  };
+
+  const handleDiscardRestore = () => {
+    setRestoreMessages([]);
+    selection.dismissRestore();
+  };
+
+  /** ↓ in the query field: into the list at row 1, when there is one. */
+  const enterList = () => {
+    if (hitsRef.current.length === 0) return false;
+    listApiRef.current?.focusIndex(0);
+    return true;
+  };
+
+  // ── which state to show ──
+  const listingKind = listingKindOf(profiles, listing);
+  const searchKind = noticeKindOf(search.error);
+  const querySyntax = isQuerySyntaxError(search.error);
+  const queryError = querySyntax ? t('ifinderBrowser.states.querySyntax') : null;
+  const chips = chipsOf(search.filters);
+  const previewHit = previewIndex !== null ? search.hits[previewIndex] : null;
+  const { previewLayer, railShown } = layoutOf({
+    narrow,
+    previewShown: Boolean(previewHit),
+    previewOpen
+  });
+  /** "Upload files instead": offered only when the caller can switch tabs. */
+  const openUploadTab = () => onRequestTab('upload');
+  const requestUpload = onRequestTab ? openUploadTab : undefined;
+  /** "Review and add (n)": offered only when the caller has a review step. */
+  const reviewEntries = () => onReview(selection.entries);
+  const reviewSelection = onReview ? reviewEntries : undefined;
+  // The restore offer waits until the browser can be searched in.
+  const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
+  const profileName = nameOf(search.ran?.profileId ?? search.profileId);
+  const countText = useMemo(
+    () => (search.ran ? countTextOf(t, { q: search.ran.q, total: search.total, profileName }) : ''),
+    [search.ran, search.total, profileName, t]
+  );
+
+  // One facet panel, mounted once: in the rail, or behind "Filters (n)".
+  const facetPanel = hasSearched && (railShown || filtersOpen) && (
+    <IFinderFacetPanel
+      facets={config.config?.facets ?? []}
+      blocks={search.facetBlocks}
+      filters={search.filters}
+      onToggle={search.toggleFilter}
+      onDatePreset={search.setDatePreset}
+      onReset={search.clearFilters}
+      source={config.config?.source ?? null}
+      configStatus={config.status}
+      busy={search.status === 'loading'}
+      valuesContext={{
+        profileId: search.profileId,
+        q: search.submittedQuery.trim(),
+        lang
+      }}
+    />
+  );
+
+  const filtersButton = !railShown && (
+    <button
+      type="button"
+      aria-expanded={filtersOpen}
+      aria-controls={filtersOpen ? filtersPanelId : undefined}
+      onClick={() => setFiltersOpen(open => !open)}
+      className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
+    >
+      <Icon name="funnel" size="sm" aria-hidden="true" />
+      {t('ifinderBrowser.facets.open', { count: chips.length })}
+    </button>
+  );
+
+  const preview = previewHit && (
+    <IFinderPreviewPane
+      hit={previewHit}
+      profileId={search.hitsProfileId ?? search.profileId}
+      profileName={nameOf(search.hitsProfileId) ?? profileName}
+      selected={selection.has(previewHit.documentId)}
+      disabledReason={disabledReasonOf(previewHit)}
+      onToggleSelect={() => onToggle(previewIndex)}
+      onClose={closePreview}
+    />
+  );
+
+  return (
+    // Below a usable height (400 % zoom) the browser scrolls as one page; the
+    // list keeps a floor of 12rem instead of shrinking to nothing.
+    <div className="relative flex h-full min-h-0 flex-col overflow-y-auto bg-surface text-fg">
+      <div inert={previewLayer || undefined} className="flex min-h-0 flex-1 flex-col">
+        {listingKind ? (
+          <div className="p-4">
+            <IFinderStateNotice
+              kind={listingKind}
+              error={profiles.error}
+              selectionCount={selection.count}
+              onRetry={profiles.reload}
+              onUploadInstead={requestUpload}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="border-b border-line p-3">
+              {listing && (
+                <IFinderQueryBar
+                  listing={listing}
+                  profileId={search.profileId}
+                  onProfileChange={handleProfileChange}
+                  query={search.query}
+                  onQueryChange={search.setQuery}
+                  onSubmit={search.submit}
+                  queryError={queryError}
+                  selectionCount={selection.count}
+                  inputRef={queryRef}
+                  scopeButtonRef={scopeButtonRef}
+                  onArrowDown={enterList}
+                />
+              )}
+            </div>
+            <div className="flex min-h-48 flex-1">
+              {railShown && facetPanel && (
+                <aside className="min-h-0 w-62 shrink-0 overflow-y-auto border-r border-line p-3">
+                  {facetPanel}
+                </aside>
+              )}
+              <div className="flex min-w-0 flex-1 flex-col">
+                {profileGone && (
+                  <div className="px-3 pt-3">
+                    <IFinderStateNotice kind="profileGone" params={profileGone} />
+                  </div>
+                )}
+                {search.ran && (
+                  <IFinderResultsHeader
+                    headingId={headingId}
+                    countText={countText}
+                    sortOptions={config.config?.sortOptions ?? []}
+                    sort={search.sort}
+                    browsing={search.ran.q === ''}
+                    onSortChange={search.setSort}
+                    onSelectPage={onSelectPage}
+                    canSelectPage={search.hits.some(canSelectHit) && selection.remaining > 0}
+                    onKeepSearch={onKeepSearch}
+                    filtersButton={filtersButton}
+                  />
+                )}
+                {!railShown && filtersOpen && facetPanel && (
+                  <div id={filtersPanelId} className="border-y border-line p-3">
+                    {facetPanel}
+                  </div>
+                )}
+                <IFinderFilterChips
+                  chips={chips}
+                  facetLabelOf={facetLabelOf}
+                  onRemove={search.removeFilter}
+                  onClearAll={search.clearFilters}
+                  switchNote={switchNote}
+                  onSwitchBack={switchBack}
+                  onFocusQuery={() => queryRef.current?.focus()}
+                />
+                {search.slow && (
+                  <div className="mx-3 mb-2 flex items-center gap-2 text-sm text-fg-secondary">
+                    <span>{t('ifinderBrowser.states.slow')}</span>
+                    <button
+                      type="button"
+                      onClick={cancelSlow}
+                      className={`px-2 py-1 ${LINK_BUTTON_CLASS}`}
+                    >
+                      {t('ifinderBrowser.states.cancel')}
+                    </button>
+                  </div>
+                )}
+                {scopeLost && searchKind === 'profileGone' && (
+                  <div className="px-3 pb-3">
+                    <IFinderStateNotice kind="forbidden" error={search.error} />
+                  </div>
+                )}
+                {searchKind && !querySyntax && searchKind !== 'profileGone' && (
+                  <div className="px-3 pb-3">
+                    <IFinderStateNotice
+                      key={search.error?.code ?? search.error?.status ?? 'error'}
+                      kind={searchKind}
+                      error={search.error}
+                      selectionCount={selection.count}
+                      onRetry={search.retry}
+                      onUploadInstead={requestUpload}
+                      onAction={handleNoticeAction}
+                    />
+                  </div>
+                )}
+                {search.ran && search.status === 'ready' && search.total === 0 && (
+                  <p className="px-3 py-6 text-center font-medium text-fg">
+                    {noResultsTextOf(t, search.ran.q, profileName ?? '')}
+                  </p>
+                )}
+                <IFinderResultList
+                  hits={search.hits}
+                  total={search.total}
+                  hasMore={search.hasMore}
+                  truncated={search.truncated}
+                  status={search.status}
+                  generation={search.generation}
+                  labelledBy={headingId}
+                  isSelected={isSelected}
+                  disabledReasonOf={disabledReasonOf}
+                  onToggle={onToggle}
+                  onExtend={onExtend}
+                  onSelectPage={onSelectPage}
+                  onPreview={onPreview}
+                  onLoadMore={search.loadMore}
+                  onActiveChange={onActiveChange}
+                  previewedIndex={previewIndex}
+                  apiRef={listApiRef}
+                />
+              </div>
+              {preview && !previewLayer && <div className="flex w-96 shrink-0">{preview}</div>}
+            </div>
+          </>
+        )}
+        <IFinderSelectionBar
+          entries={selection.entries}
+          profileCount={selection.profiles.length}
+          onRemove={handleRemove}
+          onClear={handleClear}
+          cleared={cleared !== null}
+          onUndoClear={handleUndoClear}
+          restoreOffer={restoreOffer}
+          onRestore={handleRestore}
+          onDiscardRestore={handleDiscardRestore}
+          restoring={restoring}
+          restoreMessages={restoreMessages}
+          usage={renderUsage?.(selection.count)}
+          onReview={reviewSelection}
+        />
+      </div>
+      {previewLayer && <div className="absolute inset-0 z-30 flex">{preview}</div>}
+    </div>
+  );
+}

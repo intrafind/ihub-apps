@@ -1,0 +1,257 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import Icon from '../../../shared/components/Icon';
+import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
+import { LINK_BUTTON_CLASS } from './buttonClasses';
+import { datePresetLabel } from './IFinderFilterChips';
+import { FACET_VALUES_SHOWN } from '../config';
+import { isKnownDatePreset } from '../filters';
+
+/**
+ * One facet group: a heading button that folds it (`aria-expanded`), and its
+ * body.
+ *
+ * @param {Object} props
+ * @param {string} props.label
+ * @param {boolean} props.initiallyOpen
+ * @param {import('react').ReactNode} props.children
+ * @returns {JSX.Element}
+ */
+function FacetGroup({ label, initiallyOpen, children }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const bodyId = useId();
+  return (
+    <div className="border-b border-line py-2">
+      <h4>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen(value => !value)}
+          className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-fg-secondary uppercase pointer-coarse:min-h-11"
+        >
+          {label}
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size="sm" aria-hidden="true" />
+        </button>
+      </h4>
+      <div id={bodyId} hidden={!open}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A terms facet: the values of page 1 (at most {@link FACET_VALUES_SHOWN}),
+ * and "Show more" when the server holds more (`hasMore`), which opens the
+ * full list (E4). "Show less" unmounts with its click and gives focus back to
+ * "Show more".
+ */
+function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext }) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const showMoreRef = useRef(null);
+  const focusShowMoreRef = useRef(false);
+
+  useEffect(() => {
+    if (expanded || !focusShowMoreRef.current) return;
+    focusShowMoreRef.current = false;
+    showMoreRef.current?.focus();
+  }, [expanded]);
+
+  if (expanded) {
+    return (
+      <IFinderFacetValues
+        facet={facet}
+        filters={filters}
+        isChecked={isChecked}
+        onToggle={onToggle}
+        onShowLess={() => {
+          focusShowMoreRef.current = true;
+          setExpanded(false);
+        }}
+        {...valuesContext}
+      />
+    );
+  }
+  const values = block?.values ?? [];
+  const shown = values.slice(0, FACET_VALUES_SHOWN);
+  return (
+    <>
+      <ul>
+        {shown.map(value => (
+          <FacetCheckbox
+            key={value.value}
+            value={value}
+            checked={isChecked(value.value)}
+            onChange={() => onToggle(value.value, value.label)}
+          />
+        ))}
+      </ul>
+      {(block?.hasMore || values.length > shown.length) && (
+        <button
+          ref={showMoreRef}
+          type="button"
+          onClick={() => setExpanded(true)}
+          className={`mt-1 ${LINK_BUTTON_CLASS}`}
+        >
+          {t('ifinderBrowser.facets.more')}
+        </button>
+      )}
+    </>
+  );
+}
+
+/**
+ * A date facet: "Any time" and the profile's presets as radios (v1 has
+ * presets without counts, plan decision 13). Presets the browser cannot turn
+ * into a range are left out.
+ */
+function DateFacet({ facet, preset, onPreset }) {
+  const { t } = useTranslation();
+  const radioNameId = useId();
+  const presets = (facet.presets ?? []).filter(isKnownDatePreset);
+  const options = [{ id: null, label: t('ifinderBrowser.facets.date.any') }].concat(
+    presets.map(id => ({ id, label: datePresetLabel(t, id) }))
+  );
+  return (
+    <fieldset>
+      <legend className="sr-only">{facet.label}</legend>
+      <ul>
+        {options.map(option => (
+          <li key={option.id ?? 'any'}>
+            <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-muted pointer-coarse:min-h-11 dark:hover:bg-surface-muted/50">
+              <input
+                type="radio"
+                name={radioNameId}
+                checked={(preset ?? null) === option.id}
+                onChange={() => onPreset(option.id)}
+                className="h-4 w-4 border-line-control text-primary focus:ring-focus dark:bg-control"
+              />
+              <span className="text-fg">{option.label}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
+/**
+ * The filter rail (frontend.md 1.2, 1.11; mockup s2 ③): one group per facet
+ * of the profile, in the profile's order. Terms facets list page 1's counts;
+ * a date facet offers presets. Tree facets are S8's (`IFinderTree`) and are
+ * not rendered here.
+ *
+ * While the profile's config loads the panel lists nothing (it does not say
+ * "no filters" yet); when it failed, it says the filters could not be loaded;
+ * with `source: 'fallback'` it says the standard filters are shown. While a
+ * search runs, the old counts stay, dimmed. "Reset" unmounts with its click
+ * and gives focus to the panel's heading.
+ *
+ * @param {Object} props
+ * @param {import('../contract').IFinderFacetConfig[]} props.facets
+ * @param {import('../contract').IFinderFacetBlock[]|null} props.blocks - Page 1's counts.
+ * @param {import('../filters').BrowserFilter[]} props.filters
+ * @param {(facetId: string, value: string, label: string) => void} props.onToggle
+ * @param {(facetId: string, preset: string|null) => void} props.onDatePreset
+ * @param {() => void} props.onReset
+ * @param {'ifinder'|'fallback'|null} props.source
+ * @param {'idle'|'loading'|'ready'|'error'} [props.configStatus='ready'] - Of the profile config (E2).
+ * @param {boolean} props.busy
+ * @param {{profileId: string|null, q: string, lang?: string}} props.valuesContext - For E4.
+ * @returns {JSX.Element}
+ */
+export default function IFinderFacetPanel({
+  facets,
+  blocks,
+  filters,
+  onToggle,
+  onDatePreset,
+  onReset,
+  source,
+  configStatus = 'ready',
+  busy,
+  valuesContext
+}) {
+  const { t } = useTranslation();
+  const headingId = useId();
+  const headingRef = useRef(null);
+  const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
+  const blockOf = id => blocks?.find(block => block.id === id) ?? null;
+  const valuesOf = facetId =>
+    filters.find(filter => filter.facet === facetId && filter.values)?.values ?? [];
+  const presetOf = facetId =>
+    filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
+
+  return (
+    <section aria-labelledby={headingId} aria-busy={busy} className={busy ? 'opacity-70' : ''}>
+      <div className="flex items-center justify-between">
+        <h3
+          id={headingId}
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-sm font-semibold text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {t('ifinderBrowser.facets.title')}
+        </h3>
+        {filters.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              onReset();
+              headingRef.current?.focus();
+            }}
+            className={LINK_BUTTON_CLASS}
+          >
+            {t('ifinderBrowser.facets.reset')}
+          </button>
+        )}
+      </div>
+      {source === 'fallback' && (
+        <p className="mt-2 text-xs text-fg-tertiary">{t('ifinderBrowser.facets.fallback')}</p>
+      )}
+      {configStatus === 'error' && (
+        <p className="mt-2 text-sm text-fg-secondary">{t('ifinderBrowser.facets.failed')}</p>
+      )}
+      {configStatus === 'ready' && shown.length === 0 && (
+        <p className="mt-2 text-sm text-fg-tertiary">{t('ifinderBrowser.facets.none')}</p>
+      )}
+      {shown.map(facet => {
+        if (facet.kind === 'date') {
+          return (
+            <FacetGroup key={facet.id} label={facet.label} initiallyOpen={facet.expanded ?? true}>
+              <DateFacet
+                facet={facet}
+                preset={presetOf(facet.id)}
+                onPreset={preset => onDatePreset(facet.id, preset)}
+              />
+            </FacetGroup>
+          );
+        }
+        const block = blockOf(facet.id);
+        const chosen = valuesOf(facet.id);
+        if (!block?.values.length && chosen.length === 0) return null;
+        return (
+          <FacetGroup
+            key={facet.id}
+            label={facet.label}
+            initiallyOpen={(facet.expanded ?? true) || chosen.length > 0}
+          >
+            <TermsFacet
+              facet={facet}
+              block={block}
+              filters={filters}
+              isChecked={value => chosen.includes(value)}
+              onToggle={(value, label) => onToggle(facet.id, value, label)}
+              valuesContext={valuesContext}
+            />
+          </FacetGroup>
+        );
+      })}
+    </section>
+  );
+}
