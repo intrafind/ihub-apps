@@ -481,8 +481,10 @@ Security:
 
 - `ihub.auth.events` - now also for OIDC, NTLM, Teams (`login_success`, `login_failure`) and
   proxy authentication (`token_validated`; `token_invalid` for a JWT no provider accepts,
-  `login_failure` for a user the platform refuses). `auth.provider` and `auth.event`
-  are closed sets; anything else is `other`
+  `login_failure` for a user the platform refuses), and the tokens the iFinder search page
+  gets (`auth.provider` `ifinder`, `token_issued` / `token_issue_failed`, and `token_denied` when the user's groups do not
+  grant iFinder). `auth.provider`
+  and `auth.event` are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
@@ -528,7 +530,7 @@ iHub product counters & gauges:
 - `ihub.ratelimit.hits` - throttler / rate-limit hits, labelled by `ratelimit.scope`
   (`http`, `llm`) and `ratelimit.route`
 - `ihub.auth.events` - login / logout / token-validated / token-invalid /
-  token-expired counters labelled by `auth.provider`
+  token-expired / token-issued counters labelled by `auth.provider`
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
   histogram, labelled by `upload.kind` and `upload.outcome`
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
