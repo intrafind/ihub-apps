@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { PATH_LEVELS_SHOWN } from './config';
+import { FOLDER_LEVELS_SHOWN, PATH_LEVELS_SHOWN } from './config';
 
 /**
  * Small formatting helpers of the iFinder browser. Everything they return is
@@ -82,6 +82,32 @@ export function displayTitleOf(hit, t) {
  */
 export function shortPathOf(path) {
   return Array.isArray(path) ? path.slice(-PATH_LEVELS_SHOWN) : [];
+}
+
+/** What a middle-truncated folder path shows in place of the levels it leaves out. */
+export const PATH_GAP = '…';
+
+/** Between two folder levels of a path as text. Display only: the server gets levels as a list. */
+export const PATH_SEPARATOR = ' › ';
+
+/**
+ * A folder path as one line of text, cut in the middle when it is long: up to
+ * {@link FOLDER_LEVELS_SHOWN} levels as they are, a longer path as its first
+ * level, "…" and its last level (UI document, risk 6: "source › … › folder").
+ * For display only; the full path belongs in the accessible name and the
+ * tooltip.
+ *
+ * @param {string[]} levels - Outermost first.
+ * @returns {string}
+ *
+ * @example
+ * middleTruncatedPath(['SharePoint', 'Einkauf']); // 'SharePoint › Einkauf'
+ * middleTruncatedPath(['SharePoint', 'Einkauf', 'Verträge', '2025']); // 'SharePoint › … › 2025'
+ */
+export function middleTruncatedPath(levels) {
+  if (!Array.isArray(levels)) return '';
+  if (levels.length <= FOLDER_LEVELS_SHOWN) return levels.join(PATH_SEPARATOR);
+  return [levels[0], PATH_GAP, levels[levels.length - 1]].join(PATH_SEPARATOR);
 }
 
 /**
