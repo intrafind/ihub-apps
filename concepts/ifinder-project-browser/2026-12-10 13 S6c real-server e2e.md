@@ -38,7 +38,7 @@ harness or a new client build.
 | What | File |
 | --- | --- |
 | Ports, users, the documents the specs use | `tests/config/ifinder-e2e-scenario.mjs` |
-| The stand-in's index: the contract corpus, one document restricted to Ada and the admin | `tests/config/ifinder-e2e-corpus.mjs` (on `server/tests/helpers/ifinderSearchCorpus.js`) |
+| The stand-in's index: the contract corpus, one document restricted to Ada and the admin, `facetEntries` for the folder call | `tests/config/ifinder-e2e-corpus.mjs` (on `server/tests/helpers/ifinderSearchCorpus.js`) |
 | The stack: contents, stand-in, server, proxy, control port | `tests/config/ifinder-e2e-server.mjs` |
 | Playwright config, projects `root` and `subpath` | `tests/config/playwright.ifinder.config.js` |
 | The specs | `tests/e2e-ifinder/ifinder-browser-real.spec.js` |
@@ -46,7 +46,7 @@ harness or a new client build.
 | The iFinder stand-in (reused, not changed) | `server/tests/golden/surfaces/ifinderStandIn.js` |
 | The walkthrough: screens and the how-to video | `tests/e2e-ifinder/walkthrough.spec.js` |
 | Its config (project `walkthrough`) and tools (overlay, directors, manifest, chapters) | `tests/config/playwright.ifinder-walkthrough.config.js`, `tests/e2e-ifinder/helpers/walkthroughKit.js` |
-| Guard: no interception, the index, unique titles, the walkthrough on its own | `server/tests/e2e-ifinder-suite.test.js` |
+| Guard: no interception, the index, the folder counts, unique titles, the walkthrough on its own | `server/tests/e2e-ifinder-suite.test.js` |
 | CI: the area `ifinder` and its paths | `scripts/ci-changed-areas.js` (`IFINDER_BROWSER_PATHS`), `.github/workflows/changed-areas.yml` |
 | CI: the job "iFinder browser (real server)" | `.github/workflows/e2e.yml` (`ifinder-browser`) |
 | Developer docs | `docs/developer-onboarding.md`, "iFinder Browser End-to-End Suite (Real Server)" |
@@ -91,6 +91,7 @@ All tests are in `tests/e2e-ifinder/ifinder-browser-real.spec.js` and run in bot
 | 4 | A document already in the project | "a document already in the project …" | A document added before the search is marked "In project" and is `aria-disabled`. Of three selected, one is added meanwhile: answer `alreadyMember` = that one, `added` = the other two. Banner counts 2, two "New" rows, the member's row is not "New". Undo removes the two; the earlier member and the one added meanwhile stay. |
 | 5 | Admin adds through the admin project editor (E6) | "the admin adds through the admin project editor (E6) …" | Admin project created through the admin API; "Add item" → iFinder tab → two documents → E6 at `/api/admin/projects/{id}/items` answers 201. Stored names are iFinder's titles; the existence check reached iFinder as the admin. |
 | 6 | Cross-origin POST to E5 | "a batch add from another origin or a plain form is refused …" | `Origin: https://evil.example` → 403 `FORBIDDEN` (`application/problem+json`); no `Origin` but `Sec-Fetch-Site: cross-site` → 403; a form post with nested keys → 415 `JSON_REQUIRED`; E3 from another origin → 403. Nothing was added and iFinder was never asked. |
+| 7 | Browse by folder (S8) | "browses folders: the Folder group lists the folders iFinder answers, → opens two levels, Enter chooses a subfolder …" | A browse without a query shows 143 documents. The Folder group is first and closed; opened, it lists SharePoint (99), Fileshare (33), Exchange (11) at level 1, each with `aria-expanded="false"`, described "Counts include subfolders". → on SharePoint opens it (Einkauf 61, Vertrieb 38) and focus moves to Einkauf; → again opens Einkauf (Archiv 45, Verträge 9, Lieferantenbewertung 3, Planung 3, Organisation 1, level 3). iFinder got one `getfacetentries` call per level, in order: `sPath` empty, `SharePoint`, `SharePoint␟Einkauf` (U+001F), each as Ada and signed with the installation's key. → on Organisation gets an empty answer: it loses `aria-expanded` and its chevron, focus stays. ↓ from Archiv to Verträge, Enter: selected, chip "In: SharePoint › Einkauf › Verträge", "9 documents in Verträge", sort "Newest first", the search to iFinder carries `(navigationTree:"SharePoint␟Einkauf␟Verträge")`. "hosting" inside it: 3 results, the chip stays. |
 
 ## Screens and the how-to video (walkthrough)
 
@@ -102,7 +103,7 @@ browser is mocked or intercepted.
 ```bash
 # Node 26 (see .nvmrc)
 (cd client && NODE_ENV=production npm run build)
-npm run test:e2e:ifinder:walkthrough          # about 3 minutes; screens, then the two clips
+npm run test:e2e:ifinder:walkthrough          # about 5 minutes; screens, then the four clips
 npm run test:e2e:ifinder:walkthrough -- -g screens   # only the screens (about 40 s)
 ```
 
@@ -115,6 +116,8 @@ the screens and video of the run before):
 | `manifest.json` | One entry per screen: `file`, `step`, `title`, `description` (one sentence), `viewport` (with the scale), `theme`, `language`. |
 | `video/ifinder-browser-walkthrough.webm` / `.mp4` | Steps 1–8 at 1440×900, about 65 s, with a caption bar ("3 · Search iFinder from the project"), a ring around the element about to be clicked, typing key by key, and a pause per step. |
 | `video/ifinder-browser-undo.webm` / `.mp4` | A short clip (about 15 s): two documents added quickly, then Undo (steps 9a–9c). |
+| `video/ifinder-browser-saved-search.webm` / `.mp4` | A clip of its own (about 65 s): keep a search with a filter, find its row, "Edit search", narrow it, rename it and save (steps 12–15). Separate from the main video, which stays about a minute. |
+| `video/ifinder-browser-folders.webm` / `.mp4` | A short clip (about 45 s): browse without a query, open the Folder group, open SharePoint and Einkauf inside it, choose Verträge, search inside it (steps 16–19). |
 | `video/chapters.json` | Per clip: its files, its length, and the start second and caption of each step. |
 | `test-results/` | Playwright's own output; a trace when a step fails. |
 
@@ -138,6 +141,11 @@ How it is built:
   context's API client before the page exists; the video opens on the project, and the chapter times
   count from the page's creation.
 
+- **The kept search is one journey, played twice.** `keepAndEditSearch()` holds steps 12–15 for
+  the screens and the clip. It seeds the bid (3 of 6 items), so the search is kept with "uses the
+  best 3": a kept search counts as its best N (D-4), and the default 20 would not fit (the clip
+  shows the warning before Ada picks 3).
+
 The screens, by step (11 holds the states testers ask for):
 
 | Screen | Step | Shows |
@@ -159,16 +167,71 @@ The screens, by step (11 holds the states testers ask for):
 | `15-admin-editor-added` | 11 | The managed project's items after the add, under their iFinder titles. |
 | `16-review-dark-mode` | 11 | The review step in dark mode. |
 | `17-review-german` | 11 | The review step in German. |
+| `18-keep-search-review` | 12 | "Keep this search" for "rahmenvertrag" with "PDF": 64 match now, the top 5, the best 3 (counts as 3 items, meter "3 + 3 of 6"), the name "PDF in Verträge (SharePoint)". |
+| `19-kept-search-row` | 13 | The project's documents: the search as one row "iFinder search", "Linked", with the "Edit search" action (magnifier); 6 of 6. |
+| `20-edit-search-restored` | 14 | "Edit search in Bid: …": the query, the "PDF" filter ticked and its 64 results, restored. |
+| `21-edit-search-review` | 15 | "Edit this search": filters "PDF" and "SharePoint Einkauf", 50 match, still the best 3, the name changed by hand. |
+| `22-edited-search-row` | 15 | The same row with the new name; still four rows and 6 of 6 ("Search saved." is announced to screen readers only). |
+| `23-folder-tree` | 16 | A browse of all 143 documents, newest first; the Folder group, first among the filters, open with SharePoint (99), Fileshare (33), Exchange (11) and "Counts include subfolders". |
+| `24-subfolders-open` | 17 | SharePoint and Einkauf open: Einkauf (61), Vertrieb (38) under SharePoint; Archiv (45), Verträge (9), Lieferantenbewertung (3), Planung (3), Organisation (1) under Einkauf, each level indented. |
+| `25-subfolder-chosen` | 18 | "Verträge" chosen: "9 documents in Verträge", newest first, the chip "In: SharePoint › Einkauf › Verträge". |
+| `26-search-in-folder` | 19 | "hosting" inside Verträge: 3 results by relevance, the chip still on, the folder counts following the query. |
+| `27-phone-folder-tree` | 16 | 390 px: the Folder group first in the filter sheet, SharePoint open with Einkauf and Vertrieb indented under it. |
 
 What the journey does not show, because the UI does not offer it: selecting the document that is
 already in the project (its row is disabled and says "In project"; the review's "already in the
 project" note appears only when a document is added elsewhere during the review), and a review
 grouped under more than one profile (the journey stays in one profile, so the review has one group).
 
+What the kept-search journey does not show, and why: a second file type in the edit (once "PDF" is
+ticked, the stand-in's file type filter lists only the values of the documents found, so it is
+narrowed by a source instead); a visible confirmation after "Keep this search" or "Save search"
+(the browser announces it to screen readers only, and the page banner is for documents only, S7
+decision); and the name following the filters on an edit (the review offers the stored name, so
+Ada renames the search by hand).
+
+**Folders (S8).** `suiteCorpus()` sets `facetEntries: {}`, so the stand-in answers iFinder's folder
+call (`action=getfacetentries`); without it E4 was `502 IFINDER_FACET_UNAVAILABLE` and the browser
+hid the Folder group. The index's folders: SharePoint (99) › Einkauf (61) › Archiv (45), Verträge
+(9) › 2025 (4), …; Vertrieb (38); Fileshare (33); Exchange (11). iFinder does not say whether a
+folder has subfolders, so every folder offers → until its answer comes back empty (Organisation,
+1 document, is such a leaf). The levels and counts the specs use are `FOLDER` in
+`tests/config/ifinder-e2e-scenario.mjs`; the guard test checks them against the index. The
+walkthrough opens folders by their chevrons (a click on the name chooses the folder), the
+real-server test by keyboard.
+
 A local container whose Playwright ffmpeg is not the version this Playwright expects cannot record
 ("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a
 folder that links the installed browsers and holds `ffmpeg-1013/ffmpeg-linux` → a system ffmpeg
 with `libvpx-vp9`; CI is not affected (`playwright install chromium` installs the matching one).
+
+## Results of the run with the folders (2026-12-12)
+
+Run after the S8 tree fix (every folder offers → unless `hasChildren` is `false`; an empty answer
+makes it a leaf), merged from `feat/ifinder-browser-s8` at 53db98b265.
+
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `13 passed (5.0m)`; 27 screens, four clips:
+  the main clip 65.2 s, the Undo clip 15.8 s, the kept-search clip 60.7 s, the folders clip 44.9 s
+  (1.3 MB `.mp4`, 6.9 MB `.webm`; chapters 16 at 1.8 s, 17 at 14.2 s, 18 at 23.5 s, 19 at 31.7 s).
+- `npm run test:e2e:ifinder` with `CI=1`: `16 passed (54.1s)`, 8 tests × 2 projects; the folder
+  test passes in `root` and `subpath`.
+- `server/tests/e2e-ifinder-suite.test.js`: 7 of 7.
+- Screens 01–22 with the Folder group first and closed in the filter panel (desktop and the phone
+  sheet): nothing looks wrong; the group takes one row above "Source".
+- Seen in the new screens, none of it a failure: a folder offers → until it is opened, so a leaf
+  such as Organisation shows a chevron that goes away once its empty answer is in; the header
+  "9 documents in Verträge" names the folder, and the profile is "Verträge (SharePoint)" as well, so
+  the two read alike; the rows' paths show the last three levels ("Einkauf › Verträge › 2025"),
+  the chip the whole path; with a folder chosen the tree keeps the counts of the other folders (as
+  the other groups do for their own filter).
+
+## Results of the run with the kept search (2026-12-12)
+
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `10 passed (4.1m)`; 22 screens, the main
+  clip 65.8 s, the Undo clip 16.0 s, the kept-search clip 63.9 s (1.9 MB `.mp4`, 8.8 MB `.webm`).
+- `npm run test:e2e:ifinder` with `CI=1`: `14 passed (55.2s)`.
+- The kept search runs against the real server and the stand-in unchanged: keeping, listing,
+  restoring and saving the `ifinder-query` item need no change to the stand-in.
 
 ## Results of the last run (2026-12-10)
 

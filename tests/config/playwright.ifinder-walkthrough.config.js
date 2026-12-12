@@ -15,7 +15,9 @@ import suite from './playwright.ifinder.config.js';
  * - `screens/NN-slug.png` and `manifest.json` (file, step, title, description,
  *   viewport, theme, language of each screen);
  * - `video/ifinder-browser-walkthrough.webm` (and `.mp4` when ffmpeg is on the
- *   PATH), a short Undo clip, and `video/chapters.json`.
+ *   PATH), a short Undo clip, a clip of a kept search edited later
+ *   (`ifinder-browser-saved-search`), a short clip of the folders
+ *   (`ifinder-browser-folders`), and `video/chapters.json`.
  *
  * One project, `walkthrough`: the root deployment only, a desktop viewport of
  * 1440×900. The specs open their own browser contexts (phone width, dark mode,
