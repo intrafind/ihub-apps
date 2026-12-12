@@ -18,7 +18,7 @@ unchanged.
 ## How to run
 
 ```bash
-# Node 24. Seed contents/ first in a fresh worktree, as CI does:
+# Node 26 (see .nvmrc). Seed contents/ first in a fresh worktree, as CI does:
 node -e "import('./server/utils/setupUtils.js').then(m => m.performInitialSetup())"
 npm run test:server -- iFinderFacetEntries            # parser, complete, URL golden, toSFilters, property test, failures, capability
 npm run test:server -- ifinderInternalApi             # the shared GET of the internal API: URL, no query in errors, capped reads

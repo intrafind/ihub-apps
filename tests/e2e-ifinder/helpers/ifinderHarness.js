@@ -35,6 +35,7 @@ export const basePathOf = testInfo => testInfo.project.metadata?.basePath ?? '';
 export async function signIn(page, basePath, user) {
   const deadline = Date.now() + 60_000;
   let last = '';
+  // A retry loop: each attempt waits for the one before it on purpose.
   while (Date.now() < deadline) {
     const response = await page.request.post(`${basePath}/api/auth/local/login`, {
       data: { username: user.username, password: user.password }
@@ -232,6 +233,7 @@ export const resultRow = (dialog, title) =>
  * @param {string[]} titles
  */
 export async function selectByTitle(dialog, titles) {
+  // One row after the other, as a user clicks them: each click changes the selection.
   for (const title of titles) {
     const row = resultRow(dialog, title);
     await expect(row).toHaveCount(1);

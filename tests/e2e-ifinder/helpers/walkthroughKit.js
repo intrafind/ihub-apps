@@ -173,7 +173,10 @@ export class ScreensDirector {
   }
 
   /** Draw attention to an element: nothing in a screen. */
-  async point() {}
+  async point() {
+    // Intentionally empty: a still screen has no time to show a ring in;
+    // `VideoDirector.point` draws it. The scripts call both the same way.
+  }
 
   async type(locator, text) {
     await locator.fill(text);
@@ -286,7 +289,10 @@ export class VideoDirector {
   }
 
   /** The video takes no screenshots. */
-  async shot() {}
+  async shot() {
+    // Intentionally empty: the recording is the video's output;
+    // `ScreensDirector.shot` takes the screenshots. The scripts call both the same way.
+  }
 }
 
 /**

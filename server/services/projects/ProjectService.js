@@ -2111,7 +2111,9 @@ async function findProfileDocuments(iFinderService, { user, refs, searchProfile,
 async function findBatchDocuments({ kind, byProfile, skipped, user, projectId, signal }) {
   const { default: iFinderService } = await import('../integrations/iFinderService.js');
   const found = new Map();
-  // One profile after the other: a batch from the browser has one, rarely two.
+  // Sequential on purpose: a batch from the browser has one profile, rarely two,
+  // so parallel calls would save little and only fan out the load on iFinder;
+  // `skipped` and `found` also fill in the order of the batch.
   for (const [profile, refs] of byProfile) {
     const resolved = await resolveBatchProfile(kind, profile, refs[0], { user, projectId });
     const documents =

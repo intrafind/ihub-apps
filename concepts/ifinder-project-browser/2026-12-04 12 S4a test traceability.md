@@ -15,7 +15,7 @@ S4a lists the values of **terms** facets only. Folder (tree) facets answer 502
 ## How to run
 
 ```bash
-# Node 24. Seed contents/ first in a fresh worktree, as CI does:
+# Node 26 (see .nvmrc). Seed contents/ first in a fresh worktree, as CI does:
 node -e "import('./server/utils/setupUtils.js').then(m => m.performInitialSetup())"
 npm run test:server -- ifinderBrowserRoutes.facets
 npm run test:server -- ifinderBrowserFacets.unit
@@ -24,7 +24,10 @@ npm run test:server -- ifinderBrowser.facets.ssl-whitelist
 npm run test:server -- ifinderBrowserRoutes.search   # the gate parity of E1–E4 lives here
 npm run test:server -- telemetry-span-id-redaction
 npm run test:server -- s4a-qa                # the QA files, the fix round's included
-npm run test:server -- iFinderService.discovery iFinderProfileConfig ifinderBrowserRoutes.profiles
+# one filter per command: the runner ANDs several filters, so they would select no file
+npm run test:server -- iFinderService.discovery
+npm run test:server -- iFinderProfileConfig
+npm run test:server -- ifinderBrowserRoutes.profiles
 node --test server/tests/golden/surfaces/ifinderStandIn.test.js
 npm run test:server -- ifinder          # every iFinder file, the earlier slices' included
 ```

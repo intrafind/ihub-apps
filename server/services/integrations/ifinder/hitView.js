@@ -347,6 +347,9 @@ function cut(segments) {
     if (end < segment.text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
     kept.push({ text: segment.text.slice(0, end), match: segment.match });
     room -= end;
+    // The first segment cut short ends the snippet, even when nothing of it is
+    // left (a surrogate pair that does not fit): text after it would follow a gap.
+    if (end < segment.text.length) break;
   }
   const trimmed = tidy(kept);
   const last = trimmed.at(-1);
@@ -400,21 +403,46 @@ function isTeaserMap(entry) {
 }
 
 /**
- * The string fragments of one teaser entry, in order: a plain string is one
- * fragment; a map gives the first {@link MAX_FRAGMENTS_READ} values of each
- * field but the title (a field that is no list is one value). Values that
- * are no string take no place. Anything else gives none.
+ * The string values of one field of a teaser map, in order: the first
+ * {@link MAX_FRAGMENTS_READ} values of a list (a field that is no list is one
+ * value), at most `room` of them. Values that are no string take no place.
  *
- * @param {unknown} entry
+ * @param {unknown} value - The field's value.
+ * @param {number} room - How many fragments the hit may still read.
  * @returns {string[]}
  */
-function fragmentsOfEntry(entry) {
+function fragmentsOfField(value, room) {
+  const values = Array.isArray(value) ? value : [value];
+  const read = Math.min(values.length, MAX_FRAGMENTS_READ);
+  const fragments = [];
+  for (let index = 0; index < read && fragments.length < room; index += 1) {
+    const fragment = values[index];
+    if (typeof fragment === 'string') fragments.push(fragment);
+  }
+  return fragments;
+}
+
+/**
+ * The string fragments of one teaser entry, in order, at most `room` of them:
+ * a plain string is one fragment; a map gives the fragments of each field but
+ * the title (see {@link fragmentsOfField}), and no field is read once `room`
+ * is used up. Anything else gives none.
+ *
+ * @param {unknown} entry
+ * @param {number} room - How many fragments the hit may still read; at least 1.
+ * @returns {string[]}
+ */
+function fragmentsOfEntry(entry, room) {
   if (typeof entry === 'string') return [entry];
   if (!isTeaserMap(entry)) return [];
-  return Object.entries(entry)
-    .filter(([key]) => key !== TITLE_TEASER_KEY)
-    .flatMap(([, value]) => (Array.isArray(value) ? value.slice(0, MAX_FRAGMENTS_READ) : [value]))
-    .filter(fragment => typeof fragment === 'string');
+  const fragments = [];
+  for (const key of Object.keys(entry)) {
+    if (fragments.length >= room) break;
+    if (key !== TITLE_TEASER_KEY) {
+      fragments.push(...fragmentsOfField(entry[key], room - fragments.length));
+    }
+  }
+  return fragments;
 }
 
 /**
@@ -432,7 +460,7 @@ function fragmentsOf(teasers) {
   for (const entry of entries) {
     if (fragments.length >= MAX_FRAGMENTS_READ) break;
     const room = MAX_FRAGMENTS_READ - fragments.length;
-    fragments.push(...fragmentsOfEntry(entry).slice(0, room));
+    fragments.push(...fragmentsOfEntry(entry, room));
   }
   return fragments;
 }

@@ -81,17 +81,12 @@
 import { throttledFetch } from '../../requestThrottler.js';
 import logger from '../../utils/logger.js';
 import { IFinderError, fromFailure } from './ifinder/IFinderError.js';
-import {
-  CONFIGURATION_PATH,
-  DEFAULT_APPLICATION,
-  getInternalApiJson,
-  internalApiUrl
-} from './ifinder/internalApi.js';
+import { DEFAULT_APPLICATION, getInternalApiJson, internalApiUrl } from './ifinder/internalApi.js';
 import { untilAborted } from '../../utils/requestSignal.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { rememberDefaultCandidates } from './ifinder/defaultCandidates.js';
 
-export { CONFIGURATION_PATH, DEFAULT_APPLICATION };
+export { CONFIGURATION_PATH, DEFAULT_APPLICATION } from './ifinder/internalApi.js';
 
 /** How long a user's profile list is kept when the caller passes no TTL. */
 export const DEFAULT_CACHE_TTL_MS = 300000;

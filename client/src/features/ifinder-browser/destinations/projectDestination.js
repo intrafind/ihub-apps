@@ -152,6 +152,18 @@ function linkedDocumentIdsOf(project) {
 }
 
 /**
+ * The add modes of a destination: a smart collection takes documents only, as
+ * a collection; a project takes documents, and searches when it keeps them.
+ *
+ * @param {{collection: boolean, searches: boolean}} kind
+ * @returns {string[]}
+ */
+function addModesOf({ collection, searches }) {
+  if (collection) return ['collection'];
+  return searches ? ['documents', 'search'] : ['documents'];
+}
+
+/**
  * The destination object of a project for the iFinder browser.
  *
  * @param {Object} options
@@ -212,7 +224,7 @@ export function buildProjectDestination({
     key: `${admin ? 'adminProject' : 'project'}:${projectId}`,
     projectId,
     room: { used, limit, remaining },
-    modes: collection ? ['collection'] : searches ? ['documents', 'search'] : ['documents'],
+    modes: addModesOf({ collection, searches }),
     editing: edited
       ? { itemId: edited.id, name: localizedText(edited.name, language), ref: edited.ref ?? {} }
       : null,

@@ -314,8 +314,10 @@ function facetBlocks(answer, asked, resolved) {
 /**
  * The `_id:(…)` query of one restore lookup: each id as one quoted phrase
  * (`quotePhrase`, the filter compiler's quoting), never a raw string. The ids
- * have passed the one document id rule, so they hold no quote, backslash,
- * parenthesis, `|` or whitespace; the quoting is the second line of defence.
+ * have passed the document id rule (`isIFinderDocumentId`), which allows
+ * quotes, backslashes, brackets, `|` and whitespace; `quotePhrase` escapes the
+ * quote and the backslash, so the phrase always stays closed and every other
+ * character inside it is plain text.
  *
  * @param {string[]} ids - At most {@link RESTORE_BATCH_SIZE}.
  * @returns {string}
@@ -358,6 +360,9 @@ export function restoreQuery(ids) {
  */
 async function restoreDocuments({ user, profile, listing, ids, inProject, signal }) {
   const found = new Map();
+  // One batch after the other on purpose: a restore is one user's lookup, not
+  // worth fanning out iFinder's load for, and a later batch is not asked once
+  // one failed or the signal fired (see `@throws`).
   for (let start = 0; start < ids.length; start += RESTORE_BATCH_SIZE) {
     // Not `throwIfAborted()`: its bare `AbortError`/`TimeoutError` carries no
     // iFinder facts, and the route would answer it as iHub's own fault (500,

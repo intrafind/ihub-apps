@@ -57,6 +57,7 @@ const HITS = new Map(
 export async function signInAsAdmin(page) {
   const deadline = Date.now() + 60_000;
   let last = '';
+  // A retry loop: each attempt waits for the one before it on purpose.
   while (Date.now() < deadline) {
     const response = await page.request.post(`${BASE_PATH}/api/auth/local/login`, {
       data: ADMIN
@@ -235,6 +236,7 @@ export async function openProjectWithIFinder(
  * @param {{max?: number, backwards?: boolean}} [options]
  */
 export async function tabTo(page, target, { max = 40, backwards = false } = {}) {
+  // One key press after the other: each moves the focus from where the last left it.
   for (let step = 0; step < max; step += 1) {
     if (await target.evaluate(node => node === document.activeElement).catch(() => false)) return;
     await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');

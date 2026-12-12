@@ -14,7 +14,7 @@ to continue. Read it before you change a file listed here.
 ## How to run
 
 ```bash
-export PATH=/opt/node24/bin:$PATH
+# Node 26 (see .nvmrc)
 (cd client && NODE_ENV=production npm run build)   # the stack serves the production build
 npm run test:e2e:ifinder                            # both deployments, about 45 s
 npm run test:e2e:ifinder -- --project=root          # only at /
@@ -100,7 +100,7 @@ to a project. It is a spec like the others: every step also checks what it shows
 browser is mocked or intercepted.
 
 ```bash
-export PATH=/opt/node24/bin:$PATH
+# Node 26 (see .nvmrc)
 (cd client && NODE_ENV=production npm run build)
 npm run test:e2e:ifinder:walkthrough          # about 3 minutes; screens, then the two clips
 npm run test:e2e:ifinder:walkthrough -- -g screens   # only the screens (about 40 s)

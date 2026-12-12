@@ -136,6 +136,31 @@ function problemOf(body) {
 /** A problem's `errors[]` as `[pointer, code]` pairs. */
 const issuesOf = body => (body.errors ?? []).map(({ pointer, code }) => [pointer, code]);
 
+/** How long a test waits for the stand-in to see a call arrive or close. */
+const WAIT_MS = 5000;
+
+/**
+ * `promise`, or a failure naming `what` once `ms` have passed: a wait that can
+ * never end fails the test with its reason instead of Jest's timeout.
+ *
+ * @param {Promise<T>} promise
+ * @param {number} ms
+ * @param {string} what - What the test waits for, for the failure message.
+ * @returns {Promise<T>}
+ * @template T
+ */
+async function within(promise, ms, what) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${what} did not happen within ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([promise, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The facet calls the stand-in answered. */
 const facetCalls = () => standIn.requests.filter(request => request.path.includes('/facets/'));
 
@@ -843,11 +868,17 @@ describe('E4 failures, timeout and abort', () => {
 
   test('Given iFinder holds the facet call beyond the interactive timeout, when the user lists a facet, then 504 TIMEOUT as timeout.json', async () => {
     configure({ timeout: 300 });
+    // One answered call first fills the profile and field caches, so the 300 ms
+    // deadline covers only the held facet call and the 504 is that call's.
+    expect((await facetValues(FILE_TYPE, { q: CONTRACT_QUERY })).status).toBe(200);
+    recorded = fakeMeter();
+    const facetCallsBefore = standIn.count('facets');
     standIn.inject({ on: 'facets', hold: true });
     const res = await facetValues(FILE_TYPE, { q: CONTRACT_QUERY });
     expect(res.status).toBe(504);
     expect(problemOf(res.body)).toEqual(problemOf(fixture('errors/timeout.json')));
-    await standIn.hangUp('facets');
+    expect(standIn.count('facets')).toBe(facetCallsBefore + 1);
+    await within(standIn.hangUp('facets'), WAIT_MS, 'the held facet call closing');
     expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('timeout')]);
   });
 
@@ -858,11 +889,28 @@ describe('E4 failures, timeout and abort', () => {
       method: 'POST',
       headers: { ...AS_ADA, 'content-type': 'application/json' }
     });
-    req.on('error', () => {});
-    req.end(payload);
-    await standIn.arrived('facets');
-    req.destroy();
-    await expect(standIn.hangUp('facets')).resolves.toBe('facets');
+    // An answer or an error before the facet call ends the wait with its reason,
+    // not with Jest's timeout.
+    const endedEarly = new Promise((_, reject) => {
+      req.on('response', response =>
+        reject(new Error(`the app answered ${response.statusCode} before the facet call`))
+      );
+      req.on('error', reject);
+    });
+    endedEarly.catch(() => {}); // destroying the request below rejects it too
+    try {
+      req.end(payload);
+      await within(
+        Promise.race([standIn.arrived('facets'), endedEarly]),
+        WAIT_MS,
+        'the facet call arriving'
+      );
+    } finally {
+      req.destroy();
+    }
+    await expect(
+      within(standIn.hangUp('facets'), WAIT_MS, 'the held facet call closing')
+    ).resolves.toBe('facets');
     for (let n = 0; n < 200 && labelsOf('ihub.ifinder.browser.requests').length === 0; n += 1) {
       await new Promise(resolve => setTimeout(resolve, 5));
     }

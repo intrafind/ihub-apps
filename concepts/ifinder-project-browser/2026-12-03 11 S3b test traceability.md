@@ -16,7 +16,7 @@ what the iFinder source says, and how to continue. Read it before you change a f
 ## How to run
 
 ```bash
-# Node 24. Seed contents/ first in a fresh worktree, as CI does:
+# Node 26 (see .nvmrc). Seed contents/ first in a fresh worktree, as CI does:
 node -e "import('./server/utils/setupUtils.js').then(m => m.performInitialSetup())"
 npm run test:server -- ifinderBrowserRoutes.search
 npm run test:server -- ifinderBrowser.search.metrics

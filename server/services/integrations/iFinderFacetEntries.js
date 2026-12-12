@@ -331,14 +331,60 @@ function isUsableLevel(term) {
  * // → { items: [{ value: 'PSO', label: 'PSO', count: 30 }], dropped: 0 }
  */
 export function parseFacetEntries(payload, { facet, node = [] }) {
+  const block = facetBlockOf(payload, facet);
+  if (!block) return { items: [], dropped: 0 };
+  assertFolderBlock(block);
+
+  const atDepthLimit = node.length + 1 >= MAX_TREE_DEPTH;
+  const items = [];
+  let dropped = 0;
+  for (const entry of block.facets) {
+    const count = countOfEntry(entry);
+    if (isUsableLevel(entry.term)) {
+      items.push({
+        value: entry.term,
+        label: displayTextOf(entry.term, MAX_HIT_LABEL_LENGTH),
+        count,
+        ...(atDepthLimit ? { hasChildren: false } : {})
+      });
+    } else {
+      dropped += 1;
+    }
+  }
+  return { items, dropped };
+}
+
+/**
+ * The block of `facet` in a `getfacetentries` answer: the first with its
+ * `facetname`, or `null` when there is none (`results: []`, or date blocks
+ * only). See {@link parseFacetEntries}.
+ *
+ * @param {unknown} payload - The parsed JSON body.
+ * @param {string} facet - The folder facet's id.
+ * @returns {Object|null}
+ * @throws {IFinderError} `kind: 'shape'` when `results` is no list of blocks
+ *   with a string `facetname` each.
+ */
+function facetBlockOf(payload, facet) {
   if (!isRecord(payload) || !Array.isArray(payload.results)) {
     throw shapeError('without a results list');
   }
   if (!payload.results.every(block => isRecord(block) && typeof block.facetname === 'string')) {
     throw shapeError('a block without a facet name');
   }
-  const block = payload.results.find(candidate => candidate.facetname === facet);
-  if (!block) return { items: [], dropped: 0 };
+  return payload.results.find(candidate => candidate.facetname === facet) ?? null;
+}
+
+/**
+ * Checks that the facet's block is a folder facet's: `hierarchical: true`, a
+ * boolean `hasMore` and a list `facets`. A block in this form with
+ * `hierarchical: false` throws the error {@link isNotHierarchicalAnswer} tells
+ * apart. See {@link parseFacetEntries}.
+ *
+ * @param {Object} block
+ * @throws {IFinderError} `kind: 'shape'` for any other block.
+ */
+function assertFolderBlock(block) {
   if (
     block.hierarchical === false &&
     typeof block.hasMore === 'boolean' &&
@@ -352,29 +398,25 @@ export function parseFacetEntries(payload, { facet, node = [] }) {
     throw shapeError('a block that is no folder facet');
   }
   if (!Array.isArray(block.facets)) throw shapeError('a block without entries');
+}
 
-  const atDepthLimit = node.length + 1 >= MAX_TREE_DEPTH;
-  const items = [];
-  let dropped = 0;
-  for (const entry of block.facets) {
-    if (!isRecord(entry) || typeof entry.term !== 'string' || typeof entry.count !== 'string') {
-      throw shapeError('an entry without a term and a count');
-    }
-    if (entry.term.includes(FOLDER_LEVEL_SEPARATOR)) throw shapeError('a term of several levels');
-    const count = COUNT.test(entry.count) ? Number(entry.count) : Number.NaN;
-    if (!Number.isSafeInteger(count)) throw shapeError('a count that is no number');
-    if (isUsableLevel(entry.term)) {
-      items.push({
-        value: entry.term,
-        label: displayTextOf(entry.term, MAX_HIT_LABEL_LENGTH),
-        count,
-        ...(atDepthLimit ? { hasChildren: false } : {})
-      });
-    } else {
-      dropped += 1;
-    }
+/**
+ * The count of one entry of the facet's block, once the entry is checked: an
+ * object with a string `term` without U+001F (a term is one level) and a
+ * `count` of digits that is a safe integer. See {@link parseFacetEntries}.
+ *
+ * @param {unknown} entry
+ * @returns {number}
+ * @throws {IFinderError} `kind: 'shape'` for any other entry.
+ */
+function countOfEntry(entry) {
+  if (!isRecord(entry) || typeof entry.term !== 'string' || typeof entry.count !== 'string') {
+    throw shapeError('an entry without a term and a count');
   }
-  return { items, dropped };
+  if (entry.term.includes(FOLDER_LEVEL_SEPARATOR)) throw shapeError('a term of several levels');
+  const count = COUNT.test(entry.count) ? Number(entry.count) : Number.NaN;
+  if (!Number.isSafeInteger(count)) throw shapeError('a count that is no number');
+  return count;
 }
 
 /**

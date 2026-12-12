@@ -54,6 +54,15 @@ const PHONE_QUERY = '(max-width: 639px)';
 const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
 
 /**
+ * What is announced when a search was kept, by what the save did (`saved.kind`);
+ * any other kind kept the search unchanged.
+ */
+const SEARCH_KEPT_MESSAGES = new Map([
+  ['added', 'ifinderBrowser.outcome.searchKept'],
+  ['updated', 'ifinderBrowser.outcome.searchSaved']
+]);
+
+/**
  * "No results for "x" in P", or "No documents in P" for a browse without a
  * query: the empty result, shown and announced.
  *
@@ -528,13 +537,7 @@ function IFinderBrowserForUser({
     setSearchReview(null);
     // Said here whoever opened the browser: the page shows no banner for a
     // kept search (its banner offers Undo for documents only).
-    const key =
-      saved.kind === 'added'
-        ? 'ifinderBrowser.outcome.searchKept'
-        : saved.kind === 'updated'
-          ? 'ifinderBrowser.outcome.searchSaved'
-          : 'ifinderBrowser.outcome.searchUnchanged';
-    announce(t(key));
+    announce(t(SEARCH_KEPT_MESSAGES.get(saved.kind) ?? 'ifinderBrowser.outcome.searchUnchanged'));
     onSearchKept?.(saved);
   };
 

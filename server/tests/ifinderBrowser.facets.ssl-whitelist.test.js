@@ -17,7 +17,9 @@ import { createSelfSignedCertificate, opensslAvailable } from './helpers/selfSig
 
 const { createHarness } = await import('./helpers/ifinderTierHarness.js');
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
-const h = await createHarness({ users: [ADA] });
+// The harness opens a mock server, storage and a scratch directory. Jest runs no
+// teardown of a skipped suite, so start it only when the handshake specs run.
+const h = opensslAvailable ? await createHarness({ users: [ADA] }) : null;
 
 const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
 const { startIFinderStandIn } = await import('./golden/surfaces/ifinderStandIn.js');
@@ -71,11 +73,22 @@ const FOLDER_CHILDREN = '/facets/navigationTree/_search';
       app = await startBrowserApp({ router, errorHandler, users: { ada: ADA } });
     });
 
+    // Jest runs afterAll even when beforeAll failed half-way: release only what
+    // was acquired, and go on past a failed step so it leaves nothing else open.
     afterAll(async () => {
-      await app.close();
-      await standIn.close();
-      await h.close();
-      certificate.remove();
+      const errors = [];
+      const attempt = async cleanup => {
+        try {
+          await cleanup();
+        } catch (error) {
+          errors.push(error);
+        }
+      };
+      if (app) await attempt(() => app.close());
+      if (standIn) await attempt(() => standIn.close());
+      await attempt(() => h.close());
+      if (certificate) await attempt(() => certificate.remove());
+      if (errors.length > 0) throw errors[0];
     });
 
     beforeEach(() => {
