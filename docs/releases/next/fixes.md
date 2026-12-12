@@ -43,6 +43,15 @@ chat, or at the time limit of an answer) showed its text until the chat was open
 stored answer then held only the text of earlier steps, often nothing. The stored answer now keeps
 everything that was shown, followed by the note that it was stopped.
 
+## iFinder: the iFinder search skill loads again
+
+**For:** users
+
+Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, because its description
+was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
+then answered without the skill's query syntax and retry rules. The description is shorter now and
+the skill loads again; nothing to do after the upgrade.
+
 ## Chat: placeholders, the message box and the rating dialog meet WCAG AA
 
 **For:** users
