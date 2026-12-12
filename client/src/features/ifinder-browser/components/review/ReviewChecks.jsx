@@ -16,7 +16,7 @@ const WARNING_CHECK_TEXT_CLASS = 'text-amber-950 dark:text-amber-100'; // palett
  * @param {{tone: 'warning'|'info', children: import('react').ReactNode, testId?: string}} props
  * @returns {JSX.Element}
  */
-function CheckLine({ tone, children, testId }) {
+export function CheckLine({ tone, children, testId }) {
   const box =
     tone === 'warning'
       ? `${WARNING_EDGE_CLASS} bg-warning-subtle ${WARNING_CHECK_TEXT_CLASS}`

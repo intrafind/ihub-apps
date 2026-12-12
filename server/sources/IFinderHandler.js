@@ -3,6 +3,51 @@
 
 import SourceHandler from './SourceHandler.js';
 import iFinder from '../tools/iFinder.js';
+import { resolveBrowserProfile } from '../services/integrations/ifinder/browserProfile.js';
+import { getProfileConfig } from '../services/integrations/ifinder/profileConfig.js';
+import {
+  compileSearchFilters,
+  compileSort,
+  resolveSearchFilters
+} from '../services/integrations/ifinder/filterCompiler.js';
+
+/** What a document's text is cut to when the item names no length (the source schema default). */
+export const DEFAULT_MAX_LENGTH = 10000;
+
+/** How many documents a search reads when the item names no count. */
+export const DEFAULT_MAX_RESULTS = 10;
+
+/**
+ * Where a saved search's stored filters sit in the item, for the issues of a
+ * filter that no longer fits its profile.
+ */
+const STORED_FILTERS_PATH = Object.freeze(['ref', 'filters']);
+
+/**
+ * Whether a saved search carries filters to compile.
+ *
+ * @param {unknown} filters
+ * @returns {boolean}
+ */
+function hasFilters(filters) {
+  return Array.isArray(filters) && filters.length > 0;
+}
+
+/**
+ * The error of a saved search whose stored filters no longer fit the search
+ * profile it is read in (a facet the profile dropped, a value it can no longer
+ * take): code `INVALID_REF`, which a reader reports as a broken item, never as
+ * iFinder's failure. The message and the issues name no value (C37).
+ *
+ * @param {Array<Object>} issues - `resolveSearchFilters` issues: path and code, no value.
+ * @returns {Error}
+ */
+function storedFiltersError(issues) {
+  const error = new Error('The filters of this saved iFinder search no longer fit its profile');
+  error.code = 'INVALID_REF';
+  error.issues = issues.map(({ path, code }) => ({ path, code }));
+  return error;
+}
 
 /**
  * The first non-empty value of a field iFinder returned with several values
@@ -52,14 +97,108 @@ class IFinderHandler extends SourceHandler {
   }
 
   /**
+   * The search a saved search runs, decided for the reader before every read
+   * and before the cache is asked (security controls C37, C38, K8):
+   *
+   * - **With stored filters**, the profile is the reader's own: the one the
+   *   item names, or the reader's default, and only one of the reader's list
+   *   (`resolveBrowserProfile`, as the browser's search E3), else
+   *   `INTEGRATION_SCOPE_NOT_ALLOWED` and no search. The filters are then
+   *   compiled against that profile's facets (`getProfileConfig`, the same
+   *   facets E3 judges a request by, fallback set included) by the same
+   *   compiler as E3, never taken as stored strings. A filter that no longer
+   *   fits throws `INVALID_REF`; while iFinder cannot tell the profile's
+   *   facets (`fallbackReason: 'unavailable'`) such a filter is a failed read
+   *   instead, since the profile may still take it.
+   * - **Without filters** the read is what it always was: the tool's profile
+   *   rule (`resolveToolSearchProfile`) runs inside the search itself.
+   * - **The sort** is compiled as E3 compiles it; none is iFinder's relevance.
+   *
+   * The profile list and the configuration are cached per user for minutes
+   * (`iFinderSearchProfiles`), so this costs no iFinder request on most reads.
+   *
+   * @param {Object} params
+   * @param {Array<Object>} [params.filters] - The item's stored `ref.filters`.
+   * @param {string} [params.sort] - The item's stored `ref.sort`.
+   * @param {string} [params.searchProfile] - The item's `ref.searchProfile`.
+   * @param {Object} params.user - The reader.
+   * @param {AbortSignal} [params.signal]
+   * @returns {Promise<{searchProfile?: string, filter: string[], sort: string[]}>} What
+   *   `iFinder.search` is called with: `searchProfile` only when filters fixed it.
+   * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` for a profile the reader may not use.
+   * @throws {Error} `code: 'INVALID_REF'` for stored filters that no longer fit the profile.
+   *
+   * @example
+   * await handler.resolveQueryScope({
+   *   filters: [{ facet: 'application.keyword', values: ['PDF'] }],
+   *   sort: '-modificationDate', searchProfile: 'contracts', user
+   * });
+   * // { searchProfile: 'contracts', filter: ['(application.keyword:"PDF")'],
+   * //   sort: ['modificationDate:desc'] }
+   */
+  async resolveQueryScope({ filters, sort, searchProfile, user, signal }) {
+    const sortParams = compileSort(sort, { path: ['ref', 'sort'] });
+    if (!hasFilters(filters)) return { filter: [], sort: sortParams };
+    const { profile, listing } = await resolveBrowserProfile({
+      user,
+      requested: searchProfile || undefined,
+      signal
+    });
+    const config = await getProfileConfig({
+      user,
+      profile,
+      listing,
+      signal,
+      // Read on every read of the item: a fallback is counted where the
+      // browser shows it (E2), not once per read.
+      countFallback: false
+    });
+    const options = { facets: config.facets, path: STORED_FILTERS_PATH };
+    const { issues } = resolveSearchFilters(filters, options);
+    if (issues.length > 0) {
+      if (config.fallbackReason === 'unavailable') {
+        throw new Error('iFinder could not tell the facets of the search profile');
+      }
+      throw storedFiltersError(issues);
+    }
+    return {
+      searchProfile: profile.id,
+      filter: compileSearchFilters(filters, options),
+      sort: sortParams
+    };
+  }
+
+  /**
+   * The cached content, with a saved search's profile and filters decided for
+   * the reader first ({@link resolveQueryScope}): a cached answer is never
+   * served to a reader who may no longer use the profile, and the key holds
+   * the compiled filters, so a filter that compiles differently after a
+   * profile change is a new entry.
+   *
+   * @param {Object} sourceConfig - As {@link loadContent}.
+   * @returns {Promise<Object>}
+   */
+  async getCachedContent(sourceConfig) {
+    if (!sourceConfig || sourceConfig.documentId || !sourceConfig.query || !sourceConfig.user) {
+      return super.getCachedContent(sourceConfig);
+    }
+    const scope = await this.resolveQueryScope(sourceConfig);
+    return super.getCachedContent({ ...sourceConfig, scope });
+  }
+
+  /**
    * Load content from iFinder
    *
    * Connection settings come from the central iFinder integration (platform
    * config); the source config only selects documents. Two modes:
    * - documentId: load exactly that document
-   * - query: search and load the top `maxResults` matching documents
+   * - query: search and load the top `maxResults` matching documents, with a
+   *   saved search's stored `filters` and `sort` compiled for the reader
+   *   ({@link resolveQueryScope}; `scope` when the caller resolved it already)
    *
-   * @param {Object} sourceConfig - { documentId?: string, query?: string, searchProfile?: string, maxResults?: number, maxLength?: number, user: Object, chatId: string }
+   * @param {Object} sourceConfig - { documentId?: string, query?: string, searchProfile?: string,
+   *   maxResults?: number, maxLength?: number, filters?: Array<Object>, sort?: string,
+   *   scope?: Object, user: Object, chatId: string }
    * @returns {Promise<Object>} - { content: string, metadata: Object }
    */
   async loadContent(sourceConfig) {
@@ -69,8 +208,10 @@ class IFinderHandler extends SourceHandler {
       searchProfile,
       user,
       chatId,
-      maxLength = 10000, // matches the source schema default
-      maxResults = 10
+      maxLength = DEFAULT_MAX_LENGTH,
+      maxResults = DEFAULT_MAX_RESULTS,
+      filters,
+      sort
     } = sourceConfig;
 
     if (!user) {
@@ -96,9 +237,14 @@ class IFinderHandler extends SourceHandler {
         });
       }
 
+      const scope =
+        sourceConfig.scope ??
+        (await this.resolveQueryScope({ filters, sort, searchProfile, user }));
       return await this.loadDocumentsByQuery({
         query,
-        searchProfile,
+        searchProfile: scope.searchProfile ?? searchProfile,
+        filter: scope.filter,
+        sort: scope.sort,
         user,
         chatId,
         maxLength,
@@ -157,16 +303,30 @@ class IFinderHandler extends SourceHandler {
 
   /**
    * Search for documents and load the content of the top matches
-   * @param {Object} params - { query, searchProfile, user, chatId, maxLength, maxResults }
+   * @param {Object} params - { query, searchProfile, filter, sort, user, chatId, maxLength, maxResults }
+   *   `filter` and `sort` are compiled (`resolveQueryScope`): the public API's `filters[]`
+   *   and `sort` parameters, never a stored string.
    * @returns {Promise<Object>} - { content: string, metadata: Object }
    */
-  async loadDocumentsByQuery({ query, searchProfile, user, chatId, maxLength, maxResults }) {
+  async loadDocumentsByQuery({
+    query,
+    searchProfile,
+    filter = [],
+    sort = [],
+    user,
+    chatId,
+    maxLength,
+    maxResults
+  }) {
     const searchResults = await iFinder.search({
       query,
       chatId,
       user,
       maxResults,
-      searchProfile
+      searchProfile,
+      // Sent only when there are any: a search without them asks iFinder as before.
+      ...(filter.length > 0 ? { filter } : {}),
+      ...(sort.length > 0 ? { sort } : {})
     });
 
     const hits = searchResults.results || [];
@@ -286,22 +446,45 @@ class IFinderHandler extends SourceHandler {
   }
 
   /**
-   * Enhanced cache key that includes user context
+   * The cache key of a read: everything that changes what is read, and the
+   * reader (K8, control C39).
+   *
+   * - The selection: the document, or the query with its profile, the number
+   *   of documents and, for a saved search, its filters and sort. When the
+   *   read was resolved for the reader (`scope`), the compiled filters and the
+   *   profile they were compiled for; else the stored ones as they are.
+   * - The effective length and count: an item without them reads the
+   *   defaults, so it shares the entry of one that names the defaults.
+   * - The reader's **id**, never the e-mail: two accounts with one e-mail
+   *   (a local admin and an OIDC user) have their own rights in iFinder.
+   *
    * @param {Object} sourceConfig - Configuration specific to this source
    * @returns {string} - Cache key
    */
   getCacheKey(sourceConfig) {
-    const { documentId, query, searchProfile, maxResults, maxLength, user } = sourceConfig;
-
-    // Create user-specific cache key to avoid permission issues
-    const userKey = user ? user.email || user.id : 'anonymous';
-
-    return JSON.stringify({
+    const {
       documentId,
       query,
       searchProfile,
+      maxResults = DEFAULT_MAX_RESULTS,
+      maxLength = DEFAULT_MAX_LENGTH,
+      filters,
+      sort,
+      scope,
+      user
+    } = sourceConfig;
+
+    const userKey = user ? user.id || user.email || 'anonymous' : 'anonymous';
+    if (documentId) {
+      return JSON.stringify({ documentId, searchProfile, maxLength, user: userKey });
+    }
+    return JSON.stringify({
+      query,
+      searchProfile: scope?.searchProfile ?? searchProfile,
       maxResults,
       maxLength,
+      filters: scope ? scope.filter : (filters ?? []),
+      sort: scope ? scope.sort : (sort ?? null),
       user: userKey
     });
   }

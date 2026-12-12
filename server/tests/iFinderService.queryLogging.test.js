@@ -24,6 +24,7 @@ jest.unstable_mockModule('../requestThrottler.js', () => ({
 // keeps the profile it was given and no profile has a display name.
 jest.unstable_mockModule('../services/integrations/scopes/iFinderScopes.js', () => ({
   default: { listScopes: async () => ({ scopes: [] }) },
+  SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE: 'The search profile is not available.',
   resolveToolSearchProfile: async ({ searchProfile }) => ({ searchProfile, fixed: false }),
   searchProfileNames: async () => new Map()
 }));

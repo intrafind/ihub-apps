@@ -121,6 +121,11 @@ export function useIFinderSearch({
   const [slow, setSlow] = useState(false);
   /** The query and profile of the last first page, for headers and announcements. */
   const [ran, setRan] = useState(null);
+  /**
+   * The inputs of the list on screen ({@link SearchInputs}): what "Keep this
+   * search" keeps (S7). `null` before the first page arrives.
+   */
+  const [shown, setShown] = useState(null);
   const [submittedQuery, setSubmittedQuery] = useState(initial.query ?? '');
 
   const seqRef = useRef(0);
@@ -292,6 +297,7 @@ export function useIFinderSearch({
               inputs: { ...record.inputs, profileId: record.inputs.profileId ?? pageProfileId }
             };
             setRan({ q: body.q, profileId: pageProfileId });
+            setShown(shownBodyRef.current.inputs);
           }
           onSettledRef.current?.({
             kind: kind === 'more' ? 'more' : 'page',
@@ -578,6 +584,8 @@ export function useIFinderSearch({
     generation: result.generation,
     hasMore: Boolean(result.nextCursor) && result.hits.length < MAX_RESULTS,
     ran,
+    /** The query, filters, sort and profile of the list on screen (`SearchInputs`). */
+    shown,
     /** The query of the last `submit()`: what filters, sort and E4 search. */
     submittedQuery,
     status,

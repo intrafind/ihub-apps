@@ -454,11 +454,16 @@ export function outcomeOf(error) {
  * message, so a document titled "Forbidden" is not a refusal.
  *
  * @param {unknown} error
- * @returns {'SOURCE_FORBIDDEN'|'SOURCE_GONE'|'INTEGRATION_SCOPE_NOT_ALLOWED'|'SOURCE_TIMEOUT'|'SOURCE_FAILED'}
+ * @returns {'SOURCE_FORBIDDEN'|'SOURCE_GONE'|'INTEGRATION_SCOPE_NOT_ALLOWED'|'SOURCE_TIMEOUT'|'SOURCE_FAILED'|'INVALID_REF'}
+ *   `INVALID_REF`: a saved search's stored filters no longer fit its profile
+ *   (`IFinderHandler.resolveQueryScope`); counted as `failed`.
  */
 export function knowledgeCodeOf(error) {
   const { status, kind, code } = factsOf(error);
   if (code === 'INTEGRATION_SCOPE_NOT_ALLOWED') return 'INTEGRATION_SCOPE_NOT_ALLOWED';
+  // A saved search whose stored filters no longer fit its profile (slice S7, C37):
+  // a broken item, not iFinder's failure.
+  if (code === 'INVALID_REF') return 'INVALID_REF';
   if (kind === 'timeout') return 'SOURCE_TIMEOUT';
   if (kind === 'auth') return 'SOURCE_FORBIDDEN';
   if (kind === 'http' || kind === undefined) {

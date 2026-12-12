@@ -8,6 +8,7 @@ import {
   aiAccessOf,
   hasDocumentActions,
   isItemReadable,
+  isSavedSearchItem,
   kindIcon,
   localizedText
 } from '../utils/projectItems';
@@ -97,6 +98,9 @@ const NEW_ROW_CLASS = 'bg-indigo-50/60 dark:bg-indigo-950/30'; // palette-ok: on
  * @param {(item: Object) => void} [props.onEdit] - Change an item's name, its "For the AI"
  *   setting (pinned, normal or "Not for AI": three states of one setting, #3538) and,
  *   for a link item, what it points at (the kinds of `EDITABLE_ITEM_KINDS`).
+ * @param {(item: Object) => void} [props.onEditSearch] - "Edit search" of a saved iFinder
+ *   search (`ifinder-query`, S7): the iFinder browser opens with its profile, query, filters
+ *   and order, and saves it back into the same item.
  * @param {(item: Object) => void} [props.onRemove]
  * @param {(item: Object) => void} [props.onTransfer] - Move or copy into another project.
  * @param {(item: Object) => void} [props.onUseInApp] - "Use in app…": a new chat of another app
@@ -127,6 +131,7 @@ function ProjectItemsTable({
   onRefresh,
   onSchedule,
   onEdit,
+  onEditSearch,
   onRemove,
   onTransfer,
   onUseInApp,
@@ -323,6 +328,15 @@ function ProjectItemsTable({
       hidden: () => !canChange(onEdit),
       disabled: item => busyItemId === item.id,
       onClick: item => onEdit(item)
+    },
+    {
+      id: 'editSearch',
+      label: t('projects.items.actions.editSearch', 'Edit search'),
+      icon: 'magnifying-glass',
+      priority: 'primary',
+      hidden: item => !canChange(onEditSearch) || !isSavedSearchItem(item),
+      disabled: item => busyItemId === item.id,
+      onClick: item => onEditSearch(item)
     },
     {
       id: 'transfer',

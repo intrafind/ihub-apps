@@ -28,6 +28,10 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  *   "Retry failed (1)", which sends that one document only.
  * - A document another member added meanwhile (`alreadyMember`): the banner
  *   counts only the new ones, and Undo leaves the other one in the project.
+ * - A saved search with filters (S7): "Keep this search" with two filters, the
+ *   search review (count and top 5 now, best 20 → 50), the kept reference;
+ *   "Edit search" opens the browser with it, an unchanged save sends no
+ *   PATCH, a changed count updates the same item.
  */
 
 const PAGE1 = loadFixture('search-page1');
@@ -327,6 +331,171 @@ test.describe('iFinder browser on a project page (S6c)', () => {
       expect(project.deleted).toHaveLength(2);
       expect(project.deleted.some(id => id.startsWith('itm_theirs'))).toBe(false);
       await expect(page.locator('[data-item-id^="itm_theirs"]')).toContainText(theirs.title);
+    } finally {
+      await project.dispose();
+    }
+  });
+});
+
+/**
+ * Keep a search and edit it (plan 5.2 S7): the single add of the saved search
+ * and its PATCH are answered here and remembered, so the project page lists
+ * the kept search and "Edit search" opens it again. The real server is not
+ * asked to store an `ifinder-query` item: the e2e server has no iFinder to
+ * check its profile against.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {Awaited<ReturnType<typeof openProjectWithIFinder>>} project
+ * @returns {Promise<{kept: Object[], patched: Object[]}>} The bodies of the add and the PATCHes.
+ */
+async function rememberSavedSearches(page, project) {
+  const kept = [];
+  const patched = [];
+  const itemsPath = `${BASE_PATH}/api/projects/${project.projectId}/items`;
+  await page.route(
+    url => url.pathname === itemsPath,
+    async route => {
+      const request = route.request();
+      let body = null;
+      try {
+        body = request.method() === 'POST' ? request.postDataJSON() : null;
+      } catch {
+        body = null;
+      }
+      if (body?.kind !== 'ifinder-query') return route.fallback();
+      kept.push(body);
+      const item = {
+        id: 'itm_search1',
+        kind: 'ifinder-query',
+        name: body.name,
+        ref: body.ref,
+        storage: 'link',
+        pinned: false,
+        status: 'ready',
+        error: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      project.added.push(item);
+      return route.fulfill({ status: 201, json: item, headers: { Location: itemsPath } });
+    }
+  );
+  await page.route(
+    url => url.pathname === `${itemsPath}/itm_search1`,
+    route => {
+      const request = route.request();
+      if (request.method() !== 'PATCH') return route.fallback();
+      const changes = request.postDataJSON();
+      patched.push(changes);
+      const index = project.added.findIndex(item => item.id === 'itm_search1');
+      project.added[index] = { ...project.added[index], ...changes };
+      return route.fulfill({ status: 200, json: project.added[index] });
+    }
+  );
+  return { kept, patched };
+}
+
+test.describe('iFinder browser: a saved search with filters (S7)', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  test(`keep a search with two filters, then edit it: unchanged sends nothing, a change updates the same item${BASE_PATH ? ` under ${BASE_PATH}` : ''}`, async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const saved = await rememberSavedSearches(page, project);
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      for (const name of ['PDF, 64 documents', 'Fileshare Recht, 33 documents']) {
+        const filtered = page.waitForResponse(response =>
+          response.url().includes('/api/integrations/ifinder/documents/_search')
+        );
+        await filters.getByRole('checkbox', { name }).check();
+        await filtered;
+      }
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+
+      // "Keep this search": the definition, the count now and the top 5 (E7).
+      await dialog.getByRole('button', { name: 'Keep this search' }).click();
+      await expect(
+        dialog.getByRole('heading', { name: 'This search, kept up to date' })
+      ).toBeFocused();
+      const review = dialog.getByTestId('ifinder-search-review');
+      await expect(review.getByText('Dateityp: PDF')).toBeVisible();
+      await expect(review.getByText('Quelle: Fileshare Recht')).toBeVisible();
+      await expect(review.getByText(/documents? match(es)? now\./)).toBeVisible();
+      const sample = project.requests.search.at(-1).body;
+      expect(sample).toMatchObject({ q: 'rahmenvertrag', limit: 5, facets: false });
+      expect(sample.filters).toEqual([
+        { facet: 'application.keyword', values: ['PDF'] },
+        { facet: 'sourceName.keyword', values: ['Fileshare Recht'] }
+      ]);
+      const count = review.getByLabel('Documents the project uses each time');
+      await expect(count).toHaveValue('20');
+      await expect(review).toContainText('Counts as 20 items of the project.');
+      await count.selectOption('50');
+      await expect(review).toContainText('Counts as 50 items of the project.');
+      await expect(review.getByLabel('Name in the project')).toHaveValue(
+        'PDF · Fileshare Recht in Verträge (SharePoint)'
+      );
+      await review.getByRole('button', { name: 'Keep this search' }).click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+      expect(saved.kept).toHaveLength(1);
+      expect(saved.kept[0]).toEqual({
+        kind: 'ifinder-query',
+        name: 'PDF · Fileshare Recht in Verträge (SharePoint)',
+        ref: {
+          query: 'rahmenvertrag',
+          searchProfile: 'contracts',
+          maxResults: 50,
+          filters: [
+            { facet: 'application.keyword', values: ['PDF'] },
+            { facet: 'sourceName.keyword', values: ['Fileshare Recht'] }
+          ],
+          sort: 'relevance'
+        }
+      });
+
+      // "Edit search": the browser opens with the search and runs it.
+      const searchesBefore = project.requests.search.length;
+      await page.getByRole('button', { name: 'Edit search' }).click();
+      const editDialog = page.getByRole('dialog', { name: /^Edit search/ });
+      await expect(
+        editDialog.getByRole('searchbox', { name: 'Search documents in iFinder' })
+      ).toHaveValue('rahmenvertrag');
+      await expect(
+        editDialog.getByRole('button', { name: 'Remove filter Dateityp: PDF' })
+      ).toBeVisible();
+      await expect.poll(() => project.requests.search.length).toBeGreaterThan(searchesBefore);
+      expect(project.requests.search[searchesBefore].body).toMatchObject({
+        profileId: 'contracts',
+        q: 'rahmenvertrag',
+        filters: saved.kept[0].ref.filters,
+        sort: 'relevance'
+      });
+      await editDialog.getByRole('button', { name: 'Keep this search' }).click();
+      await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
+      await editDialog.getByRole('button', { name: 'Save search' }).click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+      expect(saved.patched).toEqual([]);
+
+      // A changed count updates the same item through its PATCH.
+      await page.getByRole('button', { name: 'Edit search' }).click();
+      const again = page.getByRole('dialog', { name: /^Edit search/ });
+      await again.getByRole('button', { name: 'Keep this search' }).click();
+      await again.getByLabel('Documents the project uses each time').selectOption('30');
+      await again.getByRole('button', { name: 'Save search' }).click();
+      await expect(page.getByRole('dialog')).toBeHidden();
+      expect(saved.patched).toEqual([{ ref: { ...saved.kept[0].ref, maxResults: 30 } }]);
+      expect(saved.kept).toHaveLength(1);
     } finally {
       await project.dispose();
     }

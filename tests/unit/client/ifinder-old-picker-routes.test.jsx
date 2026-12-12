@@ -39,6 +39,13 @@ const OLD_ROUTE = /pickers\s*(?:\/|\\\/)\s*ifinder/i;
 const OLD_FUNCTIONS =
   /\b(searchPickerIFinder|fetchPickerIFinderProfiles|searchProjectPickerIFinder|fetchProjectPickerIFinderProfiles|IFinderDocumentPicker)\b/;
 
+/**
+ * The saved-search picker of the old "iFinder search" tab and its profile
+ * helpers (plan 5.2 S7): a saved search is kept and edited in the browser.
+ */
+const OLD_SEARCH_PICKER =
+  /\b(IFinderQueryPicker|IFinderProfileSelect|useInitialProfile|initialProfile)\b/;
+
 describe('the old iFinder picker routes are gone from the client (S6c)', () => {
   const files = [...ROOTS.flatMap(root => sourceFiles(root)), ...FILES];
 
@@ -70,6 +77,13 @@ describe('the old iFinder picker routes are gone from the client (S6c)', () => {
   test('Given every client source, then none keeps the old picker functions or component', () => {
     const offenders = files
       .filter(file => OLD_FUNCTIONS.test(fs.readFileSync(file, 'utf8')))
+      .map(file => path.relative(process.cwd(), file));
+    expect(offenders).toEqual([]);
+  });
+
+  test('Given every client source, then none keeps the saved-search picker or its profile helpers (S7)', () => {
+    const offenders = files
+      .filter(file => OLD_SEARCH_PICKER.test(fs.readFileSync(file, 'utf8')))
       .map(file => path.relative(process.cwd(), file));
     expect(offenders).toEqual([]);
   });

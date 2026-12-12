@@ -11,10 +11,12 @@
  *
  * - every string in the feature folder that names a key under `ifinderBrowser.`;
  * - every value of the exported key maps;
- * - every key of the frontend.md 1.15 table that S6b core and S6c own (all of
- *   them except the search mode of the review, which S7 adds, and the limits
- *   panel with the token estimate and the restricted-document count, which no
- *   slice has delivered yet: see the S6c traceability, "Left open");
+ * - every key of the frontend.md 1.15 table that S6b core, S6c and S7 own (all
+ *   of them except the question above the two review cards and "Also add the
+ *   selected documents", which belong to the cards variant of the review that
+ *   O2 did not choose, and the limits panel with the token estimate and the
+ *   restricted-document count, which no slice has delivered yet: see the S6c
+ *   and S7 traceability, "Left open");
  * - that English and German use the same `{{placeholders}}`, and that German
  *   addresses the user with "Sie", never "du".
  */
@@ -56,12 +58,13 @@ const KEY_MAPS = {
 };
 
 /**
- * Keys of 1.15 that are not there yet: the search mode of the review (S7) and
- * the limits panel of the review with the token estimate and the count of
+ * Keys of 1.15 that are not there yet: the question and "Also add the selected
+ * documents" of the review's cards variant (O2 chose the link, S7), and the
+ * limits panel of the review with the token estimate and the count of
  * restricted documents (left open by S6c, which shows the project's usage bar).
  */
 const LATER = [
-  /^ifinderBrowser\.review\.(question|search|backToDocuments|matchesNow|bestLabel|usesBest|searchCounts|updatedNow|refreshCount|topNow|changeSearch|alsoAdd|submitSearch)$/,
+  /^ifinderBrowser\.review\.(question|alsoAdd)$/,
   /^ifinderBrowser\.review\.(limits|projectDocuments|estimate|estimateNote|estimateCut|restricted)$/
 ];
 
@@ -152,6 +155,16 @@ describe('iFinder browser texts', () => {
         'projects.items.addedFromIFinder'
       ])
     );
+    // S7's search review is checked too.
+    expect(table).toEqual(
+      expect.arrayContaining([
+        'ifinderBrowser.review.matchesNow',
+        'ifinderBrowser.review.searchCounts',
+        'ifinderBrowser.review.backToDocuments',
+        'ifinderBrowser.review.submitSearch'
+      ])
+    );
+    expect(table).not.toContain('ifinderBrowser.review.alsoAdd');
   });
 
   test.each(Object.keys(LOCALES))(
@@ -173,7 +186,7 @@ describe('iFinder browser texts', () => {
   );
 
   test.each(Object.keys(LOCALES))(
-    'Given %s, then every S6b core and S6c key of the frontend.md 1.15 table is a text',
+    'Given %s, then every S6b core, S6c and S7 key of the frontend.md 1.15 table is a text',
     locale => {
       const missing = table.filter(key => !textsOf(LOCALES[locale], key));
       expect(missing).toEqual([]);

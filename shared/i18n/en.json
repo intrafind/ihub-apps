@@ -13309,8 +13309,6 @@
       "noResults": "No documents found.",
       "page": "Page",
       "pinned": "Pinned (always in the prompt)",
-      "query": "Search query",
-      "queryHint": "The documents matching this query are read whenever the project is used.",
       "search": "Search",
       "searching": "Searching...",
       "selectedDocument": "Selected: {{title}}",
@@ -13382,12 +13380,13 @@
       "linkPublishedDetail": "Published for everyone",
       "linkFromAppsDetail": "Comes with one of your apps",
       "nothingToAdd": "This kind of item is not available here.",
-      "ifinderProfile": "Search in",
       "crawlOtherHosts": "Include files on other websites",
       "archiveHint": "A ZIP archive is unpacked: each supported file in it becomes a document.",
       "recognitionHint": "The text of images and of scanned PDF pages is recognized when they are added: the pages are sent to the provider of the text recognition model.",
       "titleDocuments": "Add documents",
-      "toProject": "to {{name}}"
+      "toProject": "to {{name}}",
+      "titleEditSearch": "Edit search",
+      "inProject": "in {{name}}"
     },
     "chatBar": {
       "inProject": "In project: {{name}}",
@@ -13493,7 +13492,8 @@
         "edit": "Edit",
         "schedule": "Refresh schedule",
         "downloadOriginal": "Download original",
-        "useInApp": "Use in app…"
+        "useInApp": "Use in app…",
+        "editSearch": "Edit search"
       },
       "add": "Add documents",
       "columns": {
@@ -15060,7 +15060,11 @@
       "remove": "Remove filter {{label}}",
       "clearAll": "Clear all",
       "inFolder": "In: {{path}}",
-      "label": "{{facet}}: {{value}}"
+      "label": "{{facet}}: {{value}}",
+      "between": "{{from}} – {{to}}",
+      "since": "since {{from}}",
+      "until": "until {{to}}",
+      "excluded": "not {{value}}"
     },
     "tree": {
       "subfolderCounts": "Counts include subfolders",
@@ -15201,7 +15205,40 @@
       "submitDocuments_other": "Add {{count}} documents",
       "collectionTitle": "Add to this collection",
       "collectionHint": "The documents go into the smart collection \"{{name}}\" in iFinder. There is no other way to add here.",
-      "submitCollection": "Add to this collection ({{count}})"
+      "submitCollection": "Add to this collection ({{count}})",
+      "search": "This search, kept up to date",
+      "editHeading": "Edit this search",
+      "backToDocuments_one": "Back to this document",
+      "backToDocuments_other": "Back to these {{count}} documents",
+      "definitionProfile": "Search profile",
+      "definitionQuery": "Search",
+      "definitionAll": "All documents",
+      "definitionQuestion": "The question asked in the chat",
+      "definitionFilters": "Filters",
+      "definitionSort": "Order",
+      "changeSearch": "Change search",
+      "openQuery": "This search uses the question asked in the chat. Its documents depend on the question, so none are shown here.",
+      "matchesNow_one": "{{count}} document matches now.",
+      "matchesNow_other": "{{count}} documents match now.",
+      "counting": "Counting the documents…",
+      "countFailed": "The documents could not be counted right now. You can still keep the search.",
+      "updatedNow": "Updated just now",
+      "refreshCount": "Refresh count",
+      "topNow": "Top {{count}} right now",
+      "bestLabel": "Documents the project uses each time",
+      "usesBest_one": "The project uses the best document each time it is asked.",
+      "usesBest_other": "The project uses the best {{count}} each time it is asked.",
+      "searchCounts_one": "Counts as {{count}} item of the project.",
+      "searchCounts_other": "Counts as {{count}} items of the project.",
+      "searchOver": "Only {{room}} more fit in this project. Let the project use fewer documents.",
+      "nameLabel": "Name in the project",
+      "nameHint": "Everyone who can open the project sees this name.",
+      "searchNameFiltered": "{{filters}} in {{profile}}",
+      "searchNameDefault": "iFinder search in {{profile}}",
+      "searchNamePlain": "iFinder search",
+      "submitSearch": "Keep this search",
+      "saveSearch": "Save search",
+      "saveFailed": "The search could not be saved. Please try again."
     },
     "outcome": {
       "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
@@ -15218,7 +15255,10 @@
         "UPSTREAM": "iFinder did not answer.",
         "BUSY": "The collection is being changed; try again.",
         "other": "This document could not be added."
-      }
+      },
+      "searchKept": "Search kept in the project.",
+      "searchSaved": "Search saved.",
+      "searchUnchanged": "Nothing changed."
     }
   },
   "ifinder": {

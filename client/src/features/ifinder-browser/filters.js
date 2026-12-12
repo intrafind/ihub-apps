@@ -19,8 +19,13 @@
  * @property {string} facet - The facet id (E2 `facets[].id`).
  * @property {string[]} [values] - Terms facet: OR within the facet.
  * @property {Object<string, string>} [labels] - Terms facet: the label of each value.
+ * @property {boolean} [exclude] - Terms facet: none of `values`. The browser never sets it; a
+ *   saved search stored through the API may hold it, and an edit keeps it.
  * @property {{from?: string, to?: string}} [range] - Date facet.
  * @property {string} [preset] - Date facet: the preset id the range was made from (`30d`).
+ *   A saved search stores the range only, so an edited one has none.
+ * @property {string[]} [node] - Folder facet: the path, levels as a list (S8 builds them; a
+ *   saved search may hold one already).
  */
 
 /** A preset id: a number and a unit, days, months or years (`7d`, `30d`, `12m`, `1y`). */
@@ -73,11 +78,18 @@ export function datePresetRange(preset, now = new Date()) {
  * @param {string} facet
  * @param {string} value
  * @param {string} [label]
+ * @param {{exclude?: boolean}} [options] - `exclude`: the value of an excluding filter (a
+ *   saved search's; the facet panel only ticks including values).
  * @returns {BrowserFilter[]} A new list; the given one is not changed.
  */
-export function toggleTermFilter(filters, facet, value, label = value) {
-  const index = filters.findIndex(filter => filter.facet === facet && filter.values);
-  if (index < 0) return [...filters, { facet, values: [value], labels: { [value]: label } }];
+export function toggleTermFilter(filters, facet, value, label = value, { exclude = false } = {}) {
+  const index = filters.findIndex(
+    filter => filter.facet === facet && filter.values && Boolean(filter.exclude) === exclude
+  );
+  if (index < 0) {
+    const added = { facet, values: [value], labels: { [value]: label } };
+    return [...filters, exclude ? { ...added, exclude: true } : added];
+  }
   const current = filters[index];
   const has = current.values.includes(value);
   const values = has ? current.values.filter(entry => entry !== value) : [...current.values, value];
@@ -105,15 +117,16 @@ export function setDateFilter(filters, facet, preset, now) {
 }
 
 /**
- * Remove one chip: a single value of a terms facet, or a whole date range.
+ * Remove one chip: a single value of a terms facet (an excluded one from its
+ * excluding filter), or a whole date range or folder.
  *
  * @param {BrowserFilter[]} filters
- * @param {{facet: string, value?: string}} chip
+ * @param {{facet: string, value?: string, exclude?: boolean}} chip
  * @returns {BrowserFilter[]}
  */
-export function removeChip(filters, { facet, value }) {
+export function removeChip(filters, { facet, value, exclude = false }) {
   if (value === undefined) return filters.filter(filter => filter.facet !== facet);
-  return toggleTermFilter(filters, facet, value);
+  return toggleTermFilter(filters, facet, value, value, { exclude });
 }
 
 /**
@@ -152,27 +165,81 @@ export function removeFilterLike(filters, target) {
 }
 
 /**
- * The chips of the active filters, one per terms value and one per date
- * range, in the order the filters were set.
+ * The chips of the active filters, one per terms value, one per date range
+ * and one per folder, in the order the filters were set.
  *
  * @param {BrowserFilter[]} filters
- * @returns {Array<{facet: string, value?: string, label: string, preset?: string}>}
+ * @returns {Array<{facet: string, value?: string, label: string, preset?: string,
+ *   range?: {from?: string, to?: string}, node?: string[], exclude?: boolean}>}
  */
 export function chipsOf(filters) {
-  return filters.flatMap(filter =>
-    filter.values
-      ? filter.values.map(value => ({
-          facet: filter.facet,
-          value,
-          label: filter.labels?.[value] ?? value
-        }))
-      : [{ facet: filter.facet, preset: filter.preset, label: filter.preset ?? '' }]
-  );
+  return filters.flatMap(filter => {
+    if (filter.values) {
+      return filter.values.map(value => ({
+        facet: filter.facet,
+        value,
+        label: filter.labels?.[value] ?? value,
+        ...(filter.exclude ? { exclude: true } : {})
+      }));
+    }
+    if (filter.node) {
+      return [{ facet: filter.facet, node: [...filter.node], label: filter.node.join(' › ') }];
+    }
+    return [
+      {
+        facet: filter.facet,
+        preset: filter.preset,
+        range: { ...filter.range },
+        label: filter.preset ?? ''
+      }
+    ];
+  });
 }
 
 /**
- * The `filters` of an E3 / E4 body: `{ facet, values }` or `{ facet, range }`,
- * nothing else.
+ * The browser's filters of a stored saved search (`ref.filters`, the wire
+ * shape): each value labelled by itself, a range without a preset, a folder
+ * path as it is. Anything that is not a filter is left out; the server
+ * judges the rest when the browser searches with it.
+ *
+ * @param {unknown} filters - `ref.filters` of an `ifinder-query` item.
+ * @returns {BrowserFilter[]}
+ *
+ * @example
+ * browserFiltersOf([{ facet: 'application.keyword', values: ['PDF'] }]);
+ * // [{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }]
+ */
+export function browserFiltersOf(filters) {
+  if (!Array.isArray(filters)) return [];
+  return filters.flatMap(filter => {
+    if (!filter || typeof filter.facet !== 'string') return [];
+    if (Array.isArray(filter.values)) {
+      const values = filter.values.filter(value => typeof value === 'string');
+      if (values.length === 0) return [];
+      return [
+        {
+          facet: filter.facet,
+          values,
+          labels: Object.fromEntries(values.map(value => [value, value])),
+          ...(filter.exclude === true ? { exclude: true } : {})
+        }
+      ];
+    }
+    if (Array.isArray(filter.node)) return [{ facet: filter.facet, node: [...filter.node] }];
+    if (filter.range && typeof filter.range === 'object') {
+      const range = {};
+      if (typeof filter.range.from === 'string') range.from = filter.range.from;
+      if (typeof filter.range.to === 'string') range.to = filter.range.to;
+      return [{ facet: filter.facet, range }];
+    }
+    return [];
+  });
+}
+
+/**
+ * The `filters` of an E3 / E4 body (or of a saved search's `ref`):
+ * `{ facet, values }` (with `exclude: true` when set), `{ facet, range }` or
+ * `{ facet, node }`, nothing else.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} [exceptFacet] - Leave this facet out (E4 counts a facet
@@ -182,9 +249,15 @@ export function chipsOf(filters) {
 export function toWireFilters(filters, exceptFacet) {
   return filters
     .filter(filter => filter.facet !== exceptFacet)
-    .map(filter =>
-      filter.values
-        ? { facet: filter.facet, values: [...filter.values] }
-        : { facet: filter.facet, range: { ...filter.range } }
-    );
+    .map(filter => {
+      if (filter.values) {
+        return {
+          facet: filter.facet,
+          values: [...filter.values],
+          ...(filter.exclude ? { exclude: true } : {})
+        };
+      }
+      if (filter.node) return { facet: filter.facet, node: [...filter.node] };
+      return { facet: filter.facet, range: { ...filter.range } };
+    });
 }

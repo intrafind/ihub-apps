@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalAuth } from '../../../../shared/contexts/authContextValue';
 import IFinderBrowser from '../../../ifinder-browser/components/IFinderBrowser';
 import { buildProjectDestination } from '../../../ifinder-browser/destinations/projectDestination';
+import { startOfSavedSearch } from '../../../ifinder-browser/review/savedSearch';
 import ProjectUsageBar from '../ProjectUsageBar';
 
 /**
@@ -27,6 +28,12 @@ import ProjectUsageBar from '../ProjectUsageBar';
  *   the dialog stays open.
  * - One announcement for one add (K15): with `onIFinderAdded` the page
  *   announces the add with its banner, so the browser does not.
+ * - "Keep this search" (S7) where the project takes saved searches
+ *   (`keepSearches`): the search review adds an `ifinder-query` item through
+ *   `api.addItem`. "Edit search" (`editSearch`) opens the browser with the
+ *   saved search's profile, query, filters and order and runs it; the search
+ *   review saves into that item through `editSearch.save`. Either closes the
+ *   dialog afterwards, the page reloads (`onAdded`).
  *
  * @param {Object} props
  * @param {string} props.projectId
@@ -40,6 +47,8 @@ import ProjectUsageBar from '../ProjectUsageBar';
  * @param {(compact: boolean) => void} props.onCompactChange
  * @param {(dirty: boolean, details?: Object) => void} props.onDirtyChange
  * @param {(busy: boolean) => void} props.onBusyChange
+ * @param {boolean} [props.keepSearches=false] - Offer "Keep this search".
+ * @param {{item: Object, save: (changes: Object) => Promise<Object|undefined>}|null} [props.editSearch]
  * @returns {JSX.Element}
  */
 export default function IFinderItemTab({
@@ -53,13 +62,17 @@ export default function IFinderItemTab({
   onRequestTab,
   onCompactChange,
   onDirtyChange,
-  onBusyChange
+  onBusyChange,
+  keepSearches = false,
+  editSearch = null
 }) {
   const { i18n } = useTranslation();
   const language = i18n?.language || 'en';
   const auth = useOptionalAuth();
   const userId = auth?.user?.id ?? 'anonymous';
   const addItems = api.addIFinderDocuments;
+  const addItem = api.addItem;
+  const errorMessage = api.errorMessage;
   const admin = api.selectionScope === 'adminProject';
 
   const destination = useMemo(
@@ -68,11 +81,30 @@ export default function IFinderItemTab({
         project: project ?? { id: projectId, items: [] },
         config,
         addItems,
+        addItem,
+        keepSearches,
+        editSearch,
+        errorMessage,
         admin,
         language
       }),
-    [project, projectId, config, addItems, admin, language]
+    [
+      project,
+      projectId,
+      config,
+      addItems,
+      addItem,
+      keepSearches,
+      editSearch,
+      errorMessage,
+      admin,
+      language
+    ]
   );
+  // The browser opens with the edited search, once: a reload of the project
+  // while the dialog is open does not start it over.
+  const editedRef = editSearch?.item?.ref;
+  const [start] = useState(() => (editedRef ? startOfSavedSearch(editedRef) : undefined));
 
   const renderUsage = useCallback(
     pending => <ProjectUsageBar project={project} config={config} pending={pending} />,
@@ -88,6 +120,14 @@ export default function IFinderItemTab({
     [onAdded, onIFinderAdded, onClose]
   );
 
+  const handleSearchKept = useCallback(
+    saved => {
+      if (saved.kind !== 'unchanged') onAdded?.();
+      onClose();
+    },
+    [onAdded, onClose]
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="ifinder-item-tab">
       <IFinderBrowser
@@ -95,7 +135,9 @@ export default function IFinderItemTab({
         userId={userId}
         destination={destination}
         renderUsage={project && (config?.limits || config?.ifinder) ? renderUsage : undefined}
+        start={start}
         onAdded={handleAdded}
+        onSearchKept={handleSearchKept}
         announceAdded={!onIFinderAdded}
         onBusyChange={onBusyChange}
         onRequestTab={onRequestTab}

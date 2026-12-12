@@ -25,8 +25,6 @@ function validationMessage(t, code) {
       return t('projects.addItem.errors.pageRequired', 'Choose a page.');
     case 'documentRequired':
       return t('projects.addItem.errors.documentRequired', 'Search iFinder and choose a document.');
-    case 'queryRequired':
-      return t('projects.addItem.errors.queryRequired', 'Enter a search query.');
     default:
       return t('projects.editItem.unsupported', 'This kind of item cannot be edited.');
   }
@@ -34,10 +32,11 @@ function validationMessage(t, code) {
 
 /**
  * Edits one item of a project: its name and its "For the AI" setting (normal,
- * pinned or not for the AI). A link item — a web page, an iHub page, an iFinder
- * document or an iFinder search — also gets the pickers the add dialog uses,
- * filled with what the item holds now. It changes the item in place: its id and
- * its place in the project stay.
+ * pinned or not for the AI). A web page or an iHub page also gets the picker
+ * the add dialog uses, filled with what the item holds now. A saved iFinder
+ * search changes its search in the iFinder browser instead ("Edit search",
+ * S7); here it keeps its name and "For the AI" setting. It changes the item in
+ * place: its id and its place in the project stay.
  *
  * Mount it only while open.
  *

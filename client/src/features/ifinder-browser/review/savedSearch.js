@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { browserFiltersOf, chipsOf, toWireFilters } from '../filters';
+
+/**
+ * A kept search ("Keep this search", plan S7; UX 4.9 mode "This search, kept
+ * up to date"; frontend.md F5): what the browser shows becomes the reference
+ * of an `ifinder-query` item, and an item's reference becomes what the
+ * browser opens with when it is edited. Pure functions.
+ *
+ * - **The query.** A search kept without a query browses its profile, newest
+ *   first, as the browser showed it. It is stored as `*` with that order: an
+ *   empty stored query means "the chat's question" (a migrated source), which
+ *   would read other documents than the review showed (security C40).
+ *   A migrated search that has an empty query keeps it while the user leaves
+ *   the query field empty when editing ({@link isOpenQueryRef}): the edit
+ *   changes what the user changed and nothing else.
+ * - **The order** is always stored, the browser's default included, so the
+ *   item reads the documents in the order the review's top 5 showed.
+ * - **The filters** are stored in the wire shape E3 takes (`toWireFilters`);
+ *   the server compiles them for each reader on each read (C37).
+ * - **The name** is built from the filter labels and the profile, never from
+ *   the query: a shared project's members read item names (K4).
+ *
+ * @module features/ifinder-browser/review/savedSearch
+ */
+
+/** What a search without a query is stored as: every document of the profile. */
+export const BROWSE_QUERY = '*';
+
+/** The order of a search without a query, unless the user picked one (E3, plan 4.2). */
+export const BROWSE_SORT = '-modificationDate';
+
+/** The order of a search with a query, unless the user picked one (E3). */
+export const QUERY_SORT = 'relevance';
+
+/** How many documents a kept search reads by default (frontend.md F5, D-4: it counts as that many). */
+export const DEFAULT_MAX_RESULTS = 20;
+
+/**
+ * What a stored search without `maxResults` reads (the server's default; it
+ * weighs as much, D-4). A new search is offered {@link DEFAULT_MAX_RESULTS}.
+ */
+export const STORED_DEFAULT_MAX_RESULTS = 10;
+
+/** The bounds of `maxResults` (the `ifinder-query` ref schema). */
+export const MIN_MAX_RESULTS = 1;
+export const MAX_MAX_RESULTS = 100;
+
+/** The choices of "uses the best [20 ▾]". A stored count that is not one of them is offered too. */
+export const MAX_RESULTS_CHOICES = Object.freeze([1, 3, 5, 10, 20, 30, 50, 100]);
+
+/** How many documents the review shows as "Top 5 right now" (E7: E3 with `limit: 5`). */
+export const SAMPLE_SIZE = 5;
+
+/** The longest item name the server takes. */
+export const MAX_SEARCH_NAME_LENGTH = 300;
+
+/**
+ * @typedef {Object} SearchDefinition
+ * @property {string|null} profileId - The profile the search runs in.
+ * @property {string} query - The query as typed; `''` browses.
+ * @property {import('../filters').BrowserFilter[]} filters
+ * @property {string|null} sort - The order picked; `null` is the default for the query.
+ */
+
+/**
+ * The order a definition reads in: the one picked, else the default for a
+ * query (relevance) or for a browse (newest first).
+ *
+ * @param {SearchDefinition} definition
+ * @returns {string}
+ */
+export function effectiveSortOf(definition) {
+  if (definition.sort) return definition.sort;
+  return definition.query.trim() ? QUERY_SORT : BROWSE_SORT;
+}
+
+/**
+ * A count for "uses the best N" within 1–100; anything else is the default.
+ *
+ * @param {unknown} value
+ * @returns {number}
+ */
+export function clampMaxResults(value) {
+  const number = Number(value);
+  if (!Number.isInteger(number)) return DEFAULT_MAX_RESULTS;
+  return Math.min(MAX_MAX_RESULTS, Math.max(MIN_MAX_RESULTS, number));
+}
+
+/**
+ * The choices of the best-N select: {@link MAX_RESULTS_CHOICES} and the
+ * current count, in order.
+ *
+ * @param {number} current
+ * @returns {number[]}
+ */
+export function maxResultsChoicesOf(current) {
+  return [...new Set([...MAX_RESULTS_CHOICES, clampMaxResults(current)])].sort((a, b) => a - b);
+}
+
+/**
+ * Whether a stored reference has an empty query, which means "the question
+ * asked in the chat" (a search migrated from an iFinder source). The review
+ * cannot show its documents: they depend on the question.
+ *
+ * @param {{query?: unknown}|null|undefined} ref
+ * @returns {boolean}
+ */
+export function isOpenQueryRef(ref) {
+  return !!ref && (typeof ref.query !== 'string' || ref.query.trim() === '');
+}
+
+/**
+ * Whether a definition still is the open query of the item being edited: the
+ * stored query was empty and the user typed none.
+ *
+ * @param {SearchDefinition} definition
+ * @param {Object|null|undefined} keep - The stored ref of the edited item.
+ * @returns {boolean}
+ */
+export function keepsOpenQuery(definition, keep) {
+  return isOpenQueryRef(keep) && !definition.query.trim();
+}
+
+/**
+ * The `ref` of the `ifinder-query` item a definition is kept as.
+ *
+ * Editing a stored search (`keep`) changes what the user changed and nothing
+ * else, so an edit that changes nothing is no change (plan S7 AC 4): members
+ * the browser does not show (`maxLength`) stay; an empty query stays empty
+ * while no query is typed ({@link keepsOpenQuery}); and a search stored
+ * without a profile, a count or an order does not gain one while the browser
+ * shows the default (the user's default profile, {@link STORED_DEFAULT_MAX_RESULTS}
+ * documents, the order the query reads in anyway).
+ *
+ * @param {SearchDefinition} definition
+ * @param {{maxResults?: number, keep?: Object|null, defaultProfileId?: string|null}} [options] -
+ *   `keep`: the stored ref of an edited item. `defaultProfileId`: the profile the browser
+ *   chose because the stored search named none.
+ * @returns {{query: string, searchProfile?: string, maxResults?: number,
+ *   filters?: import('../contract').IFinderFilter[], sort?: string, maxLength?: number}}
+ *
+ * @example
+ * savedSearchRefOf(
+ *   { profileId: 'contracts', query: '', filters: [{ facet: 'application.keyword', values: ['PDF'] }], sort: null },
+ *   { maxResults: 20 }
+ * );
+ * // { query: '*', searchProfile: 'contracts', maxResults: 20,
+ * //   filters: [{ facet: 'application.keyword', values: ['PDF'] }], sort: '-modificationDate' }
+ */
+export function savedSearchRefOf(definition, { maxResults, keep = null, defaultProfileId } = {}) {
+  const query = definition.query.trim();
+  const filters = toWireFilters(definition.filters);
+  const open = keepsOpenQuery(definition, keep);
+  const count = clampMaxResults(maxResults);
+  const profileKept =
+    definition.profileId &&
+    !(keep && !keep.searchProfile && definition.profileId === defaultProfileId);
+  const countKept = !(
+    keep &&
+    keep.maxResults === undefined &&
+    count === STORED_DEFAULT_MAX_RESULTS
+  );
+  // An open query, and a stored search without an order, keep their order
+  // only when one is picked: the read's own default applies otherwise.
+  const sort =
+    open || (keep && !keep.sort && !definition.sort)
+      ? definition.sort || null
+      : effectiveSortOf(definition);
+  return {
+    query: open ? '' : query || BROWSE_QUERY,
+    ...(profileKept ? { searchProfile: definition.profileId } : {}),
+    ...(countKept ? { maxResults: count } : {}),
+    ...(typeof keep?.maxLength === 'number' ? { maxLength: keep.maxLength } : {}),
+    ...(filters.length > 0 ? { filters } : {}),
+    ...(sort ? { sort } : {})
+  };
+}
+
+/**
+ * How many documents a stored search reads: its `maxResults`, else what the
+ * server reads without one ({@link STORED_DEFAULT_MAX_RESULTS}).
+ *
+ * @param {{maxResults?: unknown}|null|undefined} ref
+ * @returns {number}
+ */
+export function storedMaxResultsOf(ref) {
+  const value = ref?.maxResults;
+  return Number.isInteger(value) && value >= MIN_MAX_RESULTS
+    ? Math.min(value, MAX_MAX_RESULTS)
+    : STORED_DEFAULT_MAX_RESULTS;
+}
+
+/**
+ * What the browser opens with to edit a saved search: its profile, query,
+ * filters and order (`IFinderBrowser`'s `start`). A stored `*` is a browse
+ * and opens with an empty query field, as does an open query
+ * ({@link isOpenQueryRef}).
+ *
+ * @param {{query?: string, searchProfile?: string, filters?: unknown, sort?: string}} ref
+ * @returns {{profile: string|undefined, query: string, filters: import('../filters').BrowserFilter[],
+ *   sort: string|null, autoRun: boolean}}
+ */
+export function startOfSavedSearch(ref = {}) {
+  const query = typeof ref.query === 'string' ? ref.query.trim() : '';
+  return {
+    profile: ref.searchProfile || undefined,
+    query: query === BROWSE_QUERY ? '' : query,
+    filters: browserFiltersOf(ref.filters),
+    sort: typeof ref.sort === 'string' ? ref.sort : null,
+    // The browser searches at once: the user edits from the results.
+    autoRun: true
+  };
+}
+
+/**
+ * The name a kept search is offered with: its filter labels ("PDF · Word ·
+ * since 2025-01-01") and the profile, never the query (K4): a shared
+ * project's members read item names, and a query can say more than its
+ * author wants to share. A search without filters is "iFinder search in
+ * Contracts".
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {SearchDefinition} definition
+ * @param {{profileName?: string|null, valueOf: (chip: Object) => string}} options -
+ *   `valueOf`: the text of one chip's value (`chipValueOf` of `IFinderFilterChips`).
+ * @returns {string} At most {@link MAX_SEARCH_NAME_LENGTH} characters.
+ *
+ * @example
+ * defaultSearchNameOf(t, { filters: [pdf, word], ... }, { profileName: 'Contracts', valueOf })
+ * // 'PDF · Word in Contracts'
+ */
+export function defaultSearchNameOf(t, definition, { profileName, valueOf }) {
+  const filters = chipsOf(definition.filters)
+    .map(chip => valueOf(chip))
+    .filter(Boolean)
+    .join(' · ');
+  const profile = profileName || '';
+  let name;
+  if (filters && profile)
+    name = t('ifinderBrowser.review.searchNameFiltered', { filters, profile });
+  else if (filters) name = filters;
+  else if (profile) name = t('ifinderBrowser.review.searchNameDefault', { profile });
+  else name = t('ifinderBrowser.review.searchNamePlain');
+  return name.slice(0, MAX_SEARCH_NAME_LENGTH).trim();
+}
+
+/**
+ * The E3 body of the review's count and sample (E7: `limit: 5`, no facets).
+ *
+ * @param {SearchDefinition} definition
+ * @param {{projectId?: string|null, lang?: string}} [options]
+ * @returns {Object}
+ */
+export function sampleRequestOf(definition, { projectId, lang } = {}) {
+  return {
+    ...(definition.profileId ? { profileId: definition.profileId } : {}),
+    q: definition.query.trim(),
+    filters: toWireFilters(definition.filters),
+    sort: effectiveSortOf(definition),
+    limit: SAMPLE_SIZE,
+    facets: false,
+    ...(projectId ? { projectId } : {}),
+    ...(lang ? { lang } : {})
+  };
+}

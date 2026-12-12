@@ -606,8 +606,9 @@ affected.
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
   (*Normal*, *Pinned* or *Not for AI*) in the item's **Edit** dialog, which also changes its name
-  (and, for a web page, an iHub page or a saved iFinder search, what it points at; an iFinder
-  document keeps its document: remove it and add the other one instead). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
+  (and, for a web page or an iHub page, what it points at; an iFinder document keeps its
+  document: remove it and add the other one instead; a saved iFinder search changes its search
+  with **Edit search**, see [Saved iFinder searches](#saved-ifinder-searches)). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
   the project, and the settings are rows beside the items, each changed in a dialog.
 - `GET /api/admin/projects/_tokens` reports each admin project's size in tokens, items and bytes,
   together with the load-all budget (`loadAllBudgetTokens`) and the tool result budget. The app
@@ -975,8 +976,63 @@ still ticked asks **Discard 12 selected documents?** first.
 A smart collection gets the same browser with all your profiles, since it stores document ids only:
 its review offers **Add to this collection** against the collection's limit (200 documents) and
 sends no profile. A linked iFinder document's reference is not edited; rename or remove the item
-instead. A saved iFinder search can still be edited from its row; adding a new one from the browser
-follows in a later release.
+instead.
+
+#### Saved iFinder searches
+
+Instead of documents, a project can keep a search: one item that reads the best documents of the
+search again each time the project is used, with the rights of the person asking. It is offered
+where the `ifinder-query` kind is on; a smart collection holds documents only.
+
+1. Search and filter in the browser as above, then press **Keep this search** above the results
+   (or **Keep this search instead** in the review of selected documents). What is kept is the
+   search on screen: its profile, query, filters and order.
+2. The review shows the search as chips, **143 documents match now.** with the top 5 (**Refresh
+   count** asks again), and **Documents the project uses each time**: the best 20 by default, 1 to
+   100. A search counts as that many items of the project (**Counts as 20 items of the project.**),
+   and the usage bar shows it; a search that does not fit says how many more fit.
+3. The name is made from the filters and the profile ("PDF · Word in Contracts", "iFinder search in
+   Contracts"), never from the query, because every member reads item names. Change it if you
+   like, then **Keep this search**.
+
+A search without a query is kept as `*`, newest first: it reads the documents the review showed.
+A date filter is kept as the dates it covered at that moment, so "Last 30 days" does not move
+along.
+
+**Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
+query, filters and order and runs it. Change what you need, press **Keep this search**, and
+**Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
+change sends nothing. A search migrated from an iFinder source, whose query is the question asked
+in the chat, keeps that while the query field stays empty; its review says so and shows no count.
+The item's **Edit** dialog changes its name and **For the AI** only.
+
+Each time the project is used, the stored filters are checked against the search profile and
+turned into the iFinder filter again, for the person asking; the profile must be one they may use.
+A filter on a facet the profile no longer has makes the item unavailable with *The filters of this
+iFinder search no longer fit its search profile*; it reads nothing until the search is edited.
+Two searches that differ only in their filters, order or number of documents are cached apart,
+per user.
+
+The `ref` of an `ifinder-query` item, as the browser stores it and the API takes it:
+
+```json
+{
+  "query": "rahmenvertrag",
+  "searchProfile": "contracts",
+  "maxResults": 20,
+  "filters": [
+    { "facet": "application.keyword", "values": ["PDF", "Word"] },
+    { "facet": "modificationDate", "range": { "from": "2025-01-01" } }
+  ],
+  "sort": "-modificationDate"
+}
+```
+
+`filters` take the shape of the browser's search (`values`, optionally `exclude: true`; `range`
+with `from`/`to`; `node` for a folder); `sort` is `relevance`, `-modificationDate` or
+`modificationDate`. Adding a search whose filters name a facet the profile does not have is
+refused with `400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be
+asked for the profile's facets, the add is not refused; the first read checks them).
 
 ### Adding web pages
 

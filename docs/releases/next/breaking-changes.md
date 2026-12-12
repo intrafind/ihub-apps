@@ -1,28 +1,18 @@
 # Breaking Changes — Unreleased
 
-## Projects: adding a saved iFinder search is not offered for now
+## Projects: the document an iFinder item links to can no longer be changed
 
 **For:** users · admins · **Action:** none — behaviour changes
 
-**Affects you if:** you add saved iFinder searches to projects, or change which iFinder document an
-item of a project links to.
+**Affects you if:** you change which iFinder document an item of a project links to.
 
-**Add documents → iFinder** is now a document browser. It adds iFinder documents, not saved iFinder
-searches; adding a saved search from it follows in a later release. The admin project editor uses
-the same dialog.
+The **Edit** dialog of an iFinder document changes its name and **For the AI**, but no longer
+which document it links to. The admin project editor works the same way.
 
-- Saved searches a project already holds stay, keep working, and can still be changed in their
-  **Edit** dialog.
-- The **Edit** dialog of an iFinder document changes its name and **For the AI**, but no longer
-  which document it links to.
+**What to do:** to link another document, remove the item, add the document from
+**Add documents → iFinder**, and set **For the AI** again if needed.
 
-**What to do:**
-
-1. For a different search, change a saved search the project already holds in its **Edit** dialog.
-2. To link another document, remove the item, add the document from **Add documents → iFinder**,
-   and set **For the AI** again if needed.
-
-**If you do nothing:** existing items keep working, but no new saved iFinder search can be added.
+**If you do nothing:** existing items keep working and keep the document they link to.
 **Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
 
 ## Projects: iFinder items in projects need the iFinder grant

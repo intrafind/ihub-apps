@@ -4,21 +4,35 @@
 import {
   buildItemChanges,
   draftFromItem,
-  isEditableItem
+  isEditableItem,
+  isSavedSearchItem,
+  itemWeightOf,
+  sameRefValue
 } from '../../../client/src/features/projects/utils/projectItems';
 
 describe('editing an item', () => {
   const url = { kind: 'url', name: 'Docs', ref: { url: 'https://a.example', maxContentLength: 9 } };
 
-  test('only link kinds have a reference to edit', () => {
-    for (const kind of ['url', 'page', 'ifinder-query']) {
+  test('only a web page and an iHub page have a reference the edit dialog changes', () => {
+    for (const kind of ['url', 'page']) {
       expect(isEditableItem({ kind })).toBe(true);
     }
     // A linked iFinder document keeps its reference (S6c): rename and remove only.
-    for (const kind of ['upload', 'office365', 'project-item', 'ifinder-document', undefined]) {
+    // A saved iFinder search is edited in the iFinder browser ("Edit search", S7).
+    for (const kind of [
+      'upload',
+      'office365',
+      'project-item',
+      'ifinder-document',
+      'ifinder-query',
+      undefined
+    ]) {
       expect(isEditableItem({ kind })).toBe(false);
     }
     expect(isEditableItem(null)).toBe(false);
+    expect(isSavedSearchItem({ kind: 'ifinder-query' })).toBe(true);
+    expect(isSavedSearchItem({ kind: 'ifinder-document' })).toBe(false);
+    expect(isSavedSearchItem(null)).toBe(false);
   });
 
   test('an untouched draft changes nothing', () => {
@@ -75,46 +89,95 @@ describe('editing an item', () => {
     );
   });
 
-  test('an emptied search profile is dropped from an iFinder reference', () => {
-    const query = {
+  describe('a saved iFinder search (S7)', () => {
+    const search = {
       kind: 'ifinder-query',
-      name: 'Q',
-      ref: { query: 'policy', searchProfile: 'hr', maxResults: 5 }
-    };
-    expect(buildItemChanges(query, draftFromItem(query)).changes).toBeNull();
-    expect(buildItemChanges(query, { ...draftFromItem(query), searchProfile: '' }).changes).toEqual(
-      {
-        ref: { query: 'policy', maxResults: 5 }
+      name: 'Contracts in PDF',
+      ref: {
+        query: '*',
+        searchProfile: 'contracts',
+        maxResults: 20,
+        filters: [
+          { facet: 'application.keyword', values: ['PDF', 'Word'] },
+          { facet: 'modificationDate', range: { from: '2025-01-01' } }
+        ],
+        sort: '-modificationDate'
       }
-    );
-    expect(buildItemChanges(query, { ...draftFromItem(query), query: '' }).error).toBe(
-      'queryRequired'
-    );
+    };
+
+    test('the edit dialog changes its name and For the AI setting, never its search', () => {
+      expect(buildItemChanges(search, draftFromItem(search))).toEqual({
+        changes: null,
+        error: null
+      });
+      // Fields of the old query picker are not read any more.
+      expect(
+        buildItemChanges(search, { ...draftFromItem(search), query: 'other', searchProfile: 'hr' })
+      ).toEqual({ changes: null, error: null });
+      expect(
+        buildItemChanges(search, { ...draftFromItem(search), name: 'PDFs', aiAccess: 'pinned' })
+          .changes
+      ).toEqual({ name: 'PDFs', pinned: true, excludedFromAi: false });
+    });
+
+    test('Given the browser saves it unchanged, then nothing is sent (filters compared member by member)', () => {
+      // A copy with other array objects and another key order: equal, so no change.
+      const same = {
+        sort: '-modificationDate',
+        filters: [
+          { values: ['PDF', 'Word'], facet: 'application.keyword' },
+          { range: { from: '2025-01-01' }, facet: 'modificationDate' }
+        ],
+        maxResults: 20,
+        searchProfile: 'contracts',
+        query: '*'
+      };
+      expect(buildItemChanges(search, { name: search.name, searchRef: same })).toEqual({
+        changes: null,
+        error: null
+      });
+    });
+
+    test('Given the browser changes a filter or the count, then the whole reference is sent', () => {
+      const wider = {
+        ...search.ref,
+        filters: [{ facet: 'application.keyword', values: ['PDF', 'Word', 'Excel'] }]
+      };
+      expect(buildItemChanges(search, { name: search.name, searchRef: wider }).changes).toEqual({
+        ref: wider
+      });
+      const more = { ...search.ref, maxResults: 50 };
+      expect(buildItemChanges(search, { name: 'PDFs', searchRef: more }).changes).toEqual({
+        name: 'PDFs',
+        ref: more
+      });
+      // The order of the values is part of the search: a change.
+      const reordered = {
+        ...search.ref,
+        filters: [search.ref.filters[1], search.ref.filters[0]]
+      };
+      expect(buildItemChanges(search, { searchRef: reordered }).changes).toEqual({
+        ref: reordered
+      });
+    });
+
+    test('a saved search weighs its maxResults, 10 without one; every other item one (D-4)', () => {
+      expect(itemWeightOf(search)).toBe(20);
+      expect(itemWeightOf({ kind: 'ifinder-query', ref: { query: 'x' } })).toBe(10);
+      expect(itemWeightOf(url)).toBe(1);
+      expect(itemWeightOf(null)).toBe(1);
+    });
   });
 
-  test('a search that lets the model supply the query can still be renamed or moved to another profile', () => {
-    const open = {
-      kind: 'ifinder-query',
-      name: 'iFinder search',
-      ref: { query: '', maxResults: 5 }
-    };
-    expect(buildItemChanges(open, draftFromItem(open))).toEqual({ changes: null, error: null });
-    expect(buildItemChanges(open, { ...draftFromItem(open), name: 'HR search' }).changes).toEqual({
-      name: 'HR search'
-    });
-    expect(buildItemChanges(open, { ...draftFromItem(open), searchProfile: 'hr' }).changes).toEqual(
-      {
-        ref: { query: '', maxResults: 5, searchProfile: 'hr' }
-      }
-    );
-    // Typing a query makes it a fixed search; one that had a query may not lose it.
-    expect(buildItemChanges(open, { ...draftFromItem(open), query: 'policy' }).changes).toEqual({
-      ref: { query: 'policy', maxResults: 5 }
-    });
-    const fixed = { kind: 'ifinder-query', name: 'Q', ref: { query: 'policy' } };
-    expect(buildItemChanges(fixed, { ...draftFromItem(fixed), query: '' }).error).toBe(
-      'queryRequired'
-    );
+  test('reference values are equal member by member, whatever the order of the keys', () => {
+    expect(sameRefValue({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toBe(true);
+    expect(sameRefValue({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
+    // A member set to undefined is no member.
+    expect(sameRefValue({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+    expect(sameRefValue([1, 2], [2, 1])).toBe(false);
+    expect(sameRefValue({ a: [1] }, { a: 1 })).toBe(false);
+    expect(sameRefValue({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameRefValue(null, {})).toBe(false);
   });
 
   test('a page keeps its language until another is picked', () => {
