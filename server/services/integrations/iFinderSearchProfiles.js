@@ -15,8 +15,15 @@
  *
  *   - `value` is the profile id, Base64-encoded;
  *   - `name` is the display name;
- *   - `default` marks the user's first profile, the one iFinder searches when
- *     a request names a profile the user does not have.
+ *   - `isDefault` marks the user's default profile, the one the user chose
+ *     in iFinder; `default` (what older answers and stand-ins send) marks the
+ *     first profile.
+ *
+ * Which profile is the default, in this order: the first source marked
+ * `isDefault`; when no source carries `isDefault: true`, the first marked
+ * `default`; when none is marked, the first. Exactly one profile is the
+ * default, so an answer that marks the first `default` and the second
+ * `isDefault` makes the second the default, not the first.
  *
  * iHub reads the same list, as the user (the iFinder JWT), so what it calls
  * "available" is exactly what the searchbar offers that user. iFinder still
@@ -85,14 +92,20 @@ export function parseSearchProfiles(payload) {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const name = typeof source.name === 'string' && source.name.trim() ? source.name.trim() : id;
-    profiles.push({ id, name, isDefault: source.default === true });
+    profiles.push({
+      id,
+      name,
+      isDefault: false,
+      explicit: source.isDefault === true,
+      legacy: source.default === true
+    });
   }
-  // iFinder marks the first profile as the default; keep that true for a
-  // response that marks none.
-  if (profiles.length > 0 && !profiles.some(profile => profile.isDefault)) {
-    profiles[0].isDefault = true;
-  }
-  return profiles;
+  // The precedence of the module comment: `isDefault`, then `default`, then the first.
+  const chosen =
+    profiles.find(profile => profile.explicit) ||
+    profiles.find(profile => profile.legacy) ||
+    profiles[0];
+  return profiles.map(({ id, name }) => ({ id, name, isDefault: chosen?.id === id }));
 }
 
 class IFinderSearchProfiles {
@@ -179,10 +192,10 @@ class IFinderSearchProfiles {
     });
 
     if (!response.ok) {
-      const errorText = await response.text().catch(() => '');
-      const error = new Error(
-        `Reading the iFinder search profiles failed (${response.status}): ${errorText.slice(0, 200)}`
-      );
+      // The body is read to free the connection and dropped: a raw upstream
+      // body never goes into a message or a log line.
+      await response.text().catch(() => '');
+      const error = new Error(`Reading the iFinder search profiles failed (${response.status})`);
       // 403 is a user without `fi_ifinder_allow`; callers tell it apart.
       error.status = response.status;
       throw error;
