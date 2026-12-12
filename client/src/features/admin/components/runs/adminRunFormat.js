@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * How a row of `GET /api/admin/runs` reads on Admin → Runs. Every value comes
+ * from the server: this module only picks the words for it, and never works out
+ * a state, a kind or a reason from anything else.
+ *
+ * @module features/admin/components/runs/adminRunFormat
+ */
+import { runStateLabel } from '../../../../shared/components/RunStateBadge';
+
+/** The states the list can be filtered by, as the server names them (`LIST_STATES`). */
+export const RUN_LIST_STATES = Object.freeze([
+  'queued',
+  'running',
+  'waiting',
+  'done',
+  'failed',
+  'cancelled',
+  'needs_attention'
+]);
+
+/** The kinds of run the list can be filtered by. */
+export const RUN_LIST_KINDS = Object.freeze(['chat', 'scheduled']);
+
+/** States in which a stop can still change something. */
+const STOPPABLE_STATES = new Set(['queued', 'running', 'waiting']);
+
+/** States after which nothing more happens to the run. */
+const ENDED_STATES = new Set(['done', 'failed', 'cancelled', 'needs_attention']);
+
+/**
+ * The state the row's badge shows (one of `RUN_STATES` of `RunStateBadge`):
+ *
+ * - a stopped run (`cancelled`) is "Stopped";
+ * - a running run whose server process missed its signs of life is "No progress";
+ * - a run that ended because the server stopped (`INTERRUPTED`) is "Interrupted";
+ * - an unattended run that waits while unattended runs are paused is "Paused";
+ * - any other state as the server sends it.
+ *
+ * @param {Object} run - A row of the list
+ * @param {{paused?: boolean}|null} [pause] - `unattendedPause` of the list
+ * @returns {string}
+ */
+export function runBadgeState(run, pause = null) {
+  if (!run) return 'unknown';
+  if (run.state === 'cancelled') return 'stopped';
+  if (run.state === 'running' && run.stalled) return 'stalled';
+  if (run.state === 'failed' && run.endReason === 'INTERRUPTED') return 'interrupted';
+  if (run.state === 'queued' && pause?.paused && run.pool === 'unattended') return 'paused';
+  return run.state;
+}
+
+/** Whether a stop of the run can still change something. */
+export function isStoppable(run) {
+  return Boolean(run) && STOPPABLE_STATES.has(run.state) && !run.cancelRequested;
+}
+
+/** Whether the run has ended. */
+export function hasEnded(run) {
+  return Boolean(run) && ENDED_STATES.has(run.state);
+}
+
+/**
+ * The kind of a run in words. One static `t()` call per kind, so the check of
+ * the translation keys sees every key.
+ *
+ * @param {Function} t
+ * @param {string|null} kind
+ * @returns {string}
+ */
+export function runKindLabel(t, kind) {
+  switch (kind) {
+    case 'chat':
+      return t('admin.runs.kinds.chat', 'Chat answer');
+    case 'scheduled':
+      return t('admin.runs.kinds.scheduled', 'Scheduled task');
+    default:
+      return kind || '—';
+  }
+}
+
+/** The badge state of each state of the state filter. */
+const FILTER_BADGE_STATES = Object.freeze({ cancelled: 'stopped' });
+
+/**
+ * A state of the state filter in words: the text of its badge, so the filter and the table
+ * name a state the same way.
+ *
+ * @param {Function} t
+ * @param {string} state - One of {@link RUN_LIST_STATES}
+ * @returns {string}
+ */
+export function runFilterStateLabel(t, state) {
+  return runStateLabel(t, FILTER_BADGE_STATES[state] ?? state) ?? state;
+}
+
+/**
+ * Why a run ended, in words, or the code as the server sent it for a code this
+ * page does not know.
+ *
+ * @param {Function} t
+ * @param {string|null} code - `endReason`
+ * @returns {string|null}
+ */
+export function runEndReasonLabel(t, code) {
+  switch (code) {
+    case null:
+    case undefined:
+    case '':
+      return null;
+    case 'DONE':
+      return t('admin.runs.endReasons.DONE', 'It finished');
+    case 'CANCELLED':
+    case 'ABORTED':
+      return t('admin.runs.endReasons.CANCELLED', 'It was stopped');
+    case 'PAUSED':
+      return t('admin.runs.endReasons.PAUSED', 'It waits for an answer');
+    case 'INTERRUPTED':
+      return t(
+        'admin.runs.endReasons.INTERRUPTED',
+        'The server stopped while it ran, and it could not be continued'
+      );
+    case 'PICKUP_LIMIT':
+      return t(
+        'admin.runs.endReasons.PICKUP_LIMIT',
+        'The server stopped while it ran more often than it allows'
+      );
+    case 'UNKNOWN_OUTCOME':
+      return t(
+        'admin.runs.endReasons.UNKNOWN_OUTCOME',
+        'The server stopped during an action whose outcome is not known; its owner decides what happens'
+      );
+    case 'RUN_FAILED':
+    case 'RUN_CRASHED':
+      return t('admin.runs.endReasons.RUN_FAILED', 'It ended with an error');
+    case 'BUDGET_EXHAUSTED':
+      return t('admin.runs.endReasons.BUDGET_EXHAUSTED', 'It used up its limit');
+    case 'PRINCIPAL_DELETED':
+      return t('admin.runs.endReasons.PRINCIPAL_DELETED', 'The user it ran as was deleted');
+    case 'TASK_DELETED':
+      return t('admin.runs.endReasons.TASK_DELETED', 'Its scheduled task was deleted');
+    default:
+      return code;
+  }
+}
+
+/**
+ * The parts of the id of the server process that picked a run up
+ * (`<start>:<number>:<pid>`), or null for an id of another shape.
+ *
+ * @param {string|null} worker
+ * @returns {{start: string, number: string, pid: string}|null}
+ */
+export function processParts(worker) {
+  if (typeof worker !== 'string') return null;
+  const match = /^([^:]+):(\d+):(\d+)$/.exec(worker);
+  return match ? { start: match[1], number: match[2], pid: match[3] } : null;
+}
+
+/**
+ * A duration in words: "45 s", "12 min", "2 h 5 min", "3 d 4 h".
+ *
+ * @param {number} ms
+ * @returns {string} empty for a value that is not a duration
+ */
+export function formatElapsed(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  const seconds = Math.floor(ms / 1000);
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
+}
+
+/**
+ * How long a run took, or runs so far: from its creation to now, or to its last
+ * sign of life once it ended.
+ *
+ * @param {Object} run
+ * @param {number} [now]
+ * @returns {number|null} ms
+ */
+export function elapsedMs(run, now = Date.now()) {
+  const created = Date.parse(run?.createdAt || '');
+  if (!Number.isFinite(created)) return null;
+  const end = hasEnded(run) ? Date.parse(run.lastActivityAt || '') : now;
+  if (!Number.isFinite(end)) return null;
+  return Math.max(0, end - created);
+}
+
+/**
+ * Who a run runs as, in words.
+ *
+ * @param {Function} t
+ * @param {{type: string|null, id: string|null}|null} principal
+ * @returns {string}
+ */
+export function principalLabel(t, principal) {
+  if (!principal?.id) return '—';
+  switch (principal.type) {
+    case 'user':
+      return principal.id;
+    case 'anonymous':
+      return t('admin.runs.principal.anonymous', 'Anonymous visitor ({{id}})', {
+        id: principal.id
+      });
+    default:
+      return principal.type ? `${principal.id} (${principal.type})` : principal.id;
+  }
+}

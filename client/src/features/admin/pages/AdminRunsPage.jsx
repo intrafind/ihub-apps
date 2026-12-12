@@ -1,0 +1,538 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
+import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
+import { useCursorPager } from '../../../shared/hooks/useCursorPager';
+import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+import { FeatureFlags } from '../../../../../shared/featureFlags.js';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import RunStateBadge from '../../../shared/components/RunStateBadge';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import AdminBreadcrumb from '../components/AdminBreadcrumb';
+import { DataTable, FilterSelect, SearchInput } from '../components/data-table';
+import { useFilterParams } from '../hooks/useFilterState';
+import { useConfirmAction } from '../hooks/useConfirmAction';
+import { CHECKBOX_CLASS, SECONDARY_BUTTON_CLASS } from '../components/formStyles';
+import UnattendedPauseCard from '../components/runs/UnattendedPauseCard';
+import RunDetailDrawer from '../components/runs/RunDetailDrawer';
+import {
+  RUN_LIST_KINDS,
+  RUN_LIST_STATES,
+  elapsedMs,
+  formatElapsed,
+  isStoppable,
+  principalLabel,
+  runBadgeState,
+  runFilterStateLabel,
+  runKindLabel
+} from '../components/runs/adminRunFormat';
+import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
+
+const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
+const DEFAULT_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = Math.max(...PAGE_SIZE_OPTIONS);
+
+/** Error codes of a stop that mean the list on screen is out of date. */
+const STALE_RUN_CODES = new Set(['RUN_NOT_ACTIVE', 'NOT_FOUND']);
+
+/** The filters the page keeps in the query string, as the API names them. */
+const FILTER_PARAMS = ['kind', 'state', 'user', 'needsAttention'];
+
+/**
+ * The query of the list call for the filters in the URL: the same names, so a shared link and
+ * the table never disagree. A value the API would refuse is left out rather than sent.
+ *
+ * @param {(name: string) => string} get - Reads a parameter of the page's URL
+ * @returns {URLSearchParams}
+ */
+export function runListQuery(get) {
+  const params = new URLSearchParams();
+  const kind = get('kind');
+  if (RUN_LIST_KINDS.includes(kind)) params.set('kind', kind);
+  const state = get('state');
+  if (RUN_LIST_STATES.includes(state)) params.set('state', state);
+  const user = get('user').trim();
+  if (user && !/\s/.test(user)) params.set('user', user);
+  if (get('needsAttention') === 'true') params.set('needsAttention', 'true');
+  return params;
+}
+
+/**
+ * Admin → Runs (`/admin/runs`): every run on the run service (scheduled runs, and chat answers
+ * that continue on the server), with an audited stop, and the pause of unattended runs before an
+ * upgrade. Reads only `GET /api/admin/runs` and its actions (`_cancel`, `_pause-unattended`,
+ * `_resume`); the details of a run open in a drawer. Workflow runs of the old engine are not on
+ * the run service and keep their own page, linked here as legacy.
+ *
+ * An admin can stop any run, but never write into one: the page has no message field.
+ */
+function AdminRunsPage() {
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
+  const { platformConfig } = usePlatformConfig();
+  // The same rule as the Workflows item of the admin sidebar: the executions page answers only
+  // while its admin page and the workflows feature are on.
+  const showLegacyLink =
+    platformConfig?.admin?.pages?.workflows !== false &&
+    new FeatureFlags(platformConfig).isEnabled('workflows', false);
+  const headingRef = useRef(null);
+  // The element inside the details drawer that gets focus after a stop started there.
+  const drawerFocusRef = useRef(null);
+  // The number of the latest list call: an older answer that arrives later is dropped.
+  const loadSeqRef = useRef(0);
+  const announce = useAnnounce();
+
+  const [items, setItems] = useState([]);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [pause, setPause] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+  const { requestConfirm, dialogProps } = useConfirmAction();
+
+  const defaults = useMemo(() => ({ pageSize: String(DEFAULT_PAGE_SIZE) }), []);
+  const { get, setMany } = useFilterParams(defaults);
+  const pageSize = Math.min(
+    MAX_PAGE_SIZE,
+    Math.max(1, Number.parseInt(get('pageSize'), 10) || DEFAULT_PAGE_SIZE)
+  );
+  const filterQuery = runListQuery(get).toString();
+  const anyFilter = FILTER_PARAMS.some(name => get(name) !== '');
+
+  // A new filter or page size starts again at the first page.
+  const { cursor, page, hasPrevious, goNext, goPrevious } = useCursorPager(
+    `${filterQuery}|${pageSize}`
+  );
+
+  // Only the answer of the latest call is shown: with a filter typed letter by letter, a page
+  // turned or a stop, an earlier call can come back last and would show another query's rows.
+  const load = useCallback(async () => {
+    loadSeqRef.current += 1;
+    const seq = loadSeqRef.current;
+    const isLatest = () => loadSeqRef.current === seq;
+    setLoading(true);
+    setError(null);
+    try {
+      const params = new URLSearchParams(filterQuery);
+      params.set('limit', String(pageSize));
+      if (cursor) params.set('cursor', cursor);
+      const response = await makeAdminApiCall(`/admin/runs?${params.toString()}`);
+      if (!isLatest()) return;
+      setItems(response.data.items || []);
+      setNextCursor(response.data.nextCursor || null);
+      setPause(response.data.unattendedPause ?? null);
+      setNow(Date.now());
+    } catch (err) {
+      if (isLatest()) setError(getAdminApiErrorMessage(err));
+    } finally {
+      if (isLatest()) setLoading(false);
+    }
+  }, [filterQuery, pageSize, cursor]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // A list call still running when the page goes away is not shown.
+  useEffect(
+    () => () => {
+      loadSeqRef.current += 1;
+    },
+    []
+  );
+
+  const showNotice = useCallback(
+    text => {
+      setNotice(text);
+      // Said once through the page's one live region; the line under the card shows it.
+      announce(text);
+    },
+    [announce]
+  );
+
+  const selected = selectedId ? items.find(item => item.runId === selectedId) || null : null;
+
+  /**
+   * Asks to stop `run`, and stops it on confirm.
+   *
+   * @param {Object} run - A row of the list
+   * @param {{ current: (HTMLElement|null) }} [focusTarget] - Gets focus after the stop: the page
+   *   heading for a stop from the table, an element of the drawer for a stop from the drawer,
+   *   which stays open
+   */
+  const stopRun = useCallback(
+    (run, focusTarget = headingRef) => {
+      setNotice(null);
+      requestConfirm({
+        title: t('admin.runs.stop.confirmTitle', 'Stop this run of {{user}}?', {
+          user: principalLabel(t, run.principal)
+        }),
+        message: t(
+          'admin.runs.stop.confirmMessage',
+          '{{kind}}, started {{started}}. It stops at its next step, together with the runs it started. Nothing it did so far is undone.',
+          {
+            kind: runKindLabel(t, run.kind),
+            started: formatDateTime(run.createdAt, language)
+          }
+        ),
+        consequences: [
+          t(
+            'admin.runs.stop.confirmAudit',
+            'The stop is recorded in the audit log with your name, the run and the user it runs as.'
+          )
+        ],
+        confirmLabel: t('admin.runs.stop.confirm', 'Stop run'),
+        danger: true,
+        // The Stop button goes away with the run's new state.
+        focusAfterSuccess: focusTarget,
+        action: async () => {
+          let response;
+          try {
+            response = await makeAdminApiCall(
+              `/admin/runs/${encodeURIComponent(run.runId)}/_cancel`,
+              { method: 'POST' }
+            );
+          } catch (err) {
+            // The run ended or is gone meanwhile: the list shows it as it is now, and the
+            // dialog still shows the server's answer.
+            if (STALE_RUN_CODES.has(err?.response?.data?.code)) await load();
+            throw err;
+          }
+          const children = response.data?.children?.length || 0;
+          showNotice(
+            children > 0
+              ? t('admin.runs.stop.doneWithChildren', {
+                  count: children,
+                  defaultValue_one: 'The run and {{count}} run it started were stopped.',
+                  defaultValue_other: 'The run and {{count}} runs it started were stopped.'
+                })
+              : t('admin.runs.stop.done', 'The run was stopped.')
+          );
+          await load();
+        }
+      });
+    },
+    [requestConfirm, t, language, load, showNotice]
+  );
+
+  // From the drawer, focus stays inside it (it stays open, without its Stop button); if the
+  // run left the list meanwhile and the drawer closed, it goes to the page heading.
+  const drawerFocusTarget = useMemo(
+    () => ({
+      get current() {
+        return drawerFocusRef.current || headingRef.current;
+      }
+    }),
+    []
+  );
+  const stopRunFromDrawer = useCallback(
+    run => stopRun(run, drawerFocusTarget),
+    [stopRun, drawerFocusTarget]
+  );
+
+  const onPauseChanged = useCallback(
+    next => {
+      setPause(next);
+      showNotice(
+        next?.paused
+          ? t('admin.runs.pause.done', 'Unattended runs are paused.')
+          : t('admin.runs.resume.done', 'Unattended runs are resumed.')
+      );
+      return load();
+    },
+    [load, t, showNotice]
+  );
+
+  const kindOptions = [
+    { value: '', label: t('admin.runs.filters.allKinds', 'All kinds') },
+    ...RUN_LIST_KINDS.map(kind => ({ value: kind, label: runKindLabel(t, kind) }))
+  ];
+  const stateOptions = [
+    { value: '', label: t('admin.runs.filters.allStates', 'All states') },
+    ...RUN_LIST_STATES.map(state => ({ value: state, label: runFilterStateLabel(t, state) }))
+  ];
+
+  const columns = [
+    {
+      key: 'user',
+      header: t('admin.runs.columns.user', 'User'),
+      sortable: true,
+      sortAccessor: run => run.principal?.id ?? '',
+      maxWidth: 'sm',
+      truncate: true,
+      render: run => <span title={run.principal?.id}>{principalLabel(t, run.principal)}</span>
+    },
+    {
+      key: 'target',
+      header: t('admin.runs.columns.target', 'Chat or task'),
+      maxWidth: 'sm',
+      render: run =>
+        run.taskId ? (
+          <div className="min-w-0">
+            <span className="block">{runKindLabel(t, 'scheduled')}</span>
+            <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {run.taskId}
+            </span>
+          </div>
+        ) : run.chatId ? (
+          <div className="min-w-0">
+            <span className="block">
+              {run.appId
+                ? t('admin.runs.target.chatInApp', 'Chat in {{app}}', { app: run.appId })
+                : t('admin.runs.target.chat', 'Chat')}
+            </span>
+            <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {run.chatId}
+            </span>
+          </div>
+        ) : (
+          '—'
+        )
+    },
+    {
+      key: 'kind',
+      header: t('admin.runs.columns.kind', 'Kind'),
+      hideBelow: 'lg',
+      render: run => runKindLabel(t, run.kind)
+    },
+    {
+      key: 'state',
+      header: t('admin.runs.columns.state', 'State'),
+      render: run => <RunStateBadge state={runBadgeState(run, pause)} />
+    },
+    {
+      key: 'createdAt',
+      header: t('admin.runs.columns.started', 'Started'),
+      sortable: true,
+      hideBelow: 'md',
+      render: run => (
+        <time dateTime={run.createdAt || undefined} className="whitespace-nowrap">
+          {formatDateTime(run.createdAt, language) || '—'}
+        </time>
+      )
+    },
+    {
+      key: 'elapsed',
+      header: t('admin.runs.columns.elapsed', 'Elapsed'),
+      sortable: true,
+      sortAccessor: run => elapsedMs(run, now),
+      hideBelow: 'md',
+      render: run => (
+        <span className="whitespace-nowrap">{formatElapsed(elapsedMs(run, now)) || '—'}</span>
+      )
+    },
+    {
+      key: 'lastActivityAt',
+      header: t('admin.runs.columns.lastActivity', 'Last activity'),
+      sortable: true,
+      render: run => (
+        <time
+          dateTime={run.lastActivityAt || undefined}
+          title={formatDateTime(run.lastActivityAt, language)}
+          className="whitespace-nowrap"
+        >
+          {formatRelative(run.lastActivityAt, language, now) || '—'}
+        </time>
+      )
+    }
+  ];
+
+  const actions = [
+    {
+      id: 'details',
+      label: t('admin.runs.details.open', 'Show details'),
+      icon: 'eye',
+      priority: 'primary',
+      onClick: run => setSelectedId(run.runId)
+    },
+    {
+      id: 'stop',
+      label: t('admin.runs.stop.action', 'Stop run…'),
+      icon: 'stop-circle',
+      destructive: true,
+      hidden: run => !isStoppable(run),
+      onClick: run => stopRun(run)
+    }
+  ];
+
+  return (
+    <div
+      className={
+        'bg-gray-50 dark:bg-gray-950 min-h-screen' /* palette-ok: admin page background gray-50/950 as AdminLayout; bg-sunken is gray-900 in dark and no admin role matches */
+      }
+    >
+      <div className="max-w-7xl mx-auto py-8 px-4">
+        <AdminBreadcrumb
+          crumbs={[
+            { label: t('admin.nav.overview', 'Overview'), href: '/admin' },
+            { label: t('admin.nav.runs', 'Runs') }
+          ]}
+        />
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+          <div className="max-w-3xl">
+            <h1
+              ref={headingRef}
+              tabIndex={-1}
+              className="text-2xl font-semibold text-admin-fg dark:text-admin-fg-dark focus:outline-hidden"
+            >
+              {t('admin.runs.title', 'Runs')}
+            </h1>
+            <p className="mt-1 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {t(
+                'admin.runs.intro',
+                'Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.'
+              )}
+            </p>
+            {showLegacyLink && (
+              <p className="mt-1 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                {t(
+                  'admin.runs.legacyIntro',
+                  'Workflow runs of the old engine are not listed here.'
+                )}{' '}
+                <Link
+                  to="/admin/workflows/executions"
+                  className={
+                    'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                  }
+                >
+                  {t('admin.runs.legacyLink', 'Workflow executions (legacy)')}
+                </Link>
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            {t('admin.runs.refresh', 'Refresh')}
+          </button>
+        </div>
+
+        <UnattendedPauseCard pause={pause} onChanged={onPauseChanged} />
+
+        {notice && (
+          <p
+            data-testid="runs-notice"
+            className={
+              'mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-800 dark:bg-green-900/20 dark:text-green-200' /* palette-ok: success notice green-50/900-20 with green-200/800 border and green-800/200 text; bg-success-subtle is green-900 at 30 % and text-success green-700/400 */
+            }
+          >
+            {notice}
+          </p>
+        )}
+
+        <div
+          role="group"
+          aria-label={t('admin.runs.filters.label', 'Filter runs')}
+          className={
+            'mb-4 flex flex-wrap items-center gap-4 rounded-lg border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800' /* palette-ok: fixed admin card surface and border (white/gray-800, gray-200/700); no admin role for them */
+          }
+        >
+          <FilterSelect
+            label={t('admin.runs.filters.kind', 'Kind')}
+            value={get('kind')}
+            onChange={value => setMany({ kind: value })}
+            options={kindOptions}
+          />
+          <FilterSelect
+            label={t('admin.runs.filters.state', 'State')}
+            value={get('state')}
+            onChange={value => setMany({ state: value })}
+            options={stateOptions}
+          />
+          <SearchInput
+            value={get('user')}
+            onChange={value => setMany({ user: value })}
+            placeholder={t('admin.runs.filters.userPlaceholder', 'User ID')}
+            ariaLabel={t('admin.runs.filters.user', 'Only runs of the user with this ID')}
+          />
+          <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+            <input
+              type="checkbox"
+              className={CHECKBOX_CLASS}
+              checked={get('needsAttention') === 'true'}
+              onChange={event => setMany({ needsAttention: event.target.checked ? 'true' : null })}
+            />
+            {t('admin.runs.filters.needsAttention', 'Only runs that need attention')}
+          </label>
+          {anyFilter && (
+            <button
+              type="button"
+              onClick={() => setMany({ kind: null, state: null, user: null, needsAttention: null })}
+              className={
+                'ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+              }
+            >
+              {t('admin.runs.filters.clear', 'Clear filters')}
+            </button>
+          )}
+        </div>
+
+        <DataTable
+          columns={columns}
+          data={items}
+          getRowId={run => run.runId}
+          defaultSort={{ column: 'createdAt', direction: 'desc' }}
+          actions={actions}
+          loading={loading && items.length === 0}
+          error={error}
+          onRetry={load}
+          errorTitle={t('admin.runs.loadError', 'The runs could not be loaded')}
+          pagination={{
+            mode: 'server',
+            total: items.length,
+            page,
+            pageSize,
+            cursorPaging: {
+              hasPrevious,
+              hasNext: Boolean(nextCursor),
+              onPrevious: goPrevious,
+              onNext: () => goNext(nextCursor)
+            },
+            onPageSizeChange: size => setMany({ pageSize: String(size) }),
+            pageSizeOptions: PAGE_SIZE_OPTIONS
+          }}
+          labels={{
+            showing: () =>
+              t('admin.runs.paging.shown', '{{count}} runs on this page', { count: items.length }),
+            rowsPerPage: t('admin.runs.paging.rowsPerPage', 'Rows per page'),
+            previous: t('admin.runs.paging.previous', 'Previous page'),
+            next: t('admin.runs.paging.next', 'Next page'),
+            page: number => t('admin.runs.paging.page', 'Page {{page}}', { page: number })
+          }}
+          empty={{
+            icon: 'inbox',
+            title: anyFilter
+              ? t('admin.runs.emptyFiltered', 'No run on this page matches the filters.')
+              : t('admin.runs.empty', 'No runs right now.'),
+            description: nextCursor
+              ? t(
+                  'admin.runs.emptyMore',
+                  'More runs follow: the server looks at a limited number of runs per page. Use Next page.'
+                )
+              : undefined
+          }}
+        />
+
+        <RunDetailDrawer
+          run={selected}
+          pause={pause}
+          now={now}
+          onClose={() => setSelectedId(null)}
+          onStop={stopRunFromDrawer}
+          focusAfterStopRef={drawerFocusRef}
+        />
+        <ConfirmDialog {...dialogProps} zIndexClassName="z-[60]" />
+      </div>
+    </div>
+  );
+}
+
+export default AdminRunsPage;

@@ -84,6 +84,14 @@
         "client/src/api/endpoints/apps.js"
       ],
       "specs": ["long-turn.spec.js", "steer.spec.js", "smoke.spec.js"]
+    },
+    {
+      "paths": [
+        "client/src/features/admin/pages/AdminRunsPage.jsx",
+        "client/src/features/admin/components/runs/",
+        "server/routes/admin/runs.js"
+      ],
+      "specs": ["admin-runs.spec.js"]
     }
   ],
   "overlays": {
