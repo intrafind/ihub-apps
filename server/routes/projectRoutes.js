@@ -32,6 +32,7 @@ import { ServiceError } from '../utils/ServiceError.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { auditItemName, auditPublished } from '../services/projects/projectAudit.js';
+import { countedAdd } from '../services/projects/itemLinkTelemetry.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolvePrincipal } from '../services/loop/runIdentity.js';
 import runLog from '../services/loop/RunLog.js';
@@ -768,10 +769,14 @@ export default function registerProjectRoutes(app) {
       }
       const body = parseBody(addItemSchema, req);
       const service = getProjectService();
-      const { item, project: stored } = await service.addItem(req.project.id, body, {
-        user: req.user,
-        authorize: req.projectContext.authorize('edit')
-      });
+      const { item, project: stored } = await countedAdd(
+        { kind: body.kind, origin: 'single' },
+        () =>
+          service.addItem(req.project.id, body, {
+            user: req.user,
+            authorize: req.projectContext.authorize('edit')
+          })
+      );
       logAudit({
         req,
         action: 'create',

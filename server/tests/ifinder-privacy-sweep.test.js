@@ -463,12 +463,14 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     }
   );
 
+  // 0 hits is "no matches now", an empty text (K6, S1b); a failure is
+  // classified by its facts, not by its message (SOURCE_FAILED, not SOURCE_GONE).
   test.each([
     ['answers with a hit', 'ok', null],
-    ['finds nothing', 'empty', 'SOURCE_GONE'],
-    ['answers 500', 500, 'SOURCE_GONE'],
-    ['drops the connection', 'reset', 'SOURCE_GONE'],
-    ['finds a document it cannot fetch', 'docs500', 'SOURCE_GONE']
+    ['finds nothing', 'empty', null],
+    ['answers 500', 500, 'SOURCE_FAILED'],
+    ['drops the connection', 'reset', 'SOURCE_FAILED'],
+    ['finds a document it cannot fetch', 'docs500', 'SOURCE_FAILED']
   ])(
     'Given iFinder %s, when a saved search for the sentinel is read for a chat, then the sentinel is nowhere',
     async (_label, how, code) => {
@@ -479,14 +481,15 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
         getItemText(project, project.items[0], { user: ADA, chatId: CHAT, language: 'en' })
       );
       if (code) expect(error?.code).toBe(code);
+      else if (how === 'empty') expect(value.text).toBe('');
       else expect(value.text).toContain('The lease runs a year.');
       expect(where(QUERY)).toEqual(nowhere);
       expect(where(BODY)).toEqual(nowhere);
     }
   );
 
-  test('Given a saved search for the sentinel that finds nothing, when the knowledge provider loads the project, then the unavailable entry does not hold the sentinel in its message', async () => {
-    mode.search = 'empty';
+  test('Given a saved search for the sentinel that iFinder answers with 500, when the knowledge provider loads the project, then the unavailable entry does not hold the sentinel in its message', async () => {
+    mode.search = 500;
     const project = await projectWith([savedSearch]);
     const { value } = await run('knowledge texts', () =>
       providerFor(project).texts(project, { user: ADA, chatId: CHAT, language: 'en' })
@@ -497,20 +500,27 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     expect({ ...where(QUERY), outputs: [] }).toEqual(nowhere);
   });
 
-  test.each([
-    ['finds nothing', 'empty'],
-    ['answers 500', 500]
-  ])(
-    'Given iFinder %s, when IFinderHandler loads a search for the sentinel, then its error does not hold the sentinel',
-    async (_label, how) => {
-      mode.search = how;
-      const { error } = await run('handler', () =>
-        new IFinderHandler().loadContent({ query: QUERY, user: ADA, chatId: CHAT })
-      );
-      expect(error).toBeInstanceOf(Error);
-      expect(where(QUERY)).toEqual(nowhere);
-    }
-  );
+  test('Given iFinder answers 500, when IFinderHandler loads a search for the sentinel, then its error does not hold the sentinel', async () => {
+    mode.search = 500;
+    const { error } = await run('handler', () =>
+      new IFinderHandler().loadContent({ query: QUERY, user: ADA, chatId: CHAT })
+    );
+    expect(error).toBeInstanceOf(Error);
+    expect(where(QUERY)).toEqual(nowhere);
+  });
+
+  test('Given iFinder finds nothing, when IFinderHandler loads a search for the sentinel, then it answers an empty text that does not hold the sentinel', async () => {
+    mode.search = 'empty';
+    const { value, error } = await run('handler', () =>
+      new IFinderHandler().loadContent({ query: QUERY, user: ADA, chatId: CHAT })
+    );
+    expect(error).toBeUndefined();
+    expect(value.content).toBe('');
+    expect(value.metadata.totalFound).toBe(0);
+    // The handler's own answer names the search (`metadata.searchQuery`) for
+    // its caller; no side channel does.
+    expect({ ...where(QUERY), outputs: [] }).toEqual(nowhere);
+  });
 
   test('Given a saved search for the sentinel, when it is added, renamed, given a new query, refreshed and removed on a user project, then no audit entry or log holds the terms', async () => {
     const created = await h.drive(route.create, {

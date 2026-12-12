@@ -548,10 +548,13 @@ describe('Given an id whose text reads like an error, when iFinder refuses it or
     const failure = await rejectionOf(
       iFinderService.getContent({ documentId: REPORT, user: USER, chatId: CHAT })
     );
-    expect(failure?.message).toBe('iFinder request timed out. Please try again.');
+    // A deadline is a typed failure (`IFinderError`, kind `timeout`), which the
+    // files connector answers with 504.
+    expect(failure).toMatchObject({ kind: 'timeout' });
+    expect(failure?.message).toMatch(/timed out/);
     await expect(
       ifinderFiles.content({ ref: { id: REPORT }, user: USER, format: 'text' })
-    ).rejects.toMatchObject({ status: 500 });
+    ).rejects.toMatchObject({ status: 504 });
   });
 
   test('Given the token step fails, then the failure says authentication failed, whatever the id', async () => {
@@ -565,7 +568,7 @@ describe('Given an id whose text reads like an error, when iFinder refuses it or
     expect(requests).toEqual([]);
   });
 
-  test('Given iFinder cannot be reached, then the failure is a 500 that does not read as a timeout or a refusal', async () => {
+  test('Given iFinder cannot be reached, then the failure is a 502 that does not read as a timeout or a refusal', async () => {
     answer = () =>
       Object.assign(new Error('request to ifinder.test failed, reason: ECONNREFUSED'), {
         name: 'FetchError',
@@ -576,10 +579,12 @@ describe('Given an id whose text reads like an error, when iFinder refuses it or
       iFinderService.getContent({ documentId: MEMO, user: USER, chatId: CHAT })
     );
     expect(failure?.status).toBeUndefined();
+    expect(failure?.kind).not.toBe('timeout');
     expect(failure?.message).not.toMatch(/timed out/);
+    // No readable answer from iFinder: the files connector answers 502.
     await expect(
       ifinderFiles.content({ ref: { id: MEMO }, user: USER, format: 'text' })
-    ).rejects.toMatchObject({ status: 500 });
+    ).rejects.toMatchObject({ status: 502 });
   });
 });
 
