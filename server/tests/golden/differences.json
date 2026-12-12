@@ -272,6 +272,17 @@
       "signedBy": null,
       "signedOn": null,
       "notes": "Re-recorded in run-executor-scheduled (UPDATE_GOLDENS=1 for the six scheduled-task goldens only); approval-denied-headless changed in result and storedMessage only. Release entry: breaking-changes.md, 'Scheduled Runs of Single-Sign-On Users Pause After 30 Days Without Sign-In'; runs as jobs are described in docs/scheduled-tasks.md, 'Exactly one run per slot'."
+    },
+    {
+      "id": "ifinder-search-progress-without-terms",
+      "title": "The progress event of an iFinder search no longer carries the search terms",
+      "state": "proposed",
+      "decision": "Proposed: accept as a removed field. The tool/progress event of an iFinder search (phase ifinder_search) carried the search terms twice, as data.query and as message, to every listener of the run event bus. Search terms are content (control C4, finding K1 of the iFinder project browser, slice S1a), so the event now carries only the phase and data.searchProfile. In the golden six progress events lose data.query and message; no event is added, removed or moved, and nothing the model is sent changes. No client view renders the terms of this event. No option to keep them: a progress event must not be a copy of what the user searched for.",
+      "goldens": ["legacy-workflow/law-consultation-ifinder.json"],
+      "parts": ["envelopes"],
+      "pr": "ifinder-browser-s1a",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }
