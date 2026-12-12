@@ -455,8 +455,8 @@ Users:
   start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
   start). Which step failed is in the audit log (resource `user`) and the server log, never a label
 
-Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns when
-`platform.runs.chatJobs` is on):
+Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns while
+`platform.runs.chatJobs` is on, the default):
 
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the

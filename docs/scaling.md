@@ -345,7 +345,7 @@ workflow still fills in the chat bubble wherever the browser comes back.
 ### A worker that stops responding
 
 Runs that outlive their request (scheduled runs, and chat answers with
-`platform.runs.chatJobs` on) show a sign of life every
+`platform.runs.chatJobs` on, the default) show a sign of life every
 `platform.runs.heartbeatMs` (45 s). A worker that sees no sign of life of a
 run for `platform.runs.takeoverMs` (3 minutes, on its own clock, never by
 comparing clocks) continues it from its journal, as after a restart; a run

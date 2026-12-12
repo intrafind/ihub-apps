@@ -486,7 +486,15 @@ describe('with Accept: text/event-stream', () => {
     expect(res.text).not.toContain('ECONNREFUSED');
   });
 
-  test('a late failure of an older turn never lands on the newer turn’s stream', async () => {
+  test('a late failure of an older turn never lands on the newer turn’s stream (chatJobs off)', async () => {
+    // The v5.7.2 supersede of the app chat POST: the newer turn starts while the older one
+    // still runs. With chatJobs on (the default) it waits for the older one; see below.
+    configCache.setCacheEntry('config/platform.json', {
+      chats: { enabled: true },
+      anonymousAuth: { enabled: true },
+      aiAcknowledgement: { enabled: false },
+      runs: { chatJobs: false }
+    });
     let failA;
     const aFailed = new Promise(resolve => {
       failA = resolve;
@@ -510,6 +518,32 @@ describe('with Accept: text/event-stream', () => {
     expect(bEvents.at(-1)).toBe('run/ended');
     const aEvents = framesOf((await a).text).map(f => f.event);
     expect(aEvents).toEqual(['stream/connected']);
+  });
+
+  test('with chatJobs on, the newer turn starts after the older one failed, and gets none of it', async () => {
+    let started = 0;
+    ChatService.prototype.runTurn = async function (params) {
+      started += 1;
+      if (started > 1) return playTurn(params);
+      // Turn A: holds the chat until the newer message stops it, then fails.
+      turn.calls.push(params);
+      const controller = new AbortController();
+      activeRequests.set(params.chatId, controller);
+      try {
+        await new Promise(resolve => controller.signal.addEventListener('abort', resolve));
+        throw new Error('turn A broke');
+      } finally {
+        if (activeRequests.get(params.chatId) === controller) activeRequests.delete(params.chatId);
+      }
+    };
+    const a = post('chat-overlap-jobs', message(), { accept: SSE });
+    await waitFor(() => turn.calls.length === 1, 'turn A');
+    const b = await post('chat-overlap-jobs', message('again'), { accept: SSE });
+    expect(started).toBe(2);
+    const bEvents = framesOf(b.text).map(f => f.event);
+    expect(bEvents).not.toContain('stream/error');
+    expect(bEvents.at(-1)).toBe('run/ended');
+    await a;
   });
 
   test('closing a temporary chat’s POST aborts its turn', async () => {
