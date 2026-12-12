@@ -112,7 +112,7 @@ Advanced fields are folded away in the wizard.
 | Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
-| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder tool call (advanced) |
+| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. A project's iFinder picker waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
 | Search, Document, Fields, Facets endpoint path | `searchEndpoint`, `documentEndpoint`, `fieldsEndpoint`, `facetsEndpoint` | the iFinder public API paths | Advanced; change only for a non-standard deployment |
 
@@ -501,9 +501,9 @@ operator. The `ifinder-search` skill documents the full grammar with worked exam
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A value that cannot be an id (one with
-  whitespace, or a URL) is rejected before any request; a 404 carries the same hint: search for the
-  document and pass the `id` of the matching hit.
+- `documentId` (required): the `id` of a search hit. A value that cannot be an id (a URL, or one
+  that breaks the [document id rule](#document-ids)) is rejected before any request; a 404 carries
+  the same hint: search for the document and pass the `id` of the matching hit.
 - `maxLength`: maximum characters returned (default 50000). Longer text is cut and `truncated` is
   `true`.
 - `searchProfile`: search profile id.
@@ -528,10 +528,11 @@ Parameters:
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A title, file name or link is rejected with a
-  hint on how to get the id (search, for example `title:"…"`, and take the hit's `id`); the same hint
-  comes back when no document has that id. A hit whose `id` differs from the one asked for is
-  reported as not found rather than returned as the wrong document.
+- `documentId` (required): the `id` of a search hit. A link is rejected with a hint on how to get
+  the id (search, for example `title:"…"`, and take the hit's `id`). A title or file name is looked
+  up as an id (ids may hold spaces) and comes back as not found, with the same hint. A hit whose `id`
+  differs from the one asked for is reported as not found rather than returned as the wrong
+  document.
 - `searchProfile`: search profile id.
 - `returnFields`: fields to return. Defaults to `id`, `title`, `creators`, `owners`, `language`,
   `accessInfo.*`, `mediaType`, `sourceType`, `file.*`, `sourceLocations.*`, `navigationTree`,
@@ -1026,6 +1027,40 @@ the heading `## iFinder corpus map`. Re-run discovery when the index changes sig
 - Limit who can edit the installation (admins) and who may use it (`permissions.integrations`).
 - Long documents are cut at `maxLength`.
 
+### Document ids
+
+iHub accepts every document id iFinder can index, also ids with spaces, quotes, brackets, `:`, `*`
+or `\`. Such ids come from the iFinder Indexing API (custom ids) and from sources such as Confluence
+Data Center. An id is refused with `400` (*Invalid document id: …*) only when it
+
+- is empty, only spaces, or longer than 1,024 characters,
+- holds a control character (a line break, a tab, U+0000-U+001F, U+007F-U+009F), a line or paragraph
+  separator (U+2028, U+2029), an invisible format character (bidi controls such as U+202E or U+2066,
+  zero-width characters such as U+200B, the byte order mark U+FEFF) or broken Unicode (a lone
+  surrogate), or
+- is `.` or `..`.
+
+Spaces around an id are part of it: iHub never trims an id, so the picker looks up and stores the
+same id.
+
+An id is never put into a query as it is. iHub looks a document up with `_id:"<id>"`, the id quoted
+and every query character in it escaped with `\`, exactly as iFinder's own server looks a document
+up by id. So an id such as `a" OR *:*` finds the document with that id and no other. Where an id
+goes into a URL it is URL-encoded. Every lookup also checks that the hit iFinder returns is the
+document asked for.
+
+The text of a document (`getContent`, a project's iFinder items) comes from iFinder's document API.
+Up to iFinder 6.9 that API puts the id into its own query without escaping it, so it may not find a
+document whose id holds spaces or query characters, or may find another one. iHub takes the answer
+only when it names the id asked for; otherwise it answers *Document not found* (`404`) and never
+shows another document's text. A server in front of iFinder (Tomcat, Spring Security) can also refuse
+an id with `/`, `\` or `%` in the URL path, which iHub then reports as not found. Details, metadata
+and the download use iHub's own escaped search and work with every release.
+
+Whether a failure is a `404`, a `403` or a `500` is decided where it happens, never from the text of
+the message, so an id such as `report not found` or `q3 timeout memo` does not change it. Log lines
+name the status and the kind of a failure, never the document id.
+
 ## Troubleshooting
 
 Start with **Test** on the installation (see [Testing the connection](#testing-the-connection)). The
@@ -1049,20 +1084,28 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
+| `400` *Invalid document id: …* | The id is empty, only spaces, over 1,024 characters, holds a control, line-separator or invisible format character or broken Unicode, or is `.` or `..` (see [Document ids](#document-ids)) | Pass the hit's `id` as iFinder returns it, without line breaks or invisible characters added |
 | `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` on a project's iFinder picker or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
+| `400 VALIDATION_FAILED` with `errors[0].pointer: "/q"` on a project's iFinder picker | iFinder cannot parse the search query | Fix the query syntax (unbalanced quotes or parentheses, a bad field name) |
+| `429 RATE_LIMITED` / `503 SERVICE_UNAVAILABLE` with `Retry-After` | iFinder is busy or not available; iHub passes on iFinder's `Retry-After` (5 seconds when iFinder sends none) | Try again after that time; check iFinder's load |
+| `502 UPSTREAM_ERROR` (`details.reason`: `upstream`, `unreachable`, `tls`, `unreadable`) / `504 TIMEOUT` | iFinder failed with another status, could not be reached, refused the certificate, sent an unreadable answer, or did not answer in time. A project's iFinder picker waits at most 10 seconds, also for the user's profile list: a list cut off then is a `504`, not the configured default | Run **Test**; for `tls` check the SSL whitelist; for `504` check iFinder's load. Raising **Request timeout (ms)** helps a chat, but not a picker beyond 10 seconds |
+| A project's iFinder item is unavailable: `SOURCE_GONE`, `SOURCE_FORBIDDEN`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `SOURCE_TIMEOUT` or `SOURCE_FAILED` | iFinder answered 404, refused (401/403), the item's stored search profile is not available to the reader, iFinder did not answer in time, or failed otherwise. A saved search without matches is not an error: it reads as empty | Check the document and the profile in iFinder; `ihub.projects.items.unreadable` counts these by reason |
+| A user's profile list reads as refused for a minute after a fix in iFinder | iHub remembers iFinder's 403 on the profile list for 60 seconds | Wait a minute, or restart to clear it |
 | Search returns nothing for a filter | Filter on a field without `.keyword`, or wrong casing of a value | Use `getFields` and `getFacetValues` |
 | *iFinder requires sign-in via …* and other token-exchange messages | Token exchange mode | See [Token exchange errors](ifinder-oidc-jwt.md#token-exchange-errors) |
 | *Tool 'iassistant__ask' not found* | iAssistant installation missing, disabled or not bound | Check the installation is enabled, the app binds it with `ask`, and the user's group may use it |
 | iAssistant model not found | `iassistant-conversation` missing or disabled | Make sure `contents/models/iassistant-conversation.json` exists with `"enabled": true` |
 
 To follow a request in the server log, raise `logging.level` to `debug` and look for entries of
-component `IFinderService` ("Searching in profile", with the user id, the profile and the length of
-the search terms; "Fetching content for document", with `operation: content` and the profile) and
+component `IFinderService` ("Searching in profile", with the length of the search terms; "Fetching content for document", with `operation: content`) and
 `iFinderJwt` ("Generating iFinder JWT", with the user id, scope and issuer; "iFinder JWT payload and
 sign options"). A failed search is logged as an error ("Error fetching search results") with the
-profile and the HTTP status iFinder answered; a failed document read ("Content fetch error") with
+HTTP status iFinder answered; a failed document read ("Content fetch error") with
 the status or the network error code.
+
+Every response carries an `X-Request-Id` header, and every error body the same id as `requestId`.
+Ask a user for it, then search the server log for that `requestId`.
 
 The log never holds the search terms, the body of an iFinder error answer, the JWT subject (the
 user's e-mail or login name) or a document id: match a log entry to a user by the user id, and to a

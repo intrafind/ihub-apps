@@ -371,13 +371,17 @@ function useIFinderProfiles(fetchProfiles) {
   const [listing, setListing] = useState(null);
   useEffect(() => {
     if (typeof fetchProfiles !== 'function') return undefined;
-    let active = true;
-    fetchProfiles()
-      .then(result => active && setListing(result))
-      .catch(() => active && setListing({ profiles: [], defaultProfile: null, fixed: false }));
-    return () => {
-      active = false;
-    };
+    // Closing the picker cancels the request, and the server stops its
+    // iFinder request with it. A cancelled request sets nothing.
+    const controller = new AbortController();
+    fetchProfiles({ signal: controller.signal })
+      .then(result => !controller.signal.aborted && setListing(result))
+      .catch(
+        () =>
+          !controller.signal.aborted &&
+          setListing({ profiles: [], defaultProfile: null, fixed: false })
+      );
+    return () => controller.abort();
   }, [fetchProfiles]);
   return listing;
 }
@@ -457,9 +461,11 @@ function IFinderProfileSelect({ id, listing, value, onChange }) {
  * @param {Object} props
  * @param {Object} props.draft
  * @param {(changes: Object) => void} props.update
- * @param {(query: string, options?: {profile?: string}) => Promise<Array<Object>>} props.searchIFinder
- * @param {() => Promise<Object>} [props.fetchProfiles] - The caller's search profiles;
- *   without it the default profile is searched.
+ * @param {(query: string, options: {profile?: string, signal: AbortSignal}) => Promise<Array<Object>>} props.searchIFinder
+ *   - `signal` fires when the search is no longer wanted: the picker closed, the profile
+ *   changed, or a new search replaced it.
+ * @param {(options: {signal: AbortSignal}) => Promise<Object>} [props.fetchProfiles] - The
+ *   caller's search profiles; without it the default profile is searched.
  * @param {(error: Error) => string} props.errorMessage
  * @returns {JSX.Element}
  */
@@ -477,24 +483,49 @@ export function IFinderDocumentPicker({
   const [error, setError] = useState(null);
   const profiles = useIFinderProfiles(fetchProfiles);
   useInitialProfile(profiles, draft, update);
+  /** The running search: what it asks for, and how to cancel it. */
+  const runningRef = useRef(null);
+
+  // Closing the picker cancels the running search; the server then stops
+  // its iFinder request too.
+  useEffect(() => () => runningRef.current?.controller.abort(), []);
+
+  /** Cancel the running search: its answer is no longer wanted. */
+  const cancelSearch = () => {
+    runningRef.current?.controller.abort();
+    runningRef.current = null;
+    setSearching(false);
+  };
 
   const search = async () => {
+    const terms = query.trim();
     // Enter in the field reaches here too, not only the (disabled) button.
-    if (!query.trim() || searching) return;
+    if (!terms) return;
+    const asked = `${draft.searchProfile || ''}\u0000${terms}`;
+    // The same search again while it runs is not sent twice.
+    if (runningRef.current?.asked === asked) return;
+    // A new search replaces the running one, which is cancelled.
+    runningRef.current?.controller.abort();
+    const controller = new AbortController();
+    runningRef.current = { asked, controller };
     setSearching(true);
     setError(null);
     try {
-      setResults(
-        await searchIFinder(
-          query.trim(),
-          draft.searchProfile ? { profile: draft.searchProfile } : undefined
-        )
-      );
+      const found = await searchIFinder(terms, {
+        ...(draft.searchProfile ? { profile: draft.searchProfile } : {}),
+        signal: controller.signal
+      });
+      if (!controller.signal.aborted) setResults(found);
     } catch (err) {
+      // A cancelled search is no error: a newer one or nothing waits for it.
+      if (controller.signal.aborted) return;
       setResults([]);
       setError(errorMessage(err));
     } finally {
-      setSearching(false);
+      if (runningRef.current?.controller === controller) {
+        runningRef.current = null;
+        setSearching(false);
+      }
     }
   };
 
@@ -505,7 +536,9 @@ export function IFinderDocumentPicker({
         listing={profiles}
         value={draft.searchProfile}
         onChange={searchProfile => {
-          // A hit of another profile is not offered under this one.
+          // A hit of another profile is not offered under this one, and a
+          // search still running in the old profile is cancelled.
+          cancelSearch();
           setResults(null);
           update({ searchProfile, documentId: '', documentTitle: '' });
         }}

@@ -27,6 +27,7 @@ import {
 } from '../../services/integrations/scopes/index.js';
 import { isValidId, sanitizeLanguageCode } from '../../utils/pathSecurity.js';
 import { findByIdCaseInsensitive, hasIdCaseInsensitive } from '../../utils/resourceLookup.js';
+import { requestSignal } from '../../utils/requestSignal.js';
 
 const router = express.Router();
 
@@ -74,6 +75,28 @@ async function resolveContext(req) {
   };
 }
 
+/**
+ * Answers with what `build` resolves to. Once the client has left, a failure
+ * of `build` is dropped: the profile read ends with the client's signal
+ * (`iFinderScopes.listScopes`), and there is nobody left to answer, so it is
+ * not an error to log.
+ *
+ * @param {import('express').Response} res
+ * @param {AbortSignal} signal - The client's {@link requestSignal}.
+ * @param {() => Promise<object>} build
+ * @returns {Promise<void>}
+ */
+async function answer(res, signal, build) {
+  let body;
+  try {
+    body = await build();
+  } catch (error) {
+    if (signal.aborted) return;
+    throw error;
+  }
+  res.json(body);
+}
+
 /** One integration's picker entry. */
 async function describe(provider, { req, app, model, language, signal }) {
   const listing = await provider.listScopes({ user: req.user, app, model, language, signal });
@@ -92,15 +115,6 @@ async function describe(provider, { req, app, model, language, signal }) {
     source: listing.source,
     ...(listing.hint ? { hint: listing.hint } : {})
   };
-}
-
-/** An AbortSignal that fires when the client goes away before the answer. */
-function requestSignal(res) {
-  const controller = new AbortController();
-  res.on('close', () => {
-    if (!res.writableEnded) controller.abort();
-  });
-  return controller.signal;
 }
 
 /**
@@ -147,12 +161,13 @@ function requestSignal(res) {
 router.get('/scopes', authRequired, async (req, res) => {
   const context = await resolveContext(req);
   const signal = requestSignal(res);
-  const integrations = await Promise.all(
-    applicableScopeProviders(context).map(provider =>
-      describe(provider, { req, ...context, signal })
+  await answer(res, signal, async () => ({
+    items: await Promise.all(
+      applicableScopeProviders(context).map(provider =>
+        describe(provider, { req, ...context, signal })
+      )
     )
-  );
-  res.json({ items: integrations });
+  }));
 });
 
 /**
@@ -200,7 +215,8 @@ router.get('/:integrationId/scopes', authRequired, async (req, res) => {
   if (!applicableScopeProviders(context).includes(provider)) {
     throw new ServiceError('NOT_FOUND', 'Integration not found');
   }
-  res.json(await describe(provider, { req, ...context, signal: requestSignal(res) }));
+  const signal = requestSignal(res);
+  await answer(res, signal, () => describe(provider, { req, ...context, signal }));
 });
 
 export default router;
