@@ -29,6 +29,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import { jest } from '@jest/globals';
 
+/** Escapes every regular-expression metacharacter, backslash included. */
+const escapeRegExp = text => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
 const { createHarness } = await import('./helpers/ifinderTierHarness.js');
 const ADA = { id: 'user-ada', name: 'Ada', email: 'ada@example.com', groups: ['authenticated'] };
 const h = await createHarness({ users: [ADA] });
@@ -389,7 +392,7 @@ describe('the query parameters (golden)', () => {
       }).toString();
       expect(query).toContain(`&sPath=Wiki%1F${encoded}&`);
       expect(query).toMatch(
-        new RegExp(`&sFilter0=%2B%2Bcreators.keyword%7C%5B${encoded.replace(/[*?]/g, '\\$&')}%5D$`)
+        new RegExp(`&sFilter0=%2B%2Bcreators.keyword%7C%5B${escapeRegExp(encoded)}%5D$`)
       );
     }
   );
