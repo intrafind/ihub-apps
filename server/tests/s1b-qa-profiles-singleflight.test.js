@@ -132,13 +132,16 @@ test.describe('Given callers share one profile read, then one caller leaving nev
       baseUrl: BASE_URL,
       signal: AbortSignal.timeout(20)
     });
-    const patient = profiles.getUserSearchProfiles({ user: ADA, baseUrl: BASE_URL });
-    await until(() => scripted.calls.length === 1);
-
-    await assert.rejects(
+    // Checked from the start: on a loaded machine the 20 ms run out before the
+    // shared request is made, and a rejection nobody handles yet fails the run.
+    const hurriedTimesOut = assert.rejects(
       hurried,
       error => error instanceof IFinderError && error.kind === 'timeout'
     );
+    const patient = profiles.getUserSearchProfiles({ user: ADA, baseUrl: BASE_URL });
+    await until(() => scripted.calls.length === 1);
+
+    await hurriedTimesOut;
     scripted.answer(0, listing(['standard']));
     const list = await patient;
     assert.deepEqual(
