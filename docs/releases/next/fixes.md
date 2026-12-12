@@ -4,12 +4,14 @@
 
 **For:** users · admins
 
-From a source card or a project, a document of type HTML, SVG, XML or JavaScript opened in the
-browser tab. A script inside it could run on iHub's address.
+From a source card, a project or a Jira attachment link, a document of type HTML, SVG, XML or
+JavaScript opened in the browser tab. A script inside it could run on iHub's address.
 
-- Such documents from iFinder or any other connected system now download as a file. A sandbox
-  keeps a script from running even when the browser opens it.
-- Images, PDF, plain text, audio and video still open in the tab.
+- Such documents from iFinder, Jira or any other connected system now download as a file. A
+  sandbox keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab. Of Jira attachments, only PNG,
+  JPEG, GIF and WebP images open there; other images download.
+- A Jira attachment whose name holds quotes or umlauts now downloads under its real name.
 
 ## iFinder: a document id can no longer widen a search to other documents
 

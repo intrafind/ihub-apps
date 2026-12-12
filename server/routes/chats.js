@@ -174,9 +174,9 @@ async function resolveOwnerId(user) {
 /**
  * Download name of a chat's artifact archive: its title, made file-safe.
  *
- * Cut by code point and with lone surrogates replaced: a title cut in the
- * middle of an emoji is not encodable, and `buildContentDisposition` would
- * throw on it.
+ * Cut by code point and with lone surrogates replaced by `_`: half an emoji
+ * is no character of its own (`buildContentDisposition` would put U+FFFD in
+ * its place).
  *
  * @param {Object|null} chat
  * @returns {string}
