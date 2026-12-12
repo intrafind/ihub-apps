@@ -244,7 +244,10 @@ async function errorLines(errors) {
 test('an Error logged alone inside a run keeps its message, name and stack', async () => {
   const plain = new Error('offline');
   const own = Object.assign(new Error('refused'), { code: 'ECONNREFUSED', kind: 'mine' });
-  const [first, second] = await errorLines([plain, own]);
+  // In clear mode the request's user is on the line as userId, so the test
+  // also shows that the request context is still merged into such a line.
+  configureIdentity({ spans: { userIdMode: 'clear' } });
+  const [first, second] = await errorLines([plain, own]).finally(resetIdentityForTests);
   assert.equal(first.message, 'offline');
   assert.equal(first.name, 'Error');
   assert.match(first.stack, /offline/);

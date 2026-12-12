@@ -38,6 +38,7 @@
  */
 import crypto from 'node:crypto';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { sameId } from '../../utils/resourceDependants.js';
 import { pausedTurnQuestion, pausedTurnTranscript } from './chatToolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
@@ -327,7 +328,7 @@ function makeCommit({ repository, chatId, stored, user, connectedIntegration, re
       component: COMPONENT,
       chatId,
       recordId: taken.id,
-      userId: user.id,
+      ...userLogFields(user.id),
       integration: connectedIntegration,
       toolIds: calls.map(c => c.toolId)
     });
