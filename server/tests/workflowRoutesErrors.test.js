@@ -32,11 +32,11 @@ jest.unstable_mockModule('../services/workflow/ExecutionRegistry.js', () => ({
   getExecutionRegistry: () => registry,
   default: class {}
 }));
-const webhooks = { ref: null };
+const webhooks = { ref: null, fired: undefined };
 jest.unstable_mockModule('../services/workflow/triggers/TriggerManager.js', () => ({
   getTriggerManager: () => ({
     getWebhookTrigger: () => webhooks.ref,
-    fireTrigger: async () => {}
+    fireTrigger: async () => webhooks.fired
   })
 }));
 const realSse = await import('../utils/sseChannel.js');
@@ -248,6 +248,19 @@ describe('workflow webhook route', () => {
       detail: 'Invalid JSON body',
       code: 'BAD_REQUEST'
     });
+  });
+
+  it('answers 503 UNATTENDED_RUNS_PAUSED while an admin paused unattended runs', async () => {
+    webhooks.ref = { trigger: { config: { secret: 's' }, verifyRawSignature: () => true } };
+    webhooks.fired = { held: true };
+    try {
+      const res = await hook().send('{}').expect(503);
+      expect(res.body.code).toBe('UNATTENDED_RUNS_PAUSED');
+      expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    } finally {
+      webhooks.fired = undefined;
+    }
+    await hook().send('{}').expect(204);
   });
 
   it('pages my executions by cursor as { items, nextCursor }', async () => {

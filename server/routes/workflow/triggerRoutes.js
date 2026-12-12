@@ -47,6 +47,9 @@ export function registerTriggerRoutes(app) {
    * signatures from third-party services like GitHub).
    *
    * The parsed body is passed as initialData to the workflow.
+   *
+   * While an admin has paused unattended runs the webhook starts nothing and
+   * answers 503 `UNATTENDED_RUNS_PAUSED`; the payload is not kept.
    */
   app.post(
     buildServerPath('/api/workflows/:workflowId/webhooks/:triggerId'),
@@ -100,11 +103,21 @@ export function registerTriggerRoutes(app) {
       }
 
       // The registered ID, which can differ in case from the URL's.
-      await triggerManager.fireTrigger(webhookRef.workflowId, {
+      const fired = await triggerManager.fireTrigger(webhookRef.workflowId, {
         id: req.params.triggerId,
         type: 'webhook',
         initialData
       });
+      // An admin paused unattended runs: nothing starts, and nothing is kept.
+      // A sender that retries on 503 sends it again later; one that does not
+      // loses the event (holding webhooks instead is open with the product
+      // owner).
+      if (fired?.held) {
+        throw new ServiceError(
+          'UNATTENDED_RUNS_PAUSED',
+          'Unattended runs are paused by an administrator; send the webhook again later'
+        );
+      }
 
       res.status(204).end();
     }

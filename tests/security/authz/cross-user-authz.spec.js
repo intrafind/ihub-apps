@@ -252,7 +252,7 @@ const LISTS = [
   { url: '/api/integrations/requests' },
   { url: '/api/tools-service/jobs' },
   { url: '/api/usage/me' },
-  { url: '/api/runs' },
+  { url: '/api/admin/runs' },
   { url: '/api/eu-ai-act/acknowledgements/me' }
 ];
 
@@ -672,8 +672,8 @@ test("bob cannot attach feedback to alice's run or take her short-link code", as
 
 test('the admin still does what admins are documented to do', async () => {
   const admin = ctx.admin;
-  // The run ledger list is admin-only (bob got 403 above) and holds alice's run.
-  const runs = await admin.get('/api/runs');
+  // The admin run list is admin-only (bob got 403 above).
+  const runs = await admin.get('/api/admin/runs');
   expect(runs.status()).toBe(200);
   // All short links, or one owner's, with the full link.
   const links = await admin.get(`/api/shortlinks?ownerId=${AUTHZ_USERS.alice.id}`);

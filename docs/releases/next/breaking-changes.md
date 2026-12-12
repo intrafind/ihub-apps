@@ -137,6 +137,7 @@ details.
 | --- | --- |
 | [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
+| [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 
 ### Recommended
 
@@ -150,6 +151,45 @@ details.
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
+
+## The Admin Run List Moves to /api/admin/runs
+
+The list of every run and the admin's stop of another user's run have their own API now, under
+`/api/admin/runs`. Every admin stop is written to the audit log.
+
+- **List:** `GET /api/runs` no longer answers: it returns `404` (a later release gives the path to
+  every signed-in user for their own runs). The admin list is `GET /api/admin/runs`. It lists the
+  runs of the run service (scheduled runs, and the answers of stored chats when
+  `platform.runs.chatJobs` is on) with their state, the server process that runs them, how often
+  they were started, whom they run as and the model; no message text. The response is
+  `{ items, nextCursor, unattendedPause }` with `limit` and `cursor` (it was
+  `{ items, persisted }`). Filters: `kind`, `user` (the id of the user a run runs as; it was
+  `principalId`), `state`, `needsAttention`, `from`, `to`.
+- **Not in the new list:** the old list held every run of the run record. The new one leaves out
+  chat answers while `platform.runs.chatJobs` is off (the default), legacy workflow and agent
+  executions (they are under **Workflows → Executions**, `GET /api/admin/workflows/executions`), and runs
+  from before the upgrade. A page looks at no more than 2000 runs, so a filtered page can be empty
+  and still have a `nextCursor`.
+- **Stop:** an admin stops another user's run with `POST /api/admin/runs/{runId}/_cancel`. It also
+  stops the runs it started, and every call is written to the audit log with the admin, the run and
+  whom it runs as. `POST /api/runs/{runId}/human-events` with `kind: "stop"` is the owner's only
+  and answers `403 FORBIDDEN` to an admin who is not the owner.
+- **Pause before an upgrade:** `POST /api/admin/runs/_pause-unattended` with `{ "drainMinutes": n }`
+  stops new unattended runs from starting (scheduled runs, also **Run now**, and the schedule and
+  webhook triggers of workflows) and lets running ones finish for `n` minutes. Chat is not
+  affected. The pause stays on after a restart until `POST /api/admin/runs/_resume`. See
+  [Background runs](../../background-runs.md).
+- **Webhooks while paused:** a legacy workflow's webhook answers `503 UNATTENDED_RUNS_PAUSED`
+  during a pause and its payload is not kept. A sender that does not retry on `503` (many do not)
+  loses the event. Whether webhooks should be held instead is an open decision of the product
+  owner.
+
+**Before upgrading:** Change scripts that read `GET /api/runs` to `GET /api/admin/runs` and
+follow `nextCursor` until it is `null`. A script that also needs chat answers (with
+`platform.runs.chatJobs` off) or legacy workflow and agent runs finds them no longer listed; read
+workflow and agent executions from `GET /api/admin/workflows/executions`. Change scripts that stop other
+users' runs through `human-events` to `POST /api/admin/runs/{runId}/_cancel`. Do not pause
+unattended runs before a workflow webhook delivery you cannot lose.
 
 ## The Agent Factory Is Removed
 

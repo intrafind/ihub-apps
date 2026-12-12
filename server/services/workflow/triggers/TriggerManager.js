@@ -16,6 +16,21 @@
  *
  * Uses a singleton pattern via getTriggerManager() / resetTriggerManager().
  *
+ * While an admin has paused unattended runs (`services/run/unattendedPause.js`)
+ * no trigger that fires without a person starts a run: a schedule trigger is
+ * held (one per trigger; it fires once when the runs are resumed, unless the
+ * server restarted in between or the trigger was removed from the workflow)
+ * and a webhook is refused with 503: a sender that retries on 503 sends it
+ * again later, one that does not loses the event. A manual trigger, which a
+ * person starts, is not held.
+ *
+ * The held schedule triggers are on the process that holds the scheduler
+ * lock. The resume reaches it as an event when it is made in this process or
+ * another worker of this host; on every scheduler tick it also reads the
+ * stored pause again while it holds a trigger
+ * ({@link TriggerManager#fireHeldIfResumed}), so a resume made on another
+ * server releases them within a tick.
+ *
  * @module services/workflow/triggers/TriggerManager
  */
 
@@ -27,6 +42,10 @@ import {
 } from './schedulerLock.js';
 import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
+import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
+
+/** Trigger types that fire without a person: held while unattended runs are paused. */
+const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook']);
 
 /** @type {TriggerManager|null} */
 let triggerManagerInstance = null;
@@ -92,6 +111,103 @@ export class TriggerManager {
     this.workflowLoader = null;
     /** @type {{activeTriggers: () => Object[]}|null} The scheduler's workflow trigger source. */
     this.scheduleSource = null;
+    /**
+     * Schedule triggers that came due while unattended runs were paused, one
+     * per trigger: they fire once at the resume.
+     * @type {Map<string, {workflowId: string, trigger: Object}>}
+     */
+    this.heldTriggers = new Map();
+    /** @type {() => Promise<{paused: boolean}>} The pause of unattended runs as it stands. */
+    this.readPause = () => readUnattendedPause();
+    /** @type {(() => void)|null} */
+    this._offPause = null;
+  }
+
+  /**
+   * Whether unattended runs are paused. A pause that cannot be read does not
+   * hold a legacy trigger: it is logged, and the trigger fires as before.
+   *
+   * @returns {Promise<boolean>}
+   */
+  async isUnattendedPaused() {
+    try {
+      return (await this.readPause()).paused === true;
+    } catch (error) {
+      logger.warn({
+        component: 'TriggerManager',
+        message: 'The pause of unattended runs could not be read; triggers fire',
+        error: error.message
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Listen for the resume of unattended runs: the held schedule triggers fire
+   * then. Called once the engine is set.
+   */
+  listenForResume() {
+    if (this._offPause) return;
+    this._offPause = onUnattendedPauseChange(view => {
+      if (view?.paused === false) {
+        this.fireHeldTriggers().catch(error =>
+          logger.error({
+            component: 'TriggerManager',
+            message: 'Held workflow triggers could not be fired',
+            error: error.message
+          })
+        );
+      }
+    });
+  }
+
+  /**
+   * Fire the held schedule triggers once the stored pause says unattended
+   * runs are resumed. The scheduler calls it on every tick: the resume event
+   * reaches only the workers of the host that took the request, and the
+   * scheduler lock may be held on another server. Reads nothing while no
+   * trigger is held.
+   *
+   * @returns {Promise<number>} How many were fired
+   */
+  async fireHeldIfResumed() {
+    if (this.heldTriggers.size === 0) return 0;
+    let pause;
+    try {
+      pause = await this.readPause();
+    } catch (error) {
+      logger.warn({
+        component: 'TriggerManager',
+        message: 'The pause of unattended runs could not be read; held triggers wait',
+        error: error.message
+      });
+      return 0;
+    }
+    if (pause?.paused !== false) return 0;
+    return this.fireHeldTriggers();
+  }
+
+  /**
+   * Fire the schedule triggers held during a pause, each once. A trigger the
+   * workflow no longer has (removed or renamed during the pause) does not
+   * fire; one that is still there fires with its current configuration.
+   *
+   * @returns {Promise<number>} How many were fired
+   */
+  async fireHeldTriggers() {
+    const held = [...this.heldTriggers.values()];
+    this.heldTriggers.clear();
+    let fired = 0;
+    for (const { workflowId, trigger } of held) {
+      if ((await this.fireTrigger(workflowId, trigger, { heldReplay: true }))?.fired) fired += 1;
+    }
+    if (held.length > 0) {
+      logger.info({
+        component: 'TriggerManager',
+        message: `Fired ${fired} of ${held.length} workflow schedule triggers held while unattended runs were paused`
+      });
+    }
+    return fired;
   }
 
   /**
@@ -102,6 +218,7 @@ export class TriggerManager {
    */
   setEngine(engine) {
     this.engine = engine;
+    this.listenForResume();
     // Start the cross-process scheduler lock heartbeat once an engine is
     // attached. Only the lock owner will fire schedule triggers, so multiple
     // instances registering the same cron schedules won't double-fire.
@@ -194,6 +311,9 @@ export class TriggerManager {
     for (const [workflowId] of this.triggers) {
       this.unregisterWorkflowTriggers(workflowId);
     }
+    this._offPause?.();
+    this._offPause = null;
+    this.heldTriggers.clear();
     // Release the scheduler lock so another instance can take over promptly
     // rather than waiting for the TTL to lapse.
     stopSchedulerLockHeartbeat();
@@ -214,6 +334,11 @@ export class TriggerManager {
    * @param {Object} [trigger.initialData] - Data to pass as initial workflow input
    * @param {Object} [options] - Execution options
    * @param {Object} [options.user] - User to run the workflow as (defaults to system)
+   * @param {boolean} [options.heldReplay] - A schedule trigger held during a pause fires now:
+   *   it fires only while the workflow still has it, with its current configuration
+   * @returns {Promise<{held: true}|{fired: true}|undefined>} `held` while unattended runs are
+   *   paused: a schedule trigger fires at the resume, a webhook is refused by its route;
+   *   `fired` once the workflow was started
    */
   async fireTrigger(workflowId, trigger, options = {}) {
     if (!this.engine) {
@@ -239,6 +364,24 @@ export class TriggerManager {
       return;
     }
 
+    // Paused by an admin: nothing that fires without a person starts now.
+    if (
+      UNATTENDED_TRIGGER_TYPES.has(trigger.type) &&
+      !options.user &&
+      (await this.isUnattendedPaused())
+    ) {
+      if (trigger.type === 'schedule') {
+        this.heldTriggers.set(webhookKey(workflowId, trigger.id), { workflowId, trigger });
+      }
+      logger.info({
+        component: 'TriggerManager',
+        message: `Trigger for workflow '${workflowId}' held: unattended runs are paused`,
+        triggerId: trigger.id,
+        triggerType: trigger.type
+      });
+      return { held: true };
+    }
+
     try {
       let workflow;
       if (this.workflowLoader) {
@@ -255,21 +398,38 @@ export class TriggerManager {
         return;
       }
 
+      let fired = trigger;
+      if (options.heldReplay) {
+        // Held during a pause: the admin may have removed the trigger since.
+        fired = (workflow.triggers || []).find(
+          item => item?.type === 'schedule' && item.id === trigger.id
+        );
+        if (!fired) {
+          logger.info({
+            component: 'TriggerManager',
+            message: `Held trigger for workflow '${workflowId}' not fired: the workflow no longer has it`,
+            triggerId: trigger.id
+          });
+          return;
+        }
+      }
+
       logger.info({
         component: 'TriggerManager',
         message: `Firing trigger for workflow '${workflowId}'`,
-        triggerId: trigger.id,
-        triggerType: trigger.type
+        triggerId: fired.id,
+        triggerType: fired.type
       });
 
       // Default to a non-privileged system user. Callers (e.g. the manual
       // trigger admin endpoint) may pass their own authenticated user.
       const user = options.user || { id: 'system', name: 'System Trigger', groups: [] };
 
-      await this.engine.start(workflow, trigger.initialData || {}, {
+      await this.engine.start(workflow, fired.initialData || {}, {
         user,
         chatId: `trigger-${Date.now()}`
       });
+      return { fired: true };
     } catch (error) {
       logger.error({
         component: 'TriggerManager',

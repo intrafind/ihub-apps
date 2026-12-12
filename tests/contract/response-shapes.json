@@ -3054,11 +3054,26 @@
       ]
     }
   },
+  "GET /api/admin/runs": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null",
+      "unattendedPause": {
+        "drainEndsAt": "null",
+        "drainMinutes": "null",
+        "draining": "boolean",
+        "paused": "boolean",
+        "resumedAt": "null",
+        "since": "null"
+      }
+    }
+  },
   "GET /api/admin/runs/:runId/evidence": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/runs/:runId/evidence/content/:sha256": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/scheduled-tasks": {
     "status": 200,
@@ -6527,42 +6542,20 @@
       "source": "string"
     }
   },
-  "GET /api/runs": {
-    "status": 200,
-    "shape": {
-      "items": [
-        {
-          "anonymous": "boolean",
-          "endedAt": "string",
-          "finishReason": "string",
-          "kind": "string",
-          "parentRunId": "null",
-          "principalId": "string",
-          "refs": "object",
-          "runId": "string",
-          "startedAt": "string",
-          "status": "string",
-          "ts": "string",
-          "usage": "object"
-        }
-      ],
-      "persisted": "boolean"
-    }
-  },
   "GET /api/runs/:runId": {
-    "skipped": "its parent list has no entry in the seed"
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/runs/:runId/events": {
     "skipped": "streams"
   },
   "GET /api/runs/:runId/evidence": {
-    "skipped": "its parent list has no entry in the seed"
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/runs/:runId/evidence/content/:sha256": {
-    "skipped": "its parent list has no entry in the seed"
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/runs/:runId/interactions": {
-    "skipped": "its parent list has no entry in the seed"
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/scheduled-tasks": {
     "status": 200,

@@ -9,7 +9,8 @@ import { ADMIN, APPROVAL_APP, MODELS, OTHER, USER } from '../config/agents-scena
 /**
  * Run access by intent (#3785, #3191), against the running server: a message
  * into a running answer and the answer to an approval are the owner's alone.
- * An admin reads the run and can stop it, and nothing more.
+ * An admin reads the run and can stop it through the audited admin route
+ * (`POST /api/admin/runs/{runId}/_cancel`), and nothing more.
  *
  * No page is opened: the rule is the API's, and the composer that sends such a
  * message comes later.
@@ -87,9 +88,13 @@ test.describe('Run access by intent', () => {
       const done = await turn;
       expect(done.status, done.text).toBe(200);
 
-      // A stop is what an admin may send; this run has ended, so it only records.
-      const stopped = await humanEvent(admin, runId, { kind: 'stop' });
-      expect(stopped.status, JSON.stringify(stopped.body)).toBe(200);
+      // The owner's stop is not the admin's: an admin stops through the admin route.
+      const refused = await humanEvent(admin, runId, { kind: 'stop' });
+      expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+      // This run has ended, so the admin's stop stops nothing and says so.
+      const stopped = await admin.post(`/api/admin/runs/${runId}/_cancel`);
+      expect(stopped.status(), await stopped.text()).toBe(409);
+      expect((await stopped.json()).code).toBe('RUN_NOT_ACTIVE');
       const audit = await admin.get(
         `/api/admin/audit-log?resource=run&resourceId=${encodeURIComponent(runId)}`
       );
@@ -98,7 +103,7 @@ test.describe('Run access by intent', () => {
       // The entry says that nothing was stopped: the audit log shows no
       // intervention that did not happen.
       expect(entries.map(entry => entry.summary)).toEqual([
-        'Admin sent a stop to a run that is not their own; nothing was running'
+        'Admin sent a stop to a run; nothing was running'
       ]);
       expect(entries[0].details.stoppedSomething).toBe(false);
     }
