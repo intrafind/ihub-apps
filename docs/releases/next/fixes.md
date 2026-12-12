@@ -149,3 +149,24 @@ star ratings and thumbs alike. Ratings stored before this release that cannot be
 answer still count each.
 
 **Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
+
+## Runs: refused app and tool calls appear in the audit log
+
+**For:** admins
+
+When an MCP client, an A2A agent or a chat run called an app or a tool that the caller may not
+use, iHub refused the call but did not write it to the audit log. Now the refusal is recorded with
+the action `execute`, the resource `app` or `tool` and the result `failure`. Who may run which app
+or tool is unchanged.
+
+**Learn more:** [MCP Integration](../../mcp-integration.md#who-sees-which-tool)
+
+## MCP: cancelling a tool call stops the app it started
+
+**For:** developers
+
+When an MCP client cancelled a `tools/call` of an app, the app went on running on the server until
+it finished. Now its run stops, as it does when you press Stop in a chat. The app's calls to MCP
+and A2A connectors pass the cancel on; other tools and workflows run to their end.
+
+**Learn more:** [MCP Integration](../../mcp-integration.md#how-ihub-resources-map-to-mcp)

@@ -1269,6 +1269,7 @@ export const SECURITY_EVENTS = Object.freeze([
   'oauth_grant',
   'oauth_revoke',
   'tool_approval_denied',
+  'access_refused',
   'bulk_export',
   'share_created',
   // A user whose groups do not grant an integration asked for it anyway (the
