@@ -384,6 +384,35 @@ describe('UrlPicker — preview and site crawl', () => {
     openCrawl();
     expect(screen.getByRole('button', { name: 'Find pages' })).toBeDisabled();
   });
+  // S6b PR 1: CheckableList shows a text badge instead of opacity-60.
+  test('a page the project has already says "Already added" in its name, and a file keeps its "File" mark', async () => {
+    const { container } = render(
+      <WithDraft
+        picker={UrlPicker}
+        initial={{ url: 'https://x.com/docs/', selectedUrls: [] }}
+        checkUrl={jest.fn()}
+        crawlUrl={jest.fn().mockResolvedValue(CRAWL)}
+        existingUrls={new Set([comparableUrl('https://x.com/docs/old')])}
+        errorMessage={errorMessage}
+      />
+    );
+    openCrawl();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Find pages' }));
+    });
+    const old = screen.getByRole('checkbox', { name: /Old page/ });
+    expect(old).toBeDisabled();
+    expect(old).toBeChecked();
+    expect(old.getAttribute('aria-label')).toBeNull();
+    expect(old).toHaveAccessibleName(expect.stringMatching(/Old page.*Already added$/));
+    const file = screen.getByRole('checkbox', { name: /b\.pdf/ });
+    expect(file).toBeEnabled();
+    expect(file).toHaveAccessibleName(expect.stringMatching(/File$/));
+    expect(file).not.toHaveAccessibleName(expect.stringMatching(/Already added/));
+    // One status badge, on the page that is there already; nothing dimmed.
+    expect(screen.getAllByTestId('checkable-row-status')).toHaveLength(1);
+    expect(container.querySelector('.opacity-60')).toBeNull();
+  });
 });
 
 describe('IFinderDocumentPicker', () => {

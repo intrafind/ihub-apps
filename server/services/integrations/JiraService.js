@@ -6,6 +6,7 @@ import { httpFetch } from '../../utils/httpConfig.js';
 import { JIRA_INSTANCE_ID, getJiraConfig, isJiraConfigured } from './jiraConfig.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { isUnavailableError } from './oauthRefreshError.js';
 import { createFixedEndpointStrategy } from './auth/strategies/fixedEndpoint.js';
 import { getIntegrationConnectionService } from './auth/IntegrationConnectionService.js';
@@ -621,10 +622,17 @@ class JiraService {
       // Double-check by trying to make a lightweight API call
       await this.makeApiRequest('/myself', 'GET', null, userId);
 
-      logger.info('User has valid JIRA authentication', { component: 'JiraService', userId });
+      logger.info('User has valid JIRA authentication', {
+        component: 'JiraService',
+        ...userLogFields(userId)
+      });
       return true;
     } catch (error) {
-      logger.info('User JIRA authentication failed', { component: 'JiraService', userId, error });
+      logger.info('User JIRA authentication failed', {
+        component: 'JiraService',
+        ...userLogFields(userId),
+        error
+      });
       return false;
     }
   }
