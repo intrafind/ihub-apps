@@ -13,6 +13,15 @@ In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 - Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
   this now also holds for a source's preview and details opened from the sources sheet.
 
+## iFinder: the iFinder search skill loads again
+
+**For:** users
+
+Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, because its description
+was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
+then answered without the skill's query syntax and retry rules. The description is shorter now and
+the skill loads again; nothing to do after the upgrade.
+
 ## Chat: placeholders, the message box and the rating dialog meet WCAG AA
 
 **For:** users
