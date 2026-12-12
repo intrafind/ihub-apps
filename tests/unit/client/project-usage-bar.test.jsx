@@ -33,7 +33,7 @@ const {
 } = require('../../../client/src/features/projects/utils/projectView');
 const { enT, deT } = require('./helpers/i18nMock');
 
-const PROJECT = { id: 'prj_1', items: [], usage: { items: 14, bytes: 0 } };
+const PROJECT = { id: 'prj_1', items: [], usage: { items: 14, weight: 14, bytes: 0 } };
 const CONFIG = { limits: { maxFiles: 50 } };
 
 /** The items bar (the first progress bar) and its segments. */
@@ -151,7 +151,7 @@ describe('quotaSegmentWidths', () => {
   });
 
   test('Given 1 of 8 with 7 pending, then the drawn segments fill exactly 100 %', () => {
-    const project = { id: 'prj_1', items: [], usage: { items: 1, bytes: 0 } };
+    const project = { id: 'prj_1', items: [], usage: { items: 1, weight: 1, bytes: 0 } };
     render(<ProjectUsageBar project={project} config={{ limits: { maxFiles: 8 } }} pending={7} />);
     const { used, pending } = itemsBar();
     expect(used).toHaveStyle({ width: '13%' });
