@@ -53,7 +53,9 @@ const mockModelList = [{ id: 'gpt', name: { en: 'GPT' } }];
 jest.mock('../../../client/src/api', () => ({
   fetchAppDetails: jest.fn(() => Promise.resolve(mockApp)),
   fetchModels: jest.fn(() => Promise.resolve(mockModelList)),
-  generateMagicPrompt: jest.fn(() => Promise.resolve({ prompt: 'enhanced' }))
+  generateMagicPrompt: jest.fn(() => Promise.resolve({ prompt: 'enhanced' })),
+  // No default stored for the viewer: the app's own toggles apply.
+  fetchIntegrationPreferences: jest.fn(() => Promise.resolve(null))
 }));
 
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
@@ -120,10 +122,14 @@ const {
   MAX_START_PATH_LENGTH
 } = require('../../../client/src/features/chat/components/AppChatStarter');
 const { consumePendingChatStart } = require('../../../client/src/features/chat/startChatHandoff');
+const { waitForIntegrationDefaults } = require('./helpers/integrationDefaults');
+const api = require('../../../client/src/api');
 
 async function renderStarter(props = {}) {
   const utils = render(<AppChatStarter app={{ id: 'chat' }} {...props} />);
   await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument());
+  // Ready to send once the user's default for the app is in.
+  await waitForIntegrationDefaults(api.fetchIntegrationPreferences, 'chat');
   return utils;
 }
 
@@ -137,6 +143,7 @@ async function send(text) {
 beforeEach(() => {
   mockUserProjects = { enabled: false, projects: [] };
   mockNavigate.mockClear();
+  api.fetchIntegrationPreferences.mockClear();
   sessionStorage.clear();
   consumePendingChatStart('chat');
 });
@@ -157,7 +164,6 @@ it('starts the chat with the caller’s parameters and runs its hook first', asy
 it('starts an app that binds iFinder with the iFinder tools on', async () => {
   // The upgraded iFinder Search app: an `ifinder` binding. The
   // binding is the reference that keeps its tools in the chat's narrowing.
-  const api = require('../../../client/src/api');
   api.fetchAppDetails.mockResolvedValueOnce({
     ...mockApp,
     integrations: { ifinder: { scopePicker: 'menu' }, iassistant: {} }
@@ -196,7 +202,6 @@ it('shows an error when the link would be too long, and starts nothing', async (
 });
 
 it('starts another app on its own model, not the one picked for the previous app', async () => {
-  const api = require('../../../client/src/api');
   api.fetchModels.mockResolvedValueOnce([
     { id: 'gpt', name: { en: 'GPT' } },
     { id: 'claude', name: { en: 'Claude' } }
@@ -219,6 +224,7 @@ it('starts another app on its own model, not the one picked for the previous app
     // The new app's input, once its config has loaded.
     await waitFor(() => expect(api.fetchAppDetails).toHaveBeenLastCalledWith('summarizer'));
     await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument());
+    await waitForIntegrationDefaults(api.fetchIntegrationPreferences, 'summarizer');
 
     await send('hello');
 
