@@ -463,13 +463,15 @@ describe('E5 POST /api/projects/{projectId}/items with { items }', () => {
     assert.equal(res.body.errors[0].pointer, '/items');
   });
 
-  it('Given a hostile id such as a"||*:*||"b, then 400 before any iFinder call', async () => {
+  // Quotes and query syntax are allowed in an id since the wide id rule (they are
+  // escaped where the id goes into a query); a control character is refused.
+  it('Given an id the id rule refuses, such as a\\u0007*:*b, then 400 before any iFinder call', async () => {
     documents(1, 1);
     const project = await createProject();
     projectIds.push(project.id);
     ifinder.reset();
 
-    const res = await addBatch(ADA, project.id, [entry(DOC(1)), entry('a"||*:*||"b')]);
+    const res = await addBatch(ADA, project.id, [entry(DOC(1)), entry('a\u0007*:*b')]);
 
     assert.equal(res.statusCode, 400, JSON.stringify(res.body));
     assert.equal(res.body.errors[0].pointer, '/items/1/ref/documentId');
