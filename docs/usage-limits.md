@@ -144,7 +144,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 
 ## Run limits
 
-Run limits say how long one answer may take and how many runs execute at once. They are kept in one block, `platform.json → runs`, and every run reads them when it starts, so a change applies to the next run without a restart. The limits this version enforces are edited under **Admin → Usage Reports → Limits & quotas → Run limits** (`/admin/usage?tab=limits`); the others are set in `platform.json`.
+Run limits say how long one answer may take and how many runs execute at once. They are kept in one block, `platform.json → runs`, and every run reads them when it starts, so a change applies to the next run without a restart. The time limits and the number of scheduled runs at once are edited under **Admin → Usage Reports → Limits & quotas → Run limits** (`/admin/usage?tab=limits`); the others are set in `platform.json`.
 
 ### The time limit of an answer
 
@@ -162,7 +162,11 @@ A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWal
 
 ### Scheduled runs at the same time
 
-`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait in the queue. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V278, which moved an admin's values one to one.
+`runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V278, which moved an admin's values one to one.
+
+`runs.maxQueuedPerUser` (not set: no limit) caps the runs one user has waiting for a place and executing together: a new run over it is refused with `429 RUN_QUEUE_FULL` (**Run now** on a scheduled task), and a scheduled slot that comes due over it is recorded as not started. `runs.maxWaitingPerUser` (50) caps the runs of one user that wait for an approval; a run that would be one more ends instead of waiting (reason `TOO_MANY_WAITING`).
+
+`runs.principalMaxAgeDays` (30) pauses the scheduled tasks of an owner who signs in through an identity provider and has not been seen for that many days; their next request resumes them. See [Scheduled Tasks](scheduled-tasks.md#owners-who-stay-away).
 
 ### Group overrides
 
@@ -197,16 +201,16 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `unattended.maxConcurrent` | `4` | 1–100 | installation | no | Scheduled runs that execute at once |
 | `unattended.maxConcurrentPerUser` | `1` | 1–100 | user | yes | Scheduled runs of one owner that execute at once |
 | `unattended.maxWallClockMinutes` | `30` | 1–30 | run | yes | Minutes one scheduled run may take, together with the task's `maxRunMinutes` |
-| `unattended.maxConcurrentPerModel` | — | 1–100 | installation | no | Not enforced yet: runs without a person on one model at once |
+| `unattended.maxConcurrentPerModel` | — | 1–100 | installation | no | Scheduled runs on one model that execute at once |
 | `maxConcurrent` | — | 1–1000 | installation | no | Not enforced yet: runs that execute at once |
 | `maxConcurrentPerUser` | — | 1–100 | user | yes | Not enforced yet: runs of one user that execute at once |
-| `maxQueuedPerUser` | — | 1–1000 | user | yes | Not enforced yet: runs of one user that wait or execute |
-| `maxWaitingPerUser` | `50` | 0–1000 | user | yes | Not enforced yet: runs of one user that wait for an approval or an answer |
+| `maxQueuedPerUser` | — | 1–1000 | user | yes | Runs of one user that wait for a free place or execute; over it a new run is refused (`429 RUN_QUEUE_FULL`) |
+| `maxWaitingPerUser` | `50` | 0–1000 | user | yes | Runs of one user that wait for an approval; a run over it ends instead of waiting |
 | `maxAttempts` | `2` | 1–10 | run | no | Not enforced yet: attempts of one run after a restart |
-| `heartbeatMs` | `45000` | 5000–600000 | installation | no | Not enforced yet: milliseconds between two signs of life of a running run |
-| `takeoverMs` | `180000` | 30000–3600000 | installation | no | Not enforced yet: milliseconds without a sign of life before another server process takes a run over |
+| `heartbeatMs` | `45000` | 5000–600000 | installation | no | Milliseconds between two signs of life of a running run |
+| `takeoverMs` | `180000` | 30000–3600000 | installation | no | Milliseconds without a sign of life after which a run is reported in the server log (it is not taken over by another process yet) |
 | `resumeMaxAgeMinutes` | `30` | 0–1440 | run | no | Not enforced yet: how old an interrupted run may be and still continue after a restart |
-| `principalMaxAgeDays` | `30` | 0–365 | user | no | Not enforced yet: days since an owner's last sign-in after which their scheduled runs pause |
+| `principalMaxAgeDays` | `30` | 0–365 | user | no | Days without a request of an owner of an identity provider after which their scheduled tasks pause; `0` switches it off |
 | `maxGenerations` | `3` | 1–10 | chat | no | Not enforced yet: how many runs in a row a chat may start by itself |
 | `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | Not enforced yet: how often per hour a chat may continue by itself |
 | `subAgents.maxPerRun` | — | 0–50 | run | yes | Not enforced yet: sub-agents one run may start |

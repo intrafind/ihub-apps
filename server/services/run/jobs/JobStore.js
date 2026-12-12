@@ -155,14 +155,17 @@ function assertWorkerId(workerId) {
 }
 
 /**
- * The boot part of a worker id: the server start's `BOOT_ID`
- * (`utils/processRestart.js`, `IHUB_BOOT_ID`), reduced to the characters a
- * worker id allows. Every start has its own, so a process that comes back
- * with the pid of an earlier one (a container, workers forked in order) is
- * another owner, not the holder of what that one left running.
+ * The boot part of a worker id: the boot id of the server start's boot record
+ * (`processRegister.js`, which the primary hands to its workers as
+ * `BOOT_ID`), else the start's `BOOT_ID` (`utils/processRestart.js`,
+ * `IHUB_BOOT_ID`), reduced to the characters a worker id allows. The primary
+ * names its workers and the takeover finds a start's record by the first, so
+ * both must agree. Every start has its own, so a process that comes back with
+ * the pid of an earlier one (a container, workers forked in order) is another
+ * owner, not the holder of what that one left running.
  */
 function defaultBootPart() {
-  const boot = String(BOOT_ID ?? '')
+  const boot = String(process.env.BOOT_ID || BOOT_ID || '')
     .replace(/[^A-Za-z0-9._-]/g, '')
     .slice(0, 64);
   return boot || 'local';
@@ -173,7 +176,7 @@ function defaultBootPart() {
  * number and the process id. A restarted worker is another owner.
  *
  * @param {Object} [parts]
- * @param {string} [parts.bootId] - Default the server start's `BOOT_ID` (`IHUB_BOOT_ID`)
+ * @param {string} [parts.bootId] - Default the boot record's `BOOT_ID`, else `IHUB_BOOT_ID`
  * @param {number|string} [parts.workerIndex] - Default `WORKER_INDEX`, else 0
  * @param {number} [parts.pid] - Default this process
  * @returns {string}

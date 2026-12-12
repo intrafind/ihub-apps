@@ -68,11 +68,10 @@ import {
   isFinalRunStatus,
   reasonOf,
   resolveRunContext,
-  RUN_LEASE_MS,
-  RUN_LEASE_RENEW_MS,
   runContextVariables
 } from './taskModel.js';
-import { resolveOwnerPrincipal } from './ownerPrincipal.js';
+import { isOwnerSnapshotStale, resolveOwnerPrincipal } from './ownerPrincipal.js';
+import { runLimitSettings } from '../../run/limits.js';
 import { checkTaskPrincipal, SCHEDULED_TASK_ORIGIN, SCHEDULED_TASK_SOURCE } from './taskPolicy.js';
 import { scheduledRunSeams } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
@@ -235,6 +234,27 @@ async function authorizeRun(task, user, language) {
   return { app, integrationScopes: scopes.scopes, websearchEnabled };
 }
 
+/**
+ * How a run that was aborted ends: a shutdown of the server ends it as failed
+ * and interrupted (as a restart did before), anything else as cancelled with
+ * who stopped it.
+ *
+ * @param {AbortSignal|null} signal - The executor's abort
+ * @param {Object|null} cause - The cause the turn was aborted with
+ * @param {number} at
+ * @returns {[string, Object]} status and reason for `finish`
+ */
+function endOfAbort(signal, cause, at) {
+  if (signal?.aborted && signal.reason?.code === 'SHUTDOWN') {
+    return [
+      'failed',
+      reasonOf('INTERRUPTED', 'The server stopped while the run was in progress', at)
+    ];
+  }
+  const said = cause || causeOfSignal(signal);
+  return ['cancelled', reasonOf('ABORTED', said.message, at, { cause: said })];
+}
+
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
 const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up']);
 
@@ -261,6 +281,12 @@ export async function executeTaskRun(job, deps = {}) {
 /**
  * Execute one queued run to its end (or to an approval pause).
  *
+ * The run executor (`services/run/jobs/RunExecutor.js`) calls this as the host
+ * of a scheduled run's job: the job's epoch says which process runs it, so the
+ * run document carries no lease of its own. `deps.signal` is the executor's
+ * abort: a stop request, or the server shutting down, which ends the run as
+ * failed and interrupted.
+ *
  * @param {Object} params
  * @param {string} params.taskId
  * @param {string} params.runId
@@ -268,6 +294,7 @@ export async function executeTaskRun(job, deps = {}) {
  * @param {Object} [deps.chatService]
  * @param {Object} [deps.repository]
  * @param {() => number} [deps.now]
+ * @param {AbortSignal} [deps.signal] - The executor's abort
  * @returns {Promise<Object|null>} The run as it ended, or null when there was nothing to run.
  */
 async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
@@ -325,27 +352,16 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
   const memoryOn = isMemoryOn(task, { enabled: settings.memoryEnabled });
   let memory = null;
   let memoryBefore = '';
-  // This execution's fencing token. The run document carries it with a lease
-  // this worker renews; a new scheduler owner recovers the run only once the
-  // lease ran out, and a worker that finds its token gone writes nothing more.
-  const token = crypto.randomUUID();
-  let renewal = null;
-  const stopRenewal = () => {
-    if (renewal) clearInterval(renewal);
-    renewal = null;
-  };
-  const leaseUntil = () => new Date(now() + RUN_LEASE_MS).toISOString();
+  const signal = deps.signal || null;
   const finish = async (status, reason, extra = {}) => {
-    stopRenewal();
     const endedAt = now();
     let written = false;
     const memoryMarker = memory ? await settleMemoryMarker(memory, task, runId) : null;
     const ended = await repository.mutateRun(taskId, runId, stored => {
-      // Queued (it never started) or still ours: anything else means another
-      // process settled this run — a recovery after this lease lapsed.
-      const ours =
-        stored.status === 'queued' ||
-        (stored.status === 'running' && (!stored.execution || stored.execution.token === token));
+      // Queued (it never started) or running: anything else means it was
+      // settled elsewhere (cancelled while queued, or by the executor after
+      // the process that held it ended).
+      const ours = stored.status === 'queued' || stored.status === 'running';
       if (!ours) return null;
       written = true;
       return {
@@ -394,54 +410,37 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     );
   }
 
+  if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
+  let started = false;
   run = await repository.mutateRun(taskId, runId, stored => {
     if (stored.status !== 'queued') return null;
+    started = true;
+    // `execution` was the lease of the runner before the run executor; the
+    // job's epoch says who runs it now.
+    const { execution: _lease, ...rest } = stored;
     return {
-      ...stored,
+      ...rest,
       status: 'running',
-      startedAt: stored.startedAt || new Date(startedAtMs).toISOString(),
-      execution: { token, leaseUntil: leaseUntil() }
+      startedAt: stored.startedAt || new Date(startedAtMs).toISOString()
     };
   });
-  // Another execution of the same claim got there first.
-  if (run?.execution?.token !== token) return run || null;
-  renewal = setInterval(() => {
-    repository
-      .mutateRun(taskId, runId, stored =>
-        stored.status === 'running' && stored.execution?.token === token
-          ? { ...stored, execution: { token, leaseUntil: leaseUntil() } }
-          : null
-      )
-      .then(current => {
-        if (current?.status === 'running' && current.execution?.token === token) return;
-        // Recovered by a new scheduler owner while this worker was stalled:
-        // stop the turn rather than keep acting on a run that is settled.
-        stopRenewal();
-        logger.warn('Scheduled run lost its lease; stopping it', {
-          component: COMPONENT,
-          taskId,
-          runId
-        });
-        if (run.chatId) {
-          abortChatRequest(
-            run.chatId,
-            abortCause('lease_lost', {
-              via: 'scheduled run lease renewal',
-              related: { taskId, runId }
-            })
-          );
-        }
+  // Settled (cancelled) between the read and the start.
+  if (!started) return run || null;
+  // The executor's abort reaches the turn through its chat, like a stop.
+  const onAbort = () => {
+    if (!run.chatId) return;
+    abortChatRequest(
+      run.chatId,
+      abortCause(signal.reason?.code === 'SHUTDOWN' ? 'unknown' : 'run_stop', {
+        ...(signal.reason?.code === 'SHUTDOWN'
+          ? { message: 'The server stopped while the run was in progress' }
+          : {}),
+        via: 'run executor',
+        related: { taskId, runId }
       })
-      .catch(error =>
-        logger.warn('Could not renew a scheduled run lease', {
-          component: COMPONENT,
-          taskId,
-          runId,
-          error: error.message
-        })
-      );
-  }, RUN_LEASE_RENEW_MS);
-  renewal.unref?.();
+    );
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   await repository.mutateTask(taskId, stored => {
     if (stored.activeRun?.id !== runId) return null;
     stored.activeRun = { ...stored.activeRun, status: 'running', startedAt: run.startedAt };
@@ -666,6 +665,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       }
     };
 
+    if (signal?.aborted) return finish(...endOfAbort(signal, null, now()));
     await service.logInteraction('chat_request', buildLogData(true));
     markChatDurable(run.chatId);
     let outcome;
@@ -763,7 +763,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     if (outcome.status === 'aborted') {
       // Who stopped it, from the reason the turn was aborted with.
       const cause = outcome.abortCause || causeOfSignal(null);
-      return finish('cancelled', reasonOf('ABORTED', cause.message, now(), { cause }), {
+      return finish(...endOfAbort(signal, cause, now()), {
         ledgerRunIds,
         usage: addUsage(run.usage),
         watched
@@ -901,7 +901,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     return ended;
   } finally {
-    stopRenewal();
+    signal?.removeEventListener('abort', onAbort);
     await trimRunChats(taskId, settings.maxRunChatsPerTask, repository).catch(error =>
       logger.warn('Could not trim the run chats of a scheduled task', {
         component: COMPONENT,
@@ -962,5 +962,129 @@ export async function trimRunChats(taskId, keep, repository = getScheduledTaskRe
   } while (cursor && withChat < lookAt);
   return deleted;
 }
+
+/** Codes of a refused claim that say the owner is gone: the task is disabled, as a run finds it. */
+const OWNER_GONE_CODES = new Set([
+  'OWNER_MISSING',
+  'OWNER_DELETED',
+  'OWNER_DEACTIVATED',
+  'PRINCIPAL_DELETED'
+]);
+
+/**
+ * End a run whose job ended without its host: the process that held it ended
+ * (`INTERRUPTED`), or its claim was refused (the owner is gone, a record does
+ * not verify). A run that ended already is left as it is.
+ *
+ * @param {string} taskId
+ * @param {string} runId
+ * @param {Object} end
+ * @param {'succeeded'|'failed'|'cancelled'} end.status
+ * @param {string} end.code
+ * @param {string} [end.message]
+ * @param {Object} [deps]
+ * @param {Object} [deps.repository]
+ * @param {() => number} [deps.now]
+ * @returns {Promise<Object|null>} The run, or null when there is none
+ */
+export async function closeTaskRun(taskId, runId, { status, code, message }, deps = {}) {
+  const repository = deps.repository || getScheduledTaskRepository();
+  const at = (deps.now || Date.now)();
+  const disable = OWNER_GONE_CODES.has(code);
+  const reason = reasonOf(code, message || 'The run ended', at);
+  let changed = false;
+  const run = await repository.mutateRun(taskId, runId, stored => {
+    if (isFinalRunStatus(stored.status)) return null;
+    changed = true;
+    const { execution: _lease, ...rest } = stored;
+    return {
+      ...rest,
+      status: disable ? 'skipped' : status,
+      finishedAt: new Date(at).toISOString(),
+      durationMs: stored.startedAt ? at - Date.parse(stored.startedAt) : null,
+      reason
+    };
+  });
+  if (!run || !changed) return run;
+  const { settings } = currentPolicy();
+  await repository.mutateTask(taskId, stored => {
+    if (stored.activeRun?.id === runId) applyRunOutcome(stored, run, { now: at, settings });
+    if (disable && stored.status !== 'disabled') holdTask(stored, 'disabled', reason);
+    return stored;
+  });
+  // A run that ended while it waited for an approval: nobody answers it any more.
+  if (run.approval?.interactionId && run.approval.status === 'pending') {
+    await interactionService.cancel(run.approval.interactionId, 'cancelled').catch(() => {});
+  }
+  announceTaskChanged(taskId);
+  if (code === 'INTERRUPTED') {
+    logger.warn('Scheduled run interrupted by a restart marked as failed', {
+      component: COMPONENT,
+      taskId,
+      runId
+    });
+  }
+  return run;
+}
+
+/**
+ * The owner of a task has not signed in for longer than
+ * `platform.runs.principalMaxAgeDays`: the run is skipped and the task pauses
+ * with the reason, until the owner's next authenticated request resumes it
+ * (`services/run/principalRefresh.js`). The task pauses only while its stored
+ * owner snapshot is still that old: an owner who signed in after the claim
+ * judged the job keeps the task active.
+ *
+ * @param {string} taskId
+ * @param {string|null} runId - The run that did not start, if any
+ * @param {Object} [options]
+ * @param {Object} [options.repository]
+ * @param {() => number} [options.now]
+ * @returns {Promise<void>}
+ */
+export async function pauseTaskForSignIn(taskId, runId, { repository, now = Date.now } = {}) {
+  const store = repository || getScheduledTaskRepository();
+  const at = now();
+  const reason = reasonOf('PRINCIPAL_STALE', PRINCIPAL_STALE_MESSAGE, at);
+  let run = null;
+  if (runId) {
+    run = await store.mutateRun(taskId, runId, stored => {
+      if (isFinalRunStatus(stored.status)) return null;
+      return { ...stored, status: 'skipped', finishedAt: new Date(at).toISOString(), reason };
+    });
+  }
+  const { settings, platform } = currentPolicy();
+  const maxAgeDays = runLimitSettings(platform).principalMaxAgeDays;
+  let held = false;
+  await store.mutateTask(taskId, stored => {
+    if (run && stored.activeRun?.id === run.id) {
+      applyRunOutcome(stored, run, { now: at, settings, notify: false });
+    }
+    // The owner may have signed in since the claim judged the job: a task
+    // whose stored snapshot is fresh stays active (its next run takes it).
+    held = false;
+    if (stored.status === 'active' && isOwnerSnapshotStale(stored, { now: at, maxAgeDays })) {
+      holdTask(stored, 'paused', reason);
+      held = true;
+    }
+    return stored;
+  });
+  announceTaskChanged(taskId);
+  if (held) {
+    logger.info('Scheduled task paused until its owner signs in again', {
+      component: COMPONENT,
+      taskId
+    });
+  } else {
+    logger.info('A scheduled run was skipped for an old owner snapshot; the task stays active', {
+      component: COMPONENT,
+      taskId
+    });
+  }
+}
+
+/** The reason a task paused for its owner's sign-in shows. */
+export const PRINCIPAL_STALE_MESSAGE =
+  'Sign in again: the owner has not signed in for longer than this server allows, so the scheduled runs are paused';
 
 export default executeTaskRun;

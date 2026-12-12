@@ -19,6 +19,14 @@ process.
 > different trade-offs, and it *does* need stickiness, because the bus does not
 > span hosts.
 
+> [!WARNING]
+> A server refuses to start while another server runs on the same `contents/`
+> directory, also on another host: see
+> [One server per contents directory](#one-server-per-contents-directory).
+> Several hosts on one `contents/` volume at the same time are therefore not
+> possible with this version; the rest of this page describes them for
+> installations that run an earlier one.
+
 ## TL;DR
 
 iHub Apps was designed as a single-instance application that holds most of
@@ -328,11 +336,47 @@ and `contents/config/registries.json`. Concurrent installs from the Admin UI
 on different hosts can conflict (last writer wins). Restrict marketplace
 operations to a single admin host or a single CI pipeline.
 
+## One server per contents directory
+
+Several hosts on one `contents/` volume share the configuration, but the runs
+that wait to start (scheduled runs) and their limits assume **one server per
+contents directory** (any number of processes with `WORKERS`). Every start
+writes a boot record to `contents/data/run-boots/` and refuses to start while
+the server of the previous record still runs, on this host or on another one:
+
+- **Same host, same process namespace:** the start checks whether the recorded
+  process lives and refuses at once, naming the process id and the file.
+- **Another host name, or another container on the same host:** a process id
+  says nothing outside its namespace, so the start watches the record for 30
+  seconds; the running server rewrites it every 10 seconds. A record that moves
+  refuses the start; one that stands still lets it go on with a warning. A clean
+  shutdown marks the record, so the wait happens only after a crash.
+- **What the check cannot see:** an instance frozen as a whole (a paused
+  container, a suspended machine) for longer than those 30 seconds that
+  continues afterwards. Several hosts that each run a server on one contents
+  directory at the same time are not supported.
+- **`IHUB_FORCE_BOOT=1`:** for an operator who knows that no other server uses
+  the directory (a start refused because the system gave the recorded process
+  id to another program, for example). The start goes on, logs a warning that
+  names the record, writes an audit entry (`force_boot`) and marks its own
+  record `forced`. It applies to one start; do not leave it in the environment.
+
+For a restart, stop the old server before the new one starts on the same
+directory, or expect the new one to wait up to 30 seconds or refuse.
+
 ## Operations
 
 ### Deploy / rolling restart
 
-A safe rolling restart looks like this:
+> [!WARNING]
+> With this version a rolling restart across hosts on one `contents/`
+> directory is not possible: host B still runs while host A restarts, so host
+> A refuses to start (see
+> [One server per contents directory](#one-server-per-contents-directory)).
+> Run one server per contents directory and restart it by stopping it first
+> and then starting it. The steps below apply to earlier versions only.
+
+With an earlier version, a rolling restart looks like this:
 
 1. Sync the new `contents/` snapshot to the shared volume (atomic
    directory swap is best).

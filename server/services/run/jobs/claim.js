@@ -75,7 +75,10 @@ export const END_REASONS = Object.freeze({
   CHAT_ACCESS_DENIED: 'The chat of this run no longer exists or belongs to someone else.',
   APP_ACCESS_DENIED: 'The user this run acts for may no longer use its app.',
   MODEL_ACCESS_DENIED: 'The user this run acts for may no longer use its model.',
-  INTEGRATION_ACCESS_DENIED: 'The user this run acts for may no longer use one of its integrations.'
+  INTEGRATION_ACCESS_DENIED:
+    'The user this run acts for may no longer use one of its integrations.',
+  RUN_QUEUE_FULL: 'The run was not in the queue of the user it acts for, so it was not started.',
+  INTERRUPTED: 'The server stopped while the run was in progress.'
 });
 
 /** The text of an end code, or a general one for a code this module does not know. */
@@ -335,6 +338,11 @@ async function endRefused(store, runId, { workerId, ground, code }) {
  * @param {{id: string, groups: string[], capturedAt: string}} [params.principalRefresh] - The
  *   groups the job's user brought along at a sign-in after the job was paused for old groups;
  *   the epoch carries them, and later claims use them while they are the newest
+ * @param {(ctx: {plan: Object, head: Object, principal: Object}) => Promise<{ok: boolean,
+ *   code?: string, end?: boolean}>} [params.admit] - Called after the re-authorisation and
+ *   right before the epoch is created (the run executor takes the run's place in its
+ *   principal's record and a pool slot here). A refusal creates nothing; with `end` the job is
+ *   settled as failed with `code`, otherwise it stays as it is (`retry`)
  * @returns {Promise<{ok: true, handle: Object, principal: Object, principalType: string,
  *   head: Object} | {ok: false, code: string, message: string, ended?: boolean,
  *   paused?: boolean, retry?: boolean}>} `ended`: the job was settled as failed; `paused`: it
@@ -353,7 +361,8 @@ export async function claimJob(
     access = defaultAccess,
     documents,
     agentProfiles,
-    principalRefresh
+    principalRefresh,
+    admit
   } = {}
 ) {
   if (!RUN_CLAIM_REASONS.includes(reason)) {
@@ -430,8 +439,21 @@ export async function claimJob(
     });
   }
 
+  // 6. The run's place (run executor): the last step before the create, so
+  // nothing is taken for a job that a check above refused.
+  if (admit) {
+    const admitted = await admit({ plan, head, principal: resolved.principal });
+    if (!admitted?.ok) {
+      const code = admitted?.code || 'RUN_NOT_ADMITTED';
+      if (admitted?.end) {
+        return refusal(code, { ended: await endRefused(store, runId, { workerId, ground, code }) });
+      }
+      return refusal(code, { retry: true });
+    }
+  }
+
   const claimed = await store.claim(plan, snapshot ? { principal: snapshot } : {});
-  if (!claimed.ok) return refusal(claimed.code);
+  if (!claimed.ok) return refusal(claimed.code, { lost: true, epoch: plan.epoch });
 
   // 2 again: a deletion that began while this claim re-authorised. The user
   // cleanup records the time before it removes the jobs, so a claim that

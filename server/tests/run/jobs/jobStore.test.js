@@ -201,6 +201,19 @@ describe('the worker id', () => {
     assert.equal(workerId, `${BOOT_ID}:0:4242`);
   });
 
+  it('carries the boot record id (BOOT_ID) when the primary handed it over', () => {
+    const saved = process.env.BOOT_ID;
+    process.env.BOOT_ID = 'a1b2c3d4e5f6';
+    try {
+      // The primary names its workers `${BOOT_ID}:<index>:<pid>` (startup/primary.js)
+      // and the takeover looks the start up by it (processRegister.earlierWorkerState).
+      assert.equal(workerIdOf({ workerIndex: 2, pid: 4242 }), 'a1b2c3d4e5f6:2:4242');
+    } finally {
+      if (saved === undefined) delete process.env.BOOT_ID;
+      else process.env.BOOT_ID = saved;
+    }
+  });
+
   it('differs for a restarted process that comes back with the same pid', () => {
     const before = workerIdOf({ bootId: 'start-1', workerIndex: 0, pid: 7 });
     const after = workerIdOf({ bootId: 'start-2', workerIndex: 0, pid: 7 });
