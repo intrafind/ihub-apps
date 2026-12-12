@@ -213,6 +213,16 @@ describe('review/outcome: the batch answer as the outcome the review shows', () 
     ]);
   });
 
+  test('Given selected ids with spaces and query syntax, then the batch items send each id as it is', () => {
+    // iFinder ids may hold spaces (Confluence Data Center, custom ids of the Indexing API); an
+    // id with a space cut off names another document. The server quotes and escapes the id.
+    // (Until S6c this was pinned on the document picker's request builder.)
+    const ids = [' doc 1 ', 'a"||*:*||"b', 'Page (draft)\\'];
+    expect(batchItemsOf(ids.map(documentId => ({ documentId })))).toEqual(
+      ids.map(documentId => ({ kind: 'ifinder-document', ref: { documentId } }))
+    );
+  });
+
   test('Given a collection that is full as a whole (413), then the review shows "no room"', () => {
     expect(noticeKindOf({ code: 'QUOTA_COLLECTION_DOCUMENTS', status: 413 })).toBe('noRoom');
     expect(noticeKindOf({ code: 'QUOTA_FILES', status: 413 })).toBe('noRoom');

@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import request from 'supertest';
+import { idsOfQuery } from './helpers/ifinderIdQuery.js';
 
 const { default: configCache } = await import('../configCache.js');
 const { default: integrationRegistry } =
@@ -71,7 +72,7 @@ const doc = (id, type, disposition, body = SCRIPT) =>
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://stand-in');
   if (url.pathname === '/internal-api/v2/search') {
-    const id = /_id:"([^"]+)"/.exec(url.searchParams.get('sSearchTerm') || '')?.[1];
+    const id = idsOfQuery(url.searchParams.get('sSearchTerm') || '')?.[0];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

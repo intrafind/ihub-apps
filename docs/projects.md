@@ -1390,8 +1390,9 @@ What the owner can do, and how:
 - **Delete:** `DELETE /api/projects/:projectId` deletes the project; its chats stay, outside it.
   `?deleteCollection=true` deletes the collection in iFinder first (its documents stay there).
 - **Add documents:** `POST /api/projects/:projectId/items` with `{ kind: "ifinder-document", ref: { documentId } }`,
-  or `{ items: [...] }` for up to 200 at once. Only that kind is accepted. iFinder does not check ids,
-  so iHub does, with the user's own token: a document the user cannot read (or that does not exist)
+  or `{ items: [...] }` for up to 200 at once. Only that kind is accepted. Any id iFinder indexes is
+  accepted, spaces and query characters included ([Document ids](iFinder-Integration.md#document-ids)).
+  iFinder does not check ids, so iHub does, with the user's own token: a document the user cannot read (or that does not exist)
   is refused with `DOCUMENT_NOT_READABLE` and nothing from that call is added. A document that is a
   member already is skipped (`200`, `alreadyMember`). More than 200 documents in total is refused
   with `QUOTA_COLLECTION_DOCUMENTS` before anything is sent.
