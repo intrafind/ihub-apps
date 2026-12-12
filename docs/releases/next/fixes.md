@@ -13,6 +13,16 @@ In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 - Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
   this now also holds for a source's preview and details opened from the sources sheet.
 
+## iFinder: lookups iHub makes for you stay out of iFinder's query log
+
+**For:** users
+
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, the connection test, and the probe that maps what a search profile holds
+(`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
+are still logged.
+
 ## iFinder: the iFinder search skill loads again
 
 **For:** users

@@ -487,7 +487,7 @@ function AdminTelemetryPage() {
                     >
                       {t(
                         'admin.telemetry.userIdModeHelp',
-                        'Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement.'
+                        'Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting.'
                       )}
                     </p>
                   </div>
