@@ -457,12 +457,15 @@ Security:
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`, `integration_not_granted`. Derived from the audit log entries (and the tool
-  approval answer); `integration_not_granted` counts a request of a user whose groups do not
-  grant iFinder (the project pickers, adding or changing an iFinder project item, writing to a
-  smart collection). Reading a project that holds iFinder items is not counted: such a reader
-  sees the items as unavailable on every turn. Who and what is in the audit log, never on the
-  metric
+  `share_created`, `integration_not_granted`, `jira_attachment_address_refused`. Derived from the
+  audit log entries (and the tool approval answer); `integration_not_granted` counts a request of a
+  user whose groups do not grant iFinder (the project pickers, adding or changing an iFinder
+  project item, writing to a smart collection). Reading a project that holds iFinder items is not
+  counted: such a reader sees the items as unavailable on every turn.
+  `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
+  user's Jira site: iHub did not send the user's token there (the attachment proxy and the
+  `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
+  names the host only). Who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 
@@ -482,6 +485,36 @@ iHub product counters & gauges:
   working set needs, which is what the knowledge index cache has to hold. In cluster
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
+- `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
+  (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
+  user route, `admin` for the admin route; `batch`, `empty_state` and `edit_search` come with the
+  iFinder browser), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`,
+  `skipped_scope`, `skipped_not_found`, `invalid`) and `ihub.item.count_bucket` (`1`, `2-5`,
+  `6-20`, `21+`). A refusal that says nothing about the item (a lock timeout, a refused grant) is
+  not counted. File uploads are counted by `ihub.upload.requests`
+- `ihub.projects.items.unreadable` - counter of reads of project items that could not be
+  served, by `ihub.item.kind` (`ifinder-document`, `ifinder-query`, `page`, `other` for a link)
+  and `ihub.item.unreadable_reason`: `not_granted` (the reader's groups do not grant iFinder),
+  `forbidden` (iFinder or the page refused, or no signed-in reader), `gone` (iFinder answered 404,
+  the page or a link's original no longer exists), `scope` (a stored search profile the reader
+  may not use), `timeout`, `failed` (any other failure). It counts the reads of a chat, of the
+  project page and of an admin; a link whose original is gone or closed to the reader is counted
+  too. It does not count the reads of a size estimate (each estimate reads every item again), an
+  item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
+  unknown kind. A saved search that finds nothing is not unreadable
+- `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
+  (seconds) of the interactive iFinder requests of the project picker
+  (`/api/projects/pickers/ifinder/*`), by `ihub.ifinder.operation` (`profiles`, `search`,
+  `metadata`; `profile_config`, `facet_values` and `folder_children` come with the iFinder
+  browser) and `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles
+  could not be read, the configured default is offered), `invalid_query` (iFinder cannot parse the
+  query), `invalid_request`, `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  answered 404), `scope_denied`, `rate_limited`, `timeout`, `upstream_error`, `unreadable`
+  (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
+  request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
+  500). The duration carries the operation
+  and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
+  iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`
 - `ihub.knowledge.index.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process knowledge search-index cache. A miss is an index build; an eviction is
   an index dropped to stay within the cache's entry or character limit (not one
@@ -785,6 +818,11 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   query string and fragment, `url.query` is dropped, inbound (SERVER) spans lose the caller's IP
   address, and exception events lose message and stack trace. The OIDC callback `code` and
   `state`, signed URLs and `token` / `key` parameters therefore never reach the trace backend.
+- The same redaction replaces document and search profile ids in `url.full`, `http.url`,
+  `http.target`, `url.path` and the span name: on inbound spans of the files routes
+  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and on outbound iFinder calls
+  (`…/search-profiles/{profile}/docs/{id}`, `…/search-profiles/{profile}/_search`). The route family
+  stays readable; which document or profile it was does not reach the trace backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:

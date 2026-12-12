@@ -33,7 +33,20 @@ const DEFINITION_ID = 'com.intrafind/ifinder';
 /** Prefix of the tools that belong to the iFinder integration. */
 const TOOL_PREFIX = 'iFinder_';
 
-/** A scope the user may not search in. */
+/**
+ * What an answer to a client says about a search profile the caller may not
+ * use: it does not name the profile. An answer's `detail` is logged and
+ * forwarded, and a profile id goes on no log line (plan 4.8, control C21).
+ */
+export const SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE =
+  'This iFinder search profile is not available to you';
+
+/**
+ * A scope the user may not search in. Its message names the profile: it goes
+ * to the model of the user who asked (a tool result) and to their own chat
+ * input, never into an HTTP answer's `detail`
+ * ({@link SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE}).
+ */
 export class SearchProfileNotAllowedError extends Error {
   constructor(searchProfile, available = []) {
     super(
@@ -102,7 +115,15 @@ const iFinderScopes = {
   },
 
   /**
-   * The user's search profiles, narrowed to the allow-list.
+   * The user's search profiles, narrowed to the allow-list. When iFinder
+   * cannot say, the configured default and the allow-list are offered.
+   *
+   * @param {Object} params
+   * @param {Object} params.user
+   * @param {Object|null} params.app
+   * @param {AbortSignal} [params.signal] - The caller's signal. When it fires
+   *   during the read, the read's error is thrown (an `IFinderError` of kind
+   *   `aborted` or `timeout`) instead of offering the defaults.
    * @returns {Promise<{ scopes: Array, defaultScope: string, fixed: boolean,
    *   source: 'ifinder'|'configured-default', hint?: string }>}
    */
@@ -121,6 +142,11 @@ const iFinderScopes = {
           signal
         });
       } catch (error) {
+        // The caller went away or its own deadline ran out: there is nobody
+        // to offer a default to, and a caller that goes on (a picker search)
+        // must not take the default for the user's list and search on.
+        // Only iFinder's own failures fall back.
+        if (signal?.aborted) throw error;
         hint = error?.status === 403 ? 'forbidden' : 'unavailable';
         logger.debug('Could not read the search profiles of the user; offering the defaults', {
           component: 'IFinderScopes',
@@ -289,10 +315,9 @@ export async function resolveToolSearchProfile({
   });
   if (!result.ok) throw new SearchProfileNotAllowedError(requested, result.available);
   if (chosen && searchProfile && searchProfile !== result.scopeId) {
+    // Neither profile is named: a profile id goes on no log line (plan 4.8, C21).
     logger.debug('The model named another search profile than the chat; using the chat scope', {
-      component: 'IFinderScopes',
-      requested: searchProfile,
-      searchProfile: result.scopeId
+      component: 'IFinderScopes'
     });
   }
   return {

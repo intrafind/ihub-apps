@@ -18,7 +18,7 @@
  * @module services/integrations/protocols/native/connectors/ifinder/files
  */
 import iFinderTokenProvider from '../../../../iFinderTokenProvider.js';
-import { httpFetch } from '../../../../../../utils/httpConfig.js';
+import { deadlineMsOf, httpFetch } from '../../../../../../utils/httpConfig.js';
 import logger from '../../../../../../utils/logger.js';
 import iFinderService from '../../../../iFinderService.js';
 import { sourceProviderError } from '../../../../../sources/providers.js';
@@ -28,15 +28,34 @@ import {
   isIFinderDocumentId
 } from '../../../../../../utils/ifinderDocumentId.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, mayUseIFinder } from '../../../../ifinderGrant.js';
+import { factsOf, fromFailure } from '../../../../ifinder/IFinderError.js';
 
-/** The status an iFinder service error stands for. */
+/**
+ * The status an iFinder service error stands for, by its facts
+ * (`IFinderError`): the status iFinder answered with, 504 for a deadline,
+ * 502 for a call that got no readable answer. Never read from the message,
+ * which names the document: an id such as `report not found` must not turn a
+ * failure into a 404.
+ */
 function statusOf(error) {
-  if (Number.isInteger(error?.status)) return error.status;
-  const message = String(error?.message || '');
-  if (message.includes('not found')) return 404;
-  if (message.includes('Access denied')) return 403;
+  const { status, kind } = factsOf(error);
+  if (kind === 'timeout') return 504;
+  if (kind && kind !== 'http' && kind !== 'auth') return 502;
+  if (Number.isInteger(status)) return status;
   return 500;
 }
+
+/**
+ * What the files routes tell the requester, by status. Never the service's
+ * message: it names the document id ("Document not found: <id>"), which the
+ * requester knows already and which then travels with every logged or
+ * forwarded copy of the answer.
+ */
+const MESSAGE_BY_STATUS = Object.freeze({
+  403: 'iFinder refused access to this document',
+  404: 'Document not found',
+  504: 'iFinder did not answer in time'
+});
 
 /**
  * Throw an iFinder service error as a provider error with the status it stands for. A document
@@ -45,7 +64,11 @@ function statusOf(error) {
  * back to the text on that status and not on a 404.
  */
 function rethrow(error) {
-  const failure = sourceProviderError(statusOf(error), error?.message || 'iFinder request failed');
+  const status = statusOf(error);
+  const failure = sourceProviderError(
+    status,
+    MESSAGE_BY_STATUS[status] || 'iFinder request failed'
+  );
   if (error?.noOriginal === true) failure.noOriginal = true;
   throw failure;
 }
@@ -141,7 +164,7 @@ async function checkedRef(ref, user, { appId } = {}) {
   }
   const requested = typeof ref.scope === 'string' && ref.scope ? ref.scope : undefined;
   if (!requested) return { id: ref.id };
-  const { default: iFinderScopes, SearchProfileNotAllowedError } =
+  const { default: iFinderScopes, SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE } =
     await import('../../../../scopes/iFinderScopes.js');
   const listing = await iFinderScopes.listScopes({ user, app: null });
   const defaultProfile = iFinderService.getConfig().defaultSearchProfile;
@@ -156,12 +179,15 @@ async function checkedRef(ref, user, { appId } = {}) {
       return { id: ref.id, scope: requested };
     }
   }
+  // A message of ours that does not name the profile: the answer's `detail`
+  // is logged and forwarded, and a profile id goes on no log line (plan 4.8).
+  // `details.available` says what may be asked for instead.
   throw refusal(
     403,
     'INTEGRATION_SCOPE_NOT_ALLOWED',
     listing.fixed
       ? 'This search profile is not one you may search'
-      : new SearchProfileNotAllowedError(requested).message,
+      : SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE,
     { available: askableProfiles(listing, defaultProfile) }
   );
 }
@@ -204,6 +230,10 @@ function askableProfiles(listing, defaultProfile) {
 
 /**
  * The document's text, for documents iFinder offers no binary of.
+ *
+ * `chatId` is a fixed name, not a chat: no run listens to a download, and a
+ * progress event under it would reach every listener of that name, other
+ * users included. So none is emitted (`progress: false`).
  */
 async function textContent({ ref, user }) {
   try {
@@ -211,7 +241,8 @@ async function textContent({ ref, user }) {
       documentId: ref.id,
       chatId: 'ui-download',
       user,
-      searchProfile: ref.scope || undefined
+      searchProfile: ref.scope || undefined,
+      progress: false
     });
     const title = result.metadata?.title || ref.id;
     return {
@@ -254,9 +285,36 @@ async function content({ ref: requested, user, format = 'original', appId }) {
     component: 'iFinder',
     operation: 'download'
   });
-  const response = await httpFetch(fullUrl, {
-    headers: { Authorization: await iFinderTokenProvider.getAuthorizationHeader(user) }
-  });
+  const authorization = await iFinderTokenProvider.getAuthorizationHeader(user);
+  // Counted as an iFinder call (`ihub.outbound.request.duration{kind=ifinder}`).
+  // The deadline (the installation's timeout) covers the wait for the
+  // response headers only: the body is streamed to the browser, and a large
+  // file on a slow line must not be cut off half way. A timeout that is not a
+  // positive number sets no deadline (a timer of 0 would cut off every
+  // download at once); one past the timer's limit is cut to that limit
+  // (`deadlineMsOf`), else the timer fires after 1 ms.
+  const headersDeadline = new AbortController();
+  const deadlineMs = deadlineMsOf(iFinderService.getConfig().timeout);
+  const timer =
+    deadlineMs === null
+      ? null
+      : setTimeout(
+          () =>
+            headersDeadline.abort(new DOMException('iFinder download timed out', 'TimeoutError')),
+          deadlineMs
+        );
+  let response;
+  try {
+    response = await httpFetch(fullUrl, {
+      headers: { Authorization: authorization },
+      dependency: 'ifinder',
+      signal: headersDeadline.signal
+    });
+  } catch (error) {
+    return rethrow(fromFailure('download', error, headersDeadline.signal));
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (!response.ok) {
     logger.warn('iFinder document proxy returned non-OK status', {
       component: 'iFinder',
@@ -282,7 +340,8 @@ function scalar(value, fallback = '') {
 /**
  * The document's details. Uses the search API (via `getMetadata`), which
  * accepts raw `document_id` values from the conversation API — unlike the
- * public document API, which requires a clean id without prefixes.
+ * public document API, which requires a clean id without prefixes. Like a
+ * text download, it emits no progress event (`progress: false`).
  *
  * @param {{ref: {id: string, scope?: string}, user: Object, appId?: string}} request
  * @returns {Promise<Object>}
@@ -295,7 +354,8 @@ async function metadata({ ref: requested, user, appId }) {
       documentId: ref.id,
       chatId: 'ui-metadata',
       user,
-      searchProfile: ref.scope || undefined
+      searchProfile: ref.scope || undefined,
+      progress: false
     });
   } catch (error) {
     return rethrow(error);
