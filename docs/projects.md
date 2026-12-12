@@ -405,8 +405,10 @@ project, size of one file and of one project, projects per user; see
    type one; it cannot be changed later), an optional description, **Who can use this project?**,
    the **instructions**, and, under **Category and tags (optional)**, a category and tags.
 2. **Create and add items** creates the project and opens its editor with the **Add item** dialog
-   already open: upload files, paste text, or add a web page, an iHub page, an iFinder document or
-   an iFinder search.
+   already open: upload files, paste text, or add a web page, an iHub page or documents from
+   iFinder (the same browser as in user projects, see
+   [Adding documents from iFinder](#adding-documents-from-ifinder); the editor reloads the items
+   afterwards and shows no **Undo**).
 3. Pin items that must always reach the model (see [Load in full or search](#load-in-full-or-search)):
    choose **Edit** on an item and set **For the AI** to *Pinned*. Preview the stored text, edit the
    text of an uploaded, written or migrated document, edit an item's name, refresh or remove an item
@@ -604,7 +606,8 @@ affected.
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
   (*Normal*, *Pinned* or *Not for AI*) in the item's **Edit** dialog, which also changes its name
-  (and, for a link item, what it points at). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
+  (and, for a web page, an iHub page or a saved iFinder search, what it points at; an iFinder
+  document keeps its document: remove it and add the other one instead). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
   the project, and the settings are rows beside the items, each changed in a dialog.
 - `GET /api/admin/projects/_tokens` reports each admin project's size in tokens, items and bytes,
   together with the load-all budget (`loadAllBudgetTokens`) and the tool result budget. The app
@@ -932,15 +935,48 @@ A project page shows:
 ### Adding documents
 
 **Add documents** offers one tab per kind the installation allows: upload (several files, drag and
-drop), text, web page, iHub page, iFinder document or search, and OneDrive / SharePoint, Google
-Drive and Nextcloud through the cloud file browsers. The text of a picked cloud file is taken with
-your account; refresh the item later to take it again.
+drop), text, web page, iHub page, **iFinder**, and OneDrive / SharePoint, Google Drive and Nextcloud
+through the cloud file browsers. The text of a picked cloud file is taken with your account;
+refresh the item later to take it again.
 
-The iFinder document and search tabs have **Search in**: your iFinder search profiles, the same
-list the chat input offers (narrowed to `iFinder.allowedSearchProfiles`; not shown with a single
-profile or when users may not change it). A profile other than the default is stored with the item
-and the document is read in it. A smart collection holds document ids only, so its picker searches
-the default profile.
+#### Adding documents from iFinder
+
+The **iFinder** tab is a document browser. The dialog title then reads **Add documents to** and the
+project's name. An empty project also offers **Search iFinder**, which opens the dialog on this tab.
+
+1. **Search in** lists your iFinder search profiles, the same list the chat input offers (narrowed
+   to `iFinder.allowedSearchProfiles`; not shown with a single profile or when users may not change
+   it). Search with words, `"phrases"` or `author:name`, or leave the field empty to browse.
+2. **Filters** narrow the results by the profile's facets (source, file type, author, date); on a
+   phone they open as a sheet. **Sort** offers the profile's sort orders.
+3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
+   eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
+   across pages and profiles, for this browser tab, and no more can be ticked than the project has
+   room for. Documents the project has already are marked **In project**.
+4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50**),
+   documents the project links already, and, in a shared project, that iFinder checks each member's
+   rights when a document is read. **Remove last n** drops what does not fit. **Add n documents**
+   links them in one request; each is stored with the profile it was found in and read in it.
+
+With one to three documents ticked and nothing to warn about, **Add now** (or Ctrl+Enter, ⌘+Enter
+on a Mac) adds them without the review.
+
+When some documents cannot be added, the review stays open: "9 of 12 added. 3 could not be added.",
+each row with its reason (the project is full, the document no longer exists, you can no longer open
+it, iFinder did not answer, …). **Retry failed (3)** sends those again; **Remove failed from
+selection** or **Done** ends the add. When iFinder cannot be reached at all, nothing is added, the
+selection is kept and **Try again** sends it again.
+
+After an add the dialog closes and the list says **12 documents added from iFinder** with **Undo**,
+**Show** and a close button. The message stays until you close it; **Undo** removes exactly the
+documents this add linked, and those rows say **New** until then. Closing the dialog with documents
+still ticked asks **Discard 12 selected documents?** first.
+
+A smart collection gets the same browser with all your profiles, since it stores document ids only:
+its review offers **Add to this collection** against the collection's limit (200 documents) and
+sends no profile. A linked iFinder document's reference is not edited; rename or remove the item
+instead. A saved iFinder search can still be edited from its row; adding a new one from the browser
+follows in a later release.
 
 ### Adding web pages
 
@@ -1699,9 +1735,6 @@ Picker helpers, needing the `projects` flag and a signed-in user:
 | Method | Path                                    | What it does                                                    |
 | ------ | --------------------------------------- | --------------------------------------------------------------- |
 | `GET`  | `/api/projects/pickers/pages`           | iHub pages you may read, with their languages.                  |
-| `GET`  | `/api/projects/pickers/ifinder/profiles` | Your iFinder search profiles, as the chat input offers them.   |
-| `GET`  | `/api/projects/pickers/ifinder/search`  | iFinder search with your rights; `?q=&profile=&limit=`. A profile outside the allow-list answers `403 INTEGRATION_SCOPE_NOT_ALLOWED`. |
-| `GET`  | `/api/projects/pickers/ifinder/metadata` | One iFinder document's metadata; `?documentId=&profile=`.      |
 | `POST` | `/api/projects/pickers/url/_check`       | Check a URL `{ url }` before adding it.                         |
 | `POST` | `/api/projects/pickers/url/_preview`    | The text a URL `{ url }` gives the model, before it is added.   |
 | `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). |

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
-import { ERROR_TEXT_CLASS } from './toneClasses';
+import { ERROR_TEXT_CLASS, WARNING_EDGE_CLASS, WARNING_ICON_CLASS } from './toneClasses';
 import { knownNoticeKind, NOTICES, noticeTitleOf, supportLineOf } from '../errorStates';
 
 const TONES = Object.freeze({
@@ -15,9 +15,9 @@ const TONES = Object.freeze({
     iconClass: ERROR_TEXT_CLASS
   },
   warning: {
-    box: 'border-amber-200 bg-warning-subtle dark:border-amber-800', // palette-ok: no token has the amber-200/amber-800 edge
+    box: `${WARNING_EDGE_CLASS} bg-warning-subtle`,
     icon: 'exclamation-triangle',
-    iconClass: 'text-amber-700 dark:text-amber-300' // palette-ok: no token has amber-700/amber-300 (text-warning is amber-700/amber-400)
+    iconClass: WARNING_ICON_CLASS
   },
   info: {
     box: 'border-subtle-strong bg-surface-muted dark:bg-surface-muted/40',

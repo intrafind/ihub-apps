@@ -500,10 +500,13 @@ describe('batch add (E5/E6)', () => {
     }
   });
 
-  test('Given the items, then they are the items of added only, in that order (Undo removes exactly these)', () => {
-    expect(batch.items.map(item => item.ref.documentId)).toEqual(batch.added);
-    for (const documentId of batch.alreadyMember) {
-      expect(batch.items.some(item => item.ref.documentId === documentId)).toBe(false);
+  test('Given the items, then they are the stored items of added and then alreadyMember, as ProjectService.addItems answers (only those of added are new)', () => {
+    expect(batch.items.map(item => item.ref.documentId)).toEqual([
+      ...batch.added,
+      ...batch.alreadyMember
+    ]);
+    for (const entry of batch.skipped) {
+      expect(batch.items.some(item => item.ref.documentId === entry.documentId)).toBe(false);
     }
   });
 });

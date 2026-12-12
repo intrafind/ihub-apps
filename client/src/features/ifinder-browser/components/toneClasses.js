@@ -35,3 +35,20 @@ export const WARNING_TEXT_CLASS = 'text-amber-800 dark:text-amber-300'; // palet
  * in dark mode.
  */
 export const PRIMARY_TINT_CLASS = 'bg-indigo-50 dark:bg-indigo-950/50'; // palette-ok: no token has primary-50 with a primary-950 dark step (bg-primary-subtle is primary-900 at 30 %)
+
+/**
+ * The note at the top of the review ("12 documents", "Add to this
+ * collection"): a primary edge on the selected-row tint (primary-50 at 60 %,
+ * primary-950 at 40 % in dark mode).
+ */
+export const PRIMARY_NOTE_CLASS =
+  'border-indigo-200 bg-indigo-50/60 dark:border-indigo-800 dark:bg-indigo-950/40'; // palette-ok: no token has these pairs (bg-primary-subtle is primary-900 at 30 % in dark mode)
+
+/**
+ * The edge of a warning box (a notice, a review check, a partial add) on
+ * `bg-warning-subtle`: amber-200, amber-800 in dark mode.
+ */
+export const WARNING_EDGE_CLASS = 'border-amber-200 dark:border-amber-800'; // palette-ok: no token has the amber-200/amber-800 edge
+
+/** The icon of a warning box: amber-700, amber-300 in dark mode. */
+export const WARNING_ICON_CLASS = 'text-amber-700 dark:text-amber-300'; // palette-ok: no token has amber-700/amber-300 (text-warning is amber-700/amber-400)

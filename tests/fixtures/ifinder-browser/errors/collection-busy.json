@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:COLLECTION_BUSY",
+  "title": "The collection is being changed. Try again in a moment.",
+  "status": 409,
+  "detail": "The collection is being changed right now. Try again in a moment.",
+  "code": "COLLECTION_BUSY"
+}

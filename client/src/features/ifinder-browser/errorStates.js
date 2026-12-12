@@ -122,6 +122,28 @@ export const NOTICES = Object.freeze({
   noRoom: {
     titleKey: 'ifinderBrowser.results.noRoom',
     tone: 'warning'
+  },
+  // A smart collection's add (S6c): another change of the collection holds its lock.
+  collectionBusy: {
+    titleKey: 'ifinderBrowser.states.collectionBusy',
+    tone: 'warning',
+    retry: true
+  },
+  // A smart collection's add refused for a document the user cannot read, when the
+  // refusal names none of the documents sent (see `addSkippingUnreadable`).
+  notReadable: {
+    titleKey: 'ifinderBrowser.states.notReadable',
+    tone: 'info'
+  },
+  // iFinder does not let this account change smart collections.
+  collectionForbidden: {
+    titleKey: 'ifinderBrowser.states.collectionForbidden',
+    tone: 'info'
+  },
+  // Changing smart collections from iHub is switched off on this installation.
+  collectionWritesOff: {
+    titleKey: 'ifinderBrowser.states.collectionWritesOff',
+    tone: 'info'
   }
 });
 
@@ -147,7 +169,16 @@ const KIND_BY_CODE = Object.freeze({
   UPSTREAM_ERROR: 'unavailable',
   IFINDER_FACET_UNAVAILABLE: 'unavailable',
   TIMEOUT: 'timeout',
-  QUOTA_FILES: 'noRoom'
+  QUOTA_FILES: 'noRoom',
+  // A smart collection's add (E5 on a collection, S6c): the collection writer
+  // answers these for the whole batch. `IFINDER_WRITE_FAILED` (502) is left to
+  // the status: `unavailable`, with "Try again" (a document added already is a
+  // member then, not added twice).
+  QUOTA_COLLECTION_DOCUMENTS: 'noRoom',
+  COLLECTION_BUSY: 'collectionBusy',
+  DOCUMENT_NOT_READABLE: 'notReadable',
+  IFINDER_FORBIDDEN: 'collectionForbidden',
+  IFINDER_WRITES_DISABLED: 'collectionWritesOff'
 });
 
 /** The profile listing's `hint` (E1) as a notice kind; `unavailable` shows the 7a state. */

@@ -40,7 +40,8 @@
  *   400 `VALIDATION_FAILED` (`validation-node-not-tree`: `/node`, `FACET_NOT_TREE`)
  *   for a `node` on a facet that is no tree.
  * - E5/E6 add every sent document except the fixture's `alreadyMember` and
- *   `skipped` ones; `items` are the items of `added` only. A batch that adds
+ *   `skipped` ones; `items` are the stored items of `added` and then of
+ *   `alreadyMember`, as S5's `ProjectService.addItems` answers. A batch that adds
  *   nothing while a document is skipped for `QUOTA_FILES` (the project is full)
  *   answers 413 `quota-files`, as backend.md E5 says.
  *
@@ -354,7 +355,8 @@ export function createIFinderBrowserAnswers(loadFixture) {
         return { problem: 'quota-files' };
       }
       const [model] = template.items;
-      const items = added.map(
+      // ProjectService.addItems: the stored items of `added`, then of `alreadyMember`.
+      const items = [...added, ...alreadyMember].map(
         id =>
           template.items.find(item => item.ref.documentId === id) ?? {
             ...model,

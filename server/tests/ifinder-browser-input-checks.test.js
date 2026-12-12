@@ -283,7 +283,10 @@ describe('Given a filter, when it holds half of a surrogate pair or an unknown m
   });
 });
 
-describe('Given the picker metadata lookup, when the profile id is longer than 200 characters, then it answers 400 before any iFinder call', () => {
+// Ran on the picker metadata lookup (`?profile=`) until S6c removed it; the batch add of the
+// iFinder browser (`POST /api/projects/{projectId}/items`, `{ items }`) takes the same profile id
+// in `ref.searchProfile` and refuses a long one the same way, rather than cut it to another id.
+describe('Given the batch add, when the profile id of an entry is longer than 200 characters, then it answers 400 before any iFinder call', () => {
   const ADA = {
     id: 'user-ada',
     name: 'ada',
@@ -291,35 +294,48 @@ describe('Given the picker metadata lookup, when the profile id is longer than 2
     groups: ['authenticated']
   };
   let h;
-  let metadata;
+  let projectId;
+  let addItems;
 
   beforeAll(async () => {
     const { createHarness } = await import('./helpers/ifinderTierHarness.js');
     h = await createHarness({ users: [ADA] });
-    metadata = h.handlersFor('get', '/api/projects/pickers/ifinder/metadata');
+    addItems = h.handlersFor('post', '/api/projects/:projectId/items');
   });
   afterAll(() => h?.close());
-  beforeEach(() => {
+  beforeEach(async () => {
     h.reset();
+    const created = await h.drive(h.handlersFor('post', '/api/projects'), {
+      user: ADA,
+      method: 'POST',
+      body: { name: 'Leases' }
+    });
+    expect(created.statusCode).toBe(201);
+    projectId = created.body.id;
     h.ifinder.addDocument('doc-a', { title: 'Lease agreement' });
     h.ifinder.reset();
   });
 
-  test('201 characters are a 400 BAD_REQUEST', async () => {
-    const res = await h.drive(metadata, {
+  /** A batch of one entry naming `doc-a` in the profile `searchProfile`. */
+  const addInProfile = searchProfile =>
+    h.drive(addItems, {
       user: ADA,
-      query: { documentId: 'doc-a', profile: 'p'.repeat(201) }
+      method: 'POST',
+      params: { projectId },
+      body: { items: [{ kind: 'ifinder-document', ref: { documentId: 'doc-a', searchProfile } }] }
     });
+
+  test('201 characters are a 400 VALIDATION_FAILED at the entry', async () => {
+    const res = await addInProfile('p'.repeat(201));
     expect(res.statusCode).toBe(400);
-    expect(res.body.code).toBe('BAD_REQUEST');
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors.map(error => error.pointer)).toEqual(['/items/0/ref/searchProfile']);
+    expect(JSON.stringify(res.body)).not.toContain('p'.repeat(201));
     expect(h.ifinder.requests).toEqual([]);
   });
 
   test('the control case: 200 characters reach the profile check', async () => {
-    const res = await h.drive(metadata, {
-      user: ADA,
-      query: { documentId: 'doc-a', profile: 'p'.repeat(200) }
-    });
+    const res = await addInProfile('p'.repeat(200));
     expect(res.statusCode).not.toBe(400);
   });
 });

@@ -5,6 +5,8 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { openExternalUrl } from '../../../utils/externalNavigation';
+import { getHttpUrl } from '../../../utils/httpUrl';
 import useOverlayStack, { OverlayOwner } from '../../../shared/hooks/useOverlayStack';
 import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
@@ -53,6 +55,19 @@ export function hitSource(hit, profileId, title) {
 }
 
 /**
+ * The address "Open in iFinder" hands to the browser: the hit's deep link
+ * when it is an absolute `http:` or `https:` URL, else `null` (no button).
+ * The contract normalises it already; this checks again where it is used
+ * (C33), and a relative value is refused (`about:blank` resolves nothing).
+ *
+ * @param {import('../contract').IFinderHit} hit
+ * @returns {string|null}
+ */
+export function openableLinkOf(hit) {
+  return getHttpUrl(hit?.deepLink, 'about:blank');
+}
+
+/**
  * The preview beside the results (frontend.md 1.2, 1.9; mockup s4): the
  * document's metadata and its matches, a Select toggle, and "Show document",
  * which opens the full `DocumentPreviewModal` (pdf.js or text, lazy chunk).
@@ -72,7 +87,9 @@ export function hitSource(hit, profileId, title) {
  *   the project has no room left, or the server marked the hit
  *   `selectable: false`, it is disabled and the reason stands next to it
  *   (`aria-describedby`).
- * - No "Open in iFinder" link here: S6c adds it through `openExternalUrl` (C33).
+ * - "Open in iFinder" (S6c, C33) is a button, not a link: only an absolute
+ *   `http:`/`https:` deep link is offered, and it opens through
+ *   `openExternalUrl`, which works in the Outlook pane and the extension too.
  *
  * @param {Object} props
  * @param {import('../contract').IFinderHit} props.hit
@@ -105,6 +122,7 @@ export default function IFinderPreviewPane({
     setPassage(-1);
   }
   const title = displayTitleOf(hit, t);
+  const deepLink = openableLinkOf(hit);
   // The modal expects passages that carry text; the chosen chip's index is
   // translated into that filtered list.
   const passageTexts = hit.snippets.map(snippetTextOf);
@@ -213,6 +231,16 @@ export default function IFinderPreviewPane({
           <Icon name="document-text" size="sm" aria-hidden="true" />
           {t('ifinderBrowser.preview.showDocument')}
         </button>
+        {deepLink && (
+          <button
+            type="button"
+            onClick={() => openExternalUrl(deepLink)}
+            className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
+          >
+            <Icon name="external-link" size="sm" aria-hidden="true" />
+            {t('ifinderBrowser.results.openInIFinder')}
+          </button>
+        )}
         {!inProject && (
           <button
             type="button"

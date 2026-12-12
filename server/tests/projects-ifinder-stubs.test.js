@@ -339,11 +339,19 @@ describe('a deleted collection', () => {
   });
 });
 
-describe('the iFinder picker of a project', () => {
-  const profiles = h.handlersFor('get', '/api/projects/pickers/ifinder/profiles');
-  const search = h.handlersFor('get', '/api/projects/pickers/ifinder/search');
+// The project pickers (`/api/projects/pickers/ifinder/*`) are gone (S6c): a project finds its
+// iFinder documents through the iFinder browser (E1 `GET /api/integrations/ifinder/profiles`,
+// E3 `POST /api/integrations/ifinder/documents/_search`).
+describe('the iFinder search of a project', () => {
+  let browser;
+  after(() => browser?.close());
 
   it('offers the search profiles of the chat input and refuses one outside the allow-list', async () => {
+    const { default: router } = await import('../routes/integrations/ifinderBrowser.js');
+    const { default: errorHandler } = await import('../middleware/errorHandler.js');
+    const { startBrowserApp, get, post } = await import('./helpers/ifinderBrowserApp.js');
+    browser = await startBrowserApp({ router, errorHandler, users: { ada: ADA } });
+    const AS_ADA = { 'x-test-user': 'ada' };
     h.setPlatform({
       iFinder: {
         ...h.platform.iFinder,
@@ -351,15 +359,22 @@ describe('the iFinder picker of a project', () => {
         allowedSearchProfiles: ['standard', 'legal']
       }
     });
-    const listed = await drive(profiles, { user: ADA });
-    assert.equal(listed.statusCode, 200, JSON.stringify(listed.body));
-    const ids = listed.body.profiles.map(profile => profile.id);
+    const listed = await get(browser.url, '/profiles', AS_ADA);
+    assert.equal(listed.status, 200, JSON.stringify(listed.body));
+    const ids = listed.body.items.map(profile => profile.id);
     assert.ok(ids.includes('standard'), JSON.stringify(ids));
     assert.equal(listed.body.defaultProfile, 'standard');
 
-    const refused = await drive(search, { user: ADA, query: { q: 'lease', profile: 'secret' } });
-    assert.equal(refused.statusCode, 403, JSON.stringify(refused.body));
+    const refused = await post(
+      browser.url,
+      '/documents/_search',
+      { q: 'lease', profileId: 'secret' },
+      AS_ADA
+    );
+    assert.equal(refused.status, 403, JSON.stringify(refused.body));
     assert.equal(refused.body.code, 'INTEGRATION_SCOPE_NOT_ALLOWED');
+    assert.ok(refused.body.details.available.includes('standard'), JSON.stringify(refused.body));
+    assert.ok(!refused.body.details.available.includes('secret'), JSON.stringify(refused.body));
   });
 
   it('stores an iFinder item only with a profile the caller may search in', async () => {

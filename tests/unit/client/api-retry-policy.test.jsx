@@ -27,9 +27,9 @@ describe('Given a GET that timed out', () => {
   test.each([
     '/integrations/ifinder/search-profiles',
     '/integrations/ifinder/search-profiles/standard/_search',
-    '/projects/pickers/ifinder/search?q=lease',
-    '/projects/pickers/ifinder/profiles',
-    '/projects/pickers/ifinder/metadata?documentId=doc-1'
+    '/integrations/ifinder/profiles',
+    '/integrations/ifinder/profiles/standard',
+    '/integrations/ifinder/profiles/standard/facets/author/values?prefix=m'
   ])('to the interactive iFinder route %s, then it is not retried', url => {
     expect(shouldRetryOnce(failed(url, { code: 'ECONNABORTED' }))).toBe(false);
     expect(shouldRetryOnce(failed(url, { code: 'ETIMEDOUT' }))).toBe(false);
@@ -39,6 +39,9 @@ describe('Given a GET that timed out', () => {
     '/apps',
     '/projects/p1/items',
     '/projects/pickers/pages',
+    // A path that names iFinder outside `/integrations/ifinder/` is an ordinary route (this one is
+    // the old document picker's, removed in S6c).
+    '/projects/pickers/ifinder/search?q=lease',
     '/integrations/jira/issues'
   ])('to another route (%s), then it keeps its single retry', url => {
     expect(shouldRetryOnce(failed(url, { code: 'ECONNABORTED' }))).toBe(true);
@@ -47,7 +50,7 @@ describe('Given a GET that timed out', () => {
 
 describe('Given a GET to an interactive iFinder route that failed without a timeout', () => {
   test('a network error is still retried once', () => {
-    expect(shouldRetryOnce(failed('/projects/pickers/ifinder/search?q=x'))).toBe(true);
+    expect(shouldRetryOnce(failed('/integrations/ifinder/profiles/standard/_search'))).toBe(true);
   });
 });
 
@@ -84,8 +87,8 @@ test('the response interceptor of the api client decides by this policy', () => 
 
 describe('Given a GET its caller cancelled (CR1: the picker closed, a newer search replaced it)', () => {
   test.each([
-    '/projects/pickers/ifinder/search?q=lease',
-    '/projects/pickers/ifinder/profiles',
+    '/integrations/ifinder/profiles/standard/_search',
+    '/integrations/ifinder/profiles',
     '/apps'
   ])('to %s, then it is not retried', url => {
     const cancelled = { ...failed(url, { code: 'ERR_CANCELED' }), name: 'CanceledError' };

@@ -414,12 +414,9 @@ export function restoreQuery(ids) {
  * counts what is missing. A hit whose id was not asked for is dropped. No
  * cursor, no facets, never truncated; `total` is the number of items.
  *
- * The lookups ask for no query logging (`queryLogging: false`), as the title
- * and existence checks of project items do: a restore is no search the user
- * typed. Note that `iFinderService.search` leaves the `query_logging`
- * parameter out for `false`, and iFinder logs by default when it is absent
- * (iFinder `publicapi/SearchController.java:188`, `openapi.yaml:1676`): until
- * the service sends `disable`, iFinder still logs these lookups.
+ * The lookups stay out of iFinder's query log (`queryLogging: false`, sent as
+ * `query_logging=disable`), as the title and existence checks of project items
+ * do: a restore is no search the user typed.
  *
  * @param {Object} params
  * @param {Object} params.user

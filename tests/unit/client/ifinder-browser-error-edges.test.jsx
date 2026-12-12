@@ -112,7 +112,8 @@ describe('codes without a fixture', () => {
     ['IFINDER_SOMETHING_NEW', 503, 'unavailable'],
     ['IFINDER_SOMETHING_NEW', 504, 'timeout'],
     ['INTERNAL_ERROR', 500, 'unavailable'],
-    ['QUOTA_COLLECTION_DOCUMENTS', 413, 'invalidRequest']
+    // S6c: a smart collection that takes no more documents is "no room", as QUOTA_FILES is.
+    ['QUOTA_COLLECTION_DOCUMENTS', 413, 'noRoom']
   ])(
     'Given %s with status %i, then the notice is %s, in words, without the detail or the message',
     (code, status, kind) => {

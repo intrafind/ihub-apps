@@ -82,7 +82,12 @@ export default function IFinderResultsHeader({
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-      <h3 id={headingId} className="min-w-0 flex-1 text-sm font-semibold text-fg">
+      {/* On a phone the count takes a row of its own and a long query wraps
+          anywhere, so it never runs under "Filters" and "Sort". */}
+      <h3
+        id={headingId}
+        className="min-w-0 flex-1 text-sm font-semibold text-fg [overflow-wrap:anywhere] max-sm:basis-full"
+      >
         {countText}
       </h3>
       {filtersButton}

@@ -698,7 +698,7 @@ class IFinderService {
             url: getFieldValue(doc, 'url'),
             deepLink: getFieldValue(doc, 'accessInfo.deepLink'),
             documentType: getFieldValue(doc, 'documentType'),
-            // Read by IFinderHandler.searchDocuments and the project item picker
+            // Read by IFinderHandler (the source loader)
             mimeType: getFieldValue(doc, 'mediaType'),
             content: getFieldValue(doc, 'content'),
             createdDate: getFieldValue(doc, 'createdDate'),

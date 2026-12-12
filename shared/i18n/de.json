@@ -13550,7 +13550,18 @@
       "removeSelectedTitle": "Ausgewählte Dokumente entfernen",
       "removeSelectedFromCollectionConfirm": "{{count}} Dokumente aus der Sammlung entfernen? Die Dokumente bleiben in iFinder.",
       "removeSelectedAction": "Dokumente entfernen",
-      "removeSelectedFailed": "{{count}} Dokumente konnten nicht entfernt werden: {{reason}}"
+      "removeSelectedFailed": "{{count}} Dokumente konnten nicht entfernt werden: {{reason}}",
+      "addedFromIFinder_one": "{{count}} Dokument aus iFinder hinzugefügt",
+      "addedFromIFinder_other": "{{count}} Dokumente aus iFinder hinzugefügt",
+      "undoAdd": "Rückgängig",
+      "showAdded": "Anzeigen",
+      "newBadge": "Neu",
+      "addUndone_one": "{{count}} Dokument wieder entfernt.",
+      "addUndone_other": "{{count}} Dokumente wieder entfernt.",
+      "undoFailed_one": "{{count}} Dokument konnte nicht entfernt werden.",
+      "undoFailed_other": "{{count}} Dokumente konnten nicht entfernt werden.",
+      "dismissBanner": "Schließen",
+      "searchIFinder": "iFinder durchsuchen"
     },
     "list": {
       "emptyText": "Legen Sie ein Projekt an, fügen Sie Ihre Dokumente und Anweisungen hinzu und beginnen Sie Chats, die sie kennen.",
@@ -15040,7 +15051,8 @@
         "12m": "Letzte 12 Monate"
       },
       "valuesFailed": "Die Werte dieses Filters konnten nicht geladen werden.",
-      "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden."
+      "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden.",
+      "close": "Filter schließen"
     },
     "chips": {
       "remove": "Filter {{label}} entfernen",
@@ -15087,7 +15099,9 @@
       "restored_one": "{{count}} Dokument wiederhergestellt.",
       "restored_other": "{{count}} Dokumente wiederhergestellt.",
       "announceUndone_one": "Auswahl wiederhergestellt. {{count}} Dokument ausgewählt.",
-      "announceUndone_other": "Auswahl wiederhergestellt. {{count}} Dokumente ausgewählt."
+      "announceUndone_other": "Auswahl wiederhergestellt. {{count}} Dokumente ausgewählt.",
+      "discard_one": "Ihr ausgewähltes Dokument verwerfen?",
+      "discard_other": "Ihre {{count}} ausgewählten Dokumente verwerfen?"
     },
     "preview": {
       "title": "Vorschau",
@@ -15147,7 +15161,11 @@
       "signedOutBody_one": "Melden Sie sich erneut an. Ihr ausgewähltes Dokument bleibt in diesem Tab erhalten.",
       "signedOutBody_other": "Melden Sie sich erneut an. Ihre {{count}} ausgewählten Dokumente bleiben in diesem Tab erhalten.",
       "noResultsBrowse": "Keine Dokumente in {{profile}}",
-      "rateLimitedNow": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut."
+      "rateLimitedNow": "Zu viele Suchen in kurzer Zeit. Versuchen Sie es jetzt erneut.",
+      "collectionBusy": "Gerade läuft eine andere Änderung an dieser Collection. Versuchen Sie es gleich noch einmal.",
+      "notReadable": "Sie können einige dieser Dokumente in iFinder nicht lesen, daher wurde keines hinzugefügt. Entfernen Sie diese und versuchen Sie es erneut.",
+      "collectionForbidden": "iFinder erlaubt Ihrem Konto nicht, Smart Collections zu ändern.",
+      "collectionWritesOff": "Das Ändern von Smart Collections ist in dieser Installation ausgeschaltet. Ändern Sie sie in iFinder."
     },
     "announce": {
       "results_one": "{{count, number}} Treffer für {{query}} in {{profile}}.",
@@ -15160,6 +15178,45 @@
       "title": "Tastenkürzel",
       "slash": "/ setzt den Fokus in das Suchfeld",
       "toggle": "Einzeltasten-Kürzel"
+    },
+    "review": {
+      "heading_one": "{{count}} Dokument ausgewählt",
+      "heading_other": "{{count}} Dokumente ausgewählt",
+      "fromProfiles": "Aus {{count}} Profilen: {{list}}",
+      "backToSearch": "Zurück zur Suche",
+      "documents_one": "Dieses Dokument",
+      "documents_other": "Diese {{count}} Dokumente",
+      "documentsHint": "Verknüpft: wird aus iFinder mit den Rechten der jeweils lesenden Person gelesen. Jedes zählt als 1 Element.",
+      "searchLink": "Stattdessen diese Suche behalten",
+      "over": "Nur noch {{room}} passen in dieses Projekt. Sie haben {{count}} ausgewählt.",
+      "removeLast": "Letzte {{count}} entfernen",
+      "duplicates_one": "{{count}} war bereits im Projekt und wird ausgelassen.",
+      "duplicates_other": "{{count}} waren bereits im Projekt und werden ausgelassen.",
+      "sharing_one": "Mit {{count}} Mitglied geteilt. iFinder prüft den Zugriff bei jeder Nutzung des Projekts mit den Rechten der fragenden Person. Mitglieder erhalten nur Dokumente, die sie selbst öffnen dürfen.",
+      "sharing_other": "Mit {{count}} Mitgliedern geteilt. iFinder prüft den Zugriff bei jeder Nutzung des Projekts mit den Rechten der fragenden Person. Mitglieder erhalten nur Dokumente, die sie selbst öffnen dürfen.",
+      "removeEntry": "{{title}} aus der Auswahl entfernen",
+      "submitDocuments_one": "{{count}} Dokument hinzufügen",
+      "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+      "collectionTitle": "Zu dieser Sammlung hinzufügen",
+      "collectionHint": "Die Dokumente kommen in die Smart Collection „{{name}}“ in iFinder. Eine andere Art des Hinzufügens gibt es hier nicht.",
+      "submitCollection": "Zu dieser Sammlung hinzufügen ({{count}})"
+    },
+    "outcome": {
+      "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+      "retry": "Fehlgeschlagene erneut versuchen ({{count}})",
+      "removeFailed": "Fehlgeschlagene aus der Auswahl entfernen",
+      "done": "Fertig",
+      "added_one": "{{count}} Dokument hinzugefügt.",
+      "added_other": "{{count}} Dokumente hinzugefügt.",
+      "reason": {
+        "QUOTA": "Das Projekt ist voll.",
+        "NOT_FOUND": "Dieses Dokument gibt es in iFinder nicht mehr.",
+        "FORBIDDEN": "Sie können dieses Dokument nicht mehr öffnen.",
+        "PROFILE": "Dieses Suchprofil steht Ihnen nicht mehr zur Verfügung.",
+        "UPSTREAM": "iFinder hat nicht geantwortet.",
+        "BUSY": "Die Sammlung wird gerade geändert; bitte erneut versuchen.",
+        "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+      }
     }
   },
   "ifinder": {
