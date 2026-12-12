@@ -1014,7 +1014,10 @@ export { redactUrlSecrets };
  *   by a config other than the live one, and an `onConnect` function is called once the
  *   request has a connected socket (see {@link trackConnection}), and a `dependency` string
  *   names the kind of dependency for the outbound metrics (`llm`, `ifinder`, `idp`, …;
- *   `other` by default); none of these is forwarded to the underlying fetch.
+ *   `other` by default); none of these is forwarded to the underlying fetch. A `timeout`
+ *   (milliseconds) becomes a deadline on the signal, combined with the caller's `signal`
+ *   ({@link withDeadline}): when it runs out the call rejects with a `TimeoutError`
+ *   (`code: 'ETIMEDOUT'`); when the caller's signal fires, with node-fetch's `AbortError`.
  * @param {boolean} [forceIgnoreSSL] - Force ignore SSL (overrides global setting)
  * @returns {Promise<Response>} node-fetch Response
  */
@@ -1024,21 +1027,44 @@ export function httpFetch(url, options = {}, forceIgnoreSSL = null) {
   return withOutboundRecording(url, options, () => sendHttpFetch(url, options, forceIgnoreSSL));
 }
 
+/**
+ * Refuse a URL whose scheme is not http(s). Admin-configured URLs are trusted
+ * but must use http(s). The error names the URL (secrets redacted): a bad
+ * scheme usually means a model or tool has no valid endpoint URL and its id
+ * or an unresolved placeholder leaked through as the URL (e.g. "ministral"),
+ * which the bare scheme alone does not reveal.
+ *
+ * @param {unknown} url
+ * @throws {Error} for a string URL with another scheme
+ */
+function assertHttpScheme(url) {
+  if (!url || typeof url !== 'string') return;
+  const scheme = url.split(':')[0].toLowerCase();
+  if (scheme === 'http' || scheme === 'https') return;
+  throw new Error(
+    `Unsupported URL scheme "${scheme}" (expected http or https) for URL: ${redactUrlSecrets(url)}`
+  );
+}
+
+/**
+ * The error of a request whose signal fired before it started: shaped like
+ * node-fetch's `AbortError` (`name: 'AbortError'`, `type: 'aborted'`), the
+ * error node-fetch rejects with when the signal fires later, so callers
+ * classify both alike. Built here rather than imported, so a test that mocks
+ * `node-fetch` with its default export only still loads this module.
+ *
+ * @returns {Error}
+ */
+function abortedBeforeStart() {
+  const error = new Error('The operation was aborted.');
+  error.name = 'AbortError';
+  error.type = 'aborted';
+  return error;
+}
+
 /** {@link httpFetch} without the recording. */
 async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
-  // Validate URL scheme - admin-configured URLs are trusted but must use http(s).
-  // Include the offending URL (secrets redacted) in the error: a bad scheme
-  // usually means a model/tool has no valid endpoint URL and its id or an
-  // unresolved placeholder leaked through as the URL (e.g. "ministral"), which
-  // the bare scheme alone doesn't reveal.
-  if (url && typeof url === 'string') {
-    const scheme = url.split(':')[0].toLowerCase();
-    if (scheme !== 'http' && scheme !== 'https') {
-      throw new Error(
-        `Unsupported URL scheme "${scheme}" (expected http or https) for URL: ${redactUrlSecrets(url)}`
-      );
-    }
-  }
+  assertHttpScheme(url);
   // `lookup` and `proxyConfig` are not node-fetch options; pull them out and apply
   // them to the agent. `lookup` is used by the workflow SSRF guard to pin
   // connections to validated IPs; `proxyConfig` lets the admin proxy test probe an
@@ -1050,8 +1076,21 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
     proxyConfig = null,
     onConnect = null,
     dependency = 'other',
-    ...fetchOptions
+    timeout = undefined,
+    ...callerOptions
   } = options;
+  // A caller that has gone already (the client left, its deadline ran out
+  // while the request waited in a throttle queue) sends nothing. node-fetch
+  // would answer such a request with an AbortError too, but for a request with
+  // a body it also destroys the body stream with that error, and nobody
+  // listens for it there: an uncaught exception that ends the process. No
+  // request goes out, so no outbound metric is recorded, as for any request
+  // the caller stopped.
+  if (callerOptions.signal?.aborted) throw abortedBeforeStart();
+  // node-fetch 3 ignores `timeout`: it becomes a deadline on the signal here,
+  // combined with the caller's own signal (see withDeadline).
+  const { signal, deadline } = withDeadline(callerOptions.signal, timeout);
+  const fetchOptions = signal ? { ...callerOptions, signal } : callerOptions;
   const enhanced = enhanceFetchOptions(fetchOptions, url, forceIgnoreSSL, lookup, proxyConfig);
   if (typeof onConnect === 'function') {
     enhanced.agent = trackConnection(enhanced.agent, url, onConnect);
@@ -1068,22 +1107,121 @@ async function sendHttpFetch(url, options = {}, forceIgnoreSSL = null) {
     });
     return response;
   } catch (error) {
-    // node-fetch rejects with its own AbortError whatever aborted the signal;
-    // a deadline (`AbortSignal.timeout()`, a caller's timer) leaves a
-    // TimeoutError as the reason. That is the hung dependency this metric is
-    // for, not the caller stopping.
-    const aborted = isAbortedRequest(error);
-    if (!aborted || isTimeoutReason(fetchOptions.signal?.reason)) {
-      const { type, tls } = aborted ? { type: 'timeout', tls: false } : networkErrorClass(error);
-      recordOutboundRequest({
-        kind: dependency,
-        seconds: (performance.now() - startedAt) / 1000,
-        errorType: type,
-        tls
-      });
-    }
-    throw withHostOnlyMessage(error, url);
+    throw outboundFailure(error, {
+      url,
+      dependency,
+      seconds: (performance.now() - startedAt) / 1000,
+      timeout,
+      signal,
+      deadline,
+      callerSignal: callerOptions.signal
+    });
   }
+}
+
+/**
+ * Record a failed outbound request and return the error to throw.
+ *
+ * node-fetch rejects with its own AbortError whatever aborted the signal. A
+ * deadline (our own `timeout`, an `AbortSignal.timeout()` of the caller, a
+ * caller's timer) leaves a TimeoutError as the reason: that is the hung
+ * dependency the metric is for and is recorded as `timeout`. The caller
+ * stopping is not recorded.
+ *
+ * @param {unknown} error - What node-fetch rejected with.
+ * @param {Object} context
+ * @param {string} context.url
+ * @param {string} context.dependency - The `kind` of the outbound metrics.
+ * @param {number} context.seconds - How long the request ran.
+ * @param {unknown} context.timeout - The `timeout` option.
+ * @param {AbortSignal|undefined} context.signal - The signal the request ran with.
+ * @param {AbortSignal|null} context.deadline - Our own deadline, if any.
+ * @param {AbortSignal|undefined} context.callerSignal - The caller's signal.
+ * @returns {unknown} a `TimeoutError` when our own deadline ran out, else the
+ *   error with a message that names the host only
+ */
+function outboundFailure(
+  error,
+  { url, dependency, seconds, timeout, signal, deadline, callerSignal }
+) {
+  const aborted = isAbortedRequest(error);
+  if (!aborted || isTimeoutReason(signal?.reason)) {
+    const { type, tls } = aborted ? { type: 'timeout', tls: false } : networkErrorClass(error);
+    recordOutboundRequest({ kind: dependency, seconds, errorType: type, tls });
+  }
+  // Our own deadline ran out, not the caller's signal: a timeout, not an abort.
+  if (aborted && deadline?.aborted && !callerSignal?.aborted) {
+    return deadlineError(url, timeout, error);
+  }
+  return withHostOnlyMessage(error, url);
+}
+
+/** The longest delay a Node.js timer takes; a longer one fires after 1 ms. */
+export const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * The delay of a deadline of `timeout` milliseconds, as a timer can run it:
+ * `null` (no deadline) for anything but a positive finite number, and at most
+ * {@link MAX_TIMER_MS}. A longer delay would overflow the timer, which then
+ * fires after 1 ms (Node prints a `TimeoutOverflowWarning`): a timeout meant
+ * as "practically never" would cut off every request at once.
+ *
+ * @param {unknown} timeout - Milliseconds.
+ * @returns {number|null}
+ *
+ * @example
+ * deadlineMsOf(30000);         // 30000
+ * deadlineMsOf(0);             // null
+ * deadlineMsOf(3_000_000_000); // 2147483647
+ */
+export function deadlineMsOf(timeout) {
+  const ms = Number(timeout);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return Math.min(Math.ceil(ms), MAX_TIMER_MS);
+}
+
+/**
+ * The signal a request with a `timeout` option runs with: a deadline of
+ * `timeout` milliseconds (`AbortSignal.timeout`, at most {@link MAX_TIMER_MS}),
+ * combined with the caller's signal when there is one (`AbortSignal.any`).
+ * node-fetch 3 ignores the `timeout` option node-fetch 2 had, so without this
+ * a hung server is never cut off. As with node-fetch 2, the deadline covers
+ * the whole request, reading the body included.
+ *
+ * @param {AbortSignal|undefined} callerSignal
+ * @param {unknown} timeout - Milliseconds; anything but a positive finite number means none.
+ * @returns {{signal: AbortSignal|undefined, deadline: AbortSignal|null}}
+ *
+ * @example
+ * const { signal } = withDeadline(req.signal, 30000); // aborts after 30 s or when req.signal does
+ */
+export function withDeadline(callerSignal, timeout) {
+  const ms = deadlineMsOf(timeout);
+  if (ms === null) return { signal: callerSignal, deadline: null };
+  const deadline = AbortSignal.timeout(ms);
+  return { signal: callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline, deadline };
+}
+
+/**
+ * The error of a request whose `timeout` ran out: a `TimeoutError` (code
+ * `ETIMEDOUT`, type `request-timeout`) that names the host and the deadline
+ * only, so callers and `networkErrorClass` read it as a timeout and not as a
+ * caller who left.
+ *
+ * @param {string} url
+ * @param {number} timeout - Milliseconds.
+ * @param {unknown} cause - node-fetch's `AbortError`.
+ * @returns {Error}
+ */
+function deadlineError(url, timeout, cause) {
+  const error = new Error(
+    `request to ${hostForLog(url)} timed out after ${deadlineMsOf(timeout)} ms`,
+    { cause }
+  );
+  error.name = 'TimeoutError';
+  error.code = 'ETIMEDOUT';
+  error.type = 'request-timeout';
+  return error;
 }
 
 /**
