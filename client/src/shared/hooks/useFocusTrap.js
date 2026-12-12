@@ -4,10 +4,13 @@
 import { useEffect, useRef, useCallback } from 'react';
 
 /**
- * Selector string for all natively focusable elements.
- * Covers interactive HTML elements plus elements with an explicit non-negative tabindex.
- * Elements with tabindex="-1" are excluded because they are programmatically
- * focusable but should not participate in the tab order.
+ * Selector string for the candidates of the Tab order: interactive HTML
+ * elements plus elements with an explicit tabindex. The candidates are
+ * narrowed further in {@link getFocusableElements}, because a selector cannot
+ * see the one rule that matters most: an element whose `tabIndex` is negative
+ * (a roving tab list's unselected tabs, a `<button tabindex="-1">`) can be
+ * focused from script but is not in the Tab order, so it is never a stop of
+ * the trap, and in particular never its first or last stop.
  */
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -19,17 +22,30 @@ const FOCUSABLE_SELECTOR = [
 ].join(', ');
 
 /**
- * Queries all visible, focusable elements within a container.
- * Filters out elements that are hidden via CSS (display:none, visibility:hidden)
- * or have zero dimensions, since those cannot receive focus in practice.
+ * Queries the elements of a container that are in the Tab order: the stops
+ * Tab and Shift+Tab move between, in DOM order.
+ *
+ * Left out are elements with a negative `tabIndex` (reachable from script
+ * only, such as the unselected tabs of a roving tab list), elements inside an
+ * `inert` subtree or with the `hidden` attribute, and elements that are hidden
+ * via CSS (display:none) or have zero dimensions, since those cannot receive
+ * focus in practice.
  *
  * @param {HTMLElement} container - The DOM element to search within
- * @returns {HTMLElement[]} Array of focusable elements in DOM order
+ * @returns {HTMLElement[]} Array of tabbable elements in DOM order
+ *
+ * @example
+ * // <div><button tabindex="-1">Upload</button><button>Text</button></div>
+ * getFocusableElements(div); // => [<button>Text</button>]
  */
 export function getFocusableElements(container) {
   if (!container) return [];
   const elements = Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR));
   return elements.filter(el => {
+    // Focusable from script only: not a stop of the Tab order.
+    if (el.tabIndex < 0) return false;
+    // Inert or hidden subtrees take no focus at all.
+    if (el.closest('[inert], [hidden]')) return false;
     // Exclude elements hidden from the layout
     if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
     return el.offsetWidth > 0 || el.offsetHeight > 0;

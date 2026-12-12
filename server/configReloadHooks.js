@@ -36,6 +36,7 @@
 import configCache from './configCache.js';
 import { registerConfigChangeHook, ALL_ENTRIES } from './configSync.js';
 import logger from './utils/logger.js';
+import { configureIdentity } from './telemetry/identity.js';
 
 /** @type {Array<{name: string, entries: string[], select: () => *, apply: (value: *) => Promise<void>|void, signature: string}>} */
 const watchers = [];
@@ -133,6 +134,15 @@ export function registerConfigReloadHooks() {
       await syncIntegrationScopeProviders();
     }
   });
+
+  // initTelemetry set the user id mode from platform.json as read at the start
+  // of startup. A telemetry save before this point moved the cache, and so the
+  // baseline above, but not the mode, and the watcher only acts on a later
+  // change. Set the mode from the baseline, or a switch to `off` made while
+  // this worker started would not reach its logs and spans. Without a loaded
+  // platform config (the cache failed to start) the mode stays as it was.
+  const loadedPlatform = configCache.getPlatform();
+  if (loadedPlatform) configureIdentity(loadedPlatform.telemetry || {});
 
   registerConfigChangeHook(applyConfigReloadHooks);
 }
