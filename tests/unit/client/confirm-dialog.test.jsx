@@ -448,4 +448,25 @@ describe('Modal isDirty (IN-B12)', () => {
     unmount();
     await flush();
   });
+
+  it('without a title or a message, the question says the default sentence', async () => {
+    const { unmount } = render(
+      <Modal isOpen onClose={jest.fn()} isDirty labelledBy="u-title">
+        {({ requestClose }) => (
+          <>
+            <h2 id="u-title">Untitled</h2>
+            <button type="button" aria-label="Close" onClick={requestClose}>
+              ✕
+            </button>
+          </>
+        )}
+      </Modal>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(
+      screen.getByRole('alertdialog', { name: 'Discard changes?' })
+    ).toHaveAccessibleDescription('What you entered will be lost.');
+    unmount();
+    await flush();
+  });
 });
