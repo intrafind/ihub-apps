@@ -17,7 +17,7 @@
  * @module services/projects/batchAdd
  */
 import { ServiceError } from '../../utils/ServiceError.js';
-import { isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
+import { ifinderDocumentIdQuery, isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
 import { ifinderAddItemsSchema } from '../../validators/projectSchema.js';
 import { cleanItemInfo } from './itemInfo.js';
 
@@ -171,9 +171,10 @@ async function boundedAll(inputs, limit, work) {
  * progress event (nobody waits in a chat).
  *
  * The query is `_id:"a" OR _id:"b" …`, the form iHub's other id lookups send
- * (the smart-collection titles and writer). Every id has passed the strict id
- * rule (`utils/ifinderDocumentId.js`) before it gets here, so each stays one
- * quoted literal; an id that has not is never sent and is not found.
+ * (the smart-collection titles and writer). The id rule (`utils/ifinderDocumentId.js`)
+ * allows quotes and query syntax, so each id goes in quoted and escaped as
+ * iFinder escapes it (`ifinderDocumentIdQuery`) and stays one literal; an id
+ * the rule refuses is never sent and is not found.
  *
  * A hit is taken only for an id that was asked for: a search that returns
  * anything else cannot add or name a document.
@@ -202,7 +203,7 @@ export async function findDocuments({ iFinderService, user, documentIds, searchP
   const found = new Map();
   const answers = await boundedAll(chunks, EXISTENCE_CHECK_CONCURRENCY, chunk =>
     iFinderService.search({
-      query: chunk.map(id => `_id:"${id}"`).join(' OR '),
+      query: chunk.map(id => ifinderDocumentIdQuery(id)).join(' OR '),
       chatId: EXISTENCE_CHECK_TRACKING_ID,
       user,
       maxResults: chunk.length,

@@ -480,6 +480,42 @@ describe('E5 POST /api/projects/{projectId}/items with { items }', () => {
     assert.deepEqual(await storedItems(project.id), []);
   });
 
+  it('Given ids with query syntax, then each is asked as one escaped phrase and no other document is added', async () => {
+    // `x" OR _id:"zq-doc-1-41d9` does not exist. Spliced raw into the existence
+    // search it would read `_id:"x" OR _id:"zq-doc-1-41d9"` and ask for document 1;
+    // `a"||*:*||"b` would break out of its phrase and widen the search to every
+    // document. Escaped, each asks for the one document whose id is that text.
+    documents(1, 2);
+    const quoted = 'Confluence "page" 42';
+    ifinder.addDocument(quoted, { title: TITLE(9) });
+    const project = await createProject();
+    projectIds.push(project.id);
+    ifinder.reset();
+
+    const res = await addBatch(ADA, project.id, [
+      entry(`x" OR _id:"${DOC(1)}`),
+      entry('a"||*:*||"b'),
+      entry(quoted)
+    ]);
+
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.deepEqual(res.body.added, [quoted]);
+    assert.deepEqual(
+      res.body.skipped.map(skip => [skip.documentId, skip.code]),
+      [
+        [`x" OR _id:"${DOC(1)}`, 'NOT_FOUND'],
+        ['a"||*:*||"b', 'NOT_FOUND']
+      ]
+    );
+    const [asked] = searches();
+    assert.equal(asked.widened, undefined, 'the search is not widened');
+    assert.deepEqual(asked.ids, [`x" OR _id:"${DOC(1)}`, 'a"||*:*||"b', quoted]);
+    assert.deepEqual(
+      (await storedItems(project.id)).map(item => item.ref.documentId),
+      [quoted]
+    );
+  });
+
   it('Given entries of other kinds or with unknown members, then every one is named in errors[] without its value', async () => {
     const project = await createProject();
     projectIds.push(project.id);
