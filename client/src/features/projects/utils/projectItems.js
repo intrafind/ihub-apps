@@ -54,6 +54,16 @@ export const CLOUD_PROVIDER_TYPE_BY_KIND = Object.freeze({
 /**
  * Tabs of the "Add item" dialog in display order. `kind` is the item kind the
  * tab creates; the text tab writes an `upload` item from pasted text.
+ *
+ * Two optional static flags shape the dialog around a tab
+ * (`utils/itemDialogLayout.js`); no tab sets them yet, the iFinder browser
+ * (S6b PR 2) will set both:
+ * - `wide: true` — the dialog becomes the wide sheet (`itemDialogModalSizing`);
+ * - `ownsUsage: true` — the tab shows the project's usage itself (in its
+ *   footer, with what it has selected as the pending segment), so the dialog
+ *   leaves out its own usage bar (`itemDialogTabOwnsUsage`).
+ * Both apply only while the tab is usable; a disabled tab shows its notice in
+ * the ordinary dialog.
  */
 export const ITEM_DIALOG_TABS = Object.freeze([
   { id: 'upload', kind: 'upload' },
@@ -218,8 +228,10 @@ function enabledKindIds(kinds) {
  *   shown as coming later. `projectLinks: true` offers linking documents of
  *   other projects; otherwise that tab is left out.
  * @returns {Array<{id: string, kind: string, enabled: boolean,
- *   reason: null|'later'|'disabled'|'storageUnavailable'}>}
- *   `reason` explains a disabled tab.
+ *   reason: null|'later'|'disabled'|'storageUnavailable', wide?: boolean,
+ *   ownsUsage?: boolean}>}
+ *   `reason` explains a disabled tab; `wide` and `ownsUsage` are the tab's
+ *   static flags from {@link ITEM_DIALOG_TABS}.
  */
 export function buildItemDialogTabs(kinds, config, { cloud = false, projectLinks = false } = {}) {
   const enabledKinds = enabledKindIds(kinds);

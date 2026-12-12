@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-02
 **Status:** Ready to build; implementation starts 2026-12-03 with S1a. The product owner answered O1, O2 and O8 on
-2026-12-02 (section 2.1). O3–O7 are built with the stricter default and do not stop work; O5 should be confirmed
-before the S1a release ships, O6 and O7 before GA.
+2026-12-02 and O3, O6 and O7 on 2026-12-10; O4 was closed on 2026-12-10 by the team, to whom the product owner
+left it (section 2.1). O5 is built with the stricter default and should be confirmed before the S1a release ships.
+**Update 2026-12-10:** slice S12 "Add to a project from a chat's iFinder results" is planned after S7 (5.2).
 **Builds on:** the merged concept in this folder ([README](README.md), PR #4093).
 **Issue:** [#4098](https://github.com/intrafind/ihub-apps/issues/4098), a sub-issue of epic #1036 (section 10).
 
@@ -43,7 +44,7 @@ Corrections and additions found while planning. They change scope; all are folde
 | K8 | **The saved-search cache key ignores filters and sort** and is keyed by `email \|\| id` | `IFinderHandler.js:240-255` | S7 |
 | K9 | **D-4 touches seven quota sites**, not one | `ProjectService.js:303, 537-545, 662, 1378, 1467`; `ProjectIngestService.js:695, 892`; `itemImport.js:382` | S5 |
 | K10 | **`documentId` limits disagree**: refs cap at 500, `getMetadata` at 100, the files route at 1024; and `looksLikeDocumentId` lets `a"\|\|*:*\|\|"b` through into an `_id:(…)` query | `linkKinds.js:118`; `iFinderService.js:45-53, 620`; `routes/integrations/files.js:46` | S1a (one id rule) |
-| K11 | **"Same hits as the searchbar" is not guaranteed by the design.** iHub searches the public API (`QueryStringQuery`); the searchbar uses the internal API with `sSearchMode=multiword`; folder counts come from the internal API, totals from the public one | `iFinderService.js:276-306`; README section 3.8 | Parity harness (section 6.4), open question O4 |
+| K11 | **"Same hits as the searchbar" is not guaranteed by the design.** iHub searches the public API (`QueryStringQuery`); the searchbar uses the internal API with `sSearchMode=multiword`; folder counts come from the internal API, totals from the public one | `iFinderService.js:276-306`; README section 3.8 | Parity harness (section 6.4) as a measurement, not a GA gate (O3); the main search stays on the public API (O4, closed 2026-12-10) |
 | K12 | **The stand-in sends `default`, not `isDefault`**, so F3 is not proven by our tests; the stand-in also lacks facets, teasers, filters, several profiles, `getfacetentries` and fault injection | `server/tests/golden/surfaces/ifinderStandIn.js:140-176` | S1a, S11 |
 | K13 | **New e2e specs would only run nightly**: on a PR, `e2e.yml` runs `chat.spec.js` only, and the e2e contents have no iFinder | `.github/workflows/e2e.yml:118`; `tests/config/e2e-contents.mjs` | S6 (new PR job) |
 | K14 | **Client reuse is smaller than the concept says**: `IFinderProfileSelect` is private and renders nothing for a fixed profile or one profile; `CheckableList` is checkbox labels, not a listbox; `DocumentPreviewModal` handles Escape outside the overlay stack (one Escape closes both dialogs and loses the selection); `ProjectItemsSection` strips the profile choice in smart-collection projects (undoes D-8); `EditItemDialog` uses the same iFinder pickers | `ItemPickers.jsx:429-451, 673-690`; `CheckableList.jsx:20-31`; `DocumentPreviewModal.jsx:94-118`; `ProjectItemsSection.jsx:212-217`; `EditItemDialog.jsx:106` | S6 |
@@ -60,15 +61,16 @@ Corrections and additions found while planning. They change scope; all are folde
 | --- | --- | --- | --- | --- |
 | O1 | ~~A single document never takes more than half of the model's context window~~ **Answered by the product owner (2026-12-02): no fixed share.** Whether a document goes in whole depends on the model's context window, the room the answer needs and what the request already holds; a document that does not fit is searched in iFinder for its passages (S10) | — | — | — |
 | O2 | ~~In the review step "Keep this search" is a secondary link, not an equal choice~~ **Answered by the product owner (2026-12-02): a link in release 1.** The Q9 wording test runs with the pilots; if at least 80 % of test users explain both choices correctly in en and de, `REVIEW_SEARCH_CHOICE` flips to `'cards'` (the two equal cards of mockup s5) in a later update | — | — | — |
-| O3 | **Q2: "like in the app"** — the iFinder searchbar or iFinder inside an iHub chat | The concept does both; parity with the searchbar is measured (section 6.4) | If parity is not required, the parity sign-off leaves the GA criteria and O4 disappears | Nothing in release 1 |
-| O4 | **Search through the internal API to guarantee parity?** (new, from K11) | Public API (as today, no new dependency on an internal API for the main search); parity measured at the pilots | "Yes": E3 moves to the internal search; larger change, more dependency on an unversioned API | GA, only if the pilot parity run fails |
+| O3 | ~~**Q2: "like in the app"** — the iFinder searchbar or iFinder inside an iHub chat~~ **Answered by the product owner (manzke, 2026-12-10): iFinder inside an iHub chat**, not the iFinder searchbar. So the browser does not have to return the same hits as the searchbar, and the parity sign-off leaves the GA criteria (7.4 item 2). The parity harness of 6.4 stays as a measurement: it still shows whether iHub's folder counts (internal API) and result totals (public API) disagree (K11, pre-mortem 5) and whether iHub drifts away from the searchbar after an iFinder upgrade (README risk E3). Its result is reported at the pilots and no longer needs a pass mark or a sign-off | The concept did both; parity with the searchbar was a GA gate | — | — |
+| O4 | ~~**Search through the internal API to guarantee parity?** (new, from K11)~~ **Closed with O3 (2026-12-10).** The product owner left it to the team; the coordinator decided: **the main search stays on the public API**, and E3 does not move to the internal API. iHub takes no new dependency on an unversioned API for the main search | Public API | — | — |
 | O5 | **Do existing iFinder items still read for a user who lacks the iFinder grant?** (new) | No: reads check the grant too (`SOURCE_FORBIDDEN`, counted, not named), so a pilot group really gates; release note in `breaking-changes.md` | "Yes": drop one check in `ItemTextService`; the grant gates adding only | S1a release |
-| O6 | **Who may see a saved search's query and filters in a shared project?** (new, K4) | Editors and the owner; members with `use` only see "iFinder search (N documents)" | "Everyone": drop the redaction of `ref.query` / `ref.filters` in `serializeItem` | GA (S9b) |
-| O7 | **When the access check of a viewer against iFinder fails, show titles or redact?** (new) | Redact (fail closed) for that page load | "Show": titles appear during an iFinder outage | GA (S9b) |
+| O6 | ~~**Who may see a saved search's query and filters in a shared project?** (new, K4)~~ **Answered by the product owner (manzke, 2026-12-10): everyone with edit right on the project.** In the code that is whoever gets `permissions.canEdit === true` from `projectPermissions` (`server/services/projects/projectAccess.js`, branch `feat/ifinder-browser-s6c`), so S9b checks that flag, not a role name. The flag is true for: the **owner** of a user project (line 340); a **member whose strongest role is `editor`**, reached as a user, through a group or through "everyone" (lines 165-181, 340), but only while the owner's account is active (lines 337-340); and a **content admin** for an admin project (lines 304, 315). It is false for: members with the `user` role, people who took the project from the catalog, users who reach an admin project through a linked app, and a **full admin in the compliance view of a user project** (`projectAccess.js:340`; the admin route forces `canEdit: false`, `server/routes/admin/projects.js:580-584`). The answer differs from the default first written here ("editors and the owner") in two places: content admins see the query of an admin project's saved search, and editors of a project whose owner is deactivated or deleted no longer see it, because they lose edit right then | Everyone with edit right (`permissions.canEdit`); everyone else sees "iFinder search (N documents)" | — | GA (S9b) |
+| O7 | ~~**When the access check of a viewer against iFinder fails, show titles or redact?** (new)~~ **Answered by the product owner (manzke, 2026-12-10): titles are hidden (fail closed)**, as S9b specifies: when the viewer's access check against iFinder fails, every `ifinder-document` item of that page load counts as `access: 'denied'` | Redact (fail closed) for that page load | — | GA (S9b) |
 | O8 | ~~How long may a revoked right still show in iHub?~~ **Answered by the product owner (2026-12-02): a window of minutes is fine ("even 5–10 min") as long as it is stated clearly and is configurable.** | Admin setting `accessCheckMaxAgeSeconds` on the iFinder definition (default 60, 0–600; 0 = check on every load and read); the admin field, `docs/projects-data-protection.md` and the release note state the window | — | — |
 
-O5–O7 are new and small (O1, O2 and O8 are answered); they are listed for the product owner and the data protection officer but do not
-stop work: the defaults are the stricter choice and each is one check.
+Only O5 is still open. It is small, listed for the product owner and the data protection officer, and does not
+stop work: the default is the stricter choice and one check. O1–O4 and O6–O8 are answered; the rows stay so that
+the reason for each choice remains readable.
 
 ### 2.2 Questions for other teams
 
@@ -92,7 +94,7 @@ stop work: the defaults are the stricter choice and each is one check.
 | Redacted items | Frontend: server sends `{ redacted, count }`. Backend: the item with `access: 'denied'` and blanked fields | **The item with `access: 'denied'`**; the client groups denied rows into "N documents you cannot open". The server decides, the client renders |
 | Metric names | Product and concept: `ihub.projects.picker.*`. Backend: `ihub.ifinder.browser.*` | **`ihub.ifinder.browser.*`**: the routes live under the integration (D-10). Product's `count_bucket` and session counters are added (section 4.8) |
 | Performance gate | Product and QA: p95 search ≤ 1.5 s, overhead ≤ 150 ms. Backend: ≤ 2.0 s, overhead ≤ 100 ms | **GA gate: p95 page 1 with facets ≤ 1.5 s on a pilot index, iHub overhead ≤ 150 ms; alert at 3 s.** Backend's tighter overhead stays an engineering target |
-| Parity pass mark | Product: 30 of 30. QA: ≥ 28 of 30, every difference explained | **Per pilot, 3 profiles × 10 queries: ≥ 28 of 30 and ≥ 9 of 10 per profile, every difference explained and signed off** (index changes between calls are real) |
+| Parity pass mark | Product: 30 of 30. QA: ≥ 28 of 30, every difference explained | **Per pilot, 3 profiles × 10 queries: ≥ 28 of 30 and ≥ 9 of 10 per profile, every difference explained** (index changes between calls are real). **Since O3 (2026-12-10) this is a target for the measurement, not a GA gate** |
 | Rollback | Product: the old version reads new data. Backend and QA: `.strict()` makes an older server reject a ref with `filters` | **Expand first:** S1a (which ships a release earlier) lets `ifinder-query` refs carry `filters` and `sort` (accepted, not yet used). Rolling back to that release is then safe |
 | Where the grant is checked | Backend: open question. Security: GA control (C2) | Read and add both check it (O5 default) |
 
@@ -166,6 +168,7 @@ E3 body: { profileId?, q (0..1000, empty = browse newest first), filters?, sort?
            documentIds? (≤ 200, id rule of S1a; restores a stored selection: returns only the ids the caller can open now) }
 E4 body: { profileId, q?, filters?, prefix? (≤ 100, terms only), node? (tree only), limit? (default 100, cap 1000), lang? }
 E5 body: { items: [{ kind: 'ifinder-document', ref: { documentId, searchProfile? } }] }   // 1..200; name set by the server
+         + chatId? (S12, E5 only: the chat whose sources the add came from; telemetry only, see 4.9)
 ```
 
 The same schema validates the stored `ifinder-query` ref, so a saved search can never hold what the browser
@@ -309,9 +312,10 @@ All in `server/telemetry/metrics.js` behind `recordX()`; every label a closed se
 | `ihub.ifinder.browser.duration` | Histogram `s` | `ihub.ifinder.operation`, `error.type` | S1b, S2–S4 |
 | `ihub.ifinder.browser.sessions` | Counter | `ihub.ifinder.session_event` (`opened`, `completed`) | S6 (flag on the request; no session id) |
 | `ihub.ifinder.profile_config.fallbacks` | Counter | `ihub.ifinder.fallback_reason` (`forbidden`, `unavailable`, `unreadable`, `legacy_facets`) | S2 |
-| `ihub.projects.items.linked` | Counter | `ihub.item.kind`, `ihub.item.origin` (`single`, `batch`, `admin`, `empty_state`, `edit_search`), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`, `skipped_scope`, `skipped_not_found`, `invalid`), `ihub.item.count_bucket` (`1`, `2-5`, `6-20`, `21+`) | S1b (baseline), S5 |
+| `ihub.projects.items.linked` | Counter | `ihub.item.kind`, `ihub.item.origin` (`single`, `batch`, `admin`, `empty_state`, `edit_search`; `chat` from S12), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`, `skipped_scope`, `skipped_not_found`, `invalid`), `ihub.item.count_bucket` (`1`, `2-5`, `6-20`, `21+`) | S1b (baseline), S5 |
 | `ihub.projects.items.unreadable` | Counter | `ihub.item.kind`, `ihub.item.unreadable_reason` (`forbidden`, `gone`, `scope`, `not_granted`, `timeout`, `failed`) | S1b |
 | `ihub.ifinder.read.chars` | Histogram `{char}` | `ihub.read.surface` (`project`, `tool`), `ihub.read.cut` (`none`, `setting`, `room`) | S10 |
+| `ihub.projects.items.linked` (no new metric) | Counter | `ihub.item.origin` gains `chat` | S12 |
 
 Spans: `withRetrievalSpan('ifinder', …, { operation })` around `getconfiguration`, `getFacetValues`,
 `getFacetEntries`, `getFields`, the access probe; `withSpan('projects.items.add_batch')` with count attributes.
@@ -320,6 +324,64 @@ Spans: `withRetrievalSpan('ifinder', …, { operation })` around `getconfigurati
 folder, profile id, document id, project id, title, user or group on any span, metric, log line or audit entry.
 Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operation=search` > 3 s; outcome
 `unreadable` or `fallback` above 5 % of sessions.
+
+### 4.9 Chat sources that can be added to a project (S12)
+
+S12 lets a user add the iFinder documents an answer found to a project. Two contract changes carry it. Both are
+additive: an older client ignores them, and an older stored answer simply lacks them.
+
+**A new field on a source: `linkKind`.** Today the server already sends every source of an answer as a `Source`
+(`shared/sources/source.js:18-56`) on `sources/added` and stores it with the message (`docs/answer-sources.md`,
+"On the wire, in the ledger, in storage"). An iFinder document arrives as `provider: 'ifinder'`, `kind:
+'document'`, `ref: { id: <documentId>, scope: <search profile id> }`, `scopeName` and `private: true`
+(`server/services/sources/producers/ifinder.js:103-118`). The repository rule says the server decides what a source
+is and the client never infers it from a tool id. So "this source is an iFinder document that a project can link,
+with this id and profile" becomes a field the server sends:
+
+```jsonc
+// Source (sourceSchema, server/services/loop/contracts/runLogEvents.js:348-392; normalizeSource, shared/sources/source.js:238-299)
+{ "id": "ifinder:doc-7", "provider": "ifinder", "kind": "document",
+  "ref": { "id": "doc-7", "scope": "contracts" }, "scopeName": "Verträge", "title": "…", "private": true,
+  "linkKind": "ifinder-document" }    // new, optional; closed set: only 'ifinder-document' today
+```
+
+- **Who sets it:** only the built-in iFinder producers. `iFinderSourceProducer.fromToolResult` sets it on the
+  documents of `iFinder_search`, `iFinder_getContent` and `iFinder_getMetadata` (`producers/ifinder.js:172-211`),
+  and `iAssistantDocument` on the documents of an iAssistant answer (`producers/ifinder.js:229-247`), in both cases
+  only when the id passes the strict id rule of S1a (`server/utils/ifinderDocumentId.js:52` on the S6c branch). The
+  untitled iAssistant items with invalid ids such as `publicpush-*` are not listed as sources at all
+  (`producers/ifinder.js:275-281`); if one with such an id is listed, E5 skips it as `NOT_FOUND`.
+- **Who cannot set it:** a tool definition that declares a mapping (`producers/declared.js`), a tool that returns
+  `sources` in its result (`producers/envelope.js`), and an MCP server. `extractToolSources`
+  (`server/services/sources/index.js:208-253`) removes `linkKind` from the sources of those paths, even when they
+  name `provider: 'ifinder'`. `finalizeSourceFrame` (`index.js:167-193`) removes it from any source without a `ref`
+  or whose provider is not `ifinder`. A forged field would gain nothing anyway, because E5 checks every document
+  again as the adder (S5); the rule keeps the meaning of the field exact.
+- **Normalization and merging:** `normalizeSource` keeps `linkKind` only when the value is in the closed set and
+  the source has a `ref`; it stays idempotent. When two sightings of a document merge (`mergeSources`), the field
+  survives if either sighting carries it.
+- **Shares:** a source with a `ref` is private and never part of a share (`index.js:179-181`), so a shared view of
+  a chat has no `linkKind` and offers no "Add to project".
+- **What the client derives from it:** "Add to project" is offered for a source that has `linkKind`, when the
+  kind is in `GET /api/projects/_config` → `kinds` (the installation has not switched iFinder items off) and the
+  user is signed in. Whether the user may write to a given project comes from the project list
+  (`permissions.canEdit`), as everywhere else.
+
+**A new optional member on the E5 batch: `chatId`.** `ihub.item.origin` must say whether an add came from a chat
+(4.8), and a metric label must be decided by the server, never taken from what a client says about itself
+(`server/telemetry/channel.js:4-13`, `docs/observability-guidelines.md` section 4). So the chat sends the id of the
+chat it adds from, and the server checks it:
+
+- `{ items, chatId? }` on `POST /api/projects/{projectId}/items` (E5) and on the smart-collection branch of the same
+  route (`forIFinderProject(addIFinderDocuments)`, `server/routes/projectRoutes.js:822` on the S6c branch).
+  `chatId` is a safe id (`zSafeId`); the batch schema `ifinderAddItemsSchema`
+  (`server/validators/projectSchema.js:464-468` on the S6c branch) gains it as an optional member and stays
+  `.strict()`. E6, the admin route, does not accept it (400 `VALIDATION_FAILED`, unknown member).
+- The server reads the chat with `authorizeChat(chatId, user, { intent: 'read' })`
+  (`server/services/chat/chatAccess.js:93`). When the answer is `ok` with a stored chat, the add counts as `origin: chat`;
+  when the chat does not exist or the caller may not read it, the add still runs and counts as `batch`. `chatId` never
+  changes what is added, never refuses an add, and is never written to a span, a metric, a log line or the audit
+  entry.
 
 ## 5. Slices
 
@@ -344,6 +406,7 @@ Audit: one entry per batch (count, kind, project id). Alerts (S11): p95 `operati
 | **S9b** | Per-viewer redaction, saved-search query visibility (server + client) | M | S9a, S6c | S7, S8 |
 | **S10** | Reading length, room per turn, iFinder passages | M | S1b | S2–S9 |
 | **S11** | Release readiness: docs, recordings, parity harness, e2e PR job, load test, alerts | M | runs alongside; done before the pilot | all |
+| **S12** | Add to a project from a chat's iFinder results (server + client); planned 2026-12-10, not part of the GA criteria (7.4) | M (one server PR, size S; one client PR, size M) | S5, S6c, S7 (the product owner placed it after S7; technically it needs only S5 and S6c) | S8, S9a, S9b, S10, S11. Blocks nothing |
 
 ```mermaid
 flowchart LR
@@ -358,11 +421,13 @@ flowchart LR
   S3a & S5 & S6c --> S7
   S6c --> S9b
   S6b --> S8
+  S5 & S6c & S7 --> S12
 ```
 
 Three people can work from day one: backend on S1a → S1b, a second backend engineer on S3a → S5 (after S1a),
 frontend on S6a → S6b against fixtures. **S1a and S1b ship alone in the next release** (they fix live bugs);
-S2–S11 ship together, exposed through the iFinder grant (section 7.1).
+S2–S11 ship together, exposed through the iFinder grant (section 7.1). S12 ships in the first release after it
+merges; it does not hold back GA.
 
 ### 5.2 Slice details
 
@@ -533,9 +598,9 @@ naming its signal (CLAUDE.md "Observability").
 
 #### S9b Per-viewer redaction (M, GA gate)
 
-- **Server:** an access probe per project load (one `_id:(…)` search per ≤ 50 `ifinder-document` ids, `return_fields=id`, as the viewer; a result is cached per user, project and items hash for **at most `accessCheckMaxAgeSeconds`** (iFinder definition setting, default 60, 0–600, 0 = no cache; O8), so a revoked right shows within that window; fail closed, O7); **reads of linked iFinder content check the same probe first**: the source cache (`IFinderHandler`, default 2 hours) serves a cached text to a reader only when that reader's probe, no older than the same window, says the document is readable, otherwise the item is unavailable for that reader; `serializeItem(item, …, { access })` blanks `name`, `title`, `description`, `ref` and source for `access: 'denied'`; saved-search `ref.query` and `ref.filters` only for editors and the owner (O6); the same for the admin views of user projects (`routes/admin/projects.js:578-582`).
-- **Client:** denied rows grouped as "N documents you cannot open" with no title in the DOM; "Search profile not available to you" from a server status, "Choose another" for editors only; the share-dialog notice.
-- **Acceptance:** Given D readable by the owner but not by M, then M's item list shows D redacted and the owner's does not; an owner who lost access sees it redacted within the configured window (tested at 60 s and at 0); M never receives a saved search's query or filters. Given the probe fails, then denied for that load. Given D's text is in the source cache from an earlier read and the reader has since lost access, when the reader asks after the configured window has passed since the revocation, then the cached text is not used and D counts as unavailable (within the window the last probe result may still apply, as documented; O8). Given the setting is 0, then every load and read probes afresh. Given a value outside 0–600, then the admin save is rejected with 400.
+- **Server:** an access probe per project load (one `_id:(…)` search per ≤ 50 `ifinder-document` ids, `return_fields=id`, as the viewer; a result is cached per user, project and items hash for **at most `accessCheckMaxAgeSeconds`** (iFinder definition setting, default 60, 0–600, 0 = no cache; O8), so a revoked right shows within that window; fail closed, O7); **reads of linked iFinder content check the same probe first**: the source cache (`IFinderHandler`, default 2 hours) serves a cached text to a reader only when that reader's probe, no older than the same window, says the document is readable, otherwise the item is unavailable for that reader; `serializeItem(item, …, { access, canEdit })` blanks `name`, `title`, `description`, `ref` and source for `access: 'denied'`; saved-search `ref.query` and `ref.filters` only for a caller with edit right, that is `permissions.canEdit === true` (O6, answered 2026-12-10; the list of who that is stands in 2.1); the same rule for the admin views: the compliance view of a user project (`routes/admin/projects.js:580-584` on the S6c branch, `canEdit: false`) gets no query or filters, the admin project editor (content admins, edit right) gets them. **A saved search's `name` is redacted on the server too:** an item made by the old picker may carry its query as its name (K4, `linkKinds.js:146`), so for a caller without edit right `serializeItem` replaces the `name` of an `ifinder-query` item with the generic label "iFinder search (N documents)" whenever the stored name contains the stored query (case-insensitive, after trimming); a name given in S7 from filter labels stays.
+- **Client:** denied rows grouped as "N documents you cannot open" with no title in the DOM; "Search profile not available to you" from a server status, "Choose another" for callers with edit right only; the share-dialog notice.
+- **Acceptance:** Given D readable by the owner but not by M, then M's item list shows D redacted and the owner's does not; an owner who lost access sees it redacted within the configured window (tested at 60 s and at 0); M never receives a saved search's query or filters. Given a legacy saved search whose stored name is its query, then a caller without edit right receives the generic name and no part of the query anywhere in the response, and a caller with edit right receives the stored name. Given a saved search in a user project, then the owner and a member with the `editor` role (directly, through a group and through "everyone") receive `ref.query` and `ref.filters`; a member with the `user` role, a catalog user and a full admin in the compliance view do not; given the owner's account is deactivated, then the editors no longer receive them. Given a saved search in an admin project, then a content admin receives them and a user who reaches the project through a linked app does not. Given the probe fails, then denied for that load, and no title of that load reaches the client (O7, answered 2026-12-10). Given D's text is in the source cache from an earlier read and the reader has since lost access, when the reader asks after the configured window has passed since the revocation, then the cached text is not used and D counts as unavailable (within the window the last probe result may still apply, as documented; O8). Given the setting is 0, then every load and read probes afresh. Given a value outside 0–600, then the admin save is rejected with 400.
 - **Tests:** `projects-ifinder-access-probe.test.js`, client table test asserting the title is absent from the DOM, axe on a project with a redacted row, X4 charter.
 - **Telemetry:** retrieval span operation `access_probe`.
 - **Done when:** release note `fixes.md` "Members no longer see titles of iFinder documents they cannot open"; `docs/projects-data-protection.md` (the window after a revoked right, its default and where an admin changes it, and that cached text is only served after the reader's own check); the admin field's help text states the window in plain words (en "A revoked iFinder right can still show in iHub for up to this many seconds", de "Ein entzogenes iFinder-Recht kann in iHub bis zu so viele Sekunden noch sichtbar sein"); `docs/iFinder-Integration.md` field.
@@ -561,11 +626,201 @@ naming its signal (CLAUDE.md "Observability").
 #### S11 Release readiness (M, done before the pilot)
 
 - Recordings per supported iFinder version (T3) with `scripts/ifinder-record.mjs` and the anonymiser `scripts/ifinder-anonymise.mjs`; strict contract test and shape snapshot; stand-in extension (6.2). Required before the pilot: `getconfiguration` and search; the `getfacetentries` recording is not (without it the Folder facet stays hidden, 5.3).
-- Parity harness `scripts/ifinder-parity.mjs` and the manual checklist (6.4).
+- Parity harness `scripts/ifinder-parity.mjs` and the manual checklist (6.4), as a measurement (O3).
 - New e2e PR job for the iFinder browser specs; nightly smoke against the stand-in.
 - Load scenario `tests/load/scenarios/ifinderBrowse.mjs` (6.7).
 - Alerts and a dashboard on `ihub.ifinder.browser.*`.
 - Docs (7.7), release notes (7.6), works-council text, support FAQ, version matrix.
+
+#### S12 Add to a project from a chat's iFinder results (M, after S7)
+
+**Why.** The product owner asked whether documents can be added to a project from a search, and approved planning
+this slice after S7 (2026-12-10). Today a document reaches a project only through the iFinder browser in the
+project's "Add documents" dialog (S6c). A user who found the right documents in a chat must search for them a
+second time there. The README lists this entry point as "Chat answer source card → Add to project…" (README 3.7).
+The searchbar's "Add to iHub project" stays under "Later": it needs the iFinder Apps team and is not this slice.
+
+**How a chat finds iFinder documents today (main).**
+
+- The app `ifinder-search` (`server/defaults/apps/ifinder-search.json`) has no tool list of its own. Its block
+  `integrations.ifinder` (lines 108-112) gives the chat the iFinder tools and the "Search in" profile menu. The tools
+  are defined in `server/defaults/tools/iFinder.json` (`search`, `getContent`, `getMetadata`, `discover`,
+  `getFields`, `getFacetValues`, `listProfiles`) and implemented in `server/tools/iFinder.js`.
+- `iFinder_search` (`tools/iFinder.js:127-136`) resolves the profile it may search in, with the chat's chosen
+  profile winning over the model's (`resolveToolSearchProfile`, `iFinderScopes.js:265`), and calls
+  `iFinderService.search` (`server/services/integrations/iFinderService.js:133`). The result holds `searchProfile`
+  (the profile id actually searched, line 346), `totalFound`, and per hit `id`, `title`, `deepLink`, `url`,
+  `sourceName`, `application`, `filename`, `teasers` and more (lines 386-447). `withSearchProfileName`
+  (`tools/iFinder.js:39-51`) adds the profile's display name.
+- The server turns each hit into a source: `iFinderSourceProducer` (`producers/ifinder.js:138-212`) builds
+  `{ provider: 'ifinder', kind: 'document', ref: { id, scope: searchProfile }, scopeName, title, url, site,
+  fileName, type, snippet, private: true }`. The same happens for `iFinder_getContent` and `iFinder_getMetadata`, and
+  for the documents of an iAssistant answer (`iAssistantSourceFrame`, `producers/ifinder.js:267-295`, used by
+  `server/adapters/iassistant-conversation.js:113` and `server/services/integrations/iAssistantAsk.js:366`).
+- `finalizeSourceFrame` (`server/services/sources/index.js:167-193`) keeps a `ref` only when a source provider
+  serves it, and marks such a source private. The sources go to the client on `sources/added`
+  (`server/services/chat/chatChannel.js:118`), are folded by the run reducer (`shared/run/runReducer.js:985`) and
+  stored with the message (`client/src/features/chat/runToMessage.js:112-116`).
+- What a tool call was is decided on the server and sent on `tool/started` (`title`, `integration`, `activityKind`,
+  `activityOrigin`; `server/utils/toolDisplay.js:88-120`); the answer's basis comes on `run/ended.answerBasis`
+  (`shared/runEvents.js:54-65`). S12 uses neither: it needs a fact about each source, not about the call.
+- The client shows the sources in `AnswerSources.jsx` (rendered from `ChatMessage.jsx:1158`): the panel
+  `SourcesPanel` (line 559) with its header (line 716), the cards `SourceCard` (line 992) and the per-card menu
+  `ActionsMenu` (line 1207). Which actions a card offers follows from the source's data alone
+  (`client/src/features/chat/sources/sourceActions.js:50-94`): a `ref` gives Preview, Download, Details.
+- The chat knows its container project and its attached projects (`AppChat.jsx:493-497`, `attachedProjectIds`;
+  server `server/services/knowledge/chatProjects.js`).
+
+**What can be reused from S5 and S6c (branch `feat/ifinder-browser-s6c`).**
+
+- E5 (`POST /api/projects/{projectId}/items` with `{ items }`, `server/routes/projectRoutes.js:816-838`) takes
+  document ids and profiles only. The server ignores any client-sent name, checks every id as the adder in iFinder
+  (`findDocuments`, `server/services/projects/batchAdd.js:196`) and names the item with iFinder's title. So a
+  title never comes from the chat client. The route already has the `Origin` check and the JSON-only rule
+  (`batchRequestGuard`, `server/routes/projectBatchAdd.js:66-74`), one audit entry without titles
+  (`projectBatchAdd.js:124-136`), the metric and the span.
+- `buildProjectDestination` (`client/src/features/ifinder-browser/destinations/projectDestination.js:155-187`)
+  turns a loaded project into the destination object: room, documents already linked, and an `add` that handles
+  both a project and a smart collection (`addSkippingUnreadable`, lines 86-103).
+- `useDestinationAdd` (`hooks/useDestinationAdd.js:49`) runs the add with abort, outcome, "Retry failed" and the
+  partial case; it takes any selection object with `entries`, `removeMany` and `reset`. The review parts
+  (`components/review/DocumentsReview.jsx`, `ReviewEntryList.jsx`, `ReviewChecks.jsx`, `AddOutcome.jsx`) and the
+  reason texts (`review/outcome.js:20-77`) render the result.
+- `IFinderAddedBanner` (`client/src/features/projects/components/IFinderAddedBanner.jsx`) is the Undo banner
+  without timeout; Undo removes exactly the items the add created.
+
+**Entry points.**
+
+1. **Per source:** "Add to project…" in a card's actions menu (`ActionsMenu`), for every source with `linkKind`.
+2. **All sources:** "Add N documents to a project…" in the panel's header, where N counts the sources with
+   `linkKind` in the panel's current view (after the origin and profile filters). Disabled with N = 0.
+3. Both open one dialog: **"Add to project"**, owned by the panel like Preview and Details (the panel's `dialog`
+   state, `AnswerSources.jsx:579-582`).
+
+**The dialog.**
+
+- **Destination.** A list of the projects the user may write to: `GET /api/projects` filtered by
+  `permissions.canEdit` (user projects as owner or editor, the user's own smart collections where writes are on).
+  Admin projects are not offered: content admins add to those in the admin editor (E6). Each entry shows the room
+  ("14 of 50"). The **default** is chosen in this order: (1) the chat's container project, when the user may edit
+  it; (2) the first attached project the user may edit, in the chat's stored order; (3) the project chosen last in
+  this chat (kept in memory for the chat); (4) none, and the list has focus. Projects in the chat (container and
+  attached) are listed first under "In this chat".
+- **Review.** Once a project is chosen, the client loads it (`fetchProject`) and builds the destination with
+  `buildProjectDestination`. The list shows each document by the title the chat showed (display only), grouped by
+  profile (`scopeName`). Documents already in the project are marked "In project" and left out of the add. The room
+  check of S6c applies ("14 + 6 of 50").
+- **Add.** The client sends E5 with `items: [{ kind: 'ifinder-document', ref: { documentId: source.ref.id,
+  searchProfile: source.ref.scope } }]` and `chatId`. Nothing else from the source is sent.
+- **Result.** All added: the dialog closes, focus returns to what opened it, and the panel shows the Undo banner
+  "6 documents added to «Tender X» · Undo · Open project" without a timeout. Some failed: the dialog stays, the
+  failed rows name their reason and offer "Retry failed (N)" (S6c behaviour).
+
+**Edge cases.**
+
+| Case | What happens |
+| --- | --- |
+| No project yet | When `_config.userProjects.canCreate` is true, the list ends with "New project…": a name field, `POST /api/projects` (existing route), then the add. When the user may not create projects and may edit none, the dialog says so and links to the projects page; nothing is sent |
+| Project full | Room 0: the project is listed as "Full (50 of 50)" and cannot be chosen. Less room than documents: the server adds up to the limit and skips the rest (`QUOTA_FILES`), shown per row as in S6c; a project without any room answers 413 |
+| Documents already in the project | Marked "In project" before sending (`existingDocumentIds`); if another user added one meanwhile, the server reports it in `alreadyMember` and the row reads "Already in the project" |
+| A source the user can no longer read | The existence check as the adder does not find it: `skipped: NOT_FOUND`, row "You can no longer open this document". This also covers a member who reads another member's chat inside a shared project and tries to add a document found with the other member's rights |
+| Profile not allowed for the user | `skipped: INTEGRATION_SCOPE_NOT_ALLOWED`, row "Search profile not available to you". Projects use the chat's profiles (README Q10), so this happens only when an admin removed the profile since the search, or for an iAssistant document whose access link names another profile |
+| iFinder items switched off for projects | `_config.kinds` lacks `ifinder-document` (`platform.projects.kinds`): no "Add to project" anywhere |
+| User without the iFinder grant | Possible when reading another member's chat in a project, or when an admin revoked the grant after the answer. E5 answers 403 `INTEGRATION_NOT_GRANTED`; the dialog says "Your account may not add iFinder documents to projects" |
+| Anonymous user | Never offered: anonymous users hold no projects (`canHoldProjects`, `projectAccess.js:110-115`), and E5 refuses them (`authenticatedOnly`) |
+| Outlook add-in and browser extension | Never offered: they sign in with a delegated OAuth token, and such a principal holds no projects (`projectAccess.js:113`) |
+| Shared view of a chat | No `ref`, so no `linkKind` and no action (4.9) |
+| Answer stored before S12 | No `linkKind`, so no action. No backfill |
+| More sources than one batch | Cannot happen: an answer keeps at most 100 sources (`MAX_SOURCES`, `shared/sources/sourceSet.js:38`), a batch takes 200 |
+| An invalid id among the sources | Cannot reach E5: a source whose id fails the S1a id rule gets no `linkKind` (4.9), so one bad id never makes the all-or-nothing validation refuse the whole batch |
+
+- **Server:**
+  - `linkKind` on sources as specified in 4.9: set in `iFinderSourceProducer` and `iAssistantDocument`
+    (`producers/ifinder.js`), kept by `normalizeSource` (`shared/sources/source.js:238-299`) and the merge, removed
+    in `extractToolSources` from the sources of the declared path and of the envelope path (which also carries what
+    a tool without a built-in producer reports beside its result), and in `finalizeSourceFrame` from sources without
+    an iFinder `ref`; the built-in iAssistant `ask` producer keeps it on the items it reports; added to `sourceSchema` (`runLogEvents.js:348-392`), which the SSE contract reuses
+    (`server/services/loop/contracts/sseV2.js:476`).
+  - `chatId` on E5 and on the smart-collection branch, as specified in 4.9; `sendBatchAdd` receives
+    `origin: 'chat'` when the chat checks out (`projectBatchAdd.js:105`); `'chat'` joins `PROJECT_ITEM_ORIGINS`
+    (`server/telemetry/metrics.js:1685` on the S6c branch) and `BATCH_ADD_ORIGINS` (`server/telemetry/traces.js:552`
+    on the S6c branch); the audit summary reads "… in one batch of N from a chat", without the chat id.
+  - Swagger of E5: the new member.
+- **Client:**
+  - `sourceActions.js`: a new action `addToProject`, available when the source has `linkKind` and the host says
+    adding is possible (`host.canAddToProject`: signed in, `_config.kinds` contains the kind). The client checks
+    `linkKind`, never `provider` or a tool id.
+  - `AddSourcesToProjectDialog.jsx` in `client/src/features/chat/components/`, lazy-loaded so the chat's main chunk
+    does not grow; it imports `buildProjectDestination`, `useDestinationAdd` and the review components from
+    `features/ifinder-browser`, with an in-memory selection built from the chosen sources.
+  - The header button and the menu entry in `AnswerSources.jsx`; the banner after the add reuses
+    `IFinderAddedBanner` with the destination's name and "Open project" instead of "Show"; the Undo logic of the
+    project page moves into a hook in `features/projects` so both places use one implementation.
+  - i18n keys in `shared/i18n/en.json` and `de.json`.
+- **Acceptance:**
+  - Given an answer with 6 iFinder sources from `iFinder_search`, when the sources arrive, then each carries
+    `linkKind: 'ifinder-document'`; given a source from a declared tool mapping or an MCP server that names
+    `provider: 'ifinder'` and `linkKind`, then the field is removed; given an iAssistant reference whose id fails
+    the S1a id rule (it contains a space or a quote), then it has no `linkKind`.
+  - Given a chat inside project P that the user may edit, when "Add 6 documents to a project…" is activated, then
+    P is preselected; given P is use-only for the user and one attached project Q is editable, then Q is
+    preselected; given neither, then no project is preselected and the list has focus.
+  - Given 6 documents of which 2 are in P already, then the review marks the 2 "In project" and the primary button
+    reads "Add 4 documents"; E5 receives exactly 4 entries with `documentId` and `searchProfile` and no name.
+  - Given the server adds 3 and skips 1 with `NOT_FOUND`, then the dialog stays, says "3 of 4 added. 1 could not be
+    added.", and the row reads "You can no longer open this document".
+  - Given all added, then the dialog closes, focus returns to the button that opened it, the banner names P, and
+    Undo removes exactly the 4 new items.
+  - Given the user's own chat id in `chatId`, then `ihub.projects.items.linked` counts `origin=chat`; given another
+    user's chat id or an unknown one, then the add succeeds the same way and counts `origin=batch`; given `chatId`
+    on E6, then 400 `VALIDATION_FAILED`.
+  - Given a client that sends a `name` or a `title` in an entry, then the stored item carries iFinder's title for the
+    adder.
+  - Given a shared view of the chat, an anonymous user, or `ifinder-document` switched off in
+    `platform.projects.kinds`, then no "Add to project" is shown.
+- **Security:** who may add is unchanged from E5: a signed-in person with edit right on the project
+  (`projectAccessRequired('edit')`) and the iFinder grant. The server checks again on every add: the grant, each
+  profile against the user's allowed profiles, and each document id with an iFinder search as the adder (S5, C28,
+  C29). No title, file name, URL or snippet from the chat is sent or stored. The `Origin` check of E5 refuses a
+  credentialed cross-origin request, and a form post is refused with 415 (`projectBatchAdd.js:66-74`); the chat page
+  is same-origin. `chatId` only labels a metric and cannot widen anything. It is attribution, not provenance: the server checks
+  that the caller may read that chat, so nobody can label an add with another user's chat, but it does not check
+  that the documents came from that chat's sources. `linkKind` cannot be forged by an integration (4.9) and would grant nothing if it were.
+- **Privacy:** nothing new on spans, metrics, logs or the audit entry. The one new value is the closed label
+  `ihub.item.origin=chat` on the existing `ihub.projects.items.linked` and on the span `projects.items.add_batch`
+  (`docs/observability-guidelines.md` section 4: a closed set, decided by the server). Never the chat id, a document
+  id, a title, a profile or a project name.
+- **Accessibility:** the menu entry is a `menuitem` of the existing actions menu; the header button names the count
+  in its accessible name ("Add 6 documents to a project"). The dialog has `role="dialog"`, `aria-modal`, a focus
+  trap and Escape through the overlay stack (S6b), also when it opens from the phone bottom sheet. The project list
+  is a single-select listbox with roving focus; a full project is `aria-disabled` with the reason in text. Outcomes
+  are announced through the one announcer `useAnnounce` (K15). The banner has no timeout (WCAG 2.2.1). Targets at
+  least 24 px; 200 % zoom without loss; dark mode on every surface.
+- **Tests:** server: `sources-ifinder-linkkind.test.js` (each producer, the id rule, removal for declared, envelope,
+  reported and MCP sources, normalization idempotent, merge, shares drop it), a contract entry for `sources/added`,
+  `projects-batch-add-chat.test.js` (`chatId` of the caller's chat, of another user's chat, unknown, on E6; the
+  smart-collection branch; metric and span labels; no chat id in audit or logs); extend the authz matrix
+  (`tests/security/authz/resources.js`) for E5 with `chatId`. Client: `source-actions-add-to-project.test.js`
+  (the action only with `linkKind`), `add-sources-to-project-dialog.test.jsx` (default destination table, room,
+  "In project", partial outcome, Undo, the edge cases above), i18n keys present in en and de. E2E:
+  `tests/e2e/chat-add-to-project.spec.js` with `page.route` mocks, signed in as the default local admin,
+  keyboard-only (open sources → header button → choose project → Add → Undo), at `/` and under a subpath, at
+  1366 × 768 and 390 × 844; axe scans of the dialog, the partial outcome and the banner in
+  `tests/e2e/accessibility.spec.js`, with no new `KNOWN_VIOLATIONS`; the e2e PR job of K13 runs it.
+- **Telemetry:** `ihub.projects.items.linked{origin=chat}` with outcome and count bucket answers "is it used" for adds
+  started from the chat's own buttons (a hand-made request with a readable `chatId` would also count; that only
+  inflates the metric with the caller's own adds, so the plan accepts it rather than check each id against the stored
+  sources) and
+  "does it fail" (outcomes `skipped_not_found`, `skipped_scope`, `skipped_quota`); the existing span
+  `projects.items.add_batch` carries `ihub.item.origin=chat`. The client sends no telemetry.
+- **Out of scope:** the searchbar's "Add to iHub project" (iFinder Apps team, README section 4 "Later"); keeping
+  the chat's search as a saved search (`ifinder-query`) from a chat; adding web pages or other non-iFinder sources;
+  adding to admin projects from a chat; adding to several projects at once; adding from a shared view; giving
+  answers stored before S12 the action.
+- **Done when:** release note `features.md` "Chat: Add iFinder Documents from an Answer to a Project" through
+  `/document-feature`; `docs/answer-sources.md` (the field `linkKind`, who sets it, and that integrations cannot);
+  `docs/projects.md` "Adding documents" (from a chat answer, the default project, what happens to documents the user
+  can no longer open); `docs/telemetry.md` (`origin=chat`); the E5 swagger block; README 3.7 points to S12.
 
 ### 5.3 What can slip from release 1
 
@@ -573,7 +828,8 @@ From [product.md](implementation/product.md) section 4; the three complaints sta
 abort on disconnect for the *old* routes (moves into S3b), facet-value prefix search, further sort options,
 translations beyond en/de, the fast path, selection restore from `sessionStorage`, Undo (Remove still works),
 editing a saved search (users delete and save again), the admin project editor's entry point (admins use the
-project page), and the iFinder passage search of S10 (the local excerpt covers it). Nothing in S1, S5 or S9 can slip. S8's code ships in
+project page), and the iFinder passage search of S10 (the local excerpt covers it). Nothing in S1, S5 or S9 can slip.
+S12 is not part of release 1's GA criteria; it ships in the first release after it merges. S8's code ships in
 release 1 either way; if a pilot's `getfacetentries` recording does not match the contract read from the source
 (4.7), the Folder facet stays hidden through `capabilities.tree: false` until the parser is fixed, so it never
 blocks the release.
@@ -625,7 +881,14 @@ the batch; assert it is absent from every log record (all levels), progress even
 attribute, metric label and audit entry. A nightly grep over the e2e server log for the e2e sentinel. The same
 for e-mail addresses and JWT subjects at info and above.
 
-### 6.4 Parity with the searchbar
+### 6.4 Parity with the searchbar (a measurement since O3)
+
+Since O3 (2026-12-10) "like in the app" means iFinder inside an iHub chat, so parity with the searchbar is no
+longer a GA gate (7.4). The harness stays because it measures two things the team still needs to see: whether
+iHub's folder counts (internal API) and result totals (public API) disagree (K11, pre-mortem 5), and whether
+iHub's hits drift away from the searchbar's after an iFinder upgrade (README risk E3). The pass mark below is the
+target the report is read against; missing it is reported and explained, not a reason to stop the release.
+
 
 - **What is compared:** for each query, the ids of the top 20 in order, `total`, the top 10 `(value, count)` of
   each facet, and the folder children of the root and one level down.
@@ -634,9 +897,10 @@ for e-mail addresses and JWT subjects at info and above.
   in a local corpus file; the report carries HMAC hashes, class and the first difference.
 - **Corpus:** per pilot, 3 profiles (one with a hierarchical facet) × 10 queries across classes (keyword, phrase,
   IntraFind syntax, umlauts, browse without a query, with filters, folder) = 30, written by the pilot's key user.
-- **Pass:** at each of two pilots, ≥ 28 of 30 exact and ≥ 9 of 10 per profile, every difference explained and
-  signed off by the product owner. A systematic difference (K11) goes to O4.
-- **Fallback:** two testers run the same 30 queries side by side with a screenshot checklist; the same pass mark
+- **Target (not a gate):** at each of two pilots, ≥ 28 of 30 exact and ≥ 9 of 10 per profile, every difference
+  explained in the pilot report. No sign-off by the product owner is needed. A systematic difference (K11) is
+  reported; it does not move E3 to the internal API (O4, closed 2026-12-10).
+- **Fallback:** two testers run the same 30 queries side by side with a screenshot checklist; the same target
   applies. Screenshots and the filled checklist stay at the pilot customer, like the corpus; only the verdict per
   query hash is shared, and nothing from a pilot is committed to the repository.
 - **In CI:** the stand-in cannot prove parity; it proves that iHub sends the recorded request semantics and maps
@@ -707,7 +971,7 @@ off (exists today, hides the tab).
 | Phase | Who | Duration | Ships | Exit |
 | --- | --- | --- | --- | --- |
 | 0 | Every customer, next release | — | S1a, S1b (live bugs, baseline metrics) | release notes published; 4 weeks of baseline data at the internal installation |
-| 1 | IntraFind's own iHub with iFinder (bid and pre-sales teams) | 2 weeks | S2–S11 | no open blocker; parity dry run ≥ 28/30 internally; usability round 2 done |
+| 1 | IntraFind's own iHub with iFinder (bid and pre-sales teams) | 2 weeks | S2–S11 | no open blocker; parity dry run done internally and its differences reported (a measurement since O3); usability round 2 done |
 | 2 | Pilot: two customers, one with a works council and a large SharePoint tree, one with many profiles per user; iFinder 6.9+ with `fi_ifinder_allow`; user projects and sharing in use | 6 weeks (one tender cycle) | release candidate | go/no-go (7.4) |
 | 3 | General availability | — | the release; What's New; docs | 90-day metric review |
 
@@ -722,8 +986,8 @@ labels exist).
 
 ### 7.4 Go/no-go for GA
 
-1. All slices done, except that the Folder facet may ship hidden when a pilot's `getfacetentries` recording does not match the contract (5.3); S9a and S9b verified in a shared project with a member lacking rights.
-2. Parity at both pilots: ≥ 28 of 30 (3 profiles × 10 queries) and ≥ 9 of 10 per profile, differences explained and signed off (or O3 answered "parity not required").
+1. All slices of release 1 done (S12 is not one of them: it is not a GA criterion and ships when it is ready), except that the Folder facet may ship hidden when a pilot's `getfacetentries` recording does not match the contract (5.3); S9a and S9b verified in a shared project with a member lacking rights.
+2. ~~Parity at both pilots: ≥ 28 of 30 (3 profiles × 10 queries) and ≥ 9 of 10 per profile, differences explained and signed off (or O3 answered "parity not required").~~ **Removed by O3 (2026-12-10): parity with the searchbar is not required.** The parity run still takes place at both pilots and its report is part of the go/no-go material (6.4), without a pass mark. The number is kept so that the other items keep theirs.
 3. p95 search ≤ 1.5 s and errors ≤ 2 % over the last two pilot weeks; load profile at 50 users passed.
 4. A log review at both pilots finds no query text, filter value or document title in iHub's logs, spans or audit at the default level; the sentinel tests green.
 5. axe clean with no new known violations, keyboard scripts green, NVDA and VoiceOver passes without blocker.
@@ -745,7 +1009,7 @@ labels exist).
 | M7 | p95 search latency | ≤ 1.5 s | `browser.duration{operation=search}` |
 | M8 | Saved searches with filters as a share of iFinder adds | ≥ 5 % while it is a link; ≥ 15 % once it is an equal choice (O2) | `items.linked{kind=ifinder-query}` |
 | M9 | Support tickets "iFinder in projects" per pilot and month | halved; none about titles or logs | support tags |
-| M10 | Parity | the sign-off set passes | parity harness |
+| M10 | Parity with the searchbar | reported per pilot, no target since O3 (2026-12-10) | parity harness |
 
 ### 7.6 Release notes in `docs/releases/next/`
 
@@ -760,6 +1024,7 @@ Written with `/document-feature` in the PR that ships each capability; admins ar
 | `breaking-changes.md` | Projects: A Saved iFinder Search Counts as Its Hits Against "Items per Project" | S5 / S7 |
 | `fixes.md` | Shared Projects: Members No Longer See Titles of iFinder Documents They Cannot Open | S9b |
 | `breaking-changes.md` | iFinder: Linked Documents Are Read up to 50,000 Characters (One Setting for Projects and Chat) | S10 |
+| `features.md` | Chat: Add iFinder Documents from an Answer to a Project | S12 |
 
 A downgrade below the S1a release makes saved searches with filters unreadable; the S7 note says so.
 
@@ -769,7 +1034,7 @@ A downgrade below the S1a release makes saved searches with filters unreadable; 
 `docs/iFinder-Integration.md` (prerequisites and version matrix, the new field, the internal calls used,
 troubleshooting), `docs/projects-data-protection.md` (titles, iFinder row, logs, audit, iFinder's own query log),
 `docs/telemetry.md` (every new metric and label), `docs/logging.md` (the changed log lines), `docs/integrations.md`
-(iFinder 1.3.0). Customer communication (works-council one-pager, admin pre-upgrade checklist, intranet text en/de)
+(iFinder 1.3.0), `docs/answer-sources.md` (the source field `linkKind`, S12). Customer communication (works-council one-pager, admin pre-upgrade checklist, intranet text en/de)
 and the support FAQ are in [product.md](implementation/product.md) section 5.
 
 ### 7.8 Rollback
@@ -807,7 +1072,7 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
 | S4b | C23 `facetId` membership, C24 internal-API parameter builder, C25 call through `httpFetch` |
 | S5 | C28 batch authorization, C29 server-side names, C31 audit without titles |
 | S7 | C37 stored filters recompiled, C38 profile and grant re-checked on read |
-| S9a, S9b | C43 viewer probe, C44 saved query for editors only, C45 counts to the model, C46 adder's title, C47 admin views, C49 cached text only after the reader's own check |
+| S9a, S9b | C43 viewer probe, C44 saved query only for callers with edit right (O6), C45 counts to the model, C46 adder's title, C47 admin views, C49 cached text only after the reader's own check |
 | S10 | C50 every length clamped |
 
 ### 8.3 Security relevance of the product owner's choices
@@ -816,6 +1081,12 @@ Details, evidence and all 53 controls: [security.md](implementation/security.md)
   clamped to the installation setting (C50); the passage search runs as the reader.
 - **O2 (answered: a secondary link in release 1):** a secondary link means fewer saved searches in shared projects, so less
   exposure; it does not replace C44.
+- **O6 (answered 2026-12-10: everyone with edit right):** C44 checks `permissions.canEdit`, the server's own edit
+  flag, so every rule that takes edit right away (a member with the `user` role, the compliance view of a full
+  admin, editors of a project whose owner is gone) also hides the saved search's query and filters. Someone who
+  may change a project's sharing can always see what its saved searches look for; nobody else can.
+- **O7 (answered 2026-12-10: fail closed):** an iFinder outage hides titles for that page load instead of showing
+  titles the viewer may not be allowed to see (C43).
 
 ## 9. Consolidated pre-mortem
 
