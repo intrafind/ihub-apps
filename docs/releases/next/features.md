@@ -4,9 +4,9 @@
 
 **For:** users · **Available:** on by default
 
-**Add documents → iFinder** is now a document browser. Search one of your iFinder search profiles,
-narrow the results with filters, preview a document, and tick as many as the project has room for,
-across pages and profiles. **Review and add** shows how many fit and, in a shared project, that
+**Add documents → iFinder** is now a document browser. Search one of your iFinder search profiles
+or browse its folder tree, narrow the results with filters, preview a document, and tick as many as
+the project has room for, across pages and profiles. **Review and add** shows how many fit and, in a shared project, that
 each member's iFinder rights apply; one click links them all.
 
 - A document that could not be added is listed with the reason; **Retry failed** tries again.
