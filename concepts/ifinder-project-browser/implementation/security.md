@@ -323,4 +323,4 @@ Slice numbers are the README's (§6).
 | S-D5 | Values and levels with U+001F or another control character are rejected in internal-API filters and levels; `\|`, `[`, `]`, `*`, `?` pass because iFinder escapes them (`ParameterHelper.java:1109-1125`); `sFilter` (raw into the query) is never sent. | Fail closed only where iFinder cannot escape. |
 | S-D6 | The cursor signature binds the user id (C18). | A cursor is not shareable; cheap to add. |
 | S-D7 | The grant is checked on read as well (C2). | Withdrawing a grant must take effect without deleting items. |
-| S-D8 | No HMAC on the cursor: it carries no authority, only consistency; clamp and validate instead. | Simpler; nothing to forge that the user could not request directly. |
+| S-D8 | No HMAC on the cursor: it carries no authority, only consistency; clamp and validate instead. *Kept in S3b (2026-12-03), see `backend.md` 1.3: `h` is the first 32 hex digits of a plain SHA-256; an S6a draft that asked for an HMAC with a server key was withdrawn.* | Simpler; nothing to forge that the user could not request directly. |
