@@ -921,14 +921,18 @@ export class LLMClient {
       );
     }
 
-    const requestId = `req-${crypto.randomUUID()}`;
+    // The id of this one model call (run ledger, usage record, result). Log
+    // lines carry it as `llmRequestId`: `requestId` on a log line is the HTTP
+    // request's id (`X-Request-Id`), which the logger adds from the request
+    // context only when the line has none of its own.
+    const llmRequestId = `req-${crypto.randomUUID()}`;
     const startedAt = Date.now();
     const runId = telemetry.runId || null;
     const step = Number.isInteger(telemetry.step) ? telemetry.step : 0;
     // `marking` is the adapter's non-wire statement of how this output is
     // watermarked (#3331); provenance reads it from the result.
     const meta = {
-      requestId,
+      requestId: llmRequestId,
       runId,
       step,
       model,
@@ -943,7 +947,7 @@ export class LLMClient {
     this._recordRequestHeader({
       runId,
       step,
-      requestId,
+      requestId: llmRequestId,
       model,
       request,
       messages,
@@ -967,7 +971,7 @@ export class LLMClient {
 
     logger.debug('Executing LLM request', {
       component: COMPONENT,
-      requestId,
+      llmRequestId,
       runId,
       modelId: model.id,
       provider: model.provider,
@@ -1008,7 +1012,7 @@ export class LLMClient {
             callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {
               component: COMPONENT,
-              requestId,
+              llmRequestId,
               modelId: model.id,
               status: err?.status ?? 'network',
               errorCode: err?.code,
@@ -1018,7 +1022,7 @@ export class LLMClient {
             });
             this._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
               step,
-              requestId,
+              requestId: llmRequestId,
               attempt: attempt + 1,
               code: String(err?.code || 'NETWORK'),
               status: typeof err?.status === 'number' ? err.status : null,
@@ -1033,14 +1037,14 @@ export class LLMClient {
       if (err.code !== LLM_ERROR_CODES.ABORTED && isTransientLlmError(rawErr)) {
         logger.error('LLM request failed after exhausting transient retries', {
           component: COMPONENT,
-          requestId,
+          llmRequestId,
           modelId: model.id,
           status: err.status ?? 'network',
           errorCode: err.code
         });
       }
       this._recordError({ runId, step, err, callTelemetry });
-      recordUsage({ err, requestId });
+      recordUsage({ err, requestId: llmRequestId });
       throw err;
     }
 
@@ -1062,7 +1066,7 @@ export class LLMClient {
           let paused = null;
           if (effectiveStream) {
             const adapter = getAdapter(model.provider);
-            const ctx = { model, chatId: requestId, request: currentRequest };
+            const ctx = { model, chatId: llmRequestId, request: currentRequest };
             const chunks = adapter
               .parseResponseStream(currentResponse, ctx)
               [Symbol.asyncIterator]();
@@ -1106,7 +1110,7 @@ export class LLMClient {
                     'pause_turn continuation limit reached — returning the partial turn',
                     {
                       component: COMPONENT,
-                      requestId,
+                      llmRequestId,
                       modelId: model.id,
                       continuations
                     }
@@ -1136,7 +1140,7 @@ export class LLMClient {
             }
           } else {
             const text = await currentResponse.text();
-            const raw = await convertResponseToGeneric(text, model.provider, requestId);
+            const raw = await convertResponseToGeneric(text, model.provider, llmRequestId);
             const chunk = normalizeChunk({ ...raw, complete: true });
             if (chunk.error) {
               throw new LLMError(chunk.errorMessage || 'Error processing LLM response', {
@@ -1184,7 +1188,7 @@ export class LLMClient {
           ];
           logger.info('Provider paused the turn (pause_turn) — continuing on a new request', {
             component: COMPONENT,
-            requestId,
+            llmRequestId,
             runId,
             modelId: model.id,
             continuation: continuations
@@ -1192,14 +1196,14 @@ export class LLMClient {
           callTelemetry?.continued(continuations);
           client._ledger(runId, RUN_LOG_EVENTS.REQUEST_RETRY, {
             step,
-            requestId,
+            requestId: llmRequestId,
             attempt: continuations,
             code: 'PAUSE_TURN',
             status: null,
             delayMs: 0
           });
           try {
-            clearStreamingState(model.provider, requestId);
+            clearStreamingState(model.provider, llmRequestId);
           } catch {
             /* providers without converter state */
           }
@@ -1232,7 +1236,7 @@ export class LLMClient {
         if (timer) clearTimeout(timer);
         clearStreamIdle();
         try {
-          clearStreamingState(model.provider, requestId);
+          clearStreamingState(model.provider, llmRequestId);
         } catch {
           /* providers without converter state */
         }
@@ -1255,7 +1259,7 @@ export class LLMClient {
           recordUsage({
             err: failure,
             usage: started ? accumulator.usage || estimateCallUsage(messages, accumulator) : null,
-            requestId,
+            requestId: llmRequestId,
             toolCalls
           });
         } else {
@@ -1284,7 +1288,7 @@ export class LLMClient {
           recordUsage({
             ...(expired ? { err: expired } : { aborted: stopped }),
             usage: accumulator.usage || estimateCallUsage(messages, accumulator),
-            requestId,
+            requestId: llmRequestId,
             toolCalls
           });
         }
