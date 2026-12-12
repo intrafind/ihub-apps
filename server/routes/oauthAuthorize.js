@@ -12,6 +12,7 @@ import { verifyJwt } from '../utils/tokenService.js';
 import { tokenUserState } from '../utils/tokenUser.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { hasConsent, grantConsent } from '../utils/consentStore.js';
 import { issueConsentTicket, verifyConsentTicket } from '../utils/consentTicket.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
@@ -708,7 +709,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] User denied by client group allowlist', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
@@ -750,7 +751,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] Code issued (trusted client)', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         return res.redirect(callbackUrl.toString());
       }
@@ -782,7 +783,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] Code issued (remembered consent)', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         return res.redirect(callbackUrl.toString());
       }
@@ -814,7 +815,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
       logger.info('[OAuth Authorize] Showing consent screen', {
         component: 'OAuthAuthorize',
         clientId: client_id,
-        userId: currentUser.sub
+        ...userLogFields(currentUser.sub)
       });
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -1009,7 +1010,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
       logger.info('[OAuth Authorize] Authorization code issued', {
         component: 'OAuthAuthorize',
         clientId: client_id,
-        userId: currentUser.sub
+        ...userLogFields(currentUser.sub)
       });
       return res.redirect(callbackUrl.toString());
     } catch (error) {

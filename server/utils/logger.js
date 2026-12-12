@@ -6,7 +6,7 @@ import { getContext } from './requestContext.js';
 import { currentRunScope } from './runScope.js';
 import { anonymizeIp } from './ipAnonymizer.js';
 import { activeTraceIds } from '../telemetry/spans.js';
-import { getUserIdMode, pseudonymise } from '../telemetry/identity.js';
+import { getUserIdMode, pseudonymise, userLogFields } from '../telemetry/identity.js';
 
 // Default log level and format (fallback if not configured)
 const DEFAULT_LOG_LEVEL = 'info';
@@ -375,9 +375,9 @@ function processLogArgs(args) {
   // would drop them. Turn it into plain fields first.
   if (logData instanceof Error) logData = errorToLogFields(logData);
 
-  // Merge per-request context (userId, oauthClientId, ip) so logs are
-  // attributable without each call site having to pass them through.
-  // Caller-provided fields always win.
+  // Merge per-request context (the user as `telemetry.spans.userIdMode` allows,
+  // oauthClientId, ip) so logs are attributable without each call site having
+  // to pass them through. Caller-provided fields always win.
   logData = mergeRequestContext(logData);
   // The same for the run the line was written for (`runScope.js`): its ids.
   logData = mergeRunScope(logData);
@@ -414,6 +414,10 @@ function errorToLogFields(err) {
  * overriding fields explicitly set by the caller. Returns the data unchanged
  * when called outside a request (e.g. server startup, background jobs).
  *
+ * The user is written as `userLogFields()` (`telemetry/identity.js`) names it:
+ * `user.hash` by default, never in clear text unless
+ * `telemetry.spans.userIdMode` is `clear`.
+ *
  * @param {Object} logData - Structured log data.
  * @returns {Object} Log data with request context fields merged in.
  */
@@ -422,8 +426,8 @@ function mergeRequestContext(logData) {
   if (!ctx) return logData;
 
   const merged = { ...logData };
-  if (ctx.userId !== undefined && merged.userId === undefined) {
-    merged.userId = ctx.userId;
+  for (const [field, value] of Object.entries(userLogFields(ctx.userId))) {
+    if (merged[field] === undefined) merged[field] = value;
   }
   if (ctx.oauthClientId !== undefined && merged.oauthClientId === undefined) {
     merged.oauthClientId = ctx.oauthClientId;
