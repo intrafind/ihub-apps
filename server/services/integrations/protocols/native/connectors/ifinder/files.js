@@ -33,7 +33,9 @@ import { factsOf, fromFailure } from '../../../../ifinder/IFinderError.js';
 /**
  * The status an iFinder service error stands for, by its facts
  * (`IFinderError`): the status iFinder answered with, 504 for a deadline,
- * 502 for a call that got no readable answer.
+ * 502 for a call that got no readable answer. Never read from the message,
+ * which names the document: an id such as `report not found` must not turn a
+ * failure into a 404.
  */
 function statusOf(error) {
   const { status, kind } = factsOf(error);

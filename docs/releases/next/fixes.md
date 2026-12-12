@@ -4,12 +4,14 @@
 
 **For:** users · admins
 
-From a source card or a project, a document of type HTML, SVG, XML or JavaScript opened in the
-browser tab. A script inside it could run on iHub's address.
+From a source card, a project or a Jira attachment link, a document of type HTML, SVG, XML or
+JavaScript opened in the browser tab. A script inside it could run on iHub's address.
 
-- Such documents from iFinder or any other connected system now download as a file. A sandbox
-  keeps a script from running even when the browser opens it.
-- Images, PDF, plain text, audio and video still open in the tab.
+- Such documents from iFinder, Jira or any other connected system now download as a file. A
+  sandbox keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab. Of Jira attachments, only PNG,
+  JPEG, GIF and WebP images open there; other images download.
+- A Jira attachment whose name holds quotes or umlauts now downloads under its real name.
 
 ## iFinder: a document id can no longer widen a search to other documents
 
@@ -18,8 +20,8 @@ browser tab. A script inside it could run on iHub's address.
 A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
 search filters before it asks iFinder.
 
-- Document ids have at most 1,024 characters, without spaces, quotes, backslashes, parentheses,
-  `|` or control characters. Ids with `/` or over 100 characters now fit a smart collection.
+- Document ids go to iFinder quoted and escaped, as iFinder does it itself. Ids with control
+  characters or over 1,024 characters are refused.
 - Saved search filters refuse invisible and control characters, dates that do not exist or end
   before they start, and lists over 8 KiB.
 

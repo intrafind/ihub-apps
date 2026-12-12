@@ -21,6 +21,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) | Added after the merge: backend, frontend, QA, product and security merged into slices, contracts, tests, ship plan and security review |
 | [08 S1a test traceability](2026-12-03%2008%20S1a%20test%20traceability.md) | QA for slice S1a: which test proves which criterion and control, the open defects as `test.failing`, how the tests are built |
 | [09 S1b test traceability](2026-12-03%2009%20S1b%20test%20traceability.md) | QA for slice S1b: typed iFinder errors, abort, read classification, request id and baseline metrics; which test proves which criterion, the decisions taken, how the tests are built |
+| [09 Wide document id rule](2026-12-04%2009%20Wide%20document%20id%20rule.md) | The product owner's decision to accept ids with spaces, quotes and query syntax: the rule, the one escaping function, the iFinder source it copies, call sites, tests and open risks |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
