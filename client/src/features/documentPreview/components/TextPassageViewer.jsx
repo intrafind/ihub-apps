@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { splitByPassages } from '../utils/textPreview';
+import {
+  DOCUMENT_TEXT_REGION_FOCUS_CLASS,
+  assignRef,
+  documentTextRegionProps
+} from '../utils/documentTextRegion';
 
 /**
  * The text sibling of `PdfPassageViewer` (#1036, spec 2 §5.1): a document
@@ -11,16 +17,31 @@ import { splitByPassages } from '../utils/textPreview';
  * control (`controlRef.current.nextMatch()` / `previousMatch()`), so the
  * preview's toolbar works for both.
  *
+ * The scrolling text is a named region in the Tab order (`role="region"`,
+ * "Document text"), so it can be scrolled with the keyboard and Enter /
+ * Shift+Enter step through the highlights while it has focus; `regionRef`
+ * hands it to the preview, which focuses it when the document has loaded.
+ *
  * @param {Object} props
  * @param {string} props.text
  * @param {string[]} props.passages - Passage texts to highlight.
  * @param {{current: Object|null}} props.controlRef
  * @param {(state: {loading: boolean, numPages: number, totalMatches: number,
  *   currentMatch: number}) => void} props.onStateChange
+ * @param {((node: HTMLElement|null) => void)|{current: HTMLElement|null}} [props.regionRef] -
+ *   Receives the scrolling text region.
  * @returns {JSX.Element}
  */
-function TextPassageViewer({ text, passages, controlRef, onStateChange }) {
+function TextPassageViewer({ text, passages, controlRef, onStateChange, regionRef }) {
+  const { t } = useTranslation();
   const containerRef = useRef(null);
+  const setContainer = useCallback(
+    node => {
+      containerRef.current = node;
+      assignRef(regionRef, node);
+    },
+    [regionRef]
+  );
   const { segments, matches } = useMemo(() => splitByPassages(text, passages), [text, passages]);
   const [current, setCurrent] = useState(matches > 0 ? 0 : -1);
 
@@ -64,8 +85,9 @@ function TextPassageViewer({ text, passages, controlRef, onStateChange }) {
 
   return (
     <div
-      ref={containerRef}
-      className="flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-900 p-4 sm:p-8"
+      ref={setContainer}
+      {...documentTextRegionProps(t)}
+      className={`flex-1 min-h-0 overflow-y-auto bg-gray-50 dark:bg-gray-900 p-4 sm:p-8 ${DOCUMENT_TEXT_REGION_FOCUS_CLASS}`}
     >
       <pre
         className="max-w-4xl mx-auto whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-gray-800 dark:text-gray-200 bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6"
