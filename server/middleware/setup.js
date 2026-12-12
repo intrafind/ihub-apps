@@ -128,7 +128,7 @@ function makeForgivingOriginMatcher(resolvedOrigin, req) {
   if (!resolvedOrigin) return false;
 
   const list = Array.isArray(resolvedOrigin) ? resolvedOrigin : [resolvedOrigin];
-  const normalized = list.map(normalizeOriginForMatch).filter(Boolean);
+  const normalized = list.map(origin => normalizeOriginForMatch(origin)).filter(Boolean);
   if (normalized.length === 0) return false;
 
   return (requestOrigin, callback) => {
