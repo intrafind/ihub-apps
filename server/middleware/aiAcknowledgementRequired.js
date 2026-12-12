@@ -72,7 +72,6 @@ export async function evaluateAcknowledgement(req, settings) {
     storeUnreadable = true;
     logger.warn('Could not read the AI acknowledgement of a user; only the cookie counts', {
       component: 'AiAcknowledgement',
-      userId,
       error
     });
   }
@@ -113,7 +112,6 @@ export async function aiAcknowledgementRequired(req, res, next) {
 
     logger.debug('AI acknowledgement required', {
       component: 'AiAcknowledgement',
-      userId: req.user?.id,
       url: req.originalUrl
     });
     throw new ServiceError(

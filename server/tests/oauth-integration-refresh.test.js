@@ -237,7 +237,8 @@ describe.each(providers)('$name', ({ name, service, providerId, hasRetryWrapper,
       expect(tokenStorage.deleteUserTokens).toHaveBeenCalledWith(
         USER,
         expect.any(String),
-        providerId
+        providerId,
+        { accountId: USER }
       );
       expect(store.tokens).toBeNull();
     });

@@ -5,6 +5,7 @@ import config from './config.js';
 import configCache from './configCache.js';
 import tokenStorageService from './services/TokenStorageService.js';
 import logger from './utils/logger.js';
+import { userLogFields } from './telemetry/identity.js';
 import { findByIdCaseInsensitive } from './utils/resourceLookup.js';
 import {
   allowsMissingApiKey,
@@ -399,10 +400,12 @@ export async function logInteraction(interactionType, data) {
       logEntry.feedback = data.feedback;
     }
 
-    // For debugging purposes, log to console with appropriate type prefix
-    const userInfo = logEntry.user
-      ? logEntry.user.username || logEntry.user.id || logEntry.user.email || 'unknown'
-      : 'anonymous';
+    // For debugging purposes, log to console with appropriate type prefix. The
+    // user is named as telemetry.spans.userIdMode allows, never in clear text
+    // unless the mode is `clear`; without one the request context adds its user.
+    const userFields = userLogFields(
+      logEntry.user?.id || logEntry.user?.username || logEntry.user?.email
+    );
 
     if (logType === 'feedback') {
       logger.info({
@@ -413,7 +416,7 @@ export async function logInteraction(interactionType, data) {
         appId: logEntry.appId,
         modelId: logEntry.modelId || 'unknown',
         sessionId: logEntry.sessionId,
-        user: userInfo,
+        ...userFields,
         rating: data.feedback?.rating || 'unknown'
       });
     } else if (logType === 'chat_response') {
@@ -425,7 +428,7 @@ export async function logInteraction(interactionType, data) {
         appId: logEntry.appId,
         modelId: logEntry.modelId || 'unknown',
         sessionId: logEntry.sessionId,
-        user: userInfo
+        ...userFields
       });
     } else if (logType === 'chat_request') {
       logger.info({
@@ -436,7 +439,7 @@ export async function logInteraction(interactionType, data) {
         appId: logEntry.appId,
         modelId: logEntry.modelId || 'unknown',
         sessionId: logEntry.sessionId,
-        user: userInfo,
+        ...userFields,
         query: logEntry.query
       });
     } else {
@@ -448,7 +451,7 @@ export async function logInteraction(interactionType, data) {
         appId: logEntry.appId,
         modelId: logEntry.modelId || 'unknown',
         sessionId: logEntry.sessionId,
-        user: userInfo
+        ...userFields
       });
     }
 
