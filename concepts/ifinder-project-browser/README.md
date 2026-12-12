@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01 and 2026-12-02); only Q2 is open, and it does not block release 1.
+**Status:** Proposed. All decisions of this concept are taken (sections 8, 9 and 11, product owner answers of 2026-12-01, 2026-12-02 and 2026-12-10); the implementation plan's O5 is still open and is confirmed by the product owner and the data protection officer before S1a ships. Q2 was answered on 2026-12-10: "like in the app" means iFinder inside an iHub chat (plan O3).
 **Implementation plan:** [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) (2026-12-02): slices, contracts, tests, ship plan and security review, with per-role notes in [implementation/](implementation/).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
@@ -74,7 +74,8 @@ project: *these N documents* or *this search, kept up to date*.
 ### 3.2 Principles every role agreed on
 
 1. **Same search as iFinder.** Same profile, same query, same hits in the same order and the same count as
-   the searchbar. This is an acceptance test, not an aspiration. If iHub shows other hits, users go back to
+   the searchbar. Since Q2 was answered (2026-12-10: iFinder inside an iHub chat), this is measured at the pilots
+   (plan 6.4), not an acceptance test. If iHub shows other hits, users go back to
    downloading (user pre-mortem #1).
 2. **The profile is the scope and is always visible.** "Search in: *Verträge (SharePoint)*"; a fixed
    profile shows as text with a lock, never hidden. The profile decides the facets.
@@ -174,7 +175,7 @@ owner: section 9, D-5.
 | Empty project: "Search iFinder" tile next to Upload and Web page | MVP |
 | Edit a saved search: opens the browser with query, profile and filters restored | MVP |
 | Smart-collection project → Add documents (same browser, collection mode) | MVP |
-| Chat answer source card → "Add to project…" (side panel, project chooser) | v1.1, the most valuable follow-up |
+| Chat answer source card → "Add to project…" (side panel, project chooser) | v1.1, the most valuable follow-up; planned as slice S12 after S7 (plan 5.2, 2026-12-10) |
 | iFinder searchbar hit menu → "Add to iHub project" | Later, needs the iFinder Apps team |
 
 ### 3.8 Expanding the folder tree
@@ -332,7 +333,7 @@ Merged from all six documents; the owner is who should answer.
 | # | Question | Owner |
 | --- | --- | --- |
 | Q1 | What does "a real browser" mean to you: a folder tree like a file explorer, or a full search with facets and multi-select? **Answered: both, and the folder tree is just one more facet.** | Product owner |
-| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? **Open: the product owner asked for more information (see below).** | Product owner |
+| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? **Answered by the product owner (2026-12-10): iFinder inside an iHub chat (reading b below).** Parity with the searchbar is no longer a GA criterion; the plan keeps the parity run as a measurement (plan O3, 6.4), and the main search stays on the public API (plan O4). | Product owner |
 | Q3 | Can iFinder offer a public profile configuration and a public tree facet? **Answered: rely on what exists today: `getconfiguration` and the calls behind the iFinder tools (`search` with `filter`, `returnFacets`, `sort`, `from`; `getFacetValues`; `discover`; `getMetadata`; `getContent`). The product owner will provide the call that expands the folder tree.** | iFinder Search / Apps team |
 | Q4 | Are document ids stable across moves, renames and re-indexing? **Answered: yes. When iFinder cannot keep an id, the document is deleted and comes back with a new one, so the old item shows "removed in iFinder".** | iFinder Core team |
 | Q5 | May iHub tell an adder that "4 of 6 members cannot open this"? **Answered: no impersonation for now; the fixed notice stays.** | Security, data protection officer |
@@ -387,8 +388,8 @@ iFinder's access control, so it needs a security review.
 | D-8 | Smart-collection projects get the normal profile picker (Q4 answered: ids are stable). | Each document is read in the profile it was added with. |
 | D-10 | **Yes:** the browser's iFinder routes go under `/api/integrations/ifinder/*` in release 1, answering `{ items }`. | No later breaking move; the chat and the search app use the same routes. |
 
-All decisions of this concept are now taken. Q2 ("like in the app") is the one question left open, and it does
-not block release 1: the concept already does both readings.
+All decisions of this concept are now taken (the implementation plan's O5 is still open, see its section 2.1). Q2 ("like in the app") was the last one; the product owner answered
+it on 2026-12-10 with reading (b), iFinder inside an iHub chat.
 
 ## 10. Conflicts between the roles and how they were resolved
 

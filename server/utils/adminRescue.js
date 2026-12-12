@@ -5,6 +5,7 @@ import { loadGroupsConfiguration } from './authorization.js';
 import { loadUsers, saveUsers } from './userManager.js';
 import configCache from '../configCache.js';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { localUsersFile } from './contentsPath.js';
 import { applySignInEnvFlags, isUsableAdmin, listUsableAdmins } from './authInvariants.js';
 
@@ -56,7 +57,7 @@ export async function assignAdminGroup(userId, usersFilePath = localUsersFile())
     const users = usersConfig.users || {};
 
     if (!users[userId]) {
-      logger.error('User not found', { component: 'AdminRescue', userId });
+      logger.error('User not found', { component: 'AdminRescue', ...userLogFields(userId) });
       return false;
     }
 
@@ -77,8 +78,7 @@ export async function assignAdminGroup(userId, usersFilePath = localUsersFile())
     if (hasAdminGroup) {
       logger.debug('User already has admin access', {
         component: 'AdminRescue',
-        username: user.username,
-        userId
+        ...userLogFields(userId)
       });
       return false;
     }
@@ -107,12 +107,15 @@ export async function assignAdminGroup(userId, usersFilePath = localUsersFile())
     logger.info('Admin group assigned to user', {
       component: 'AdminRescue',
       adminGroupId,
-      username: user.username,
-      userId
+      ...userLogFields(userId)
     });
     return true;
   } catch (error) {
-    logger.error('Error assigning admin group', { component: 'AdminRescue', userId, error });
+    logger.error('Error assigning admin group', {
+      component: 'AdminRescue',
+      ...userLogFields(userId),
+      error
+    });
     return false;
   }
 }
@@ -149,7 +152,7 @@ export async function ensureFirstUserIsAdmin(user, authMode, usersFilePath = loc
     if (hasAdmin) {
       logger.debug('Admin exists, no action needed', {
         component: 'AdminRescue',
-        userId: user.id
+        ...userLogFields(user.id)
       });
       return user;
     }
@@ -157,7 +160,7 @@ export async function ensureFirstUserIsAdmin(user, authMode, usersFilePath = loc
     // No admin exists in the system, make this user an admin
     logger.warn('No admin found, assigning admin rights to first user', {
       component: 'AdminRescue',
-      username: user.username || user.name || user.id
+      ...userLogFields(user.id)
     });
 
     const assigned = await assignAdminGroup(user.id, usersFilePath);
@@ -231,7 +234,7 @@ export function isLastAdmin(userId, usersFilePath = localUsersFile()) {
     if (result) {
       logger.debug('User is the last admin', {
         component: 'AdminRescue',
-        userId,
+        ...userLogFields(userId),
         adminCount
       });
     }
