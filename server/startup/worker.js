@@ -22,7 +22,7 @@ import { attachRealtimeTranscription } from '../websocket/realtimeTranscription.
 import { setDefaultLanguage } from '../../shared/localize.js';
 import { initTelemetry } from '../telemetry.js';
 import { setupMiddleware } from '../middleware/setup.js';
-import errorHandler from '../middleware/errorHandler.js';
+import errorHandler, { captureRouteMount } from '../middleware/errorHandler.js';
 import { validateApiKeys, cleanupInactiveClients } from '../serverHelpers.js';
 import {
   getProxyConfig,
@@ -726,6 +726,9 @@ export async function startWorker({ stickyRouting }) {
 
   // Create Express application
   const app = express();
+
+  // Before every route: the error middleware names a failed request by its full route pattern.
+  app.use(captureRouteMount);
 
   // Request timeout, already a number
   const DEFAULT_TIMEOUT = config.REQUEST_TIMEOUT;
