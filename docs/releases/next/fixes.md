@@ -1,18 +1,5 @@
 # Fixes — Unreleased
 
-## Projects: the add dialog and document preview work with the keyboard
-
-**For:** users
-
-In a project's **Add item** dialog, each kind of item was a separate Tab stop.
-
-- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
-- Already linked or added items have a readable label, no longer dimmed.
-- A screen reader announces the document preview as a dialog with the document's name. Enter and
-  Shift+Enter step through the highlights.
-- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
-  this now also holds for a source's preview and details opened from the sources sheet.
-
 ## iFinder: iHub starts in the default search profile you chose in iFinder
 
 **For:** users · admins
@@ -96,6 +83,37 @@ iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
+## Projects: the add dialog and document preview work with the keyboard
+
+**For:** users
+
+In a project's **Add item** dialog, each kind of item was a separate Tab stop.
+
+- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
+- Already linked or added items have a readable label, no longer dimmed.
+- A screen reader announces the document preview as a dialog with the document's name. Enter and
+  Shift+Enter step through the highlights.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
+
+## iFinder: lookups iHub makes for you stay out of iFinder's query log
+
+**For:** users
+
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, the connection test, and the probe that maps what a search profile holds
+(`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
+are still logged.
+
+## iFinder: the iFinder search skill loads again
+
+**For:** users
+
+Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, because its description
+was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
+then answered without the skill's query syntax and retry rules. The description is shorter now and
+the skill loads again; nothing to do after the upgrade.
 
 ## Chat: placeholders, the message box and the rating dialog meet WCAG AA
 

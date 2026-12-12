@@ -58,12 +58,14 @@ jest.unstable_mockModule('../services/TokenStorageService.js', () => ({
 }));
 
 const {
+  createAgent,
   describeProxyRouting,
   getProxyConfig,
   getProxyProvenance,
   isUnresolvedPlaceholder,
   matchesProxyPattern,
   normalizeNoProxy,
+  proxyPatternTarget,
   shouldBypassProxy
 } = await import('../utils/httpConfig.js');
 
@@ -186,6 +188,51 @@ describe('matchesProxyPattern', () => {
   test('returns false when nothing matches', () => {
     expect(matchesProxyPattern('https://example.com/', ['api\\.openai\\.com'])).toBe(false);
   });
+
+  // A user's search, folder level or filter value travels in the query string
+  // (the iFinder browser's folder call): it must not steer the proxy decision.
+  test('Given a pattern that matches only text in the query string or the fragment, then the URL does not match', () => {
+    const patterns = ['api\\.openai\\.com'];
+    expect(
+      matchesProxyPattern('https://ifinder.example.com/search?sPath=api.openai.com', patterns)
+    ).toBe(false);
+    expect(matchesProxyPattern('https://ifinder.example.com/search#api.openai.com', patterns)).toBe(
+      false
+    );
+    expect(matchesProxyPattern('https://api.openai.com/v1/models?x=1', patterns)).toBe(true);
+  });
+
+  test('Given a pattern anchored at the end of the path, then a query string no longer hides the match', () => {
+    expect(matchesProxyPattern('https://api.openai.com/v1/models?stream=1', ['/models$'])).toBe(
+      true
+    );
+  });
+});
+
+describe('a pattern anchored at the host', () => {
+  test('Given a URL without a path, then a pattern anchored at the host still matches it', () => {
+    expect(matchesProxyPattern('https://api.openai.com', ['openai\\.com$'])).toBe(true);
+  });
+
+  test('Given the same URL with a query, then the pattern matches as it does without one', () => {
+    expect(matchesProxyPattern('https://api.openai.com?x=1', ['openai\\.com$'])).toBe(true);
+  });
+});
+
+describe('proxyPatternTarget', () => {
+  test.each([
+    [
+      'https://ifinder.example.com/internal-api/v2/search?sPath=a#b',
+      'https://ifinder.example.com/internal-api/v2/search'
+    ],
+    ['https://api.openai.com', 'https://api.openai.com'],
+    ['https://api.openai.com/?q=1', 'https://api.openai.com/'],
+    ['http://user:pw@host.example.com:8080/x?y', 'http://user:pw@host.example.com:8080/x'],
+    ['not a url?with=query', 'not a url'],
+    ['mailto:someone@example.com?subject=x', 'mailto:someone@example.com']
+  ])('Given %s, then the patterns see %s', (url, expected) => {
+    expect(proxyPatternTarget(url)).toBe(expected);
+  });
 });
 
 describe('getProxyConfig', () => {
@@ -285,11 +332,53 @@ describe('describeProxyRouting', () => {
     expect(routing.decision).toBe('excluded');
   });
 
+  test('Given urlPatterns that name a host only in the query string, then the request is excluded as one without that text', () => {
+    const routing = describeProxyRouting(
+      'https://ifinder.example.com/internal-api/v2/search?sSearchTerm=api.openai.com',
+      { ...proxied, urlPatterns: ['api\\.openai\\.com'] }
+    );
+    expect(routing.decision).toBe('excluded');
+  });
+
   test('reports direct when no proxy is configured for the scheme', () => {
     const routing = describeProxyRouting('https://api.openai.com/v1', {
       ...proxied,
       https: undefined
     });
     expect(routing.decision).toBe('direct');
+  });
+});
+
+describe('createAgent with urlPatterns and the SSL whitelist', () => {
+  // The query names the proxied host; only the URL before the query decides.
+  const QUERY = '?sSearchTerm=api.openai.com';
+
+  beforeEach(() => {
+    state.platform = {
+      proxy: {
+        enabled: true,
+        http: 'http://proxy.example.com:3128',
+        https: 'http://proxy.example.com:3128',
+        urlPatterns: ['api\\.openai\\.com']
+      },
+      ssl: { ignoreInvalidCertificates: true, domainWhitelist: ['ifinder.example.com'] }
+    };
+  });
+
+  test('Given a whitelisted host whose query names a proxied host, then the agent is direct and skips the certificate check', () => {
+    const agent = createAgent(`https://ifinder.example.com/internal-api/v2/search${QUERY}`);
+    expect(agent?.constructor?.name).not.toMatch(/Proxy/);
+    expect(agent?.options?.rejectUnauthorized).toBe(false);
+  });
+
+  test('Given a host that is not whitelisted whose query names a proxied host, then the agent is direct and checks the certificate', () => {
+    const agent = createAgent(`https://other.example.com/internal-api/v2/search${QUERY}`);
+    expect(agent?.constructor?.name ?? 'default').not.toMatch(/Proxy/);
+    expect(agent?.options?.rejectUnauthorized).not.toBe(false);
+  });
+
+  test('Given the proxied host itself, then the agent goes through the proxy', () => {
+    const agent = createAgent('https://api.openai.com/v1/models');
+    expect(agent?.constructor?.name).toMatch(/Proxy/);
   });
 });
