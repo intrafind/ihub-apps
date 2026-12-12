@@ -3,6 +3,7 @@
 
 import net from 'node:net';
 import logger from './logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 
 /**
  * LDAP provider configuration: presets, derivation and attribute mapping.
@@ -393,13 +394,13 @@ export function parsePrincipalName(value) {
  */
 export function resolveLdapDomain(ldapUser, ldapConfig, username) {
   const configured = typeof ldapConfig?.domain === 'string' ? ldapConfig.domain.trim() : '';
-  const { domain: detected, account } = parsePrincipalName(ldapUser?.['msDS-PrincipalName']);
+  const { domain: detected } = parsePrincipalName(ldapUser?.['msDS-PrincipalName']);
 
   if (configured) {
     if (detected && detected.toLowerCase() !== configured.toLowerCase()) {
       logger.warn(
         'LDAP Auth: configured domain differs from the directory msDS-PrincipalName; using the configured value',
-        { component: 'LdapAuth', username, configured, detected }
+        { component: 'LdapAuth', ...userLogFields(username), configured, detected }
       );
     }
     return configured;
@@ -408,9 +409,8 @@ export function resolveLdapDomain(ldapUser, ldapConfig, username) {
   if (detected) {
     logger.debug('LDAP Auth: domain detected from msDS-PrincipalName', {
       component: 'LdapAuth',
-      username,
-      domain: detected,
-      account
+      ...userLogFields(username),
+      domain: detected
     });
     return detected;
   }
