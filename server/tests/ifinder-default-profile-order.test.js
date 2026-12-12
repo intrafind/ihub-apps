@@ -127,13 +127,18 @@ function configurationPayload(sources, defaultSource) {
   return { results: [{ sources }, { defaultSource }], systemData: { version: '6.9.0' } };
 }
 
-/** A JSON response of the stand-in. */
+/**
+ * A JSON response of the stand-in. The body is also a stream of one chunk:
+ * the internal API reads it capped, chunk by chunk (`ifinder/internalApi.js`).
+ */
 function jsonResponse(status, body) {
+  const text = JSON.stringify(body);
   return {
     ok: status >= 200 && status < 300,
     status,
+    body: [text],
     json: async () => body,
-    text: async () => ''
+    text: async () => text
   };
 }
 

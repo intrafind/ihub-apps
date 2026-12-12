@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "facetname": "navigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "12",
+          "term": "Verträge"
+        },
+        {
+          "count": "7",
+          "term": "Prüfberichte [alt]"
+        },
+        {
+          "count": "5",
+          "term": "Q&A | *neu*?"
+        },
+        {
+          "count": "2",
+          "term": "--Entwurf"
+        }
+      ]
+    },
+    {
+      "facetname": "modificationDate",
+      "datepicker": true,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": false,
+      "termSort": "",
+      "facets": []
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

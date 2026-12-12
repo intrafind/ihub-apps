@@ -13,7 +13,14 @@
  * - privacy: a sentinel in the query, in the prefix, in a filter value, in the
  *   facet id (one the profile has, one it does not), in the profile id asked
  *   for, in a value iFinder serves and in iFinder's own error message ends up
- *   in no label, no span, no log line and no problem `detail`.
+ *   in no label, no span, no log line and no problem `detail`;
+ * - the folder view (slice S4b): its outcomes (`unreadable` and `forbidden`
+ *   among them) under the operation `folder_children` once the facet is known
+ *   to be a folder facet (a refusal before that stays `facet_values`), its
+ *   `retrieval ifinder` span of operation `facet_entries`, and the
+ *   same privacy for a folder level, the query and a filter value, which
+ *   travel in the URL of iFinder's internal API (the CLIENT span's URL loses
+ *   its query: `telemetry-span-id-redaction.test.js`).
  */
 import crypto from 'node:crypto';
 import { context, trace } from '@opentelemetry/api';
@@ -52,6 +59,7 @@ const { startBrowserApp, post, configurationOf, source, facetConfig, CONTRACTS_F
   await import('./helpers/ifinderBrowserApp.js');
 const { startIFinderStandIn } = await import('./golden/surfaces/ifinderStandIn.js');
 const { contractCorpus, CONTRACT_QUERY } = await import('./helpers/ifinderSearchCorpus.js');
+const { folderCorpus } = await import('./helpers/ifinderFolderCorpus.js');
 const { default: router } = await import('../routes/integrations/ifinderBrowser.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: logger } = await import('../utils/logger.js');
@@ -124,14 +132,17 @@ const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
   spanProcessors: [new RedactingSpanProcessor(new SimpleSpanProcessor({ exporter }))]
 });
-const facetSpans = () =>
+const retrievalSpans = operation =>
   exporter
     .getFinishedSpans()
     .filter(
       span =>
         span.name === 'retrieval ifinder' &&
-        span.attributes['ihub.retrieval.operation'] === 'facet_values'
+        span.attributes['ihub.retrieval.operation'] === operation
     );
+const facetSpans = () => retrievalSpans('facet_values');
+/** The spans of the folder call: the internal API's `getfacetentries`. */
+const folderSpans = () => retrievalSpans('facet_entries');
 
 const LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'];
 const records = [];
@@ -161,6 +172,7 @@ afterAll(async () => {
 beforeEach(() => {
   h.reset();
   standIn.reset();
+  standIn.useResultSet(corpusWithSentinelFacet());
   h.setPlatform({
     iFinder: { baseUrl: standIn.baseUrl, defaultSearchProfile: 'contracts', timeout: 5000 }
   });
@@ -172,7 +184,7 @@ beforeEach(() => {
 });
 
 describe('label sets', () => {
-  test('Given facet calls that answer, find nothing, are refused and fail, then each is counted under operation facet_values with its outcome, and every label is an allowed one', async () => {
+  test('Given facet calls that answer, find nothing, are refused and fail, then each is counted under operation facet_values with its outcome (the folder facet under folder_children), and every label is an allowed one', async () => {
     await facetValues(FILE_TYPE, { q: CONTRACT_QUERY });
     await facetValues(FILE_TYPE, { q: 'kurzarbeit' });
     await facetValues('languages.keyword', { q: CONTRACT_QUERY });
@@ -192,7 +204,7 @@ describe('label sets', () => {
       outcome('invalid_request'),
       outcome('invalid_query'),
       outcome('scope_denied'),
-      outcome('upstream_error'),
+      { ...outcome('upstream_error'), 'ihub.ifinder.operation': 'folder_children' },
       outcome('upstream_error')
     ]);
     const failed = type => ({ 'ihub.ifinder.operation': 'facet_values', 'error.type': type });
@@ -202,7 +214,7 @@ describe('label sets', () => {
       failed('invalid_request'),
       failed('invalid_query'),
       failed('scope_denied'),
-      failed('upstream_error'),
+      { ...failed('upstream_error'), 'ihub.ifinder.operation': 'folder_children' },
       failed('upstream_error')
     ]);
     for (const name of ['ihub.ifinder.browser.requests', 'ihub.ifinder.browser.duration']) {
@@ -226,11 +238,23 @@ describe('retrieval spans', () => {
     });
   });
 
-  test('Given a folder facet, an unknown facet and a refused body, then iFinder is not called and no facet_values span is opened', async () => {
-    await facetValues('navigationTree', {});
+  test('Given an unknown facet and a refused body, then iFinder is not called and no facet_values span is opened', async () => {
     await facetValues(UNKNOWN_FACET_SENTINEL, {});
     await facetValues(FILE_TYPE, { limit: 0 });
     expect(facetSpans()).toEqual([]);
+  });
+
+  test('Given a folder facet (slice S4b), then its getfacetentries call runs in one facet_entries span and no facet_values span, here failing with error.type only (this iFinder does not know the action)', async () => {
+    const res = await facetValues('navigationTree', {});
+    expect(res.status).toBe(502);
+    expect(facetSpans()).toEqual([]);
+    const spans = folderSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0].attributes).toEqual({
+      'source.provider': 'ifinder',
+      'ihub.retrieval.operation': 'facet_entries',
+      'error.type': expect.any(String)
+    });
   });
 
   test('Given iFinder fails the facet call, then the span carries error.type and nothing else of the failure', async () => {
@@ -308,5 +332,138 @@ describe('privacy', () => {
     // Nor the profile the facet was counted in.
     expect(spanText).not.toContain('/search-profiles/contracts');
     expect(logText).not.toContain('/search-profiles/contracts');
+  });
+});
+
+describe('the folder view (slice S4b)', () => {
+  /** A folder level that must not leave the request, beside the query and filter sentinels. */
+  const LEVEL_SENTINEL = 'zq-sentinel-level-4e0b';
+  const FOLDER_SENTINELS = [QUERY_SENTINEL, FILTER_SENTINEL, LEVEL_SENTINEL];
+
+  /** The folder corpus with a folder named by the sentinel, under Wiki. */
+  function folderCorpusWithSentinel() {
+    const corpus = folderCorpus();
+    const [template] = corpus.documents;
+    const document = {
+      ...template,
+      id: 'folder:sentinel',
+      fields: { ...template.fields, navigationTree: ['Wiki', `Wiki\u001F${LEVEL_SENTINEL}`] }
+    };
+    corpus.documents.push(document);
+    corpus.profileDocuments.contracts.push(document.id);
+    return corpus;
+  }
+
+  const folderChildren = body => facetValues('navigationTree', body);
+
+  test('Given folder calls that answer, find nothing, are refused and fail, then each is counted under folder_children with its outcome, and every label is an allowed one', async () => {
+    standIn.useResultSet(folderCorpusWithSentinel());
+    await folderChildren({ node: [] });
+    await folderChildren({ node: ['Exchange'] });
+    await folderChildren({ node: ['Wiki', 'a\u001Fb'] });
+    standIn.inject({ on: 'facetEntries', status: 200, body: { results: 'x' } });
+    await folderChildren({ node: [] });
+    standIn.inject({ on: 'facetEntries', status: 403, body: { message: 'no' } });
+    await folderChildren({ node: [] });
+    standIn.inject({ on: 'facetEntries', status: 500 });
+    await folderChildren({ node: [] });
+
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual(
+      ['ok', 'empty', 'invalid_request', 'unreadable', 'forbidden', 'upstream_error'].map(
+        value => ({ 'ihub.ifinder.operation': 'folder_children', 'ihub.ifinder.outcome': value })
+      )
+    );
+    for (const name of ['ihub.ifinder.browser.requests', 'ihub.ifinder.browser.duration']) {
+      for (const labels of labelsOf(name)) {
+        for (const key of Object.keys(labels)) expect(allowed.has(key)).toBe(true);
+      }
+    }
+  });
+
+  test("Given folder requests refused before the facet is known (another user's profile, a facet the profile does not have), then they stay under facet_values; one refused after it is known counts under folder_children", async () => {
+    standIn.useResultSet(folderCorpus());
+    await folderChildren({ node: [], profileId: 'archive' });
+    await facetValues('navigationTreeUnknown', { node: [] });
+    await folderChildren({ node: ['Wiki', ''] });
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': 'scope_denied' },
+      { 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': 'invalid_request' },
+      { 'ihub.ifinder.operation': 'folder_children', 'ihub.ifinder.outcome': 'invalid_request' }
+    ]);
+    expect(folderSpans()).toEqual([]);
+  });
+
+  test('Given a folder call, then iFinder is called in one retrieval ifinder span of operation facet_entries, counting the children iFinder answered', async () => {
+    standIn.useResultSet(folderCorpus());
+    const res = await folderChildren({ node: [] });
+    expect(res.status).toBe(200);
+    const spans = folderSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0].attributes).toEqual({
+      'source.provider': 'ifinder',
+      'ihub.retrieval.operation': 'facet_entries',
+      'ihub.result.count': 3
+    });
+  });
+
+  test('Given sentinels in the query, a folder level and a filter value, when the folder call answers, refuses and fails, then none is in a label, a span, a log line or a problem detail', async () => {
+    standIn.useResultSet(folderCorpusWithSentinel());
+    const filters = [{ facet: 'creators.keyword', values: [FILTER_SENTINEL] }];
+    const answers = [];
+    // The sentinel folder is listed to the user, and only to them.
+    answers.push(await folderChildren({ node: ['Wiki'] }));
+    answers.push(
+      await folderChildren({ q: QUERY_SENTINEL, node: ['Wiki', LEVEL_SENTINEL], filters })
+    );
+    // iFinder answers an unreadable query with an empty level (`SearchHandler.java:142-157`).
+    answers.push(await folderChildren({ q: `${QUERY_SENTINEL} (`, node: [LEVEL_SENTINEL] }));
+    // A level with U+001F, next to a sentinel.
+    answers.push(await folderChildren({ node: [`${LEVEL_SENTINEL}\u001Fx`], filters }));
+    const failing = `${LEVEL_SENTINEL} ${FILTER_SENTINEL} ${QUERY_SENTINEL}`;
+    for (const fault of [
+      { status: 200, body: { results: [{ facetname: 'navigationTree', term: failing }] } },
+      { status: 403, body: { message: `not allowed: ${failing}` } },
+      { status: 400, body: { message: `failed: ${failing}` } },
+      { status: 400, body: { message: `Invalid action [${failing}]!` } },
+      { status: 500, body: { message: `failed: ${failing}` } }
+    ]) {
+      standIn.inject({ on: 'facetEntries', ...fault });
+      answers.push(
+        await folderChildren({ q: QUERY_SENTINEL, node: ['Wiki', LEVEL_SENTINEL], filters })
+      );
+    }
+
+    expect(answers.map(res => res.status)).toEqual([200, 200, 200, 400, 502, 502, 502, 502, 502]);
+    expect(answers[0].body.items.map(child => child.value)).toContain(LEVEL_SENTINEL);
+    // The stand-in saw the level, the query and the filter value: they were sent.
+    const sent = JSON.stringify(standIn.requests.map(request => request.query));
+    for (const sentinel of FOLDER_SENTINELS) expect(sent).toContain(sentinel);
+
+    const details = JSON.stringify(
+      answers.filter(res => res.status >= 400).map(res => [res.body.detail, res.body.errors])
+    );
+    const metricText = JSON.stringify(recorded);
+    const spans = exporter.getFinishedSpans();
+    const spanText = JSON.stringify(
+      spans.map(span => ({
+        name: span.name,
+        attributes: span.attributes,
+        events: span.events,
+        status: span.status
+      }))
+    );
+    const logText = JSON.stringify(records.map(({ args }) => args));
+    expect(spans.length).toBeGreaterThan(0);
+    expect(records.length).toBeGreaterThan(0);
+    for (const sentinel of FOLDER_SENTINELS) {
+      expect(details).not.toContain(sentinel);
+      expect(metricText).not.toContain(sentinel);
+      expect(spanText).not.toContain(sentinel);
+      expect(logText).not.toContain(sentinel);
+    }
+    for (const text of ['sPath', 'sSearchTerm', 'sFilter', 'not allowed', 'failed:']) {
+      expect(logText).not.toContain(text);
+      expect(details).not.toContain(text);
+    }
   });
 });

@@ -303,7 +303,7 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
-| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog); `facet_values`, `facet_entries` and `access_probe` come with the iFinder browser; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
+| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
 | `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
@@ -514,16 +514,21 @@ iHub product counters & gauges:
   `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
   and sort orders, `search` for a search of the browser, `facet_values` for the values of one facet
-  of the browser; `folder_children` comes with the browser's folder route) and
+  of the browser, `folder_children` for the children of one folder of a folder facet; a request to
+  the facet route counts as `facet_values` until the facet is known to be a folder facet, so the
+  refusals of the gate, the limiter, the profile check and an unknown facet stay `facet_values`) and
   `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
   read, the configured default is offered; or a profile's own facets could not be used, the
   fallback facets are answered), `invalid_query` (iFinder cannot parse the
   query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
   browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
-  user), `timeout`, `upstream_error` (also the values of a folder facet, which iHub does not list
-  yet: 502 `IFINDER_FACET_UNAVAILABLE`), `unreadable`
-  (iFinder's answer could not be read), `aborted` (the client closed the connection; the iFinder
+  user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
+  its internal API answered 404 or "Invalid action", or the profile has no facet configuration of
+  its own, 502 `IFINDER_FACET_UNAVAILABLE` with `reason: unsupported`; and a folder call answered
+  with a redirect, a page that is no JSON or another 400, 502 `UPSTREAM_ERROR`), `unreadable`
+  (iFinder's answer could not be read; for a folder facet 502 `IFINDER_FACET_UNAVAILABLE` with
+  `reason: unreadable`; a 403 of the folder call is `forbidden`, with `reason: forbidden`), `aborted` (the client closed the connection; the iFinder
   request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
   500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
   browse, `restore` when it looks up a stored selection again (`documentIds`); the refusals of the browser's gate, limiter and JSON
@@ -534,7 +539,14 @@ iHub product counters & gauges:
   call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes
   one such span per lookup of at most 50 ids, each with `ihub.result.count`; the values of a facet
   are one `retrieval ifinder` span with `ihub.retrieval.operation` `facet_values` and
-  `ihub.result.count` (the values iFinder answered, before the prefix). No label, span
+  `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet a
+  `retrieval ifinder` span with `ihub.retrieval.operation` `facet_entries`, counting the
+  children iFinder answered, holds the outbound CLIENT span of the `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
+  Only an answer that tells about the installation (iFinder's 400 "Invalid action", or a JSON
+  answer whose envelope iHub does not know) hides the folder view of that installation for 10
+  minutes (`capabilities.tree: false`); a 403, a 404, a redirect, a page that is no JSON or a
+  facet iFinder does not answer as a folder facet fails that request only. Nothing is counted
+  for that beyond the request's own outcome. No label, span
   attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
   profile, document or project id, a title, or how many ids a restore named
 - `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder

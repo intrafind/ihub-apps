@@ -1191,17 +1191,57 @@ describe('the diagnostic lines of an _id: lookup', () => {
 });
 
 describe('gate parity of E1, E2, E3 and E4', () => {
+  /** E4 of a terms facet and of the folder facet (slice S4b), with the body each takes. */
+  const E4_KINDS = [
+    ['E4', '/facets/application.keyword/_search', { q: CONTRACT_QUERY }],
+    ['E4 folder', '/facets/navigationTree/_search', { q: CONTRACT_QUERY, node: [] }]
+  ];
   const ROUTES = [
     ['E1', 'profiles', headers => get(app.url, '/profiles', headers)],
     ['E2', 'profile_config', headers => get(app.url, '/profiles/contracts', headers)],
     ['E3', 'search', headers => post(app.url, SEARCH, { q: CONTRACT_QUERY }, headers)],
-    [
-      'E4',
+    ...E4_KINDS.map(([name, path, body]) => [
+      name,
       'facet_values',
-      headers =>
-        post(app.url, '/facets/application.keyword/_search', { q: CONTRACT_QUERY }, headers)
-    ]
+      headers => post(app.url, path, body, headers)
+    ])
   ];
+
+  // The stand-in lists folders here, so that a folder call that passes the gate is answered.
+  beforeEach(() => standIn.useResultSet({ ...corpus, facetEntries: {} }));
+
+  test.each(E4_KINDS)(
+    'Given a same-origin form post (application/x-www-form-urlencoded) to %s, then 415 JSON_REQUIRED and iFinder is not asked',
+    async (_name, path) => {
+      const res = await post(app.url, path, `q=${encodeURIComponent(CONTRACT_QUERY)}`, {
+        ...AS_ADA,
+        'content-type': 'application/x-www-form-urlencoded',
+        'Sec-Fetch-Site': 'same-origin'
+      });
+      expect(res.status).toBe(415);
+      expect(res.body.code).toBe('JSON_REQUIRED');
+      expect(standIn.requests).toEqual([]);
+      expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+        { 'ihub.ifinder.operation': 'facet_values', 'ihub.ifinder.outcome': 'invalid_request' }
+      ]);
+    }
+  );
+
+  test.each(E4_KINDS)(
+    'Given a profile that is not the caller own, when the user calls %s, then 403 INTEGRATION_SCOPE_NOT_ALLOWED as integration-scope-not-allowed.json, and no facet or folder call is made',
+    async (_name, path, body) => {
+      const res = await post(app.url, path, { ...body, profileId: 'archive' }, AS_ADA);
+      expect(res.status).toBe(403);
+      expect(problemOf(res.body)).toEqual(
+        problemOf(fixture('errors/integration-scope-not-allowed.json'))
+      );
+      expect(
+        standIn.requests.filter(
+          request => request.path.includes('/facets/') || request.query.action === 'getfacetentries'
+        )
+      ).toEqual([]);
+    }
+  );
 
   test.each(ROUTES)(
     'Given an anonymous caller, when it calls %s, then 401 AUTH_REQUIRED',

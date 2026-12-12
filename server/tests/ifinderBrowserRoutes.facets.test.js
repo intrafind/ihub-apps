@@ -668,7 +668,7 @@ describe("E4 reads iFinder's answer as E3 does", () => {
 });
 
 describe('E4 folder and date facets, and node', () => {
-  test('Given the folder facet, when the user lists it, then 502 IFINDER_FACET_UNAVAILABLE reason unsupported as ifinder-facet-unavailable.json, and iFinder is not asked for values', async () => {
+  test('Given the folder facet and an iFinder without the folder call (400 "Invalid action"), when the user lists it, then 502 IFINDER_FACET_UNAVAILABLE reason unsupported as ifinder-facet-unavailable.json, and the public facet endpoint is not asked', async () => {
     const res = await facetValues('navigationTree', { q: CONTRACT_QUERY, node: [] });
     expect(res.status).toBe(502);
     expect(res.headers.get('content-type')).toContain(PROBLEM);
@@ -676,7 +676,10 @@ describe('E4 folder and date facets, and node', () => {
       problemOf(fixture('errors/ifinder-facet-unavailable.json'))
     );
     expect(facetCalls()).toEqual([]);
-    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([outcome('upstream_error')]);
+    expect(standIn.count('facetEntries')).toBe(1);
+    expect(labelsOf('ihub.ifinder.browser.requests')).toEqual([
+      { ...outcome('upstream_error'), 'ihub.ifinder.operation': 'folder_children' }
+    ]);
   });
 
   test('Given node on a terms facet, when the user lists it, then 400 at /node as validation-node-not-tree.json, and iFinder is not asked', async () => {
