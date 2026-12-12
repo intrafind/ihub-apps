@@ -8,11 +8,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   AREAS,
+  IFINDER_BROWSER_PATHS,
   MAX_LISTED_FILES,
   classify,
   parseFileList
@@ -80,6 +82,62 @@ test('shared code counts for client and server', () => {
   const areas = classify(['shared/apiErrors.js']);
   assert.equal(areas.client, true);
   assert.equal(areas.server, true);
+});
+
+test('the iFinder browser, projects and the iFinder integration start the real-server iFinder suite', () => {
+  for (const file of [
+    'client/src/features/ifinder-browser/components/IFinderBrowser.jsx',
+    'client/src/features/projects/components/item-dialog/IFinderItemTab.jsx',
+    'client/src/features/admin/pages/AdminProjectEditPage.jsx',
+    'client/index.html',
+    'server/routes/integrations/ifinderBrowser.js',
+    'server/routes/projectBatchAdd.js',
+    'server/routes/admin/projects.js',
+    'server/services/projects/batchAdd.js',
+    'server/services/integrations/iFinderService.js',
+    'server/services/integrations/ifinderConfig.js',
+    'server/utils/iFinderJwt.js',
+    'server/utils/httpConfig.js',
+    'server/defaults/integration-definitions/com.intrafind__ifinder/integration.json',
+    'server/defaults/integration-definitions/com.intrafind__ifinder/releases/1.2.0/features.md',
+    'server/middleware/requestOrigin.js',
+    'server/tests/golden/surfaces/ifinderStandIn.js',
+    'shared/i18n/en.json'
+  ]) {
+    assert.equal(classify([file]).ifinder, true, file);
+  }
+});
+
+test('every path the iFinder suite is started by names something that exists', () => {
+  // A renamed file or folder would otherwise drop out of the list without a sound.
+  const root = path.resolve(path.dirname(SCRIPT), '..');
+  for (const prefix of IFINDER_BROWSER_PATHS) {
+    const parent = prefix.endsWith('/') ? prefix.slice(0, -1) : path.posix.dirname(prefix);
+    const start = prefix.endsWith('/') ? '' : path.posix.basename(prefix).toLowerCase();
+    const entries = fs.existsSync(path.join(root, parent))
+      ? fs.readdirSync(path.join(root, parent))
+      : [];
+    assert.ok(
+      entries.some(entry => entry.toLowerCase().startsWith(start)),
+      `${prefix} matches no file`
+    );
+  }
+});
+
+test('the iFinder suite is not started by an unrelated change', () => {
+  for (const file of [
+    'client/src/App.jsx',
+    'client/src/features/chat/components/ChatInput.jsx',
+    'server/routes/auth.js',
+    'server/services/integrations/jiraConfig.js',
+    'server/utils/httpConfigValidation.js',
+    'server/defaults/integration-definitions/com.intrafind__ifinder-ocr/integration.json',
+    'shared/apiErrors.js',
+    'docs/projects.md',
+    'concepts/ifinder-project-browser/README.md'
+  ]) {
+    assert.equal(classify([file]).ifinder, false, file);
+  }
 });
 
 test('what every job depends on runs everything', () => {

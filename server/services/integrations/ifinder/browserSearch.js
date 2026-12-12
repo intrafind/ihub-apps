@@ -50,17 +50,15 @@
  * @module services/integrations/ifinder/browserSearch
  */
 import iFinderService from '../iFinderService.js';
-import { profileRefusal, resolveBrowserProfile } from './browserProfile.js';
-import { interactiveTimeoutMs } from '../ifinderConfig.js';
-import { getProfileConfig } from './profileConfig.js';
+import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
 import {
   compileSearchFilters,
   compileSort,
   quotePhrase,
   resolveSearchFilters
 } from './filterCompiler.js';
-import { fromFailure, isIFinderFailure, toServiceError } from './IFinderError.js';
-import { MAX_HIT_LABEL_LENGTH, displayTextOf, toHitView } from './hitView.js';
+import { fromFailure } from './IFinderError.js';
+import { toFacetValueView, toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -68,9 +66,7 @@ import { zodIssueCode } from '../../../utils/errorResponse.js';
 import {
   IFINDER_DEFAULT_PAGE_SIZE,
   IFINDER_MAX_PAGE_SIZE,
-  ifinderProfileIdSchema,
   ifinderSearchBodySchema,
-  isIFinderFilterValue,
   isRestoreBody,
   restoreConflicts
 } from '../../../validators/ifinderBrowserSchema.js';
@@ -133,7 +129,7 @@ export const BROWSER_RETURN_FIELDS = Object.freeze([
  * Only checked for presence by `iFinderService` (`validateCommon`); with
  * `progress: false` no event is emitted under it.
  */
-const BROWSER_CHAT_ID = 'ifinder-browser';
+export const BROWSER_CHAT_ID = 'ifinder-browser';
 
 /** The message of a refused body; the `errors[]` entries say what and where. */
 const INVALID_BODY_MESSAGE = 'The search request is not valid';
@@ -142,27 +138,8 @@ const INVALID_BODY_MESSAGE = 'The search request is not valid';
 const PROJECT_NOT_FOUND_MESSAGE = 'Project not found';
 
 /**
- * A failure of an iFinder call of E3 as the route should answer it: iFinder
- * refusing the profile (403 or 404 on the search, which `toServiceError` maps
- * to `INTEGRATION_SCOPE_NOT_ALLOWED`) becomes the same refusal as iHub's own
- * profile check, with `details.available` from the caller's list (plan 4.4:
- * "Profile not in the caller's list, or iFinder refuses it"). Any other
- * failure is passed on as it is, for the route to map.
- *
- * @param {unknown} error - What `iFinderService.search` rejected with.
- * @param {{scopes: Array<{id: string}>}} listing - The caller's profile list.
- * @returns {unknown}
- */
-function withAvailableProfiles(error, listing) {
-  if (error instanceof ServiceError || !isIFinderFailure(error)) return error;
-  const mapped = toServiceError(error, { target: 'profile' });
-  if (mapped.code !== 'INTEGRATION_SCOPE_NOT_ALLOWED') return error;
-  return profileRefusal(listing, { message: mapped.message, cause: error });
-}
-
-/**
  * One search of iFinder as E3 asks it, with iFinder's refusal of the profile
- * answered as {@link withAvailableProfiles} says.
+ * answered as `withAvailableProfiles` (`browserProfile.js`) says.
  *
  * @param {Object} params - `iFinderService.search` parameters.
  * @param {Object} listing - The caller's profile list.
@@ -184,7 +161,7 @@ async function searchIFinder(params, listing) {
  * @param {import('zod').ZodError} error
  * @returns {Array<{path: Array<string|number>, code: string, message: string}>}
  */
-function bodyIssues(error) {
+export function bodyIssues(error) {
   return error.issues.map(issue => ({
     path: issue.path,
     code: zodIssueCode(issue),
@@ -193,38 +170,9 @@ function bodyIssues(error) {
 }
 
 /**
- * The profile a search runs in ({@link resolveBrowserProfile}, as E2) and,
- * for a search, its browser configuration. A restore reads no configuration:
- * it takes no filters to judge and asks for no facets.
- *
- * @param {Object} params
- * @param {Object} params.user
- * @param {string|undefined} params.requested - The body's `profileId`.
- * @param {string|undefined} params.lang
- * @param {boolean} params.restore - Whether the body restores a selection.
- * @param {AbortSignal} params.signal
- * @returns {Promise<{profile: {id: string, name: string}, listing: Object, config: Object|null}>}
- * @throws {ServiceError} `INTEGRATION_SCOPE_NOT_ALLOWED` (403) with `details.available`.
- */
-async function resolveProfile({ user, requested, lang, restore, signal }) {
-  const { profile, listing } = await resolveBrowserProfile({ user, requested, signal });
-  if (restore) return { profile, listing, config: null };
-  const config = await getProfileConfig({
-    user,
-    profile,
-    listing,
-    lang,
-    signal,
-    timeout: interactiveTimeoutMs(),
-    // E2 counts a fallback; a search reads the same configuration on every page.
-    countFallback: false
-  });
-  return { profile, listing, config };
-}
-
-/**
  * Checks the body and its filters against the profile, every issue at once,
- * and resolves the profile. The filters can only be judged against a profile:
+ * and resolves the profile (`resolveBrowserContext`, as E4 does; a restore
+ * reads no configuration). The filters can only be judged against a profile:
  * with a `profileId` that is no profile id, the body's own issues are
  * answered alone. When the body has issues and the profile cannot be read
  * (refused, iFinder down), the body's issues are answered, not iFinder's.
@@ -250,19 +198,15 @@ async function checkRequest({ user, body, signal }) {
   );
   issues.push(...conflicts);
   const raw = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const requested = parsed.success ? parsed.data.profileId : raw.profileId;
-  const profileUsable =
-    requested === undefined || ifinderProfileIdSchema.safeParse(requested).success;
-
-  let context = null;
-  if (profileUsable) {
-    const lang = parsed.success ? parsed.data.lang : undefined;
-    try {
-      context = await resolveProfile({ user, requested, lang, restore, signal });
-    } catch (error) {
-      if (issues.length === 0 || signal?.aborted) throw error;
-    }
-  }
+  const context = await resolveBrowserContext({
+    user,
+    requested: parsed.success ? parsed.data.profileId : raw.profileId,
+    lang: parsed.success ? parsed.data.lang : undefined,
+    signal,
+    // A restore reads no configuration: it takes no filters to judge and asks for no facets.
+    withConfig: !restore,
+    issues
+  });
   // A restore takes no filters (`restoreConflicts`): none to judge against the profile.
   const filters =
     context && !restore
@@ -314,25 +258,13 @@ async function projectDocuments(user, projectId, signal) {
   return documentItemsOf(usable.project);
 }
 
-/** A facet value as text, or `null` for one that is none. */
-function facetValueText(value) {
-  if (typeof value === 'string') return value.trim() ? value : null;
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
-  return null;
-}
-
-/** A facet count: a whole number of at least 0, else 0. */
-function facetCount(count) {
-  const number = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
-  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
-}
-
 /**
  * The facet blocks of page 1 (backend.md 1.3 "Facet block"): one per terms
  * facet of the profile that iFinder answered with at least one value, in the
- * profile's order, labelled as E2 labels it. A value's `label` is display text
- * (`displayTextOf`); its `value` is iFinder's, and a value a filter would
- * refuse (`isIFinderFilterValue`) is left out. A value is `selected` when a
+ * profile's order, labelled as E2 labels it. Each value is built by
+ * `toFacetValueView`, as E4 builds its values: its `label` is display text,
+ * its `value` is iFinder's, and a value a filter would refuse
+ * (`isIFinderFilterValue`) is left out. A value is `selected` when a
  * value filter of the request (not an excluding one) names it. iFinder's
  * facet answer is the public API's `FacetsResult`
  * (`{ results: [{ id, type, has_more, values: [{ value, count }] }] }`).
@@ -353,18 +285,13 @@ function facetBlocks(answer, asked, resolved) {
         .flatMap(entry => entry.filter.values)
     );
     const values = (Array.isArray(found?.values) ? found.values : [])
-      .map(entry => ({ value: facetValueText(entry?.value), count: facetCount(entry?.count) }))
       // `value` stays as iFinder sent it, for the round trip into a filter; a
       // value the filter would refuse (a zero-width or bidi character, more
       // than 500 characters) cannot be picked, so it is not offered.
-      .filter(entry => entry.value !== null && isIFinderFilterValue(entry.value))
+      .map(toFacetValueView)
+      .filter(Boolean)
       .slice(0, MAX_FACET_BLOCK_VALUES)
-      .map(({ value, count }) => ({
-        value,
-        label: displayTextOf(value, MAX_HIT_LABEL_LENGTH) ?? value,
-        count,
-        selected: selected.has(value)
-      }));
+      .map(view => ({ ...view, selected: selected.has(view.value) }));
     if (values.length === 0) return [];
     return [
       {

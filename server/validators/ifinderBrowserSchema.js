@@ -10,9 +10,10 @@
  * A saved search accepts `filters` and `sort` ("expand first") and uses them
  * in a later release; a server rolled back to that release still reads a
  * saved search that a newer one stored. The same module holds the `profileId`
- * rule of the browser routes (E2's path, E3's body) and E3's request body
- * ({@link ifinderSearchBodySchema}), so the facet ids E2 offers and the ids
- * E3 accepts follow one rule ({@link IFINDER_FIELD_PATTERN}).
+ * rule of the browser routes (E2's path, E3's and E4's body), E3's request
+ * body ({@link ifinderSearchBodySchema}) and E4's
+ * ({@link ifinderFacetValuesBodySchema}), so the facet ids E2 offers and the
+ * ids E3 and E4 accept follow one rule ({@link IFINDER_FIELD_PATTERN}).
  *
  * Every message below is iHub's own text: none repeats a value, a folder level
  * or a member name of the request (plan 4.4, S6a decision on `errors[].message`),
@@ -486,3 +487,83 @@ export const ifinderSearchBodySchema = strictObject({
   lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional(),
   documentIds: ifinderRestoreIdsSchema.optional()
 });
+
+/** Facet values E4 answers when the request names no `limit` (plan 4.5). */
+export const IFINDER_DEFAULT_FACET_VALUES = 100;
+
+/**
+ * Most facet values E4 asks iFinder for: a larger `limit` is cut to it, not
+ * refused (plan 4.5; the cap `getFacetValues` applies too).
+ */
+export const IFINDER_MAX_FACET_VALUES = 1000;
+
+/** Longest `prefix` of E4, in characters (plan 4.2). */
+export const IFINDER_MAX_FACET_PREFIX_LENGTH = 100;
+
+/** The message of a `prefix` sent together with a `node`; it names no value. */
+export const PREFIX_WITH_NODE_MESSAGE = 'A prefix cannot be combined with a folder path';
+
+/**
+ * The body of E4 (`POST /api/integrations/ifinder/facets/{facetId}/_search`,
+ * plan 4.2), strict: an unknown member is refused without its name in the
+ * message.
+ *
+ * - `profileId`: optional, the user's default profile when absent (as E3);
+ * - `q`: 0 to 1000 characters, trimmed; empty counts over the whole profile;
+ * - `filters`: taken as it is here and checked entry by entry against the
+ *   search profile by `resolveSearchFilters`, as E3's;
+ * - `prefix`: at most {@link IFINDER_MAX_FACET_PREFIX_LENGTH} characters; the
+ *   values are filtered by it in iHub, it is never sent to iFinder;
+ * - `node`: a folder path, outermost level first (`[]` is the root), for a
+ *   folder (tree) facet only; never together with `prefix`
+ *   ({@link facetValuesConflicts});
+ * - `limit`: a positive integer, {@link IFINDER_DEFAULT_FACET_VALUES} when
+ *   absent; more than {@link IFINDER_MAX_FACET_VALUES} is cut to it, not refused;
+ * - `lang`: the language of the labels.
+ */
+export const ifinderFacetValuesBodySchema = strictObject({
+  profileId: ifinderProfileIdSchema.optional(),
+  q: z.string().trim().max(IFINDER_MAX_QUERY_LENGTH).optional(),
+  filters: z.unknown().optional(),
+  prefix: z.string().max(IFINDER_MAX_FACET_PREFIX_LENGTH).optional(),
+  node: z.array(levelSchema).max(IFINDER_MAX_FOLDER_DEPTH).optional(),
+  limit: z.number().int().min(1).optional(),
+  lang: z.string().max(35).regex(LANGUAGE_TAG, 'Not a language tag').optional()
+});
+
+/**
+ * The members of an E4 body that may not come together: a `prefix` with a
+ * `node` (backend.md E4: a prefix filters terms values, a node names a folder
+ * level). Checked apart from {@link ifinderFacetValuesBodySchema}, so it is
+ * answered with the body's other issues, all at once.
+ *
+ * @param {unknown} body - The raw request body.
+ * @returns {Array<{path: string[], code: string, message: string}>} One issue
+ *   at `prefix`, or none.
+ *
+ * @example
+ * facetValuesConflicts({ prefix: 'hu', node: [] }); // → [{ path: ['prefix'], code: 'custom', … }]
+ * facetValuesConflicts({ prefix: 'hu' });           // → []
+ */
+export function facetValuesConflicts(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return [];
+  if (body.prefix === undefined || body.node === undefined) return [];
+  return [{ path: ['prefix'], code: 'custom', message: PREFIX_WITH_NODE_MESSAGE }];
+}
+
+/**
+ * The facet id of E4's path, or `null` when it cannot name a facet: a facet
+ * id follows {@link IFINDER_FIELD_PATTERN}, as every facet E2 offers does.
+ * Express has decoded the parameter already (`%2F` is `/`).
+ *
+ * @param {Object} params - `req.params`
+ * @returns {string|null}
+ *
+ * @example
+ * facetIdOfParams({ facetId: 'application.keyword' }); // 'application.keyword'
+ * facetIdOfParams({ facetId: '../x' });                // null
+ */
+export function facetIdOfParams(params) {
+  const facetId = params?.facetId;
+  return typeof facetId === 'string' && IFINDER_FIELD_PATTERN.test(facetId) ? facetId : null;
+}

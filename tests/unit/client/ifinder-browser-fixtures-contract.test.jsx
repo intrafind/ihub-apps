@@ -519,15 +519,8 @@ describe('problem fixtures (plan 4.4)', () => {
 
       expect(issuesOf(problemSchema, problem)).toEqual([]);
       expect(problem.type).toBe(`urn:ihub:problem:${problem.code}`);
-      if (problem.code === 'IFINDER_FACET_UNAVAILABLE') {
-        // The one new code (plan 2.4.6); S4b registers it and its text. Until then it must not
-        // collide with an existing one.
-        expect(API_ERROR_CODES[problem.code]).toBeUndefined();
-        expect(problem.status).toBe(502);
-      } else {
-        expect(API_ERROR_CODES[problem.code]).toBe(problem.status);
-        expect(problem.title).toBe(EN.apiErrors[problem.code]);
-      }
+      expect(API_ERROR_CODES[problem.code]).toBe(problem.status);
+      expect(problem.title).toBe(EN.apiErrors[problem.code]);
     }
   );
 
