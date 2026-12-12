@@ -13,7 +13,7 @@
     "components/IntegrationTestResults.jsx": 1,
     "components/MergeProjectsDialog.jsx": 1,
     "components/MimeTypeSelector.jsx": 2,
-    "components/ModelImportDialog.jsx": 4,
+    "components/ModelImportDialog.jsx": 2,
     "components/PlatformFormEditor.jsx": 1,
     "components/ProjectAvailability.jsx": 2,
     "components/ProjectPicker.jsx": 1,
@@ -22,7 +22,6 @@
     "components/PwaCustomization.jsx": 1,
     "components/ReorderableList.jsx": 1,
     "components/StartPageCustomization.jsx": 2,
-    "components/StepDetails.jsx": 1,
     "components/data-table/filters/FilterMultiSelect.jsx": 2,
     "components/euAiAct/ConformityCard.jsx": 1,
     "components/euAiAct/ConformityDialog.jsx": 1,
@@ -34,9 +33,6 @@
     "components/usage/RangeControl.jsx": 1,
     "components/voice/VoiceInputTestPanel.jsx": 2,
     "pages/AdminAdvancedPage.jsx": 1,
-    "pages/AdminAgentApprovalsPage.jsx": 1,
-    "pages/AdminAgentEditPage.jsx": 8,
-    "pages/AdminAgentInboxEditPage.jsx": 1,
     "pages/AdminAuditLogPage.jsx": 1,
     "pages/AdminChatHistoryPage.jsx": 1,
     "pages/AdminLoggingPage.jsx": 10,
@@ -50,10 +46,6 @@
     "pages/AdminUpdatesPage.jsx": 1
   },
   "primaryRamp": {},
-  "grayTextWithoutDark": {
-    "components/ArtifactViewer.jsx": 2,
-    "components/StepDetails.jsx": 13,
-    "pages/AgentRunDetailPage.jsx": 2
-  },
+  "grayTextWithoutDark": {},
   "lowContrastFieldBorder": {}
 }
