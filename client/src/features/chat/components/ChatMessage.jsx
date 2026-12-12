@@ -11,6 +11,8 @@ import MessageVariables from './MessageVariables';
 import Icon from '../../../shared/components/Icon';
 import { splitThoughts } from '../splitThoughts';
 import StreamingMarkdown from './StreamingMarkdown';
+import { applyAnswerLinkPolicy } from '../../../utils/answerLinks';
+import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
 import {
   htmlToMarkdown,
   markdownToHtml,
@@ -170,7 +172,11 @@ function ChatMessage({
   // `(draft) => void`: offer "Save as skill" on an answer that drafts a skill
   // (a SKILL.md, as the skill-builder skill hands it over). The page passes it
   // when the user may keep skills of their own.
-  onSaveAsSkill = null
+  onSaveAsSkill = null,
+  // The chat's link policy (`useAnswerLinkPolicy`): links in the answer that no
+  // source of the chat backs ask first, become text, or stay. Applied to answers
+  // only, never to what the user wrote.
+  linkPolicy = null
 }) {
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
@@ -434,11 +440,17 @@ function ChatMessage({
 
     let data;
     switch (format) {
-      case 'html':
-        // Convert to HTML and clean up interactive elements (buttons, toolbars)
-        data = isMarkdown(raw) ? markdownToHtml(raw) : raw;
+      case 'html': {
+        // Convert to HTML and clean up interactive elements (buttons, toolbars).
+        // The HTML leaves the chat (a mail, a document), where nothing can ask
+        // before a link opens: in an answer, a link no source of the chat backs
+        // becomes its text and its address (`utils/answerLinks`).
+        const links = isUser ? null : { mode: 'text', verified: linkPolicy?.verified };
+        if (isMarkdown(raw)) data = markdownToHtml(raw, { links });
+        else data = links ? applyAnswerLinkPolicy(sanitizeUntrustedHtml(raw), links) : raw;
         data = cleanHtmlForExport(data);
         break;
+      }
       case 'markdown':
         // For markdown format, return the raw content if it's already markdown, otherwise convert
         data = isMarkdown(raw) ? raw : htmlToMarkdown(raw);
@@ -800,6 +812,7 @@ function ChatMessage({
             <StreamingMarkdown
               content={mdContent}
               citations={effectiveOutputFormat === 'json' ? null : citations}
+              links={linkPolicy}
               streaming
             />
             {hasSearchStatus && <SearchStatusIndicator status={message.searchStatus} />}
@@ -908,6 +921,7 @@ function ChatMessage({
         <StreamingMarkdown
           content={mdContent}
           citations={effectiveOutputFormat === 'json' ? null : citations}
+          links={isUser ? null : linkPolicy}
         />
       );
     }
@@ -1740,6 +1754,7 @@ function ChatMessage({
           onClose={() => setShowExportDialog(false)}
           messages={[message]}
           settings={{}}
+          verifiedLinks={linkPolicy?.verified || null}
           appId={appId}
           chatId={chatId}
           isSingleMessage={true}

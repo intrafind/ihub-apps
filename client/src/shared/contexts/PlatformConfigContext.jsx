@@ -74,6 +74,8 @@ export function PlatformConfigProvider({ children }) {
         // First-turn AI notice (Art. 50(1)): enabled + text, resolved by
         // shared/aiDisclosure.js against the app's override.
         aiDisclosure: platformCfg.aiDisclosure,
+        // Links in answers that no source backs (`answers.unverifiedLinks`).
+        answers: platformCfg.answers,
 
         // AI-use acknowledgement (#3326): only the switches. The notice itself is
         // per user and language, from /api/eu-ai-act/acknowledgements/me.

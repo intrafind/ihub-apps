@@ -28,6 +28,7 @@ import {
   zRefreshTtl
 } from '../services/projects/refreshTtl.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import { UNVERIFIED_LINK_MODES } from '../../shared/sources/answerLinks.js';
 import {
   VOICE_LISTENING_STYLES,
   VOICE_THINKING_LEVELS,
@@ -1298,6 +1299,17 @@ export const platformConfigSchema = z
           })
           .optional()
       })
+      .optional(),
+    /**
+     * Links in answers that no source of the chat backs (`shared/sources/answerLinks.js`):
+     * `confirm` asks before one opens, `text` shows it as text with its address, `allow`
+     * opens it like any link. Exports and mails always show such links as text.
+     */
+    answers: z
+      .object({
+        unverifiedLinks: z.enum(UNVERIFIED_LINK_MODES).optional()
+      })
+      .passthrough()
       .optional()
   })
   .passthrough();

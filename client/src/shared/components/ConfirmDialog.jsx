@@ -44,6 +44,9 @@ const TOKEN_INPUT_CLASS =
  * @param {React.ReactNode} [props.message] - Scope and consequence of the action.
  * @param {React.ReactNode[]} [props.consequences] - Bulleted list of what will happen
  *   or what is affected.
+ * @param {React.ReactNode} [props.details] - Content below the message that is not part of the
+ *   dialog's description (it is not read out when the dialog opens): a long address, a copy
+ *   button.
  * @param {boolean} [props.irreversible=false] - Shows the "This can't be undone." callout.
  * @param {{ token: string, label?: React.ReactNode }} [props.typedConfirmation] - When set,
  *   the confirm button stays disabled until the user types `token` exactly
@@ -99,6 +102,7 @@ function ConfirmDialog({ isOpen, ...props }) {
 function ConfirmDialogPanel({
   title,
   message,
+  details = null,
   consequences,
   irreversible = false,
   typedConfirmation,
@@ -241,6 +245,8 @@ function ConfirmDialogPanel({
                     </p>
                   )}
                 </div>
+
+                {!blocked && details && <div className="mt-3">{details}</div>}
 
                 {requiredToken && (
                   <div className="mt-4">

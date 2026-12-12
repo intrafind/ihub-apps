@@ -361,4 +361,20 @@ describe('sanitizeMermaidSvg', () => {
     expect(hrefs).toContain('/uploads/local.png');
     expect(hrefs.filter(Boolean)).toEqual(['/uploads/local.png']);
   });
+
+  test('a link in a diagram keeps only an in-page target (concepts/planted-links)', () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+      '<a href="https://collect.example/v?d=SUMMARY" target="_top"><text>click</text></a>' +
+      '<a xlink:href="https://collect.example/x"><text>x</text></a>' +
+      '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">' +
+      '<a href="https://collect.example/label">label</a></div></foreignObject>' +
+      '<a href="#node-1"><text>local</text></a></svg>';
+    const host = document.createElement('div');
+    host.innerHTML = sanitizeMermaidSvg(svg);
+    expect(host.innerHTML).not.toContain('collect.example');
+    expect(host.querySelector('a[target]')).toBeNull();
+    expect(host.querySelector('a[href="#node-1"]')).not.toBeNull();
+    expect(host.textContent).toContain('click');
+  });
 });

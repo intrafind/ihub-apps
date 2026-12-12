@@ -476,6 +476,9 @@
       "text": {}
     }
   },
+  "answers": {
+    "unverifiedLinks": "confirm"
+  },
   "chats": {
     "enabled": true,
     "retentionDays": 90,

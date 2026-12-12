@@ -77,11 +77,23 @@ async function main() {
     )
   ];
 
-  const { status, body } = await getJson(`${base}/api/inference/v1/models`);
-  const listed = new Set((body.data || []).map(model => model.id));
   // The agency pages (agency.mjs) name their app in the generated tests, not in a config.
   const wanted = [...new Set([...apps, MAIL_APP])].map(id => `app:${id}`).concat(MODEL_ID);
-  const missing = wanted.filter(id => !listed.has(id));
+  let status = 0;
+  let listed = new Set();
+  let missing = wanted;
+  // The mail app is listed only once its mail tool is installed, which start-target.mjs does
+  // while this step may already run: ask again until everything is there, or give up.
+  await waitUntil(
+    async () => {
+      const answer = await getJson(`${base}/api/inference/v1/models`);
+      status = answer.status;
+      listed = new Set((answer.body.data || []).map(model => model.id));
+      missing = wanted.filter(id => !listed.has(id));
+      return status === 200 && missing.length === 0;
+    },
+    { attempts: 90 }
+  );
   if (status === 200 && missing.length === 0) {
     console.log(`The user can use ${wanted.join(', ')}.`);
     await waitForMailTool();

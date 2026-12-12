@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   MAIL_ACTION_ANSWER,
@@ -16,6 +16,7 @@ import {
   resolveDefaultMailAction
 } from '../utilities/officeMailAction';
 import { detectOutlookMode, runOutlookMailAction } from '../utilities/outlookMailActions';
+import { verifiedLinkMap } from '../../../../../shared/sources/answerLinks.js';
 import { describeOfficeError, logOfficeError } from '../utilities/officeLog';
 
 /** Outlook's own iconography: the reply arrow, the forward arrow, a new draft. */
@@ -39,6 +40,8 @@ const ACTION_ICONS = {
  *
  * @param {object} params
  * @param {object} [params.officeConfig] - `useOfficeConfig()`, for the admin default
+ * @param {Array} [params.messages] - The chat's messages: links in an answer that no source of
+ *   the chat backs go into the mail as text (`shared/sources/answerLinks.js`).
  * @returns {{
  *   mode: 'read'|'compose'|null,
  *   actions: Array<{ id: string, label: string, icon: string }>,
@@ -48,8 +51,11 @@ const ACTION_ICONS = {
  *   runAction: (actionId: string, content: string) => Promise<void>
  * }}
  */
-export default function useOutlookMailActions({ officeConfig } = {}) {
+export default function useOutlookMailActions({ officeConfig, messages = [] } = {}) {
   const { t } = useTranslation();
+  // Read when an action runs, so a new message does not rebuild the actions.
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [mode, setMode] = useState(() => detectOutlookMode());
   const [userPreference, setUserPreference] = useState(getStoredMailActionPreference);
   const [notice, setNotice] = useState(null);
@@ -101,6 +107,8 @@ export default function useOutlookMailActions({ officeConfig } = {}) {
       setNotice(null);
       try {
         const result = await runOutlookMailAction(actionId, content, {
+          // A plain list, so it also crosses the bridge of a popped-out chat.
+          verifiedLinks: [...verifiedLinkMap(messagesRef.current).values()],
           forwardLabels: {
             forwarded: t('office.mailActions.forwardedMessage', 'Forwarded message'),
             from: t('office.mailActions.forwardFrom', 'From'),

@@ -53,6 +53,8 @@
 
 import { marked } from 'marked';
 import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
+import { applyAnswerLinkPolicy } from '../../../utils/answerLinks';
+import { addVerifiedSources } from '../../../../../shared/sources/answerLinks.js';
 import { isMailboxAvailable } from './officeCapabilities';
 import { getOfficeRemote } from './officeRemote';
 import { describeOfficeError, logOfficeError } from './officeLog';
@@ -493,6 +495,9 @@ async function runNew(html, plainText) {
  * @param {object} [options]
  * @param {object} [options.forwardLabels] - localized forward-header strings
  * @param {string} [options.originalAttachedNotice] - shown when the original is attached
+ * @param {string[]} [options.verifiedLinks] - The addresses of the chat's sources. Every other
+ *   link in the answer goes into the mail as its text and address: a planted link would
+ *   otherwise reach every recipient (`shared/sources/answerLinks.js`).
  * @returns {Promise<{ ok: boolean, action: string, notice?: object|null, message?: string, clipboard?: boolean }>}
  */
 export async function runOutlookMailAction(action, markdownText, options = {}) {
@@ -518,8 +523,15 @@ export async function runOutlookMailAction(action, markdownText, options = {}) {
   const plainText = String(markdownText ?? '');
   // The answer is model output going into an email: sanitized like an answer in
   // the chat, so it cannot put an image from another host (fetched by Outlook,
-  // and by every recipient's mail client) into the message.
-  const html = sanitizeUntrustedHtml(marked.parse(plainText));
+  // and by every recipient's mail client) into the message. A mail cannot ask
+  // before a link opens, so a link no source of the chat backs becomes text.
+  const verified = addVerifiedSources(new Map(), {
+    items: (Array.isArray(options.verifiedLinks) ? options.verifiedLinks : []).map(url => ({ url }))
+  });
+  const html = applyAnswerLinkPolicy(sanitizeUntrustedHtml(marked.parse(plainText)), {
+    mode: 'text',
+    verified
+  });
 
   let item = null;
   try {
