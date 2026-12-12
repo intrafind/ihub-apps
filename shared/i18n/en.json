@@ -15099,6 +15099,7 @@
       "announceDeselected_one": "Removed from selection. {{count}} document selected.",
       "announceDeselected_other": "Removed from selection. {{count}} documents selected.",
       "pageCapped": "Selected {{selected}} of {{total}}; the project is full.",
+      "announceFull": "No room left in the project.",
       "restore_one": "Restore your selected document?",
       "restore_other": "Restore your {{count}} selected documents?",
       "restoreAction": "Restore",

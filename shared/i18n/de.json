@@ -15098,6 +15098,7 @@
       "announceDeselected_one": "Aus der Auswahl entfernt. {{count}} Dokument ausgewählt.",
       "announceDeselected_other": "Aus der Auswahl entfernt. {{count}} Dokumente ausgewählt.",
       "pageCapped": "{{selected}} von {{total}} ausgewählt; das Projekt ist voll.",
+      "announceFull": "Im Projekt ist kein Platz mehr frei.",
       "restore_one": "Ihr ausgewähltes Dokument wiederherstellen?",
       "restore_other": "Ihre {{count}} ausgewählten Dokumente wiederherstellen?",
       "restoreAction": "Wiederherstellen",
