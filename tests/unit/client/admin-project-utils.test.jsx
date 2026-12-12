@@ -185,19 +185,6 @@ describe('items', () => {
     });
   });
 
-  test('Given a picked iFinder id with spaces and query syntax, when the request is built, then the id is sent as it is', () => {
-    // iFinder ids may hold spaces (Confluence Data Center, custom ids of the Indexing API); an
-    // id with a space cut off names another document. The server quotes and escapes the id.
-    for (const documentId of [' doc 1 ', 'a"||*:*||"b', 'Page (draft)\\']) {
-      expect(buildItemRequest('ifinder-document', { documentId }).body.ref).toEqual({
-        documentId
-      });
-    }
-    expect(buildItemRequest('ifinder-document', { documentId: '   ' }).error).toBe(
-      'documentRequired'
-    );
-  });
-
   test('names an item after a title iFinder returned with several values', () => {
     // #3532: the name of a picked iFinder item was a list and `.trim()` threw. The
     // document picker is gone (S6c); a saved search takes its name the same way.

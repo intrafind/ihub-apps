@@ -344,8 +344,10 @@ describe('Given a document id with query syntax, when a route takes it, then iFi
     expect(res.statusCode).toBe(201);
     expect(res.body.added).toEqual([id]);
     const stored = await getProjectRepository().get(projectId);
+    // Named from iFinder's title, not the id; the item name is cleaned
+    // (`itemInfo.js`), which turns an ideographic space into a plain one.
     expect(stored.items.map(item => [item.ref.documentId, item.name])).toEqual([
-      [id, `Title of ${id.slice(0, 20)}`]
+      [id, expect.stringMatching(/^Title of /)]
     ]);
     expect(idSearches()).toEqual([{ query, ids: [id], widened: false }]);
   });

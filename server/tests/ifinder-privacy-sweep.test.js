@@ -743,10 +743,26 @@ describe('Given a sentinel document id, when iFinder refuses or cannot serve it,
     }
   );
 
-  test('Given the picker looks up a document iFinder does not find, then 404, so the error middleware does not log it as a failure', async () => {
+  // Until S6c the picker metadata lookup was checked here; the files details
+  // route and the batch add of the iFinder browser are the lookups that remain.
+  test('Given the files details route looks up a document iFinder does not find, then 404, so the error middleware does not log it as a failure', async () => {
     mode.metadata = 'empty';
-    const res = await h.drive(route.metadata, { user: ADA, query: { documentId: DOC } });
-    expect(res.statusCode).toBe(404);
+    const res = await request(filesApp(ADA)).get(`/api/integrations/ifinder/files/${DOC}`);
+    expect(res.status).toBe(404);
+    expect(where(DOC).logs).toEqual([]);
+  });
+
+  test('Given the batch add asks for a document iFinder does not find, then it is skipped and no log line holds the id', async () => {
+    mode.metadata = 'empty';
+    const created = await h.drive(route.create, { user: ADA, method: 'POST', body: { name: 'P' } });
+    const res = await h.drive(route.addItem, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: created.body.id },
+      body: { items: [{ kind: 'ifinder-document', ref: { documentId: DOC } }] }
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.skipped).toEqual([{ documentId: DOC, code: 'NOT_FOUND' }]);
     expect(where(DOC).logs).toEqual([]);
   });
 });
