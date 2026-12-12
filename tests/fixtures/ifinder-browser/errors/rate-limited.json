@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:RATE_LIMITED",
+  "title": "Too many requests. Please wait a moment and try again.",
+  "status": 429,
+  "detail": "Too many requests",
+  "code": "RATE_LIMITED"
+}

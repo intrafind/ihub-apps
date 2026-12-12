@@ -1,0 +1,107 @@
+{
+  "_source": [
+    "Derived from source, not recorded: a profile whose facets still use the pre-6 _facet.* names, in the same 6.x wire form as 6.x-current.json.",
+    "Facet lists: ifinder/webapp/service/src/test/resources/config.cfg:155-166 (facetconfig-default: standard [_facet.indexname, ..., _facet.Location.$$LANG$$], hierarchical [navigationTree], expanded []). iHub sends no UI language, so $$LANG$$ stays unresolved (FacetsConfiguration.java:43, 328-357).",
+    "Profile ifall named \"Global\": ifinder/webapp/service/src/test/java/com/intrafind/ifinder/searchbar/action/GetConfigurationActionTest.java:54.",
+    "Source and facetConfig fields: SourcesHandler.java:105-141, 219-241; envelope BasicResult.java:17-34.",
+    "The _source member is not part of the wire form; tests strip it."
+  ],
+  "results": [
+    {
+      "roles": []
+    },
+    {
+      "sources": [
+        {
+          "value": "aWZhbGw=",
+          "name": "Global",
+          "filter": "",
+          "isDefault": true,
+          "searchFieldConfig": [],
+          "facetConfig": {
+            "hierarchical": [
+              {
+                "name": "navigationTree"
+              }
+            ],
+            "expanded": [],
+            "alphabetical": [],
+            "standard": [
+              {
+                "name": "_facet.indexname"
+              },
+              {
+                "name": "_facet.application"
+              },
+              {
+                "name": "_facet.author"
+              },
+              {
+                "name": "_facet.language"
+              },
+              {
+                "name": "_facet.from"
+              },
+              {
+                "name": "_facet.to"
+              },
+              {
+                "name": "_facet.Location"
+              },
+              {
+                "name": "_facet.status"
+              },
+              {
+                "name": "_facet.Location.$$LANG$$"
+              }
+            ],
+            "knowledgemap": [
+              {
+                "name": "_facet.indexname"
+              },
+              {
+                "name": "_facet.application"
+              },
+              {
+                "name": "_facet.author"
+              },
+              {
+                "name": "_facet.from"
+              },
+              {
+                "name": "_facet.to"
+              },
+              {
+                "name": "_facet.cc"
+              },
+              {
+                "name": "_facet.lastsavedby"
+              },
+              {
+                "name": "_facet.Location"
+              }
+            ],
+            "dateFilter": [],
+            "languageFilter": []
+          }
+        }
+      ]
+    },
+    {
+      "customSearchProfiles": []
+    },
+    {
+      "defaultSource": "aWZhbGw="
+    },
+    {
+      "publicSearchProfiles": []
+    },
+    {
+      "favoritesSearchProfiles": []
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0",
+    "username": "jane.doe"
+  }
+}

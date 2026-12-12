@@ -49,6 +49,10 @@ function response({ status, body }) {
 
 jest.unstable_mockModule('../requestThrottler.js', () => ({
   throttledFetch: async (id, url, options = {}) => {
+    // The user's profile list (`getconfiguration`), read to pick the default
+    // profile, is not a call about the document: it lists none, so the
+    // configured default (`standard`) is searched, and it is not recorded.
+    if (id === 'iFinderSearchProfiles') return response({ status: 200, body: {} });
     const body = options.body ? JSON.parse(options.body) : null;
     requests.push({ id, url, body });
     const answered = answer({ id, url, body });

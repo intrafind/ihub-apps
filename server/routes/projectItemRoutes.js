@@ -17,19 +17,8 @@
  * @module routes/projectItemRoutes
  */
 import fs from 'node:fs/promises';
-import {
-  interactiveTimeoutMs,
-  isIFinderConfigured
-} from '../services/integrations/ifinderConfig.js';
-import {
-  fromFailure,
-  isIFinderFailure,
-  outcomeOf,
-  toServiceError
-} from '../services/integrations/ifinder/IFinderError.js';
-import { isTimeoutReason } from '../telemetry/networkErrors.js';
-import { interactiveSignal, untilAborted } from '../utils/requestSignal.js';
-import logger from '../utils/logger.js';
+import { isIFinderConfigured } from '../services/integrations/ifinderConfig.js';
+import { runIFinderRequest } from './integrations/ifinderRequest.js';
 import {
   IFINDER_NOT_GRANTED_MESSAGE,
   checkIFinderGrant
@@ -547,82 +536,6 @@ function ifinderPickerGate(operation) {
 }
 
 /**
- * How long a picker waits, once its signal fired, for its work to fail by
- * itself: an iFinder call listening to the signal fails at once (and has hung
- * up by then); one still waiting for a throttle slot does not, and is not
- * waited for longer.
- */
-const PICKER_ABORT_GRACE_MS = 250;
-
-/**
- * Run one interactive iFinder picker request: abort on client disconnect,
- * a deadline, one error mapping and the baseline metrics (plan S1b).
- *
- * - `work(signal)` runs with a signal that fires when the client closes the
- *   connection or the interactive deadline (`interactiveTimeoutMs`, at most
- *   10 s) runs out; it returns `{ body, outcome }` (`ok`, `empty`, `fallback`).
- *   The route stops waiting for it at most {@link PICKER_ABORT_GRACE_MS} after
- *   the signal fired, so the answer comes on time even while the iFinder call
- *   waits in a throttle queue (which then sends nothing once it gets its
- *   slot, see `httpFetch`).
- * - A client that went away gets no answer, the outcome is `aborted`, and
- *   nothing is logged as an error (plan 4.4).
- * - An iFinder failure (`isIFinderFailure`: an `IFinderError`, a wrapper of
- *   one, a `ServiceError`) is mapped once by `toServiceError` (plan 4.4) and
- *   thrown for the error middleware; the outcome comes from `outcomeOf`.
- * - Any other failure is iHub's own fault (a `TypeError`, a failed import):
- *   it is rethrown as it is, so the error middleware answers 500 and logs it,
- *   and the outcome is `other`. It is not answered as iFinder's failure.
- * - `ihub.ifinder.browser.requests` / `.duration` record the operation and the
- *   outcome only: no query, profile, document id or user.
- *
- * @param {import('express').Response} res
- * @param {string} operation - `profiles`, `search` or `metadata`.
- * @param {{queryPointer?: string, target?: 'profile'|'document'}} mapping - see `toServiceError`.
- * @param {(signal: AbortSignal) => Promise<{body: Object, outcome?: string}>} work
- * @returns {Promise<void>}
- */
-async function runPickerRequest(res, operation, mapping, work) {
-  const startedAt = performance.now();
-  const seconds = () => (performance.now() - startedAt) / 1000;
-  const signal = interactiveSignal(res, interactiveTimeoutMs());
-  const clientLeft = () => signal.aborted && !isTimeoutReason(signal.reason);
-  let result;
-  try {
-    result = await untilAborted(
-      work(signal),
-      signal,
-      fired => fromFailure(operation, fired.reason, fired),
-      { graceMs: PICKER_ABORT_GRACE_MS }
-    );
-  } catch (error) {
-    if (clientLeft()) {
-      recordIFinderBrowserRequest({ operation, outcome: 'aborted' });
-      logger.debug('The client left before the iFinder picker answered', {
-        component: 'ProjectPickers',
-        operation
-      });
-      return;
-    }
-    if (!isIFinderFailure(error)) {
-      recordIFinderBrowserRequest({ operation, outcome: 'other', seconds: seconds() });
-      throw error;
-    }
-    // The outcome of the answer the caller gets: a 400 of a query call is
-    // `invalid_query` only once the route's mapping (`queryPointer`) applies.
-    const answer = toServiceError(error, mapping);
-    recordIFinderBrowserRequest({ operation, outcome: outcomeOf(answer), seconds: seconds() });
-    throw answer;
-  }
-  if (clientLeft()) {
-    recordIFinderBrowserRequest({ operation, outcome: 'aborted' });
-    return;
-  }
-  recordIFinderBrowserRequest({ operation, outcome: result.outcome || 'ok', seconds: seconds() });
-  res.json(result.body);
-}
-
-/**
  * The search profile a picker request searches in: the requested one checked
  * like a profile picked in the chat input (`iFinderScopes.validateScope`), and a
  * profile the installation pins in place of whatever was asked for. `undefined`
@@ -699,7 +612,7 @@ export function registerProjectPickerRoutes(app) {
   const ifinderGate = operation => [...gate, ifinderPickerGate(operation)];
 
   app.get(route('/ifinder/profiles'), ...ifinderGate('profiles'), (req, res) =>
-    runPickerRequest(res, 'profiles', {}, async signal => {
+    runIFinderRequest(res, 'profiles', {}, async signal => {
       const { default: iFinderScopes } =
         await import('../services/integrations/scopes/iFinderScopes.js');
       const listing = await iFinderScopes.listScopes({ user: req.user, app: null, signal });
@@ -717,7 +630,7 @@ export function registerProjectPickerRoutes(app) {
   );
 
   app.get(route('/ifinder/search'), ...ifinderGate('search'), (req, res) =>
-    runPickerRequest(res, 'search', { queryPointer: '/q', target: 'profile' }, async signal => {
+    runIFinderRequest(res, 'search', { queryPointer: '/q', target: 'profile' }, async signal => {
       const parsed = ifinderPickerSchema.safeParse(req.query || {});
       if (!parsed.success) throw new ServiceError('BAD_REQUEST', 'A search query is required');
       const { q, profile, limit } = parsed.data;
@@ -739,7 +652,7 @@ export function registerProjectPickerRoutes(app) {
   );
 
   app.get(route('/ifinder/metadata'), ...ifinderGate('metadata'), (req, res) =>
-    runPickerRequest(res, 'metadata', { target: 'document' }, async signal => {
+    runIFinderRequest(res, 'metadata', { target: 'document' }, async signal => {
       // Not trimmed: the id is looked up as it will be stored (`ifinderDocumentIdSchema`
       // keeps spaces around an id, which are part of it). A list (`?documentId=a&documentId=b`)
       // is not an id.

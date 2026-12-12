@@ -82,6 +82,37 @@ describe('Given a SERVER span of a files route', () => {
   });
 });
 
+describe('Given a SERVER span of the iFinder browser profile routes', () => {
+  test('when E2 reads a profile, then the profile id is {profile} in the target, the path and the name', () => {
+    const path = `/ihub/api/integrations/ifinder/profiles/${PROFILE}`;
+    const span = exported(SpanKind.SERVER, `GET ${path}`, {
+      'http.target': `${path}?lang=de`,
+      'url.path': path,
+      'url.full': `https://ihub.example.com${path}?lang=de`,
+      'http.route': '/api/integrations/ifinder/profiles/:profileId'
+    });
+    expect(span.attributes['http.target']).toBe(
+      '/ihub/api/integrations/ifinder/profiles/{profile}'
+    );
+    expect(span.attributes['url.path']).toBe('/ihub/api/integrations/ifinder/profiles/{profile}');
+    expect(span.attributes['url.full']).toBe(
+      'https://ihub.example.com/ihub/api/integrations/ifinder/profiles/{profile}'
+    );
+    expect(span.name).toBe('GET /ihub/api/integrations/ifinder/profiles/{profile}');
+    expect(span.attributes['http.route']).toBe('/api/integrations/ifinder/profiles/:profileId');
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+
+  test('when E1 lists the profiles, then the path names no profile and is left as it is', () => {
+    const span = exported(SpanKind.SERVER, 'GET /api/integrations/ifinder/profiles', {
+      'http.target': '/api/integrations/ifinder/profiles?lang=de',
+      'url.path': '/api/integrations/ifinder/profiles'
+    });
+    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/profiles');
+    expect(span.name).toBe('GET /api/integrations/ifinder/profiles');
+  });
+});
+
 describe('Given a CLIENT span of an iFinder call', () => {
   test('when it fetches a document, then the profile and the id are replaced', () => {
     const url = `https://ifinder.example.com/public-api/retrieval/api/v1/search-profiles/${PROFILE}/docs/${DOC}`;
@@ -111,6 +142,9 @@ describe('redactIdSegments', () => {
       '/api/integrations/ifinder/files/{id}/content'
     ],
     ['/x/search-profiles/p/docs/a%2Fb', '/x/search-profiles/{profile}/docs/{id}'],
+    ['/api/integrations/ifinder/profiles/a%2Fb', '/api/integrations/ifinder/profiles/{profile}'],
+    ['/api/integrations/ifinder/profiles', '/api/integrations/ifinder/profiles'],
+    ['/api/integrations/ifinder/profiles?lang=de', '/api/integrations/ifinder/profiles?lang=de'],
     ['/api/apps/chat', '/api/apps/chat'],
     ['/api/projects/p1/items', '/api/projects/p1/items']
   ])('%s → %s', (input, output) => {

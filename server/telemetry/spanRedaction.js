@@ -45,6 +45,8 @@ const PATH_ATTRIBUTES = ['url.path'];
  *
  * - inbound `/api/integrations/<integration>/files/<id>[/content[/<name>]]`
  *   (SERVER spans of the files routes; the file name after `content` too);
+ * - inbound `/api/integrations/ifinder/profiles/<profile>` (SERVER spans of
+ *   the browser's E2; E1, `/profiles` with no segment, names no profile);
  * - outbound iFinder `…/search-profiles/<profile>/docs/<id>` and
  *   `…/search-profiles/<profile>/_search` (CLIENT spans of `httpFetch`).
  *
@@ -56,6 +58,7 @@ const PATH_ATTRIBUTES = ['url.path'];
 const ID_SEGMENTS = [
   [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+(\/content\/)[^/?#]+/g, '$1{id}$2{name}'],
   [/(\/integrations\/[^/?#]+\/files\/)[^/?#]+/g, '$1{id}'],
+  [/(\/integrations\/ifinder\/profiles\/)[^/?#]+/g, '$1{profile}'],
   [/(\/search-profiles\/)[^/?#]+(\/docs\/)[^/?#]+/g, '$1{profile}$2{id}'],
   [/(\/search-profiles\/)[^/?#]+/g, '$1{profile}']
 ];

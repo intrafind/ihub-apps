@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:INTEGRATION_AUTH_REQUIRED",
+  "title": "Connect your account to use this integration.",
+  "status": 409,
+  "detail": "Sign in to iFinder once to search it from iHub.",
+  "code": "INTEGRATION_AUTH_REQUIRED"
+}

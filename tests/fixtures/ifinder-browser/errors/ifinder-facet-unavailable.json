@@ -1,0 +1,10 @@
+{
+  "type": "urn:ihub:problem:IFINDER_FACET_UNAVAILABLE",
+  "title": "The folder view of iFinder is not available.",
+  "status": 502,
+  "detail": "The folder view of iFinder is not available.",
+  "code": "IFINDER_FACET_UNAVAILABLE",
+  "details": {
+    "reason": "unsupported"
+  }
+}

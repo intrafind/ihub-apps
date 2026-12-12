@@ -153,7 +153,7 @@ Slice numbers are the README's (§6).
 
 | # | Control | Where | Test |
 | --- | --- | --- | --- |
-| C11 | `GET …/profiles/{profileId}`: `profileId` must be in the caller's `listScopes` result (else 404, not 403, to avoid probing); labels from `translations` are text, rendered as text | new route; `iFinderScopes.js:110-176` | Unknown profile → 404; label `<img onerror>` renders as text (RTL) |
+| C11 | `GET …/profiles/{profileId}`: `profileId` must be in the caller's `listScopes` result, else a uniform 403 `INTEGRATION_SCOPE_NOT_ALLOWED` for any id not in the list, whether it exists or not: no oracle, and the code the chat client already handles (plan, "2.3 Conflicts", row "Unknown profile on E2"); labels from `translations` are text, rendered as text | `routes/integrations/ifinderBrowser.js`; `iFinderScopes.js` `listScopes` | Unknown and existing-but-unlisted profile → the same 403; label `<img onerror>` renders as text (RTL) |
 | C12 | Cache profile **failures** per user for a short time (e.g. 60 s) to stop 403 storms | `iFinderSearchProfiles.js:139-150` | Two opens in 60 s → one iFinder call on 403 |
 | C13 | `profileId` sent to the internal API is the server's Base64 of a validated id, never a client-supplied Base64 | new code | Client sends a Base64 value → treated as an id, rejected |
 
