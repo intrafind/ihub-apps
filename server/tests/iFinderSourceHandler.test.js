@@ -111,6 +111,24 @@ describe('IFinderHandler', () => {
       assert.strictEqual(result.metadata.title, 'My Document');
       assert.strictEqual(result.metadata.link, 'https://ifinder.example.com/doc-1');
     });
+
+    it('Given a document without a URL whose id holds spaces and query syntax, when it is loaded, then its fallback link carries the id as one encoded segment', async () => {
+      const documentId = 'Release notes (draft) #2/3?';
+      iFinder.getContent = async () => ({ content: 'Body', contentLength: 4 });
+      iFinder.getMetadata = async () => ({ title: 'Release notes' });
+
+      const result = await handler.loadContent({ documentId, user, chatId });
+
+      assert.strictEqual(result.metadata.documentId, documentId);
+      assert.strictEqual(
+        result.metadata.link,
+        'ifinder://document/Release%20notes%20(draft)%20%232%2F3%3F'
+      );
+      assert.strictEqual(
+        new URL(result.metadata.link).pathname,
+        '/Release%20notes%20(draft)%20%232%2F3%3F'
+      );
+    });
   });
 
   describe('loadContent - query mode', () => {
@@ -271,29 +289,68 @@ describe('IFinderHandler', () => {
 });
 
 describe('iFinderService.getMetadata document ID validation', () => {
-  it('rejects IDs that could inject into the _id query', async () => {
-    // documentId can arrive from model/tool parameters; getMetadata embeds it
-    // in a quoted _id:"…" search expression and must reject unsafe values
-    // before any request is built.
+  it('rejects IDs the one id rule refuses before any request is built', async () => {
+    // documentId can arrive from model/tool parameters. The one iFinder id rule
+    // (`utils/ifinderDocumentId.js`) refuses control characters, lone
+    // surrogates, dot segments and ids over 1024 characters.
     const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
+    const original = iFinderService.search;
+    const calls = [];
+    iFinderService.search = async args => {
+      calls.push(args);
+      return { results: [] };
+    };
+    try {
+      for (const bad of [
+        '..',
+        'tab\there',
+        'line\nbreak',
+        'nul\u0000',
+        'a\ud800b',
+        'x'.repeat(1025)
+      ]) {
+        await assert.rejects(
+          iFinderService.getMetadata({ documentId: bad, user, chatId }),
+          /Invalid document ID format/,
+          `expected rejection for ${JSON.stringify(bad)}`
+        );
+      }
+      assert.deepStrictEqual(calls, []);
+    } finally {
+      iFinderService.search = original;
+    }
+  });
 
-    // The one iFinder id rule (`utils/ifinderDocumentId.js`): no quote, backslash,
-    // parenthesis, `|`, whitespace or control character, at most 1024 characters.
-    for (const bad of [
-      'doc" OR *:*',
-      'a"||*:*||"b',
-      'a\\b',
-      '(a)',
-      '..',
-      'doc id with spaces',
-      'tab\there',
-      'x'.repeat(1025)
-    ]) {
-      await assert.rejects(
-        iFinderService.getMetadata({ documentId: bad, user, chatId }),
-        /Invalid document ID format/,
-        `expected rejection for ${JSON.stringify(bad)}`
-      );
+  it('puts an ID with query syntax into the _id query quoted and escaped, so it cannot inject', async () => {
+    // These ids were refused before the rule was widened (ids from iFinder's
+    // Indexing API and Confluence Data Center hold such characters). They are
+    // now sent as one phrase, escaped as iFinder's ParameterHelper.escapeSpecialChar
+    // does, and a hit for another document is still reported as not found.
+    const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
+    const original = iFinderService.search;
+    const calls = [];
+    iFinderService.search = async args => {
+      calls.push(args);
+      return { results: [{ id: 'another-document', title: 'Other' }] };
+    };
+    try {
+      const cases = [
+        ['doc" OR *:*', '_id:"doc\\" OR \\*\\:\\*"'],
+        ['a"||*:*||"b', '_id:"a\\"\\|\\|\\*\\:\\*\\|\\|\\"b"'],
+        ['a\\b', '_id:"a\\\\b"'],
+        ['(a)', '_id:"\\(a\\)"'],
+        ['doc id with spaces', '_id:"doc id with spaces"']
+      ];
+      for (const [id, query] of cases) {
+        await assert.rejects(
+          iFinderService.getMetadata({ documentId: id, user, chatId }),
+          { status: 404, message: /^Document not found/ },
+          `expected not found for ${JSON.stringify(id)}`
+        );
+        assert.strictEqual(calls.at(-1).query, query, `query for ${JSON.stringify(id)}`);
+      }
+    } finally {
+      iFinderService.search = original;
     }
   });
 });

@@ -503,9 +503,9 @@ operator. The `ifinder-search` skill documents the full grammar with worked exam
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A value that cannot be an id (one with
-  whitespace, or a URL) is rejected before any request; a 404 carries the same hint: search for the
-  document and pass the `id` of the matching hit.
+- `documentId` (required): the `id` of a search hit. A value that cannot be an id (a URL, or one
+  that breaks the [document id rule](#document-ids)) is rejected before any request; a 404 carries
+  the same hint: search for the document and pass the `id` of the matching hit.
 - `maxLength`: maximum characters returned (default 50000). Longer text is cut and `truncated` is
   `true`.
 - `searchProfile`: search profile id.
@@ -530,10 +530,11 @@ Parameters:
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A title, file name or link is rejected with a
-  hint on how to get the id (search, for example `title:"…"`, and take the hit's `id`); the same hint
-  comes back when no document has that id. A hit whose `id` differs from the one asked for is
-  reported as not found rather than returned as the wrong document.
+- `documentId` (required): the `id` of a search hit. A link is rejected with a hint on how to get
+  the id (search, for example `title:"…"`, and take the hit's `id`). A title or file name is looked
+  up as an id (ids may hold spaces) and comes back as not found, with the same hint. A hit whose `id`
+  differs from the one asked for is reported as not found rather than returned as the wrong
+  document.
 - `searchProfile`: search profile id.
 - `returnFields`: fields to return. Defaults to `id`, `title`, `creators`, `owners`, `language`,
   `accessInfo.*`, `mediaType`, `sourceType`, `file.*`, `sourceLocations.*`, `navigationTree`,
@@ -1066,6 +1067,40 @@ runtime. Re-run discovery when the index changes significantly.
 - Limit who can edit the installation (admins) and who may use it (`permissions.integrations`).
 - Long documents are cut at `maxLength`.
 
+### Document ids
+
+iHub accepts every document id iFinder can index, also ids with spaces, quotes, brackets, `:`, `*`
+or `\`. Such ids come from the iFinder Indexing API (custom ids) and from sources such as Confluence
+Data Center. An id is refused with `400` (*Invalid document id: …*) only when it
+
+- is empty, only spaces, or longer than 1,024 characters,
+- holds a control character (a line break, a tab, U+0000-U+001F, U+007F-U+009F), a line or paragraph
+  separator (U+2028, U+2029), an invisible format character (bidi controls such as U+202E or U+2066,
+  zero-width characters such as U+200B, the byte order mark U+FEFF) or broken Unicode (a lone
+  surrogate), or
+- is `.` or `..`.
+
+Spaces around an id are part of it: iHub never trims an id, so the picker looks up and stores the
+same id.
+
+An id is never put into a query as it is. iHub looks a document up with `_id:"<id>"`, the id quoted
+and every query character in it escaped with `\`, exactly as iFinder's own server looks a document
+up by id. So an id such as `a" OR *:*` finds the document with that id and no other. Where an id
+goes into a URL it is URL-encoded. Every lookup also checks that the hit iFinder returns is the
+document asked for.
+
+The text of a document (`getContent`, a project's iFinder items) comes from iFinder's document API.
+Up to iFinder 6.9 that API puts the id into its own query without escaping it, so it may not find a
+document whose id holds spaces or query characters, or may find another one. iHub takes the answer
+only when it names the id asked for; otherwise it answers *Document not found* (`404`) and never
+shows another document's text. A server in front of iFinder (Tomcat, Spring Security) can also refuse
+an id with `/`, `\` or `%` in the URL path, which iHub then reports as not found. Details, metadata
+and the download use iHub's own escaped search and work with every release.
+
+Whether a failure is a `404`, a `403` or a `500` is decided where it happens, never from the text of
+the message, so an id such as `report not found` or `q3 timeout memo` does not change it. Log lines
+name the status and the kind of a failure, never the document id.
+
 ## Troubleshooting
 
 Start with **Test** on the installation (see [Testing the connection](#testing-the-connection)). The
@@ -1089,6 +1124,7 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
+| `400` *Invalid document id: …* | The id is empty, only spaces, over 1,024 characters, holds a control, line-separator or invisible format character or broken Unicode, or is `.` or `..` (see [Document ids](#document-ids)) | Pass the hit's `id` as iFinder returns it, without line breaks or invisible characters added |
 | `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` on a project's iFinder picker or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | `400 VALIDATION_FAILED` with `errors[0].pointer: "/q"` on a project's iFinder picker | iFinder cannot parse the search query | Fix the query syntax (unbalanced quotes or parentheses, a bad field name) |

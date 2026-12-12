@@ -128,7 +128,8 @@ export const ifinderDocumentKind = registerItemKind({
   enabled: ifinderConfigured,
   refSchema: z
     .object({
-      // The one iFinder document id rule (≤ 1024, no query syntax characters).
+      // The one iFinder document id rule (`utils/ifinderDocumentId.js`): not
+      // trimmed; query syntax allowed, quoted and escaped where it goes into a query.
       documentId: ifinderDocumentIdSchema,
       searchProfile: z.string().trim().max(200).optional(),
       maxLength: z.number().int().positive().max(1_000_000).optional()
