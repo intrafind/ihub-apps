@@ -475,8 +475,12 @@ Security:
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
-  `bulk_export`, `share_created`. Derived from the audit log entries (and the tool approval
-  answer, and the refusal of a call); who and what is in the audit log, never on the metric
+  `bulk_export`, `share_created`, `integration_not_granted`. Derived from the audit log entries
+  (and the tool approval answer, and the refusal of a call); `integration_not_granted` counts a
+  request of a user whose groups do not grant iFinder (the project pickers, adding or changing an
+  iFinder project item, writing to a smart collection). Reading a project that holds iFinder items
+  is not counted: such a reader sees the items as unavailable on every turn. Who and what is in the
+  audit log, never on the metric
 
 iHub product counters & gauges:
 
