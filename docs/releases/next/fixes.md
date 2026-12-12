@@ -11,30 +11,28 @@ answer, could show the question without its answer until the chat was opened onc
 
 No action is needed after the upgrade.
 
-## App Calls Over MCP and A2A Are Checked and Audited
+## Projects: the add dialog and document preview work with the keyboard
 
-An MCP `tools/call` of an app and an A2A task of an app run only for a caller whose permissions are
-resolved and whose groups grant the app.
+**For:** users
 
-- A call that does not pass answers "You do not have permission to access app …" and no model is
-  called.
-- A refused app call is written to the audit log: action `execute`, resource `app`, result
-  `failure`. So is a tool call inside such a run, or over MCP, that is outside the tools the run
-  offered, or whose installation was disabled or removed after the tools were listed (resource
-  `tool`). A grant withdrawn from a group applies from the next MCP session or app run on, not to
-  one that is already running.
-- Signed-in users, personal API keys and OAuth clients keep the access their groups and clients
-  give them.
+In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 
-## Cancelling an MCP Tool Call Stops the App It Started
+- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
+- Already linked or added items have a readable label, no longer dimmed.
+- A screen reader announces the document preview as a dialog with the document's name. Enter and
+  Shift+Enter step through the highlights.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
 
-When an MCP client cancels a `tools/call`, the app it started now stops as well, as it does when
-you press Stop in a chat. Before, it went on running on the server until it finished.
+## iFinder: lookups iHub makes for you stay out of iFinder's query log
 
-- A call to an MCP or A2A connector passes the cancel on: the MCP server gets it, and an A2A agent
-  is asked to cancel its task if its task id is already known at that moment. Whether the remote
-  work stops is up to that server.
-- Native connectors, script tools and workflows started that way still run to their end.
+**For:** users
+
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, the connection test, and the probe that maps what a search profile holds
+(`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
+are still logged.
 
 ## iFinder: the iFinder search skill loads again
 
@@ -68,3 +66,24 @@ star ratings and thumbs alike. Ratings stored before this release that cannot be
 answer still count each.
 
 **Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
+
+## Runs: refused app and tool calls appear in the audit log
+
+**For:** admins
+
+When an MCP client, an A2A agent or a chat run called an app or a tool that the caller may not
+use, iHub refused the call but did not write it to the audit log. Now the refusal is recorded with
+the action `execute`, the resource `app` or `tool` and the result `failure`. Who may run which app
+or tool is unchanged.
+
+**Learn more:** [MCP Integration](../../mcp-integration.md#who-sees-which-tool)
+
+## MCP: cancelling a tool call stops the app it started
+
+**For:** developers
+
+When an MCP client cancelled a `tools/call` of an app, the app went on running on the server until
+it finished. Now its run stops, as it does when you press Stop in a chat. The app's calls to MCP
+and A2A connectors pass the cancel on; other tools and workflows run to their end.
+
+**Learn more:** [MCP Integration](../../mcp-integration.md#how-ihub-resources-map-to-mcp)

@@ -3800,7 +3800,7 @@
       "userIdModePseudonymised": "Pseudonymisiert (empfohlen)",
       "userIdModeOff": "Nicht erfassen",
       "userIdModeClear": "Benutzerkennung im Klartext",
-      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern."
+      "userIdModeHelp": "Pseudonymisierte Spans enthalten statt des Logins einen Hash mit Schlüssel (user.hash). So lassen sich Traces eines Benutzers gruppieren, ohne ihn zu nennen. Klartext exportiert den Login und kann eine Betriebsvereinbarung erfordern. Die Logzeilen von Anfragen folgen derselben Einstellung."
     },
     "systemResources": {
       "title": "Systemressourcen",
@@ -11670,6 +11670,9 @@
     "noMatches": "Textstelle nicht gefunden",
     "previousMatch": "Vorherige Markierung",
     "nextMatch": "Nächste Markierung",
+    "previousMatchShortcut": "Vorherige Markierung (Umschalt+Eingabe)",
+    "nextMatchShortcut": "Nächste Markierung (Eingabe)",
+    "documentText": "Dokumenttext",
     "zoomIn": "Vergrößern",
     "zoomOut": "Verkleinern",
     "highlight": "Markieren",
@@ -12910,7 +12913,7 @@
       "linkChooseProject": "Projekt wählen…",
       "linkNoItems": "Dieses Projekt hat keine Dokumente.",
       "linkDocuments": "Dokumente",
-      "linkAlready": "Schon verknüpft",
+      "linkAlready": "Bereits verknüpft",
       "linkSubmit_one": "{{count}} Dokument verknüpfen",
       "linkSubmit_other": "{{count}} Dokumente verknüpfen",
       "linkSubmitNone": "Dokumente verknüpfen",
@@ -13262,6 +13265,11 @@
       "bytesOf": "{{used}} von {{limit}}",
       "items": "Elemente",
       "itemsOf": "{{used}} von {{limit}}",
+      "itemsPending": "{{used}} + {{pending}}",
+      "itemsPendingOf": "{{used}} + {{pending}} von {{limit}}",
+      "itemsPendingOfOver": "{{used}} + {{pending}} von {{limit}} (Limit überschritten)",
+      "pendingValueText": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}}",
+      "pendingValueTextOver": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}} überschritten",
       "storage": "Speicher",
       "documents": "Dokumente"
     },

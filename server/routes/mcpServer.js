@@ -18,6 +18,7 @@ import { getMcpTaskStore } from '../services/mcp/mcpTaskStore.js';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import {
   createPresenceMap,
   hasRemote,
@@ -131,9 +132,10 @@ function refuseForeignSession(req, res, sessionId, sessionUser, message) {
   logger.warn(message, {
     component: 'McpGateway',
     sessionId,
-    tokenUser: req.user.id,
-    // Unknown when the session lives on another worker; its id said enough.
-    sessionUser: sessionUser ?? null
+    // The token's user is the request's user, which the logger adds. The
+    // session's user is unknown when the session lives on another worker; its
+    // id said enough.
+    ...userLogFields(sessionUser, 'session')
   });
   return res
     .status(403)
@@ -265,7 +267,6 @@ function logGatewayRejection(req, { status, reason }) {
     status,
     reason,
     method: req.method,
-    userId: req.user?.id,
     hadSessionHeader: Boolean(req.headers['mcp-session-id']),
     accept: req.headers.accept || null,
     protocolVersion: req.headers['mcp-protocol-version'] || null,
@@ -300,8 +301,8 @@ function registerSessionBusHandlers() {
       logger.warn('MCP session termination refused — session belongs to another user', {
         component: 'McpGateway',
         sessionId,
-        tokenUser: userId,
-        sessionUser: entry.userId
+        ...userLogFields(userId, 'token'),
+        ...userLogFields(entry.userId, 'session')
       });
       return;
     }
@@ -367,7 +368,7 @@ export default function registerMcpServerRoutes(app) {
               logger.debug('MCP session opened', {
                 component: 'McpGateway',
                 sessionId: id,
-                userId: req.user.id
+                ...userLogFields(req.user.id)
               });
             }
           })
@@ -380,7 +381,7 @@ export default function registerMcpServerRoutes(app) {
     transport.onerror = err => {
       logger.warn('MCP gateway transport rejected request', {
         component: 'McpGateway',
-        userId: req.user?.id,
+        ...userLogFields(req.user?.id),
         method: req.method,
         sessionId: req.headers['mcp-session-id'] || null,
         error: err?.message
@@ -527,7 +528,6 @@ export default function registerMcpServerRoutes(app) {
       logger.info('MCP session not found — asking client to re-initialize', {
         component: 'McpGateway',
         sessionId,
-        userId: req.user.id,
         method: req.method
       });
       return sendRpcError(res, 404, -32001, 'Session not found');
