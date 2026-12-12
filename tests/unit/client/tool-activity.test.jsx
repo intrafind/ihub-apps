@@ -480,6 +480,24 @@ describe('ToolActivity', () => {
     expect(screen.queryByText('toolActivity.read')).not.toBeInTheDocument();
   });
 
+  test('a click while the turn runs closes the open list and keeps it closed after the end', () => {
+    // The answer text can be on screen before run/ended (the server stores the
+    // answer first): the list is still open then, so a click folds it (issue #4047).
+    const running = buildToolActivity(runFrom([started, searchStarted(2)]));
+    const { rerender } = render(<ToolActivity activity={running} loading />);
+    const toggle = screen.getByRole('button');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+    rerender(<ToolActivity activity={finished()} loading={false} />);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
+  });
+
   test('an iFinder search is a document search, not a web search', () => {
     const toolId = 'iFinder_search';
     const activity = buildToolActivity(

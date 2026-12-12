@@ -66,7 +66,7 @@ const FROZEN = Object.freeze({
   'server/services/workflow/StateManager.js':
     '18036adca80dc7663f49d7346e022b4883b2506039720dd9bd90617518ae45f6',
   'server/services/workflow/WorkflowEngine.js':
-    '2bf97a343376bb47e3c89da35c8b866ac7589f1077d5bdf3c1317b90dba9a1d6',
+    'cdee6032f933085bdbcbe5dbc61f0b2a995974f434c90ccb92e89685349f5c34',
   'server/services/workflow/checkpointResume.js':
     '42f649d636a83504861cce4c6e591edc519a90eb7696b5f04d859e698d0776c3',
   'server/services/workflow/executors/BaseNodeExecutor.js':

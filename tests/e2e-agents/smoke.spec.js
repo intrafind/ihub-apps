@@ -98,7 +98,12 @@ test.describe('Agents suite smoke', () => {
     // The stub answers with what the tool returned: the call really ran.
     await expect(shown(page, /E2E tool result seen: \{"count":/)).toBeVisible({ timeout: 30_000 });
 
-    await transcript(page).getByRole('button', { name: '1 call' }).click();
+    // The text arrives before run/ended: the server stores the answer first. Until
+    // then the turn is running and the list is open, so a click now would close it
+    // and keep it closed. The list folds by itself once the turn has ended.
+    const calls = transcript(page).getByRole('button', { name: '1 call' });
+    await expect(calls).toHaveAttribute('aria-expanded', 'false');
+    await calls.click();
     await expect(
       transcript(page).getByRole('listitem').filter({ hasText: 'List scheduled tasks' })
     ).toBeVisible();
