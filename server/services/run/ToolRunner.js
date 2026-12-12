@@ -432,7 +432,7 @@ export class ToolRunner {
       component: COMPONENT,
       toolId,
       origin: origin || null,
-      userId: principal?.id || null,
+      ...userLogFields(principal?.id),
       reason
     });
     const { auditRefusal } = await import('./runAudit.js');
