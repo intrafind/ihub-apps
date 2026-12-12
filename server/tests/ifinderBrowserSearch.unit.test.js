@@ -212,9 +212,9 @@ describe('toHitView', () => {
 
 describe('selectable: false for a document id restore and add refuse', () => {
   test.each([
-    ['a space', 'confluence:Space Page 12'],
-    ['a parenthesis', 'indexing-api:report(2025)'],
-    ['a quote', 'a"b'],
+    ['a control character', 'confluence:Space\u0000Page'],
+    ['a bidi control', 'report\u202Efdp.exe'],
+    ['the name ".."', '..'],
     ['1025 characters', 'x'.repeat(1025)]
   ])(
     'Given a hit whose id holds %s, then it carries selectable: false and is still shown',
@@ -224,12 +224,17 @@ describe('selectable: false for a document id restore and add refuse', () => {
     }
   );
 
-  test.each([['sharepoint:8798f082'], ['fs:a/b+c=d'], ['onedrive-d4HF8X5AZOWTbeGW']])(
-    'Given a hit whose id follows the rule (%s), then it carries no selectable member',
-    id => {
-      expect(toHitView({ id, title: 'Bericht' })).not.toHaveProperty('selectable');
-    }
-  );
+  // Since the wide id rule, spaces, quotes and query syntax are part of an id.
+  test.each([
+    ['sharepoint:8798f082'],
+    ['fs:a/b+c=d'],
+    ['onedrive-d4HF8X5AZOWTbeGW'],
+    ['confluence:Space Page 12'],
+    ['indexing-api:report(2025)'],
+    ['a"b']
+  ])('Given a hit whose id follows the rule (%s), then it carries no selectable member', id => {
+    expect(toHitView({ id, title: 'Bericht' })).not.toHaveProperty('selectable');
+  });
 });
 
 describe('displayTextOf and the display members of toHitView', () => {
@@ -296,6 +301,8 @@ describe('the restore rules of E3 (documentIds)', () => {
     }
   );
 
+  // Since the wide id rule, quotes and query syntax are part of an id: they
+  // are quoted and escaped where the id goes into a query.
   test.each([
     ['a quote', 'a"b'],
     ['a backslash', 'a\\b'],
@@ -303,6 +310,15 @@ describe('the restore rules of E3 (documentIds)', () => {
     ['"|"', 'a|b'],
     ['"||"', 'a||b'],
     ['a space inside', 'a b'],
+    ['spaces around it', ' a ']
+  ])(
+    'Given an id with %s among good ones, when the ids are checked, then it is taken',
+    (_l, id) => {
+      expect(ifinderRestoreIdsSchema.safeParse(['good-1', id, 'good-2']).success).toBe(true);
+    }
+  );
+
+  test.each([
     ['a tab', 'a\tb'],
     ['NUL', 'a\u0000b'],
     // U+001F joins iFinder's folder levels: no id may carry it.
@@ -324,15 +340,19 @@ describe('the restore rules of E3 (documentIds)', () => {
   );
 
   test('Given two bad ids and a repeated one, when the ids are checked, then every one is reported at its index at once, and no message repeats an id', () => {
-    const result = ifinderRestoreIdsSchema.safeParse(['ok-1', 'a"b', 'ok-1', 'c d']);
+    const result = ifinderRestoreIdsSchema.safeParse(['ok-1', 'a\u0000b', 'ok-1', 'c\u0085d']);
     expect(pathsOf(result)).toEqual([[1], [3], [2]]);
     expect(JSON.stringify(result.error.issues.map(issue => issue.message))).not.toMatch(
-      /ok-1|a"b|c d/
+      /ok-1|a\\u0000b|c\\u0085d/
     );
   });
 
-  test('Given an id that repeats another once trimmed, when the ids are checked, then it is refused as a repeat', () => {
-    expect(pathsOf(ifinderRestoreIdsSchema.safeParse(['doc-1', ' doc-1 ']))).toEqual([[1]]);
+  test('Given an id named twice, when the ids are checked, then the repeat is refused', () => {
+    expect(pathsOf(ifinderRestoreIdsSchema.safeParse(['doc-1', 'doc-1']))).toEqual([[1]]);
+  });
+
+  test('Given ids that differ only by spaces around them, when the ids are checked, then both are taken: ids are not trimmed', () => {
+    expect(ifinderRestoreIdsSchema.safeParse(['doc-1', ' doc-1 ']).success).toBe(true);
   });
 
   test('Given a body without documentIds, then it is no restore and has no conflicts', () => {
@@ -382,7 +402,7 @@ describe('the restore rules of E3 (documentIds)', () => {
   });
 
   test('Given an invalid documentIds next to a q, then it is still a restore, so the conflict is reported with the id issue', () => {
-    const body = { documentIds: ['a"b'], q: 'x' };
+    const body = { documentIds: ['a\u0000b'], q: 'x' };
     expect(isRestoreBody(body)).toBe(true);
     expect(restoreConflicts(body).map(issue => issue.path)).toEqual([['q']]);
     const parsed = ifinderSearchBodySchema.safeParse(body);
