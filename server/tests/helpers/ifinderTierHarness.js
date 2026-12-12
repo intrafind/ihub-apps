@@ -108,11 +108,47 @@ export async function createHarness({ users: userList }) {
     'config/groups.json',
     resolveGroupInheritance({
       groups: {
+        // Signed-in users may use iFinder (`*`, as the shipped groups grant it).
         authenticated: {
           id: 'authenticated',
           name: 'Authenticated',
           inherits: ['anonymous'],
-          permissions: { apps: ['chat'], projects: true, projectSharing: true }
+          permissions: { apps: ['chat'], projects: true, projectSharing: true, integrations: ['*'] }
+        },
+        // Project users whose groups do not grant iFinder, and ones granted it by
+        // the installation id or by the definition id only.
+        noifinder: {
+          id: 'noifinder',
+          name: 'No iFinder',
+          inherits: ['anonymous'],
+          permissions: {
+            apps: ['chat'],
+            projects: true,
+            projectSharing: true,
+            integrations: ['ihub']
+          }
+        },
+        ifinderbyid: {
+          id: 'ifinderbyid',
+          name: 'iFinder by installation id',
+          inherits: ['anonymous'],
+          permissions: {
+            apps: ['chat'],
+            projects: true,
+            projectSharing: true,
+            integrations: ['ifinder']
+          }
+        },
+        ifinderbydefinition: {
+          id: 'ifinderbydefinition',
+          name: 'iFinder by definition id',
+          inherits: ['anonymous'],
+          permissions: {
+            apps: ['chat'],
+            projects: true,
+            projectSharing: true,
+            integrations: ['com.intrafind/ifinder']
+          }
         },
         anonymous: { id: 'anonymous', name: 'Anonymous', permissions: { apps: ['chat'] } },
         nocreate: {

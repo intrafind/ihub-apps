@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
@@ -211,13 +211,11 @@ export default function AdminCommandPalette() {
     };
   }, [open, openPalette, closePalette]);
 
-  // Focus input when palette opens
-  useEffect(() => {
-    if (open && inputRef.current) {
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-      });
-    }
+  // The input takes the focus in the same task that opens the palette: a layout
+  // effect runs before the browser handles the next key. Focused a frame later,
+  // the keys typed right after Cmd+K went to the page and were lost.
+  useLayoutEffect(() => {
+    if (open) inputRef.current?.focus();
   }, [open]);
 
   // Debounced entity search
