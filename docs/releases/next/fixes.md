@@ -62,6 +62,17 @@ iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
 **Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
+## Apps: the test chat no longer takes the focus from the form
+
+**For:** users
+
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Restart** still moves the focus into the test chat, and so does **Test**,
+except in the conversation view, where the test chat opens beside the conversation and the focus
+stays there.
+
 ## Projects: the add dialog and document preview work with the keyboard
 
 **For:** users
@@ -106,6 +117,14 @@ Some parts of the chat were hard to see or to use with a screen reader:
 - Small labels and badges are now at least 12 pixels in size.
 
 **Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: the search keeps the keys typed right after Cmd+K
+
+**For:** admins
+
+The admin search (Cmd+K or Ctrl+K) lost the first keys you typed right after the shortcut. Typing
+"New app" and Enter could then open another page. Everything you type after the shortcut now lands
+in the search.
 
 ## Admin: a changed rating counts once in the feedback reports
 
