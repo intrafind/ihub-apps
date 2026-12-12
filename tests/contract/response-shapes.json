@@ -2802,7 +2802,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
@@ -6286,7 +6287,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
