@@ -255,6 +255,21 @@ describe('changing a stub', () => {
     assert.deepEqual(ifinder.documentIdsOf(ID(1)), []);
   });
 
+  it('refuses to add a document for an owner whose groups no longer grant iFinder', async () => {
+    doc('doc-a');
+    h.collection(1, ADA.email);
+    const { body: stub } = await addCollection(ADA, { collectionId: ID(1) });
+    const refused = await drive(route.addItem, {
+      user: { ...ADA, groups: ['noifinder'] },
+      method: 'POST',
+      params: { projectId: stub.id },
+      body: { kind: 'ifinder-document', ref: { documentId: 'doc-a' } }
+    });
+    assert.equal(refused.statusCode, 403, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'INTEGRATION_NOT_GRANTED');
+    assert.deepEqual(ifinder.documentIdsOf(ID(1)), [], 'the collection is unchanged');
+  });
+
   it('is never shared or published, and takes no other kind of item', async () => {
     h.collection(1, ADA.email);
     const { body: stub } = await addCollection(ADA, { collectionId: ID(1) });

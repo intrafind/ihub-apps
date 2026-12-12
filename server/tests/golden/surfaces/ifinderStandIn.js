@@ -148,7 +148,8 @@ export function answer(resultSet, { method, pathname, searchParams, body }) {
             sources: resultSet.profiles.map(profile => ({
               value: Buffer.from(profile.id, 'utf8').toString('base64'),
               name: profile.name,
-              default: profile.default === true
+              // iFinder's own key; the result set files keep `default`.
+              isDefault: profile.default === true
             }))
           }
         ]

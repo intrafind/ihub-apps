@@ -33,9 +33,10 @@
  */
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { isValidId } from '../../../utils/pathSecurity.js';
+import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
 import { LockTimeoutError } from '../../../storage/errors.js';
 import iFinderService from '../../integrations/iFinderService.js';
+import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../../integrations/ifinderGrant.js';
 import smartCollections, {
   MAX_COLLECTION_DOCUMENTS,
   SMART_COLLECTIONS_ERRORS,
@@ -72,10 +73,22 @@ export const MAX_ADD_PER_CALL = MAX_DOCUMENTS;
 
 /**
  * Throw if this caller may not write to the tier at all, and return the tenant.
- * The checks, cheapest first: the tier is configured, the caller has a stable
- * principal, and a lock reaches every instance.
+ * The checks, cheapest first and all before any iFinder call: the caller's
+ * groups grant the iFinder integration (a refusal is counted as the security
+ * event `integration_not_granted`), the tier is configured, the caller has a
+ * stable principal, and a lock reaches every instance.
+ *
+ * Every write (create, rename, delete, add, remove) passes here exactly once.
+ *
+ * @param {Object} user
+ * @returns {{tenant: string}}
+ * @throws {ProjectError} `INTEGRATION_NOT_GRANTED`, `TIER_NOT_AVAILABLE` or
+ *   `IFINDER_WRITES_DISABLED`
  */
 function writeContext(user) {
+  if (!checkIFinderGrant(user)) {
+    throw new ProjectError('INTEGRATION_NOT_GRANTED', IFINDER_NOT_GRANTED_MESSAGE);
+  }
   const platform = configCache.getPlatform() || {};
   if (!iFinderTierConfigured(platform) || !principalOf(user)) {
     throw new ProjectError('TIER_NOT_AVAILABLE', 'The iFinder tier is not available to you');
@@ -323,7 +336,8 @@ export async function deleteCollection(user, collectionId) {
  */
 async function unreadableDocuments(user, collectionId, ids) {
   const readable = new Set();
-  const askable = ids.filter(id => isValidId(id));
+  // The one iFinder id rule, not `isValidId`: real ids carry `/`, `:` and `+`.
+  const askable = ids.filter(id => isIFinderDocumentId(id));
   for (let start = 0; start < askable.length; start += TITLE_BATCH) {
     const batch = askable.slice(start, start + TITLE_BATCH);
     let result;
@@ -404,6 +418,8 @@ function documentIdsOf(requests) {
 export async function addDocuments(user, projectId, requests) {
   const collectionId = collectionIdOf(projectId);
   if (!collectionId) throw new ProjectError('PROJECT_NOT_FOUND', 'Project not found');
+  // The grant (as in a user project) and the tier, before anything else.
+  writeContext(user);
   const ids = documentIdsOf(requests);
   if (ids.length === 0 || ids.length > MAX_ADD_PER_CALL) {
     throw new ProjectError(
@@ -411,7 +427,6 @@ export async function addDocuments(user, projectId, requests) {
       `Add between 1 and ${MAX_ADD_PER_CALL} documents at once`
     );
   }
-  writeContext(user);
   // Before the lock: it does not depend on the collection, and it is the slow part.
   const unreadable = await unreadableDocuments(user, collectionId, ids);
   if (unreadable.length > 0) {
