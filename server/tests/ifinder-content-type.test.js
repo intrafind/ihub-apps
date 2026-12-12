@@ -32,6 +32,7 @@ import iFinderService from '../services/integrations/iFinderService.js';
 import filesRoutes from '../routes/integrations/files.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { installationsFor } from './helpers/installedIFinder.js';
+import { idsOfQuery } from './helpers/ifinderIdQuery.js';
 import {
   isActiveContentType,
   isInlineContentType,
@@ -99,7 +100,7 @@ function standIn(req, res) {
   const url = new URL(req.url, 'http://stand-in');
   requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
   if (url.pathname === '/internal-api/v2/search') {
-    const id = /_id:"([^"]+)"/.exec(url.searchParams.get('sSearchTerm') || '')?.[1];
+    const id = idsOfQuery(url.searchParams.get('sSearchTerm') || '')?.[0];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

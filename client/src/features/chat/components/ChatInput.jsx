@@ -104,7 +104,9 @@ function ChatInput({
   onVoiceMode = null,
   voiceModeActive = false,
   // A dialog opened from the page (the usage guide) is open over the composer:
-  // finishing an answer must not pull the focus out of it.
+  // finishing an answer must not pull the focus out of it. Also a function, asked
+  // at the moment the input would take the focus (a host that decides by where the
+  // focus is then: the test chat of the app editor, see AppTestPanel).
   autoFocusSuspended = false,
   // Record (distinct from dictation onVoiceInput): the recording goes to the
   // selected model like an uploaded audio file.
@@ -735,7 +737,9 @@ function ChatInput({
   useEffect(() => {
     const turnEnded = wasProcessingRef.current && !isProcessing;
     wasProcessingRef.current = isProcessing;
-    if (isProcessing || voiceModeActiveRef.current || autoFocusSuspendedRef.current) return;
+    const suspended = autoFocusSuspendedRef.current;
+    if (isProcessing || voiceModeActiveRef.current) return;
+    if (typeof suspended === 'function' ? suspended() : suspended) return;
     if (turnEnded && !focusIsFree()) return;
     focusInputAtEnd();
     noteAutoFocus(actualInputRef.current);
