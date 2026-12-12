@@ -40,6 +40,7 @@ import {
   shouldIgnoreSSLForURL
 } from '../../utils/httpConfig.js';
 import { assertPublicTarget, createPinnedLookup } from '../../utils/ssrfGuard.js';
+import { tlsCertificateErrorCode } from '../../utils/connectionErrors.js';
 import {
   ACCESS_DENIED_CODE,
   AUTH_REQUIRED_CODE,
@@ -656,7 +657,9 @@ export async function readWebPage({
       throw error;
     }
     if (
-      /certificate|SSL/i.test(error.message) &&
+      // By code first: `httpFetch` names only the host and the code in its
+      // message (`reason: UNABLE_TO_VERIFY_LEAF_SIGNATURE`), not OpenSSL's text.
+      (tlsCertificateErrorCode(error) || /certificate|SSL/i.test(error.message)) &&
       !(shouldIgnoreSSL ?? shouldIgnoreSSLForURL(validUrl.toString()))
     ) {
       throw createError(
