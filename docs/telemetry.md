@@ -180,8 +180,9 @@ iHub handles a request carries the user of that request:
 | `clear` | `userId` with the login in clear text, as before this setting covered log lines |
 
 This applies whether telemetry is enabled or not, and a change applies to the next log line
-without a restart. A field a log call sets itself (for example the `userId` of the account an
-admin changed) is written as it is; see [Logging](logging.md#automatic-request-context-user-oauthclientid-ip).
+without a restart. Log lines that name a user themselves (a background job, a sign-in, the account
+an admin changed) follow the same mode: `user.hash`, or `target.user.hash` and the like for a second
+person; see [Logging](logging.md#logging-a-user-yourself-userlogfields).
 
 `gen_ai.conversation.id` is hashed with the same key unless the mode is `clear`. Groups are never
 exported. Rotating the encryption key (`TOKEN_ENCRYPTION_KEY` or `contents/.encryption-key`)

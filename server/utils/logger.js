@@ -5,7 +5,7 @@ import winston from 'winston';
 import { getContext } from './requestContext.js';
 import { anonymizeIp } from './ipAnonymizer.js';
 import { activeTraceIds } from '../telemetry/spans.js';
-import { getUserIdMode, userSpanAttributes } from '../telemetry/identity.js';
+import { userLogFields } from '../telemetry/identity.js';
 
 // Default log level and format (fallback if not configured)
 const DEFAULT_LOG_LEVEL = 'info';
@@ -391,8 +391,9 @@ function processLogArgs(args) {
  * overriding fields explicitly set by the caller. Returns the data unchanged
  * when called outside a request (e.g. server startup, background jobs).
  *
- * The user is written as {@link requestUserFields} allows, never in clear text
- * unless `telemetry.spans.userIdMode` is `clear`.
+ * The user is written as `userLogFields()` (`telemetry/identity.js`) names it:
+ * `user.hash` by default, never in clear text unless
+ * `telemetry.spans.userIdMode` is `clear`.
  *
  * @param {Object} logData - Structured log data.
  * @returns {Object} Log data with request context fields merged in.
@@ -402,7 +403,7 @@ function mergeRequestContext(logData) {
   if (!ctx) return logData;
 
   const merged = { ...logData };
-  for (const [field, value] of Object.entries(requestUserFields(ctx.userId))) {
+  for (const [field, value] of Object.entries(userLogFields(ctx.userId))) {
     if (merged[field] === undefined) merged[field] = value;
   }
   if (ctx.oauthClientId !== undefined && merged.oauthClientId === undefined) {
@@ -419,33 +420,6 @@ function mergeRequestContext(logData) {
     }
   }
   return merged;
-}
-
-/**
- * The fields that name the request's user on a log line. They follow
- * `telemetry.spans.userIdMode`, the setting that decides how a span names the
- * user, so a log line and a span of one user carry the same pseudonym and can
- * be correlated without the login:
- *
- * - `pseudonymised` (default, also when the setting is absent or unknown):
- *   `user.hash`, the span's pseudonym; nothing while the installation key is
- *   not loaded yet, never the clear id;
- * - `off`: no field;
- * - `clear`: `userId` in clear text, the field these lines always carried.
- *
- * `anonymous` is an id like any other here, as it is on spans. The mode and the
- * key live in `telemetry/identity.js` (set by `initTelemetry` at startup and on
- * every save of the telemetry settings, whether telemetry is enabled or not).
- *
- * @param {string|undefined|null} userId - The user id the auth chain put into the request context
- * @returns {Object} `{ userId }`, `{ 'user.hash' }` or `{}`
- */
-function requestUserFields(userId) {
-  if (userId === undefined || userId === null || userId === '') return {};
-  // `clear` keeps the field name these lines always had, so log queries on
-  // `userId` keep working for installations that choose it.
-  if (getUserIdMode() === 'clear') return { userId };
-  return userSpanAttributes(userId);
 }
 
 /**
