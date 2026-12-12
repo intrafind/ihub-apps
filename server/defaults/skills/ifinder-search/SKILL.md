@@ -3,15 +3,15 @@ name: ifinder-search
 description: >
   Search an IntraFind iFinder enterprise index through the iHub iFinder tools
   (iFinder_search, iFinder_getFields, iFinder_getFacetValues, iFinder_discover,
-  iFinder_getContent, iFinder_getMetadata, iFinder_listProfiles). Use this skill
-  whenever a question has to be answered from iFinder documents, or when a
+  iFinder_getContent, iFinder_getMetadata, iFinder_listProfiles). Use it
+  whenever a question must be answered from iFinder documents, or when a
   search returns nothing, too much, or the wrong thing and the query needs
   fixing. It covers the IntraFind query syntax — Lucene plus the `MODE/`,
   `THES/`, `ENTITY/`, `NEAR/`, `UNIT/`, `DATE/`, `NUMBER/` and `OR/` operators
   for linguistic matching, thesaurus expansion, entity and proximity search —
   when a field needs a `.keyword` suffix, filters versus query terms, how a
-  query's words combine (OR with minimum_should_match 3<-25%), which
-  way to rewrite a query after zero, too few or too many hits, facets, sorting,
+  query's words combine (OR with minimum_should_match 3<-25%), how
+  to rewrite a query after zero, too few or too many hits, facets, sorting,
   paging, finding a document the user names ("find the supplier list") when
   its file name differs, and the discovery loop for an unfamiliar corpus. Do NOT use it
   for web search or for other document sources.

@@ -384,6 +384,50 @@ export function quotaState(used, limit) {
 }
 
 /**
+ * A quota with items that are chosen but not added yet ("14 + 12 of 50"), as
+ * the usage bar's second, hatched segment shows them. The pending segment
+ * fills at most the room left in the bar; `over` says that adding all of
+ * them would pass the limit (then, and only then, the segment turns red).
+ *
+ * @param {ReturnType<typeof quotaState>} state - The quota as it is now.
+ * @param {number} pending - Items chosen but not added; anything that is not
+ *   a positive number counts as none.
+ * @returns {{pending: number, total: number, pendingRatio: number, over: boolean}}
+ *   `pendingRatio` is the pending segment's share of the bar (0 without a limit).
+ *
+ * @example
+ * pendingQuotaState(quotaState(14, 50), 12); // => { pending: 12, total: 26, pendingRatio: 0.24, over: false }
+ * pendingQuotaState(quotaState(14, 50), 38); // => { pending: 38, total: 52, pendingRatio: 0.72, over: true }
+ */
+export function pendingQuotaState(state, pending) {
+  const count = Number.isFinite(pending) && pending > 0 ? Math.floor(pending) : 0;
+  const total = state.used + count;
+  if (state.limit === null) return { pending: count, total, pendingRatio: 0, over: false };
+  const pendingRatio = Math.max(0, Math.min(1 - state.ratio, count / state.limit));
+  return { pending: count, total, pendingRatio, over: total > state.limit };
+}
+
+/**
+ * The widths of the usage bar's two segments in whole percent: the items
+ * added, and the items chosen but not added yet. Each is rounded on its own,
+ * and the pending one is cut so that the two never add up to more than 100
+ * (28.5 % + 71.5 % would otherwise round to 29 + 72).
+ *
+ * @param {ReturnType<typeof quotaState>} state - The quota as it is now.
+ * @param {ReturnType<typeof pendingQuotaState>|null} [pending] - The pending items, if any.
+ * @returns {{used: number, pending: number}} Percentages from 0 to 100.
+ *
+ * @example
+ * quotaSegmentWidths(quotaState(57, 200), pendingQuotaState(quotaState(57, 200), 143));
+ * // => { used: 29, pending: 71 }
+ */
+export function quotaSegmentWidths(state, pending = null) {
+  const used = Math.round(state.ratio * 100);
+  const pendingWidth = pending ? Math.round(pending.pendingRatio * 100) : 0;
+  return { used, pending: Math.max(0, Math.min(pendingWidth, 100 - used)) };
+}
+
+/**
  * The project's usage against the installation's limits (spec 1 §9.4).
  *
  * A user or admin project is measured by `usage.weight`, the share of

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { loadPdfjs } from '../../upload/utils/fileProcessing';
 import {
   buildPageIndex,
@@ -10,6 +11,11 @@ import {
   flattenMatches,
   matchToItemSlices
 } from '../utils/pdfPassageMatching';
+import {
+  DOCUMENT_TEXT_REGION_FOCUS_CLASS,
+  assignRef,
+  documentTextRegionProps
+} from '../utils/documentTextRegion';
 import './PdfPassageViewer.css';
 
 // Pages this far outside the viewport are pre-rendered so scrolling stays
@@ -231,9 +237,21 @@ function PdfPageSlot({ page, scale, scrollRoot, ...pageProps }) {
  * @param {Function} [props.onStateChange] called with
  *   `{ loading, numPages, totalMatches, currentMatch, error }`.
  * @param {Object} [props.controlRef] receives `{ nextMatch, previousMatch, goToPage }`.
+ * @param {((node: HTMLElement|null) => void)|{current: HTMLElement|null}} [props.regionRef]
+ *   receives the scrolling pages: a named region in the Tab order ("Document
+ *   text"), so the keyboard can scroll it and Enter / Shift+Enter step through
+ *   the highlights while it has focus; the preview focuses it once loaded.
  */
-function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlRef }) {
+function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlRef, regionRef }) {
+  const { t } = useTranslation();
   const scrollRef = useRef(null);
+  const setScrollContainer = useCallback(
+    node => {
+      scrollRef.current = node;
+      assignRef(regionRef, node);
+    },
+    [regionRef]
+  );
   const [pages, setPages] = useState([]);
   // Taken from the lazily imported pdf.js rather than a static import: the
   // `pdf` bundle chunk is deliberately on-demand (see vite.config.js), and a
@@ -424,7 +442,11 @@ function PdfPassageViewer({ data, passages, scale = 1.2, onStateChange, controlR
   }, [loading, error, pages.length, flatMatches.length, currentMatch, onStateChange]);
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-auto bg-gray-100 dark:bg-gray-900 p-4">
+    <div
+      ref={setScrollContainer}
+      {...documentTextRegionProps(t)}
+      className={`flex-1 overflow-auto bg-gray-100 dark:bg-gray-900 p-4 ${DOCUMENT_TEXT_REGION_FOCUS_CLASS}`}
+    >
       {error && <p className="text-sm text-red-600 dark:text-red-400 text-center py-8">{error}</p>}
       {!error &&
         textLayerCtor &&
