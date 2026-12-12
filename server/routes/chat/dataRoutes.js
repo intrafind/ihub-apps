@@ -852,7 +852,14 @@ export default function registerDataRoutes(app) {
         // Sharing rides on persistence: whether links can be made at all,
         // which audiences an owner may pick and the caps the form has to
         // respect. The server enforces the same caps on create.
-        sharing: chatSharingClientConfig(configCache.getFeatures(), platform)
+        sharing: chatSharingClientConfig(configCache.getFeatures(), platform),
+        // The web client sends a message through `POST /api/chats/{chatId}/messages`
+        // when this says so, and through the app chat POST otherwise (an older
+        // server, or the kill switch `platform.runs.chatOnRunService: false`, which
+        // lands on the v5.7.2 path, transport included). The rule of
+        // `chatOnRunService` in services/run/RunService.js, read here without
+        // importing the run service into the config route.
+        messagesRoute: platform?.runs?.chatOnRunService !== false
       },
       // Scheduled tasks: on only when the flag, durable chats and the
       // platform switch agree. Whether this user may create tasks is their

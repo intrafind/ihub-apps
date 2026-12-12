@@ -61,6 +61,7 @@ export const INVENTORY_PREFIXES = Object.freeze([
 export const RUN_ACCESS_ROUTE_FILES = Object.freeze([
   'server/routes/chat/feedbackRoutes.js',
   'server/routes/chat/sessionRoutes.js',
+  'server/routes/chats.js',
   'server/routes/mcpAppRoutes.js',
   'server/routes/runs.js'
 ]);
@@ -447,6 +448,15 @@ export const ROUTE_INVENTORY = Object.freeze([
         expect: statuses(202, 404, 404, 202, 404),
         declared:
           'an approval answer from another user and from an admin (server/tests/chat-messages-route.test.js); the route prepares the turn as the app chat POST does, whose three call sites with the real check are tested in server/tests/chatAnswerIntent.test.js'
+      },
+      {
+        check: 'authorizeRun',
+        intent: 'steer',
+        when: "the chat has a run and the body says onBusy: 'steer' or 'queue': the message goes to the run the chat's claim names, after the chat's own check (authorizeChat, write) passed",
+        // Another user and an admin never get past the chat's check (404).
+        expect: statuses(202, 404, 404, 202, 404),
+        declared:
+          'the owner hands a message to the running answer, another user and an admin are not found (server/tests/chat-messages-busy.test.js); the run access with the intent steer is the one of POST /api/runs/:runId/human-events, probed above'
       }
     ]
   },

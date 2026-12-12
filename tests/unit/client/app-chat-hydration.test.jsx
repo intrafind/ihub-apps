@@ -628,7 +628,9 @@ describe('a chat started from a project page', () => {
         'acme',
         chatId,
         expect.any(Array),
-        expect.objectContaining({ projectId: 'prj_case' })
+        expect.objectContaining({ projectId: 'prj_case' }),
+        // The server of this test does not offer the messages route.
+        { messagesRoute: false }
       );
     } finally {
       jest.useRealTimers();
@@ -658,7 +660,9 @@ describe('a chat started from a project page', () => {
         'acme',
         chatId,
         expect.any(Array),
-        expect.objectContaining({ projectId: 'prj_case' })
+        expect.objectContaining({ projectId: 'prj_case' }),
+        // The server of this test does not offer the messages route.
+        { messagesRoute: false }
       );
 
       // The blank turn started the chat: the URL is pinned to it and drops

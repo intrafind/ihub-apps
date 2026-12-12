@@ -949,6 +949,7 @@ function AppChat({
     conversationTitle,
     loadServerMessages,
     reattachToRun,
+    rereadStoredChat,
     resetConversationState,
     addUserMessage,
     addAssistantMessage,
@@ -1414,23 +1415,19 @@ function AppChat({
           reattachToRun(runningRunId, {
             onSettled: async () => {
               if (!owns()) return;
-              try {
-                const settled = await fetchChat(chatId);
-                if (!owns()) return;
-                // Replaces the transcript outright, placeholder included: the
-                // store now holds the assistant message this surface was
-                // rendering live, and it is the version that survives a
-                // reload.
-                loadServerMessages(Array.isArray(settled?.messages) ? settled.messages : []);
-                // The turn that just settled may have left a call waiting for a connection.
-                setPendingConnect(settled?.chat?.pendingConnect || null);
-                invalidateChatsCache();
-              } catch (err) {
-                // The live projection stays on screen. It is very probably
-                // right — this re-read only exists to close the gap between
-                // the replay and the stream.
-                console.warn('Could not re-read the settled chat:', err.message);
-              }
+              // Replaces the transcript, placeholder included: the store now
+              // holds the assistant message this surface was rendering live,
+              // and it is the version that survives a reload. The chat hook's
+              // read yields to a later one — the server may already run the
+              // next turn of a message that waited, and this read can have
+              // been served before that turn's answer was stored. It then
+              // gives the chat as the later read (a next turn's, the scheduled
+              // run's reload) found it, so the call waiting for a connection
+              // is the one that read saw.
+              const settled = await rereadStoredChat();
+              if (!owns() || !settled) return;
+              // The turn that just settled may have left a call waiting for a connection.
+              setPendingConnect(settled?.chat?.pendingConnect || null);
             }
           });
         }
@@ -1459,18 +1456,13 @@ function AppChat({
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless
   // the user moved to another chat meanwhile, whose transcript this is not.
+  // It is the chat hook's read, as every read after a turn: it yields to a
+  // later one (a re-attach's or a next turn's), and keeps what was sent or
+  // deleted while it was out.
   const reloadScheduledRunChat = useCallback(async () => {
     if (!chatId) return;
-    const requestedChatId = chatId;
-    try {
-      const result = await fetchChat(requestedChatId);
-      if (currentChatIdRef.current !== requestedChatId) return;
-      loadServerMessages(Array.isArray(result?.messages) ? result.messages : []);
-      invalidateChatsCache();
-    } catch (err) {
-      console.warn('Could not re-read the chat after its scheduled run:', err.message);
-    }
-  }, [chatId, loadServerMessages]);
+    await rereadStoredChat();
+  }, [chatId, rereadStoredChat]);
 
   // A finished turn is what changes the chat list: a brand-new chat appears in
   // it, an existing one moves to the top and may have gained a derived title,

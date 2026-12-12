@@ -33,6 +33,8 @@ import { ADMIN, OTHER, TOOLS_APP, USER } from '../config/agents-scenario.mjs';
  *   as it is;
  * - the strip works by keyboard with four items at 320 px in German, the page
  *   keeps one announcer region, and a removed item is never read;
+ * - a message posted to the busy chat with `onBusy: 'queue'` is answered with 202
+ *   and waits in the strip, after a reload too;
  * - only the chat's owner sends into the run;
  * - the states pass axe (WCAG 2.2 AA, critical and serious).
  *
@@ -290,6 +292,57 @@ test.describe('A message while iHub is working', () => {
       await expect(shown(page, `E2E released: ${key}`)).toBeVisible({ timeout: 15_000 });
       await expect(nextAnswer).toBeVisible();
       await expect(visible(transcript(page).getByText(later, { exact: true }))).toHaveCount(1);
+    }
+  );
+
+  test(
+    'a message sent to the busy chat with onBusy "queue" is answered with 202 and waits in the strip',
+    { tag: '@gate' },
+    async ({ page }) => {
+      await signInPage(page, USER);
+      await openApp(page, TOOLS_APP);
+      const key = `busy-${crypto.randomUUID().slice(0, 8)}`;
+      await startHeldTurn(page, `e2e-hang:${key}`, key);
+      const chatId = new URL(page.url()).pathname.split('/').at(-1);
+      const post = (content, extra = {}) =>
+        page.request.post(`/api/chats/${chatId}/messages`, {
+          data: {
+            appId: TOOLS_APP,
+            message: { role: 'user', content, messageId: `msg-${crypto.randomUUID()}` },
+            ...extra
+          }
+        });
+
+      // Without onBusy the busy chat refuses the message and names its run.
+      const refused = await post(unique('Too early'));
+      expect(refused.status()).toBe(409);
+      const problem = await refused.json();
+      expect(problem.code).toBe('CHAT_BUSY');
+
+      const later = unique('Then list the sources');
+      const queued = await post(later, { onBusy: 'queue' });
+      expect(queued.status(), await queued.text()).toBe(202);
+      const body = await queued.json();
+      expect(body.runId).toBe(problem.details.runId);
+      expect(queued.headers().location).toBe(`/api/runs/${body.runId}`);
+
+      // The chat lists it, and the page shows it after a reload, from the server alone.
+      const read = await (await page.request.get(`/api/chats/${chatId}`)).json();
+      expect(read.pending).toEqual([
+        expect.objectContaining({ id: body.id, kind: 'send_after', text: later })
+      ]);
+      await page.reload();
+      await expect(pendingItems(page)).toHaveCount(1, { timeout: 15_000 });
+      await expect(pendingItems(page).first()).toContainText(
+        `Will be sent as the next message: ${later}`
+      );
+      const run = await (await page.request.get(`/api/runs/${body.runId}`)).json();
+      expect(run).toMatchObject({ state: 'running', endReason: null });
+
+      await stub.release(key);
+      await expect(shown(page, `E2E released: ${key}`)).toBeVisible({ timeout: 30_000 });
+      await expect(shown(page, `E2E reply to: ${later}`)).toBeVisible({ timeout: 30_000 });
+      await expect(pendingItems(page)).toHaveCount(0);
     }
   );
 
