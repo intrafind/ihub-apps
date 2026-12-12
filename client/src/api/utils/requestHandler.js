@@ -84,6 +84,9 @@ export const handleApiResponse = async (
           timestamp: new Date().toISOString()
         };
 
+        // A request its caller cancelled is not an error: nobody waits for it.
+        if (enhancedError.isCancelled) throw enhancedError;
+
         console.error(`API Error: ${enhancedError.originalMessage}`, {
           status: enhancedError.status,
           userFriendlyMessage: enhancedError.message,

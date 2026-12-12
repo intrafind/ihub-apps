@@ -67,6 +67,11 @@ describe.each([
     const res = await request(createTestApp(cors)).get('/api/probe').set('Origin', ORIGIN);
     expect(exposed(res)).toEqual(expect.arrayContaining(['etag', 'content-disposition']));
   });
+
+  test('Given a cross-origin caller, when a response arrives, then it may read X-Request-Id', async () => {
+    const res = await request(createTestApp(cors)).get('/api/probe').set('Origin', ORIGIN);
+    expect(exposed(res)).toContain('x-request-id');
+  });
 });
 
 test('an admin list that already names the headers does not repeat them', async () => {

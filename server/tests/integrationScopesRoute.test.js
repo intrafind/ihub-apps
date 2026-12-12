@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import http from 'node:http';
 import request from 'supertest';
 import configCache from '../configCache.js';
 import iFinderService from '../services/integrations/iFinderService.js';
@@ -159,5 +160,46 @@ describe('integration scope routes', () => {
       ifinder.scopes.map(scope => scope.id),
       ['searchprofile-standard']
     );
+  });
+
+  // The profile read now ends with the caller's signal instead of offering
+  // the defaults (S1b, T1). A client that leaves the scope list must then end
+  // quietly: no 500 logged for a socket nobody reads.
+  it('Given the profile read is running, when the client leaves, then the route ends without an error', async () => {
+    let started;
+    const reading = new Promise(resolve => (started = resolve));
+    iFinderSearchProfiles.getUserSearchProfiles = ({ signal }) =>
+      new Promise((_resolve, reject) => {
+        started();
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    const errors = [];
+    let settled;
+    const routeEnded = new Promise(resolve => (settled = resolve));
+    const app = appFor(USER);
+    app.use((error, _req, res, _next) => {
+      errors.push(error);
+      res.status(500).end();
+    });
+    const server = http.createServer((req, res) => {
+      res.on('close', () => setTimeout(settled, 50));
+      app(req, res);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const client = http.get({
+        host: '127.0.0.1',
+        port: server.address().port,
+        path: '/api/integrations/scopes?appId=ifinder-search'
+      });
+      client.on('error', () => {});
+      await reading;
+      client.destroy();
+      await routeEnded;
+      assert.deepEqual(errors, []);
+    } finally {
+      server.closeAllConnections?.();
+      await new Promise(resolve => server.close(resolve));
+    }
   });
 });
