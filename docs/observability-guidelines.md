@@ -136,6 +136,13 @@ These hold for every signal: span attributes, span events, metric labels, resour
   `console.*`.
 - A log line is for detail you need for one case. A rate or a count is a metric; do not count log lines.
 - Log lines inside a request carry the trace id so logs and traces can be joined.
+- Every log line names a user as `telemetry.spans.userIdMode` allows (`user.hash` by default). Inside a request the
+  logger adds the request's user from the context: pass nothing. A call site that names a user itself spreads
+  `...userLogFields(id)` from `server/telemetry/identity.js`, or `userLogFields(id, 'target')` for a second person; never
+  `userId`, `username`, `email` or a login in the fields or the message, since a caller's field is written as it is.
+  Service code that admins or jobs call for another account names it with a role (`account`); a system actor (`dcr`,
+  `agent:<id>`, …) goes in clear as `actorKind` (`actorLogFields()`), never hashed.
+  `server/tests/log-user-fields-guard.test.js` enforces it ([Logging](logging.md#logging-a-user-yourself-userlogfields)).
 - The privacy rules of [§5](#5-privacy-and-security) apply to log lines as well.
 
 ## 7. Context propagation
@@ -186,7 +193,8 @@ Issue #4008 brought the existing code to these rules. What exists to build on:
   (turn, tool, workflow, job, retrieval, extraction, inference, MCP, A2A). The LLM call
   (`GenAIInstrumentation.js`) and the tool call (`AgentLoop._executeOne`) are the references to copy.
 - **Identity:** `server/telemetry/identity.js` (`userSpanAttributes`, `conversationSpanAttributes`),
-  following `telemetry.spans.userIdMode` (default `pseudonymised`).
+  following `telemetry.spans.userIdMode` (default `pseudonymised`). The logger uses it for the user
+  it adds to every request log line, so a log line carries the same `user.hash` as the span.
 - **Startup:** `server/instrumentation.mjs` (`node --import`) starts the SDK before the app, so
   HTTP and Express are instrumented and an incoming `traceparent` is honoured.
 - **Metrics:** `ihub.surface`, `ihub.client.channel` (`telemetry/channel.js`), `ihub.turns` with

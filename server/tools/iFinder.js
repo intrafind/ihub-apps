@@ -126,7 +126,11 @@ export function zeroHitHint({ query, filter } = {}, { fixed = false } = {}) {
  */
 export async function search(params) {
   return withSearchProfileName(params, async (scoped, scope) => {
-    const result = await iFinderService.search(scoped);
+    // A search the AI runs is what iFinder's query log is for, so the model
+    // cannot switch the log off: a `queryLogging` among its arguments is dropped
+    // and the search keeps the default.
+    const { queryLogging: _ignoredQueryLogging, ...searchParams } = scoped;
+    const result = await iFinderService.search(searchParams);
     if (result && typeof result === 'object' && !result.error && result.totalFound === 0) {
       return { ...result, hint: zeroHitHint(scoped, scope) };
     }
