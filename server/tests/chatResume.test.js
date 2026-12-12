@@ -16,6 +16,9 @@ import { createStreamState, reduceRunEvent, getRun } from '../../shared/run/runR
 import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
 import { clients, writeStreamStart } from '../sse.js';
 import { buildChatResume } from '../services/chat/chatResume.js';
+import { abortCause } from '../services/chat/abortCause.js';
+import { activityOfLedger, rebuildRunActivity } from '../services/chat/runActivity.js';
+import { Hold, runWithHold } from '../services/run/jobs/fencing.js';
 import runLog, { newRunId } from '../services/loop/RunLog.js';
 import { RunStreamEmitter, projectLedgerEvent } from '../services/loop/RunStream.js';
 import {
@@ -355,5 +358,97 @@ describe('partial run state', () => {
       ],
       truncated: false
     });
+  });
+});
+
+describe('late records of a holder that was taken over', () => {
+  /** A hold of `epoch` over a store whose highest epoch is 2 (`fencing.js`). */
+  const holdOf = (runId, epoch) =>
+    new Hold({ runId, epoch, store: { highestEpoch: async () => 2 }, retryMs: 0 });
+
+  /**
+   * A's run (epoch 1) taken over by B (epoch 2): B's `run/resumed`, then A's
+   * late answer and its abort (seq above the marker), then B's step.
+   */
+  async function takenOver(chatId) {
+    const turn = await startTurn(chatId);
+    const holdA = holdOf(turn.runId, 1);
+    const holdB = holdOf(turn.runId, 2);
+    await runWithHold(holdB, () =>
+      runLog.append(turn.runId, RUN_LOG_EVENTS.RUN_RESUMED, { attempt: 2, reason: 'takeover' })
+    );
+    await runWithHold(holdA, async () => {
+      await expect(holdA.check('runEnd')).rejects.toThrow();
+      runLog.append(turn.runId, RUN_LOG_EVENTS.TOOL_CALL, {
+        step: 0,
+        callId: 'call_late',
+        toolId: 'late_tool',
+        name: 'late_tool',
+        args: {}
+      });
+      runLog.append(turn.runId, RUN_LOG_EVENTS.MESSAGE_ASSISTANT, {
+        step: 0,
+        content: 'late answer',
+        toolCalls: [],
+        finishReason: 'stop'
+      });
+      runLog.endRun(turn.runId, {
+        status: 'aborted',
+        finishReason: 'aborted',
+        cause: abortCause('lease_lost')
+      });
+    });
+    await runWithHold(holdB, async () => {
+      runLog.append(turn.runId, RUN_LOG_EVENTS.TOOL_CALL, {
+        step: 1,
+        callId: 'call_kept',
+        toolId: 'kept_tool',
+        name: 'kept_tool',
+        args: {}
+      });
+      turn.complete(1, 'kept answer');
+    });
+    await runLog.flush();
+    return turn;
+  }
+
+  test('the chat resume, the paged journal and the rebuilt activity leave them out', async () => {
+    const chatId = 'chat-resume-late-records';
+    const turn = await takenOver(chatId);
+    const raw = await runLog.readEvents(turn.runId);
+    expect(raw.filter(e => e.epoch === 1)).toHaveLength(3);
+
+    const stream = await reattach(chatId, turn.runId, 0);
+    stream.close();
+    const frames = stream.frames();
+    expect(frames.filter(f => f.type === 'run/ended')).toHaveLength(0);
+    expect(JSON.stringify(frames)).not.toContain('late answer');
+    expect(JSON.stringify(frames)).toContain('kept answer');
+    expect(JSON.stringify(frames)).not.toContain('call_late');
+    const run = runOf(frames, turn.runId);
+    expect(run.status).not.toBe('aborted');
+
+    // Paged one record at a time: every kept record once, no late one.
+    const kept = [];
+    let afterSeq = 0;
+    for (;;) {
+      const page = await runLog.readEvents(turn.runId, { afterSeq, limit: 1, dropLate: true });
+      if (page.length === 0) break;
+      kept.push(...page);
+      afterSeq = page.at(-1).seq;
+    }
+    expect(kept.map(e => e.type)).toEqual([
+      RUN_LOG_EVENTS.RUN_START,
+      RUN_LOG_EVENTS.RUN_RESUMED,
+      RUN_LOG_EVENTS.TOOL_CALL,
+      RUN_LOG_EVENTS.MESSAGE_ASSISTANT
+    ]);
+    expect(kept.every(e => e.epoch !== 1)).toBe(true);
+
+    const activity = await rebuildRunActivity(runLog, turn.runId);
+    // The late call is in the raw journal's activity, not in the rebuilt one.
+    expect(JSON.stringify(activityOfLedger(turn.runId, raw))).toContain('call_late');
+    expect(JSON.stringify(activity)).toContain('call_kept');
+    expect(JSON.stringify(activity)).not.toContain('call_late');
   });
 });

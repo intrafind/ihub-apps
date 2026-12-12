@@ -11,7 +11,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { jobRunState, runStateOf, stateOfLedgerStatus } from '../../services/run/runState.js';
+import {
+  isJobStalled,
+  jobRunState,
+  runStateOf,
+  stateOfLedgerStatus
+} from '../../services/run/runState.js';
 
 const jobsOf = job => ({ isJobRunId: () => true, read: async () => job });
 const noJobs = { isJobRunId: () => true, read: async () => null };
@@ -71,6 +76,26 @@ describe('runStateOf: a stored job', () => {
       needs: [],
       endReason: 'JOB_INTEGRITY'
     });
+  });
+
+  it('a running job whose holder missed two heartbeats reads as stalled; a stop requested as cancelRequested', () => {
+    const now = Date.parse('2026-12-01T10:00:00.000Z');
+    const running = beatAt => ({
+      head: { runId: 'chat-1' },
+      latest: { state: 'running', attempt: 1, heartbeatAt: beatAt },
+      state: 'running'
+    });
+    const options = { now, heartbeatMs: 45_000 };
+    assert.equal(isJobStalled(running('2026-12-01T09:59:00.000Z'), options), false, '60 s');
+    assert.equal(isJobStalled(running('2026-12-01T09:58:20.000Z'), options), true, '100 s');
+    assert.equal(jobRunState(running('2026-12-01T09:58:20.000Z'), options).stalled, true);
+    assert.equal('stalled' in jobRunState(running('2026-12-01T09:59:50.000Z'), options), false);
+    const waiting = { ...running('2026-12-01T09:00:00.000Z'), state: 'waiting' };
+    assert.equal(isJobStalled(waiting, options), false, 'only a running job can stall');
+    const stopping = { ...running('2026-12-01T09:59:50.000Z'), cancelRequested: true };
+    assert.equal(jobRunState(stopping, options).cancelRequested, true);
+    const ended = { ...stopping, state: 'cancelled', latest: { state: 'cancelled' } };
+    assert.equal('cancelRequested' in jobRunState(ended, options), false, 'an ended run is not');
   });
 
   it('a head that is gone is no job: the ledger answers', async () => {

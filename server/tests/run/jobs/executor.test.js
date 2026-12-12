@@ -744,7 +744,7 @@ describe('the ground `exited`', () => {
     assert.equal(await executor._defaultGround(`${BOOT}:2:4103`), null);
   });
 
-  it('a live worker paused past the takeover time keeps its run, its slot, and is the only holder', async () => {
+  it('a live worker paused past the takeover time: its run is taken over and settled (it cannot be resumed); the holder changes nothing when it continues', async () => {
     platform.runs.unattended.maxConcurrent = 1;
     const clock = createFakeClock();
     const hosts = probe();
@@ -756,24 +756,41 @@ describe('the ground `exited`', () => {
     await gate.started;
     const queued = specOf();
     await observer.submit(queued);
-    await observer.sweep();
+    const first = await observer.sweep();
+    assert.deepEqual(first.takenOver, [], 'one sighting is no takeover');
     clock.advance(10 * 60 * 1000); // far past takeoverMs, no heartbeat
     const report = await observer.sweep();
-    assert.deepEqual(report.interrupted, []);
-    assert.deepEqual(report.silent, [spec.runId], 'logged, never acted on');
+    assert.deepEqual(report.silent, [spec.runId]);
+    assert.deepEqual(report.takenOver, [spec.runId]);
+    await until(
+      async () => (await stateOf(observer, spec.runId)) === 'failed',
+      'the silent run to be settled',
+      [observer]
+    );
     const job = await observer.store.read(spec.runId);
-    assert.equal(job.state, 'running');
-    assert.equal(job.latestEpoch, 1, 'no epoch above the holder');
-    assert.equal((await slotsOf(observer))[0].runId, spec.runId);
-    assert.equal(await stateOf(observer, queued.runId), 'queued');
+    assert.equal(job.latestEpoch, 2, 'a settle epoch above the holder');
+    assert.equal(job.latest.endState.code, 'INTERRUPTED');
+    assert.deepEqual(hosts.ended, [[spec.runId, 'INTERRUPTED']]);
+    // The slot went to the queued run, which runs now.
+    await observer.sweep();
+    await until(async () => (await stateOf(observer, queued.runId)) === 'done', 'the queued run', [
+      observer
+    ]);
+    // The holder continues: it writes nothing, not even into its own epoch
+    // (the higher one supersedes it), and gives back nothing.
     gate.release();
-    await until(async () => (await stateOf(holder, spec.runId)) === 'done', 'the held run');
+    await until(async () => holder.describe().held.length === 0, 'the holder to return');
+    const after = await observer.store.read(spec.runId);
+    assert.equal(after.latestEpoch, 2);
+    assert.equal(after.state, 'failed', 'the job ends as the settle says');
+    const own = await documents.get(RUN_CLAIMS_NAMESPACE, epochKey(spec.runId, 1));
+    assert.deepEqual([own.data.state, own.data.endState], ['running', null]);
     assert.deepEqual(
       hosts.executed.filter(id => id === spec.runId),
-      [spec.runId]
+      [spec.runId],
+      'run once'
     );
-    await observer.sweep();
-    await until(async () => (await stateOf(observer, queued.runId)) === 'done', 'the queued run');
+    assert.deepEqual(await slotsOf(observer), []);
   });
 
   it('forgets the heartbeat observation of a run once it ended', async () => {
@@ -1175,7 +1192,7 @@ describe('pickup after a restart (resumable runs)', () => {
     assert.equal((await workerB.store.read(theirs.runId)).latestEpoch, 1);
   });
 
-  it('a live holder paused past the takeover time is neither picked up nor settled', async () => {
+  it('a live holder paused past the takeover time is taken over and continued once; the holder is fenced', async () => {
     const clock = createFakeClock();
     const hosts = probe();
     const holder = executorOf(A, { hosts, clock });
@@ -1189,13 +1206,20 @@ describe('pickup after a restart (resumable runs)', () => {
     const report = await observer.sweep();
     assert.deepEqual(report.pickedUp, []);
     assert.deepEqual(report.interrupted, []);
-    assert.deepEqual(report.silent, [spec.runId]);
+    assert.deepEqual(report.takenOver, [spec.runId]);
+    await until(
+      async () => (await stateOf(observer, spec.runId)) === 'done',
+      'the taken-over run',
+      [observer]
+    );
     const job = await observer.store.read(spec.runId);
-    assert.equal(job.state, 'running');
-    assert.equal(job.latestEpoch, 1, 'no further epoch');
+    assert.equal(job.latestEpoch, 2);
+    assert.equal(job.latest.reason, 'takeover');
+    assert.equal(job.latest.attempt, 2);
+    assert.deepEqual(hosts.resumes.at(-1), [spec.runId, { attempt: 2, reason: 'takeover' }]);
     gate.release();
-    await until(async () => (await stateOf(holder, spec.runId)) === 'done', 'the held run');
-    assert.deepEqual(hosts.executed, [spec.runId], 'finished by its only holder');
+    await until(async () => holder.describe().held.length === 0, 'the holder to return');
+    assert.equal((await observer.store.read(spec.runId)).state, 'done', 'as epoch 2 says');
   });
 
   it('SIGTERM: a run that cannot be resumed still ends as it did', async () => {

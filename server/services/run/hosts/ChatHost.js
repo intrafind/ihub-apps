@@ -70,6 +70,8 @@ import {
   settleAssistantTurn,
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
+import { answerRecordOf, summaryOfAnswer } from '../../chat/chatAnswerClaim.js';
+import { HOLDER_UNKNOWN, currentHold } from '../jobs/fencing.js';
 import {
   chatTurnSeam,
   chatToolSeam,
@@ -106,7 +108,13 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
-import { RUN_AGAIN_CODES, chatFileLookup, planResume, planRunAgain } from '../jobs/resume.js';
+import {
+  RUN_AGAIN_CODES,
+  chatFileLookup,
+  finalAnswerRecord,
+  planResume,
+  planRunAgain
+} from '../jobs/resume.js';
 import { describeEndState } from '../jobs/claim.js';
 import {
   ATTENTION_RESOLUTIONS,
@@ -1661,9 +1669,21 @@ export class ChatHost {
     // The reverse window — a released document while the ledger has not
     // ended — costs nothing: a document that is not `running` is never
     // reattached to in the first place.
+    //
+    // A turn that runs as a job checks its hold first (`run/jobs/fencing.js`):
+    // a holder that was taken over still ends its journal (a late record) but
+    // leaves the run's summary to the new holder (`RunLog.append`). Its end
+    // carries the answer as the chat stores it: the record an answer claim
+    // names, so every writer of the answer stores the same content
+    // (`chatAnswerClaim.js`).
+    const hold = currentHold();
+    if (hold) await hold.check('runEnd').catch(() => {});
     svc._endLedgerRun(runId, {
       status: outcome.status,
       finishReason: outcome.finishReason,
+      ...(hold && outcome.status === 'completed' && typeof outcome.content === 'string'
+        ? { answer: answerRecordOf(outcome) }
+        : {}),
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,
       error: outcome.errorInfo || outcome.error || undefined,
@@ -1770,7 +1790,14 @@ export class ChatHost {
     }
     // What the run did before the restart: stored with its answer.
     turn.resumeEvents = adopted.events;
-    if (adopted.ended) return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    if (adopted.ended) {
+      // The journal ended with an answer the chat does not hold yet (its
+      // holder stopped, or was taken over, before it stored it): nothing is
+      // left to ask the model, the answer is stored (`chatAnswerClaim.js`).
+      const answer = finalAnswerRecord(adopted.events);
+      if (answer) return this._resumeAnswered(turn, answer);
+      return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    }
     turn.resumeJournaled = true;
     const plan = await planResume({
       events: adopted.events,
@@ -1976,6 +2003,35 @@ export class ChatHost {
   }
 
   /**
+   * A run continued after a restart or a takeover whose journal ended with an
+   * answer: that answer is stored (the content of the record the answer claim
+   * names, `chatAnswerClaim.js`) and the turn ends as completed. Nothing runs.
+   *
+   * @private
+   */
+  async _resumeAnswered(turn, record) {
+    logger.info('A run continued after its answer was recorded; the answer is stored', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId
+    });
+    // Its text, sources and provenance, as the holder that wrote it stored them.
+    const summary = summaryOfAnswer(record);
+    if (turn.persist?.repository && turn.chatId) {
+      await settleAssistantTurn({
+        repository: turn.persist.repository,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        summary,
+        clientConnected: hasChatClient(turn.chatId),
+        onlyIfUnanswered: true,
+        runLog: this.svc.runLog
+      });
+    }
+    return { runId: turn.runId, ...summary };
+  }
+
+  /**
    * The bug path: the loop never throws for model or tool failures.
    *
    * @private
@@ -1996,8 +2052,13 @@ export class ChatHost {
     const internal = { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' };
     // `_finishTurn` never ran, so nothing else releases the chat: without
     // this it stays `running` with a live `activeRunId` forever.
+    // Whether this process still holds the run could not be read
+    // (`HolderUnknownError`): nothing is stored on an unknown hold. The chat
+    // stays the run's; the holder that continues it, or its resume, stores
+    // the answer the journal holds (`_resumeAnswered`) or ends it.
+    const holderUnknown = error?.code === HOLDER_UNKNOWN;
     try {
-      if (persist) {
+      if (persist && !holderUnknown) {
         await materializeAssistantTurn({
           repository: persist.repository,
           chatId,

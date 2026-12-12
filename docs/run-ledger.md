@@ -180,6 +180,30 @@ Exactly one part of the server settles a run: a stored run is continued or ended
 executor; the chat's crash recovery (`chatRecovery.js`) only settles runs no stored run continues,
 and the chat retention sweep never deletes a chat while its stored run is not final.
 
+**Takeover and late records.** A run whose process stopped responding without ending is continued
+by another process of the server after `platform.runs.takeoverMs`
+([Background Runs](background-runs.md#a-server-process-that-stops-responding)). Every record a
+stored run writes names its `epoch` (which claim of the run wrote it), and the first record of the
+process that continues it is `run/resumed` with `reason: "takeover"` and its own epoch. The old
+process may come back and write on before it stops at its next step; its records carry the lower
+epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
+found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
+the same way. An end the old process writes after it learned that it was taken over (`run/end`
+marked `holdLost: true`, whatever its status: the `lease_lost` abort, or the error of a model call
+that failed while it stalled) is late as well when it landed before that `run/resumed`: it never
+ends the run the new process continues. An end the old process wrote before it knew of the takeover
+stands (a completed answer is stored, not asked for again). The late end of the old process
+stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
+the end of the process that continued. What is replayed to a client leaves late records out as well:
+`GET /api/runs/{runId}/events` (both views; the cursor pages the kept records), the ledger frames
+of a chat that reconnects to a running answer, and the activity rebuilt for an answer whose process
+stopped. The evidence record lists them apart. Which answer
+the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
+journal record that is the answer, the `run/end` of the completed run, which carries the answer as
+the chat stores it (`answer`: the text with its citation markers, the stored sources and the
+structured output). Every process that stores the answer of the run stores that record, once, under
+the message id `<runId>-answer`.
+
 ## Journals of finished runs
 
 The ledger is the **journal of active runs**. Once a chat turn or a `/v1/chat/completions` /

@@ -210,6 +210,10 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let runJobSweepHistogram = null;
+let runJobQueuedHistogram = null;
+let runJobStuckGauge = null;
+/** Running runs of other holders this process's last sweep saw silent past the takeover time. */
+let runJobsStuck = 0;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -1313,7 +1317,13 @@ export const RUN_JOB_EVENTS = Object.freeze([
   'recovered',
   'slot_freed',
   'released',
-  'picked_up'
+  'picked_up',
+  // The takeover (`RunExecutor`, `fencing.js`): a silent holder's job was
+  // taken over; a holder found at a chokepoint that it was taken over; and
+  // such a holder had a model call out after its last check (a stale call).
+  'taken_over',
+  'lease_lost',
+  'stale_call'
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
@@ -1427,6 +1437,20 @@ function initializeOperationsInstruments(meter) {
     description: 'Duration of one sweep of the run executor over the admission records',
     unit: 's',
     advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
+  });
+  runJobQueuedHistogram = meter.createHistogram('ihub.run_job.queued.duration', {
+    description:
+      'How long a run waited in the queue before a process claimed it (from its admission, its wake, or when it was put back)',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  runJobStuckGauge = meter.createObservableGauge('ihub.run_job.stuck', {
+    description:
+      'Running runs whose holder showed no sign of life for the takeover time, as the last sweep of this process saw them (per process: max across workers)',
+    unit: '{run}'
+  });
+  runJobStuckGauge.addCallback(result => {
+    result.observe(runJobsStuck);
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1630,6 +1654,33 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/**
+ * Record how long a run waited in the queue before it was claimed.
+ *
+ * @param {string} [kind] - The job's kind; anything else is `other`
+ * @param {number} seconds
+ */
+export function recordRunQueued(kind, seconds) {
+  if (!runJobQueuedHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'run.kind': inSet(kind, RUN_JOB_KIND_SET) };
+  safely('run job queued', () => runJobQueuedHistogram.record(seconds, labels));
+}
+
+/**
+ * The running runs of other holders this process's sweep found silent past
+ * the takeover time (they are taken over). A gauge: the last sweep's count.
+ *
+ * @param {number} count
+ */
+export function setRunsStuck(count) {
+  runJobsStuck = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+}
+
+/** Tests: the count {@link setRunsStuck} keeps. */
+export function runsStuckForTests() {
+  return runJobsStuck;
 }
 
 /**

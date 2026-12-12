@@ -44,6 +44,7 @@ import {
   inBackground,
   sha256Hex
 } from './ChatEvidenceRepository.js';
+import { dropLateRecords } from '../run/jobs/fencing.js';
 
 export { EVIDENCE_VERSION, evidenceWritesSettled } from './ChatEvidenceRepository.js';
 
@@ -217,7 +218,9 @@ export async function buildEvidence({
   artifacts = [],
   maxContentBytes
 }) {
-  const events = await runLog.readEvents(runId);
+  // What a process wrote after another one took the run over is not part of
+  // the run; the record lists it as late (`run/jobs/fencing.js`).
+  const { events, late } = dropLateRecords(await runLog.readEvents(runId));
   const collector = new ItemCollector(maxContentBytes);
   const calls = [];
   const callsByRequest = new Map();
@@ -518,6 +521,10 @@ export async function buildEvidence({
     steers: steers.length > 0 ? steers : undefined,
     resumes: resumes.length > 0 ? resumes : undefined,
     reruns: reruns.length > 0 ? reruns : undefined,
+    late:
+      late.length > 0
+        ? late.map(event => compact({ seq: event.seq, type: event.type, epoch: event.epoch }))
+        : undefined,
     errors: errors.length > 0 ? errors : undefined,
     knowledge,
     truncated: collector.truncated.size > 0 ? [...collector.truncated.values()] : undefined
