@@ -21,6 +21,7 @@ import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
+import { useIFinderFolderTree } from '../hooks/useIFinderFolderTree';
 import { canSelectHit, useSelection } from '../hooks/useSelection';
 import { useDestinationAdd } from '../hooks/useDestinationAdd';
 import { canAddWithoutReview } from '../review/checks';
@@ -32,7 +33,7 @@ import {
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
-import { chipsOf } from '../filters';
+import { chipsOf, folderNodeOf } from '../filters';
 import { effectiveSortOf, keepsOpenQuery } from '../review/savedSearch';
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
@@ -142,9 +143,9 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
 /**
  * The iFinder browser's select step (plan S6b core; frontend.md 1.1–1.13):
  * search in a profile, filter, page through the results, preview, and
- * collect a selection across pages and profiles. The review step, the add
- * itself and the folder tree come later (S6c, S8); S6c renders this inside
- * the add dialog's `ifinder` tab and passes the dialog's layout callbacks.
+ * collect a selection across pages and profiles, review and add it (S6c),
+ * keep the search (S7), filter by folder (S8). S6c renders this inside the
+ * add dialog's `ifinder` tab and passes the dialog's layout callbacks.
  *
  * **A user change starts over.** Everything the browser holds — the search
  * and its hits, the profile listing, the profile configs, the facet values,
@@ -318,6 +319,21 @@ function IFinderBrowserForUser({
     facetId => config.config?.facets.find(facet => facet.id === facetId)?.label ?? facetId,
     [config.config]
   );
+  // The folder facet (S8): the profile's first tree facet, unless E1 says the
+  // installation cannot list folders (`capabilities.tree: false`). Its tree
+  // lives here, not in the panel, so the loaded folders outlive the phone's
+  // filter sheet and the rail folding away: each folder is asked once.
+  const treeFacet =
+    listing?.capabilities.tree === false
+      ? null
+      : (config.config?.facets.find(facet => facet.kind === 'tree') ?? null);
+  const folderTree = useIFinderFolderTree({
+    profileId: search.profileId,
+    facetId: treeFacet?.id ?? null,
+    q: search.submittedQuery.trim(),
+    filters: search.filters,
+    lang
+  });
   /**
    * The label of the order a kept search reads in, from the profile's sort
    * options; none for an open query without one (the chat's question is read
@@ -354,7 +370,12 @@ function IFinderBrowserForUser({
           query: settled.q,
           profile: profileName
         })
-      : `${countTextOf(t, { q: '', total: settled.total, profileName })}.`;
+      : `${countTextOf(t, {
+          q: '',
+          total: settled.total,
+          profileName,
+          folder: folderNodeOf(settled.filters)
+        })}.`;
     const filterLabels = chipsOf(settled.filters).map(chip => chipLabelOf(t, chip, facetLabelOf));
     announce(
       filterLabels.length > 0
@@ -915,9 +936,18 @@ function IFinderBrowserForUser({
   // The restore offer waits until the browser can be searched in.
   const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
+  const shownFolder = folderNodeOf(search.shown?.filters ?? []);
   const countText = useMemo(
-    () => (search.ran ? countTextOf(t, { q: search.ran.q, total: search.total, profileName }) : ''),
-    [search.ran, search.total, profileName, t]
+    () =>
+      search.ran
+        ? countTextOf(t, {
+            q: search.ran.q,
+            total: search.total,
+            profileName,
+            folder: shownFolder
+          })
+        : '',
+    [search.ran, search.total, profileName, shownFolder, t]
   );
 
   // One facet panel, mounted once: in the rail, behind "Filters (n)", or in the
@@ -948,6 +978,15 @@ function IFinderBrowserForUser({
         q: search.submittedQuery.trim(),
         lang
       }}
+      folder={
+        treeFacet
+          ? {
+              facet: treeFacet,
+              tree: folderTree,
+              onSelect: node => search.setTreeNode(treeFacet.id, node)
+            }
+          : null
+      }
     />
   );
   const facetPanel = hasSearched && (railShown || filtersOpen) && renderFacetPanel();
