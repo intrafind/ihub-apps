@@ -24,6 +24,9 @@
  *  - failures can be injected: a status for every write (`writeStatus`), a write
  *    that is applied for the first N documents and then fails (`failAfter`), and
  *    one that is applied but whose answer is lost (`dropAnswer`).
+ *  - the configuration action (`/internal-api/v2/search?action=getconfiguration`)
+ *    lists the search profiles set with `setSearchProfiles(ids)`; without them it
+ *    answers 404, so the user's profile list cannot be read (the default).
  *
  * Every request is recorded in `requests`, so a test can say what was asked,
  * with which principal and scope, and that nothing was asked at all.
@@ -39,6 +42,7 @@ import jwt from 'jsonwebtoken';
 
 const COLLECTIONS = '/public-api/smart-collections/api/v1/smart-collections';
 const RETRIEVAL = '/public-api/retrieval/api/v1/search-profiles/';
+const CONFIGURATION = '/internal-api/v2/search';
 
 /** A self-signed certificate for `127.0.0.1` and `localhost`, or null without openssl. */
 export function selfSignedCertificate() {
@@ -137,6 +141,11 @@ export async function startMockIFinder({ tls } = {}) {
     afterWrite: null,
     /** Ids handed out by create, in order; random UUIDs when empty. */
     nextIds: [],
+    /**
+     * The search profile ids the configuration action lists for every user, or
+     * null to answer it with 404, so the user's list cannot be read.
+     */
+    searchProfiles: null,
     requests: []
   };
 
@@ -307,6 +316,21 @@ export async function startMockIFinder({ tls } = {}) {
           : send(res, 200, collection);
       }
 
+      // The configuration action of the internal search API: the user's search profiles.
+      if (url.pathname === CONFIGURATION && url.searchParams.get('action') === 'getconfiguration') {
+        if (!state.searchProfiles) return send(res, 404);
+        return send(res, 200, {
+          results: [
+            {
+              sources: state.searchProfiles.map(id => ({
+                value: Buffer.from(id, 'utf8').toString('base64'),
+                name: id
+              }))
+            }
+          ]
+        });
+      }
+
       if (url.pathname.startsWith(RETRIEVAL)) {
         const rest = url.pathname.slice(RETRIEVAL.length).split('/');
         if (rest[1] === '_search' && req.method === 'POST') {
@@ -386,6 +410,11 @@ export async function startMockIFinder({ tls } = {}) {
       state.listLag = false;
       state.listSnapshot = null;
       state.nextIds.length = 0;
+      state.searchProfiles = null;
+    },
+    /** List these search profile ids for every user; null makes the list unreadable (404). */
+    setSearchProfiles(ids) {
+      state.searchProfiles = ids ? [...ids] : null;
     },
     /** Make the list show what is stored now (the index refresh). */
     refreshIndex() {
