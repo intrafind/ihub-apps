@@ -70,7 +70,7 @@ describe('StyleEditor look picker', () => {
   });
 });
 
-describe('StyleEditor custom CSS hint (iHub 6)', () => {
+describe('StyleEditor custom CSS hint (iHub 5.8)', () => {
   it('suggests IntraFind when the upgrade chose Classic, and opens the CSS', () => {
     render(
       <StyleEditor

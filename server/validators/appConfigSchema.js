@@ -352,7 +352,7 @@ const featuresSchema = z
     // `feedback` feature flag still has to be on for it to show at all.
     feedback: z.boolean().optional(),
     // How answers are rated: thumbs up and down, or five stars. Absent means
-    // thumbs (the default since iHub 6).
+    // thumbs (the default since iHub 5.8).
     feedbackStyle: z.enum(['thumbs', 'stars']).optional(),
     // Projects in this app (#1036). Absent means on: only an explicit `false`
     // switches off its linked projects, chats inside a project and attached

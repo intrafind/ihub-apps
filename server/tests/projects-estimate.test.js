@@ -28,6 +28,7 @@ import { getProjectRepository } from '../services/projects/ProjectRepository.js'
 import { evictItemText } from '../services/knowledge/ItemTextService.js';
 import { importPendingProjects } from '../services/projects/projectImport.js';
 import {
+  estimateBudgetOf,
   estimateProject,
   recommendForItem,
   recommendForProject
@@ -125,6 +126,54 @@ describe('recommendations', () => {
   });
 });
 
+describe('estimateBudgetOf: the budget of the platform default model', () => {
+  const SETTINGS = { loadAllMaxTokens: 60000 };
+
+  it('takes 40 % of the default model window when that is below the platform limit', () => {
+    const models = [
+      { id: 'small', contextWindow: 8000 },
+      { id: 'gpt-5', name: { en: 'GPT-5', de: 'GPT-5' }, default: true, contextWindow: 128000 }
+    ];
+    assert.deepEqual(estimateBudgetOf(models, SETTINGS), {
+      budgetTokens: 51200,
+      budgetModel: { id: 'gpt-5', name: { en: 'GPT-5', de: 'GPT-5' }, contextWindow: 128000 },
+      budgetLimitedBy: 'model'
+    });
+  });
+
+  it('keeps the platform limit when the default model would allow more', () => {
+    const models = [{ id: 'big', default: true, contextWindow: 1000000 }];
+    assert.deepEqual(estimateBudgetOf(models, SETTINGS), {
+      budgetTokens: 60000,
+      budgetModel: { id: 'big', name: 'big', contextWindow: 1000000 },
+      budgetLimitedBy: 'platform'
+    });
+    // Exactly at the limit, the limit is what bounds it.
+    const even = estimateBudgetOf([{ id: 'even', default: true, contextWindow: 150000 }], SETTINGS);
+    assert.equal(even.budgetTokens, 60000);
+    assert.equal(even.budgetLimitedBy, 'platform');
+  });
+
+  it('falls back to the platform limit without a usable default model', () => {
+    const platformOnly = { budgetTokens: 60000, budgetModel: null, budgetLimitedBy: 'platform' };
+    // No model is the default.
+    assert.deepEqual(estimateBudgetOf([{ id: 'a', contextWindow: 8000 }], SETTINGS), platformOnly);
+    // The default is switched off.
+    assert.deepEqual(
+      estimateBudgetOf(
+        [{ id: 'off', default: true, enabled: false, contextWindow: 8000 }],
+        SETTINGS
+      ),
+      platformOnly
+    );
+    // The default states no context window.
+    assert.deepEqual(estimateBudgetOf([{ id: 'nowin', default: true }], SETTINGS), platformOnly);
+    // No model list at all; without a platform limit the planner's 50 000 apply.
+    assert.deepEqual(estimateBudgetOf(undefined, SETTINGS), platformOnly);
+    assert.equal(estimateBudgetOf([], {}).budgetTokens, 50000);
+  });
+});
+
 describe('estimateProject', () => {
   it('counts every readable item, names the ones it cannot and recommends', async () => {
     const repository = getProjectRepository();
@@ -204,5 +253,21 @@ describe('estimateProject', () => {
     assert.equal(estimate.reason, 'comfortable');
     assert.equal(estimate.unmeasured, 0);
     assert.ok(estimate.share > 0 && estimate.share < 0.01);
+    // Without a budget source the platform limit is named.
+    assert.equal(estimate.budgetModel, null);
+    assert.equal(estimate.budgetLimitedBy, 'platform');
+  });
+
+  it('measures against the budget of the default model and names it', async () => {
+    const estimate = await estimateProject(await getProjectRepository().get('fits'), {
+      user: SYSTEM,
+      ...estimateBudgetOf([{ id: 'small', default: true, contextWindow: 1000 }], {
+        loadAllMaxTokens: 50000
+      })
+    });
+    assert.equal(estimate.budgetTokens, 400);
+    assert.deepEqual(estimate.budgetModel, { id: 'small', name: 'small', contextWindow: 1000 });
+    assert.equal(estimate.budgetLimitedBy, 'model');
+    assert.equal(estimate.share, estimate.tokens / 400);
   });
 });

@@ -5676,6 +5676,8 @@
           "jwtSubjectTemplateHelp": "Platzhalter: ${user.email}, ${user.username}, ${user.domain}, ${user.id}, ${user.name}.",
           "searchSection": "Suchprofile",
           "searchSectionHelp": "Welches iFinder-Suchprofil ein Chat durchsucht und welche Benutzer wählen dürfen.",
+          "searchPageSection": "iFinder in $t(product.nameShort)",
+          "searchPageSectionHelp": "Die iFinder-Suchseite unter /search, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, finden sie als Dokumentensuche in der Seitenleiste.",
           "defaultSearchProfile": "Standard-Suchprofil",
           "defaultSearchProfileHelp": "Das Suchprofil, in dem ein Chat startet, wenn die App keines festlegt und der Benutzer in iFinder keinen angebotenen eigenen Standard gewählt hat.",
           "allowedSearchProfiles": "Suchprofile, die Benutzer wählen dürfen",
@@ -13028,6 +13030,7 @@
       "titleDocuments": "Dokumente hinzufügen",
       "toProject": "zu {{name}}",
       "titleEditSearch": "Suche bearbeiten",
+      "editSearchHint": "Ändern Sie die Suchwörter, den Suchbereich oder die Filter. „Suche speichern“ ersetzt die gespeicherte Suche; das Projekt hält sie aktuell.",
       "inProject": "in {{name}}"
     },
     "chatBar": {
@@ -13338,15 +13341,26 @@
     },
     "usage": {
       "bytesOf": "{{used}} von {{limit}}",
-      "items": "Elemente",
       "itemsOf": "{{used}} von {{limit}}",
       "itemsPending": "{{used}} + {{pending}}",
       "itemsPendingOf": "{{used}} + {{pending}} von {{limit}}",
-      "itemsPendingOfOver": "{{used}} + {{pending}} von {{limit}} (Limit überschritten)",
       "pendingValueText": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}}",
-      "pendingValueTextOver": "{{used}} hinzugefügt, {{pending}} ausgewählt, Limit {{limit}} überschritten",
-      "storage": "Speicher",
-      "documents": "Dokumente"
+      "documents": "Dokumente",
+      "limits": "Projektlimits",
+      "itemsOfUnit_one": "{{used}} von {{count}} Element",
+      "itemsOfUnit_other": "{{used}} von {{count}} Elementen",
+      "itemsPendingOfUnit_one": "{{used}} + {{pending}} von {{count}} Element",
+      "itemsPendingOfUnit_other": "{{used}} + {{pending}} von {{count}} Elementen",
+      "statusNearItems_one": "Fast voll: noch {{count}} Element",
+      "statusNearItems_other": "Fast voll: noch {{count}} Elemente",
+      "statusNearStorage": "Fast voll: noch {{free}} Speicher frei",
+      "statusFullPending": "Danach ist kein Platz mehr frei",
+      "statusFullItems": "Elementlimit erreicht",
+      "statusFullStorage": "Speicherlimit erreicht",
+      "statusLinksFit": "; verknüpfte iFinder-Dokumente passen noch",
+      "statusOverItems_one": "{{count}} Element über dem Limit",
+      "statusOverItems_other": "{{count}} Elemente über dem Limit",
+      "statusOverStorage": "Speicherlimit überschritten"
     },
     "estimate": {
       "button": "Tokens schätzen",
@@ -13355,7 +13369,8 @@
       "hint": "Lädt jedes Dokument, zählt seine Tokens und empfiehlt, was in den Prompt gehört.",
       "failed": "Die Schätzung konnte nicht erstellt werden.",
       "total": "~{{tokens}} Tokens insgesamt",
-      "budget": "{{percent}} % der {{budget}} Tokens, die ein Prompt vollständig laden darf",
+      "budgetModel": "{{percent}} % der {{budget}} Tokens, die {{model}} (das Standardmodell) vollständig lädt",
+      "budgetPlatform": "{{percent}} % der {{budget}} Tokens, die ein Prompt vollständig laden darf (Plattformgrenze)",
       "minContext": "Ein Modell braucht ein Kontextfenster von etwa {{tokens}} Tokens, um es vollständig zu laden (der Prompt nutzt höchstens 40 % davon).",
       "approximate": "Eine Schätzung: Das Modell zählt seine Tokens selbst, die Abweichung liegt bei etwa 10–20 %.",
       "recommendation": {
@@ -14663,7 +14678,8 @@
       "forQueryInProfile_other": "{{count, number}} Treffer für „{{query}}“ in {{profile}}",
       "allInProfile_one": "{{count, number}} Dokument in {{profile}}",
       "allInProfile_other": "{{count, number}} Dokumente in {{profile}}",
-      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau."
+      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau.",
+      "keyboardHintBrowse": "Pfeiltasten bewegen, die Eingabetaste öffnet die Vorschau."
     },
     "fileTypes": {
       "pdf": "PDF",
@@ -14727,12 +14743,14 @@
       "undo": "Rückgängig",
       "review": "Prüfen und hinzufügen ({{count}})",
       "addNow": "Jetzt hinzufügen",
+      "more": "Weitere Aktionen zur Auswahl",
       "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
       "announceSelected_one": "Ausgewählt. {{count}} Dokument ausgewählt.",
       "announceSelected_other": "Ausgewählt. {{count}} Dokumente ausgewählt.",
       "announceDeselected_one": "Aus der Auswahl entfernt. {{count}} Dokument ausgewählt.",
       "announceDeselected_other": "Aus der Auswahl entfernt. {{count}} Dokumente ausgewählt.",
       "pageCapped": "{{selected}} von {{total}} ausgewählt; das Projekt ist voll.",
+      "announceFull": "Im Projekt ist kein Platz mehr frei.",
       "restore_one": "Ihr ausgewähltes Dokument wiederherstellen?",
       "restore_other": "Ihre {{count}} ausgewählten Dokumente wiederherstellen?",
       "restoreAction": "Wiederherstellen",
@@ -14875,6 +14893,10 @@
       "usesBest_other": "Das Projekt nutzt bei jeder Frage die besten {{count}}.",
       "searchCounts_one": "Zählt als {{count}} Element des Projekts.",
       "searchCounts_other": "Zählt als {{count}} Elemente des Projekts.",
+      "limitFits": "Die Suche passt in das Projekt.",
+      "limitFull": "Nach dieser Suche ist im Projekt kein Platz mehr frei.",
+      "limitOver_one": "{{count}} Element über dem Limit des Projekts.",
+      "limitOver_other": "{{count}} Elemente über dem Limit des Projekts.",
       "searchOver": "Nur noch {{room}} passen in dieses Projekt. Lassen Sie das Projekt weniger Dokumente nutzen.",
       "nameLabel": "Name im Projekt",
       "nameHint": "Alle, die das Projekt öffnen können, sehen diesen Namen.",
@@ -14884,6 +14906,9 @@
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
       "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+    },
+    "editSearch": {
+      "save": "Suche speichern"
     },
     "outcome": {
       "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",

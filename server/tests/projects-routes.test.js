@@ -38,6 +38,7 @@ import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
 import { getProjectRepository } from '../services/projects/ProjectRepository.js';
 import { getProjectService } from '../services/projects/ProjectService.js';
+import { projectSettings } from '../services/projects/projectSettings.js';
 import { cleanUpProjectsOfUser } from '../services/projects/projectUserCleanup.js';
 import { resolveProjectScope } from '../services/knowledge/ProjectScope.js';
 import { recordChatInProject, resolveChatProjects } from '../services/knowledge/chatProjects.js';
@@ -1865,6 +1866,57 @@ describe('token estimate routes', () => {
         .statusCode,
       404
     );
+  });
+
+  it('measures both estimates against the platform default model, or the platform limit', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const project = await create(ADA, { name: 'Budgeted' });
+    await drive(route.adminCreate, {
+      user: EDITOR,
+      body: { id: 'budget-me', name: { en: 'Budget me' } }
+    });
+    const both = async () => [
+      (await drive(route.estimate, { user: ADA, params: { projectId: project.id } })).body,
+      (await drive(route.adminEstimate, { user: EDITOR, params: { id: 'budget-me' } })).body
+    ];
+    const limit = projectSettings(platform).loadAllMaxTokens;
+    try {
+      // Model-bound: 40 % of a small default window is below the platform limit.
+      const window = Math.floor((limit / 0.4) * 0.5);
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'other', name: { en: 'Other' }, enabled: true, contextWindow: 1000000 },
+        { id: 'small', name: { en: 'Small' }, enabled: true, default: true, contextWindow: window }
+      ]);
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, Math.floor(window * 0.4));
+        assert.deepEqual(body.budgetModel, {
+          id: 'small',
+          name: { en: 'Small' },
+          contextWindow: window
+        });
+        assert.equal(body.budgetLimitedBy, 'model');
+      }
+      // Platform-bound: the default model would allow more than the limit.
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'big', name: { en: 'Big' }, enabled: true, default: true, contextWindow: 10000000 }
+      ]);
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, limit);
+        assert.equal(body.budgetModel.id, 'big');
+        assert.equal(body.budgetLimitedBy, 'platform');
+      }
+      // No default model: the platform limit, and no model is named.
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'plain', name: { en: 'Plain' }, enabled: true, contextWindow: 8000 }
+      ]);
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, limit);
+        assert.equal(body.budgetModel, null);
+        assert.equal(body.budgetLimitedBy, 'platform');
+      }
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+    }
   });
 
   it('estimates an admin project for content admins only', async () => {

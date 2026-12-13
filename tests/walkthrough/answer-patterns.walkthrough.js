@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { USER, defineWalkthrough } from './kit.js';
 
 /**
- * The answer patterns (#4224, #4225), on for every install since iHub 6: the
+ * The answer patterns (#4224, #4225), on for every install since iHub 5.8: the
  * answer's toolbar, thumbs up and thumbs down with a comment, the one
  * command menu for "/" and "+", and the chat header's menu.
  *
