@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "value": "PDF",
+      "label": "PDF",
+      "count": 64
+    },
+    {
+      "value": "Word",
+      "label": "Word",
+      "count": 31
+    },
+    {
+      "value": "Excel",
+      "label": "Excel",
+      "count": 22
+    },
+    {
+      "value": "Outlook",
+      "label": "Outlook",
+      "count": 11
+    },
+    {
+      "value": "PowerPoint",
+      "label": "PowerPoint",
+      "count": 9
+    },
+    {
+      "value": "HTML",
+      "label": "HTML",
+      "count": 4
+    },
+    {
+      "value": "Bild",
+      "label": "Bild",
+      "count": 2
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

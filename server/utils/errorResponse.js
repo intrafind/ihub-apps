@@ -293,6 +293,10 @@ function classify(error) {
   if (error instanceof ZodError) return classifyZod(error);
   const status = httpStatusOf(error);
   if (status && typeof error.expose === 'boolean') return classifyHttp(error, status);
+  // The router's `URIError` for a path parameter that is not valid
+  // percent-encoding: a 400 without `expose`, whose message quotes the raw
+  // value. Answered with the fixed text, so neither the body nor the log has it.
+  if (status && status < 500 && error instanceof URIError) return classifyHttp(error, status);
   return {
     status: 500,
     code: 'INTERNAL_ERROR',

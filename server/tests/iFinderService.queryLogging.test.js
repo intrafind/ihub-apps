@@ -24,6 +24,7 @@ jest.unstable_mockModule('../requestThrottler.js', () => ({
 // keeps the profile it was given and no profile has a display name.
 jest.unstable_mockModule('../services/integrations/scopes/iFinderScopes.js', () => ({
   default: { listScopes: async () => ({ scopes: [] }) },
+  SEARCH_PROFILE_NOT_AVAILABLE_MESSAGE: 'The search profile is not available.',
   resolveToolSearchProfile: async ({ searchProfile }) => ({ searchProfile, fixed: false }),
   searchProfileNames: async () => new Map()
 }));
@@ -161,13 +162,9 @@ describe('iFinder query logging', () => {
       expect(queryLoggingOfTheSearch()).toEqual(['enable']);
     });
 
-    test('a person searching for documents to add to a project', async () => {
-      // Given a person types a query into the project document picker
-      // When the picker searches iFinder
-      await new IFinderHandler().searchDocuments({ query: 'report', user: USER, chatId: 'c1' });
-      // Then the search is logged
-      expect(queryLoggingOfTheSearch()).toEqual(['enable']);
-    });
+    // A person searching for documents to add to a project searches through the
+    // iFinder browser; ifinderBrowserRoutes.search.test.js ("E3 against the S6a
+    // contract") asserts that this search is sent with query_logging=enable.
 
     test('the AI searching iFinder', async () => {
       // Given the AI searches iFinder with its own query

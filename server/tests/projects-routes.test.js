@@ -2537,3 +2537,60 @@ describe('moving, copying and merging admin projects', () => {
     assert.equal(await getProjectRepository().get('merge-b'), null);
   });
 });
+
+describe('batch add of iFinder documents (S5)', () => {
+  const batch = { items: [{ kind: 'ifinder-document', ref: { documentId: 'doc-1' } }] };
+
+  it('Given a member with the user role, when a batch is posted, then 403 and nothing written', async () => {
+    const project = await create(ADA);
+    await setMembers(ADA, project.id, [{ type: 'user', id: GRACE.id, role: 'user' }]);
+
+    const res = await drive(route.addItem, {
+      user: GRACE,
+      params: { projectId: project.id },
+      body: batch
+    });
+
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.deepEqual((await getProjectRepository().get(project.id)).items, []);
+  });
+
+  it('Given a stranger, when a batch is posted, then 404', async () => {
+    const project = await create(ADA);
+    const res = await drive(route.addItem, {
+      user: GRACE,
+      params: { projectId: project.id },
+      body: batch
+    });
+    assert.equal(res.statusCode, 404, JSON.stringify(res.body));
+  });
+
+  it('Given an owner whose groups grant no integration, when a batch is posted, then 403 INTEGRATION_NOT_GRANTED and nothing written', async () => {
+    const project = await create(ADA);
+    const res = await drive(route.addItem, {
+      user: ADA,
+      params: { projectId: project.id },
+      body: batch
+    });
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'INTEGRATION_NOT_GRANTED');
+    assert.deepEqual((await getProjectRepository().get(project.id)).items, []);
+  });
+
+  it('Given a user who is not a content admin, when a batch is posted to an admin project, then 403', async () => {
+    const created = await drive(route.adminCreate, {
+      user: EDITOR,
+      body: { id: 'batch-admin', name: { en: 'Batch' } }
+    });
+    assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+
+    const res = await drive(route.adminAddItem, {
+      user: ADA,
+      params: { id: 'batch-admin' },
+      body: batch
+    });
+
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.deepEqual((await getProjectRepository().get('batch-admin')).items, []);
+  });
+});

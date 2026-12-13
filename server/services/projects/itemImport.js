@@ -33,6 +33,7 @@ import { constants as BUFFER_CONSTANTS } from 'node:buffer';
 import JSZip from 'jszip';
 import { acceptedTypeOf, sniffBytes } from './extractText.js';
 import { ProjectError } from './projectErrors.js';
+import { quotaWeightOf } from './projectConstants.js';
 import {
   declaredRecognizableImageType,
   ocrSettings,
@@ -375,7 +376,8 @@ export async function importFile(
 
   if (archive) {
     const used = Number(project?.usage?.bytes) || 0;
-    const count = (project?.items || []).length;
+    // A saved search counts as its hits (D-4): the room is what the items weigh.
+    const count = quotaWeightOf(project?.items);
     const unpacked = await unpackZip(
       file.bytes,
       {

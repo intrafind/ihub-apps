@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:NOT_FOUND",
+  "title": "The requested resource was not found.",
+  "status": 404,
+  "detail": "Facet not found",
+  "code": "NOT_FOUND"
+}

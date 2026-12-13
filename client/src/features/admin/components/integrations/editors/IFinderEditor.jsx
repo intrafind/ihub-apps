@@ -555,7 +555,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               <p id="ifinder-default-search-profile-help" className={HELP_CLASS}>
                 {t(
                   `${K}.defaultSearchProfileHelp`,
-                  'The search profile a chat searches until the user picks another one.'
+                  'The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.'
                 )}
               </p>
             </div>
