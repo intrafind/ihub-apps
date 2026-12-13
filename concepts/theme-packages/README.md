@@ -9,10 +9,10 @@ An admin should be able to give iHub another brand with one file: colours for li
 We propose seven moves:
 
 1. **A theme is identity, not content.** A theme package holds the look (token values, light and dark), the brand (product names per language, logos, icons) and custom CSS. It never holds secrets, legal pages, links, start-page content, apps or scripts. This line makes a theme safe to share and safe to update. Format: [Appendix B](02-package-format.md).
-2. **One `.theme` file for the suite.** The manifest, token roles, product names and assets are shared; custom CSS is one file per product (`products/ihub/custom.css`, `products/ifinder/custom.css`). iHub reads it first; iFinder later reads the same file. One theme renames iHub, iAssistant and iFinder alike.
+2. **One `.itheme` file for the suite.** The manifest, token roles, product names and assets are shared; custom CSS is one file per product (`products/ihub/custom.css`, `products/ifinder/custom.css`). iHub reads it first; iFinder later reads the same file. One theme renames iHub, iAssistant and iFinder alike.
 3. **Custom CSS is in, with guard rails.** It sits in its own cascade layer, so the admin's own CSS still wins over it. A protected layer keeps the AI notice, the disclaimer, the about link and the focus outline visible. Stable `data-part` hooks and a stability report keep it working across upgrades.
 4. **Themes are layers, not copies.** An installed theme lives in `contents/themes/<id>/`. The admin's own changes stay in `ui.json` and win over it. A theme update replaces the theme's folder and never touches the admin's changes, so no "detach" is needed and nothing is lost.
-5. **File first, marketplace second.** Export and import of a `.theme` file in **Admin → UI Customization → Theme & styles**, and the same folder dropped in by Ansible, come first. Most government installations are offline. The marketplace gets a `theme` item type on top, mainly for private registries.
+5. **File first, marketplace second.** Export and import of a `.itheme` file in **Admin → UI Customization → Theme & styles**, and the same folder dropped in by Ansible, come first. Most government installations are offline. The marketplace gets a `theme` item type on top, mainly for private registries.
 6. **Draft, preview, publish.** An import or install lands as a draft. The admin previews it on real screens (sign-in, start page, chat, dark mode, phone, Outlook, inside iFinder) and publishes it. Every switch keeps the previous theme for a one-click rollback.
 7. **A rename reaches every surface, or we say where it does not.** Today the product name is a key in 270 texts, but at least 12 surfaces hard-code "iHub" or IntraFind's icons (OAuth consent pages, browser extension, Outlook add-in, Nextcloud app, Word metadata, PWA, the page title before load). Phase 1 makes them read the brand, and the docs list each surface as supported or not.
 
@@ -57,7 +57,7 @@ The panel disagreed on what an export should carry. The consultant wants custom 
 
 Custom CSS goes into the theme: it is styling, not content, and a brand often needs it (decision D4). The rest splits into two different jobs. We propose two artifacts:
 
-| | **Theme** (`.theme`) | **Environment transfer** (later) |
+| | **Theme** (`.itheme`) | **Environment transfer** (later) |
 | --- | --- | --- |
 | Job | Give iHub a brand; share it; update it | Move one installation's setup from test to production |
 | Holds | Look, brand, product-name texts, custom CSS per product | A chosen selection of `contents/`: pages, start page, links, document templates, apps |
@@ -95,7 +95,7 @@ We propose this as the rule, stated on the theme page and in the docs: **inside 
 | D4 | Custom CSS in a theme | (a) never; (b) file export only, with a warning; (c) everywhere, with guard rails | **(c)**, decided by the product owner: a brand often needs it. The guard rails: its own cascade layer below the admin's CSS, protected parts, no remote resources, `data-part` hooks, a stability report, and a switch to turn a theme's CSS off after an upgrade ([Appendix B §6](02-package-format.md#6-custom-css)). |
 | D5 | Font files in a theme | (a) allowlist only; (b) WOFF2 with a licence declaration; (c) any font | **(a)** in phase 1, **(b)** in phase 2, with a hard licence field and the self-hosting rules of `client/public/fonts/` |
 | D6 | Update after local changes | (a) overwrite, detach first (as other marketplace items); (b) layer, admin wins, conflicts shown | **(b)** |
-| D7 | One theme for iFinder and iHub | (a) iHub only; (b) one suite format (`.theme`, `intrafind-theme/1`), iHub reads it first; (c) build both now | **(b)**, decided by the product owner. Agree the role names, product keys and the `products` section of the manifest with the iFinder Apps team before the format is frozen. |
+| D7 | One theme for iFinder and iHub | (a) iHub only; (b) one suite format (`.itheme`, `intrafind-theme/1`), iHub reads it first; (c) build both now | **(b)**, decided by the product owner. Agree the role names, product keys and the `products` section of the manifest with the iFinder Apps team before the format is frozen. |
 | D8 | Languages beyond en and de | (a) ignore; (b) allow brand keys for any language with English fallback; (c) full new languages | **(b)** for `product.*` and `brand.*` only |
 | D9 | Themes per group or tenant | now or later | **Later**, together with multi-tenant work |
 | D10 | Is `classic` a theme? | keep as a look; turn into a shipped theme package | Keep it a look in phase 1; consider shipping both looks as packages once the format is stable |
@@ -108,7 +108,7 @@ We propose this as the rule, stated on the theme page and in the docs: **inside 
 | **1: Theme file** | Package format v1 and validator (server, CLI); `contents/themes/` and `theme.active`; layers with "admin wins"; import with report (no silent drops) and preview; export; draft, publish, rollback; asset roles (light and dark logo, wordmark and mark slots, favicon, app icons) with stable names; sign-in page on the shared tokens; custom CSS in the `ih-theme` layer with the protected layer, the CSS checks, `data-part` hooks on the most-branded parts, the stability report and the CSS switch; SVG sanitising and safe serving; the 12 hard-coded surfaces read the brand; supported-surfaces table in the docs; CI check against new hard-coded product names | admins |
 | **2: Designer kit** | Starter kit (sample package, Figma variables, logo templates); preview gallery of real screens incl. Outlook and iFinder frame; share-preview link for non-admin reviewers; font files with licence (D5); app-tile and diagram palettes from the theme; brand for document templates ("start from the iHub brand") | designers, admins |
 | **3: Distribution** | Marketplace `theme` type with update dialog and conflicts; private registry guide; offline bundle; environment transfer (test → production) | admins, partners |
-| **4: Suite** | iFinder reads the same `.theme` file: tokens onto `--ifs-*`, product names onto its `ifs.product.*` keys, `products/ifinder/custom.css` at runtime; themes per group or tenant | customers of both |
+| **4: Suite** | iFinder reads the same `.itheme` file: tokens onto `--ifs-*`, product names onto its `ifs.product.*` keys, `products/ifinder/custom.css` at runtime; themes per group or tenant | customers of both |
 
 ## Impact
 

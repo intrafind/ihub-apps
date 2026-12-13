@@ -28,10 +28,10 @@ This line is the main design decision of the concept. It makes a theme safe to s
 
 ## 2. Files
 
-A package is a zip with the extension **`.theme`**, at most 10 MB, at most 128 files. Its media type is `application/vnd.intrafind.theme+zip`.
+A package is a zip with the extension **`.itheme`**, at most 10 MB, at most 128 files. Its media type is `application/vnd.intrafind.itheme+zip`.
 
 ```
-acme-copilot.theme
+acme-copilot.itheme
 ├── theme.json                   manifest (required)
 ├── tokens.json                  look: token values by role, DTCG format (required)
 ├── brand.json                   brand: product names, asset roles, palettes (optional)
@@ -63,11 +63,10 @@ acme-copilot.theme
 
 **What is shared and what is per product.** Tokens, brand, locales and assets are shared: every product reads them by role name. Custom CSS is per product, because iHub and iFinder have different markup, so one stylesheet cannot fit both. A product reads only its own folder under `products/` and reports the others as "for iFinder, not used here".
 
-**Why `.theme` works, and where it does not.** The name is product-neutral, so iFinder can read the same file. Windows already uses `.theme` for desktop themes, and GTK uses it on Linux. If a Windows admin double-clicks the file, Windows tries to apply it as a desktop theme and fails. iHub therefore:
+**Why `.itheme`.** The name is product-neutral within the IntraFind suite (the "i" of iHub, iFinder and iAssistant), so iFinder can read the same file. Unlike `.theme`, which Windows uses for desktop themes and GTK for its themes, no widely used program is known to claim it, so a double-click should not start the wrong application (to confirm on Windows and macOS in phase 1). iHub still:
 
 - recognises a package by its content (zip signature and a valid `theme.json`), not by its name, and also accepts the same file renamed to `.zip`;
-- sends downloads as `application/vnd.intrafind.theme+zip` with `Content-Disposition: attachment`;
-- says in the import dialog and the docs: "Upload the file here. Don't open it in Windows."
+- sends downloads as `application/vnd.intrafind.itheme+zip` with `Content-Disposition: attachment`.
 
 ### `theme.json`
 
@@ -291,7 +290,7 @@ Following `docs/api-guidelines.md` (plural nouns, `_action` segments, problem+js
 | `POST /api/admin/themes/{id}/_activate` | Make it the active theme (audit entry) |
 | `PATCH /api/admin/themes/{id}` | Switch the theme's custom CSS on or off |
 | `DELETE /api/admin/themes/{id}` | Remove a theme that is not active; `204` |
-| `POST /api/admin/themes/_export` | Build a package from the current state; returns the `.theme` file |
+| `POST /api/admin/themes/_export` | Build a package from the current state; returns the `.itheme` file |
 | `GET /api/themes/{id}/theme.css` | The theme's checked CSS, wrapped in `@layer ih-theme`, with an ETag |
 | `GET /api/themes/{id}/assets/{file}` | Serve a theme asset with `nosniff`, a sandbox CSP for SVG, and a long cache |
 
