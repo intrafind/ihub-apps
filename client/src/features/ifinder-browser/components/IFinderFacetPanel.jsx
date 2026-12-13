@@ -15,7 +15,7 @@ import {
   LINK_BUTTON_CLASS
 } from './buttonClasses';
 import { ERROR_TEXT_CLASS } from './toneClasses';
-import { datePresetLabel } from './IFinderFilterChips';
+import { datePresetLabel, rangeLabelOf } from './IFinderFilterChips';
 import {
   ADDED_DATE_PRESETS,
   ADDED_FILTERS_MAX,
@@ -252,6 +252,7 @@ function TermsFacet({
       <IFinderFacetValues
         facet={facet}
         filters={filters}
+        chosen={chosen}
         excluded={excluded}
         isChecked={isChecked}
         onToggle={onToggle}
@@ -368,18 +369,49 @@ function TreeFacet({
   );
 }
 
+/** The radio of a range no preset of the group stands for (a saved search's range). */
+const CUSTOM_RANGE = 'custom';
+
 /**
  * A date facet: "Any time" and the profile's presets as radios (v1 has
  * presets without counts, plan decision 13). Presets the browser cannot turn
  * into a range are left out.
+ *
+ * A range that none of the offered presets stands for (a saved search stores
+ * the range only, so "Edit search" opens it without a preset) is one more
+ * radio, checked: "Custom: since 2025-01-01". "Any time" is checked only
+ * while the group has no range; choosing it or a preset replaces the range,
+ * and the custom radio goes.
+ *
+ * @param {Object} props
+ * @param {import('../contract').IFinderFacetConfig} props.facet
+ * @param {{range: {from?: string, to?: string}, preset?: string}|null} props.filter - The
+ *   group's date filter, or `null`.
+ * @param {(preset: string|null) => void} props.onPreset
+ * @returns {JSX.Element}
  */
-function DateFacet({ facet, preset, onPreset }) {
+function DateFacet({ facet, filter, onPreset }) {
   const { t } = useTranslation();
   const radioNameId = useId();
   const presets = (facet.presets ?? []).filter(isKnownDatePreset);
+  const preset = filter?.preset ?? null;
+  const custom = filter !== null && !presets.includes(preset);
   const options = [{ id: null, label: t('ifinderBrowser.facets.date.any') }].concat(
-    presets.map(id => ({ id, label: datePresetLabel(t, id) }))
+    presets.map(id => ({ id, label: datePresetLabel(t, id) })),
+    custom
+      ? [
+          {
+            id: CUSTOM_RANGE,
+            label: t('ifinderBrowser.facets.date.custom', {
+              range: preset ? datePresetLabel(t, preset) : rangeLabelOf(t, filter.range)
+            })
+          }
+        ]
+      : []
   );
+  let checkedId = null;
+  if (custom) checkedId = CUSTOM_RANGE;
+  else if (filter) checkedId = preset;
   return (
     <fieldset>
       <legend className="sr-only">{facet.label}</legend>
@@ -390,8 +422,10 @@ function DateFacet({ facet, preset, onPreset }) {
               <input
                 type="radio"
                 name={radioNameId}
-                checked={(preset ?? null) === option.id}
-                onChange={() => onPreset(option.id)}
+                checked={checkedId === option.id}
+                onChange={() => {
+                  if (option.id !== CUSTOM_RANGE) onPreset(option.id);
+                }}
                 className="h-4 w-4 border-line-control text-primary focus:ring-focus dark:bg-control"
               />
               <span className="text-fg">{option.label}</span>
@@ -575,8 +609,8 @@ export default function IFinderFacetPanel({
     onRemoveFacet(facet.id);
     announce(t('ifinderBrowser.facets.add.removed', { facet: facet.label }));
   };
-  const presetOf = facetId =>
-    filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
+  const dateFilterOf = facetId =>
+    filters.find(filter => filter.facet === facetId && filter.range) ?? null;
   const chosenFolder = folder ? folderNodeOf(filters, folder.facet.id) : null;
   const folderExcluded = folder ? groupExcludesOf(filters, folder.facet.id, excludeModes) : false;
   const folderRoot = folder && !folder.tree.hidden ? folder.tree.levelOf([]) : null;
@@ -642,7 +676,7 @@ export default function IFinderFacetPanel({
         <FacetGroup key={facet.id} {...groupProps}>
           <DateFacet
             facet={{ ...facet, presets: ADDED_DATE_PRESETS }}
-            preset={presetOf(facet.id)}
+            filter={dateFilterOf(facet.id)}
             onPreset={preset => onDatePreset(facet.id, preset)}
           />
         </FacetGroup>
@@ -659,6 +693,7 @@ export default function IFinderFacetPanel({
         <IFinderFacetValues
           facet={facet}
           filters={filters}
+          chosen={chosen}
           excluded={exclude}
           isChecked={value => chosen.some(entry => entry.value === value)}
           onToggle={(value, label) => toggleValue(facet, value, label)}
@@ -748,7 +783,7 @@ export default function IFinderFacetPanel({
             <FacetGroup key={facet.id} label={facet.label} initiallyOpen={facet.expanded ?? true}>
               <DateFacet
                 facet={facet}
-                preset={presetOf(facet.id)}
+                filter={dateFilterOf(facet.id)}
                 onPreset={preset => onDatePreset(facet.id, preset)}
               />
             </FacetGroup>

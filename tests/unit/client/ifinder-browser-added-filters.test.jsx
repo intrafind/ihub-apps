@@ -13,7 +13,8 @@
  * a field list that cannot be read, and "Edit search" re-creating the groups
  * of a saved search.
  */
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -50,7 +51,14 @@ const {
 const IFinderFacetPanel =
   require('../../../client/src/features/ifinder-browser/components/IFinderFacetPanel').default;
 const { normalizeAddableFields } = require('../../../client/src/features/ifinder-browser/contract');
-const { addedFacetIdsOf } = require('../../../client/src/features/ifinder-browser/filters');
+const {
+  addedFacetIdsOf,
+  reconcileAddedIds,
+  toggleGroupValue
+} = require('../../../client/src/features/ifinder-browser/filters');
+const {
+  useIFinderAddableFields
+} = require('../../../client/src/features/ifinder-browser/hooks/useIFinderAddableFields');
 const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
 
 const FIELDS = loadFixture('fields').items;
@@ -435,5 +443,179 @@ describe('"Edit search" re-creates the added groups (saved search restore)', () 
         [...FIELDS, { id: 'application.keyword', label: 'Dateityp', kind: 'terms' }]
       )
     ).toEqual(['cust.region.keyword', 'creationDate']);
+  });
+});
+
+describe('review findings of PR #4270', () => {
+  /** The panel with one added terms group and the given filters. */
+  function renderAddedPanel(filters, { onToggle = () => {}, facets = [], extra = {} } = {}) {
+    return render(
+      <IFinderFacetPanel
+        facets={facets}
+        blocks={[]}
+        filters={filters}
+        onToggle={onToggle}
+        onExcludeChange={() => true}
+        onDatePreset={extra.onDatePreset ?? (() => {})}
+        onReset={() => {}}
+        source="ifinder"
+        busy={false}
+        valuesContext={{ profileId: 'contracts', q: '' }}
+        addedFacets={[{ id: DOCUMENT_TYPE, label: 'Dokumentart', kind: 'terms' }]}
+        addableFields={[]}
+        onAddFacet={() => {}}
+        onRemoveFacet={() => {}}
+      />
+    );
+  }
+
+  test('Given five empty added groups, when a filter on another added field comes back (Cancel), then an empty group makes room and the filtered one is never hidden', () => {
+    expect(reconcileAddedIds(['a', 'b', 'c', 'd', 'e'], ['x'], 5)).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'x'
+    ]);
+    // Empty groups go from the most recently added; groups with a filter stay.
+    expect(reconcileAddedIds(['a', 'b', 'c', 'd', 'e'], ['e', 'x', 'y'], 5)).toEqual([
+      'a',
+      'b',
+      'e',
+      'x',
+      'y'
+    ]);
+    // Under the limit nothing goes; an id already shown is not added twice.
+    expect(reconcileAddedIds(['a'], ['a', 'x'], 5)).toEqual(['a', 'x']);
+    // More filtered groups than the limit: none of them is hidden.
+    expect(reconcileAddedIds(['a'], ['x', 'y'], 1)).toEqual(['x', 'y']);
+  });
+
+  test('Given a saved date range without a preset, then the group does not say "Any time": a checked "Custom" radio names the range, and "Any time" removes it', () => {
+    const onDatePreset = jest.fn();
+    render(
+      <IFinderFacetPanel
+        facets={[{ id: 'modificationDate', label: 'Geändert', kind: 'date', presets: ['30d'] }]}
+        blocks={[]}
+        filters={[{ facet: 'modificationDate', range: { from: '2025-01-01' } }]}
+        onToggle={() => {}}
+        onDatePreset={onDatePreset}
+        onReset={() => {}}
+        source="ifinder"
+        busy={false}
+        valuesContext={{ profileId: 'contracts', q: '' }}
+      />
+    );
+    expect(screen.getByRole('radio', { name: 'Any time' }).checked).toBe(false);
+    expect(screen.getByRole('radio', { name: 'Last 30 days' }).checked).toBe(false);
+    const custom = screen.getByRole('radio', { name: 'Custom: since 2025-01-01' });
+    expect(custom.checked).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'Any time' }));
+    expect(onDatePreset).toHaveBeenCalledWith('modificationDate', null);
+  });
+
+  test('Given a date group with a preset or no range, then no "Custom" radio shows', () => {
+    const facets = [{ id: 'modificationDate', label: 'Geändert', kind: 'date', presets: ['30d'] }];
+    const props = {
+      facets,
+      blocks: [],
+      onToggle: () => {},
+      onDatePreset: () => {},
+      onReset: () => {},
+      source: 'ifinder',
+      busy: false,
+      valuesContext: { profileId: 'contracts', q: '' }
+    };
+    const { rerender } = render(<IFinderFacetPanel {...props} filters={[]} />);
+    expect(screen.getByRole('radio', { name: 'Any time' }).checked).toBe(true);
+    expect(screen.queryByRole('radio', { name: /^Custom/ })).toBeNull();
+    rerender(
+      <IFinderFacetPanel
+        {...props}
+        filters={[{ facet: 'modificationDate', range: { from: '2026-11-13' }, preset: '30d' }]}
+      />
+    );
+    expect(screen.getByRole('radio', { name: 'Last 30 days' }).checked).toBe(true);
+    expect(screen.queryByRole('radio', { name: /^Custom/ })).toBeNull();
+  });
+
+  test('Given an added group with a ticked value E4 does not list, then it shows on top, ticked and without a count, and can be unticked; focus goes to the row in its place', async () => {
+    function Stateful() {
+      const [filters, setFilters] = useState([
+        { facet: DOCUMENT_TYPE, values: ['Gutachten'], labels: { Gutachten: 'Gutachten' } }
+      ]);
+      return (
+        <IFinderFacetPanel
+          facets={[]}
+          blocks={[]}
+          filters={filters}
+          onToggle={(facet, value, label) =>
+            setFilters(current => toggleGroupValue(current, facet, value, label))
+          }
+          onDatePreset={() => {}}
+          onReset={() => {}}
+          source="ifinder"
+          busy={false}
+          valuesContext={{ profileId: 'contracts', q: '' }}
+          addedFacets={[{ id: DOCUMENT_TYPE, label: 'Dokumentart', kind: 'terms' }]}
+          addableFields={[]}
+          onAddFacet={() => {}}
+          onRemoveFacet={() => {}}
+        />
+      );
+    }
+    render(<Stateful />);
+    await flush();
+    const region = screen.getByRole('region', { name: 'Filters' });
+    const boxes = within(region).getAllByRole('checkbox');
+    expect(boxes[0]).toBe(screen.getByRole('checkbox', { name: 'Gutachten' }));
+    expect(boxes[0].checked).toBe(true);
+    expect(boxes[0].closest('label').textContent).toBe('Gutachten');
+    expect(screen.getAllByRole('checkbox', { name: /^Gutachten/ })).toHaveLength(1);
+    const next = boxes[1];
+    act(() => boxes[0].focus());
+    fireEvent.click(boxes[0]);
+    expect(screen.queryByRole('checkbox', { name: 'Gutachten' })).toBeNull();
+    expect(document.activeElement).toBe(next);
+  });
+
+  test('Given an excluding added group with an unlisted value, then that value is struck through and reads "not Gutachten"', async () => {
+    renderAddedPanel([
+      {
+        facet: DOCUMENT_TYPE,
+        values: ['Gutachten'],
+        labels: { Gutachten: 'Gutachten' },
+        exclude: true
+      }
+    ]);
+    await flush();
+    const box = screen.getByRole('checkbox', { name: 'not Gutachten' });
+    expect(box.checked).toBe(true);
+    expect(within(box.closest('label')).getByText('Gutachten').className).toContain('line-through');
+  });
+
+  test('Given E8 answers an empty list (the catalog could not be read), then it is not kept: the profile asks again when it comes back, and a non-empty list is kept', async () => {
+    api.__control.resolveNext('fetchIFinderAddableFields', { items: [] });
+    const { result, rerender } = renderHook(({ profileId }) => useIFinderAddableFields(profileId), {
+      initialProps: { profileId: 'contracts' }
+    });
+    await flush();
+    expect(result.current).toEqual({ items: [], status: 'ready' });
+    rerender({ profileId: 'offers' });
+    await flush();
+    rerender({ profileId: 'contracts' });
+    await flush();
+    expect(api.fetchIFinderAddableFields).toHaveBeenCalledTimes(3);
+    expect(result.current.items.length).toBeGreaterThan(0);
+    // Now kept: back on contracts after offers, nothing is asked for it.
+    rerender({ profileId: 'offers' });
+    await flush();
+    rerender({ profileId: 'contracts' });
+    await flush();
+    expect(
+      api.fetchIFinderAddableFields.mock.calls.filter(
+        ([request]) => request.profileId === 'contracts'
+      )
+    ).toHaveLength(2);
   });
 });

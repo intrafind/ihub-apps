@@ -329,6 +329,37 @@ export function addedFacetIdsOf(filters, profileFacetIds, addable) {
 }
 
 /**
+ * The added groups once the groups that hold a filter are all among them
+ * (plan S14): `ids` as they are, then each id of `active` they lack. Beyond
+ * `max` groups, groups without a filter go, the most recently added first,
+ * so a group that holds a filter is never left out: a filter the screen does
+ * not show would still be sent. Restoring filters (Cancel, "Switch back",
+ * "Edit search") calls this.
+ *
+ * @param {string[]} ids - The added groups now, in the order they were added.
+ * @param {string[]} active - The added fields that hold a filter ({@link addedFacetIdsOf}).
+ * @param {number} max - At most this many groups (`ADDED_FILTERS_MAX`); more only when more
+ *   than `max` hold a filter.
+ * @returns {string[]} The groups to show, each once.
+ *
+ * @example
+ * reconcileAddedIds(['a', 'b', 'c', 'd', 'e'], ['x'], 5);
+ * // ['a', 'b', 'c', 'd', 'x']: the empty group added last made room for the filtered one
+ */
+export function reconcileAddedIds(ids, active, max) {
+  const held = new Set(active);
+  const next = [...new Set([...ids, ...active])];
+  let excess = next.length - max;
+  for (let index = next.length - 1; index >= 0 && excess > 0; index -= 1) {
+    if (!held.has(next[index])) {
+      next.splice(index, 1);
+      excess -= 1;
+    }
+  }
+  return next;
+}
+
+/**
  * Set or remove the range of a date facet from a preset.
  *
  * @param {BrowserFilter[]} filters

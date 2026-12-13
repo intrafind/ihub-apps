@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { ERROR_TEXT_CLASS } from './toneClasses';
 import { useIFinderFacetValues } from '../hooks/useIFinderFacetValues';
 import { noticeKindOf, noticeTitleOf } from '../errorStates';
+
+/** No ticked value (a stable default, so the list is not rebuilt on every render). */
+const NO_CHOSEN = Object.freeze([]);
 
 /**
  * One facet value as a checkbox: the label as text, the count in tabular
@@ -85,12 +88,20 @@ function valuesErrorTextOf(error, t) {
  * puts it (`focusOnMount: false`). A failure is shown under the field and
  * announced through the page's one live region (`useAnnounce`, K15).
  *
+ * A ticked value E4 does not list (a value of a saved search, one E4 cut off,
+ * one the typed beginning leaves out) stays on top, ticked, without a count,
+ * so it can be seen and unticked; in an excluding group it is struck through.
+ * Unticking it takes its row off the list, and focus moves to the row now in
+ * its place, else to the value filter field.
+ *
  * @param {Object} props
  * @param {{id: string, label: string}} props.facet
  * @param {string|null} props.profileId
  * @param {string} props.q - The submitted query.
  * @param {import('../filters').BrowserFilter[]} props.filters
  * @param {string} [props.lang]
+ * @param {Array<{value: string, label: string}>} [props.chosen=[]] - The group's ticked
+ *   values; those E4 does not list are shown on top.
  * @param {boolean} [props.excluded=false] - The group leaves its ticked values out (they are
  *   struck through).
  * @param {(value: string) => boolean} props.isChecked
@@ -105,6 +116,7 @@ export default function IFinderFacetValues({
   q,
   filters,
   lang,
+  chosen = NO_CHOSEN,
   excluded = false,
   isChecked,
   onToggle,
@@ -117,6 +129,23 @@ export default function IFinderFacetValues({
   const inputRef = useRef(null);
   const values = useIFinderFacetValues({ profileId, facetId: facet.id, q, filters, lang });
   const { load, error } = values;
+  const listRef = useRef(null);
+  /** The place of an unticked unlisted row: focus goes to the row there once it is gone. */
+  const pendingFocusRef = useRef(null);
+  const unlisted = chosen
+    .filter(entry => !values.items.some(item => item.value === entry.value))
+    .map(entry => ({ ...entry, count: null }));
+  const rows = [...unlisted, ...values.items];
+
+  useLayoutEffect(() => {
+    const index = pendingFocusRef.current;
+    if (index === null) return;
+    pendingFocusRef.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const boxes = listRef.current?.querySelectorAll('input[type="checkbox"]') ?? [];
+    (boxes[index] ?? inputRef.current)?.focus();
+  });
 
   useEffect(() => {
     load();
@@ -149,16 +178,22 @@ export default function IFinderFacetValues({
       )}
       {errorText && <p className={`text-sm ${ERROR_TEXT_CLASS}`}>{errorText}</p>}
       <ul
+        ref={listRef}
         aria-busy={values.status === 'loading'}
         className={`max-h-64 overflow-y-auto ${values.status === 'loading' ? 'opacity-60' : ''}`}
       >
-        {values.items.map(value => (
+        {rows.map((value, index) => (
           <FacetCheckbox
             key={value.value}
             value={value}
             checked={isChecked(value.value)}
             excluded={excluded}
-            onChange={() => onToggle(value.value, value.label)}
+            onChange={() => {
+              if (index < unlisted.length && isChecked(value.value)) {
+                pendingFocusRef.current = index;
+              }
+              onToggle(value.value, value.label);
+            }}
           />
         ))}
       </ul>

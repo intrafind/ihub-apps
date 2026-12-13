@@ -15073,7 +15073,8 @@
         "any": "Beliebiger Zeitraum",
         "7d": "Letzte 7 Tage",
         "30d": "Letzte 30 Tage",
-        "12m": "Letzte 12 Monate"
+        "12m": "Letzte 12 Monate",
+        "custom": "Eigener Zeitraum: {{range}}"
       },
       "valuesFailed": "Die Werte dieses Filters konnten nicht geladen werden.",
       "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden.",

@@ -35,7 +35,7 @@ import {
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
-import { addedFacetIdsOf, chipsOf, folderNodeOf } from '../filters';
+import { addedFacetIdsOf, chipsOf, folderNodeOf, reconcileAddedIds } from '../filters';
 import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
 
 /** No group added through "+ Add filter" (a stable empty list for the memos). */
@@ -400,21 +400,22 @@ function IFinderBrowserForUser({
     [addedState, search.profileId]
   );
   // A filter on an added field also has its group: a saved search opened with "Edit search",
-  // or the filters "Switch back" restores. Its group is kept once its last value is unticked.
-  const filteredAddedIds = addedFacetIdsOf(
+  // or the filters "Switch back" or Cancel restore. Its group is kept once its last value is
+  // unticked. Groups that hold a filter come first: past the limit, empty groups make room
+  // (`reconcileAddedIds`), so no group with a filter is hidden while its filter is sent.
+  const activeAddedIds = addedFacetIdsOf(
     search.filters,
     (config.config?.facets ?? []).map(facet => facet.id),
     addable.items
-  ).filter(id => !addedIds.includes(id));
-  if (filteredAddedIds.length > 0) {
-    setAddedState({ profileId: search.profileId, ids: [...addedIds, ...filteredAddedIds] });
+  );
+  if (activeAddedIds.some(id => !addedIds.includes(id))) {
+    setAddedState({
+      profileId: search.profileId,
+      ids: reconcileAddedIds(addedIds, activeAddedIds, ADDED_FILTERS_MAX)
+    });
   }
   const addedFacets = useMemo(
-    () =>
-      addedIds
-        .map(id => addable.items.find(field => field.id === id))
-        .filter(Boolean)
-        .slice(0, ADDED_FILTERS_MAX),
+    () => addedIds.map(id => addable.items.find(field => field.id === id)).filter(Boolean),
     [addedIds, addable.items]
   );
   const addableFields = useMemo(

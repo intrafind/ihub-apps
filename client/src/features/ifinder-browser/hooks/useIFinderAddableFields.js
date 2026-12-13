@@ -17,6 +17,9 @@ const NO_FIELDS = Object.freeze([]);
  * A failure reads as an empty list (`status: 'error'`): the panel then shows
  * no "+ Add filter", and the profile's own filters work as before. Unlike the
  * profile config, a failure is not kept: the next mount of the hook asks again.
+ * Neither is an empty list: E8 answers `200` with no items (and `no-cache`)
+ * while iFinder's field catalog cannot be read, so a profile seen again asks
+ * again, and "+ Add filter" comes back once iFinder answers.
  *
  * @param {string|null} profileId - `null` while no profile is chosen yet.
  * @param {Object} [options]
@@ -43,7 +46,8 @@ export function useIFinderAddableFields(profileId, { lang } = {}) {
     fetchIFinderAddableFields({ profileId, lang, signal: controller.signal }).then(
       fields => {
         if (controller.signal.aborted) return;
-        cacheRef.current.set(cacheKey, fields.items);
+        // An empty list may be a catalog iFinder could not read just now: not kept.
+        if (fields.items.length > 0) cacheRef.current.set(cacheKey, fields.items);
         setState({ key: cacheKey, status: 'ready' });
       },
       caught => {

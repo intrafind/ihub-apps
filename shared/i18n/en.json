@@ -15074,7 +15074,8 @@
         "any": "Any time",
         "7d": "Last 7 days",
         "30d": "Last 30 days",
-        "12m": "Last 12 months"
+        "12m": "Last 12 months",
+        "custom": "Custom: {{range}}"
       },
       "valuesFailed": "The values of this filter could not be loaded.",
       "failed": "The filters of this search profile could not be loaded.",
