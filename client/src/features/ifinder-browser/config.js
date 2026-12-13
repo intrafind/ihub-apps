@@ -51,7 +51,7 @@ export const FACET_VALUES_SHOWN = 5;
 /**
  * Most values one terms filter may hold: the server refuses more
  * (`IFINDER_MAX_FILTER_VALUES` in `server/validators/ifinderBrowserSchema.js`).
- * The "Include · Exclude" switch does not merge a group's filters beyond it.
+ * The exclude toggle of a group header does not merge a group's filters beyond it.
  */
 export const FILTER_VALUES_MAX = 50;
 

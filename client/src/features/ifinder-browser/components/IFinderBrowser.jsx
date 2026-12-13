@@ -438,17 +438,17 @@ function IFinderBrowserForUser({
       }),
     [search.profileId]
   );
-  const { filters: activeFilters, removeFilter } = search;
-  /** An added group's remove button: the group and its filters go. */
+  const { removeGroup } = search;
+  /** An added group's remove button: the group, its filters and its exclude mode go. */
   const removeFacet = useCallback(
     facetId => {
       setAddedState(current => ({
         profileId: current.profileId,
         ids: current.ids.filter(id => id !== facetId)
       }));
-      if (activeFilters.some(filter => filter.facet === facetId)) removeFilter({ facet: facetId });
+      removeGroup(facetId);
     },
-    [activeFilters, removeFilter]
+    [removeGroup]
   );
   // The folder facet (S8): the profile's first tree facet, unless E1 says the
   // installation cannot list folders (`capabilities.tree: false`). Its tree
@@ -1144,6 +1144,7 @@ function IFinderBrowserForUser({
       facets={config.config?.facets ?? []}
       blocks={search.facetBlocks}
       filters={search.filters}
+      excludeModes={search.excludeModes}
       onToggle={search.toggleFilter}
       onExcludeChange={search.setFilterExclude}
       onDatePreset={search.setDatePreset}

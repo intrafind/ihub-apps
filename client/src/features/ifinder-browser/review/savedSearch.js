@@ -241,7 +241,8 @@ export function startOfSavedSearch(ref = {}) {
  * since 2025-01-01") and the profile, never the query (K4): a shared
  * project's members read item names, and a query can say more than its
  * author wants to share. A search without filters is "iFinder search in
- * Contracts". An excluding filter (plan S13) is one part, "without PDF, DOCX".
+ * Contracts". An excluding filter (plan S13) is one part, "without PDF, DOCX";
+ * an excluded folder is "without SharePoint › Einkauf".
  *
  * @param {(key: string, options?: Object) => string} t
  * @param {SearchDefinition} definition

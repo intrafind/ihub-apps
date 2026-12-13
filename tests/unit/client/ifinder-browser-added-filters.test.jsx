@@ -267,7 +267,7 @@ describe('an added group', () => {
     );
   });
 
-  test('Given an added terms group, then its values load through E4 at once, ticking one searches with that filter, the chip names the field, and Exclude works on it (S13)', async () => {
+  test('Given an added terms group, then its values load through E4 at once, ticking one searches with that filter, the chip names the field, and its exclude toggle works on it (S13)', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
     await addField('Dokumentart');
@@ -285,11 +285,13 @@ describe('an added group', () => {
       0
     );
 
-    const exclude = within(rail()).getByRole('group', {
-      name: 'Dokumentart: include or exclude the ticked values'
+    const exclude = within(rail()).getByRole('button', {
+      name: 'Exclude ticked values',
+      description: 'Dokumentart'
     });
-    fireEvent.click(within(exclude).getByRole('radio', { name: 'Exclude' }));
+    fireEvent.click(exclude);
     await settle();
+    expect(exclude.getAttribute('aria-pressed')).toBe('true');
     expect(searchCalls().at(-1).filters).toEqual([
       { facet: DOCUMENT_TYPE, values: ['Vertrag'], exclude: true }
     ]);

@@ -790,6 +790,108 @@ describe('the folder chip', () => {
   });
 });
 
+describe('the Folder group: exclude (plan S13, decision 2.4-16)', () => {
+  /** The exclude toggle in the Folder group's header row. */
+  const folderToggle = () =>
+    screen.getAllByRole('button', { name: 'Exclude chosen folder', description: 'Ordner' })[0];
+
+  test('Given a chosen folder, when the Folder group\'s exclude toggle is pressed, then E3 gets the folder with exclude: true, the chip says "Not in", the folder is struck through and reads "not Verträge", and the change is said', async () => {
+    const node = ['SharePoint', 'Verträge'];
+    await renderBrowser({ start: { filters: [{ facet: 'navigationTree', node }] } });
+    await search('rahmenvertrag');
+    expect(folderToggle().getAttribute('aria-pressed')).toBe('false');
+    expect(folderToggle().getAttribute('title')).toBe('Exclude (is not)');
+
+    mockAnnounce.mockClear();
+    fireEvent.click(folderToggle());
+    await settleSearch();
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'navigationTree', node, exclude: true }
+    ]);
+    expect(spokenText()).toContain('Ordner: results are outside the chosen folder.');
+    expect(folderToggle().getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Ordner (excluded)' })).toHaveLength(1);
+    expect(screen.getByText('Not in: SharePoint › Verträge')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Remove filter Ordner: Not in: SharePoint › Verträge' })
+    ).toBeTruthy();
+    // The tree's own counts never carry its own filter, so the folder is still listed.
+    act(() => item(ROOT[0]).focus());
+    await press('ArrowRight');
+    const chosen = item(`not ${CHILDREN[0]}`);
+    expect(chosen.getAttribute('aria-selected')).toBe('true');
+    expect(within(chosen).getByText('Verträge').className).toContain('line-through');
+    // Another folder is not struck through.
+    expect(within(item(CHILDREN[1])).getByText('Lieferantenbewertung').className).not.toContain(
+      'line-through'
+    );
+
+    fireEvent.click(folderToggle());
+    await settleSearch();
+    expect(searchCalls().at(-1).filters).toEqual([{ facet: 'navigationTree', node }]);
+    expect(spokenText()).toContain('Ordner: results are in the chosen folder.');
+  });
+
+  test('Given no folder chosen, when the toggle is pressed, then nothing is searched and the next chosen folder is left out; choosing another keeps the mode', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await openFolders();
+    const before = searchCalls().length;
+    mockAnnounce.mockClear();
+    fireEvent.click(folderToggle());
+    await settleSearch();
+    expect(searchCalls()).toHaveLength(before);
+    expect(spokenText()).toContain('Ordner: results will be outside the folder you choose.');
+
+    act(() => item(ROOT[1]).focus());
+    await press('Enter');
+    await settleSearch();
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'navigationTree', node: ['Fileshare'], exclude: true }
+    ]);
+    act(() => item(`not ${ROOT[1]}`).focus());
+    await press('ArrowUp');
+    await press('Enter');
+    await settleSearch();
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'navigationTree', node: ['SharePoint'], exclude: true }
+    ]);
+  });
+
+  test('Given a saved search with an excluded folder, when the browser opens it, then the toggle is pressed and the chip says "Not in"; removing the chip keeps the mode for the next folder', async () => {
+    const node = ['SharePoint', 'Einkauf', 'Verträge'];
+    await renderBrowser({ start: { filters: [{ facet: 'navigationTree', node, exclude: true }] } });
+    await search('rahmenvertrag');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'navigationTree', node, exclude: true }
+    ]);
+    expect(folderToggle().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Remove filter Ordner: Not in: SharePoint › Einkauf › Verträge'
+      })
+    );
+    await settleSearch();
+    expect(searchCalls().at(-1).filters).toEqual([]);
+    expect(folderToggle().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('Given the folder filters, then an excluded folder keeps exclude through the chips, the wire shape and a stored ref', () => {
+    const filters = setTreeFilter([], 'navigationTree', ['A', 'B'], { exclude: true });
+    expect(filters).toEqual([{ facet: 'navigationTree', node: ['A', 'B'], exclude: true }]);
+    expect(toWireFilters(filters)).toEqual([
+      { facet: 'navigationTree', node: ['A', 'B'], exclude: true }
+    ]);
+    expect(chipsOf(filters)[0]).toMatchObject({ node: ['A', 'B'], exclude: true });
+    expect(chipShortTextOf(enT, chipsOf(filters)[0], 'x')).toBe('Not in: A › B');
+    expect(chipLabelOf(enT, chipsOf(filters)[0], () => 'Ordner')).toBe('Ordner: Not in: A › B');
+    // Without exclude the shapes stay as they were.
+    expect(toWireFilters(setTreeFilter([], 'navigationTree', ['A']))).toEqual([
+      { facet: 'navigationTree', node: ['A'] }
+    ]);
+  });
+});
+
 /** Choose another profile in the scope select and let its config and search answer. */
 async function switchProfile(name) {
   fireEvent.click(screen.getByRole('button', { name: /Search in/ }));

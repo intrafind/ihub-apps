@@ -8,7 +8,7 @@
  *    leaves its group's list when it is unticked. Focus then goes to the row
  *    now in its place, else to the group's heading, else to the panel's
  *    heading; never to the page body.
- * 2. The "Include · Exclude" switch merges a group's including and excluding
+ * 2. The exclude toggle of a group header merges a group's including and excluding
  *    filters into one. One filter may hold at most 50 values (the server's
  *    `IFINDER_MAX_FILTER_VALUES`): a merge beyond that keeps the filters as
  *    they are and says why.
@@ -82,7 +82,8 @@ function Panel({ initialFilters, block }) {
   );
 }
 
-const checkbox = name => screen.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+/** A value's checkbox; in an excluding group its name reads "not Visio" (plan S13). */
+const checkbox = name => screen.getByRole('checkbox', { name: new RegExp(`^(not )?${name}`) });
 const untick = name => {
   const box = checkbox(name);
   act(() => box.focus());
@@ -143,7 +144,7 @@ describe('finding 1: unticking a value page 1 does not list moves focus, not to 
   });
 });
 
-describe('finding 2: the switch does not merge a group beyond 50 values', () => {
+describe('finding 2: the exclude toggle does not merge a group beyond 50 values', () => {
   const values = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
   const mixed = (included, excluded) => [
     { facet: FILE_TYPE, values: values('in', included) },
@@ -181,7 +182,7 @@ describe('finding 2: the switch does not merge a group beyond 50 values', () => 
     await act(async () => {});
   };
 
-  test('Given a saved search with 26 including and 25 excluding values on File type, when Exclude is chosen, then nothing is searched, the filters stay, and the panel says why', async () => {
+  test('Given a saved search with 26 including and 25 excluding values on File type, when its exclude toggle is pressed, then nothing is searched, the filters stay, the toggle stays unpressed, and the panel says why', async () => {
     jest.useFakeTimers();
     try {
       render(
@@ -200,10 +201,12 @@ describe('finding 2: the switch does not merge a group beyond 50 values', () => 
       const before = api.searchIFinderDocuments.mock.calls.length;
       expect(before).toBeGreaterThan(0);
       const rail = screen.getAllByRole('region', { name: 'Filters' })[0];
-      const group = within(rail).getByRole('group', {
-        name: 'Dateityp: include or exclude the ticked values'
+      const toggle = within(rail).getByRole('button', {
+        name: 'Exclude ticked values',
+        description: 'Dateityp'
       });
-      fireEvent.click(within(group).getByRole('radio', { name: 'Exclude' }));
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(toggle);
       act(() => jest.advanceTimersByTime(300));
       await flush();
 
@@ -212,7 +215,7 @@ describe('finding 2: the switch does not merge a group beyond 50 values', () => 
       expect(api.searchIFinderDocuments.mock.calls).toHaveLength(before);
       expect(within(rail).getByText(message)).toBeTruthy();
       expect(mockAnnounce).toHaveBeenCalledWith(message);
-      expect(within(group).getByRole('radio', { name: 'Include' }).checked).toBe(true);
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
 
       // Unticking a value of the group takes the message away.
       fireEvent.click(within(rail).getAllByRole('checkbox', { name: /^in1$/ })[0]);

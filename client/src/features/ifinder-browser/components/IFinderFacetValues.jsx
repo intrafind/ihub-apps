@@ -14,16 +14,23 @@ import { noticeKindOf, noticeTitleOf } from '../errorStates';
  * numerals in the reader's number format; the accessible name says both
  * ("PDF, 64 documents"). A ticked value iFinder did not count on this page
  * (an excluded one, plan S13) has `count: null` and shows its label only.
+ * A ticked value of an excluding group is struck through and keeps its tick;
+ * its name says it too ("not PDF"), since a strike-through is not read out.
  *
  * @param {Object} props
  * @param {{value: string, label: string, count: number|null}} props.value
  * @param {boolean} props.checked
+ * @param {boolean} [props.excluded=false] - The value's group leaves its ticked values out.
  * @param {() => void} props.onChange
  * @returns {JSX.Element}
  */
-export function FacetCheckbox({ value, checked, onChange }) {
+export function FacetCheckbox({ value, checked, excluded = false, onChange }) {
   const { t, i18n } = useTranslation();
   const counted = typeof value.count === 'number';
+  const struck = excluded && checked;
+  const name = struck
+    ? t('ifinderBrowser.facets.excludedValue', { label: value.label })
+    : value.label;
   return (
     <li>
       <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-muted pointer-coarse:min-h-11 dark:hover:bg-surface-muted/50">
@@ -32,13 +39,16 @@ export function FacetCheckbox({ value, checked, onChange }) {
           checked={checked}
           onChange={onChange}
           aria-label={
-            counted
-              ? t('ifinderBrowser.facets.value', { label: value.label, count: value.count })
-              : value.label
+            counted ? t('ifinderBrowser.facets.value', { label: name, count: value.count }) : name
           }
           className="h-4 w-4 rounded border-line-control text-primary focus:ring-focus dark:bg-control"
         />
-        <span className="min-w-0 flex-1 truncate text-fg">{value.label}</span>
+        <span
+          data-excluded={struck || undefined}
+          className={`min-w-0 flex-1 truncate text-fg ${struck ? 'line-through' : ''}`}
+        >
+          {value.label}
+        </span>
         {counted && (
           <span aria-hidden="true" className="text-xs text-fg-tertiary tabular-nums">
             {new Intl.NumberFormat(i18n.language).format(value.count)}
@@ -81,6 +91,8 @@ function valuesErrorTextOf(error, t) {
  * @param {string} props.q - The submitted query.
  * @param {import('../filters').BrowserFilter[]} props.filters
  * @param {string} [props.lang]
+ * @param {boolean} [props.excluded=false] - The group leaves its ticked values out (they are
+ *   struck through).
  * @param {(value: string) => boolean} props.isChecked
  * @param {(value: string, label: string) => void} props.onToggle
  * @param {() => void} [props.onShowLess] - "Show less"; without it the button is not shown.
@@ -93,6 +105,7 @@ export default function IFinderFacetValues({
   q,
   filters,
   lang,
+  excluded = false,
   isChecked,
   onToggle,
   onShowLess,
@@ -144,6 +157,7 @@ export default function IFinderFacetValues({
             key={value.value}
             value={value}
             checked={isChecked(value.value)}
+            excluded={excluded}
             onChange={() => onToggle(value.value, value.label)}
           />
         ))}

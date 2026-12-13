@@ -9,6 +9,7 @@
  * off pdf.js.
  */
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 jest.mock('react-i18next', () => {
   const { enT } = require('./helpers/i18nMock');
@@ -616,37 +617,48 @@ describe('the facet panel', () => {
     expect(screen.queryAllByRole('searchbox', { name: 'Filter Dateityp' })).toHaveLength(0);
   });
 
-  /** The "Include · Exclude" switch of the group named `facet` in the rail (plan S13). */
-  const excludeSwitch = facet =>
-    screen.queryAllByRole('group', {
-      name: `${facet}: include or exclude the ticked values`
-    })[0] ?? null;
+  /** The exclude toggle in the header row of the group named `facet` in the rail (plan S13). */
+  const excludeToggle = facet =>
+    screen.queryAllByRole('button', { name: 'Exclude ticked values', description: facet })[0] ??
+    null;
 
-  /** Choose an option of a group's switch and let the debounce run. */
-  async function chooseMode(facet, option) {
-    fireEvent.click(within(excludeSwitch(facet)).getByRole('radio', { name: option }));
+  /** The heading button of the group named `facet` in the rail. */
+  const groupHeading = facet =>
+    screen.getAllByRole('button', { name: new RegExp(`^${facet}( \\(excluded\\))?$`) })[0];
+
+  /** Press a group's exclude toggle and let the debounce run. */
+  async function pressExclude(facet) {
+    fireEvent.click(excludeToggle(facet));
     act(() => jest.advanceTimersByTime(300));
     await flush();
   }
 
-  test('Given File type with PDF ticked, when Exclude is chosen, then E3 is called once with exclude: true, the chip says "not PDF", the change is said, and the tick stays (S13)', async () => {
+  test('Given the facet groups, then every terms group has an exclude toggle in its header row, after the fold button, unpressed with the tooltip "Exclude (is not)"; the date group has none (S13)', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
-    expect(excludeSwitch('Dateityp')).toBeNull();
+    for (const facet of ['Quelle', 'Dateityp', 'Autor']) {
+      const toggle = excludeToggle(facet);
+      expect(toggle).not.toBeNull();
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.getAttribute('title')).toBe('Exclude (is not)');
+      expect(toggle.querySelector('[data-icon="funnel-slash"]')).not.toBeNull();
+      // One header row: the fold button, then the toggle.
+      const heading = groupHeading(facet);
+      expect(heading.closest('h4').nextElementSibling).toBe(toggle);
+    }
+    expect(excludeToggle('Geändert')).toBeNull();
+    // No segmented "Include | Exclude" row any more.
+    expect(screen.queryAllByRole('radio', { name: 'Exclude' })).toHaveLength(0);
+  });
+
+  test('Given File type with PDF ticked, when its exclude toggle is pressed, then E3 is called once with exclude: true, the chip says "not PDF", the heading says "not", PDF is struck through and stays ticked, and the change is said (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
     await tickFacet('PDF, 64 documents');
-    const group = excludeSwitch('Dateityp');
-    const [include, exclude] = within(group).getAllByRole('radio');
-    expect([include.checked, exclude.checked]).toEqual([true, false]);
-    // One tab stop: the two options are radios of one name, so Tab reaches the checked one
-    // and the arrow keys choose (the browser's own radio group keyboard).
-    expect(include.name).toBeTruthy();
-    expect(exclude.name).toBe(include.name);
-    // Only the group with ticked values has a switch.
-    expect(excludeSwitch('Quelle')).toBeNull();
 
     const before = searchCalls().length;
     mockAnnounce.mockClear();
-    await chooseMode('Dateityp', 'Exclude');
+    await pressExclude('Dateityp');
     expect(searchCalls()).toHaveLength(before + 1);
     expect(searchCalls().at(-1).filters).toEqual([
       { facet: 'application.keyword', values: ['PDF'], exclude: true }
@@ -655,42 +667,123 @@ describe('the facet panel', () => {
     expect(screen.getAllByRole('button', { name: 'Remove filter Dateityp: not PDF' })).toHaveLength(
       1
     );
-    expect(within(excludeSwitch('Dateityp')).getByRole('radio', { name: 'Exclude' }).checked).toBe(
-      true
-    );
-    expect(screen.getAllByRole('checkbox', { name: 'PDF, 64 documents' })[0].checked).toBe(true);
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('true');
+    // Not by colour alone: the heading shows "not" and reads "(excluded)".
+    const heading = screen.getAllByRole('button', { name: 'Dateityp (excluded)' })[0];
+    expect(heading.getAttribute('aria-expanded')).not.toBeNull();
+    expect(within(heading).getByTestId('ifinder-excluded-badge').textContent).toBe('not(excluded)');
+    expect(within(heading).getByText('not').getAttribute('aria-hidden')).toBe('true');
+    const pdf = screen.getAllByRole('checkbox', { name: 'not PDF, 64 documents' })[0];
+    expect(pdf.checked).toBe(true);
+    expect(within(pdf.closest('label')).getByText('PDF').className).toContain('line-through');
+    // An unticked value of the group is not struck through.
+    const word = screen.getAllByRole('checkbox', { name: 'Word, 31 documents' })[0];
+    expect(within(word.closest('label')).getByText('Word').className).not.toContain('line-through');
+    // Only the pressed group says "not".
+    expect(screen.queryAllByRole('button', { name: 'Quelle (excluded)' })).toHaveLength(0);
 
     mockAnnounce.mockClear();
-    await chooseMode('Dateityp', 'Include');
+    await pressExclude('Dateityp');
     expect(searchCalls().at(-1).filters).toEqual([
       { facet: 'application.keyword', values: ['PDF'] }
     ]);
     expect(spoken()).toContain('Dateityp: results have one of the ticked values.');
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('false');
+    expect(within(groupHeading('Dateityp')).queryByTestId('ifinder-excluded-badge')).toBeNull();
   });
 
-  test('Given an excluding group, when its last value is unticked, then no filter for it is sent and the next tick includes again (S13)', async () => {
+  test('Given a group with nothing ticked, when its exclude toggle is pressed, then nothing is searched, the mode is said, and the next tick creates an excluding filter (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    const before = searchCalls().length;
+    mockAnnounce.mockClear();
+    await pressExclude('Dateityp');
+    expect(searchCalls()).toHaveLength(before);
+    expect(spoken()).toContain('Dateityp: results will have none of the values you tick.');
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: 'Dateityp (excluded)' })).not.toHaveLength(0);
+
+    await tickFacet('PDF, 64 documents');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'], exclude: true }
+    ]);
+    expect(screen.getAllByRole('checkbox', { name: 'not PDF, 64 documents' })[0].checked).toBe(
+      true
+    );
+    // Another group keeps including.
+    await tickFacet('Fileshare Recht, 33 documents');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'], exclude: true },
+      { facet: 'sourceName.keyword', values: ['Fileshare Recht'] }
+    ]);
+  });
+
+  test('Given an excluding group, when its last value is unticked, then no filter for it is sent, the toggle stays pressed, and the next tick excludes again (S13)', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
     await tickFacet('PDF, 64 documents');
-    await chooseMode('Dateityp', 'Exclude');
+    await pressExclude('Dateityp');
     await tickFacet('Word, 31 documents');
     expect(searchCalls().at(-1).filters).toEqual([
       { facet: 'application.keyword', values: ['PDF', 'Word'], exclude: true }
     ]);
-    await tickFacet('PDF, 64 documents');
-    await tickFacet('Word, 31 documents');
+    await tickFacet('not PDF, 64 documents');
+    await tickFacet('not Word, 31 documents');
     expect(searchCalls().at(-1).filters).toEqual([]);
-    expect(excludeSwitch('Dateityp')).toBeNull();
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('true');
     await tickFacet('Excel, 22 documents');
     expect(searchCalls().at(-1).filters).toEqual([
-      { facet: 'application.keyword', values: ['Excel'] }
+      { facet: 'application.keyword', values: ['Excel'], exclude: true }
     ]);
-    expect(within(excludeSwitch('Dateityp')).getByRole('radio', { name: 'Include' }).checked).toBe(
-      true
-    );
   });
 
-  test('Given an excluded value iFinder no longer counts on page 1, then it stays ticked on top of its group, without a count (S13)', async () => {
+  test('Given a group set to exclude before a tick, when Reset (or Clear all) is pressed, then the mode is forgotten and the next tick includes (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await pressExclude('Dateityp');
+    await tickFacet('Fileshare Recht, 33 documents');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset' })[0]);
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('false');
+    await tickFacet('PDF, 64 documents');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'] }
+    ]);
+
+    await pressExclude('Quelle');
+    expect(excludeToggle('Quelle').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(excludeToggle('Quelle').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('Given the keyboard, then Tab goes from a group heading to its exclude toggle, and Enter and Space press it (S13)', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await tickFacet('PDF, 64 documents');
+    act(() => groupHeading('Dateityp').focus());
+    await user.tab();
+    expect(document.activeElement).toBe(excludeToggle('Dateityp'));
+    await user.keyboard('{Enter}');
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('true');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'], exclude: true }
+    ]);
+    await user.keyboard(' ');
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(excludeToggle('Dateityp').getAttribute('aria-pressed')).toBe('false');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'] }
+    ]);
+  });
+
+  test('Given an excluded value iFinder no longer counts on page 1, then it stays ticked on top of its group, without a count, struck through (S13)', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
     await tickFacet('PDF, 64 documents');
@@ -699,13 +792,14 @@ describe('the facet panel', () => {
     const block = page.facets.find(entry => entry.id === 'application.keyword');
     block.values = block.values.filter(value => value.value !== 'PDF');
     api.__control.resolveNext('searchIFinderDocuments', page);
-    await chooseMode('Dateityp', 'Exclude');
-    const pdf = screen.getAllByRole('checkbox', { name: 'PDF' })[0];
+    await pressExclude('Dateityp');
+    const pdf = screen.getAllByRole('checkbox', { name: 'not PDF' })[0];
     expect(pdf.checked).toBe(true);
     const group = pdf.closest('ul');
     expect(within(group).getAllByRole('checkbox')[0]).toBe(pdf);
     expect(pdf.closest('label').textContent).toBe('PDF');
-    await tickFacet('PDF');
+    expect(within(pdf.closest('label')).getByText('PDF').className).toContain('line-through');
+    await tickFacet('not PDF');
     expect(searchCalls().at(-1).filters).toEqual([]);
   });
 
