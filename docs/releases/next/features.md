@@ -235,13 +235,16 @@ users see and whether an admin changed the theme colours. Its value is always 1.
 
 **For:** admins · users · **Available:** on by default
 
-**Estimate tokens** now compares a project with what the platform's default model may load in
-full: 40 % of its context window, but never more than the platform limit (`loadAllMaxTokens`,
-50,000 tokens by default). The panel names the bound that applies, for example "21 % of the 51.2K
-tokens GPT-5 (the default model) loads in full" or "… a prompt may load in full (platform limit)".
+**Estimate tokens** now compares a project with what the default model may load in full: 40 % of
+its context window, but never more than the platform limit (`loadAllMaxTokens`) when an admin set
+one. The panel names the bound that applies, for example "21 % of the 51.2K tokens GPT-5 (the
+default model) loads in full" or "… a prompt may load in full (platform limit)".
 
-- Without a default model, or when it states no context window, the platform limit applies as
-  before.
-- The estimate's response adds `budgetModel` and `budgetLimitedBy`.
+- On a user's project page the estimate uses a model the user may use: their default model, else
+  the first model they may use; never a model their groups exclude.
+- Without a model with a known context window and without a platform limit, the estimate assumes
+  50,000 tokens and says so.
+- The estimate's response adds `budgetModel` and `budgetLimitedBy` (`model`, `platform` or
+  `fallback`).
 
 **Learn more:** [Projects](../../projects.md)

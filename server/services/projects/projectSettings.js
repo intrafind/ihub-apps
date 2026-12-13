@@ -85,7 +85,9 @@ export const DEFAULT_PROJECT_SETTINGS = Object.freeze({
     allowCatalog: false
   }),
   retentionDays: 0,
-  loadAllMaxTokens: 50000,
+  // The admin's upper bound of the load-all budget; null (the default) sets none:
+  // the budget is 40 % of the model's context window (`loadAllBudget`).
+  loadAllMaxTokens: null,
   // The knowledge modes users may choose for a project or a chat (#3538); absent offers all.
   knowledgeModes: allowedKnowledgeModes(null),
   // How long a downloaded file or a web page is taken as current (#3536):
@@ -123,18 +125,31 @@ function readPositive(value, fallback) {
 }
 
 /**
+ * An optional positive whole number: null when absent, empty or not positive.
+ *
+ * @param {*} value
+ * @returns {number|null}
+ */
+function readOptionalPositive(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+}
+
+/**
  * The effective `platform.projects` block, every key present and every
  * number inside its bounds.
  *
  * `limits.maxFiles` is clamped to the hard ceiling; `maxProjectsPerUser` of
  * zero or less means no cap, the way every other cap on the platform works;
- * `retentionDays` of zero or less keeps user projects until deleted.
+ * `retentionDays` of zero or less keeps user projects until deleted;
+ * `loadAllMaxTokens` is null when no cap is set (absent, empty or not positive).
  *
  * @param {Object} [platformConfig] - Platform configuration.
  * @returns {{tierPolicy: string, defaultAppId: string, limits: {maxFiles: number, maxFileBytes: number,
  *   maxProjectBytes: number, maxProjectsPerUser: number}, sharing: {allowUsers: boolean,
  *   allowGroups: boolean, allowEveryone: boolean, allowCatalog: boolean}, retentionDays: number,
- *   loadAllMaxTokens: number, knowledgeModes: string[], refreshTtl: number|'never',
+ *   loadAllMaxTokens: number|null, knowledgeModes: string[], refreshTtl: number|'never',
  *   refreshMode: 'auto'|'onDemand', refreshIdleDays: number, kinds: Object<string, boolean>, encryption: {keyProvider: string},
  *   scan: {provider: string, command: string, timeoutMs: number, onError: string},
  *   ingest: {concurrency: number, staleAfterMinutes: number}}}
@@ -173,7 +188,8 @@ export function projectSettings(platformConfig) {
       allowCatalog: readBoolean(sharing.allowCatalog, defaults.sharing.allowCatalog)
     },
     retentionDays: Math.max(0, Math.floor(readNumber(block.retentionDays, defaults.retentionDays))),
-    loadAllMaxTokens: readPositive(block.loadAllMaxTokens, defaults.loadAllMaxTokens),
+    // null: no platform cap (the default); the model's context window bounds the budget.
+    loadAllMaxTokens: readOptionalPositive(block.loadAllMaxTokens),
     knowledgeModes: allowedKnowledgeModes(block.knowledgeModes),
     refreshTtl: normalizeRefreshTtl(block.refreshTtl) ?? defaults.refreshTtl,
     refreshMode: normalizeRefreshMode(block.refreshMode) ?? defaults.refreshMode,
