@@ -91,9 +91,14 @@ test.describe('iFinder browser on a project page (S6c)', () => {
         const dialog = page.getByRole('dialog');
         const iFinderTab = dialog.getByRole('tab', { name: 'iFinder' });
         await expect(dialog.getByRole('tab', { selected: true })).toBeFocused();
+        // Each press moves the focus at once and the selection on the next
+        // render: wait for the tab it landed on to be selected before looking
+        // again, or a slow render lets the loop step past iFinder (#4271).
+        const focusedTab = dialog.locator('[role="tab"]:focus');
         for (let step = 0; step < 10; step += 1) {
           if ((await iFinderTab.getAttribute('aria-selected')) === 'true') break;
           await page.keyboard.press('ArrowRight');
+          await expect(focusedTab).toHaveAttribute('aria-selected', 'true');
         }
         await expect(iFinderTab).toHaveAttribute('aria-selected', 'true');
         await expect(page.getByRole('dialog', { name: /^Add documents to/ })).toBeVisible();
