@@ -5,7 +5,7 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * "iHub 6" (#4229): the IntraFind look is the standard. A fresh install opens
+ * iHub 5.8 (#4229): the IntraFind look is the standard. A fresh install opens
  * in it without any switch: the apps page, a chat whose answer has its header
  * and thumbs, and Theme & styles with IntraFind chosen. Then an install with
  * custom CSS, as the upgrade leaves it (`V276__intrafind_look.js`: the CSS
@@ -54,7 +54,7 @@ async function updateUiConfig(request, change) {
 
 defineWalkthrough({
   name: 'ihub6-default-look',
-  title: 'iHub 6: the IntraFind look is the standard',
+  title: 'The IntraFind look is the standard',
   looks: ['dark', 'de'],
   cleanup: async ({ request }) => {
     // The configuration goes back even when a chat cannot be deleted: the

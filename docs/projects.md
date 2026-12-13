@@ -602,6 +602,17 @@ affected.
   of its text). It also names the context window a model needs to load the project in full. The
   numbers are an estimate; the real decision of a request is made against the model in use.
   User projects have the same button on their page (`POST /api/projects/:projectId/estimate`).
+  - **The budget** is what a request with the platform's **default model** (the enabled model
+    marked as default) may load in full: 40 % of that model's context window, but never more than
+    the platform limit `loadAllMaxTokens` (50,000 tokens by default). The panel says which of the
+    two set it: "21 % of the 51.2K tokens GPT-5 (the default model) loads in full", or "21 % of the
+    50.0K tokens a prompt may load in full (platform limit)". Without a default model, or when the
+    default model states no context window, the platform limit is the budget. An app that uses
+    another model gets that model's budget in a chat.
+  - The response carries the budget as `budgetTokens`, the model it was computed with as
+    `budgetModel` (`{ id, name, contextWindow }`, `null` without one; `name` is the model's name
+    object, as the model list serves it) and the bound that won as `budgetLimitedBy` (`model` or
+    `platform`).
 - The name of a project on **Admin → Projects** (or **Edit project** in the list) opens its page
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
@@ -909,7 +920,11 @@ A project page shows:
   does not push them down. They come a page at a time (10, 25 or 50, newest first), and the Projects
   page pages its list the same way; a list on these pages never grows with its content.
 - **Documents** with status, provenance and size, and the usage against the limits; from six
-  documents on the list scrolls inside its card. Owners and editors edit (name, **For the AI**), refresh, preview
+  documents on the list scrolls inside its card. The usage is one meter, **Project limits**: it
+  shows the items and the storage in one line (**3 of 6 items · 212 B of 500 MB**) and fills up to
+  the limit that is closer. From 80 % a line under it says what that means, with an icon: **Nearly
+  full: 1 item left**, **Item limit reached**, **Storage limit reached** or **2 items over the
+  limit**. A smart collection shows its one **Documents** limit the same way. Owners and editors edit (name, **For the AI**), refresh, preview
   and remove documents and retry failed cloud documents. They can also tick several documents and
   choose **Delete** to delete them all after one confirmation. A document that cannot be deleted
   stays ticked, and the page says why. **Estimate tokens** shows what each
@@ -938,7 +953,9 @@ A project page shows:
 **Add documents** offers one tab per kind the installation allows: upload (several files, drag and
 drop), text, web page, iHub page, **iFinder**, and OneDrive / SharePoint, Google Drive and Nextcloud
 through the cloud file browsers. The text of a picked cloud file is taken with your account;
-refresh the item later to take it again.
+refresh the item later to take it again. The **✕** in the dialog's top right corner closes it from
+every tab, as **Cancel** and Escape do (after asking, when something would be lost). A dialog that
+offers a single kind (**Edit search**, a smart collection) shows no tabs.
 
 #### Adding documents from iFinder
 
@@ -961,8 +978,16 @@ project's name. An empty project also offers **Search iFinder**, which opens the
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has
-   room for. Documents the project has already are marked **In project**.
-4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50**),
+   room for. Documents the project has already are marked **In project** and are not tinted like
+   the ones you ticked. When a tick uses the project's last free place, screen readers hear **No
+   room left in the project.** with the count. A full storage does not stop you: linked iFinder
+   documents take no storage, and the meter says so. **Showing 1–20 of 143** and **Load 20 more**
+   come after the last result, at the end of the list. On a phone the search, the results header
+   and the filter chips scroll away with the results, so the list gets the screen; only the footer
+   stays in place. It keeps the meter and **3 selected** with **Review and add (3)**; **View**,
+   **Clear** and **Add now** are behind the **⋮** button (*More actions for the selection*).
+4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50
+   items**, and **No room left after these** when they fill the project),
    documents the project links already, and, in a shared project, that iFinder checks each member's
    rights when a document is read. **Remove last n** drops what does not fit. **Add n documents**
    links them in one request; each is stored with the profile it was found in and read in it.
@@ -978,8 +1003,9 @@ selection is kept and **Try again** sends it again.
 
 After an add the dialog closes and the list says **12 documents added from iFinder** with **Undo**,
 **Show** and a close button. The message stays until you close it; **Undo** removes exactly the
-documents this add linked, and those rows say **New** until then. Closing the dialog with documents
-still ticked asks **Discard 12 selected documents?** first.
+documents this add linked, and those rows say **New** until then. **Cancel** in the footer (on a
+phone the **✕** at the top) closes the dialog; closing it with documents still ticked asks
+**Discard 12 selected documents?** first.
 
 A smart collection gets the same browser with all your profiles, since it stores document ids only:
 its review offers **Add to this collection** against the collection's limit (200 documents) and
@@ -1008,11 +1034,27 @@ A date filter is kept as the dates it covered at that moment, so "Last 30 days" 
 along.
 
 **Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
-query, filters and order and runs it. Change what you need, press **Keep this search**, and
-**Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
-change sends nothing. A search migrated from an iFinder source, whose query is the question asked
-in the chat, keeps that while the query field stays empty; its review says so and shows no count.
-The item's **Edit** dialog changes its name and **For the AI** only.
+query, filters and order and runs it. One line under the title says what to do: change the words,
+the scope or the filters; **Save search** replaces the saved search, and the project keeps it up to
+date. The results are there to check the search, not to pick documents: the rows have no
+checkboxes, there is no **Select all shown** and no **Keep this search**, and the footer holds the
+meter, **Cancel** and **Save search**. Arrow keys, Enter and the eye icon still open a document's
+preview. Change what you need and press **Save search**: its review shows the search, its name and
+how many documents the project uses, and its **Save search** changes the same item
+(`PATCH …/items/:itemId` with the new `ref`). To change only the number of documents, press
+**Save search** without changing the search and pick the number in the review. A save that changes
+nothing sends nothing. The name can also be changed alone, in the item's **Edit** dialog.
+
+The meter shows the project as it will be after the save. Saving replaces what the search counts
+now; it does not add to it. Take a project at **6 of 6 items** whose search counts 3. While you edit
+the search, its meter reads **3 + 3 of 6 items**. It says **No room left after these**, not **Item
+limit reached**. A search that would no longer fit is shown as over the limit, for example **3 + 5
+of 6 items**. When the best N moves the project into another of these states, screen readers hear
+the new state once.
+
+A search migrated from an iFinder source, whose query is the question asked in the chat, keeps that
+while the query field stays empty; its review says so and shows no count. The item's **Edit** dialog
+changes its name and **For the AI** only.
 
 Each time the project is used, the stored filters are checked against the search profile and
 turned into the iFinder filter again, for the person asking; the profile must be one they may use.

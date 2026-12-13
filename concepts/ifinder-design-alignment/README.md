@@ -8,7 +8,7 @@ iHub should look and behave like a member of the iFinder / iAssistant family, wi
 
 We propose five moves:
 
-1. **The IntraFind look becomes iHub's standard look.** iFinder's colours, Lato, its shapes and its focus ring, plus a matching dark mode, for every install, embedded or not. It arrives in one announced release ("iHub 6"). Today's look stays selectable as "Classic". A migration keeps what admins customised, and a customer's own iFinder colours can be imported (see [How the new look ships](#how-the-new-look-ships)).
+1. **The IntraFind look becomes iHub's standard look.** iFinder's colours, Lato, its shapes and its focus ring, plus a matching dark mode, for every install, embedded or not. It arrives in one announced release (iHub 5.8; "iHub 6" is kept for the tasks and workflows redesign). Today's look stays selectable as "Classic". A migration keeps what admins customised, and a customer's own iFinder colours can be imported (see [How the new look ships](#how-the-new-look-ships)).
 2. **A token layer first.** Today iHub hard-codes its colours, so the customer theme colours in `ui.json` have no visible effect. Semantic tokens fix that, and they are what the new look runs on.
 3. **The same screen layout as iFinder:** an icon rail, then a panel for the current area, then the content, then an optional right panel. Inside iFinder, iHub keeps its chat panel, so users can reach their apps and recent chats again.
 4. **Inside iFinder, iHub takes iFinder's colours live.** iFinder sends its current design tokens to the iHub frame, including every customer override. When an admin changes iFinder's styling, the embedded iHub changes with it, without a second configuration in iHub.
@@ -156,7 +156,7 @@ Dark mode; run activity and adding instructions while an answer runs; the worksp
 ### One release switches everyone
 
 - **Build behind an internal switch.** Phases 1 to 3 merge to `main` continuously. The new look sits behind a feature flag (`features.intrafindLook`) that is off in releases and on in nightly, demo and test builds. Phase 1 changes nothing visible, so it ships as it is ready.
-- **Turn it on in one release.** When colours, type, components, answer patterns and the iFinder integration are complete, one release turns the flag on for every install and removes it. We propose calling it **iHub 6**, in step with iFinder 6. Users see one change, not five small ones over several months.
+- **Turn it on in one release.** When colours, type, components, answer patterns and the iFinder integration are complete, one release turns the flag on for every install and removes it. **Decided:** it is iHub 5.8. The name **iHub 6** is kept for the release with the tasks and workflows redesign (the run service, Q1 2027). Users see one change, not five small ones over several months.
 - **The layout follows in the next minor release** (phase 4: icon rail, chat panel, home page), again for everyone. Shipping it separately keeps the first change smaller.
 - **Dark mode stays** for standalone iHub; its colours are the new IntraFind dark values.
 
@@ -206,7 +206,7 @@ Many customers have their own iFinder theme. The IntraFind defaults alone would 
 | 1. Token foundation | Semantic tokens in `tailwind.css`; Tailwind's indigo and gray ramps point at the tokens (no class renames); shared components use tokens; `theme.*` takes effect; `theme.css` order fixed; Office and extension load theming; accessibility fixes above; lint rule against new palette classes | Only the accessibility fixes. Classic stays pixel-identical on walkthrough screens | 3–4 weeks |
 | 2. IntraFind look | Light, dark and enhanced-contrast values; Lato; the Classic look as token values; the look picker and iFinder theme import in the Style Editor; the migration | Behind the internal switch | 3–4 weeks |
 | 3. Pattern alignment | Answer header and toolbar, thumbs feedback, citation chips, one command menu, chat header, right-panel tabs; hosted mode and host theme bridge inside iFinder (with the iFinder Apps team) | Behind the internal switch | 4–6 weeks |
-| **Release "iHub 6"** | The switch is on for every install and removed; migration; breaking-change release note; all docs screenshots retaken once | **Yes, for everyone** | 1–2 weeks |
+| **Release iHub 5.8** | The switch is on for every install and removed; migration; breaking-change release note; all docs screenshots retaken once | **Yes, for everyone** | 1–2 weeks |
 | 4. Shell and home (next minor release) | Rail + area panel; admin in the same shell; starter cards; one shared app card | Yes, for everyone | 3–4 weeks |
 | 5. iFinder theme sync | Fetch iFinder's resolved tokens through the iFinder integration, once iFinder serves them | Yes, where configured | 1–2 weeks, plus the iFinder side |
 
@@ -218,11 +218,11 @@ Every phase with a visible change adds a walkthrough under `tests/walkthrough/` 
 
 | # | Question | Recommendation | Who |
 |---|---|---|---|
-| 1 | Which colour is "IntraFind": iFinder product green, or corporate navy `rgb(0,53,87)` (iHub's current `header.defaultColor`)? | iFinder green for the product; navy stays available as a custom primary | Product, marketing |
+| 1 | Which colour is "IntraFind": iFinder product green, or corporate navy `rgb(0,53,87)` (iHub's current `header.defaultColor`)? | **Decided: iFinder green** `#2e843d`; navy stays available as a custom primary | Product, decided 2026-12-13 |
 | 2 | Is the IntraFind look the default? | **Decided: yes, for every install,** new and existing, embedded or not, from one release | Product |
 | 2a | Keep today's look selectable as "Classic"? | **Decided: yes,** with no planned removal. Classic is a set of token values; layout and features are shared. Installs with custom CSS start on Classic | Product |
-| 2b | Version name of the switching release: "iHub 6" in step with iFinder 6, or the next 5.x minor? | "iHub 6" | Product, marketing |
-| 3 | Thumbs feedback changes the stored data (today a 1–5 scale). Store up = 5, down = 1, or add a new field? | Store 5 / 1 so reports keep working; keep stars behind an app setting | Product, analytics |
+| 2b | Version name of the switching release: "iHub 6" in step with iFinder 6, or the next 5.x minor? | **Decided: the next 5.x minor, iHub 5.8.** "iHub 6" is the release with the tasks and workflows redesign | Product, decided 2026-12-13 |
+| 3 | Thumbs feedback changes the stored data (today a 1–5 scale). Store up = 5, down = 1, or add a new field? | **Decided: store 5 / 1** plus a `scale` field (`thumbs` or `stars`), so reports keep working and analytics can tell them apart; stars stay available through `features.feedbackStyle` | Product, decided 2026-12-13 |
 | 4 | `theme.*` colours that customers set earlier start to take effect. Accept, or reset them? | Accept, through the contrast guard; announced in the breaking-change note | Product |
 | 4a | Will iFinder serve its resolved theme tokens read-only, so a standalone iHub can sync them? | Yes; same keys as the host theme bridge | iFinder Apps team |
 | 5 | Inside iFinder, whose look wins: iFinder's, or the iHub admin's own colours? | **Decided: iFinder's.** The host theme bridge carries iFinder's current styling into iHub; the iHub admin can switch it off | Product, iFinder Apps team |

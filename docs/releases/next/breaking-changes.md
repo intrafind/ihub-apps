@@ -206,7 +206,7 @@ details.
 
 | Check | Affects you if |
 | --- | --- |
-| [Back up `contents/config/ui.json`, then check the look](#ihub-6-the-intrafind-look-is-the-standard-for-every-install) | you upgrade an existing iHub |
+| [Back up `contents/config/ui.json`, then check the look](#the-intrafind-look-is-the-standard-for-every-install) | you upgrade an existing iHub |
 | [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
@@ -460,7 +460,7 @@ through the proxy; where the network allows outbound traffic only through the pr
 Requests to a path a `$` pattern names now use the proxy even when they carry a query.
 **Learn more:** [Proxy configuration → `proxy.urlPatterns`](../../proxy-configuration.md#proxyurlpatterns)
 
-## iHub 6: the IntraFind look is the standard for every install
+## The IntraFind look is the standard for every install
 
 **For:** admins · **Action:** recommended before and after upgrading; check your custom CSS
 
