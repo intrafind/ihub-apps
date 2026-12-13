@@ -12,16 +12,18 @@ import { noticeKindOf, noticeTitleOf } from '../errorStates';
 /**
  * One facet value as a checkbox: the label as text, the count in tabular
  * numerals in the reader's number format; the accessible name says both
- * ("PDF, 64 documents").
+ * ("PDF, 64 documents"). A ticked value iFinder did not count on this page
+ * (an excluded one, plan S13) has `count: null` and shows its label only.
  *
  * @param {Object} props
- * @param {{value: string, label: string, count: number}} props.value
+ * @param {{value: string, label: string, count: number|null}} props.value
  * @param {boolean} props.checked
  * @param {() => void} props.onChange
  * @returns {JSX.Element}
  */
 export function FacetCheckbox({ value, checked, onChange }) {
   const { t, i18n } = useTranslation();
+  const counted = typeof value.count === 'number';
   return (
     <li>
       <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-muted pointer-coarse:min-h-11 dark:hover:bg-surface-muted/50">
@@ -29,13 +31,19 @@ export function FacetCheckbox({ value, checked, onChange }) {
           type="checkbox"
           checked={checked}
           onChange={onChange}
-          aria-label={t('ifinderBrowser.facets.value', { label: value.label, count: value.count })}
+          aria-label={
+            counted
+              ? t('ifinderBrowser.facets.value', { label: value.label, count: value.count })
+              : value.label
+          }
           className="h-4 w-4 rounded border-line-control text-primary focus:ring-focus dark:bg-control"
         />
         <span className="min-w-0 flex-1 truncate text-fg">{value.label}</span>
-        <span aria-hidden="true" className="text-xs text-fg-tertiary tabular-nums">
-          {new Intl.NumberFormat(i18n.language).format(value.count)}
-        </span>
+        {counted && (
+          <span aria-hidden="true" className="text-xs text-fg-tertiary tabular-nums">
+            {new Intl.NumberFormat(i18n.language).format(value.count)}
+          </span>
+        )}
       </label>
     </li>
   );

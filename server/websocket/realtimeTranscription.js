@@ -81,7 +81,8 @@ import { EMBED_SESSION_COOKIE } from '../utils/embedAuth.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { resolveVoiceModeSettings } from '../../shared/voiceMode.js';
 import { verifyJwt } from '../utils/tokenService.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import { currentSessionGroups } from '../utils/sessionGroups.js';
 import {
   isAnonymousAccessAllowed,
   getDefaultAnonymousGroups,
@@ -447,19 +448,29 @@ function verifyTokenOf(req) {
 }
 
 /**
+ * The groups a session token acts with now, as jwtAuth works them out
+ * (utils/sessionGroups.js). A token that stands for no user keeps its claim.
+ */
+function sessionGroupsOf(decoded, record, platform) {
+  if (record) return currentSessionGroups(decoded, record, platform.auth).groups;
+  return Array.isArray(decoded.groups) ? decoded.groups : [];
+}
+
+/**
  * The user a verified session token stands for, unless that user was deleted or
  * disabled since it was minted.
  *
  * @throws {Error} When the users cannot be read to check
  */
 async function sessionUserOf(decoded, platform) {
-  const userState = await tokenUserState(platform, decoded);
+  const { state: userState, record } = await tokenUser(platform, decoded);
   if (userState === 'unavailable') throw new Error('Users configuration unavailable');
   if (userState !== 'active') return null;
   return {
     id: decoded.sub || decoded.username || decoded.id || 'user',
     name: decoded.name || decoded.username || 'user',
-    groups: Array.isArray(decoded.groups) ? decoded.groups : []
+    // So a removed group closes restricted models here too.
+    groups: sessionGroupsOf(decoded, record, platform)
   };
 }
 
