@@ -97,7 +97,7 @@ All file references are relative to the repository root. `server/…` paths are 
 | T23 | D | **Profile 403 storm**: failures are not cached, every browser open re-asks | U- | `iFinderSearchProfiles.js:139-150` caches only successes | H (admin pre-mortem #3) | M |
 | T24 | R | **Audit with content**: the add audit names the item (title or query) | O, A | `projectRoutes.js:780`, `routes/admin/projects.js:732` | H | M |
 | T25 | I | **Upstream error bodies to the client**: a non-`ServiceError` 500 shows its message when it passes `publicMessage` (≤ 200 chars, no URL/path) | U | `iFinderService.js:319` (`…failed with status N: <body>`), `:1547-1563`; `server/utils/errorResponse.js:142-148,258-262`; files route keeps 4xx messages: `server/routes/integrations/files.js:116-124` | M | L–M |
-| T26 | T | **CSRF** on the new POST routes | W | Cookie `SameSite=lax`: `server/utils/cookieSettings.js:75-79`; JSON-only body parser: `server/middleware/setup.js:471`. CORS `*` + credentials echoes any origin: `setup.js:353-366` | L | M |
+| T26 | T | **CSRF** on the new POST routes | W | Cookie `SameSite=lax`: `server/utils/cookieSettings.js:75-79`; the server parses JSON **and** form bodies (`server/middleware/setup.js:417-418`), so the browser's POST routes refuse any body that is not `application/json` with 415 `JSON_REQUIRED` before any iFinder call (`ifinderJsonBody` in `server/routes/integrations/ifinderBrowser.js`, on E3 since the S3b fix round; E5 and E6 reuse it). CORS `*` + credentials echoes any origin: `setup.js:353-366` | L | M |
 | T27 | I | **Selection in `sessionStorage`** survives a user switch in the same tab without logout; logout itself clears all of `sessionStorage` (`clearSessionStorageKeepingEmbed`) | U | `client/src/shared/contexts/AuthContext.jsx:622` | L | L |
 | T28 | I | **Profile filter escape**: does a raw `q` (`*) OR (*`) or `sSearchTerm` widen the profile's own filter? | U | Unknown: iFinder side | ? | H if yes |
 
@@ -153,7 +153,7 @@ Slice numbers are the README's (§6).
 
 | # | Control | Where | Test |
 | --- | --- | --- | --- |
-| C11 | `GET …/profiles/{profileId}`: `profileId` must be in the caller's `listScopes` result (else 404, not 403, to avoid probing); labels from `translations` are text, rendered as text | new route; `iFinderScopes.js:110-176` | Unknown profile → 404; label `<img onerror>` renders as text (RTL) |
+| C11 | `GET …/profiles/{profileId}`: `profileId` must be in the caller's `listScopes` result, else a uniform 403 `INTEGRATION_SCOPE_NOT_ALLOWED` for any id not in the list, whether it exists or not: no oracle, and the code the chat client already handles (plan, "2.3 Conflicts", row "Unknown profile on E2"); labels from `translations` are text, rendered as text | `routes/integrations/ifinderBrowser.js`; `iFinderScopes.js` `listScopes` | Unknown and existing-but-unlisted profile → the same 403; label `<img onerror>` renders as text (RTL) |
 | C12 | Cache profile **failures** per user for a short time (e.g. 60 s) to stop 403 storms | `iFinderSearchProfiles.js:139-150` | Two opens in 60 s → one iFinder call on 403 |
 | C13 | `profileId` sent to the internal API is the server's Base64 of a validated id, never a client-supplied Base64 | new code | Client sends a Base64 value → treated as an id, rejected |
 
@@ -323,4 +323,4 @@ Slice numbers are the README's (§6).
 | S-D5 | Values and levels with U+001F or another control character are rejected in internal-API filters and levels; `\|`, `[`, `]`, `*`, `?` pass because iFinder escapes them (`ParameterHelper.java:1109-1125`); `sFilter` (raw into the query) is never sent. | Fail closed only where iFinder cannot escape. |
 | S-D6 | The cursor signature binds the user id (C18). | A cursor is not shareable; cheap to add. |
 | S-D7 | The grant is checked on read as well (C2). | Withdrawing a grant must take effect without deleting items. |
-| S-D8 | No HMAC on the cursor: it carries no authority, only consistency; clamp and validate instead. | Simpler; nothing to forge that the user could not request directly. |
+| S-D8 | No HMAC on the cursor: it carries no authority, only consistency; clamp and validate instead. *Kept in S3b (2026-12-03), see `backend.md` 1.3: `h` is the first 32 hex digits of a plain SHA-256; an S6a draft that asked for an HMAC with a server key was withdrawn.* | Simpler; nothing to forge that the user could not request directly. |

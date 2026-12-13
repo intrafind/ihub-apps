@@ -175,43 +175,32 @@ describe('items', () => {
       pageId: 'faq',
       language: 'de'
     });
-    expect(buildItemRequest('ifinder-document', { documentId: 'doc-1' }).body).toEqual({
-      kind: 'ifinder-document',
-      ref: { documentId: 'doc-1' },
-      pinned: false
-    });
     expect(buildItemRequest('ifinder-query', { query: 'manual' }).body.ref).toEqual({
       query: 'manual'
     });
-  });
-
-  test('Given a picked iFinder id with spaces and query syntax, when the request is built, then the id is sent as it is', () => {
-    // iFinder ids may hold spaces (Confluence Data Center, custom ids of the Indexing API); an
-    // id with a space cut off names another document. The server quotes and escapes the id.
-    for (const documentId of [' doc 1 ', 'a"||*:*||"b', 'Page (draft)\\']) {
-      expect(buildItemRequest('ifinder-document', { documentId }).body.ref).toEqual({
-        documentId
-      });
-    }
-    expect(buildItemRequest('ifinder-document', { documentId: '   ' }).error).toBe(
-      'documentRequired'
-    );
+    // S6c: iFinder documents are added in one batch by the iFinder browser, not built here.
+    expect(buildItemRequest('ifinder-document', { documentId: 'doc-1' })).toEqual({
+      body: null,
+      error: 'unsupported'
+    });
   });
 
   test('names an item after a title iFinder returned with several values', () => {
-    // #3532: the name of a picked iFinder document was a list and `.trim()` threw.
+    // #3532: the name of a picked iFinder item was a list and `.trim()` threw. The
+    // document picker is gone (S6c); a saved search takes its name the same way.
     expect(
-      buildItemRequest('ifinder-document', { documentId: 'doc-1', name: ['', ' Lease ', 'Alt'] })
-        .body
+      buildItemRequest('ifinder-query', { query: 'lease', name: ['', ' Lease ', 'Alt'] }).body
     ).toEqual({
-      kind: 'ifinder-document',
-      ref: { documentId: 'doc-1' },
+      kind: 'ifinder-query',
+      ref: { query: 'lease' },
       name: 'Lease',
       pinned: false
     });
-    expect(
-      buildItemRequest('ifinder-document', { documentId: 'doc-1', name: { a: 1 } }).body
-    ).toEqual({ kind: 'ifinder-document', ref: { documentId: 'doc-1' }, pinned: false });
+    expect(buildItemRequest('ifinder-query', { query: 'lease', name: { a: 1 } }).body).toEqual({
+      kind: 'ifinder-query',
+      ref: { query: 'lease' },
+      pinned: false
+    });
   });
 
   test('textOf turns a hit field into one string', () => {
@@ -228,7 +217,7 @@ describe('items', () => {
     expect(buildItemRequest('text', { text: '  ' }).error).toBe('textRequired');
     expect(buildItemRequest('url', { url: 'ftp://example.com' }).error).toBe('urlInvalid');
     expect(buildItemRequest('page', {}).error).toBe('pageRequired');
-    expect(buildItemRequest('ifinder-document', {}).error).toBe('documentRequired');
+    expect(buildItemRequest('ifinder-document', {}).error).toBe('unsupported');
     expect(buildItemRequest('ifinder-query', {}).error).toBe('queryRequired');
     expect(buildItemRequest('office365', {}).error).toBe('unsupported');
   });

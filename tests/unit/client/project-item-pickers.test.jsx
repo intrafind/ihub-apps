@@ -3,9 +3,10 @@
 
 /**
  * The URL and iFinder pickers of the project "Add item" dialog (#1036): a
- * slow URL check never reports on an earlier URL, Enter cannot start a
- * second iFinder search while one runs, and the item name follows the picked
- * iFinder document until the user types a name of their own.
+ * slow URL check never reports on an earlier URL. The iFinder document picker
+ * is gone (S6c: the iFinder browser adds documents); the saved-search picker
+ * stays for the edit dialog until F5 and reads its profiles from E1
+ * (`{ items, defaultProfile, fixed }`).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -38,7 +39,7 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 }));
 
 const {
-  IFinderDocumentPicker,
+  LinkKindPicker,
   UrlPicker
 } = require('../../../client/src/features/projects/components/item-dialog/ItemPickers');
 const { comparableUrl } = require('../../../client/src/features/projects/utils/projectItems');
@@ -415,287 +416,20 @@ describe('UrlPicker — preview and site crawl', () => {
   });
 });
 
-describe('IFinderDocumentPicker', () => {
-  const RESULTS = [
-    { documentId: 'd1', title: 'Lease agreement' },
-    { documentId: 'd2', title: 'Notice letter' }
-  ];
-
-  test('Enter does not start a second search while one runs', async () => {
-    const pending = deferred();
-    const searchIFinder = jest.fn(() => pending.promise);
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={searchIFinder}
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(searchIFinder).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      pending.resolve(RESULTS);
-    });
-    expect(screen.getByText('Lease agreement')).toBeInTheDocument();
-  });
-
-  async function searchAndShow() {
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={() => Promise.resolve(RESULTS)}
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-  }
-
-  test('the name follows the picked document until the user types their own', async () => {
-    await searchAndShow();
-    fireEvent.click(screen.getByText('Lease agreement'));
-    expect(draftOf()).toMatchObject({ documentId: 'd1', name: 'Lease agreement' });
-
-    // Another pick: the name was taken from the first document, so it follows.
-    fireEvent.click(screen.getByText('Notice letter'));
-    expect(draftOf()).toMatchObject({ documentId: 'd2', name: 'Notice letter' });
-
-    // A name of the user's own stays through the next pick.
-    fireEvent.change(screen.getByLabelText('Item name'), { target: { value: 'Our lease' } });
-    fireEvent.click(screen.getByText('Lease agreement'));
-    expect(draftOf()).toMatchObject({ documentId: 'd1', name: 'Our lease' });
-  });
-
-  test('a title with several values names the item after its first one', async () => {
-    // #3532: iFinder keeps a multi-valued title as a list; the draft got the
-    // list and adding the document threw on `.trim()`.
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={() =>
-          Promise.resolve([
-            {
-              documentId: 'd3',
-              title: ['Rental contract', 'Contract'],
-              mimeType: ['application/pdf'],
-              url: ['https://dms.example/d3', 'https://mirror.example/d3']
-            }
-          ])
-        }
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'rental' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(screen.getByText('application/pdf · https://dms.example/d3')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Rental contract'));
-    expect(draftOf()).toMatchObject({
-      documentId: 'd3',
-      documentTitle: 'Rental contract',
-      name: 'Rental contract'
-    });
-  });
-
-  test('searches in the search profile shown, and in the one the user picks', async () => {
-    const searchIFinder = jest.fn(() => Promise.resolve(RESULTS));
-    const fetchProfiles = () =>
-      Promise.resolve({
-        profiles: [
-          { id: 'standard', name: 'Everything', isDefault: true },
-          { id: 'legal', name: 'Legal' }
-        ],
-        defaultProfile: 'standard',
-        fixed: false
-      });
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-          searchIFinder={searchIFinder}
-          fetchProfiles={fetchProfiles}
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    const select = screen.getByLabelText('Search in');
-    expect(select).toHaveValue('standard');
-    expect(draftOf()).toMatchObject({ searchProfile: 'standard' });
-    fireEvent.change(select, { target: { value: 'legal' } });
-    expect(draftOf()).toMatchObject({ searchProfile: 'legal' });
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', {
-      profile: 'legal',
-      signal: expect.any(AbortSignal)
-    });
-    fireEvent.change(select, { target: { value: 'standard' } });
-    expect(draftOf()).toMatchObject({ searchProfile: 'standard', documentId: '' });
-  });
-
-  test('uses the user’s default profile, not the configured one, when that is not theirs', async () => {
-    const searchIFinder = jest.fn(() => Promise.resolve([]));
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-          searchIFinder={searchIFinder}
-          fetchProfiles={() =>
-            Promise.resolve({
-              profiles: [
-                { id: 'b', name: 'B', isDefault: true },
-                { id: 'c', name: 'C' }
-              ],
-              defaultProfile: 'b',
-              fixed: false
-            })
-          }
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', {
-      profile: 'b',
-      signal: expect.any(AbortSignal)
-    });
-    expect(draftOf()).toMatchObject({ searchProfile: 'b' });
-  });
-
-  test('offers no choice with one profile, or without a profile loader', async () => {
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '' }}
-          searchIFinder={() => Promise.resolve([])}
-          fetchProfiles={() =>
-            Promise.resolve({ profiles: [{ id: 'standard', name: 'All' }], fixed: false })
-          }
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    expect(screen.queryByLabelText('Search in')).not.toBeInTheDocument();
-  });
-});
-
-describe('IFinderDocumentPicker cancels what it no longer needs (CR1)', () => {
-  const RESULTS = [{ documentId: 'd1', title: 'Lease agreement' }];
-  const listing = () =>
-    Promise.resolve({
-      profiles: [
-        { id: 'standard', name: 'Everything', isDefault: true },
-        { id: 'legal', name: 'Legal' }
-      ],
-      defaultProfile: 'standard',
-      fixed: false
-    });
-
-  /** A search that settles only when told to, or rejects as cancelled when its signal fires. */
-  function controlledSearch() {
-    const calls = [];
-    const searchIFinder = jest.fn(
-      (query, { signal }) =>
-        new Promise((resolve, reject) => {
-          calls.push({ query, signal, resolve });
-          signal.addEventListener('abort', () =>
-            reject(Object.assign(new Error('canceled'), { isCancelled: true }))
-          );
-        })
-    );
-    return { searchIFinder, calls };
-  }
-
-  async function renderPicker(props) {
-    const view = render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-        errorMessage={errorMessage}
-        {...props}
-      />
-    );
-    // Let the profile list the picker loads on mount settle.
-    await act(async () => {});
-    return view;
-  }
-
-  function searchFor(text) {
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: text } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-  }
-
-  test('Given a search that runs, when the picker closes, then its request is cancelled', async () => {
-    const { searchIFinder, calls } = controlledSearch();
-    const view = await renderPicker({ searchIFinder });
-    searchFor('lease');
-    expect(calls[0].signal.aborted).toBe(false);
-    view.unmount();
-    expect(calls[0].signal.aborted).toBe(true);
-  });
-
-  test('Given a search that runs, when the user searches for something else, then the first is cancelled, its answer is not shown and no error appears', async () => {
-    const { searchIFinder, calls } = controlledSearch();
-    await renderPicker({ searchIFinder });
-    searchFor('lease');
-    searchFor('notice');
-    expect(searchIFinder).toHaveBeenCalledTimes(2);
-    expect(calls[0].signal.aborted).toBe(true);
-    expect(calls[1].signal.aborted).toBe(false);
-    await act(async () => {
-      calls[1].resolve([{ documentId: 'd2', title: 'Notice letter' }]);
-    });
-    expect(screen.getByText('Notice letter')).toBeInTheDocument();
-    expect(screen.queryByText('Lease agreement')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  test('Given a search that runs, when the user picks another search profile, then the search is cancelled and shows nothing', async () => {
-    const { searchIFinder, calls } = controlledSearch();
-    await renderPicker({ searchIFinder, fetchProfiles: listing });
-    searchFor('lease');
-    fireEvent.change(screen.getByLabelText('Search in'), { target: { value: 'legal' } });
-    expect(calls[0].signal.aborted).toBe(true);
-    await act(async () => {
-      calls[0].resolve(RESULTS);
-    });
-    expect(screen.queryByText('Lease agreement')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Search' })).not.toBeDisabled();
-  });
-
-  test('Given the profile list is still loading, when the picker closes, then its request is cancelled', async () => {
-    let received;
-    const fetchProfiles = jest.fn(({ signal }) => {
-      received = signal;
-      return new Promise(() => {});
-    });
-    const view = await renderPicker({ searchIFinder: jest.fn(), fetchProfiles });
-    expect(received.aborted).toBe(false);
-    view.unmount();
-    expect(received.aborted).toBe(true);
+describe('LinkKindPicker: no iFinder pickers (S6c, S7)', () => {
+  test('Given an iFinder document or a saved iFinder search, then no picker is shown and nothing is loaded', () => {
+    // Documents are added and saved searches kept and edited in the iFinder
+    // browser ("Edit search"); the edit dialog keeps their name and For the AI.
+    const api = { fetchPages: jest.fn(), checkUrl: jest.fn() };
+    for (const [kind, draft] of [
+      ['ifinder-document', { documentId: 'd1' }],
+      ['ifinder-query', { query: 'lease', searchProfile: 'standard' }]
+    ]) {
+      const view = render(<LinkKindPicker kind={kind} draft={draft} update={() => {}} api={api} />);
+      expect(view.container).toBeEmptyDOMElement();
+      view.unmount();
+    }
+    expect(api.fetchPages).not.toHaveBeenCalled();
+    expect(api.checkUrl).not.toHaveBeenCalled();
   });
 });
