@@ -219,13 +219,16 @@ export async function openProjectWithIFinder(
       return dialog;
     },
     async dispose() {
-      await page.unrouteAll({ behavior: 'ignoreErrors' });
-      await page.request.delete(projectPath);
+      // The server's state first: on a page that crashed, `unrouteAll` throws,
+      // and a project left behind counts against the quota of every later test.
+      const removed = await page.request.delete(projectPath);
       if (wasOn !== true) {
         await page.request.put(`${BASE_PATH}/api/admin/features`, {
           data: { userProjects: false }
         });
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
+      expect([204, 404], 'the project of the check is deleted').toContain(removed.status());
     }
   };
 }

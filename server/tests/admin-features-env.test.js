@@ -5,7 +5,7 @@
  * The admin Features page reports a feature that an IHUB_FEATURES__<ID>
  * variable forces with its effective value and `envForced: true`, after a
  * save too, and refuses unknown ids such as the removed `intrafindLook`
- * switch (iHub 6). Only boolean words count as such a variable. A variable for
+ * switch (iHub 5.8). Only boolean words count as such a variable. A variable for
  * an unknown feature is logged once, by name only.
  *
  * Native ESM, so `jest.unstable_mockModule` + dynamic imports.

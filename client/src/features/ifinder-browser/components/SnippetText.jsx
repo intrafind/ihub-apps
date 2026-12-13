@@ -47,7 +47,7 @@ export function SegmentText({ segments }) {
 export default function SnippetText({ snippets }) {
   if (!Array.isArray(snippets) || snippets.length === 0) return null;
   return (
-    <p className="line-clamp-2 text-sm text-fg-secondary [overflow-wrap:anywhere]">
+    <p className="line-clamp-2 text-sm leading-snug text-fg-secondary [overflow-wrap:anywhere]">
       {snippets.map((segments, index) => (
         // eslint-disable-next-line @eslint-react/no-array-index-key
         <Fragment key={index}>

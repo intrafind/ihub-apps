@@ -85,7 +85,7 @@ A fresh install runs no migration. `server/defaults` is kept in the state every 
 
 ## The IntraFind look migration (V276)
 
-`server/migrations/V276__intrafind_look.js` ships with "iHub 6", the release that makes the IntraFind look the standard. It reads `config/ui.json`, calls `migrateUiToIntrafindLook(ui)` from `server/migrations/support/intrafindLookMigration.js`, logs one line per action, and writes the result only when an action changed something (not for `kept-custom` or `skipped-header-colour` alone). `server/defaults/config/ui.json` holds the result of the same function on the 5.x defaults: its stock theme values are gone, so `theme` is empty and a new install starts in the IntraFind look. Tests: `server/tests/migration-v276.test.js` (the migration) and `server/tests/intrafind-look-migration.test.js` (each rule).
+`server/migrations/V276__intrafind_look.js` ships with iHub 5.8, the release that makes the IntraFind look the standard. It reads `config/ui.json`, calls `migrateUiToIntrafindLook(ui)` from `server/migrations/support/intrafindLookMigration.js`, logs one line per action, and writes the result only when an action changed something (not for `kept-custom` or `skipped-header-colour` alone). `server/defaults/config/ui.json` holds the result of the same function on the 5.x defaults: its stock theme values are gone, so `theme` is empty and a new install starts in the IntraFind look. Tests: `server/tests/migration-v276.test.js` (the migration) and `server/tests/intrafind-look-migration.test.js` (each rule).
 
 What the function does with a `ui.json`:
 

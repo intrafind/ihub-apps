@@ -15,7 +15,7 @@
  */
 import { estimateTokens } from '../../../shared/tokenEstimator.js';
 import { getItemText } from '../knowledge/ItemTextService.js';
-import { CONTEXT_SHARE } from '../knowledge/KnowledgeScopePlanner.js';
+import { CONTEXT_SHARE, loadAllBudget } from '../knowledge/KnowledgeScopePlanner.js';
 
 /** The share of the load-all budget a project may take and still be put into the prompt as is. */
 const COMFORTABLE_SHARE = 0.5;
@@ -62,21 +62,75 @@ export function recommendForProject(tokens, budgetTokens, { unmeasured = 0 } = {
 }
 
 /**
+ * The budget an estimate measures against: what a request with the platform's
+ * default model may load in full (`loadAllBudget`: 40 % of the model's context
+ * window, capped by the platform limit `loadAllMaxTokens`).
+ *
+ * The default model is the enabled model with `default: true`, as a request
+ * without a model of its own finds it (`RequestBuilder`). Without one, or when
+ * it states no context window, the budget is the platform limit.
+ *
+ * @param {Array<{id: string, name?: Object|string, default?: boolean, enabled?: boolean,
+ *   contextWindow?: number}>|null|undefined} models - The configured models.
+ * @param {{loadAllMaxTokens?: number}} settings - `projectSettings(...)`.
+ * @returns {{budgetTokens: number,
+ *   budgetModel: {id: string, name: Object|string, contextWindow: number}|null,
+ *   budgetLimitedBy: 'model'|'platform'}} `budgetModel` names the model the budget was
+ *   computed with (its `name` as the model list serves it, localized by the client);
+ *   `budgetLimitedBy` says which bound won: `model` when 40 % of its window is below the
+ *   platform limit, `platform` otherwise.
+ *
+ * @example
+ * estimateBudgetOf([{ id: 'gpt-5', default: true, contextWindow: 128000 }], { loadAllMaxTokens: 60000 });
+ * // { budgetTokens: 51200, budgetModel: { id: 'gpt-5', name: 'gpt-5', contextWindow: 128000 },
+ * //   budgetLimitedBy: 'model' }
+ */
+export function estimateBudgetOf(models, settings) {
+  const cap = loadAllBudget(null, settings);
+  const model =
+    (Array.isArray(models) ? models : []).find(
+      entry => entry && entry.default === true && entry.enabled !== false
+    ) ?? null;
+  const contextWindow = Number(model?.contextWindow);
+  if (!model || !Number.isFinite(contextWindow) || contextWindow <= 0) {
+    return { budgetTokens: cap, budgetModel: null, budgetLimitedBy: 'platform' };
+  }
+  const budgetTokens = loadAllBudget(model, settings);
+  return {
+    budgetTokens,
+    budgetModel: { id: model.id, name: model.name || model.id, contextWindow },
+    budgetLimitedBy: budgetTokens < cap ? 'model' : 'platform'
+  };
+}
+
+/**
  * Estimate one project: read its items, count tokens, recommend.
  *
  * @param {Object} project - A stored project.
  * @param {Object} options
  * @param {Object|null} options.user - The reader; link items are fetched with their rights.
  * @param {string} [options.language]
- * @param {number} options.budgetTokens - `projectSettings(...).loadAllMaxTokens`.
+ * @param {number} options.budgetTokens - What a prompt may load in full ({@link estimateBudgetOf}).
+ * @param {{id: string, name: Object|string, contextWindow: number}|null} [options.budgetModel] -
+ *   The model the budget was computed with; returned as is.
+ * @param {'model'|'platform'} [options.budgetLimitedBy='platform'] - Which bound set the
+ *   budget; returned as is.
  * @param {number} [options.toolResultBudgetTokens]
  * @returns {Promise<{projectId: string, tokens: number, budgetTokens: number,
+ *   budgetModel: Object|null, budgetLimitedBy: 'model'|'platform',
  *   toolResultBudgetTokens: number|null, share: number, minContextWindow: number,
  *   unmeasured: number, recommendation: string, reason: string, items: Array<Object>}>}
  */
 export async function estimateProject(
   project,
-  { user, language = 'en', budgetTokens, toolResultBudgetTokens = null }
+  {
+    user,
+    language = 'en',
+    budgetTokens,
+    budgetModel = null,
+    budgetLimitedBy = 'platform',
+    toolResultBudgetTokens = null
+  }
 ) {
   const items = [];
   let total = 0;
@@ -161,6 +215,8 @@ export async function estimateProject(
     projectId: project.id,
     tokens: total,
     budgetTokens,
+    budgetModel,
+    budgetLimitedBy,
     toolResultBudgetTokens,
     share: budgetTokens > 0 ? total / budgetTokens : 0,
     // The smallest context window with which `auto` loads the project in full.
