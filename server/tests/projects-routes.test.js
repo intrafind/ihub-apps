@@ -38,7 +38,6 @@ import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
 import { getProjectRepository } from '../services/projects/ProjectRepository.js';
 import { getProjectService } from '../services/projects/ProjectService.js';
-import { projectSettings } from '../services/projects/projectSettings.js';
 import { cleanUpProjectsOfUser } from '../services/projects/projectUserCleanup.js';
 import { resolveProjectScope } from '../services/knowledge/ProjectScope.js';
 import { recordChatInProject, resolveChatProjects } from '../services/knowledge/chatProjects.js';
@@ -64,6 +63,8 @@ const ROOT = {
 const NOBODY = { id: 'user-nobody', name: 'No Projects', groups: ['readers'] };
 const SOLO = { id: 'user-solo', name: 'Keeps To Herself', groups: ['solo'] };
 const RUNNER = { id: 'user-runner', name: 'Workflow Runner', groups: ['runners'] };
+// May use only the models named `permitted*`, never the platform default.
+const PICKY = { id: 'user-picky', name: 'Few Models', groups: ['picky'] };
 const THIRD_PARTY = { ...GRACE, authMode: 'oauth_authorization_code' };
 
 let scratch;
@@ -172,6 +173,8 @@ const route = {
   unsubscribe: handlersFor(projectRoutes, 'delete', '/api/projects/:projectId/subscription'),
   estimate: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/estimate'),
   adminEstimate: handlersFor(adminRoutes, 'post', '/api/admin/projects/:id/estimate'),
+  adminTokens: handlersFor(adminRoutes, 'get', '/api/admin/projects/_tokens'),
+  adminConfig: handlersFor(adminRoutes, 'get', '/api/admin/projects/_config'),
   adminList: handlersFor(adminRoutes, 'get', '/api/admin/projects'),
   adminCreate: handlersFor(adminRoutes, 'post', '/api/admin/projects'),
   adminGet: handlersFor(adminRoutes, 'get', '/api/admin/projects/:id'),
@@ -260,7 +263,7 @@ function setFeatures(overrides = {}) {
 
 async function writeUsers() {
   const users = {};
-  for (const user of [ADA, GRACE, CAROL, EDITOR, ROOT, NOBODY, SOLO]) {
+  for (const user of [ADA, GRACE, CAROL, EDITOR, ROOT, NOBODY, SOLO, PICKY]) {
     users[user.id] = { ...user, username: user.id.replace('user-', ''), active: true };
   }
   const usersFile = path.join(scratch, 'users.json');
@@ -322,11 +325,21 @@ before(async () => {
           name: 'Runners',
           permissions: { apps: ['chat'], workflows: ['wf-link'] }
         },
+        picky: {
+          id: 'picky',
+          name: 'Few models',
+          permissions: {
+            apps: ['chat'],
+            projects: true,
+            projectSharing: true,
+            models: ['permitted-first', 'permitted-default']
+          }
+        },
         authenticated: {
           id: 'authenticated',
           name: 'Authenticated',
           inherits: ['anonymous'],
-          permissions: { apps: ['chat'], projects: true, projectSharing: true }
+          permissions: { apps: ['chat'], projects: true, projectSharing: true, models: ['*'] }
         },
         anonymous: {
           id: 'anonymous',
@@ -1868,21 +1881,23 @@ describe('token estimate routes', () => {
     );
   });
 
-  it('measures both estimates against the platform default model, or the platform limit', async () => {
+  it('measures both estimates against the default model, a cap an admin set, or the fallback', async () => {
     const before = configCache.get('config/models.json')?.data;
     const project = await create(ADA, { name: 'Budgeted' });
     await drive(route.adminCreate, {
       user: EDITOR,
       body: { id: 'budget-me', name: { en: 'Budget me' } }
     });
-    const both = async () => [
-      (await drive(route.estimate, { user: ADA, params: { projectId: project.id } })).body,
-      (await drive(route.adminEstimate, { user: EDITOR, params: { id: 'budget-me' } })).body
-    ];
-    const limit = projectSettings(platform).loadAllMaxTokens;
+    const user = async () =>
+      (await drive(route.estimate, { user: ADA, params: { projectId: project.id } })).body;
+    const admin = async () =>
+      (await drive(route.adminEstimate, { user: EDITOR, params: { id: 'budget-me' } })).body;
+    const both = async () => [await user(), await admin()];
+    const CAP = 50000;
     try {
-      // Model-bound: 40 % of a small default window is below the platform limit.
-      const window = Math.floor((limit / 0.4) * 0.5);
+      setProjectSettings({ loadAllMaxTokens: CAP });
+      // Model-bound: 40 % of a small default window is below the cap.
+      const window = Math.floor((CAP / 0.4) * 0.5);
       configCache.setCacheEntry('config/models.json', [
         { id: 'other', name: { en: 'Other' }, enabled: true, contextWindow: 1000000 },
         { id: 'small', name: { en: 'Small' }, enabled: true, default: true, contextWindow: window }
@@ -1896,24 +1911,122 @@ describe('token estimate routes', () => {
         });
         assert.equal(body.budgetLimitedBy, 'model');
       }
-      // Platform-bound: the default model would allow more than the limit.
+      // Platform-bound: the default model would allow more than the cap an admin set.
       configCache.setCacheEntry('config/models.json', [
         { id: 'big', name: { en: 'Big' }, enabled: true, default: true, contextWindow: 10000000 }
       ]);
       for (const body of await both()) {
-        assert.equal(body.budgetTokens, limit);
+        assert.equal(body.budgetTokens, CAP);
         assert.equal(body.budgetModel.id, 'big');
         assert.equal(body.budgetLimitedBy, 'platform');
       }
-      // No default model: the platform limit, and no model is named.
+      // No cap set (the default): 40 % of the window, however large.
+      setProjectSettings();
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, 4000000);
+        assert.equal(body.budgetModel.id, 'big');
+        assert.equal(body.budgetLimitedBy, 'model');
+      }
+      // No default model: the admin estimate assumes the fallback and names no model; the
+      // user estimate takes the first model the user may use.
       configCache.setCacheEntry('config/models.json', [
         { id: 'plain', name: { en: 'Plain' }, enabled: true, contextWindow: 8000 }
       ]);
-      for (const body of await both()) {
-        assert.equal(body.budgetTokens, limit);
-        assert.equal(body.budgetModel, null);
-        assert.equal(body.budgetLimitedBy, 'platform');
-      }
+      const assumed = await admin();
+      assert.equal(assumed.budgetTokens, 50000);
+      assert.equal(assumed.budgetModel, null);
+      assert.equal(assumed.budgetLimitedBy, 'fallback');
+      const own = await user();
+      assert.equal(own.budgetTokens, 3200);
+      assert.equal(own.budgetModel.id, 'plain');
+      assert.equal(own.budgetLimitedBy, 'model');
+      // With a cap set and no default model, the admin estimate measures against the cap.
+      setProjectSettings({ loadAllMaxTokens: CAP });
+      const capped = await admin();
+      assert.equal(capped.budgetTokens, CAP);
+      assert.equal(capped.budgetModel, null);
+      assert.equal(capped.budgetLimitedBy, 'platform');
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+      setProjectSettings();
+    }
+  });
+
+  it('gives the app editor the load-all budget of the default model, not the cap alone', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const tokens = async () => (await drive(route.adminTokens, { user: EDITOR })).body;
+    try {
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'big', name: { en: 'Big' }, enabled: true, default: true, contextWindow: 200000 }
+      ]);
+      // No cap (the default): 40 % of the default model's window.
+      assert.equal((await tokens()).loadAllBudgetTokens, 80000);
+      assert.equal((await drive(route.adminConfig, { user: EDITOR })).body.loadAllMaxTokens, null);
+      // A cap an admin set bounds it.
+      setProjectSettings({ loadAllMaxTokens: 50000 });
+      assert.equal((await tokens()).loadAllBudgetTokens, 50000);
+      assert.equal((await drive(route.adminConfig, { user: EDITOR })).body.loadAllMaxTokens, 50000);
+      // No default model and no cap: the fallback.
+      setProjectSettings();
+      configCache.setCacheEntry('config/models.json', []);
+      assert.equal((await tokens()).loadAllBudgetTokens, 50000);
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+      setProjectSettings();
+    }
+  });
+
+  it('measures the user estimate against a model the user may use, never an excluded default', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const project = await create(PICKY, { name: 'Picky budget' });
+    const estimate = async () =>
+      (await drive(route.estimate, { user: PICKY, params: { projectId: project.id } })).body;
+    try {
+      // The global default is not among the user's models: the first permitted one is taken.
+      configCache.setCacheEntry('config/models.json', [
+        {
+          id: 'excluded',
+          name: { en: 'Excluded' },
+          enabled: true,
+          default: true,
+          contextWindow: 1000000
+        },
+        { id: 'permitted-first', name: { en: 'First' }, enabled: true, contextWindow: 20000 }
+      ]);
+      const first = await estimate();
+      assert.equal(first.budgetModel.id, 'permitted-first');
+      assert.equal(first.budgetTokens, 8000);
+      assert.equal(first.budgetLimitedBy, 'model');
+      // A permitted model marked default wins over the first permitted one.
+      configCache.setCacheEntry('config/models.json', [
+        {
+          id: 'excluded',
+          name: { en: 'Excluded' },
+          enabled: true,
+          default: true,
+          contextWindow: 1000000
+        },
+        { id: 'permitted-first', name: { en: 'First' }, enabled: true, contextWindow: 20000 },
+        {
+          id: 'permitted-default',
+          name: { en: 'Default' },
+          enabled: true,
+          default: true,
+          contextWindow: 40000
+        }
+      ]);
+      const preferred = await estimate();
+      assert.equal(preferred.budgetModel.id, 'permitted-default');
+      assert.equal(preferred.budgetTokens, 16000);
+      // The admin estimate keeps the global list: its default model.
+      await drive(route.adminCreate, {
+        user: EDITOR,
+        body: { id: 'picky-admin', name: { en: 'Picky admin' } }
+      });
+      const adminBody = (
+        await drive(route.adminEstimate, { user: EDITOR, params: { id: 'picky-admin' } })
+      ).body;
+      assert.equal(adminBody.budgetModel.id, 'excluded');
     } finally {
       configCache.setCacheEntry('config/models.json', before ?? []);
     }
