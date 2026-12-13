@@ -236,6 +236,12 @@ any Ragtime support. But a call held open for minutes is fragile: if the user le
 service restarts, the call fails. The target therefore stays a pause in Ragtime. Holding a call
 open could serve the pilot. See decision 8.
 
+A missing user connection is never held open. Signing in takes the browser away from the chat to
+the vendor's page (`client/src/features/integrations/connect/integrationInfo.js`), so the stream
+that would carry the answer is gone, and the Connect resume in the client waits until no answer is
+running (`useConnectResume.js`). The tool host therefore returns `INTEGRATION_AUTH_REQUIRED` at once,
+and Connect continues the turn through the pause described under [Tool host](#tool-host).
+
 ### MCP servers: through iHub or direct
 
 iHub is already an MCP client for outbound MCP servers, including servers where each user signs in
@@ -244,7 +250,12 @@ iHub is already an MCP client for outbound MCP servers, including servers where 
 - runs the sign-in for each user and keeps an encrypted token per user and server, which it renews
   when it expires (`server/services/mcp/mcpUserTokens.js`, `McpUserOAuthProvider.js`);
 - calls every tool over the user's own connection (`McpClientManager`), never over another user's;
-- keeps one tool list per server, so it knows the tools before a user has signed in;
+- keeps one tool list per server, shared by all users, so it knows the tools before a given user
+  has signed in. The list starts empty for a new server: the first successful tool listing of any
+  user's connection fills it, and an admin's listing replaces it
+  (`server/services/mcp/mcpToolCatalogStore.js`). Until someone has signed in once, iHub cannot
+  offer the server's tools in a turn spec; for the pilot an admin signs in once after configuring
+  the server;
 - returns `INTEGRATION_AUTH_REQUIRED` when the user has no connection, lets admins see and
   disconnect connections, and deletes the tokens with the user's data;
 - applies the approval policy, SSRF protection (`safeFetch`), the SSL whitelist, questions from the
@@ -258,6 +269,11 @@ Ragtime uses all of this by calling such a server through the tool host, not dir
 | Each user signs in (`oauthUser`) | iHub, through the tool host |
 | iHub's own tools and integrations | iHub, through the tool host |
 | Shared technical account, or accepts the user's iFinder token | Ragtime, directly |
+
+The approval policy also applies to the tools Ragtime calls directly, but no tool host sits in
+between to enforce it. Until Ragtime can pause a turn, iHub leaves a directly called tool that needs
+approval out of the turn spec, and Ragtime refuses a call to any tool flagged `requiresApproval`.
+Once Ragtime can pause, it asks for the approval through iHub before the call.
 
 In the turn spec, the tools of a per-user server are remote tools of iHub's tool host. The tool host
 runs them through `runTool()` like any other iHub tool, so the user's token never leaves iHub.
@@ -476,10 +492,10 @@ per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-
    Anonymous iHub apps either stay on iHub's loop or get a per-session pseudonym.
 7. **Which surfaces move?** This concept moves interactive chat only. Workflows, agents, scheduled
    tasks, the `/v1` API and the MCP gateway are a second decision.
-8. **Hold the call open or pause the turn?** For approvals and Connect, either the tool host holds
-   the call open while iHub asks the user, or Ragtime pauses the turn and continues after the
-   answer. Proposal: the pause is the target; holding the call open is allowed for the pilot. See
-   [Holding a call open](#holding-a-call-open).
+8. **Hold the call open or pause the turn?** For approvals and questions from MCP servers, either
+   the tool host holds the call open while iHub asks the user, or Ragtime pauses the turn and
+   continues after the answer. Proposal: the pause is the target; holding the call open is allowed
+   for the pilot. See [Holding a call open](#holding-a-call-open). Connect always uses the pause.
 
 ## Phases
 
