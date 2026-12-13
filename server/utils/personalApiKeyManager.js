@@ -284,6 +284,9 @@ async function createPersonalKeyExclusively({ user, platform, name, expirationDa
       ownerName: user.name || user.username || user.id,
       ownerEmail: user.email || '',
       ownerGroups: Array.isArray(user.groups) ? user.groups : [],
+      // The part of them an admin assigned by hand; each request replaces it
+      // with what users.json assigns then (utils/sessionGroups.js).
+      ...(Array.isArray(user.manualGroups) && { ownerManualGroups: user.manualGroups }),
       metadata: { source: 'personal-api-key' }
     },
     clientsFilePath,
