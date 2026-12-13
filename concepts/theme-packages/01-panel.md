@@ -1,6 +1,6 @@
 # Appendix A: Panel interviews
 
-Status: draft for discussion · Date: 2026-12-12 · Part of [Theme packages](README.md)
+Status: draft for discussion · Date: 2026-12-13 · Part of [Theme packages](README.md)
 
 Four roles were interviewed separately, each with the same brief and the code. Each statement below was checked in the code before it went into the concept; file references are to `intrafind/ihub-apps` unless marked.
 
@@ -23,8 +23,8 @@ Four roles were interviewed separately, each with the same brief and the code. E
 
 | Question | Positions | Resolution in the concept |
 | --- | --- | --- |
-| What does export carry? | Admin: also custom CSS, document templates, footer links, and legal pages for test → production. UX, PM: brand only. | Two artifacts: the theme, and later an environment transfer ([README](README.md#two-things-not-one)). |
-| Custom CSS in a theme | Admin: yes, flagged with the look it was written for. PM: file export only. UI, UX: never in shared themes. | Never in v1 (decision D4). |
+| What does export carry? | Admin: also custom CSS, document templates, footer links, and legal pages for test → production. UX, PM: brand only. | The theme carries custom CSS; the rest goes into a later environment transfer ([README](README.md#two-things-not-one)). |
+| Custom CSS in a theme | Admin: yes, flagged with the look it was written for. PM: file export only. UI, UX: never in shared themes. | **In**, decided by the product owner after the panel (D4). The UI and UX concerns (breakage, hidden legal texts) became the guard rails of Appendix B §6: own layer, protected parts, `data-part` hooks, stability report, `cssBuiltFor`. |
 | Import: merge or replace? | Admin: merge with a diff. PM: replace the brand. UX: draft, then "keep mine / use theirs" per part. | Layers: the theme replaces the theme; the admin's own values stay on top; the import shows each conflict. |
 | Fonts | UI: woff2 upload is the difference between a brand and "IntraFind in another colour". Admin, PM: licences forbid most redistribution. | Allowlist in phase 1; font files with a mandatory licence field in phase 2 (D5). |
 | How many tokens does a designer see? | UI: about 25 public roles per mode; the 70 tokens have near-duplicates. Format today: every `--if-*` token. | Three tiers (seed, brand, full); the public set is the "brand" tier. |
@@ -93,4 +93,4 @@ Four roles were interviewed separately, each with the same brief and the code. E
   - About page, version, third-party and font licence notices stay reachable in a white label. Support needs "based on iHub x.y.z" visible at least to admins, or a ticket with a screenshot of "AcmeAI" cannot be triaged.
   - Is the IntraFind look (green, Lato, 12 px cards) trade dress we let a renamed product use?
 - **Metrics:** most government customers keep telemetry off, so the main measures are PS hours per rebrand (target: under 30 minutes for the next five), two partner pilots with no "iHub" leak on supported surfaces, no theme tickets in the two patch releases after a minor release, a usability test (designer file in, branded iHub live, without help). Telemetry with closed label sets only.
-- **Cut from v1:** custom CSS in marketplace themes, font upload, new languages, a public theme store.
+- **Cut from v1:** custom CSS in marketplace themes (overruled by the product owner: CSS is in, with guard rails), font upload, new languages, a public theme store.
