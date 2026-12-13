@@ -964,7 +964,6 @@
           "maxProjectBytes": "number",
           "maxProjectsPerUser": "number"
         },
-        "loadAllMaxTokens": "number",
         "refreshTtl": "number",
         "retentionDays": "number",
         "sharing": {
@@ -2685,7 +2684,7 @@
         "maxProjectBytes": "number",
         "maxProjectsPerUser": "number"
       },
-      "loadAllMaxTokens": "number",
+      "loadAllMaxTokens": "null",
       "refreshMode": "string",
       "refreshTtl": "number",
       "scan": {
@@ -2741,6 +2740,7 @@
         "maxProjectBytes": "number",
         "maxProjectsPerUser": "number"
       },
+      "loadAllMaxTokens": "null",
       "maxFilesCeiling": "number",
       "refreshIdleDays": "number",
       "refreshMode": "string",
