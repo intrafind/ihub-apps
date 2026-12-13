@@ -105,7 +105,7 @@ The companion concept describes Ragtime in detail. The facts that shape this des
 | App configuration, admin UI, app access | iHub | Unchanged |
 | Prompt templating, variables, user context | iHub | iHub renders the system prompt per turn |
 | Skill catalog, skill access, skill files | iHub | Unchanged; offered as tools |
-| Integrations, MCP connections, OAuth tokens | iHub | Unchanged; run behind the tool host |
+| Integrations, MCP connections, OAuth tokens | iHub | Unchanged; run behind the tool host, including MCP servers where each user signs in |
 | Tool approval policy | iHub | Sent to Ragtime as a flag per tool |
 | The model loop, budgets, stopping, guardrails | Ragtime | New native tool-calling workflow |
 | Retrieval, conversational search, document skills | Ragtime | Offered to the model as native tools |
@@ -179,15 +179,13 @@ offering tools to a model host: the client lists tools and calls them with JSON 
 reasons:
 
 - Ragtime gets one generic MCP client instead of an iHub-specific callback. The same client can call
-  other MCP servers directly, without iHub in between. An operator registers such a server in
-  Ragtime's configuration, and a turn spec offers its tools as remote tools.
+  other MCP servers directly, without iHub in between, as long as they need no per-user sign-in
+  (see [MCP servers: through iHub or direct](#mcp-servers-through-ihub-or-direct)). An operator
+  registers such a server in Ragtime's configuration, and a turn spec offers its tools as remote
+  tools.
 - iHub already runs an inbound MCP server (`server/services/mcp/McpServerService.js`) for the MCP
   gateway, so most of the server side exists.
 - MCP has a standard error result and progress notifications, which map to iHub's `tool/progress`.
-
-For MCP servers other than iHub, the tool grant does not apply. Ragtime needs a way to
-authenticate to each of them, for example a technical account or a token exchange per user. That
-is open and does not block the iHub case.
 
 Behaviour of the tool host:
 
@@ -210,15 +208,80 @@ Behaviour of the tool host:
   loop (`server/services/loop/seams/approvalSeam.js`) and runs before `runTool()`, so calling
   `runTool()` alone would skip it. Until Ragtime can pause a turn for approval, the tool host
   refuses every call that needs approval with a structured error, and Ragtime tells the model the
-  tool is not available.
+  tool is not available. An alternative for the pilot is to hold the call open, see
+  [Holding a call open](#holding-a-call-open).
 - When a user connection is missing, it returns `INTEGRATION_AUTH_REQUIRED` with the connect URL.
-  Ragtime passes this to iHub as an event, and iHub shows the Connect card as today.
+  Ragtime passes this to iHub as an event, and iHub shows the Connect card as today. Today iHub then
+  runs the stopped call again after the user signs in, and the chat continues as a new answer
+  (`docs/integrations.md`). With Ragtime the turn must continue in Ragtime instead. Ragtime treats
+  the error like an approval: it pauses the turn with an interaction of kind `connect`. After the
+  sign-in iHub answers the interaction, and Ragtime calls the tool again through the tool host.
+  Until Ragtime can pause, the model sees the error, and the user asks again after connecting.
 - It limits the result size. Today `AgentLoop` stores a result above
   `policies.context.spillThresholdBytes` in the run's spill store and keeps a 16 KB preview in the
   transcript. The tool host needs the same limit, because Ragtime would otherwise send the whole
   result to the model.
 - It writes the call into the run journal, so iHub's evidence record and the activity panel keep
   working during the migration.
+
+#### Holding a call open
+
+While Ragtime waits for a tool host call, iHub still holds the stream to the user's browser. The
+tool host can therefore keep a call open and ask the user through iHub: an approval card, or a
+question that an MCP server asks during the call (elicitation, `docs/mcp-integration.md`). It runs
+the tool once the user answers. MCP progress notifications keep Ragtime's timeout from expiring.
+
+This is quicker to build than a pause in Ragtime, and it covers questions from MCP servers without
+any Ragtime support. But a call held open for minutes is fragile: if the user leaves, or either
+service restarts, the call fails. The target therefore stays a pause in Ragtime. Holding a call
+open could serve the pilot. See decision 8.
+
+### MCP servers: through iHub or direct
+
+iHub is already an MCP client for outbound MCP servers, including servers where each user signs in
+(`auth.type: "oauthUser"`, see `docs/mcp-integration.md`). For such a server iHub:
+
+- runs the sign-in for each user and keeps an encrypted token per user and server, which it renews
+  when it expires (`server/services/mcp/mcpUserTokens.js`, `McpUserOAuthProvider.js`);
+- calls every tool over the user's own connection (`McpClientManager`), never over another user's;
+- keeps one tool list per server, so it knows the tools before a user has signed in;
+- returns `INTEGRATION_AUTH_REQUIRED` when the user has no connection, lets admins see and
+  disconnect connections, and deletes the tokens with the user's data;
+- applies the approval policy, SSRF protection (`safeFetch`), the SSL whitelist, questions from the
+  server and MCP Apps views.
+
+Ragtime uses all of this by calling such a server through the tool host, not directly. The rule:
+**whoever holds the user's credential calls the server.**
+
+| MCP server | Who calls it |
+|---|---|
+| Each user signs in (`oauthUser`) | iHub, through the tool host |
+| iHub's own tools and integrations | iHub, through the tool host |
+| Shared technical account, or accepts the user's iFinder token | Ragtime, directly |
+
+In the turn spec, the tools of a per-user server are remote tools of iHub's tool host. The tool host
+runs them through `runTool()` like any other iHub tool, so the user's token never leaves iHub.
+
+Calling these servers directly would need the user's token in Ragtime. There are two ways, and we
+reject both:
+
+- iHub sends the token with the turn spec. A bearer token then leaves the encrypted store and can
+  reach Ragtime's stored messages or logs. The refresh token stays in iHub, so a long turn can
+  outlive the access token.
+- Ragtime runs its own sign-in. Every user signs in twice, and Ragtime needs a consent screen, a
+  second token store, and its own revoke and deletion handling.
+
+The MCP gateway leaves outbound MCP servers out on purpose: iHub is their client, not a proxy that
+hands their credentials to inbound callers. The tool host does not contradict this. It accepts
+only grants that iHub signed for a turn of its own chat, it runs the call as iHub, and no credential
+leaves iHub. The gateway keeps its rule for every other MCP client.
+
+This also narrows the open question of how Ragtime authenticates to other MCP servers. Only servers
+without a per-user sign-in remain, and for these a technical account or a token exchange of the
+user's iFinder token is enough.
+
+The cost is one more hop: a call to such a server goes from Ragtime to iHub and from there to the
+server.
 
 ### Tool grant
 
@@ -356,8 +419,10 @@ The following iHub features are built on the agent loop or the chat store. Each 
 
 | Feature | Proposed home | Confidence |
 |---|---|---|
-| Tool approval | Ragtime pauses before a tool flagged `requiresApproval`, iHub shows the approval as today | Probably; needs the pause in Ragtime |
+| Tool approval | Ragtime pauses before a tool flagged `requiresApproval`, iHub shows the approval as today; for the pilot the tool host may hold the call open instead (decision 8) | Probably; needs the pause in Ragtime |
 | `ask_user` questions | Same pause mechanism as approval | Probably |
+| Connect and resume after sign-in | Ragtime pauses with a `connect` interaction; iHub answers it after the sign-in | Probably; needs the pause in Ragtime |
+| Questions from MCP servers (elicitation) | iHub asks the user while the tool host holds the call open | Probably |
 | Steering (messages into a running answer) | Ragtime, later; dropped in the first phase | Open |
 | Context compaction | Ragtime (it already compresses short-term memory) | Probably |
 | Chat files and image uploads | Files stay in iHub's chat file store; images go to Ragtime as message parts | Open |
@@ -411,6 +476,10 @@ per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-
    Anonymous iHub apps either stay on iHub's loop or get a per-session pseudonym.
 7. **Which surfaces move?** This concept moves interactive chat only. Workflows, agents, scheduled
    tasks, the `/v1` API and the MCP gateway are a second decision.
+8. **Hold the call open or pause the turn?** For approvals and Connect, either the tool host holds
+   the call open while iHub asks the user, or Ragtime pauses the turn and continues after the
+   answer. Proposal: the pause is the target; holding the call open is allowed for the pilot. See
+   [Holding a call open](#holding-a-call-open).
 
 ## Phases
 
@@ -420,10 +489,12 @@ per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-
    in the message model, and a minimal tool-loop workflow with RAG as a native tool and one remote
    tool. Details in the companion concept.
 3. **iHub milestone.** `RagtimeEngine` behind the per-app engine switch, the tool host, and event
-   translation. Pilot: the iAssistant app with one integration (for example Jira) and one
-   `SKILL.md` skill. The tool host refuses calls that need approval, as described under
-   [Tool host](#tool-host), so the pilot cannot run such a tool without the user's consent.
-4. **Parity.** Approvals and questions (the tool host then stops refusing approval-required calls), files and images, the audit record, usage accounting, and
+   translation. Pilot: the iAssistant app with one integration (for example Jira), one MCP server
+   where each user signs in, and one `SKILL.md` skill. The tool host refuses calls that need
+   approval, as described under [Tool host](#tool-host), or holds them open while iHub asks the
+   user (decision 8). Either way the pilot cannot run such a tool without the user's consent.
+4. **Parity.** Approvals, questions and Connect with a pause in Ragtime (the tool host then stops
+   refusing approval-required calls), files and images, the audit record, usage accounting, and
    then scheduled tasks.
 5. **Decision on iHub's own loop** for chat, based on the answer to decision 1.
 
@@ -449,6 +520,6 @@ per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-
   second model call of a turn.
 - **Latency.** Every remote tool call adds a round trip from Ragtime to iHub. For most tools the
   tool itself dominates. For fast local tools such as `read_skill_resource` the extra hop is
-  visible.
+  visible. A call to an MCP server where each user signs in makes two hops, through iHub.
 - **Two engines during the migration.** As long as the engine switch exists, features must be built
   twice or marked as engine-specific.
