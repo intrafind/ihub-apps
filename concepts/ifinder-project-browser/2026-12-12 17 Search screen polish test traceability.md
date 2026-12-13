@@ -94,6 +94,82 @@ scratchpad (not in the repository).
 10. **Phone "More" is a disclosure, not a menu:** the same View / Clear / Add now buttons are
     shown or hidden, so their focus rules (Clear → Undo, View → back to View) stay as they are.
 
+## Follow-up 2: phone scroll and browse-only "Edit search" (2026-12-13)
+
+Two more findings of the walkthrough, accepted by the product owner. Branch
+`feat/ifinder-browser-phone-edit`, based on `feat/ifinder-browser-polish` (36322c7955).
+
+| Problem | Change | Test |
+| --- | --- | --- |
+| At 390 × 844 the search box, the results header (count, Filters, Sort, Select all shown, Keep this search) and the chips stayed fixed; only the list scrolled, about 1.5 cards showed | Below 640 px (`PHONE_QUERY`, the breakpoint of the phone footer) the select step is **one scroll box**: `IFinderBrowser` wraps the query bar and the results row in `data-testid="ifinder-select-scroll"` (`flex min-h-48 flex-1 flex-col overflow-y-auto scroll-pb-24`); the footer stays outside it, pinned. From 640 px up the wrapper is `display: contents`, so the desktop layout is the one before. `IFinderResultList` gets `scrollContainerRef`: on a phone its own box (`ifinder-result-scroll`) no longer scrolls, and `useRovingListbox` measures the outer box for PageUp/PageDown | `ifinder-browser-phone-edit.test.jsx` › "on a phone the select step scrolls as one box" (4: contents of the box and footer outside, PageDown measures the outer box, no shrink, desktop unchanged); e2e `ifinder-browser.spec.js` › "layout at 390 × 844: the search scrolls away with the cards, the footer stays pinned"; axe › "the results on a phone, three selected" |
+| "Edit search" showed "0 selected · View · Clear · Review and add (0)", and every row said "The project takes no more documents" | Edit mode (`destination.editing`) is **browse only** (`selectable = false` in the browser): no checkbox, no "Select all shown", no restore offer, no Ctrl/Cmd+Enter, no Select in the preview, no reason lines; `disabledReasonOf` returns only `inProject` (the badge stays as information). The footer is the meter alone (`data-testid="ifinder-footer"`), still counting the search as replaced. The way on is unchanged: "Keep this search" → "Save search" | `ifinder-browser-phone-edit.test.jsx` › '"Edit search" is browse only' (6); e2e S7 flow (browse-only checks after "Edit search" opens); axe › '"Edit search": browse only (S7)' |
+
+Measured with the mocked e2e at 390 × 844 (query, a PDF chip, 3 selected): at the top the first card
+is whole below the header (2 whole cards), 4 whole cards once the header is scrolled past (the v2
+layout had 2), PageDown from card 1 lands on card 5 and that card is above the footer. Footer height
+89 px. Screens: `polish-shots/v3-*.png` in the session scratchpad (not in the repository).
+
+### Decisions
+
+11. **No sticky mini-header on a phone.** Scrolled past the header, four cards show and the footer
+    still says "3 selected"; the count and "Showing 1–20 of 143" return at the top and at the end of
+    the list. A sticky row would take a card's height back. Add one only if testers lose their place.
+12. **One scroll box, chosen in JavaScript, not only with `max-sm:` classes**, because PageUp/PageDown
+    must measure the box that really scrolls: the browser passes `scrollContainerRef` only while
+    `PHONE_QUERY` matches. The classes follow the same flag, so CSS and measuring never disagree.
+13. **No `scroll-margin` on the cards**: the footer is outside the scroll box, so a focused card can
+    never sit under it. The box keeps the list's `scroll-pb-24` (room after a focused card at the end).
+14. **Edit mode keeps a `listbox`, single-select, options without `aria-selected` or
+    `aria-disabled`.** A plain `list` would lose the arrow keys with a screen reader in browse mode
+    (it only passes keys to a widget role), and options marked `aria-selected="false"` would be read
+    as "not selected" everywhere. Without `aria-multiselectable` the list is single-select; Chromium
+    may expose the focused option as selected (selection follows focus), which matches what Enter
+    does: it previews the focused document. axe reports nothing for this state.
+15. **In edit mode a click only focuses the card** (no toggle, `cursor-default`); the eye and Enter open
+    the preview, as before. Space does nothing but is still taken, so the box does not jump.
+16. **"Keep this search" stays in the results header** (S7's place), not moved into the footer. On a
+    phone it scrolls away with the header; the query and filters it saves are there too.
+17. **The hint** in edit mode is `ifinderBrowser.results.keyboardHintBrowse` ("Arrow keys move,
+    Enter opens the preview."); "Selection is kept across pages and profiles" is left out.
+18. **No release note**: the browser and "Edit search" have not shipped (`docs/releases/next/`), and
+    the existing entries do not describe what changed. `docs/projects.md` is updated.
+
+### Files
+
+`IFinderBrowser.jsx` (`selectable`, `SELECT_SCROLL_CLASS`, `selectScrollRef`, meter-only footer),
+`IFinderResultList.jsx` (`selectable`, `scrollContainerRef`), `IFinderResultRow.jsx` (`selectable`),
+`IFinderResultsHeader.jsx` (Select all shown only with `onSelectPage`), `IFinderPreviewPane.jsx`
+(`selectable`), `IFinderSelectionBar.jsx` (`data-testid="ifinder-footer"`), `useRovingListbox.js`
+(`selectable`), `shared/i18n/{en,de}.json` (`keyboardHintBrowse`).
+
+### The walkthrough
+
+The walkthrough (`tests/e2e-ifinder/walkthrough.spec.js`, steps 14–15) clicks nothing that is
+hidden now. Screen `20-edit-search-restored` describes the browse-only results and checks that the
+list is not multi-select. The real-server suite (`tests/e2e-ifinder/ifinder-browser-real.spec.js`)
+does not open "Edit search" and needed no change.
+
+## Follow-up 3: CodeRabbit findings on PR #4256 (2026-12-13)
+
+Seven review findings, fixed on the same branch in one commit. Each code change has a test.
+
+| Finding | Change | Test |
+| --- | --- | --- |
+| Closing "View" focused the View button, which is hidden behind "More" below 640 px, so focus was lost | `IFinderSelectionBar` checks at close time whether View is rendered (`getClientRects().length > 0`). If it is not and "More" is, focus goes to "More"; otherwise to View | `ifinder-browser-phone-edit.test.jsx` › "closing View on a phone" (3) |
+| Choosing a best N in the search review that moves the project into another limit state was not announced | `searchLimitStateOf(maxResults, room)` in `review/savedSearch.js` returns `fits`, `full` or `over`. `SearchReview` announces a new state once through `useAnnounce`; staying in the same state says nothing. The meter's visible status is unchanged. Keys `ifinderBrowser.review.limitFits`, `limitFull`, `limitOver_one/_other` | `ifinder-saved-search.test.jsx` › `searchLimitStateOf` and "announces the limit state once when the best N crosses it" |
+| The edit-search meter used the search's weight captured when the browser opened; another editor's change was ignored | `projectDestination` reads the edited search's weight from the current project snapshot (`currentItemOf`: same id in `project.items`), falling back to the captured item | `ifinder-saved-search.test.jsx` › "projectDestination: the edited search weighs what the project snapshot says" (2) and the footer/review test 22/22 → 12/22 |
+| Release note too long | `docs/releases/next/features.md` "Projects: one meter shows the item and storage limits": about 100 words, short sentences, no saved-search detail, moved to the end of the users entries, with `docs/assets/screenshots/releases/projects-limits-meter.png` | docs link test, `server/tests/mdbook-release-notes.test.js` |
+| `docs/projects.md` saved-search meter paragraph hard to read | Split into short sentences, one idea each | prettier |
+
+Note on the third finding: the review suggested "selecting 2 must show 14 of 22". Since follow-up 2,
+"Edit search" is browse only, so nothing can be selected there. The test checks the same thing
+where it can happen: the footer and the search review show **2 + 10 of 22 items** after the other
+editor's change, not **2 + 20**.
+
+The screenshot was taken with `scripts/docs-screenshot.mjs` (light theme, cropped with `--clip`)
+from a mocked e2e server whose `projects.limits.maxFiles` was set to 6, on a project with 5 small
+text files.
+
 ## How to run
 
 ```bash
@@ -103,6 +179,7 @@ npx jest --config tests/config/jest.config.js tests/unit/client/project-usage-ba
 npx playwright test --config tests/config/playwright.config.js --project chromium --workers=1 \
   tests/e2e/ifinder-browser.spec.js tests/e2e/accessibility.spec.js \
   -g "S6c|S7|S8|a user project page|the iFinder browser"
+npx jest --config tests/config/jest.config.js tests/unit/client/ifinder-browser-phone-edit
 ```
 
 The walkthrough (`npm run test:e2e:ifinder:walkthrough`) regenerates the screens 05, 06 and 16

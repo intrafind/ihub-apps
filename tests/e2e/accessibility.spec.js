@@ -598,8 +598,10 @@ test.describe('Accessibility — a user project page', () => {
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
 // a filter, the preview, the review, the search review (S7), a partial failure,
-// "iFinder unavailable", the filter sheet on a phone and the folder tree
-// expanded with a folder chosen (S8).
+// "iFinder unavailable", the filter sheet on a phone, the folder tree
+// expanded with a folder chosen (S8), the results on a phone (one scroll box,
+// three selected) and "Edit search" (S7, browse only: a single-select listbox
+// whose options carry no aria-selected).
 test.describe('Accessibility — the iFinder browser', () => {
   test.beforeEach(async ({ page }) => {
     await signInAsAdmin(page);
@@ -720,6 +722,52 @@ test.describe('Accessibility — the iFinder browser', () => {
       await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
       await expectNoBlockingViolations(page, 'iFinder browser — folder tree expanded');
     });
+  });
+
+  test('the results on a phone, three selected', async ({ page }) => {
+    await withIFinderResults(page, { viewport: { width: 390, height: 844 } }, async dialog => {
+      for (const row of [1, 2, 3]) await resultOptions(dialog).nth(row).click();
+      await expect(dialog.getByRole('button', { name: 'Review and add (3)' })).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — phone results');
+    });
+  });
+
+  test('"Edit search": browse only (S7)', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      // A kept search in the project, as the page lists it (the mocked GET adds it).
+      project.added.push({
+        id: 'itm_search_a11y',
+        kind: 'ifinder-query',
+        name: 'PDF in Verträge (SharePoint)',
+        ref: {
+          query: 'rahmenvertrag',
+          searchProfile: 'contracts',
+          maxResults: 20,
+          filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+        },
+        storage: 'link',
+        pinned: false,
+        status: 'ready',
+        error: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
+      await page.goto(project.path);
+      await page.getByRole('button', { name: 'Edit search' }).click();
+      const dialog = page.getByRole('dialog', { name: /^Edit search/ });
+      const rows = dialog.getByRole('listbox').getByRole('option');
+      await expect(rows.first()).toBeVisible();
+      await expect(dialog.getByTestId('ifinder-result-checkbox')).toHaveCount(0);
+      // Scanned once the results are in (the list is dimmed while they load).
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await rows.nth(1).focus();
+      await expectNoBlockingViolations(page, 'iFinder browser — edit search');
+    } finally {
+      await project.dispose();
+    }
   });
 
   test('the filter sheet on a phone', async ({ page }) => {

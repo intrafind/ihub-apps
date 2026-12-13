@@ -17,6 +17,18 @@ const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
 const SECONDARY_ACTIONS_CLASS =
   'flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full sm:contents';
 
+/**
+ * Whether a control is rendered now: it has a box (not inside a `display:
+ * none` ancestor such as the closed "More" row). Read at the moment focus
+ * moves, not from a media query taken earlier.
+ *
+ * @param {HTMLElement|null} node
+ * @returns {boolean}
+ */
+function isRendered(node) {
+  return Boolean(node) && node.getClientRects().length > 0;
+}
+
 /** The offer to restore a stored selection: primary-950 text on primary-50, primary-100 on primary-950 at 40 % in dark mode. */
 const RESTORE_NOTE_CLASS =
   'bg-indigo-50 text-indigo-950 dark:bg-indigo-950/40 dark:text-indigo-100'; // palette-ok: no token has these pairs (bg-primary-subtle is primary-900 at 30 % in dark mode)
@@ -41,6 +53,8 @@ const RESTORE_NOTE_CLASS =
  * Focus never falls to the page when the pressed control goes away
  * (frontend.md 1.9): Clear → Undo; Undo, Discard and a finished Restore → the
  * selection count; removing the last entry in View closes it → the count.
+ * Closing View returns to View, or to "More" when View is hidden by then (a
+ * phone whose "More" row was closed while the list was open).
  * View closes itself when the selection becomes empty, and does not open
  * again on its own.
  *
@@ -87,6 +101,7 @@ export default function IFinderSelectionBar({
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
   const viewRef = useRef(null);
+  const moreRef = useRef(null);
   const countRef = useRef(null);
   const undoRef = useRef(null);
   /** `'count'` or `'undo'`: focused after the next render, once it exists. */
@@ -115,7 +130,10 @@ export default function IFinderSelectionBar({
 
   const closeView = () => {
     setViewOpen(false);
-    viewRef.current?.focus();
+    const view = viewRef.current;
+    const more = moreRef.current;
+    // Focus on a hidden button is lost: below 640 px View sits behind "More".
+    (!isRendered(view) && isRendered(more) ? more : view)?.focus();
   };
 
   const clear = () => {
@@ -130,7 +148,10 @@ export default function IFinderSelectionBar({
   };
 
   return (
-    <div className="relative border-t border-line bg-surface px-3 py-2">
+    <div
+      className="relative border-t border-line bg-surface px-3 py-2"
+      data-testid="ifinder-footer"
+    >
       {restoreOffer && (
         <div
           className={`mb-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm ${RESTORE_NOTE_CLASS}`}
@@ -209,6 +230,7 @@ export default function IFinderSelectionBar({
             </span>
           )}
           <button
+            ref={moreRef}
             type="button"
             aria-expanded={moreOpen}
             aria-controls={moreId}

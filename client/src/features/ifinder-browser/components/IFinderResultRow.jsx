@@ -150,6 +150,12 @@ export function FolderPath({ levels }) {
  * is *not* tinted, so the user's own picks stand out, and its ticked box is
  * neutral grey (`data-state="in-project"`).
  *
+ * **Browse only** (`selectable: false`, editing a saved search): no
+ * checkbox, no `aria-selected`, no `aria-disabled` and no reason line; a
+ * document already in the project keeps its "In project" badge, as
+ * information. The card is not tinted, and a click only focuses it (the eye
+ * and Enter open the preview).
+ *
  * Every text comes from the server's fields and is rendered as text. The
  * document id appears nowhere in the DOM.
  *
@@ -168,6 +174,7 @@ export function FolderPath({ levels }) {
  * @param {(index: number, event: MouseEvent) => void} props.onClick
  * @param {(index: number) => void} props.onPreview
  * @param {'sm'|'md'} [props.tileSize='md'] - The file type tile: `sm` on a phone (below 640 px).
+ * @param {boolean} [props.selectable=true] - `false`: browse only, see above.
  * @returns {JSX.Element}
  */
 function IFinderResultRow({
@@ -182,22 +189,25 @@ function IFinderResultRow({
   onOptionFocus,
   onClick,
   onPreview,
-  tileSize = 'md'
+  tileSize = 'md',
+  selectable = true
 }) {
   const { t, i18n } = useTranslation();
   const title = displayTitleOf(hit, t);
   const path = shortPathOf(hit.path);
   const meta = metaLineOf(hit, i18n.language);
   const checked = selected || disabledReason === 'inProject';
-  const cardState = cardStateOf(selected, disabledReason);
+  const cardState = selectable ? cardStateOf(selected, disabledReason) : undefined;
+  /** Why the card cannot be chosen; none while nothing is chosen at all (browse only). */
+  const reason = selectable ? disabledReason : null;
 
   return (
     // The option is the interactive element; its keys are handled by the listbox.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events
     <div
       role="option"
-      aria-selected={checked}
-      aria-disabled={disabledReason ? true : undefined}
+      aria-selected={selectable ? checked : undefined}
+      aria-disabled={reason ? true : undefined}
       aria-posinset={index + 1}
       aria-setsize={setSize}
       ref={node => registerOption(index, node)}
@@ -206,26 +216,31 @@ function IFinderResultRow({
       onClick={event => onClick(index, event)}
       data-state={cardState}
       className={[
-        'relative grid shrink-0 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_auto] items-start gap-x-3 rounded-card border p-3 shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset motion-reduce:transition-none pointer-coarse:min-h-11',
+        'relative grid shrink-0 items-start gap-x-3 rounded-card border p-3 shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset motion-reduce:transition-none pointer-coarse:min-h-11',
+        selectable
+          ? 'cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_auto]'
+          : 'cursor-default grid-cols-[auto_minmax(0,1fr)_auto]',
         // Only the user's own picks are tinted; a document in the project is not (screen 05).
-        selected
+        cardState === 'selected'
           ? `${SELECTED_ROW_CLASS} ${SELECTED_EDGE_CLASS}`
           : `bg-surface border-line ${HOVER_EDGE_CLASS}`,
         previewed ? 'inset-shadow-[3px_0_0_0] inset-shadow-primary-fg' : '',
-        disabledReason ? 'cursor-default' : ''
+        reason ? 'cursor-default' : ''
       ].join(' ')}
     >
-      <span
-        aria-hidden="true"
-        data-testid="ifinder-result-checkbox"
-        className={[
-          'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
-          BOX_CLASS_BY_STATE[cardState] ?? EMPTY_BOX_CLASS,
-          disabledReason === 'notSelectable' ? 'border-dashed opacity-50' : ''
-        ].join(' ')}
-      >
-        {checked && <Icon name="check" size="xs" />}
-      </span>
+      {selectable && (
+        <span
+          aria-hidden="true"
+          data-testid="ifinder-result-checkbox"
+          className={[
+            'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
+            BOX_CLASS_BY_STATE[cardState] ?? EMPTY_BOX_CLASS,
+            reason === 'notSelectable' ? 'border-dashed opacity-50' : ''
+          ].join(' ')}
+        >
+          {checked && <Icon name="check" size="xs" />}
+        </span>
+      )}
       <FileTypeTile fileType={hit.fileType} size={tileSize} />
       <div className="min-w-0">
         <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
@@ -247,12 +262,12 @@ function IFinderResultRow({
           </span>
           {meta}
         </p>
-        {disabledReason === 'notSelectable' && (
+        {reason === 'notSelectable' && (
           <p className="mt-1.5 text-xs font-medium text-fg-secondary">
             {t('ifinderBrowser.results.notSelectable')}
           </p>
         )}
-        {disabledReason === 'noRoom' && (
+        {reason === 'noRoom' && (
           <p className={`mt-1.5 text-xs font-medium ${WARNING_TEXT_CLASS}`}>
             {t('ifinderBrowser.results.noRoom')}
           </p>

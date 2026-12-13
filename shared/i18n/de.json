@@ -15028,7 +15028,8 @@
       "forQueryInProfile_other": "{{count, number}} Treffer für „{{query}}“ in {{profile}}",
       "allInProfile_one": "{{count, number}} Dokument in {{profile}}",
       "allInProfile_other": "{{count, number}} Dokumente in {{profile}}",
-      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau."
+      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau.",
+      "keyboardHintBrowse": "Pfeiltasten bewegen, die Eingabetaste öffnet die Vorschau."
     },
     "fileTypes": {
       "pdf": "PDF",
@@ -15242,6 +15243,10 @@
       "usesBest_other": "Das Projekt nutzt bei jeder Frage die besten {{count}}.",
       "searchCounts_one": "Zählt als {{count}} Element des Projekts.",
       "searchCounts_other": "Zählt als {{count}} Elemente des Projekts.",
+      "limitFits": "Die Suche passt in das Projekt.",
+      "limitFull": "Nach dieser Suche ist im Projekt kein Platz mehr frei.",
+      "limitOver_one": "{{count}} Element über dem Limit des Projekts.",
+      "limitOver_other": "{{count}} Elemente über dem Limit des Projekts.",
       "searchOver": "Nur noch {{room}} passen in dieses Projekt. Lassen Sie das Projekt weniger Dokumente nutzen.",
       "nameLabel": "Name im Projekt",
       "nameHint": "Alle, die das Projekt öffnen können, sehen diesen Namen.",

@@ -451,11 +451,13 @@ async function keepAndEditSearch(page, d, projectId) {
   ).toHaveValue(QUERY);
   await expect(resultsHeading(editDialog)).toContainText(`${pdfCount} results for "${QUERY}"`);
   await expect(editDialog.getByRole('checkbox', { name: /^PDF, / })).toBeChecked();
+  // Editing changes the search, not the documents: the results are browse only.
+  await expect(editDialog.locator('[role="listbox"][aria-multiselectable="true"]')).toHaveCount(0);
   await d.pause();
   await d.shot({
     slug: '20-edit-search-restored',
     title: 'Edit search: the search restored',
-    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results; the meter below counts the search as replaced, "3 + 3 of 6 items" with "No room left after these", and the other rows say "The project takes no more documents".`
+    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results; the meter, now the whole footer, counts the search as replaced, "3 + 3 of 6 items" with "No room left after these". The results have no checkboxes: editing changes the search, not the documents.`
   });
 
   // 15 · Another filter, then save into the same item.

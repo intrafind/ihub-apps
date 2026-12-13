@@ -65,8 +65,23 @@ export function projectRoomUsedUp(selection, room) {
 /** Below this width the rail folds into "Filters (n)" and the preview covers the browser. */
 const NARROW_QUERY = '(max-width: 1023px)';
 
-/** Below this width (the full-screen sheet) the filters open as a bottom sheet. */
+/**
+ * Below this width (the full-screen sheet) the filters open as a bottom sheet,
+ * and the select step scrolls as one: the search, the results header, the
+ * chips and the cards in one box, the footer pinned below it.
+ */
 const PHONE_QUERY = '(max-width: 639px)';
+
+/**
+ * The box around the search and the results. From 640 px up it is no box
+ * (`display: contents`): the layout is the one without it, the list scrolls
+ * by itself. On a phone it is the one scroll container of the select step;
+ * it keeps a floor of 12rem, below which the browser scrolls as one page.
+ */
+const SELECT_SCROLL_CLASS = {
+  own: 'contents',
+  phone: 'flex min-h-48 flex-1 flex-col overflow-y-auto scroll-pb-24'
+};
 
 /** The refusal of a profile the user may no longer search in (E2, E3). */
 const SCOPE_NOT_ALLOWED = 'INTEGRATION_SCOPE_NOT_ALLOWED';
@@ -155,6 +170,7 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  *   the search on screen (S7).
  * @property {{itemId: string, name: string, ref: Object, weight?: number}|null} [editing] - The
  *   saved search being edited: the search review saves into it; `weight` is what it counts now.
+ *   The browser is then browse only: no document can be ticked (see `IFinderBrowserForUser`).
  */
 
 /**
@@ -225,6 +241,18 @@ export default function IFinderBrowser(props) {
  * taken away, selection changes (after {@link SELECTION_ANNOUNCE_MS} of quiet),
  * a profile switch that removed filters, a restore.
  *
+ * **Editing a saved search** (`destination.editing`, S7) is browse only: the
+ * user changes the query, the filters and the order and keeps the search
+ * ("Keep this search" → "Save search"); single documents are not picked. The
+ * rows have no checkbox and no "The project takes no more documents", there is
+ * no "Select all shown", no restore offer, no Ctrl/Cmd+Enter and no selection
+ * footer: the footer holds the usage meter only (it counts the edited search
+ * as replaced). Preview and the keyboard model of the list stay.
+ *
+ * **Phone** (below 640 px): the search, the results header and the chips
+ * scroll together with the cards in one box (`data-testid="ifinder-select-scroll"`);
+ * the footer stays pinned below it. The list's PageUp/PageDown measure that box.
+ *
  * @param {Object} props - As {@link IFinderBrowser}.
  * @returns {JSX.Element}
  */
@@ -280,6 +308,10 @@ function IFinderBrowserForUser({
   const phone = useMediaQuery(PHONE_QUERY);
   /** "Edit search": the meter counts the edited search as replaced, not added on top (D-4). */
   const editingUsage = usageOptionsOf(destination.editing);
+  /** Documents can be ticked; not while a saved search is edited (browse only). */
+  const selectable = !destination.editing;
+  /** The one scroll box of the select step on a phone. */
+  const selectScrollRef = useRef(null);
   /** `'select'` (search and pick) or `'review'` (check and add), frontend.md 1.1. */
   const [step, setStep] = useState('select');
   const reviewButtonRef = useRef(null);
@@ -606,7 +638,7 @@ function IFinderBrowserForUser({
   };
 
   const handleRootKeyDown = event => {
-    if (!canAdd || step !== 'select') return;
+    if (!canAdd || !selectable || step !== 'select') return;
     if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.altKey) return;
     if (selectionRef.current.count === 0) return;
     event.preventDefault();
@@ -625,11 +657,13 @@ function IFinderBrowserForUser({
   const disabledReasonOf = useCallback(
     hit => {
       if (hit.inProject) return 'inProject';
+      // Browse only: nothing is picked, so nothing is refused (only "In project" is said).
+      if (!selectable) return null;
       if (hit.selectable === false) return 'notSelectable';
       if (!selection.has(hit.documentId) && selection.remaining <= 0) return 'noRoom';
       return null;
     },
-    [selection]
+    [selection, selectable]
   );
   const isSelected = useCallback(hit => selection.has(hit.documentId), [selection]);
 
@@ -982,14 +1016,20 @@ function IFinderBrowserForUser({
   const callerReview = onReview ? reviewEntries : undefined;
   const reviewSelection = canAdd ? openReview : callerReview;
   /** "Add now", the visible twin of Ctrl/Cmd+Enter: offered for 1–3 selected documents. */
-  const offerAddNow = canAdd && selection.count > 0 && selection.count <= FAST_PATH_MAX;
+  const offerAddNow =
+    canAdd && selectable && selection.count > 0 && selection.count <= FAST_PATH_MAX;
   const profileNameOf = id => nameOf(id) ?? id ?? '';
+  /**
+   * The usage meter of the footer. While a saved search is edited it counts that
+   * search as pending, with its current weight replaced; nothing is ticked then.
+   */
+  const usage = renderUsage?.(selection.count + (editingUsage?.replaces ?? 0), editingUsage);
   const inReview = canAdd && step === 'review';
   const inSearchReview = canKeepSearch && step === 'search' && searchReview !== null;
   /** A review step covers the results: the documents review or the search review. */
   const inStep = inReview || inSearchReview;
   // The restore offer waits until the browser can be searched in.
-  const restoreOffer = listing && !listingKind ? selection.restoreOffer : null;
+  const restoreOffer = listing && !listingKind && selectable ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
   const shownFolder = folderNodeOf(search.shown?.filters ?? []);
   const countText = useMemo(
@@ -1074,6 +1114,7 @@ function IFinderBrowserForUser({
       selected={selection.has(previewHit.documentId)}
       disabledReason={disabledReasonOf(previewHit)}
       onToggleSelect={() => onToggle(previewIndex)}
+      selectable={selectable}
       onClose={closePreview}
     />
   );
@@ -1144,8 +1185,14 @@ function IFinderBrowserForUser({
             />
           </div>
         ) : (
-          <>
-            <div className="border-b border-line p-3">
+          <div
+            ref={selectScrollRef}
+            data-testid="ifinder-select-scroll"
+            className={phone ? SELECT_SCROLL_CLASS.phone : SELECT_SCROLL_CLASS.own}
+          >
+            <div
+              className={phone ? 'shrink-0 border-b border-line p-3' : 'border-b border-line p-3'}
+            >
               {listing && (
                 <IFinderQueryBar
                   listing={listing}
@@ -1162,7 +1209,9 @@ function IFinderBrowserForUser({
                 />
               )}
             </div>
-            <div className="flex min-h-48 flex-1">
+            {/* On a phone the row grows to the box's end (the sunken list fills it) but
+                never shrinks below its cards: the box scrolls instead. */}
+            <div className={phone ? 'flex shrink-0 grow' : 'flex min-h-48 flex-1'}>
               {railShown && facetPanel && (
                 <aside className="min-h-0 w-62 shrink-0 overflow-y-auto border-r border-line p-3">
                   {facetPanel}
@@ -1182,7 +1231,7 @@ function IFinderBrowserForUser({
                     sort={search.sort}
                     browsing={search.ran.q === ''}
                     onSortChange={search.setSort}
-                    onSelectPage={onSelectPage}
+                    onSelectPage={selectable ? onSelectPage : undefined}
                     canSelectPage={search.hits.some(canSelectHit) && selection.remaining > 0}
                     onKeepSearch={canKeepSearch ? keepSearch : onKeepSearch}
                     keepSearchButtonRef={keepSearchButtonRef}
@@ -1257,30 +1306,40 @@ function IFinderBrowserForUser({
                   previewedIndex={previewIndex}
                   apiRef={listApiRef}
                   compact={phone}
+                  selectable={selectable}
+                  scrollContainerRef={phone ? selectScrollRef : undefined}
                 />
               </div>
               {preview && !previewLayer && <div className="flex w-96 shrink-0">{preview}</div>}
             </div>
-          </>
+          </div>
         )}
-        <IFinderSelectionBar
-          entries={selection.entries}
-          profileCount={selection.profiles.length}
-          onRemove={handleRemove}
-          onClear={handleClear}
-          cleared={cleared !== null}
-          onUndoClear={handleUndoClear}
-          restoreOffer={restoreOffer}
-          onRestore={handleRestore}
-          onDiscardRestore={handleDiscardRestore}
-          restoring={restoring}
-          restoreMessages={restoreMessages}
-          usage={renderUsage?.(selection.count + (editingUsage?.replaces ?? 0), editingUsage)}
-          onReview={reviewSelection}
-          reviewButtonRef={reviewButtonRef}
-          onAddNow={offerAddNow ? () => void addNow() : undefined}
-          adding={adding.busy}
-        />
+        {selectable ? (
+          <IFinderSelectionBar
+            entries={selection.entries}
+            profileCount={selection.profiles.length}
+            onRemove={handleRemove}
+            onClear={handleClear}
+            cleared={cleared !== null}
+            onUndoClear={handleUndoClear}
+            restoreOffer={restoreOffer}
+            onRestore={handleRestore}
+            onDiscardRestore={handleDiscardRestore}
+            restoring={restoring}
+            restoreMessages={restoreMessages}
+            usage={usage}
+            onReview={reviewSelection}
+            reviewButtonRef={reviewButtonRef}
+            onAddNow={offerAddNow ? () => void addNow() : undefined}
+            adding={adding.busy}
+          />
+        ) : (
+          usage && (
+            <div className="border-t border-line bg-surface px-3 py-2" data-testid="ifinder-footer">
+              {usage}
+            </div>
+          )
+        )}
       </div>
       {previewLayer && !inStep && <div className="absolute inset-0 z-30 flex">{preview}</div>}
       {filterSheet && facetPanel && !inStep && (
