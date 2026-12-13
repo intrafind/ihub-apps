@@ -19,8 +19,9 @@
  * @property {string} facet - The facet id (E2 `facets[].id`).
  * @property {string[]} [values] - Terms facet: OR within the facet.
  * @property {Object<string, string>} [labels] - Terms facet: the label of each value.
- * @property {boolean} [exclude] - Terms facet: none of `values`. The browser never sets it; a
- *   saved search stored through the API may hold it, and an edit keeps it.
+ * @property {boolean} [exclude] - Terms facet: none of `values`. Set for a whole facet group
+ *   by its "Include · Exclude" switch ({@link setTermGroupExclude}, plan S13); a saved search
+ *   keeps it.
  * @property {{from?: string, to?: string}} [range] - Date facet.
  * @property {string} [preset] - Date facet: the preset id the range was made from (`30d`).
  *   A saved search stores the range only, so an edited one has none.
@@ -101,6 +102,88 @@ export function toggleTermFilter(filters, facet, value, label = value, { exclude
   if (values.length === 0) next.splice(index, 1);
   else next[index] = { ...current, values, labels };
   return next;
+}
+
+/**
+ * The terms filter a facet group of the panel shows: the group's including
+ * filter, else its excluding one, else `null`. One group either keeps or
+ * leaves out its ticked values (plan decision 2.4-16); only a saved search
+ * stored through the API can hold both for one facet, and the panel then
+ * shows the including one (the excluding one is still a chip).
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @returns {BrowserFilter|null}
+ */
+export function termGroupFilterOf(filters, facet) {
+  const terms = (filters ?? []).filter(filter => filter.facet === facet && filter.values);
+  return terms.find(filter => !filter.exclude) ?? terms[0] ?? null;
+}
+
+/**
+ * Whether a facet group leaves out its ticked values ({@link termGroupFilterOf}
+ * is an excluding filter). A group without ticked values includes.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @returns {boolean}
+ */
+export function isExcludingGroup(filters, facet) {
+  return termGroupFilterOf(filters, facet)?.exclude === true;
+}
+
+/**
+ * Tick or untick one value of a facet group, in the group's mode: a value
+ * ticked in an excluding group is left out too. Unticking the group's last
+ * value removes its filter, so the group includes again.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {string} value
+ * @param {string} [label]
+ * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ *
+ * @example
+ * toggleGroupValue([{ facet: 'application.keyword', values: ['PDF'], exclude: true }],
+ *   'application.keyword', 'DOCX');
+ * // [{ facet: 'application.keyword', values: ['PDF', 'DOCX'], labels: { DOCX: 'DOCX' }, exclude: true }]
+ */
+export function toggleGroupValue(filters, facet, value, label = value) {
+  return toggleTermFilter(filters, facet, value, label, {
+    exclude: isExcludingGroup(filters, facet)
+  });
+}
+
+/**
+ * The "Include · Exclude" switch of a facet group (plan S13): the group's
+ * terms filter keeps its ticked values and now includes or leaves them out.
+ * The filter keeps its place in the list. Should the facet hold both an
+ * including and an excluding filter (a saved search stored through the API),
+ * they become one filter with the values of both. A facet without ticked
+ * values is left as it is.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {boolean} exclude
+ * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ *
+ * @example
+ * setTermGroupExclude([{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }],
+ *   'application.keyword', true);
+ * // [{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' }, exclude: true }]
+ */
+export function setTermGroupExclude(filters, facet, exclude) {
+  const isGroupTerms = filter => filter.facet === facet && Boolean(filter.values);
+  const index = filters.findIndex(isGroupTerms);
+  if (index < 0) return filters;
+  const terms = filters.filter(isGroupTerms);
+  const values = [...new Set(terms.flatMap(filter => filter.values))];
+  const labels = Object.assign({}, ...terms.map(filter => filter.labels ?? {}));
+  const merged = { facet, values, labels, ...(exclude ? { exclude: true } : {}) };
+  return filters.flatMap((filter, position) => {
+    if (position === index) return [merged];
+    return isGroupTerms(filter) ? [] : [filter];
+  });
 }
 
 /**

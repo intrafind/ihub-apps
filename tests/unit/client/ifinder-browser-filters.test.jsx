@@ -5,11 +5,17 @@
  * The date presets of the filter rail (frontend.md 1.6; review N9): a preset
  * is a range open at the end, counted back from today in the user's time
  * zone. Months and years that land on a day the target month does not have
- * end on that month's last day, never in the month after.
+ * end on that month's last day, never in the month after. A terms group
+ * either keeps or leaves out its ticked values (plan S13).
  */
 const {
   datePresetRange,
-  removeFilterLike
+  isExcludingGroup,
+  removeFilterLike,
+  setTermGroupExclude,
+  termGroupFilterOf,
+  toggleGroupValue,
+  toWireFilters
 } = require('../../../client/src/features/ifinder-browser/filters');
 
 /** Local noon of a day, so no time zone moves it to another date. */
@@ -70,5 +76,64 @@ describe('removeFilterLike (the remedy of FACET_KIND_MISMATCH, plan 4.4)', () =>
     const copy = JSON.parse(JSON.stringify(filters));
     removeFilterLike(filters, filters[2]);
     expect(filters).toEqual(copy);
+  });
+});
+
+describe('a facet group that includes or excludes its ticked values (plan S13, decision 2.4-16)', () => {
+  const pdf = { facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } };
+  const source = { facet: 'sourceName.keyword', values: ['Fileshare Recht'] };
+
+  test('Given File type with PDF ticked, when Exclude is chosen, then the same filter leaves PDF out, keeps its place and its label', () => {
+    const filters = [pdf, source];
+    const excluded = setTermGroupExclude(filters, 'application.keyword', true);
+    expect(excluded).toEqual([{ ...pdf, exclude: true }, source]);
+    expect(toWireFilters(excluded)[0]).toEqual({
+      facet: 'application.keyword',
+      values: ['PDF'],
+      exclude: true
+    });
+    expect(isExcludingGroup(excluded, 'application.keyword')).toBe(true);
+    expect(filters).toEqual([pdf, source]);
+    expect(setTermGroupExclude(excluded, 'application.keyword', false)).toEqual(filters);
+  });
+
+  test('Given an excluding group, when a value is ticked, then it is left out too; unticking every value removes the filter, and the next tick includes', () => {
+    let filters = setTermGroupExclude([pdf], 'application.keyword', true);
+    filters = toggleGroupValue(filters, 'application.keyword', 'Word', 'Word');
+    expect(filters).toEqual([
+      {
+        facet: 'application.keyword',
+        values: ['PDF', 'Word'],
+        labels: { PDF: 'PDF', Word: 'Word' },
+        exclude: true
+      }
+    ]);
+    filters = toggleGroupValue(filters, 'application.keyword', 'PDF');
+    filters = toggleGroupValue(filters, 'application.keyword', 'Word');
+    expect(filters).toEqual([]);
+    expect(isExcludingGroup(filters, 'application.keyword')).toBe(false);
+    expect(toggleGroupValue(filters, 'application.keyword', 'PDF', 'PDF')).toEqual([pdf]);
+  });
+
+  test('Given a facet without ticked values, or a date or folder filter on it, then the switch changes nothing', () => {
+    const range = { facet: 'modificationDate', range: { from: '2025-01-01' } };
+    expect(setTermGroupExclude([range], 'modificationDate', true)).toEqual([range]);
+    expect(setTermGroupExclude([source], 'application.keyword', true)).toEqual([source]);
+  });
+
+  test('Given a stored search with an including and an excluding filter on one facet, then the group shows the including one, and the switch makes them one filter', () => {
+    const word = { facet: 'application.keyword', values: ['Word'], exclude: true };
+    const filters = [word, source, pdf];
+    expect(termGroupFilterOf(filters, 'application.keyword')).toBe(pdf);
+    expect(isExcludingGroup(filters, 'application.keyword')).toBe(false);
+    expect(setTermGroupExclude(filters, 'application.keyword', true)).toEqual([
+      {
+        facet: 'application.keyword',
+        values: ['Word', 'PDF'],
+        labels: { PDF: 'PDF' },
+        exclude: true
+      },
+      source
+    ]);
   });
 });
