@@ -15076,7 +15076,14 @@
       },
       "valuesFailed": "Die Werte dieses Filters konnten nicht geladen werden.",
       "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden.",
-      "close": "Filter schließen"
+      "close": "Filter schließen",
+      "mode": {
+        "label": "{{facet}}: markierte Werte einschließen oder ausschließen",
+        "include": "Einschließen",
+        "exclude": "Ausschließen",
+        "included": "{{facet}}: Treffer haben einen der markierten Werte.",
+        "excluded": "{{facet}}: Treffer haben keinen der markierten Werte."
+      }
     },
     "chips": {
       "remove": "Filter {{label}} entfernen",
@@ -15264,6 +15271,7 @@
       "searchNameFiltered": "{{filters}} in {{profile}}",
       "searchNameDefault": "iFinder-Suche in {{profile}}",
       "searchNamePlain": "iFinder-Suche",
+      "searchNameWithout": "ohne {{value}}",
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
       "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."

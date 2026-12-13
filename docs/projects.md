@@ -984,6 +984,13 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    reads, for example, **37 documents in Hosting**. Counts include subfolders. The chosen folder is
    a chip such as **In: SharePoint › … › Hosting**; remove the chip to leave the folder. When iFinder
    cannot list the folders, the group is not shown and the other filters work as before.
+   A filter group with a ticked value, such as **File type**, shows **Include · Exclude** beside
+   its name. **Exclude** leaves the ticked values out instead: the results drop every PDF, and the
+   chip reads **File type: not PDF**. The switch is for the whole group (one group either keeps
+   or leaves out its ticked values), it is one stop for Tab and the arrow keys choose, and screen
+   readers hear the change. Unticking the last value removes the filter and the group includes
+   again. A saved search keeps the choice, its offered name says **without PDF**, and **Edit
+   search** shows the group on Exclude. Folder and date groups have no Exclude.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has

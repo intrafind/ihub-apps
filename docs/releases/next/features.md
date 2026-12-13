@@ -13,6 +13,9 @@ each member's iFinder rights apply; one click links them all.
 - After adding, a message offers **Undo** until you close it, and the new rows say **New**.
 - An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
 - Smart collections use the same browser, with all your search profiles.
+- A filter group can leave its ticked values out: **Include · Exclude** beside, for example, **File
+  type** turns "only PDFs" into "no PDFs", and the chip reads **File type: not PDF**. A saved search
+  keeps the choice.
 - **Cancel** in the browser's footer and a **✕** in the dialog's corner (on every tab of **Add
   documents**) close the dialog; with documents ticked, they ask first.
 
