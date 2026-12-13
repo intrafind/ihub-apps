@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "intranet",
+      "name": "Intranet (English)",
+      "isDefault": true
+    }
+  ],
+  "defaultProfile": "intranet",
+  "fixed": false,
+  "hint": null,
+  "capabilities": {
+    "tree": true
+  },
+  "source": "ifinder"
+}

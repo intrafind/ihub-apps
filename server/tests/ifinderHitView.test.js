@@ -338,6 +338,29 @@ describe('Given teasers built to make the work grow, when they become snippets, 
       [{ text: 'kept', match: false }]
     ]);
   });
+
+  test(`a teaser map with many fields is read only until ${MAX_FRAGMENTS_READ} fragments are taken, in field order, the title skipped`, () => {
+    const fieldsRead = [];
+    const fields = { 'hit.teaser.title': ['<em>Titel</em>'] };
+    for (let field = 0; field < 1000; field += 1) {
+      fields[`hit.teaser.f${field}`] = ['', `f${field}`, 7];
+    }
+    const counted = new Proxy(fields, {
+      get(target, key, receiver) {
+        if (typeof key === 'string' && key.startsWith('hit.teaser.')) fieldsRead.push(key);
+        return Reflect.get(target, key, receiver);
+      }
+    });
+    // Each field gives two fragments ('' takes a place, 7 does not), so the
+    // first five fields fill the budget and the first three non-empty ones
+    // are the snippets.
+    expect(teasersToSegments([counted])).toEqual([
+      [{ text: 'f0', match: false }],
+      [{ text: 'f1', match: false }],
+      [{ text: 'f2', match: false }]
+    ]);
+    expect(fieldsRead).toEqual(['f0', 'f1', 'f2', 'f3', 'f4'].map(name => `hit.teaser.${name}`));
+  });
 });
 
 describe('Given long teasers, when they become snippets, then the limits hold', () => {
@@ -351,6 +374,12 @@ describe('Given long teasers, when they become snippets, then the limits hold', 
     expect(textOf(segments)).toHaveLength(MAX_SNIPPET_CHARS);
     expect(segments.at(-1)).toEqual({ text: '…', match: false });
     expect(segments[1].match).toBe(true);
+  });
+
+  test('a cut stops at the first segment that does not fit, even when none of it is kept', () => {
+    // The highlighted emoji does not fit whole: nothing after it may be shown.
+    const segments = teaserToSegments(`${'a'.repeat(298)}<em>😀</em>b`);
+    expect(segments).toEqual([{ text: `${'a'.repeat(298)}…`, match: false }]);
   });
 
   test('a cut never splits a surrogate pair', () => {

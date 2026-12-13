@@ -106,6 +106,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
+  'ihub.ifinder.search_kind',
+  'ihub.ifinder.fallback_reason',
   'ihub.item.kind',
   'ihub.item.origin',
   'ihub.item.outcome',
@@ -228,6 +230,7 @@ let pendingFilesystemProvider = null;
 // iFinder browser and project items (#4098, plan 4.8)
 let ifinderBrowserRequestsCounter = null;
 let ifinderBrowserDurationHistogram = null;
+let ifinderProfileConfigFallbacksCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 
@@ -1361,6 +1364,9 @@ export const SECURITY_EVENTS = Object.freeze([
   // iFinder project pickers, adding or changing an iFinder project item,
   // writing to a smart collection). Reads are not counted.
   'integration_not_granted',
+  // A request to the iFinder browser routes from an origin that is neither
+  // iHub's own nor one the CORS allow-list names (plan 8.1, CSRF row).
+  'cross_origin_refused',
   // Jira's metadata named an address for an attachment's bytes outside the
   // user's Jira site, and the user's token was not sent there.
   'jira_attachment_address_refused'
@@ -1500,6 +1506,14 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  ifinderProfileConfigFallbacksCounter = meter.createCounter(
+    'ihub.ifinder.profile_config.fallbacks',
+    {
+      description:
+        'iFinder profile configurations answered with the fallback facets, by reason (per process: sum across workers)',
+      unit: '{request}'
+    }
+  );
   projectItemsLinkedCounter = meter.createCounter('ihub.projects.items.linked', {
     description:
       'Items added to projects by kind, origin and outcome (per process: sum across workers)',
@@ -1792,12 +1806,11 @@ export function recordSecurityEvent(event) {
   safely('security event', () => securityEventsCounter.add(1, { 'security.event': event }));
 }
 
-/** The operations of `ihub.ifinder.browser.*`: the old picker routes and the browser routes. */
+/** The operations of `ihub.ifinder.browser.*`: the routes of the iFinder browser. */
 export const IFINDER_BROWSER_OPERATIONS = Object.freeze([
   'profiles',
   'profile_config',
   'search',
-  'metadata',
   'facet_values',
   'folder_children'
 ]);
@@ -1825,6 +1838,15 @@ export const IFINDER_BROWSER_OUTCOMES = Object.freeze([
   'aborted'
 ]);
 const IFINDER_OUTCOME_SET = new Set(IFINDER_BROWSER_OUTCOMES);
+
+/**
+ * The `ihub.ifinder.search_kind` of a browser search (E3, operation `search`):
+ * `search` for a query or a browse, `restore` for the lookup of a stored
+ * selection (`documentIds`). Any other value is recorded as `other`. The old
+ * picker search names none and carries no such label.
+ */
+export const IFINDER_SEARCH_KINDS = Object.freeze(['search', 'restore']);
+const IFINDER_SEARCH_KIND_SET = new Set(IFINDER_SEARCH_KINDS);
 
 /** The kinds `ihub.item.kind` tells apart; every other kind is `other`. */
 export const PROJECT_ITEM_KINDS = Object.freeze([
@@ -1885,26 +1907,71 @@ function countBucketOf(count) {
  * @param {string} request.operation - One of {@link IFINDER_BROWSER_OPERATIONS}; else `other`
  * @param {string} request.outcome - One of {@link IFINDER_BROWSER_OUTCOMES}; else `other`
  * @param {number} [request.seconds] - How long the request took
+ * @param {string} [request.searchKind] - One of {@link IFINDER_SEARCH_KINDS}, else `other`;
+ *   left out, the request carries no `ihub.ifinder.search_kind` label
  *
  * @example
  * recordIFinderBrowserRequest({ operation: 'search', outcome: 'timeout', seconds: 10.02 });
+ * recordIFinderBrowserRequest({ operation: 'search', outcome: 'ok', seconds: 0.4, searchKind: 'restore' });
  */
-export function recordIFinderBrowserRequest({ operation, outcome, seconds }) {
+export function recordIFinderBrowserRequest({ operation, outcome, seconds, searchKind }) {
   if (!ifinderBrowserRequestsCounter) return;
   const op = inSet(operation, IFINDER_OPERATION_SET);
   const result = inSet(outcome, IFINDER_OUTCOME_SET);
+  const kind =
+    searchKind === undefined
+      ? {}
+      : { 'ihub.ifinder.search_kind': inSet(searchKind, IFINDER_SEARCH_KIND_SET) };
   safely('iFinder browser request', () => {
     ifinderBrowserRequestsCounter.add(1, {
       'ihub.ifinder.operation': op,
-      'ihub.ifinder.outcome': result
+      'ihub.ifinder.outcome': result,
+      ...kind
     });
     if (result === 'aborted' || !Number.isFinite(seconds) || seconds < 0) return;
     const failed = result !== 'ok' && result !== 'empty' && result !== 'fallback';
     ifinderBrowserDurationHistogram.record(seconds, {
       'ihub.ifinder.operation': op,
+      ...kind,
       ...(failed ? { 'error.type': result } : {})
     });
   });
+}
+
+/**
+ * Why an iFinder profile configuration was answered with the fallback facets
+ * (`ihub.ifinder.fallback_reason`, plan 4.8):
+ *
+ * - `forbidden`: iFinder refused the configuration (403, a user without `fi_ifinder_allow`);
+ * - `unavailable`: iFinder could not be asked, or did not describe the profile's facets;
+ * - `unreadable`: iFinder described them in a form iHub cannot read;
+ * - `legacy_facets`: the profile names `_facet.*` fields, which the public API cannot filter on.
+ */
+export const IFINDER_FALLBACK_REASONS = Object.freeze([
+  'forbidden',
+  'unavailable',
+  'unreadable',
+  'legacy_facets'
+]);
+const IFINDER_FALLBACK_REASON_SET = new Set(IFINDER_FALLBACK_REASONS);
+
+/**
+ * Count one profile configuration answered with the fallback facets
+ * (`ihub.ifinder.profile_config.fallbacks`). Never the profile, the user or
+ * the language: the reason is the only label.
+ *
+ * @param {string} reason - One of {@link IFINDER_FALLBACK_REASONS}; else `other`
+ *
+ * @example
+ * recordIFinderProfileConfigFallback('legacy_facets');
+ */
+export function recordIFinderProfileConfigFallback(reason) {
+  if (!ifinderProfileConfigFallbacksCounter) return;
+  safely('iFinder profile config fallback', () =>
+    ifinderProfileConfigFallbacksCounter.add(1, {
+      'ihub.ifinder.fallback_reason': inSet(reason, IFINDER_FALLBACK_REASON_SET)
+    })
+  );
 }
 
 /** The `ihub.item.kind` of an item kind id. */
@@ -1919,15 +1986,20 @@ function itemKindLabel(kind) {
  * @param {string} link.kind - The item kind id; outside {@link PROJECT_ITEM_KINDS} `other`
  * @param {string} link.origin - One of {@link PROJECT_ITEM_ORIGINS}; else `other`
  * @param {string} link.outcome - One of {@link PROJECT_ITEM_LINK_OUTCOMES}; else `other`
- * @param {number} [link.count] - How many items the add carried (bucketed), 1 by default
+ * @param {number} [link.count] - How many entries the add carried (bucketed as
+ *   `ihub.item.count_bucket`), 1 by default
+ * @param {number} [link.items] - How many items had this outcome, added to the
+ *   counter, 1 by default; a batch counts each outcome once with its number
  *
  * @example
  * recordProjectItemLinked({ kind: 'ifinder-document', origin: 'single', outcome: 'added' });
+ * recordProjectItemLinked({ kind: 'ifinder-document', origin: 'batch', outcome: 'added', count: 40, items: 37 });
  */
-export function recordProjectItemLinked({ kind, origin, outcome, count = 1 }) {
+export function recordProjectItemLinked({ kind, origin, outcome, count = 1, items = 1 }) {
   if (!projectItemsLinkedCounter) return;
+  if (!Number.isInteger(items) || items < 1) return;
   safely('project item linked', () =>
-    projectItemsLinkedCounter.add(1, {
+    projectItemsLinkedCounter.add(items, {
       'ihub.item.kind': itemKindLabel(kind),
       'ihub.item.origin': inSet(origin, ITEM_ORIGIN_SET),
       'ihub.item.outcome': inSet(outcome, ITEM_LINK_OUTCOME_SET),

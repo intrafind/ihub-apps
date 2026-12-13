@@ -24,6 +24,7 @@ import { auditLogger } from './auditLogger.js';
 import { randomUUID } from 'node:crypto';
 import { ServiceError } from '../utils/ServiceError.js';
 import { isAdminDocsPagePath } from '../routes/staticRoutes.js';
+import { normalizeOriginForMatch, processCorsOrigins } from '../utils/corsOrigins.js';
 
 /**
  * Middleware to verify the Content-Length header before parsing the body.
@@ -113,77 +114,6 @@ function createAuthChain(authMiddlewares) {
 }
 
 /**
- * Process CORS origins, replacing environment variables and handling special cases
- * @param {string|Array} origins - CORS origins configuration
- * @returns {Array|string|boolean} - Processed origins
- */
-function processCorsOrigins(origins) {
-  if (!origins) return false; // Deny cross-origin if not configured
-
-  if (typeof origins === 'string') {
-    // Handle environment variable replacement
-    if (origins.includes('${')) {
-      const processed = origins.replace(/\$\{([^}]+)\}/g, (match, envVar) => {
-        return process.env[envVar] || '';
-      });
-      // Split comma-separated values and filter out empty strings
-      return processed
-        .split(',')
-        .map(o => o.trim())
-        .filter(Boolean);
-    }
-    return origins;
-  }
-
-  if (Array.isArray(origins)) {
-    const processed = [];
-    for (const origin of origins) {
-      if (typeof origin === 'string' && origin.includes('${')) {
-        // Handle environment variable replacement
-        const envProcessed = origin.replace(/\$\{([^}]+)\}/g, (match, envVar) => {
-          return process.env[envVar] || '';
-        });
-        if (envProcessed && envProcessed !== origin) {
-          // Split comma-separated values if environment variable contains multiple origins
-          const envOrigins = envProcessed
-            .split(',')
-            .map(o => o.trim())
-            .filter(Boolean);
-          processed.push(...envOrigins);
-        } else if (envProcessed) {
-          processed.push(envProcessed);
-        }
-      } else if (origin) {
-        processed.push(origin);
-      }
-    }
-    return processed.length ? processed : false;
-  }
-
-  return origins;
-}
-
-/**
- * Strip a trailing slash and any path component from an origin string so the
- * comparison is "scheme + host (+ port)" — the form the browser actually sends
- * in the Origin header. Idempotent on already-clean origins.
- *
- *   "chrome-extension://abc/options.html"  -> "chrome-extension://abc"
- *   "chrome-extension://abc/"              -> "chrome-extension://abc"
- *   "https://app.example.com/"             -> "https://app.example.com"
- *   "https://app.example.com:8080"         -> "https://app.example.com:8080"
- */
-function normalizeOriginForMatch(origin) {
-  if (typeof origin !== 'string') return origin;
-  const trimmed = origin.trim();
-  // Find the start of the path: the first "/" *after* the "://"
-  const schemeEnd = trimmed.indexOf('://');
-  if (schemeEnd === -1) return trimmed.replace(/\/+$/, '');
-  const pathStart = trimmed.indexOf('/', schemeEnd + 3);
-  return pathStart === -1 ? trimmed : trimmed.slice(0, pathStart);
-}
-
-/**
  * Build the cors() `origin` callback used per-request. Performs forgiving
  * matching (normalizes trailing slash + path) and logs a structured debug
  * line on every mismatch so admins can see the exact comparison that failed.
@@ -198,7 +128,7 @@ function makeForgivingOriginMatcher(resolvedOrigin, req) {
   if (!resolvedOrigin) return false;
 
   const list = Array.isArray(resolvedOrigin) ? resolvedOrigin : [resolvedOrigin];
-  const normalized = list.map(normalizeOriginForMatch).filter(Boolean);
+  const normalized = list.map(origin => normalizeOriginForMatch(origin)).filter(Boolean);
   if (normalized.length === 0) return false;
 
   return (requestOrigin, callback) => {

@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "The sort order is not valid.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/sort",
+      "code": "INVALID_SORT",
+      "message": "Not a sort order of the browser."
+    }
+  ]
+}

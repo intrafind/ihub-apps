@@ -89,6 +89,14 @@ jest.mock('../../../client/src/features/projects/components/item-dialog/ItemForm
   }
 }));
 
+// The iFinder browser's tab (S6c) is its own lazy chunk; here a stub stands for it.
+jest.mock('../../../client/src/features/projects/components/item-dialog/IFinderItemTab', () => ({
+  __esModule: true,
+  default: function IFinderItemTabStub() {
+    return <div data-testid="tab-body" data-tab="ifinder" />;
+  }
+}));
+
 const AddProjectItemDialog =
   require('../../../client/src/features/projects/components/AddProjectItemDialog').default;
 const { getOpenOverlayCount } = require('../../../client/src/shared/hooks/useOverlayStack');
@@ -101,8 +109,8 @@ const {
 
 /**
  * Kinds as `_config` sends them. With no `hideUnavailable`, the dialog shows
- * every tab: Upload, Text, Web page, iHub page (disabled), iFinder document,
- * then the disabled `ifinder-query` and cloud tabs.
+ * every tab: Upload, Text, Web page, iHub page (disabled), iFinder (the
+ * browser's tab, S6c), then the disabled cloud tabs.
  */
 const KINDS = [
   { id: 'upload', name: { en: 'Upload' } },
@@ -178,8 +186,8 @@ describe('Add item dialog: kind tabs as an ARIA tab list', () => {
     expect(screen.getByRole('tabpanel', { name: 'iHub page' })).toHaveAttribute('tabindex', '0');
 
     fireEvent.keyDown(tab('iHub page'), { key: 'ArrowRight' });
-    expect(tab('iFinder document')).toHaveAttribute('aria-selected', 'true');
-    expect(tab('iFinder document')).toHaveFocus();
+    expect(tab('iFinder')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('iFinder')).toHaveFocus();
     expect(screen.getByRole('tabpanel')).not.toHaveAttribute('tabindex');
     unmount();
   });
