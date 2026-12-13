@@ -612,7 +612,6 @@
       "allowCatalog": false
     },
     "retentionDays": 0,
-    "loadAllMaxTokens": 50000,
     "refreshTtl": 604800,
     "kinds": {},
     "encryption": {
