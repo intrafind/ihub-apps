@@ -59,9 +59,22 @@ export function manualOnlyGroups(manualGroups, otherGroups) {
  */
 function recordManualGroups(record) {
   if (Array.isArray(record?.internalGroups)) return stringsOf(record.internalGroups);
-  return Array.isArray(record?.authMethods) && record.authMethods.includes('local')
-    ? ['users']
-    : [];
+  return isLocalRecord(record) ? ['users'] : [];
+}
+
+/**
+ * Whether a users.json record is a local user. Its auth methods decide; a
+ * password hash only stands in for a record that lists none (the shipped
+ * users), since an admin can set a password on an SSO user.
+ *
+ * @param {Object} record - The user's record in users.json
+ * @returns {boolean}
+ */
+export function isLocalRecord(record) {
+  const authMethods = record?.authMethods;
+  return Array.isArray(authMethods)
+    ? authMethods.includes('local')
+    : typeof record?.passwordHash === 'string';
 }
 
 /**

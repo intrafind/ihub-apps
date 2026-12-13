@@ -456,6 +456,14 @@ describe('sessionGroups helpers', () => {
     ).toEqual({ groups: ['authenticated'], manualGroups: [] });
   });
 
+  it('keeps the users fallback of a shipped local user in a copy', () => {
+    const record = { id: 'u1', passwordHash: '$2b$12$x' };
+    const session = currentSessionGroups({ authMode: 'local' }, record, {});
+    expect([...currentSnapshotGroups(session, record).groups].sort()).toEqual(
+      [...session.groups].sort()
+    );
+  });
+
   it('leaves a copy without a manual part as it was', () => {
     expect(currentSnapshotGroups({ groups: ['admins'] }, { internalGroups: [] })).toEqual({
       groups: ['admins'],

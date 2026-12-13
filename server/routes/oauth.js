@@ -25,7 +25,11 @@ import { createOAuthTokenLimiter } from '../middleware/rateLimiting.js';
 import { consumeCode } from '../utils/authorizationCodeStore.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
 import { tokenUser } from '../utils/tokenUser.js';
-import { currentSessionGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
+import {
+  currentSessionGroups,
+  currentSnapshotGroups,
+  isLocalRecord
+} from '../utils/sessionGroups.js';
 import { verifyCodeChallenge } from '../utils/pkceUtils.js';
 import { generateJwt, decodeJwt } from '../utils/tokenService.js';
 import {
@@ -596,14 +600,7 @@ export default function registerOAuthRoutes(app) {
             // An entry from before the manual part was recorded. A local user's
             // groups are all in users.json, so they are worked out from there
             // and the new entry gets its manual part.
-            // The auth methods decide; a password hash only stands in for a
-            // record that lists none (the shipped users), since an admin can
-            // set a password on an SSO user without making them local.
-            const authMethods = refreshUserRecord?.authMethods;
-            const isLocalUser = Array.isArray(authMethods)
-              ? authMethods.includes('local')
-              : typeof refreshUserRecord?.passwordHash === 'string';
-            if (isLocalUser) {
+            if (isLocalRecord(refreshUserRecord)) {
               ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSessionGroups(
                 { authMode: 'local' },
                 refreshUserRecord,
