@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './helpers/axe.js';
 
 /**
  * End-to-end: the two looks (#4220, #4221) as the browser computes them.
