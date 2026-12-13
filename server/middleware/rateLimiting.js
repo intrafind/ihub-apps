@@ -572,6 +572,45 @@ export function createRunSteerLimiter(config = {}) {
 }
 
 /**
+ * How many requests one user may send to the iFinder project browser routes
+ * (`/api/integrations/ifinder/profiles…`, plan 8.1): every browser request
+ * becomes a request to iFinder, as the user.
+ */
+export const IFINDER_BROWSER_RATE_LIMIT = Object.freeze({ limit: 120, windowMs: 60 * 1000 });
+
+/**
+ * The limiter of the iFinder project browser routes. The route file mounts it
+ * itself, after authentication and the iFinder gate, one instance for all its
+ * routes, so they spend one budget per user.
+ *
+ * It counts per signed-in user (the routes admit no one else), and every
+ * request counts, an answered and a refused one alike. The count is shared by
+ * the workers of one server (`ClusterRateLimitStore`), not between servers.
+ * Its 429 is `RATE_LIMITED` with `Retry-After`.
+ *
+ * @param {{limit?: number, windowMs?: number}} [config] - Overrides for tests.
+ * @returns {Function} Express rate limiter middleware
+ *
+ * @example
+ * router.get('/profiles', authenticatedOnly, ifinderGate, createIFinderBrowserLimiter(), handler);
+ */
+export function createIFinderBrowserLimiter(config = {}) {
+  const settings = { ...IFINDER_BROWSER_RATE_LIMIT, ...config };
+  return createRateLimiter(
+    {
+      ...settings,
+      message: 'Too many requests',
+      skipSuccessfulRequests: false,
+      skipFailedRequests: false
+    },
+    {},
+    'ifinder browser',
+    undefined,
+    { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
+  );
+}
+
+/**
  * The limiter of the sign-in for iHub in a frame of another site: the popup page and the two code
  * endpoints. The route file mounts it itself, one instance for all three, so they spend one
  * budget per address, counted across cluster workers. Limit and window are code defaults

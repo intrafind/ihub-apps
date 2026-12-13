@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:INVALID_CURSOR",
+  "title": "The page position is not valid. Start again from the first page.",
+  "status": 400,
+  "detail": "The page position belongs to another search.",
+  "code": "INVALID_CURSOR"
+}

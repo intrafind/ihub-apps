@@ -18,8 +18,12 @@
  *    only, and a wrapper chain with a cycle does not hang the classifier;
  *  - the detail of every answer is ours: a sentinel in the message of the
  *    typed error never reaches the problem body;
- *  - the old picker metadata route (a document call) and a 2xx answer whose
- *    body cannot be read, through the route.
+ *  - a 2xx answer whose body cannot be read, and the `Retry-After` of a 429,
+ *    through the search of the iFinder browser (E3,
+ *    `POST /api/integrations/ifinder/documents/_search`). These ran through the
+ *    old picker search until S6c removed it; the old picker metadata route (the
+ *    one route of a document call) went with it, so a document call is checked
+ *    by the mapping tables only (`CALL_SHAPES` here, `ifinderErrorMapping.test.js`).
  *
  * How to run: `cd server && node --experimental-vm-modules
  * node_modules/jest/bin/jest.js tests/s1b-qa-error-mapping.test.js` (Node 24).
@@ -331,7 +335,7 @@ describe('Given the installation timeout, then an interactive call waits min(tim
   });
 });
 
-// --- the old picker routes against a stand-in iFinder ----------------------------------
+// --- the browser search (E3) against a stand-in iFinder ----------------------------------
 
 /**
  * How the stand-in answers a search: `ok`, `empty`, `hang`, `null-body`
@@ -374,10 +378,15 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const STAND_IN_URL = `http://127.0.0.1:${server.address().port}`;
 
-const searchRoute = h.handlersFor('get', '/api/projects/pickers/ifinder/search');
-const metadataRoute = h.handlersFor('get', '/api/projects/pickers/ifinder/metadata');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const app = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+/** E3 as Ada. */
+const search = q => post(app.url, '/documents/_search', { q }, { 'x-test-user': 'ada' });
 
 afterAll(async () => {
+  await app.close();
   server.closeAllConnections?.();
   await new Promise(resolve => server.close(resolve));
   await h.close();
@@ -392,50 +401,11 @@ beforeEach(() => {
   searches = 0;
 });
 
-describe('Given iFinder fails the old picker metadata route (a document call), then the answer follows section 4.4', () => {
-  test.each([
-    [403, 403, 'FORBIDDEN'],
-    [401, 403, 'FORBIDDEN'],
-    [400, 502, 'UPSTREAM_ERROR'],
-    [500, 502, 'UPSTREAM_ERROR'],
-    [503, 503, 'SERVICE_UNAVAILABLE']
-  ])(
-    'Given iFinder answers %i, when the picker reads a document, then the answer is %i %s without the upstream body',
-    async (upstream, status, code) => {
-      mode.search = upstream;
-      const res = await h.drive(metadataRoute, { user: ADA, query: { documentId: 'doc-1' } });
-      expect(res.statusCode).toBe(status);
-      expect(res.body.code).toBe(code);
-      expect(JSON.stringify(res.body)).not.toContain(SENTINEL);
-    }
-  );
-
-  test('Given iFinder finds no such document, when the picker reads it, then the answer is 404 NOT_FOUND whose detail does not name the id', async () => {
-    mode.search = 'empty';
-    const res = await h.drive(metadataRoute, {
-      user: ADA,
-      query: { documentId: 'doc-qa-sentinel-1' }
-    });
-    expect(res.statusCode).toBe(404);
-    expect(res.body.code).toBe('NOT_FOUND');
-    expect(JSON.stringify(res.body)).not.toContain('doc-qa-sentinel-1');
-  });
-
-  test('Given iFinder never answers, when the picker reads a document, then the answer is 504 TIMEOUT within the deadline', async () => {
-    mode.search = 'hang';
-    const started = Date.now();
-    const res = await h.drive(metadataRoute, { user: ADA, query: { documentId: 'doc-1' } });
-    expect(res.statusCode).toBe(504);
-    expect(res.body.code).toBe('TIMEOUT');
-    expect(Date.now() - started).toBeLessThan(5000);
-  });
-});
-
-describe('Given iFinder answers a picker search 2xx with a body that cannot be read, then it is 502 unreadable', () => {
-  test('Given a 200 with an HTML page, when the picker searches, then the answer is 502 UPSTREAM_ERROR with reason unreadable and no upstream text', async () => {
+describe('Given iFinder answers a search 2xx with a body that cannot be read, then it is 502 unreadable', () => {
+  test('Given a 200 with an HTML page, when the user searches, then the answer is 502 UPSTREAM_ERROR with reason unreadable and no upstream text', async () => {
     mode.search = 'html';
-    const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(502);
+    const res = await search('lease');
+    expect(res.status).toBe(502);
     expect(res.body.code).toBe('UPSTREAM_ERROR');
     expect(res.body.details).toEqual({ reason: 'unreadable' });
     expect(JSON.stringify(res.body)).not.toContain(SENTINEL);
@@ -447,39 +417,39 @@ describe('a 2xx search answer whose JSON body is `null` is classified as unreada
   // guard; `null` throws a TypeError, which is not an IFinderError of kind
   // `shape`, so the answer is reason `upstream` (and outcome
   // `upstream_error`) instead of `unreadable`.
-  test('Given a 200 with the body `null`, when the picker searches, then the answer is 502 UPSTREAM_ERROR with reason unreadable', async () => {
+  test('Given a 200 with the body `null`, when the user searches, then the answer is 502 UPSTREAM_ERROR with reason unreadable', async () => {
     mode.search = 'null-body';
-    const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(502);
+    const res = await search('lease');
+    expect(res.status).toBe(502);
     expect(res.body.code).toBe('UPSTREAM_ERROR');
     expect(res.body.details).toEqual({ reason: 'unreadable' });
   });
 });
 
-describe('the picker answers a 429 with Retry-After even when iFinder sends a malformed or zero Retry-After', () => {
+describe('the search answers a 429 with Retry-After even when iFinder sends a malformed or zero Retry-After', () => {
   test.each([['-5'], ['1.5'], ['0'], ['Thu, 01 Jan 1970 00:00:00 GMT']])(
-    'Given iFinder answers 429 with Retry-After %p, when the picker searches, then the answer is 429 RATE_LIMITED with a Retry-After header',
+    'Given iFinder answers 429 with Retry-After %p, when the user searches, then the answer is 429 RATE_LIMITED with a Retry-After header',
     async value => {
       mode = { search: 429, retryAfter: value };
-      const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-      expect(res.statusCode).toBe(429);
+      const res = await search('lease');
+      expect(res.status).toBe(429);
       expect(res.body.code).toBe('RATE_LIMITED');
-      expect(res.headers['retry-after']).toEqual(expect.stringMatching(/^\d+$/));
+      expect(res.headers.get('retry-after')).toEqual(expect.stringMatching(/^\d+$/));
     }
   );
 });
 
-describe('Given iFinder sends a usable Retry-After to a picker search, then it is passed on in seconds', () => {
+describe('Given iFinder sends a usable Retry-After to a search, then it is passed on in seconds', () => {
   test.each([
     ['3', '3'],
     ['500', String(MAX_RETRY_AFTER_MS / 1000)]
   ])(
-    'Given Retry-After %p, when the picker searches, then the answer carries Retry-After %s',
+    'Given Retry-After %p, when the user searches, then the answer carries Retry-After %s',
     async (value, sent) => {
       mode = { search: 429, retryAfter: value };
-      const res = await h.drive(searchRoute, { user: ADA, query: { q: 'lease' } });
-      expect(res.statusCode).toBe(429);
-      expect(res.headers['retry-after']).toBe(sent);
+      const res = await search('lease');
+      expect(res.status).toBe(429);
+      expect(res.headers.get('retry-after')).toBe(sent);
       expect(searches).toBe(1);
     }
   );
