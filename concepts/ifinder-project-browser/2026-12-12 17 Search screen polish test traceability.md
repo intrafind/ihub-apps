@@ -142,13 +142,12 @@ layout had 2), PageDown from card 1 lands on card 5 and that card is above the f
 (`selectable`), `IFinderSelectionBar.jsx` (`data-testid="ifinder-footer"`), `useRovingListbox.js`
 (`selectable`), `shared/i18n/{en,de}.json` (`keyboardHintBrowse`).
 
-### Not changed, but check when merging
+### The walkthrough
 
-The walkthrough branch `claude/ifinder-walkthrough-saved-search` (steps 14–15, screen
-`20-edit-search-restored`) clicks nothing that is hidden now, but its screen description says "the
-other rows say 'The project takes no more documents'"; that sentence is no longer true. The
-real-server suite in this branch (`tests/e2e-ifinder/`) does not open "Edit search" and needed no
-change.
+The walkthrough (`tests/e2e-ifinder/walkthrough.spec.js`, steps 14–15) clicks nothing that is
+hidden now. Screen `20-edit-search-restored` describes the browse-only results and checks that the
+list is not multi-select. The real-server suite (`tests/e2e-ifinder/ifinder-browser-real.spec.js`)
+does not open "Edit search" and needed no change.
 
 ## Follow-up 3: CodeRabbit findings on PR #4256 (2026-12-13)
 
