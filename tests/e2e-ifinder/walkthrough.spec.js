@@ -57,11 +57,13 @@ import {
  * another filter and a new name saved into the same item; 23–27 the folders
  * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
  * folders open, a subfolder chosen, a query inside it, and the tree in the
- * filter sheet at phone width; 28 a filter group switched to Exclude (step 20):
- * File type with "PDF" ticked leaves the PDFs out, the chip reads "not PDF";
- * 29–31 a filter on a field the profile does not list (step 21): "+ Add filter"
- * open and narrowed to "Media type", the added group with a value ticked, and
- * the group removed again.
+ * filter sheet at phone width; 28 a filter group excluded from its header
+ * toggle (step 20): File type with "PDF" ticked leaves the PDFs out, the chip
+ * reads "not PDF"; 29–31 a filter on a field the profile does not list (step
+ * 21): "+ Add filter" open and narrowed to "Media type", the added group with a
+ * value ticked, and the group removed again; 32 the Folder group excluded
+ * (step 22): the results lie outside the chosen folder, the chip reads
+ * "Not in: …".
  * The videos: steps 1–8, a short Undo clip, the kept search and the folders
  * as clips of their own, so the main video stays about a minute.
  */
@@ -534,6 +536,14 @@ const folderItem = (tree, folder) =>
   tree.getByRole('treeitem', {
     name: `${folder.name}, ${folder.count} document${folder.count === 1 ? '' : 's'}`
   });
+/** The heading of the filter group `facet`: "File type", or "File type (excluded)" when excluded. */
+const groupHeadingOf = (filters, facet) =>
+  filters.getByRole('heading', { level: 4, name: new RegExp(`^${facet}( \\(excluded\\))?$`) });
+/** The exclude toggle in the header row of the filter group `facet` (plan S13). */
+const groupToggleOf = (filters, facet) =>
+  groupHeadingOf(filters, facet)
+    .locator('xpath=..')
+    .getByRole('button', { name: /^Exclude (ticked values|chosen folder)$/ });
 /** The subfolder the journey chooses, with its count (`FOLDER` of the scenario). */
 const CHOSEN_FOLDER = { name: FOLDER.chosen.path.at(-1), count: FOLDER.chosen.count };
 /** The chosen folder's path as its chip and the screens show it: "SharePoint › Einkauf › Verträge". */
@@ -946,24 +956,27 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await filters.getByRole('checkbox', { name: /^PDF, / }).click();
       await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
       const pdfs = await resultCount(dialog);
-      // The ticked group's "Include · Exclude" switch: Exclude leaves the PDFs out.
-      const mode = filters.getByRole('group', {
-        name: 'File type: include or exclude the ticked values'
-      });
-      await expect(mode.getByRole('radio', { name: 'Include' })).toBeChecked();
-      await mode.getByText('Exclude', { exact: true }).click();
-      await expect(mode.getByRole('radio', { name: 'Exclude' })).toBeChecked();
+      // The exclude toggle in the group's header row leaves the PDFs out.
+      const toggle = groupToggleOf(filters, 'File type');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
       await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS - pdfs} results`);
       await expect(
         dialog.getByRole('button', { name: 'Remove filter File type: not PDF' })
       ).toBeVisible();
-      // iFinder no longer counts the PDFs; the tick stays, without a count.
-      await expect(filters.getByRole('checkbox', { name: 'PDF', exact: true })).toBeChecked();
+      // The heading carries "not"; iFinder no longer counts the PDFs, so the
+      // tick stays without a count, struck through.
+      await expect(groupHeadingOf(filters, 'File type')).toHaveAccessibleName(
+        'File type (excluded)'
+      );
+      const struck = filters.getByRole('checkbox', { name: 'not PDF', exact: true });
+      await expect(struck).toBeChecked();
       await d.pause();
       await d.shot({
         slug: '28-filter-group-excluded',
         title: 'A filter group that leaves its values out',
-        description: `File type, with "PDF" ticked, is switched from Include to Exclude: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the chip reads "File type: not PDF", and PDF stays ticked in its group.`
+        description: `With "PDF" ticked, the exclude toggle in the header of File type is pressed: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the heading shows "not", PDF stays ticked but struck through, and the chip reads "File type: not PDF".`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
@@ -1019,7 +1032,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await d.shot({
         slug: '30-added-group-value-ticked',
         title: 'An added filter group with a value ticked',
-        description: `"Media type" is now a filter group of its own, with the Include · Exclude switch of any group and, next to it, a button that removes the group. Ticking "application/pdf" narrows the results to ${pdfs}; the chip reads "Media type: application/pdf".`
+        description: `"Media type" is now a filter group of its own: its header row holds the exclude toggle of any group and, after it, a button that removes the group. Ticking "application/pdf" narrows the results to ${pdfs}; the chip reads "Media type: application/pdf".`
       });
 
       // The group's remove button takes the group and its filter away.
@@ -1032,6 +1045,60 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '31-added-group-removed',
         title: 'The added filter group removed',
         description: `"Remove filter Media type" takes the group and its ticked value away: all ${TOTAL_HITS} results are back, the chip is gone, and focus returns to "+ Add filter", which offers the field again.`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: exclude the Folder group (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(22);
+      await page.goto(`/projects/${projectId}`);
+      const dialog = await browseProfile(page, d);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Folder', exact: true }).click();
+      const tree = filters.getByRole('tree', { name: 'Folder' });
+      for (const level of FOLDER.opened) {
+        const item = folderItem(tree, { name: level.path.at(-1), count: level.count });
+        await item.locator('[data-tree-toggle]').click();
+        await expect(item).toHaveAttribute('aria-expanded', 'true');
+      }
+      await folderItem(tree, CHOSEN_FOLDER).click();
+      await expect(
+        dialog.getByRole('heading', {
+          name: `${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}`,
+          exact: true
+        })
+      ).toBeVisible();
+
+      // The exclude toggle in the Folder group's header: everything outside the folder.
+      const toggle = groupToggleOf(filters, 'Folder');
+      await expect(toggle).toHaveAccessibleName('Exclude chosen folder');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      const outside = TOTAL_HITS - CHOSEN_FOLDER.count;
+      await expect(
+        dialog.getByRole('heading', {
+          name: `${outside} documents outside ${CHOSEN_FOLDER.name}`,
+          exact: true
+        })
+      ).toBeVisible();
+      await expect(dialog.getByText(`Not in: ${CHOSEN_PATH}`, { exact: true })).toBeVisible();
+      // The folder stays chosen, struck through; the tree's counts leave its own filter out.
+      const chosen = tree.getByRole('treeitem', {
+        name: `not ${CHOSEN_FOLDER.name}, ${CHOSEN_FOLDER.count} documents`
+      });
+      await expect(chosen).toHaveAttribute('aria-selected', 'true');
+      await d.pause();
+      await d.shot({
+        slug: '32-folder-group-excluded',
+        title: 'The Folder group excluded',
+        description: `"${CHOSEN_FOLDER.name}" is chosen and the exclude toggle in the header of Folder is pressed: the header reads "${outside} documents outside ${CHOSEN_FOLDER.name}", the folder stays chosen but struck through, and the chip reads "Not in: ${CHOSEN_PATH}".`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
