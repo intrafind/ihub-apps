@@ -3,14 +3,18 @@
 
 /**
  * The review fixes of slice S1b on the iFinder pickers and the iFinder files
- * connector, against a stand-in iFinder:
+ * connector, against a stand-in iFinder. The project pickers are gone (S6c):
+ * their tests run on the iFinder browser's routes, which share the helpers
+ * they protect (`runIFinderRequest`, the profile refusal, the throttle):
+ * E1 `GET /api/integrations/ifinder/profiles`, E2 `GET …/profiles/{profileId}`
+ * and E3 `POST …/documents/_search`.
  *
  *  - L1: a refused search profile is answered with a `detail` of ours that
- *    does not name the profile (the picker and the files connector);
- *  - RV4 / CR5: a failure inside a picker that is not iFinder's (a
+ *    does not name the profile (E3, E2 and the files connector);
+ *  - RV4 / CR5: a failure inside a route that is not iFinder's (a
  *    `TypeError`) is answered 500 and counted `other`, not 502 "iFinder could
  *    not answer";
- *  - CR3: a picker search whose iFinder call waits in a full throttle queue
+ *  - CR3: a search whose iFinder call waits in a full throttle queue
  *    is answered 504 when the interactive deadline runs out, not when the
  *    queue frees, and the queued call sends nothing;
  *  - CR-nit8: an installation without iFinder answers 404 and counts the
@@ -20,7 +24,7 @@
  *  - L3: the download deadline of the files connector takes only a positive
  *    timeout, capped at the timer limit: 0, a negative or a huge timeout
  *    does not cut off every download at once;
- *  - RV5 (changed by T1): a profile list cut off by the picker's deadline is
+ *  - RV5 (changed by T1): a profile list cut off by the route's deadline is
  *    answered 504 `timeout`; only iFinder's own failure offers the default.
  *
  * How to run: `cd server && node --experimental-vm-modules
@@ -36,7 +40,10 @@ const h = await createHarness({ users: [ADA] });
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 const { throttledRun } = await import('../requestThrottler.js');
 const { observeEmittedEnvelopes } = await import('../services/loop/RunStream.js');
-const { default: IFinderHandler } = await import('../sources/IFinderHandler.js');
+const { default: iFinderService } = await import('../services/integrations/iFinderService.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, get, post } = await import('./helpers/ifinderBrowserApp.js');
 const { default: ifinderFiles } =
   await import('../services/integrations/protocols/native/connectors/ifinder/files.js');
 const { default: iFinderSearchProfiles } =
@@ -123,11 +130,16 @@ function fakeMeter() {
 const requestsRecorded = () =>
   (recorded['ihub.ifinder.browser.requests'] || []).map(([, labels]) => labels);
 
-const route = {
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata'),
-  profiles: h.handlersFor('get', '/api/projects/pickers/ifinder/profiles')
+const app = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+const AS_ADA = { 'x-test-user': 'ada' };
+/** The browser routes, by the operation they count. */
+const ask = {
+  search: body => post(app.url, '/documents/_search', body, AS_ADA),
+  profiles: () => get(app.url, '/profiles', AS_ADA),
+  profile_config: profileId => get(app.url, `/profiles/${profileId}`, AS_ADA)
 };
+/** The label E3 adds to the metrics of a search that got past the gate. */
+const SEARCH_KIND = { 'ihub.ifinder.search_kind': 'search' };
 
 function configure(iFinder = {}) {
   h.setPlatform({
@@ -142,6 +154,7 @@ function configure(iFinder = {}) {
 }
 
 afterAll(async () => {
+  await app.close();
   for (const res of heldProfiles) res.destroy();
   upstream.closeAllConnections?.();
   await new Promise(resolve => upstream.close(resolve));
@@ -159,24 +172,21 @@ beforeEach(() => {
 });
 
 describe('L1: a refused search profile is answered without naming it', () => {
-  test('Given a profile outside the allow-list, when the picker searches in it, then the answer is 403 INTEGRATION_SCOPE_NOT_ALLOWED whose detail does not name the profile', async () => {
-    const res = await h.drive(route.search, {
-      user: ADA,
-      query: { q: 'lease', profile: PROFILE_SENTINEL }
-    });
-    expect(res.statusCode).toBe(403);
+  test('Given a profile outside the allow-list, when the user searches in it, then the answer is 403 INTEGRATION_SCOPE_NOT_ALLOWED whose detail does not name the profile', async () => {
+    const res = await ask.search({ q: 'lease', profileId: PROFILE_SENTINEL });
+    expect(res.status).toBe(403);
     expect(res.body.code).toBe('INTEGRATION_SCOPE_NOT_ALLOWED');
     expect(res.body.detail).toBe('This iFinder search profile is not available to you');
     expect(res.body.details).toEqual({ available: ['standard'] });
     expect(JSON.stringify(res.body)).not.toContain(PROFILE_SENTINEL);
   });
 
-  test('Given a profile outside the allow-list, when the picker reads a document in it, then the detail does not name the profile', async () => {
-    const res = await h.drive(route.metadata, {
-      user: ADA,
-      query: { documentId: 'doc-1', profile: PROFILE_SENTINEL }
-    });
-    expect(res.statusCode).toBe(403);
+  // Was the picker's metadata read in a refused profile; E2 refuses the same way.
+  test('Given a profile outside the allow-list, when the user reads its configuration, then the detail does not name the profile', async () => {
+    const res = await ask.profile_config(PROFILE_SENTINEL);
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('INTEGRATION_SCOPE_NOT_ALLOWED');
+    expect(res.body.details).toEqual({ available: ['standard'] });
     expect(JSON.stringify(res.body)).not.toContain(PROFILE_SENTINEL);
   });
 
@@ -194,25 +204,25 @@ describe('L1: a refused search profile is answered without naming it', () => {
 });
 
 describe('RV4 / CR5: a failure that is not iFinder’s is not answered as iFinder’s', () => {
-  const original = IFinderHandler.prototype.searchDocuments;
+  const original = iFinderService.search;
   afterEach(() => {
-    IFinderHandler.prototype.searchDocuments = original;
+    iFinderService.search = original;
   });
 
-  test('Given a TypeError inside the picker search, when the picker searches, then the answer is 500 INTERNAL_ERROR and the outcome is `other`', async () => {
-    IFinderHandler.prototype.searchDocuments = async () => {
+  test('Given a TypeError inside the search, when the user searches, then the answer is 500 INTERNAL_ERROR and the outcome is `other`', async () => {
+    iFinderService.search = async () => {
       throw new TypeError("Cannot read properties of undefined (reading 'map')");
     };
-    const res = await h.drive(route.search, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(500);
+    const res = await ask.search({ q: 'lease' });
+    expect(res.status).toBe(500);
     expect(res.body.code).not.toBe('UPSTREAM_ERROR');
     expect(requestsRecorded()).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'other' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'other' }
     ]);
   });
 
-  test('Given an iFinder failure wrapped by the handler, when the picker searches, then it is still mapped as iFinder’s (502 upstream_error)', async () => {
-    IFinderHandler.prototype.searchDocuments = async () => {
+  test('Given an iFinder failure wrapped by a caller, when the user searches, then it is still mapped as iFinder’s (502 upstream_error)', async () => {
+    iFinderService.search = async () => {
       const { IFinderError } = await import('../services/integrations/ifinder/IFinderError.js');
       const cause = new IFinderError('iFinder search failed with status 500', {
         kind: 'http',
@@ -220,8 +230,8 @@ describe('RV4 / CR5: a failure that is not iFinder’s is not answered as iFinde
       });
       throw Object.assign(new Error('Error searching iFinder', { cause }), { status: 500 });
     };
-    const res = await h.drive(route.search, { user: ADA, query: { q: 'lease' } });
-    expect(res.statusCode).toBe(502);
+    const res = await ask.search({ q: 'lease' });
+    expect(res.status).toBe(502);
     expect(res.body.code).toBe('UPSTREAM_ERROR');
     expect(requestsRecorded()[0]['ihub.ifinder.outcome']).toBe('upstream_error');
   });
@@ -233,7 +243,7 @@ describe('CR3: the interactive deadline covers the wait for a throttle slot', ()
     h.configCache.setCacheEntry('config/platform.json', h.platform);
   });
 
-  test('Given the iFinder search slot is taken, when the picker searches with a 300 ms deadline, then it is answered 504 TIMEOUT on time and the queued search is never sent', async () => {
+  test('Given the iFinder search slot is taken, when the user searches with a 300 ms deadline, then it is answered 504 TIMEOUT on time and the queued search is never sent', async () => {
     configure({ timeout: 300 });
     h.platform.requestConcurrency = 1;
     h.configCache.setCacheEntry('config/platform.json', h.platform);
@@ -241,13 +251,13 @@ describe('CR3: the interactive deadline covers the wait for a throttle slot', ()
     const held = throttledRun('iFinderSearch', () => new Promise(resolve => (release = resolve)));
 
     const started = Date.now();
-    const res = await h.drive(route.search, { user: ADA, query: { q: 'lease' } });
+    const res = await ask.search({ q: 'lease' });
     const took = Date.now() - started;
-    expect(res.statusCode).toBe(504);
+    expect(res.status).toBe(504);
     expect(res.body.code).toBe('TIMEOUT');
     expect(took).toBeLessThan(1500);
     expect(requestsRecorded()).toEqual([
-      { 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'timeout' }
+      { ...SEARCH_KIND, 'ihub.ifinder.operation': 'search', 'ihub.ifinder.outcome': 'timeout' }
     ]);
 
     // The slot frees: the queued search runs out without a request to iFinder.
@@ -259,16 +269,18 @@ describe('CR3: the interactive deadline covers the wait for a throttle slot', ()
 });
 
 describe('CR-nit8: an installation without iFinder is counted', () => {
+  // The gate refuses before the body is read: no search kind.
   test.each([
     ['search', { q: 'lease' }],
-    ['metadata', { documentId: 'doc-1' }],
-    ['profiles', {}]
+    ['profiles', undefined],
+    ['profile_config', 'standard']
   ])(
-    'Given iFinder is not configured, when the %s picker is asked, then the answer is 404 and the outcome is `not_configured`',
-    async (operation, query) => {
+    'Given iFinder is not configured, when the %s route is asked, then the answer is 404 and the outcome is `not_configured`',
+    async (operation, input) => {
       h.setPlatform({ iFinder: {} });
-      const res = await h.drive(route[operation], { user: ADA, query });
-      expect(res.statusCode).toBe(404);
+      const res = await ask[operation](input);
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('INTEGRATION_NOT_CONFIGURED');
       expect(requestsRecorded()).toEqual([
         { 'ihub.ifinder.operation': operation, 'ihub.ifinder.outcome': 'not_configured' }
       ]);
@@ -318,20 +330,20 @@ describe('L3: the download deadline takes only a positive timeout, capped at the
 jest.setTimeout(30000);
 
 describe('RV5: the profile list falls back only on iFinder’s own failure', () => {
-  test('Given iFinder answers the profile list 404, when the picker lists the profiles, then the configured default is offered (outcome `fallback`)', async () => {
-    const res = await h.drive(route.profiles, { user: ADA });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.profiles.map(profile => profile.id)).toEqual(['standard']);
+  test('Given iFinder answers the profile list 404, when the user lists the profiles, then the configured default is offered (outcome `fallback`)', async () => {
+    const res = await ask.profiles();
+    expect(res.status).toBe(200);
+    expect(res.body.items.map(profile => profile.id)).toEqual(['standard']);
     expect(requestsRecorded()).toEqual([
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'fallback' }
     ]);
   });
 
-  test('Given iFinder holds the profile list, when the picker’s 300 ms deadline runs out, then the answer is 504 TIMEOUT, not the default', async () => {
+  test('Given iFinder holds the profile list, when the route’s 300 ms deadline runs out, then the answer is 504 TIMEOUT, not the default', async () => {
     configure({ timeout: 300 });
     holdProfiles = true;
-    const res = await h.drive(route.profiles, { user: ADA });
-    expect(res.statusCode).toBe(504);
+    const res = await ask.profiles();
+    expect(res.status).toBe(504);
     expect(res.body.code).toBe('TIMEOUT');
     expect(requestsRecorded()).toEqual([
       { 'ihub.ifinder.operation': 'profiles', 'ihub.ifinder.outcome': 'timeout' }

@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:INTEGRATION_NOT_GRANTED",
+  "title": "You are not allowed to use this integration.",
+  "status": 403,
+  "detail": "Your groups may not use iFinder",
+  "code": "INTEGRATION_NOT_GRANTED"
+}

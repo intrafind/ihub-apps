@@ -106,6 +106,19 @@ describe('toErrorResponse', () => {
     assert.equal(body.detail, 'Task t-1 not found in /tasks/');
   });
 
+  it('answers the router URIError of a malformed path parameter as a 400 with the fixed text, not its message', () => {
+    // As the router throws it: a 400 without `expose`, its message quoting the raw value.
+    const error = new URIError("Failed to decode param 'zq-raw-id%E0%A4%A'");
+    error.status = error.statusCode = 400;
+    const { status, body } = toErrorResponse(error);
+    assert.equal(status, 400);
+    assert.doesNotMatch(JSON.stringify(body), /zq-raw-id/);
+
+    const serverSide = new URIError('zq-raw-id');
+    serverSide.status = 500;
+    assert.equal(toErrorResponse(serverSide).status, 500);
+  });
+
   it('maps storage errors by their status, keeping the storage code', () => {
     const conflict = toErrorResponse(new EtagMismatchError('stale'));
     assert.equal(conflict.status, 409);
