@@ -34,6 +34,10 @@ import ProjectUsageBar from '../ProjectUsageBar';
  *   saved search's profile, query, filters and order and runs it; the search
  *   review saves into that item through `editSearch.save`. Either closes the
  *   dialog afterwards, the page reloads (`onAdded`).
+ * - Cancel in the browser's footer calls the dialog's `requestClose`: the
+ *   discard question (documents selected) and the busy rule apply as for the
+ *   dialog's ✕ and Escape. While a saved search is edited, the footer's
+ *   primary action is "Save search" (it opens the search review).
  *
  * @param {Object} props
  * @param {string} props.projectId
@@ -47,6 +51,8 @@ import ProjectUsageBar from '../ProjectUsageBar';
  * @param {(compact: boolean) => void} props.onCompactChange
  * @param {(dirty: boolean, details?: Object) => void} props.onDirtyChange
  * @param {(busy: boolean) => void} props.onBusyChange
+ * @param {() => void} [props.requestClose] - The dialog's close through its dirty and busy
+ *   guard (`ItemDialogTabLayoutProps`); the browser's Cancel.
  * @param {boolean} [props.keepSearches=false] - Offer "Keep this search".
  * @param {{item: Object, save: (changes: Object) => Promise<Object|undefined>}|null} [props.editSearch]
  * @returns {JSX.Element}
@@ -63,6 +69,7 @@ export default function IFinderItemTab({
   onCompactChange,
   onDirtyChange,
   onBusyChange,
+  requestClose,
   keepSearches = false,
   editSearch = null
 }) {
@@ -145,6 +152,7 @@ export default function IFinderItemTab({
         onRequestTab={onRequestTab}
         onDirtyChange={onDirtyChange}
         onCompactChange={onCompactChange}
+        onCancel={requestClose}
       />
     </div>
   );

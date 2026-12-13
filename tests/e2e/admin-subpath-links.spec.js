@@ -55,12 +55,19 @@ test.describe('Short links under the base path', () => {
     await expect(page.getByRole('heading', { name: 'Short Links Management' })).toBeVisible();
     expect(new URL(page.url()).pathname.startsWith(`${BASE}/admin/shortlinks`)).toBe(true);
 
-    // "Copy link" puts the link with the base path on the clipboard.
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
+    // "Copy link" puts the link with the base path on the clipboard. What the
+    // page copies is recorded in the page: clipboard permissions differ by
+    // browser (Firefox knows no "clipboard-read", WebKit no "clipboard-write").
+    await page.evaluate(() => {
+      window.__copied = [];
+      navigator.clipboard.writeText = async text => {
+        window.__copied.push(text);
+      };
+    });
     const row = page.getByRole('row', { name: new RegExp(CODE) });
     await row.getByRole('button', { name: 'Copy link' }).click();
     await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .poll(() => page.evaluate(() => window.__copied.at(-1)))
       .toBe(`${new URL(baseURL).origin}${BASE}/s/${CODE}`);
 
     // Following the link opens the app under the base path, prompt included.

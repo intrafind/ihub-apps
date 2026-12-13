@@ -160,6 +160,14 @@ answer still count each.
 
 **Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
 
+## Admin: in Safari, the save bar no longer covers the field you move to
+
+**For:** admins
+
+In Safari, moving through an admin form with the Tab key could put the focused field behind the
+save bar at the bottom of the page. The page now scrolls on until the field is above the bar, as it
+already did in other browsers.
+
 ## Users: a group you take away or grant applies at once
 
 **For:** admins

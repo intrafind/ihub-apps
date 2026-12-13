@@ -453,11 +453,20 @@ async function keepAndEditSearch(page, d, projectId) {
   await expect(editDialog.getByRole('checkbox', { name: /^PDF, / })).toBeChecked();
   // Editing changes the search, not the documents: the results are browse only.
   await expect(editDialog.locator('[role="listbox"][aria-multiselectable="true"]')).toHaveCount(0);
+  // The edit's action is the footer's "Save search", next to Cancel.
+  await expect(editDialog.getByTestId('add-item-edit-search-hint')).toBeVisible();
+  await expect(
+    editDialog.getByRole('button', { name: 'Keep this search', exact: true })
+  ).toHaveCount(0);
+  const editFooter = editDialog.getByTestId('ifinder-footer');
+  await expect(editFooter.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  const editSave = editFooter.getByRole('button', { name: 'Save search', exact: true });
+  await expect(editSave).toBeEnabled();
   await d.pause();
   await d.shot({
     slug: '20-edit-search-restored',
     title: 'Edit search: the search restored',
-    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results; the meter, now the whole footer, counts the search as replaced, "3 + 3 of 6 items" with "No room left after these". The results have no checkboxes: editing changes the search, not the documents.`
+    description: `"Edit search" opens the browser as "Edit search" in the bid, with one line of help under the title, the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results. The footer's meter counts the search as replaced, "3 + 3 of 6 items" with "No room left after these"; next to it Cancel and "Save search", which opens the search review. The results have no checkboxes: editing changes the search, not the documents.`
   });
 
   // 15 · Another filter, then save into the same item.
@@ -466,7 +475,7 @@ async function keepAndEditSearch(page, d, projectId) {
   await expect(resultsHeading(editDialog)).not.toContainText(`${pdfCount} results`);
   const editedCount = await resultCount(editDialog);
   expect(editedCount).toBeLessThan(pdfCount);
-  await d.click(editDialog.getByRole('button', { name: 'Keep this search', exact: true }));
+  await d.click(editSave);
   const editReview = editDialog.getByTestId('ifinder-search-review');
   await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
   await expect(editReview).toContainText(`${editedCount} documents match now.`);

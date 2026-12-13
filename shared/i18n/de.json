@@ -6065,6 +6065,8 @@
           "jwtSubjectTemplateHelp": "Platzhalter: ${user.email}, ${user.username}, ${user.domain}, ${user.id}, ${user.name}.",
           "searchSection": "Suchprofile",
           "searchSectionHelp": "Welches iFinder-Suchprofil ein Chat durchsucht und welche Benutzer wählen dürfen.",
+          "searchPageSection": "iFinder in $t(product.nameShort)",
+          "searchPageSectionHelp": "Die iFinder-Suchseite unter /search, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, finden sie als Dokumentensuche in der Seitenleiste.",
           "defaultSearchProfile": "Standard-Suchprofil",
           "defaultSearchProfileHelp": "Das Suchprofil, in dem ein Chat startet, wenn die App keines festlegt und der Benutzer in iFinder keinen angebotenen eigenen Standard gewählt hat.",
           "allowedSearchProfiles": "Suchprofile, die Benutzer wählen dürfen",
@@ -13385,6 +13387,7 @@
       "titleDocuments": "Dokumente hinzufügen",
       "toProject": "zu {{name}}",
       "titleEditSearch": "Suche bearbeiten",
+      "editSearchHint": "Ändern Sie die Suchwörter, den Suchbereich oder die Filter. „Suche speichern“ ersetzt die gespeicherte Suche; das Projekt hält sie aktuell.",
       "inProject": "in {{name}}"
     },
     "chatBar": {
@@ -13723,7 +13726,8 @@
       "hint": "Lädt jedes Dokument, zählt seine Tokens und empfiehlt, was in den Prompt gehört.",
       "failed": "Die Schätzung konnte nicht erstellt werden.",
       "total": "~{{tokens}} Tokens insgesamt",
-      "budget": "{{percent}} % der {{budget}} Tokens, die ein Prompt vollständig laden darf",
+      "budgetModel": "{{percent}} % der {{budget}} Tokens, die {{model}} (das Standardmodell) vollständig lädt",
+      "budgetPlatform": "{{percent}} % der {{budget}} Tokens, die ein Prompt vollständig laden darf (Plattformgrenze)",
       "minContext": "Ein Modell braucht ein Kontextfenster von etwa {{tokens}} Tokens, um es vollständig zu laden (der Prompt nutzt höchstens 40 % davon).",
       "approximate": "Eine Schätzung: Das Modell zählt seine Tokens selbst, die Abweichung liegt bei etwa 10–20 %.",
       "recommendation": {
@@ -15256,6 +15260,9 @@
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
       "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+    },
+    "editSearch": {
+      "save": "Suche speichern"
     },
     "outcome": {
       "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
