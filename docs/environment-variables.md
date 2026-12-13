@@ -141,7 +141,7 @@ IHUB_FEATURES__TOOLS=false
 - The value must be `true`, `false`, `1`, `0`, `on`, `off`, `yes` or `no`, in any letter case. iHub ignores any other value and logs a warning.
 - **Admin → Features** shows a feature set this way with the label **Set by the server**, and you cannot change its switch there.
 - A variable for a feature iHub does not know has no effect. iHub logs a warning with the variable's name at startup.
-- `IHUB_FEATURES__INTRAFIND_LOOK` no longer has an effect: since iHub 6 the IntraFind look is the standard. If you set it to `false` to keep the Classic look, choose **Admin → UI Customization → Theme & styles → Look → Classic** (`theme.look: "classic"`) and save. Then remove the variable from your deployment.
+- `IHUB_FEATURES__INTRAFIND_LOOK` no longer has an effect: since iHub 5.8 the IntraFind look is the standard. If you set it to `false` to keep the Classic look, choose **Admin → UI Customization → Theme & styles → Look → Classic** (`theme.look: "classic"`) and save. Then remove the variable from your deployment.
 
 ### Docker Compose example
 
