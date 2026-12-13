@@ -1083,6 +1083,7 @@ function IFinderBrowserForUser({
       blocks={search.facetBlocks}
       filters={search.filters}
       onToggle={search.toggleFilter}
+      onExcludeChange={search.setFilterExclude}
       onDatePreset={search.setDatePreset}
       onReset={search.clearFilters}
       source={config.config?.source ?? null}

@@ -5,6 +5,7 @@
 2026-12-02 and O3, O6 and O7 on 2026-12-10; O4 was closed on 2026-12-10 by the team, to whom the product owner
 left it (section 2.1). O5 is built with the stricter default and should be confirmed before the S1a release ships.
 **Update 2026-12-10:** slice S12 "Add to a project from a chat's iFinder results" is planned after S7 (5.2).
+**Update 2026-12-13:** the product owner asked for S13 "Exclude a filter group" and S14 "Add a filter on any field" (5.2).
 **Builds on:** the merged concept in this folder ([README](README.md), PR #4093).
 **Issue:** [#4098](https://github.com/intrafind/ihub-apps/issues/4098), a sub-issue of epic #1036 (section 10).
 
@@ -118,6 +119,8 @@ Each is reversible; the slice that carries it says so in its PR.
 14. **Passages of a long iFinder document come from iFinder, not from iHub's copy** (S10): a search for the question filtered to the document's id returns the passages iFinder's highlighter picks, at the size the search profile sets (`IfCommonSearchParameterAssembler.java:165-173` in `intrafind/ifinder`; the public API takes no teaser options, `SearchController.java:185`). ragtime does the same against OpenSearch with the same highlighter (`PassageRetrievalState.java:85-125`). How far into a document the highlighter looks is an iFinder installation setting (`searchservice.highlighter.max_analyzed_offset`); iHub adds no handling for it.
 14. **A new e2e job runs the iFinder browser specs on every PR** with `page.route` mocks (K13).
 15. **Recorded iFinder responses are anonymised on the customer's machine** with a keyed script; the key and the query corpus never leave the customer.
+16. **Exclusion is per filter group, not per value** (S13), as in the iFinder searchbar (`filter-actions.hbs:26-34`, `--field|…` in `SearchQuery.ts`): one group either keeps or leaves out the ticked values. Terms groups only in v1; Folder and date groups have no exclusion.
+17. **Added filters come from iFinder's field list, never from free text** (S14): E8 lists the fields the public `/fields` endpoint marks as filterable (an `aggregation` field for terms, type `date` for a date range), minus the profile's own facets and a fixed denylist; E3, E4 and a saved search accept such a field only when the current list has it. Labels: iFinder's `ifs.filter.<field>`, then iHub's `ifinder.facets.<field>`, then the field name without `.keyword`.
 
 ## 3. Gap analysis by role (summary)
 
@@ -148,6 +151,7 @@ change fails both sides. Summary:
 | E5 | `POST /api/projects/{projectId}/items` with `{ items }` | existing `projectAccessRequired('edit')` + the iFinder grant + the same `Origin` check as `ifinderGate` (8.1) | S5 |
 | E6 | `POST /api/admin/projects/{projectId}/items` with `{ items }` | existing `contentAdminAuth` + the iFinder grant + the same `Origin` check as `ifinderGate` (8.1) | S5 |
 | E7 | Review step: count and top 5 of a search | no new route: E3 with `limit: 5, facets: false` | S7 |
+| E8 | `GET /api/integrations/ifinder/profiles/{profileId}/fields?lang=` | same as E2 | S14 |
 
 Routes live in `server/routes/integrations/ifinder.js` (mounted at `server/startup/routes.js:183`); they do not
 require the projects feature, because the chat and the search app use them later (README 11.5). The old
@@ -432,6 +436,8 @@ chat it adds from, and the server checks it:
 | **S10** | Reading length, room per turn, iFinder passages | M | S1b | S2–S9 |
 | **S11** | Release readiness: docs, recordings, parity harness, e2e PR job, load test, alerts | M | runs alongside; done before the pilot | all |
 | **S12** | Add to a project from a chat's iFinder results (server + client); planned 2026-12-10, not part of the GA criteria (7.4) | M (one server PR, size S; one client PR, size M) | S5, S6c, S7 (the product owner placed it after S7; technically it needs only S5 and S6c) | S8, S9a, S9b, S10, S11. Blocks nothing |
+| **S13** | Exclude a filter group (client; server already compiles `exclude`) | S | S7 | S14 (S14 starts on S13's merge, same files) |
+| **S14** | Add a filter on any field: E8, catalog-checked facets in E3/E4/saved search, "+ Add filter" | M (one PR) | S13 | — |
 
 ```mermaid
 flowchart LR
@@ -846,6 +852,45 @@ The searchbar's "Add to iHub project" stays under "Later": it needs the iFinder 
   `/document-feature`; `docs/answer-sources.md` (the field `linkKind`, who sets it, and that integrations cannot);
   `docs/projects.md` "Adding documents" (from a chat answer, the default project, what happens to documents the user
   can no longer open); `docs/telemetry.md` (`origin=chat`); the E5 swagger block; README 3.7 points to S12.
+
+#### S13 Exclude a filter group (S, client)
+
+Asked by the product owner on 2026-12-13. The server already accepts and compiles `exclude` (`ifinderBrowserSchema.js:270-276`, `filterCompiler.js:346-350` for the public API and `:486-506` for the internal one); the browser never sets it (`filters.js:22`) and the facet panel ignores an excluding filter (`IFinderFacetPanel.jsx:271-274`).
+
+- **Client:** a terms group with at least one ticked value shows a two-option switch "Include · Exclude" in its header (`aria-pressed` buttons or a radio pair; one tab stop). Exclude turns the group's filter into `{ facet, values, exclude: true }`; the ticks stay, the results reload once. The chip reads "File type: not PDF, DOCX" (exists, `IFinderFilterChips.jsx:59-69`). Unticking the last value removes the filter and resets the switch to Include. The group's counts stay as they are (counts of the other values with the other filters). The same switch in the phone filter sheet. A saved search keeps `exclude`; its generated name says "without PDF"; editing it restores the switch.
+- **Not in v1:** Folder and date groups; excluding single values inside an including group.
+- **Acceptance:**
+  - Given File type with PDF ticked, when Exclude is chosen, then E3 is called once with `{ facet: "application.keyword", values: ["PDF"], exclude: true }` and the chip says "not PDF".
+  - Given an excluding group, when its last value is unticked, then no filter for it is sent and the switch shows Include.
+  - Given a saved search with an excluding filter, when Edit search opens it, then the group shows the values ticked and Exclude on; saving unchanged sends no PATCH.
+  - Given the internal-API profile path, then the compiled `sFilter` starts with `--` (existing golden extended).
+- **Tests:** facet panel unit (switch, keyboard, announcement), browser unit (wire filter), saved-search name, e2e step in `tests/e2e/ifinder-browser.spec.js`, axe with the switch shown, walkthrough screen.
+- **Telemetry:** none new; E3's existing span and metrics cover the search. **Security:** none new (the compiler already escapes values).
+- **Done when:** release note entry in the iFinder browser section of `features.md`; `docs/projects.md` "Adding documents from iFinder".
+
+#### S14 Add a filter on any field (M, server + client)
+
+Asked by the product owner on 2026-12-13. Which filters a profile shows is set in iFinder's search profile (`profileConfig.js`, at most `MAX_FACETS` = 10), or the fallback list; iHub has no setting for it, and E3 rejects a filter on a field the profile does not name (`UNKNOWN_FACET`, `filterCompiler.js:125`). iFinder itself allows a filter and a terms facet on any aggregatable field (`return_facets`, `/facets/{facetId}/_search`, no allowlist) and lists the fields at `GET /retrieval/api/v1/schema-types/document/fields` (index-wide, no labels, cached 5 minutes in `profileConfig.js`).
+
+- **Server:**
+  - **E8** `GET /api/integrations/ifinder/profiles/{profileId}/fields?lang=` → `{ items: [{ id, label, kind }] }`, `kind` `terms` (a field with an `aggregation` field; `id` is that aggregation field) or `date` (type date; range filter without counts, 2.4-13). Built from the cached field catalog; leaves out the profile's own facets, fields that fail `isCompilableField`, and a denylist constant (security and system fields: names starting with `_`, and the ACL/permission fields the catalog shows; the list is in code with a test). At most 300 entries, sorted by label. When the catalog cannot be read: `{ items: [] }` and the "+ Add filter" button hides.
+  - **E3, E4 and the saved-search read** accept a facet id that is a profile facet **or** an entry of the current E8 list for that profile (one shared resolver next to the profile config). Anything else stays `UNKNOWN_FACET`. A saved search whose added field has left the catalog is reported like any filter that no longer fits its profile (existing S7 path).
+  - **Limits:** at most 5 added fields in one request (400 `VALIDATION_FAILED` beyond), on top of the profile's facets.
+- **Client:**
+  - "+ Add filter" below the last group of the filter panel and of the phone filter sheet. It opens a combobox popover with type-ahead over E8's list (labels, with the field id as secondary text), keyboard per the combobox pattern, Escape returns focus to the button.
+  - Choosing a field adds an open group at the end of the panel, focused on its heading, with a remove button ("Remove filter File type"). Values load through E4 (terms) or show the date presets (date). Removing the group removes its filter.
+  - Added groups live in the browser state for the dialog session. A saved search stores its filters as today; Edit search re-creates the groups for filters on added fields, from E8's list.
+  - S13's Exclude works on added terms groups too.
+- **Acceptance:**
+  - Given a profile whose facets are Source and File type and a catalog with `creators.keyword` and `modificationDate`, when E8 is called, then both come back with labels and kinds, and no profile facet, no denylisted field and no field failing `isCompilableField` does.
+  - Given "Author" added and "Doe, Jane" ticked, then E3 is called with that filter and succeeds; given a field id not in E8's list, then E3 answers 400 `UNKNOWN_FACET`.
+  - Given a saved search with an added filter, when it is read for the project, then the compiled filter equals E3's (request golden); when Edit search opens it, then the added group is shown with its value ticked.
+  - Given six added fields in one request, then 400.
+  - Given the catalog read fails, then E8 returns an empty list, no button shows, and the profile's own filters work.
+- **Tests:** E8 route (gates, denylist, cache reuse, failure), resolver, E3/E4/saved-search acceptance and rejection, compiler golden; client: combobox keyboard, add/remove group, saved-search restore; e2e step; axe with the popover open; walkthrough screens.
+- **Telemetry:** E8's catalog read already runs in the retrieval span `ihub.retrieval.operation=fields`. Add a counter for added filters used in E3 (`ihub.ifinder.browser.added_filters`, label `kind` = `terms`|`date`) through `server/telemetry/metrics.js`, so the owner sees whether the feature is used; never the field name as a label.
+- **Security:** field ids are checked against iFinder's own list, never taken as free text into the query (4.7); values are quoted and escaped by the compiler; a filter only narrows the result, iFinder's rights apply unchanged. The field list exposes field names, not values, to users who may already search the profile.
+- **Done when:** release note entry; `docs/projects.md`; `docs/iFinder-Integration.md` (where filters come from: the search profile, plus "+ Add filter" from iFinder's field list); swagger block for E8; `docs/telemetry.md` for the counter.
 
 ### 5.3 What can slip from release 1
 

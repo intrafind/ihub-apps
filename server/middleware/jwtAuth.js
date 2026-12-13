@@ -10,8 +10,9 @@ import { buildPolicyCimdClient } from '../utils/oauthClientResolver.js';
 import { isClientIdUrl } from '../utils/clientIdMetadata.js';
 import { isPersonalKeyExpired, isPersonalKeysEnabled } from '../utils/personalApiKeyManager.js';
 import { isCurrentKeyGeneration } from '../utils/oauthTokenService.js';
-import { ownerUserState, resolveTokenUser, userRecordState } from '../utils/tokenUser.js';
+import { ownerUser, resolveTokenUser, userRecordState } from '../utils/tokenUser.js';
 import { verifyJwt, decodeJwt } from '../utils/tokenService.js';
+import { currentSessionGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
 import { recordAuthEvent } from '../telemetry/metrics.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
@@ -461,7 +462,10 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
       // A key is its owner's credential: it ends with the owner (deleting a user
       // removes their keys too, this covers a removal that did not get that far)
       // and is suspended while the owner is.
-      const ownerState = await ownerUserState(platform, client.ownerUserId);
+      const { state: ownerState, record: ownerRecord } = await ownerUser(
+        platform,
+        client.ownerUserId
+      );
       if (ownerState === 'unavailable') {
         return res.status(503).json({
           error: 'service_unavailable',
@@ -521,7 +525,11 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
         username: client.ownerUsername || client.ownerUserId,
         name: client.ownerName || client.ownerUsername || client.ownerUserId,
         email: client.ownerEmail || '',
-        groups: Array.isArray(client.ownerGroups) ? client.ownerGroups : [],
+        // The owner's groups as users.json assigns them now (utils/sessionGroups.js).
+        groups: currentSnapshotGroups(
+          { groups: client.ownerGroups, manualGroups: client.ownerManualGroups },
+          ownerRecord
+        ).groups,
         authMode: 'oauth_personal_key',
         timestamp: Date.now(),
         isPersonalApiKey: true,
@@ -642,7 +650,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
             username: decoded.username || decoded.preferred_username || userId,
             name: decoded.name || decoded.username || userId,
             email: decoded.email || '',
-            groups: decoded.groups || [],
+            ...currentSessionGroups(decoded, userRecord, platform.auth),
             authMode: 'oauth_authorization_code',
             timestamp: Date.now(),
             isOAuthAuthCode: true,
@@ -687,13 +695,15 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
             return refuseUser(userRecord, 'local', userId);
           }
 
-          // User exists and is active, create user object from token
+          // User exists and is active, create user object from token. The
+          // groups come from the record, so a group an admin takes away or
+          // grants applies from the next request (utils/sessionGroups.js).
           user = {
             id: userId,
             username: decoded.username || userId,
             name: decoded.name || decoded.username || userId,
             email: decoded.email || '',
-            groups: decoded.groups || [],
+            ...currentSessionGroups(decoded, userRecord, platform.auth),
             authMode: 'local',
             // The provider the token was minted for; the admin lockout guard
             // (utils/adminGuards.js) keeps this route open.
@@ -744,7 +754,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.preferred_username || decoded.sub,
           name: decoded.name || decoded.given_name || decoded.username,
           email: decoded.email || '',
-          groups: decoded.groups || [],
+          ...currentSessionGroups(decoded, userRecord, platform.auth),
           authMode: 'oidc',
           authProvider: decoded.authProvider,
           timestamp: Date.now()
@@ -777,7 +787,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.sub,
           name: decoded.name || decoded.displayName || decoded.username,
           email: decoded.email || decoded.mail || '',
-          groups: decoded.groups || [],
+          ...currentSessionGroups(decoded, userRecord, platform.auth),
           // Minted by loginLdapUser when the provider has a NetBIOS domain
           // configured or detected. Needed here for the iFinder
           // `domain\\username` subject, which is otherwise only resolvable on
@@ -811,7 +821,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.userPrincipalName,
           name: decoded.name || decoded.displayName || decoded.username,
           email: decoded.email || decoded.userPrincipalName,
-          groups: decoded.groups || [],
+          ...currentSessionGroups(decoded, userRecord, platform.auth),
           authMode: 'teams',
           authProvider: decoded.authProvider,
           timestamp: Date.now()
@@ -840,7 +850,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.id,
           name: decoded.name || decoded.username || decoded.id,
           email: decoded.email || '',
-          groups: decoded.groups || [],
+          ...currentSessionGroups(decoded, userRecord, platform.auth),
           authMode: 'ntlm',
           authProvider: decoded.authProvider,
           domain: decoded.domain,

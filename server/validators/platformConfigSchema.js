@@ -984,7 +984,9 @@ export const platformConfigSchema = z
           .passthrough()
           .prefault({}),
         retentionDays: z.number().prefault(0),
-        loadAllMaxTokens: z.number().int().positive().prefault(50000),
+        // The admin's upper bound of the load-all budget (tokens). Absent: no cap,
+        // the budget is 40 % of the model's context window (`loadAllBudget`).
+        loadAllMaxTokens: z.number().int().positive().optional(),
         // The knowledge modes users may choose for a project or a chat (#3538);
         // absent offers all. `auto` is always offered.
         knowledgeModes: z.array(z.enum(KNOWLEDGE_MODES)).min(1).optional(),

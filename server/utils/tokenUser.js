@@ -192,11 +192,27 @@ async function settleState(read, what) {
  * @param {Object} claims - Decoded token payload
  * @returns {Promise<'active'|'missing'|'disabled'|'unavailable'>}
  */
-export function tokenUserState(platform, claims) {
-  return settleState(async () => {
+export async function tokenUserState(platform, claims) {
+  return (await tokenUser(platform, claims)).state;
+}
+
+/**
+ * The user behind a token: their state, as {@link tokenUserState} gives it,
+ * and their record, from which the token's groups are brought up to date (see
+ * utils/sessionGroups.js).
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {Object} claims - Decoded token payload
+ * @returns {Promise<{state: ('active'|'missing'|'disabled'|'unavailable'), record: (Object|undefined)}>}
+ */
+export async function tokenUser(platform, claims) {
+  let record;
+  const state = await settleState(async () => {
     const resolved = await resolveTokenUser(platform, claims);
+    record = resolved?.record;
     return resolved ? userRecordState(resolved.record) : 'active';
   }, 'the user behind a token');
+  return { state, record };
 }
 
 /**
@@ -211,9 +227,24 @@ export function tokenUserState(platform, claims) {
  * @param {string} ownerUserId - The owner id on the key's client record
  * @returns {Promise<'active'|'missing'|'disabled'|'unavailable'>}
  */
-export function ownerUserState(platform, ownerUserId) {
-  return settleState(
-    async () => userRecordState(await lookupUserRecord(platform, ownerUserId, [...PROVIDER_MODES])),
-    'the owner of a personal API key'
-  );
+export async function ownerUserState(platform, ownerUserId) {
+  return (await ownerUser(platform, ownerUserId)).state;
+}
+
+/**
+ * The owner of a personal API key: their state, as {@link ownerUserState}
+ * gives it, and their record, from which the key's groups are brought up to
+ * date (see utils/sessionGroups.js).
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {string} ownerUserId - The owner id on the key's client record
+ * @returns {Promise<{state: ('active'|'missing'|'disabled'|'unavailable'), record: (Object|undefined)}>}
+ */
+export async function ownerUser(platform, ownerUserId) {
+  let record;
+  const state = await settleState(async () => {
+    record = await lookupUserRecord(platform, ownerUserId, [...PROVIDER_MODES]);
+    return userRecordState(record);
+  }, 'the owner of a personal API key');
+  return { state, record };
 }

@@ -286,6 +286,32 @@ describe('project sharing settings', () => {
     assert.deepEqual((await platform()).projects.textCache, { maxHeapShare: 0.1 });
   });
 
+  it('reads and writes the load-all cap, null removing it (no cap is the default)', async () => {
+    const platform = () =>
+      fs.readFile(path.join(scratch, 'config', 'platform.json'), 'utf8').then(JSON.parse);
+    assert.equal((await drive(route.get, { user: ROOT })).body.loadAllMaxTokens, null);
+
+    const set = await drive(route.put, { user: ROOT, body: { loadAllMaxTokens: 50000 } });
+    assert.equal(set.statusCode, 200, JSON.stringify(set.body));
+    assert.equal(set.body.loadAllMaxTokens, 50000);
+    assert.equal((await platform()).projects.loadAllMaxTokens, 50000);
+
+    // Another field alone keeps the cap.
+    await drive(route.put, { user: ROOT, body: { tierPolicy: 'ihub' } });
+    assert.equal((await platform()).projects.loadAllMaxTokens, 50000);
+
+    // null (an emptied field) removes the key; it never stores 0.
+    const cleared = await drive(route.put, { user: ROOT, body: { loadAllMaxTokens: null } });
+    assert.equal(cleared.statusCode, 200, JSON.stringify(cleared.body));
+    assert.equal(cleared.body.loadAllMaxTokens, null);
+    assert.equal('loadAllMaxTokens' in (await platform()).projects, false);
+
+    for (const bad of [0, -1, 1.5, '50000']) {
+      const res = await drive(route.put, { user: ROOT, body: { loadAllMaxTokens: bad } });
+      assert.equal(res.statusCode, 400, JSON.stringify(bad));
+    }
+  });
+
   it('refuses cache settings out of range or unknown (#3650)', async () => {
     for (const body of [
       { indexCache: { maxEntries: 0 } },
@@ -297,6 +323,40 @@ describe('project sharing settings', () => {
     ]) {
       const res = await drive(route.put, { user: ROOT, body });
       assert.equal(res.statusCode, 400, JSON.stringify(body));
+    }
+  });
+});
+
+describe('platform.projects.loadAllMaxTokens: optional, no default', () => {
+  // Imported here: the suite above sets CONTENTS_DIR before the server modules load.
+  it('reads as null when absent, empty or not positive, and as the number when set', async () => {
+    const { projectSettings } = await import('../services/projects/projectSettings.js');
+    assert.equal(projectSettings({}).loadAllMaxTokens, null);
+    for (const value of [undefined, null, '', 0, -5, 'abc']) {
+      assert.equal(
+        projectSettings({ projects: { loadAllMaxTokens: value } }).loadAllMaxTokens,
+        null,
+        JSON.stringify(value)
+      );
+    }
+    assert.equal(
+      projectSettings({ projects: { loadAllMaxTokens: 60000 } }).loadAllMaxTokens,
+      60000
+    );
+  });
+
+  it('the schema adds no default and accepts only a positive whole number', async () => {
+    const { platformConfigSchema } = await import('../validators/platformConfigSchema.js');
+    const parsed = platformConfigSchema.safeParse({ projects: {} });
+    assert.ok(parsed.success);
+    assert.equal('loadAllMaxTokens' in parsed.data.projects, false);
+    assert.ok(platformConfigSchema.safeParse({ projects: { loadAllMaxTokens: 60000 } }).success);
+    for (const bad of [0, -1, 1.5, '50000']) {
+      assert.equal(
+        platformConfigSchema.safeParse({ projects: { loadAllMaxTokens: bad } }).success,
+        false,
+        JSON.stringify(bad)
+      );
     }
   });
 });
