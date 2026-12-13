@@ -596,17 +596,15 @@ export default function registerOAuthRoutes(app) {
               { groups: tokenData.userGroups, manualGroups: tokenData.userManualGroups },
               refreshUserRecord
             ));
-          } else {
+          } else if (isLocalRecord(refreshUserRecord)) {
             // An entry from before the manual part was recorded. A local user's
             // groups are all in users.json, so they are worked out from there
             // and the new entry gets its manual part.
-            if (isLocalRecord(refreshUserRecord)) {
-              ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSessionGroups(
-                { authMode: 'local' },
-                refreshUserRecord,
-                platform.auth
-              ));
-            }
+            ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSessionGroups(
+              { authMode: 'local' },
+              refreshUserRecord,
+              platform.auth
+            ));
           }
 
           // Build user object for the new access token
