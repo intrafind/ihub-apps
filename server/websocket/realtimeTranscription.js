@@ -81,7 +81,8 @@ import { EMBED_SESSION_COOKIE } from '../utils/embedAuth.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { resolveVoiceModeSettings } from '../../shared/voiceMode.js';
 import { verifyJwt } from '../utils/tokenService.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import { currentSessionGroups } from '../utils/sessionGroups.js';
 import {
   isAnonymousAccessAllowed,
   getDefaultAnonymousGroups,
@@ -453,13 +454,19 @@ function verifyTokenOf(req) {
  * @throws {Error} When the users cannot be read to check
  */
 async function sessionUserOf(decoded, platform) {
-  const userState = await tokenUserState(platform, decoded);
+  const { state: userState, record } = await tokenUser(platform, decoded);
   if (userState === 'unavailable') throw new Error('Users configuration unavailable');
   if (userState !== 'active') return null;
   return {
     id: decoded.sub || decoded.username || decoded.id || 'user',
     name: decoded.name || decoded.username || 'user',
-    groups: Array.isArray(decoded.groups) ? decoded.groups : []
+    // The groups as users.json assigns them now, as jwtAuth works them out
+    // (utils/sessionGroups.js), so a removed group closes models here too.
+    groups: record
+      ? currentSessionGroups(decoded, record, platform.auth).groups
+      : Array.isArray(decoded.groups)
+        ? decoded.groups
+        : []
   };
 }
 

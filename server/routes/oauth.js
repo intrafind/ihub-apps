@@ -5,7 +5,6 @@ import crypto from 'node:crypto';
 import { validateClientCredentials } from '../utils/oauthClientManager.js';
 import { buildPolicyCimdClient, resolveOAuthClient } from '../utils/oauthClientResolver.js';
 import { intersectScopes, isUserAllowedByGroups } from '../utils/oauthClientPolicy.js';
-import { findLocalUserById } from '../utils/userManager.js';
 import {
   generateOAuthToken,
   introspectOAuthToken,
@@ -24,9 +23,9 @@ import { userLogFields } from '../telemetry/identity.js';
 import { isAdmin } from '../utils/authorization.js';
 import { createOAuthTokenLimiter } from '../middleware/rateLimiting.js';
 import { consumeCode } from '../utils/authorizationCodeStore.js';
-import { localUsersFile, oauthClientsFile } from '../utils/contentsPath.js';
+import { oauthClientsFile } from '../utils/contentsPath.js';
 import { tokenUser } from '../utils/tokenUser.js';
-import { currentLocalGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
+import { currentSessionGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
 import { verifyCodeChallenge } from '../utils/pkceUtils.js';
 import { generateJwt, decodeJwt } from '../utils/tokenService.js';
 import {
@@ -573,17 +572,19 @@ export default function registerOAuthRoutes(app) {
               refreshUserRecord
             ));
           } else {
-            // An entry from before the manual part was recorded: a local user's
-            // groups are all in users.json, so they are read from there.
-            const usersFilePath = localUsersFile(platform.localAuth);
-            try {
-              const localUser = findLocalUserById(tokenData.userId, usersFilePath);
-              if (localUser) currentGroups = currentLocalGroups(localUser, platform.auth);
-            } catch (error) {
-              logger.warn('[OAuth] Could not re-read group membership on refresh', {
-                component: 'OAuth',
-                error: error.message
-              });
+            // An entry from before the manual part was recorded. A local user's
+            // groups are all in users.json, so they are worked out from there
+            // and the new entry gets its manual part.
+            const isLocalUser =
+              typeof refreshUserRecord?.passwordHash === 'string' ||
+              (Array.isArray(refreshUserRecord?.authMethods) &&
+                refreshUserRecord.authMethods.includes('local'));
+            if (isLocalUser) {
+              ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSessionGroups(
+                { authMode: 'local' },
+                refreshUserRecord,
+                platform.auth
+              ));
             }
           }
 
@@ -921,11 +922,25 @@ export default function registerOAuthRoutes(app) {
       // The resource server asking whether it may serve it has to be told no:
       // answering "active" is what it would act on.
       if (introspection.active && introspection.token_type === 'oauth_authorization_code') {
-        const introspectedUserState = await delegatedUserState(platform, introspection.sub);
+        const { state: introspectedUserState, record: introspectedRecord } = await delegatedUser(
+          platform,
+          introspection.sub
+        );
         if (introspectedUserState === 'unavailable') {
           return sendOAuthError(res, 503, 'server_error', USER_CHECK_UNAVAILABLE);
         }
-        if (introspectedUserState !== 'active') introspection = { active: false };
+        if (introspectedUserState !== 'active') {
+          introspection = { active: false };
+        } else {
+          // The groups the token acts with now, as jwtAuth works them out
+          // (utils/sessionGroups.js), not those it was minted with. The token
+          // has just been verified, so its claims can be read as they are.
+          const manualGroups = decodeJwt(sanitizedToken)?.payload?.manualGroups;
+          introspection.groups = currentSnapshotGroups(
+            { groups: introspection.groups, manualGroups },
+            introspectedRecord
+          ).groups;
+        }
       }
 
       logger.info('[OAuth] Token introspected', {
