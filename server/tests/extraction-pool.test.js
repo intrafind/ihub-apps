@@ -382,45 +382,46 @@ describe('extraction in worker threads', () => {
   });
 });
 
-/** The longest gap between two ticks of a 2 ms timer while `work` runs. */
-async function longestStall(work) {
-  let last = performance.now();
-  let longest = 0;
-  const timer = setInterval(() => {
-    const now = performance.now();
-    longest = Math.max(longest, now - last - 2);
-    last = now;
-  }, 2);
-  try {
-    await work();
-    // A block that ends with the work leaves no tick behind: count the gap up to now.
-    longest = Math.max(longest, performance.now() - last - 2);
-  } finally {
-    clearInterval(timer);
-  }
-  return longest;
+/**
+ * Run a chain of `setImmediate` callbacks while `work` is pending, and count
+ * the turns that ran while `busy()` held. Each turn is one pass of the event
+ * loop, so the count says whether the loop ran other callbacks during the
+ * work, with no bound on wall-clock time: a loaded runner makes the turns
+ * slower, not fewer than the few the test asks for.
+ */
+async function loopTurnsWhile(work, busy) {
+  let settled = false;
+  let turns = 0;
+  const pending = work().finally(() => (settled = true));
+  await new Promise(resolve => {
+    const turn = () => {
+      if (settled) return resolve();
+      if (busy()) turns += 1;
+      setImmediate(turn);
+    };
+    setImmediate(turn);
+  });
+  await pending;
+  return turns;
 }
 
 describe('the event loop', () => {
   it('stays free while a large workbook is read', async () => {
+    configureExtractionPool({ ...SETTINGS, threads: 1 });
     const bytes = bigXlsx();
     // Warm up: the thread loads its extractors on first use, which is not what is measured.
     await extractText({ bytes: Buffer.from('warm'), name: 'w.txt' });
     await extractText({ bytes: xlsxOf([['a'], [1]]), name: 'w.xlsx' });
 
-    const inProcess = await longestStall(() =>
-      extractTextInProcess({ bytes: Buffer.from(bytes), name: 'large.xlsx' })
+    // While the thread parses the workbook, the loop keeps running callbacks.
+    // A parse on the loop would let none run until it is done (#4138: this
+    // replaces a comparison of measured stalls, which failed on loaded runners).
+    const turns = await loopTurnsWhile(
+      () => extractText({ bytes: Buffer.from(bytes), name: 'large.xlsx' }),
+      () => extractionPoolStats().busy === 1
     );
-    const inThread = await longestStall(() =>
-      extractText({ bytes: Buffer.from(bytes), name: 'large.xlsx' })
-    );
-    // The copy of the bytes and the result's structured clone stay on the loop; the parse does not.
-    // A fast runner may stall little in process; then there is nothing to compare, and
-    // the thread must still be quiet in absolute terms.
-    assert.ok(
-      inThread < 100 && (inProcess < 40 || inThread < inProcess / 3),
-      `reading in a thread does not stall the loop (${inThread.toFixed(0)} ms vs ${inProcess.toFixed(0)} ms in process)`
-    );
+    assert.ok(turns >= 10, `the loop ran ${turns} turns while the thread read the workbook`);
+    assert.equal(extractionPoolStats().busy, 0, 'the thread is free again');
   });
 });
 
