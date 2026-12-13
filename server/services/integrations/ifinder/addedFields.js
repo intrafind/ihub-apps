@@ -106,6 +106,20 @@ function addableOf(field) {
 }
 
 /**
+ * Orders two fields by id in UTF-16 code-unit order (not the locale's), so the
+ * cut at {@link MAX_ADDABLE_FIELDS} keeps the same fields on every server.
+ *
+ * @param {{id: string}} a
+ * @param {{id: string}} b
+ * @returns {number} Negative, zero or positive, as `Array.prototype.sort` expects.
+ */
+function compareIds(a, b) {
+  if (a.id < b.id) return -1;
+  if (a.id > b.id) return 1;
+  return 0;
+}
+
+/**
  * The fields of a catalog a user can add, without labels: every field the
  * module comment allows, except the profile's own facets, at most
  * {@link MAX_ADDABLE_FIELDS}, the first by id. Pure.
@@ -126,9 +140,7 @@ export function addableFieldsOf(catalog, profileFacets) {
     const entry = addableOf(field);
     if (entry && !taken.has(entry.id) && !byId.has(entry.id)) byId.set(entry.id, entry);
   }
-  return [...byId.values()]
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
-    .slice(0, MAX_ADDABLE_FIELDS);
+  return [...byId.values()].sort(compareIds).slice(0, MAX_ADDABLE_FIELDS);
 }
 
 /**

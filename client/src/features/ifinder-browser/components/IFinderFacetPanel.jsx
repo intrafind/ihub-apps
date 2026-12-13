@@ -336,8 +336,9 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {import('../contract').IFinderFacetBlock[]|null} props.blocks - Page 1's counts.
  * @param {import('../filters').BrowserFilter[]} props.filters
  * @param {(facetId: string, value: string, label: string) => void} props.onToggle
- * @param {(facetId: string, exclude: boolean) => void} [props.onExcludeChange] - The
+ * @param {(facetId: string, exclude: boolean) => boolean} [props.onExcludeChange] - The
  *   "Include · Exclude" switch of a terms group (plan S13); without it no switch is shown.
+ *   Answers `false` when the group was left as it is (its filters hold too many values).
  * @param {(facetId: string, preset: string|null) => void} props.onDatePreset
  * @param {() => void} props.onReset
  * @param {'ifinder'|'fallback'|null} props.source
