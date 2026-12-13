@@ -7931,6 +7931,12 @@
         "label": "Files and web pages checked at once",
         "help": "Per server process. Checking whether a file or page changed takes little memory; what changed is then read into text one file at a time per server process."
       },
+      "loadAllCap": {
+        "label": "Most tokens loaded in full per request",
+        "none": "No limit",
+        "invalid": "Enter a whole number above 0, or leave empty.",
+        "help": "Projects in \"Read everything\" or \"Automatic\" mode are loaded in full up to 40 % of the model's context window. Empty: no limit. A number caps it for every model, for example 50000 to save cost. A model without a known context window loads up to 50,000 tokens."
+      },
       "caches": {
         "legend": "Memory of project search",
         "indexEntries": {
@@ -13371,6 +13377,7 @@
       "total": "~{{tokens}} tokens in total",
       "budgetModel": "{{percent}} % of the {{budget}} tokens {{model}} (the default model) loads in full",
       "budgetPlatform": "{{percent}} % of the {{budget}} tokens a prompt may load in full (platform limit)",
+      "budgetFallback": "{{percent}} % of the {{budget}} tokens assumed for a prompt (no model with a known context window)",
       "minContext": "A model needs a context window of about {{tokens}} tokens to load it in full (the prompt takes at most 40 % of it).",
       "approximate": "An estimate: the model counts its own tokens, within about 10–20 %.",
       "recommendation": {
@@ -14715,7 +14722,14 @@
       },
       "valuesFailed": "The values of this filter could not be loaded.",
       "failed": "The filters of this search profile could not be loaded.",
-      "close": "Close filters"
+      "close": "Close filters",
+      "mode": {
+        "label": "{{facet}}: include or exclude the ticked values",
+        "include": "Include",
+        "exclude": "Exclude",
+        "included": "{{facet}}: results have one of the ticked values.",
+        "excluded": "{{facet}}: results have none of the ticked values."
+      }
     },
     "chips": {
       "remove": "Remove filter {{label}}",
@@ -14903,6 +14917,7 @@
       "searchNameFiltered": "{{filters}} in {{profile}}",
       "searchNameDefault": "iFinder search in {{profile}}",
       "searchNamePlain": "iFinder search",
+      "searchNameWithout": "without {{value}}",
       "submitSearch": "Keep this search",
       "saveSearch": "Save search",
       "saveFailed": "The search could not be saved. Please try again."

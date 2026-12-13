@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The token estimate panel names where its budget comes from: the platform's
- * default model (40 % of its context window) when that bound is the lower
- * one, else the platform limit (`loadAllMaxTokens`), also without a default
- * model. The "context window of about X" line stays.
+ * The token estimate panel names where its budget comes from: the default
+ * model (40 % of its context window) when that bound is the lower one, the
+ * platform limit (`loadAllMaxTokens`) when an admin set one below it (also
+ * without a default model), or the 50,000-token fallback without a model with
+ * a known context window. The "context window of about X" line stays.
  */
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -93,6 +94,26 @@ describe('ProjectEstimatePanel: where the budget comes from', () => {
     expect(screen.getByTestId('project-estimate')).toHaveTextContent(
       'A model needs a context window of about 26.9K tokens'
     );
+  });
+
+  test('Given no model with a known context window and no platform limit, then the panel says the budget is assumed', () => {
+    render(
+      <ProjectEstimatePanel
+        estimate={{
+          ...BASE,
+          budgetTokens: 50000,
+          share: 10752 / 50000,
+          budgetModel: null,
+          budgetLimitedBy: 'fallback'
+        }}
+      />
+    );
+    const panel = screen.getByTestId('project-estimate');
+    expect(panel).toHaveTextContent(
+      '22 % of the 50.0K tokens assumed for a prompt (no model with a known context window)'
+    );
+    expect(panel).not.toHaveTextContent('platform limit');
+    expect(panel).not.toHaveTextContent('the default model');
   });
 
   test('Given a model name in another language or no name, then its localized name or id is used', () => {

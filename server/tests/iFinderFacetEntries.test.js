@@ -397,6 +397,24 @@ describe('the query parameters (golden)', () => {
     }
   );
 
+  test('Given a group the browser switched to Exclude (plan S13), then its sFilter starts with -- and holds every ticked value', () => {
+    const { parameters, filtered } = toSFilters(
+      resolved([{ facet: 'application.keyword', values: ['PDF', 'DOCX'], exclude: true }])
+    );
+    expect(filtered).toBe(true);
+    expect(
+      facetEntriesParameters({ ...base, node: ['Wiki'], filters: parameters }).toString()
+    ).toBe(
+      'action=getfacetentries&searchprofile.applications=ifinder&profileId=Y29udHJhY3Rz' +
+        '&sName=navigationTree&hierarchicalFacets=navigationTree&sPath=Wiki' +
+        '&sSearchTerm=*&appLanguage=de' +
+        '&sFilter0=--application.keyword%7C%5BPDF%5D%1F%5BDOCX%5D'
+    );
+    expect(iFinderReads(new URLSearchParams(parameters))).toEqual([
+      { name: 'sFilter0', exclude: true, field: 'application.keyword', values: ['PDF', 'DOCX'] }
+    ]);
+  });
+
   test('Given a value that starts with --, then it is sent as an include of that literal value', () => {
     const { parameters } = toSFilters(
       resolved([{ facet: 'creators.keyword', values: ['--Entwurf'] }])

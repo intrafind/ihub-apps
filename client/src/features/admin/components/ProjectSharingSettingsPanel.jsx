@@ -32,6 +32,12 @@ import {
   parsePercentShare,
   shareToPercentText
 } from '../utils/cacheSettings';
+import {
+  LOAD_ALL_CAP_RANGE,
+  loadAllCapPatch,
+  loadAllCapText,
+  parseLoadAllCap
+} from '../utils/loadAllCap';
 import { useSaveSection } from './SaveSections';
 
 const NUMBER_INPUT_CLASS =
@@ -107,8 +113,9 @@ const TIER_POLICIES = [
  * (`platform.projects.sharing`: specific users, groups, everyone signed in and
  * the catalog of published projects) and the tier policy
  * (`platform.projects.tierPolicy`: whether iFinder smart collections can be
- * added), the default app of project chats (`platform.projects.defaultAppId`)
- * and the limits of the local tier (`platform.projects.limits`). Every change
+ * added), the default app of project chats (`platform.projects.defaultAppId`),
+ * the limits of the local tier (`platform.projects.limits`) and the load-all cap
+ * (`platform.projects.loadAllMaxTokens`, empty for none). Every change
  * applies at once, without a restart. Full admins only: for anyone else the panel is not shown.
  *
  * @returns {JSX.Element|null}
@@ -166,6 +173,8 @@ function ProjectSharingSettingsForm({ initial }) {
   const [limitInputs, setLimitInputs] = useState(() => limitInputsOf(initial.limits));
   // The heap shares of the caches, as typed (percent; empty: built-in budget).
   const [shareInputs, setShareInputs] = useState(() => shareInputsOf(initial));
+  // The load-all cap, as typed (tokens; empty: no cap).
+  const [capInput, setCapInput] = useState(() => loadAllCapText(initial.loadAllMaxTokens));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
@@ -184,7 +193,14 @@ function ProjectSharingSettingsForm({ initial }) {
       (stored.indexCache?.maxHeapShare ?? null) ||
     (textShare.valid ? textShare.share : undefined) !== (stored.textCache?.maxHeapShare ?? null);
   const sharesInvalid = !indexShare.valid || !textShare.valid;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(stored) || limitsChanged || sharesChanged;
+  const cap = parseLoadAllCap(capInput);
+  const capChanged =
+    !cap.valid || Object.keys(loadAllCapPatch(cap, stored.loadAllMaxTokens)).length;
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(stored) ||
+    limitsChanged ||
+    sharesChanged ||
+    Boolean(capChanged);
   const updateLimit = (key, text) => {
     setLimitInputs(previous => ({ ...previous, [key]: text }));
     setSaved(false);
@@ -238,6 +254,10 @@ function ProjectSharingSettingsForm({ initial }) {
     setDraft(previous => ({ ...previous, refreshWaitSeconds: seconds }));
     setSaved(false);
   };
+  const updateCapInput = text => {
+    setCapInput(text);
+    setSaved(false);
+  };
   const updateShareInput = (key, text) => {
     setShareInputs(previous => ({ ...previous, [key]: text }));
     setSaved(false);
@@ -261,7 +281,7 @@ function ProjectSharingSettingsForm({ initial }) {
 
   const save = async () => {
     // The old Save button was disabled for these; the bar's Save says why it refuses.
-    if (limits.invalid.length > 0 || sharesInvalid) {
+    if (limits.invalid.length > 0 || sharesInvalid || !cap.valid) {
       setError(
         t(
           'admin.projects.sharing.invalidInput',
@@ -304,6 +324,8 @@ function ProjectSharingSettingsForm({ initial }) {
           : {}),
         ...(ingest && ingestChanged ? { ingest } : {}),
         ...cacheSettingsPatch({ draftIndex: indexCache, stored, indexShare, textShare }),
+        // An emptied field sends null: the server removes the key, it never stores 0.
+        ...loadAllCapPatch(cap, stored.loadAllMaxTokens),
         ...(limitsChanged ? { limits: limits.values } : {})
       });
       // The default app and the limits reach the project pages through the platform config.
@@ -319,6 +341,7 @@ function ProjectSharingSettingsForm({ initial }) {
       setDraft(settings);
       setLimitInputs(limitInputsOf(settings.limits));
       setShareInputs(shareInputsOf(settings));
+      setCapInput(loadAllCapText(settings.loadAllMaxTokens));
       setSaved(true);
       return true;
     } catch (err) {
@@ -334,6 +357,7 @@ function ProjectSharingSettingsForm({ initial }) {
     setDraft(stored);
     setLimitInputs(limitInputsOf(stored.limits));
     setShareInputs(shareInputsOf(stored));
+    setCapInput(loadAllCapText(stored.loadAllMaxTokens));
     setSaved(false);
     setError(null);
   };
@@ -605,6 +629,43 @@ function ProjectSharingSettingsForm({ initial }) {
               )}
             </p>
           </fieldset>
+        )}
+        {stored.loadAllMaxTokens !== undefined && (
+          <div className="space-y-1">
+            <label
+              htmlFor="project-settings-load-all-cap"
+              className="block text-sm font-medium text-fg-secondary"
+            >
+              {t('admin.projects.loadAllCap.label', 'Most tokens loaded in full per request')}
+            </label>
+            <input
+              id="project-settings-load-all-cap"
+              type="number"
+              inputMode="numeric"
+              min={LOAD_ALL_CAP_RANGE.min}
+              step={1}
+              placeholder={t('admin.projects.loadAllCap.none', 'No limit')}
+              value={capInput}
+              onChange={e => updateCapInput(e.target.value)}
+              aria-invalid={!cap.valid || undefined}
+              aria-describedby="project-settings-load-all-cap-help"
+              className="block w-full max-w-[12rem] rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-control text-sm text-fg px-3 py-2 aria-[invalid=true]:border-danger"
+            />
+            <p id="project-settings-load-all-cap-help" className="text-xs text-fg-muted">
+              {!cap.valid && (
+                <span className="block text-danger">
+                  {t(
+                    'admin.projects.loadAllCap.invalid',
+                    'Enter a whole number above 0, or leave empty.'
+                  )}
+                </span>
+              )}
+              {t(
+                'admin.projects.loadAllCap.help',
+                'Projects in "Read everything" or "Automatic" mode are loaded in full up to 40 % of the model\'s context window. Empty: no limit. A number caps it for every model, for example 50000 to save cost. A model without a known context window loads up to 50,000 tokens.'
+              )}
+            </p>
+          </div>
         )}
         {Array.isArray(draft.knowledgeModes) && (
           <fieldset className="space-y-2">

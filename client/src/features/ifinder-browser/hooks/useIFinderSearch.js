@@ -9,8 +9,9 @@ import {
   removeChip,
   removeFilterLike,
   setDateFilter,
+  setTermGroupExclude,
   setTreeFilter,
-  toggleTermFilter,
+  toggleGroupValue,
   toWireFilters
 } from '../filters';
 
@@ -348,9 +349,23 @@ export function useIFinderSearch({
     run('page');
   }, [run]);
 
+  /** Tick or untick a value of a facet group, in the group's mode (include or exclude). */
   const toggleFilter = useCallback(
     (facet, value, label) => {
-      setFilters(current => toggleTermFilter(current, facet, value, label));
+      setFilters(current => toggleGroupValue(current, facet, value, label));
+      schedule();
+    },
+    [schedule]
+  );
+
+  /**
+   * The "Include · Exclude" switch of a terms facet group (plan S13): its
+   * ticked values stay and are now kept or left out. Runs after the quiet
+   * time, once.
+   */
+  const setFilterExclude = useCallback(
+    (facet, exclude) => {
+      setFilters(current => setTermGroupExclude(current, facet, exclude));
       schedule();
     },
     [schedule]
@@ -608,6 +623,7 @@ export function useIFinderSearch({
     setQuery,
     submit,
     toggleFilter,
+    setFilterExclude,
     setDatePreset,
     setTreeNode,
     removeFilter,
