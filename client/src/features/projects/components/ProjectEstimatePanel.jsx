@@ -9,16 +9,23 @@ import { localizedText } from '../utils/projectItems';
 
 /**
  * The budget line: the project's share of what a prompt loads in full, and
- * where that budget comes from. The server measures against the platform's
- * default model (`budgetModel`): 40 % of its context window, capped by the
- * platform limit (`loadAllMaxTokens`). `budgetLimitedBy` says which of the two
- * bounds won: `model` names the model ("21 % of the 51.2K tokens GPT-5 (the
- * default model) loads in full"), `platform` names the limit ("… a prompt may
- * load in full (platform limit)"), also when there is no default model.
+ * where that budget comes from. The server measures against a model (the user
+ * estimate: the user's default model, else the first model they may use; the
+ * admin estimate: the platform's default model): 40 % of its context window,
+ * capped by the platform limit (`loadAllMaxTokens`) only when an admin set one.
+ * `budgetLimitedBy` says which bound won:
+ *
+ * - `model` names the model ("21 % of the 51.2K tokens GPT-5 (the default
+ *   model) loads in full");
+ * - `platform` names the admin's limit ("… a prompt may load in full (platform
+ *   limit)"), also when there is no model;
+ * - `fallback`: no model or no context window and no limit, 50,000 tokens
+ *   assumed ("… tokens assumed for a prompt (no model with a known context
+ *   window)").
  *
  * @param {(key: string, fallback: string, options: Object) => string} t
  * @param {{share?: number, budgetTokens: number, budgetModel?: {id: string, name?: Object|string}|null,
- *   budgetLimitedBy?: 'model'|'platform'}} estimate - `POST …/estimate`.
+ *   budgetLimitedBy?: 'model'|'platform'|'fallback'}} estimate - `POST …/estimate`.
  * @param {string} language - For the model's name.
  * @returns {string}
  */
@@ -31,6 +38,13 @@ export function budgetTextOf(t, estimate, language) {
       'projects.estimate.budgetModel',
       '{{percent}} % of the {{budget}} tokens {{model}} (the default model) loads in full',
       { percent, budget, model: localizedText(model.name, language) || model.id }
+    );
+  }
+  if (estimate.budgetLimitedBy === 'fallback') {
+    return t(
+      'projects.estimate.budgetFallback',
+      '{{percent}} % of the {{budget}} tokens assumed for a prompt (no model with a known context window)',
+      { percent, budget }
     );
   }
   return t(

@@ -616,6 +616,99 @@ describe('the facet panel', () => {
     expect(screen.queryAllByRole('searchbox', { name: 'Filter Dateityp' })).toHaveLength(0);
   });
 
+  /** The "Include · Exclude" switch of the group named `facet` in the rail (plan S13). */
+  const excludeSwitch = facet =>
+    screen.queryAllByRole('group', {
+      name: `${facet}: include or exclude the ticked values`
+    })[0] ?? null;
+
+  /** Choose an option of a group's switch and let the debounce run. */
+  async function chooseMode(facet, option) {
+    fireEvent.click(within(excludeSwitch(facet)).getByRole('radio', { name: option }));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+  }
+
+  test('Given File type with PDF ticked, when Exclude is chosen, then E3 is called once with exclude: true, the chip says "not PDF", the change is said, and the tick stays (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    expect(excludeSwitch('Dateityp')).toBeNull();
+    await tickFacet('PDF, 64 documents');
+    const group = excludeSwitch('Dateityp');
+    const [include, exclude] = within(group).getAllByRole('radio');
+    expect([include.checked, exclude.checked]).toEqual([true, false]);
+    // One tab stop: the two options are radios of one name, so Tab reaches the checked one
+    // and the arrow keys choose (the browser's own radio group keyboard).
+    expect(include.name).toBeTruthy();
+    expect(exclude.name).toBe(include.name);
+    // Only the group with ticked values has a switch.
+    expect(excludeSwitch('Quelle')).toBeNull();
+
+    const before = searchCalls().length;
+    mockAnnounce.mockClear();
+    await chooseMode('Dateityp', 'Exclude');
+    expect(searchCalls()).toHaveLength(before + 1);
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'], exclude: true }
+    ]);
+    expect(spoken()).toContain('Dateityp: results have none of the ticked values.');
+    expect(screen.getAllByRole('button', { name: 'Remove filter Dateityp: not PDF' })).toHaveLength(
+      1
+    );
+    expect(within(excludeSwitch('Dateityp')).getByRole('radio', { name: 'Exclude' }).checked).toBe(
+      true
+    );
+    expect(screen.getAllByRole('checkbox', { name: 'PDF, 64 documents' })[0].checked).toBe(true);
+
+    mockAnnounce.mockClear();
+    await chooseMode('Dateityp', 'Include');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'] }
+    ]);
+    expect(spoken()).toContain('Dateityp: results have one of the ticked values.');
+  });
+
+  test('Given an excluding group, when its last value is unticked, then no filter for it is sent and the next tick includes again (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await tickFacet('PDF, 64 documents');
+    await chooseMode('Dateityp', 'Exclude');
+    await tickFacet('Word, 31 documents');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF', 'Word'], exclude: true }
+    ]);
+    await tickFacet('PDF, 64 documents');
+    await tickFacet('Word, 31 documents');
+    expect(searchCalls().at(-1).filters).toEqual([]);
+    expect(excludeSwitch('Dateityp')).toBeNull();
+    await tickFacet('Excel, 22 documents');
+    expect(searchCalls().at(-1).filters).toEqual([
+      { facet: 'application.keyword', values: ['Excel'] }
+    ]);
+    expect(within(excludeSwitch('Dateityp')).getByRole('radio', { name: 'Include' }).checked).toBe(
+      true
+    );
+  });
+
+  test('Given an excluded value iFinder no longer counts on page 1, then it stays ticked on top of its group, without a count (S13)', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await tickFacet('PDF, 64 documents');
+    // iFinder counts page 1 with every filter: the excluded PDF is gone from the block.
+    const page = structuredClone(PAGE1);
+    const block = page.facets.find(entry => entry.id === 'application.keyword');
+    block.values = block.values.filter(value => value.value !== 'PDF');
+    api.__control.resolveNext('searchIFinderDocuments', page);
+    await chooseMode('Dateityp', 'Exclude');
+    const pdf = screen.getAllByRole('checkbox', { name: 'PDF' })[0];
+    expect(pdf.checked).toBe(true);
+    const group = pdf.closest('ul');
+    expect(within(group).getAllByRole('checkbox')[0]).toBe(pdf);
+    expect(pdf.closest('label').textContent).toBe('PDF');
+    await tickFacet('PDF');
+    expect(searchCalls().at(-1).filters).toEqual([]);
+  });
+
   test('Given 2 filters, when Reset is pressed, then the search runs without filters and the chips are gone', async () => {
     await renderBrowser();
     await search('rahmenvertrag');

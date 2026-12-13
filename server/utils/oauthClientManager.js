@@ -415,7 +415,10 @@ export async function createOAuthClient(clientData, clientsFilePath, createdBy) 
     ownerUsername: clientData.ownerUsername || null,
     ownerName: clientData.ownerName || null,
     ownerEmail: clientData.ownerEmail || null,
-    ownerGroups: clientData.ownerGroups || []
+    ownerGroups: clientData.ownerGroups || [],
+    ...(Array.isArray(clientData.ownerManualGroups) && {
+      ownerManualGroups: clientData.ownerManualGroups
+    })
   };
   await updateOAuthClients(clientsFilePath, clientsConfig => {
     clientsConfig.clients[clientId] = newClient;
@@ -677,6 +680,12 @@ export async function updatePersonalClientOwner(clientId, owner, clientsFilePath
     client.ownerName = owner.name || client.ownerName || null;
     client.ownerEmail = owner.email || client.ownerEmail || null;
     client.ownerGroups = Array.isArray(owner.groups) ? owner.groups : client.ownerGroups || [];
+    if (Array.isArray(owner.groups)) {
+      // The manual part goes with the groups it belongs to: an owner without
+      // one leaves a copy that is no longer brought up to date.
+      if (Array.isArray(owner.manualGroups)) client.ownerManualGroups = owner.manualGroups;
+      else delete client.ownerManualGroups;
+    }
     client.updatedAt = new Date().toISOString();
     updated = client;
   });

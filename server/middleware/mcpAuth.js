@@ -14,7 +14,8 @@ import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
 import { userLogFields } from '../telemetry/identity.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
-import { ownerUserState, tokenUserState } from '../utils/tokenUser.js';
+import { ownerUser, tokenUser } from '../utils/tokenUser.js';
+import { currentSessionGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
 
 /**
  * Resolve the URL of the RFC 9728 protected-resource metadata document.
@@ -162,7 +163,10 @@ export default async function mcpAuth(req, res, next) {
     }
 
     // A key is its owner's credential and ends with the owner: see jwtAuth.
-    const ownerState = await ownerUserState(platform, client.ownerUserId);
+    const { state: ownerState, record: ownerRecord } = await ownerUser(
+      platform,
+      client.ownerUserId
+    );
     if (ownerState === 'unavailable') {
       return sendError(res, 503, 'service_unavailable', 'Unable to validate user credentials');
     }
@@ -198,7 +202,11 @@ export default async function mcpAuth(req, res, next) {
       username: client.ownerUsername || client.ownerUserId,
       name: client.ownerName || client.ownerUsername || client.ownerUserId,
       email: client.ownerEmail || '',
-      groups: Array.isArray(client.ownerGroups) ? client.ownerGroups : [],
+      // The owner's groups as users.json assigns them now (utils/sessionGroups.js).
+      groups: currentSnapshotGroups(
+        { groups: client.ownerGroups, manualGroups: client.ownerManualGroups },
+        ownerRecord
+      ).groups,
       authMode: 'oauth_personal_key',
       isPersonalApiKey: true,
       clientId: client.clientId,
@@ -221,7 +229,7 @@ export default async function mcpAuth(req, res, next) {
     // A delegated token acts as the user who authorized it, and it is signed,
     // so it outlives that user's account unless the account is asked about:
     // refresh tokens keep minting new ones. Same check as the REST API makes.
-    const userState = await tokenUserState(platform, decoded);
+    const { state: userState, record: userRecord } = await tokenUser(platform, decoded);
     if (userState === 'unavailable') {
       return sendError(res, 503, 'service_unavailable', 'Unable to validate user credentials');
     }
@@ -245,7 +253,8 @@ export default async function mcpAuth(req, res, next) {
       username: decoded.username || decoded.preferred_username || decoded.sub,
       name: decoded.name || decoded.username,
       email: decoded.email || '',
-      groups: decoded.groups || [],
+      // The groups as users.json assigns them now (utils/sessionGroups.js).
+      groups: currentSessionGroups(decoded, userRecord, platform.auth).groups,
       authMode: 'oauth_authorization_code',
       isOAuthAuthCode: true,
       clientId: decoded.client_id || null,
