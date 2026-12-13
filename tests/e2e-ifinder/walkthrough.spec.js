@@ -5,7 +5,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
-import { ADA, ADMIN, BOB, PAGE1, QUERY, TOTAL_HITS } from '../config/ifinder-e2e-scenario.mjs';
+import {
+  ADA,
+  ADMIN,
+  BOB,
+  FOLDER,
+  PAGE1,
+  QUERY,
+  TOTAL_HITS
+} from '../config/ifinder-e2e-scenario.mjs';
 import {
   addByApi,
   changeDocument,
@@ -43,7 +51,15 @@ import {
  *
  * Screens 01–09 are the journey and Undo, 10–11 the phone width, 12–17 the
  * states testers ask for (a full project, a document the adder may no longer
- * read, the admin project editor, dark mode, German).
+ * read, the admin project editor, dark mode, German), 18–22 a kept search
+ * (steps 12–15, {@link keepAndEditSearch}): "Keep this search" with a filter,
+ * the search's row in the project, "Edit search" with the search restored,
+ * another filter and a new name saved into the same item; 23–27 the folders
+ * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
+ * folders open, a subfolder chosen, a query inside it, and the tree in the
+ * filter sheet at phone width.
+ * The videos: steps 1–8, a short Undo clip, the kept search and the folders
+ * as clips of their own, so the main video stays about a minute.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -193,7 +209,7 @@ async function addFromIFinder(page, d, projectId) {
     slug: '01-project-page',
     title: 'The project before the add',
     description:
-      'The bid project with two uploaded files and one iFinder document, 3 of 6 items used, and the "Add documents" button.'
+      'The bid project with two uploaded files and one iFinder document, the meter "Project limits" at "3 of 6 items · 212 B of 500 MB", and the "Add documents" button.'
   });
 
   // 2 · "Add documents", the iFinder tab, the search profile.
@@ -227,7 +243,7 @@ async function addFromIFinder(page, d, projectId) {
   await d.shot({
     slug: '03-search-results',
     title: 'Search results',
-    description: `${TOTAL_HITS} results for "${QUERY}" with highlighted snippets, path, author, date and size, and filters with counts on the left.`
+    description: `${TOTAL_HITS} results for "${QUERY}" as cards: the title, its folder path under it, a highlighted snippet, author, date and size; filters with counts on the left and the meter "Project limits" below; the paging waits at the end of the list.`
   });
 
   // 4 · A filter.
@@ -261,7 +277,7 @@ async function addFromIFinder(page, d, projectId) {
     slug: '05-selection',
     title: 'Three documents selected',
     description:
-      'Three PDFs are selected: the bar below counts them and the meter shows "3 + 3 of 6"; "Rahmenvertrag Hosting 2025", already in the project, says "In project", and the rows that no longer fit say so.'
+      'Three PDFs are selected: the bar below counts them and the meter "Project limits" shows "3 + 3 of 6 items" and "No room left after these"; "Rahmenvertrag Hosting 2025", already in the project, says "In project", and the rows that no longer fit say so.'
   });
 
   // 6 · Review.
@@ -271,14 +287,16 @@ async function addFromIFinder(page, d, projectId) {
   await expect(dialog.getByRole('region', { name: 'Verträge (SharePoint)' })).toContainText(
     CHOSEN[0].title
   );
-  await expect(dialog).toContainText('3 + 3 of 6');
-  await d.point(dialog.getByText('3 + 3 of 6', { exact: true }).filter({ visible: true }).first());
+  await expect(dialog).toContainText('3 + 3 of 6 items');
+  await d.point(
+    dialog.getByText('3 + 3 of 6 items', { exact: true }).filter({ visible: true }).first()
+  );
   await d.pause();
   await d.shot({
     slug: '06-review',
     title: 'Review before the add',
     description:
-      'The review lists the three documents under their search profile and the usage meter shows "3 + 3 of 6": they fit.'
+      'The review lists the three documents under their search profile and the usage meter shows "3 + 3 of 6 items": they fit, and no room is left after them.'
   });
 
   // 7 · Add.
@@ -293,7 +311,7 @@ async function addFromIFinder(page, d, projectId) {
     slug: '07-added-banner',
     title: 'Added, with Undo and Show',
     description:
-      'The dialog has closed; the banner says "3 documents added from iFinder · Undo · Show" above the documents.'
+      'The dialog has closed; the banner says "3 documents added from iFinder · Undo · Show" above the documents, and the meter is red at "6 of 6 items" with "Item limit reached".'
   });
 
   // 8 · Show.
@@ -307,9 +325,323 @@ async function addFromIFinder(page, d, projectId) {
     slug: '08-show-new-documents',
     title: 'The new documents',
     description:
-      'After "Show" the page scrolls to the first new row, marked "New" and named as in iFinder; the project now holds 6 of 6.'
+      'After "Show" the page scrolls to the first new row, marked "New" and named as in iFinder; the meter reads "6 of 6 items" and "Item limit reached".'
   });
   return banner;
+}
+
+/** The search profile the journey searches in, as the browser names it. */
+const PROFILE_NAME = 'Verträge (SharePoint)';
+/** The name the search review offers for the search filtered to PDFs: filters and profile, never the query. */
+const KEPT_NAME = `PDF in ${PROFILE_NAME}`;
+/** The source Ada narrows the kept search to when she edits it. */
+const EDITED_SOURCE = 'SharePoint Einkauf';
+/** The name Ada gives the edited search: what the review offers a new search with both filters. */
+const EDITED_NAME = `PDF · ${EDITED_SOURCE} in ${PROFILE_NAME}`;
+/**
+ * How many documents the kept search reads each time: the bid holds 3 of 6
+ * items, and a kept search counts as its best N (D-4), so 3 fit.
+ */
+const KEPT_COUNT = 3;
+
+/** The page's one live region (`AnnouncerProvider`): visually hidden, read by screen readers. */
+const announcer = page => page.getByTestId('announcer');
+
+/** Scroll a project item row to the middle of the window: the list and its meter show around it. */
+const centre = row => row.evaluate(element => element.scrollIntoView({ block: 'center' }));
+
+/**
+ * Scroll the search review to its end, so the name and its hint show above
+ * the sticky "Keep this search" bar. (They lie inside the review's scroll
+ * area, under the bar, so neither Playwright nor `scrollIntoView` scrolls
+ * them out from under it.)
+ */
+const showName = review =>
+  review.evaluate(section => {
+    const area = section.querySelector('.overflow-y-auto');
+    area.scrollTop = area.scrollHeight;
+  });
+
+/**
+ * The journey of a kept search, steps 12–15: keep a search with a filter in
+ * the project, find it in the document list, open it again with "Edit search",
+ * narrow it to one source and save it into the same item. (A second file type
+ * cannot be added: once "PDF" is ticked, the file type filter lists only the
+ * values of the documents found.) Each step is
+ * checked; the director decides how it is shown.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @param {string} projectId
+ */
+async function keepAndEditSearch(page, d, projectId) {
+  // 12 · Search with a filter, then "Keep this search".
+  await page.goto(`/projects/${projectId}`);
+  await expect(page.locator('[data-item-id]')).toHaveCount(3);
+  await d.step(
+    12,
+    'Keep a search instead of single documents: the project reads it again each time'
+  );
+  await d.click(page.getByRole('button', { name: 'Add documents', exact: true }).first());
+  const dialog = page.getByRole('dialog');
+  await d.click(dialog.getByRole('tab', { name: 'iFinder' }));
+  const searchBox = dialog.getByRole('searchbox', { name: 'Search documents in iFinder' });
+  await d.type(searchBox, QUERY);
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS} results for "${QUERY}"`);
+  await d.click(dialog.getByRole('checkbox', { name: /^PDF, / }));
+  await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
+  const pdfCount = await resultCount(dialog);
+  await d.click(dialog.getByRole('button', { name: 'Keep this search', exact: true }));
+  const review = dialog.getByTestId('ifinder-search-review');
+  await expect(dialog.getByRole('heading', { name: 'This search, kept up to date' })).toBeFocused();
+  await expect(review).toContainText(`${pdfCount} documents match now.`);
+  const best = review.getByLabel('Documents the project uses each time');
+  await expect(best).toHaveValue('20');
+  await expect(
+    review.getByRole('button', { name: 'Keep this search', exact: true })
+  ).toBeDisabled();
+  await d.point(best, 1500);
+  await best.selectOption(String(KEPT_COUNT));
+  await expect(review).toContainText(`Counts as ${KEPT_COUNT} items of the project.`);
+  await expect(review.getByLabel('Name in the project')).toHaveValue(KEPT_NAME);
+  await showName(review);
+  await d.pause();
+  await d.shot({
+    slug: '18-keep-search-review',
+    title: 'Keep this search: the review',
+    description: `The search "${QUERY}" with the filter "PDF", ${pdfCount} documents matching now and the top 5; the project uses the best ${KEPT_COUNT}, which counts as ${KEPT_COUNT} items (the meter reads "3 + 3 of 6 items" and "No room left after these"), and the name is made from the filter and the profile.`
+  });
+
+  // 13 · The kept search is one row of the project.
+  await d.step(13, 'The search is one row of the project, under the name from its filter');
+  await d.click(review.getByRole('button', { name: 'Keep this search', exact: true }));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(announcer(page)).toHaveText('Search kept in the project.');
+  const stored = await readUserProject(page.request, '', projectId);
+  const kept = stored.items.find(item => item.kind === 'ifinder-query');
+  expect(kept).toMatchObject({
+    name: KEPT_NAME,
+    ref: {
+      query: QUERY,
+      maxResults: KEPT_COUNT,
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    }
+  });
+  const row = itemRow(page, kept.id);
+  await expect(row).toContainText(KEPT_NAME);
+  await centre(row);
+  await d.point(row);
+  await d.pause();
+  await d.shot({
+    slug: '19-kept-search-row',
+    title: 'The kept search in the project',
+    description: `The project's documents list the search as one row "${KEPT_NAME}" next to the two files and the iFinder document, marked "iFinder search" and "Linked", with "Edit search" (the magnifier) among its actions; the meter is red at "6 of 6 items" with "Item limit reached", since the search counts as ${KEPT_COUNT}.`
+  });
+
+  // 14 · "Edit search" opens the browser with the search restored.
+  await d.step(14, '"Edit search" opens the search again, with its query and filter');
+  // The row's actions sit in the table row around the name cell.
+  const tableRow = page.getByRole('row').filter({ has: row });
+  await d.click(tableRow.getByRole('button', { name: 'Edit search' }));
+  const editDialog = page.getByRole('dialog', { name: /^Edit search/ });
+  await expect(editDialog).toBeVisible();
+  await expect(
+    editDialog.getByRole('searchbox', { name: 'Search documents in iFinder' })
+  ).toHaveValue(QUERY);
+  await expect(resultsHeading(editDialog)).toContainText(`${pdfCount} results for "${QUERY}"`);
+  await expect(editDialog.getByRole('checkbox', { name: /^PDF, / })).toBeChecked();
+  // Editing changes the search, not the documents: the results are browse only.
+  await expect(editDialog.locator('[role="listbox"][aria-multiselectable="true"]')).toHaveCount(0);
+  // The edit's action is the footer's "Save search", next to Cancel.
+  await expect(editDialog.getByTestId('add-item-edit-search-hint')).toBeVisible();
+  await expect(
+    editDialog.getByRole('button', { name: 'Keep this search', exact: true })
+  ).toHaveCount(0);
+  const editFooter = editDialog.getByTestId('ifinder-footer');
+  await expect(editFooter.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+  const editSave = editFooter.getByRole('button', { name: 'Save search', exact: true });
+  await expect(editSave).toBeEnabled();
+  await d.pause();
+  await d.shot({
+    slug: '20-edit-search-restored',
+    title: 'Edit search: the search restored',
+    description: `"Edit search" opens the browser as "Edit search" in the bid, with one line of help under the title, the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results. The footer's meter counts the search as replaced, "3 + 3 of 6 items" with "No room left after these"; next to it Cancel and "Save search", which opens the search review. The results have no checkboxes: editing changes the search, not the documents.`
+  });
+
+  // 15 · Another filter, then save into the same item.
+  await d.step(15, 'Narrow it to one source, rename it and save: the same row is updated');
+  await d.click(editDialog.getByRole('checkbox', { name: new RegExp(`^${EDITED_SOURCE}, `) }));
+  await expect(resultsHeading(editDialog)).not.toContainText(`${pdfCount} results`);
+  const editedCount = await resultCount(editDialog);
+  expect(editedCount).toBeLessThan(pdfCount);
+  await d.click(editSave);
+  const editReview = editDialog.getByTestId('ifinder-search-review');
+  await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
+  await expect(editReview).toContainText(`${editedCount} documents match now.`);
+  await expect(editReview.getByLabel('Documents the project uses each time')).toHaveValue(
+    String(KEPT_COUNT)
+  );
+  // The review offers the stored name, which no longer says what the search reads.
+  const name = editReview.getByLabel('Name in the project');
+  await expect(name).toHaveValue(KEPT_NAME);
+  await showName(editReview);
+  await name.fill('');
+  await d.type(name, EDITED_NAME);
+  await d.pause();
+  await d.shot({
+    slug: '21-edit-search-review',
+    title: 'Edit search: the review',
+    description: `The review of the changed search: the filters "PDF" and "${EDITED_SOURCE}", ${editedCount} documents matching now, the project still uses the best ${KEPT_COUNT}, and the name is changed to "${EDITED_NAME}"; the meter reads "3 + 3 of 6 items" and "No room left after these": saving replaces the search's ${KEPT_COUNT} items, so it fits.`
+  });
+  await d.click(editReview.getByRole('button', { name: 'Save search', exact: true }));
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(announcer(page)).toHaveText('Search saved.');
+  const after = await readUserProject(page.request, '', projectId);
+  const saved = after.items.filter(item => item.kind === 'ifinder-query');
+  expect(saved).toHaveLength(1);
+  expect(saved[0]).toMatchObject({
+    id: kept.id,
+    name: EDITED_NAME,
+    ref: {
+      query: QUERY,
+      maxResults: KEPT_COUNT,
+      filters: expect.arrayContaining([
+        { facet: 'application.keyword', values: ['PDF'] },
+        { facet: 'sourceName.keyword', values: [EDITED_SOURCE] }
+      ])
+    }
+  });
+  await expect(row).toContainText(EDITED_NAME);
+  await centre(row);
+  await d.point(row);
+  await d.pause();
+  await d.shot({
+    slug: '22-edited-search-row',
+    title: 'The edited search in the project',
+    description: `The same row now reads "${EDITED_NAME}"; no item was added (still four rows, "6 of 6 items"), and the page announces "Search saved." to screen readers only.`
+  });
+}
+
+/** The profile's name in the result heading of a browse. */
+const ALL_IN_PROFILE = `${TOTAL_HITS} documents in ${PROFILE_NAME}`;
+/** A folder's row in the tree: "SharePoint, 99 documents", "Organisation, 1 document". */
+const folderItem = (tree, folder) =>
+  tree.getByRole('treeitem', {
+    name: `${folder.name}, ${folder.count} document${folder.count === 1 ? '' : 's'}`
+  });
+/** The subfolder the journey chooses, with its count (`FOLDER` of the scenario). */
+const CHOSEN_FOLDER = { name: FOLDER.chosen.path.at(-1), count: FOLDER.chosen.count };
+/** The chosen folder's path as its chip and the screens show it: "SharePoint › Einkauf › Verträge". */
+const CHOSEN_PATH = FOLDER.chosen.path.join(' › ');
+
+/**
+ * Open "Add documents" → iFinder and browse the profile without a query
+ * (newest first).
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @returns {Promise<import('@playwright/test').Locator>} the dialog
+ */
+async function browseProfile(page, d) {
+  await d.click(page.getByRole('button', { name: 'Add documents', exact: true }).first());
+  const dialog = page.getByRole('dialog').first();
+  await d.click(dialog.getByRole('tab', { name: 'iFinder' }));
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(dialog.getByRole('heading', { name: ALL_IN_PROFILE })).toBeVisible();
+  return dialog;
+}
+
+/**
+ * The journey of the folders, steps 16–19: browse the profile without a
+ * query, open the Folder group (first among the filters), open a folder and
+ * a folder inside it (their subfolders load with their counts), choose a
+ * subfolder (newest first, the header names it, a chip "In: …" with its
+ * path), then search inside it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @param {string} projectId
+ */
+async function browseFolders(page, d, projectId) {
+  // 16 · Browse, then the Folder group.
+  await page.goto(`/projects/${projectId}`);
+  await expect(page.locator('[data-item-id]')).toHaveCount(3);
+  await d.step(16, 'Browse iFinder without a query, then open the Folder group');
+  const dialog = await browseProfile(page, d);
+  const filters = dialog.getByRole('region', { name: 'Filters' });
+  const folderGroup = filters.getByRole('button', { name: 'Folder', exact: true });
+  await expect(folderGroup).toHaveAttribute('aria-expanded', 'false');
+  await d.click(folderGroup);
+  const tree = filters.getByRole('tree', { name: 'Folder' });
+  await expect(tree).toHaveAccessibleDescription('Counts include subfolders');
+  for (const folder of FOLDER.top) await expect(folderItem(tree, folder)).toBeVisible();
+  await d.point(tree, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '23-folder-tree',
+    title: 'The Folder group',
+    description: `A browse without a query lists all ${TOTAL_HITS} documents newest first; the Folder group, first among the filters, is open with iFinder's top folders ${FOLDER.top.map(folder => `${folder.name} (${folder.count})`).join(', ')} and the note "Counts include subfolders".`
+  });
+
+  // 17 · Open a folder, then one inside it, by their chevrons (a click on the name chooses).
+  await d.step(17, 'Open a folder and one inside it: their subfolders load, with counts');
+  for (const level of FOLDER.opened) {
+    const item = folderItem(tree, { name: level.path.at(-1), count: level.count });
+    await d.click(item.locator('[data-tree-toggle]'));
+    await expect(item).toHaveAttribute('aria-expanded', 'true');
+    for (const child of level.children) await expect(folderItem(tree, child)).toBeVisible();
+  }
+  const deepest = FOLDER.opened.at(-1);
+  await d.point(folderItem(tree, { name: deepest.path.at(-1), count: deepest.count }), 1500);
+  await d.pause();
+  await d.shot({
+    slug: '24-subfolders-open',
+    title: 'Folders opened',
+    description: `${FOLDER.opened.map(level => level.path.at(-1)).join(' and then ')} are open: their subfolders loaded from iFinder with their counts (${deepest.children.map(folder => `${folder.name} ${folder.count}`).join(', ')}), indented under the folder they are in.`
+  });
+
+  // 18 · Choose the subfolder.
+  await d.step(18, 'Choose a subfolder: its documents, newest first');
+  const chosen = folderItem(tree, CHOSEN_FOLDER);
+  await d.click(chosen);
+  await expect(chosen).toHaveAttribute('aria-selected', 'true');
+  const chip = dialog.getByText(`In: ${CHOSEN_PATH}`, { exact: true });
+  await expect(chip).toBeVisible();
+  await expect(
+    dialog.getByRole('heading', {
+      name: `${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}`,
+      exact: true
+    })
+  ).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('-modificationDate');
+  await d.point(chip);
+  await d.pause();
+  await d.shot({
+    slug: '25-subfolder-chosen',
+    title: 'A subfolder chosen',
+    description: `"${CHOSEN_FOLDER.name}" is chosen: the header reads "${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}", the list is newest first, and the chip "In: ${CHOSEN_PATH}" names its path.`
+  });
+
+  // 19 · A query inside the folder.
+  await d.step(19, 'Search inside the folder');
+  const searchBox = dialog.getByRole('searchbox', { name: 'Search documents in iFinder' });
+  await d.type(searchBox, FOLDER.query);
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(
+    dialog.getByRole('heading', {
+      name: `${FOLDER.queryHits} results for "${FOLDER.query}" in ${PROFILE_NAME}`,
+      exact: true
+    })
+  ).toBeVisible();
+  await expect(chip).toBeVisible();
+  await expect(dialog.getByRole('combobox', { name: 'Sort' })).toHaveValue('relevance');
+  await d.pause();
+  await d.shot({
+    slug: '26-search-in-folder',
+    title: 'Searching inside a folder',
+    description: `The query "${FOLDER.query}" inside "${CHOSEN_FOLDER.name}": ${FOLDER.queryHits} results by relevance, the chip "In: ${CHOSEN_PATH}" still on, and the folder counts follow the query.`
+  });
 }
 
 test.describe('walkthrough of the iFinder project browser', () => {
@@ -391,7 +723,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '11-phone-selection',
         title: 'Selection at phone width',
         description:
-          'At 390 px three PDFs are selected; the bar at the bottom counts them and offers "Review and add (3)".'
+          'At 390 px three PDFs are selected; the two-row footer shows the meter "3 + 3 of 6 items" with "No room left after these", then "3 selected", the ⋮ button that holds View, Clear and Add now, and "Review and add (3)".'
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
@@ -425,7 +757,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '12-partial-add-project-full',
         title: 'Partial add: the project is full',
         description:
-          'A colleague took a place during the review, so 2 of 3 documents were added; the third is listed with "The project is full." and "Retry failed".'
+          'A colleague took a place during the review, so 2 of 3 documents were added; the third is listed with "The project is full." and "Retry failed". The outcome view shows no meter.'
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
@@ -481,7 +813,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '14-admin-editor-review',
         title: 'Admin project editor: review',
         description:
-          'An administrator adds two iFinder documents to a managed project from Admin > Projects; the same review step as for users.'
+          'An administrator adds two iFinder documents to a managed project from Admin > Projects; the same review step as for users, with the meter at "0 + 2 of 6 items".'
       });
       await dialog.getByRole('button', { name: 'Add 2 documents', exact: true }).click();
       await expect(page.getByRole('dialog')).toBeHidden();
@@ -528,13 +860,70 @@ test.describe('walkthrough of the iFinder project browser', () => {
           title: look.language === 'de' ? 'Review step in German' : 'Review step in dark mode',
           description:
             look.language === 'de'
-              ? 'The review of three documents with the usage meter, in German ("3 Dokumente ausgewählt", "3 + 3 von 6").'
-              : 'The review of three documents with the usage meter "3 + 3 of 6", in dark mode.'
+              ? 'The review of three documents with the usage meter, in German ("3 Dokumente ausgewählt", "Projektlimits", "3 + 3 von 6 Elementen", "Danach ist kein Platz mehr frei").'
+              : 'The review of three documents with the usage meter "3 + 3 of 6 items", in dark mode.'
         });
       } finally {
         await deleteUserProject(page.request, '', projectId);
         await context.close();
       }
+    }
+  });
+
+  test('screens: keep a search and edit it later (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      await keepAndEditSearch(page, new ScreensDirector(page), projectId);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: browse a folder (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      await browseFolders(page, new ScreensDirector(page), projectId);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: the folder tree in the filter sheet at phone width', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA, {
+      viewport: PHONE,
+      isMobile: true,
+      hasTouch: true
+    });
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(16);
+      await page.goto(`/projects/${projectId}`);
+      const dialog = await browseProfile(page, d);
+      await dialog.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByTestId('ifinder-filter-sheet');
+      await expect(sheet).toBeVisible();
+      await sheet.getByRole('button', { name: 'Folder', exact: true }).click();
+      const tree = sheet.getByRole('tree', { name: 'Folder' });
+      for (const folder of FOLDER.top) await expect(folderItem(tree, folder)).toBeVisible();
+      // One folder open, so the indent of a level shows at this width too.
+      const [first] = FOLDER.opened;
+      const opened = folderItem(tree, { name: first.path[0], count: first.count });
+      await opened.locator('[data-tree-toggle]').click();
+      for (const child of first.children) await expect(folderItem(tree, child)).toBeVisible();
+      await d.pause();
+      await d.shot({
+        slug: '27-phone-folder-tree',
+        title: 'Folders at phone width',
+        description: `At 390 px the Folder group sits first in the filter sheet, with ${first.path[0]} open: its subfolders ${first.children.map(folder => `${folder.name} (${folder.count})`).join(' and ')} indented under it.`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
     }
   });
 
@@ -586,6 +975,39 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await context.close();
     }
     await saveRecording(page.video(), 'ifinder-browser-undo', d, 'Undo an add from iFinder');
+  });
+
+  // A clip of its own, as the Undo clip: the main video stays about a minute.
+  test('video: keep a search and edit it later (steps 12–15)', async ({ browser }, testInfo) => {
+    const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
+    const d = new VideoDirector(page, startedAt);
+    try {
+      await keepAndEditSearch(page, d, projectId);
+      await d.pause(2500);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+    await saveRecording(
+      page.video(),
+      'ifinder-browser-saved-search',
+      d,
+      'Keep an iFinder search in a project and edit it later'
+    );
+  });
+
+  // A short clip of its own, as the Undo clip.
+  test('video: browse a folder (steps 16–19)', async ({ browser }, testInfo) => {
+    const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
+    const d = new VideoDirector(page, startedAt);
+    try {
+      await browseFolders(page, d, projectId);
+      await d.pause(2500);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+    await saveRecording(page.video(), 'ifinder-browser-folders', d, 'Browse iFinder by folder');
   });
 });
 

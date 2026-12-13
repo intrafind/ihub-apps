@@ -526,12 +526,11 @@ describe('a smart collection its owner manages', () => {
 
   it('adds documents through the iFinder browser only, with the normal profile choice, sends the ids without a profile, and reloads (S6c)', async () => {
     const { dialog, browserApi } = await openBrowserAndSelectOne();
-    // One tab: the iFinder browser. No upload, text, web page, cloud, search or project link.
-    expect(
-      within(dialog)
-        .getAllByRole('tab')
-        .map(tab => tab.textContent)
-    ).toEqual(['iFinder']);
+    // One kind: the iFinder browser. No upload, text, web page, cloud, search or project link;
+    // a single kind is nothing to choose, so the dialog shows no tab list at all.
+    expect(within(dialog).queryByRole('tablist')).toBeNull();
+    expect(within(dialog).queryAllByRole('tab')).toEqual([]);
+    expect(within(dialog).getByTestId('ifinder-item-tab')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/pinned/i)).not.toBeInTheDocument();
     // The normal profile picker: a smart collection is no longer held to the default (D-8).
     expect(within(dialog).getByText('ifinderBrowser.scope.label')).toBeInTheDocument();

@@ -291,7 +291,18 @@ export function useIFinderFolderTree({
     if (unavailable) return;
     for (const path of wanted) {
       const key = keyOf(path);
-      if (store.cache.has(key) || store.errors.has(key) || runningRef.current.has(key)) continue;
+      // `store.loading` as well as `runningRef`: a request can settle (and leave
+      // `runningRef`) after the render that marked it `started` was committed but
+      // before that render's effects ran; this run still sees the `store` of that
+      // render, without the answer, and would ask the folder again.
+      if (
+        store.cache.has(key) ||
+        store.errors.has(key) ||
+        store.loading.has(key) ||
+        runningRef.current.has(key)
+      ) {
+        continue;
+      }
       const controller = new AbortController();
       runningRef.current.set(key, { controller, search });
       dispatch({ type: 'started', key });
