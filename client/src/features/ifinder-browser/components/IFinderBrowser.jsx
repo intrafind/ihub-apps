@@ -13,11 +13,12 @@ import IFinderFacetPanel from './IFinderFacetPanel';
 import IFinderResultList from './IFinderResultList';
 import IFinderPreviewPane from './IFinderPreviewPane';
 import IFinderSelectionBar from './IFinderSelectionBar';
+import IFinderSearchEditBar from './IFinderSearchEditBar';
 import IFinderStateNotice from './IFinderStateNotice';
 import IFinderFilterSheet from './IFinderFilterSheet';
 import IFinderReview from './review/IFinderReview';
 import SearchReview from './review/SearchReview';
-import { LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { CONTROL_HEIGHT_CLASS, LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
@@ -217,6 +218,9 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  *   browser then shows its own search review (S7).
  * @param {(saved: import('../destinations/projectDestination').SearchSaved) => void} [props.onSearchKept] -
  *   The search was kept (or saved, or left unchanged): the add dialog closes.
+ * @param {() => void} [props.onCancel] - Cancel in the footer: closes the dialog. The add
+ *   dialog passes its `requestClose`, so the discard question (documents selected) and the
+ *   busy rule (an add or a save runs) apply as for Escape. Without it there is no Cancel.
  * @returns {JSX.Element}
  *
  * @example
@@ -242,12 +246,16 @@ export default function IFinderBrowser(props) {
  * a profile switch that removed filters, a restore.
  *
  * **Editing a saved search** (`destination.editing`, S7) is browse only: the
- * user changes the query, the filters and the order and keeps the search
- * ("Keep this search" → "Save search"); single documents are not picked. The
- * rows have no checkbox and no "The project takes no more documents", there is
- * no "Select all shown", no restore offer, no Ctrl/Cmd+Enter and no selection
- * footer: the footer holds the usage meter only (it counts the edited search
- * as replaced). Preview and the keyboard model of the list stay.
+ * user changes the query, the filters and the order and saves the search;
+ * single documents are not picked. The rows have no checkbox and no "The
+ * project takes no more documents", there is no "Select all shown", no "Keep
+ * this search" in the results header, no restore offer, no Ctrl/Cmd+Enter and
+ * no selection footer. The footer (`IFinderSearchEditBar`) holds the usage
+ * meter (it counts the edited search as replaced), Cancel and the primary
+ * "Save search", which opens the search review (also for an unchanged search:
+ * the review sets how many documents the project uses, and saving nothing
+ * new sends nothing). Focus returns to it from the review's "Back to search".
+ * Preview and the keyboard model of the list stay.
  *
  * **Phone** (below 640 px): the search, the results header and the chips
  * scroll together with the cards in one box (`data-testid="ifinder-select-scroll"`);
@@ -269,7 +277,8 @@ function IFinderBrowserForUser({
   onCompactChange,
   renderUsage,
   onKeepSearch,
-  onSearchKept
+  onSearchKept,
+  onCancel
 }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
@@ -306,10 +315,12 @@ function IFinderBrowserForUser({
   const [restoreMessages, setRestoreMessages] = useState([]);
   const narrow = useMediaQuery(NARROW_QUERY);
   const phone = useMediaQuery(PHONE_QUERY);
+  /** The saved search being edited (S7), or `null` while documents are added. */
+  const editing = destination.editing ?? null;
   /** "Edit search": the meter counts the edited search as replaced, not added on top (D-4). */
-  const editingUsage = usageOptionsOf(destination.editing);
+  const editingUsage = usageOptionsOf(editing);
   /** Documents can be ticked; not while a saved search is edited (browse only). */
-  const selectable = !destination.editing;
+  const selectable = !editing;
   /** The one scroll box of the select step on a phone. */
   const selectScrollRef = useRef(null);
   /** `'select'` (search and pick) or `'review'` (check and add), frontend.md 1.1. */
@@ -324,7 +335,11 @@ function IFinderBrowserForUser({
    */
   const [searchReview, setSearchReview] = useState(null);
   const keepSearchButtonRef = useRef(null);
-  /** Counts returns from the search review to the results; focus goes to "Keep this search". */
+  /**
+   * Counts returns from the search review to the results; focus goes to "Keep this search"
+   * (results header), or to the footer's "Save search" while a saved search is edited: the
+   * ref is on whichever of the two is shown.
+   */
   const [searchBackCount, setSearchBackCount] = useState(0);
   useLayoutEffect(() => {
     if (searchBackCount > 0) keepSearchButtonRef.current?.focus();
@@ -395,7 +410,7 @@ function IFinderBrowserForUser({
    * by relevance) or an order the profile does not list.
    */
   const sortLabelOf = definition => {
-    if (!definition.sort && keepsOpenQuery(definition, destination.editing?.ref)) return null;
+    if (!definition.sort && keepsOpenQuery(definition, editing?.ref)) return null;
     const id = effectiveSortOf(definition);
     return config.config?.sortOptions?.find(option => option.id === id)?.label ?? null;
   };
@@ -1024,6 +1039,11 @@ function IFinderBrowserForUser({
    * search as pending, with its current weight replaced; nothing is ticked then.
    */
   const usage = renderUsage?.(selection.count + (editingUsage?.replaces ?? 0), editingUsage);
+  /**
+   * "Keep this search" of the results header; none while a saved search is edited: its
+   * "Save search" is the footer's primary action there.
+   */
+  const headerKeepSearch = editing ? undefined : canKeepSearch ? keepSearch : onKeepSearch;
   const inReview = canAdd && step === 'review';
   const inSearchReview = canKeepSearch && step === 'search' && searchReview !== null;
   /** A review step covers the results: the documents review or the search review. */
@@ -1099,7 +1119,7 @@ function IFinderBrowserForUser({
       aria-haspopup={phone ? 'dialog' : undefined}
       aria-controls={filtersOpen && !phone ? filtersPanelId : undefined}
       onClick={() => setFiltersOpen(open => !open)}
-      className={`inline-flex items-center gap-1 px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
+      className={`inline-flex items-center gap-1 px-3 ${CONTROL_HEIGHT_CLASS.toolbar} ${SECONDARY_BUTTON_CLASS}`}
     >
       <Icon name="funnel" size="sm" aria-hidden="true" />
       {t('ifinderBrowser.facets.open', { count: chips.length })}
@@ -1233,7 +1253,7 @@ function IFinderBrowserForUser({
                     onSortChange={search.setSort}
                     onSelectPage={selectable ? onSelectPage : undefined}
                     canSelectPage={search.hits.some(canSelectHit) && selection.remaining > 0}
-                    onKeepSearch={canKeepSearch ? keepSearch : onKeepSearch}
+                    onKeepSearch={headerKeepSearch}
                     keepSearchButtonRef={keepSearchButtonRef}
                     filtersButton={filtersButton}
                   />
@@ -1332,13 +1352,15 @@ function IFinderBrowserForUser({
             reviewButtonRef={reviewButtonRef}
             onAddNow={offerAddNow ? () => void addNow() : undefined}
             adding={adding.busy}
+            onCancel={onCancel}
           />
         ) : (
-          usage && (
-            <div className="border-t border-line bg-surface px-3 py-2" data-testid="ifinder-footer">
-              {usage}
-            </div>
-          )
+          <IFinderSearchEditBar
+            usage={usage}
+            onSave={canKeepSearch ? keepSearch : undefined}
+            onCancel={onCancel}
+            saveButtonRef={keepSearchButtonRef}
+          />
         )}
       </div>
       {previewLayer && !inStep && <div className="absolute inset-0 z-30 flex">{preview}</div>}

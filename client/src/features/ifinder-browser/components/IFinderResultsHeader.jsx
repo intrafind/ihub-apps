@@ -3,7 +3,7 @@
 
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { SECONDARY_BUTTON_CLASS } from './buttonClasses';
+import { CONTROL_HEIGHT_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 
 /**
  * The count line of a result, as text: "143 results for "rahmenvertrag" in
@@ -59,7 +59,11 @@ export function defaultSortOf(sortOptions, browsing) {
  * the result list, `headingId`), the sort, "Select all shown", and "Keep this
  * search" when the destination keeps searches (`onKeepSearch`, S7). Sort labels are the profile's own and render as text.
  * "Select all shown" is left out without `onSelectPage` (editing a saved search: documents are
- * not picked there).
+ * not picked there), and so is "Keep this search" without `onKeepSearch` (editing a saved
+ * search: its "Save search" is the footer's primary action).
+ *
+ * Every control of the row has the same height (`CONTROL_HEIGHT_CLASS.toolbar`, 44 px
+ * together on a touch screen), the "Filters (n)" button passed in included.
  *
  * @param {Object} props
  * @param {string} props.headingId
@@ -91,7 +95,7 @@ export default function IFinderResultsHeader({
 }) {
   const { t } = useTranslation();
   const sortId = useId();
-  const button = `px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`;
+  const button = `inline-flex items-center px-3 ${CONTROL_HEIGHT_CLASS.toolbar} ${SECONDARY_BUTTON_CLASS}`;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
@@ -113,7 +117,7 @@ export default function IFinderResultsHeader({
             id={sortId}
             value={sort ?? defaultSortOf(sortOptions, browsing)}
             onChange={event => onSortChange(event.target.value)}
-            className="rounded-md border border-line-control bg-control py-1 pr-7 pl-2 text-sm text-fg pointer-coarse:min-h-11"
+            className={`rounded-md border border-line-control bg-control py-0 pr-7 pl-2 text-sm text-fg pointer-coarse:min-h-11 ${CONTROL_HEIGHT_CLASS.toolbar}`}
           >
             {sortOptions.map(option => (
               <option key={option.id} value={option.id}>

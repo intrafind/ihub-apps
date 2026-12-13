@@ -702,6 +702,10 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     await act(async () => {});
   };
 
+  /** The edit's "Save search" in the footer: it opens the search review. */
+  const footerSave = () =>
+    within(screen.getByTestId('ifinder-footer')).getByRole('button', { name: 'Save search' });
+
   function renderEditing({ config = CONFIG } = {}) {
     const save = jest.fn(async changes => ({ ...ITEM, ...changes }));
     const onAdded = jest.fn();
@@ -759,7 +763,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given an unchanged edit, when Save search is pressed, then no PATCH is sent and the dialog closes without a reload', async () => {
     const { save, onAdded, onClose } = renderEditing();
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByLabelText('Name in the project')).toHaveValue('Contracts in PDF');
@@ -794,7 +798,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given a project at its item limit, when the edited search is kept at 20, then the review meter fits; at 30 it is over by 8 and Save search is refused', async () => {
     renderEditing({ config: TIGHT });
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     const usage = () => screen.getByTestId('ifinder-review-usage');
     expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
@@ -815,7 +819,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given the best N moves the project across a limit state, then the new state is said once; changes within a state say nothing', async () => {
     renderEditing({ config: TIGHT });
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     const LIMIT_TEXTS = /fits in the project|No room left in the project|over the project's limit/;
     const said = () =>
@@ -877,7 +881,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(within(footerMeter()).getByText('2 + 10 of 22 items')).toBeInTheDocument();
     expect(footerMeter()).not.toHaveAttribute('data-state', 'full');
     // The review keeps the edit's own best N (20) and counts it on the 2 left: 22 of 22.
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     const usage = () => screen.getByTestId('ifinder-review-usage');
     expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
@@ -895,7 +899,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       jest.advanceTimersByTime(300);
     });
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
       target: { value: '30' }
@@ -935,7 +939,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       />
     );
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     const before = api.searchIFinderDocuments.mock.calls.length;
     expect(screen.getByTestId('ifinder-search-open-query')).toBeInTheDocument();

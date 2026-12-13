@@ -13,6 +13,8 @@ each member's iFinder rights apply; one click links them all.
 - After adding, a message offers **Undo** until you close it, and the new rows say **New**.
 - An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
 - Smart collections use the same browser, with all your search profiles.
+- **Cancel** in the browser's footer and a **✕** in the dialog's corner (on every tab of **Add
+  documents**) close the dialog; with documents ticked, they ask first.
 
 **Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
 
@@ -71,7 +73,9 @@ documents match now and the top 5, lets you choose how many of the best document
 - The search is named after its filters and search profile, never after its query, because
   everyone who can open the project sees item names. You can change the name before keeping it.
 - **Edit search** on the row of a saved search opens the browser with its search profile, query,
-  filters and order, and **Save search** changes the same item. Saving without a change changes
+  filters and order, with one line under the title that says what to do. **Save search** in the
+  footer, next to **Cancel**, opens the review that changes the same item: the words, the search
+  profile, the filters, the order or only the number of documents. Saving without a change changes
   nothing. The **Edit** dialog of a saved search changes its name and **For the AI**.
 - Each time the project is used, the filters are checked against the search profile with the rights
   of the person asking. A search whose filters no longer fit its profile is shown as unreadable
@@ -226,3 +230,18 @@ users see and whether an admin changed the theme colours. Its value is always 1.
 - No colour value or CSS is exported.
 
 **Learn more:** [Telemetry](../../telemetry.md#ui-theme)
+
+## Projects: the token estimate measures against the default model
+
+**For:** admins · users · **Available:** on by default
+
+**Estimate tokens** now compares a project with what the platform's default model may load in
+full: 40 % of its context window, but never more than the platform limit (`loadAllMaxTokens`,
+50,000 tokens by default). The panel names the bound that applies, for example "21 % of the 51.2K
+tokens GPT-5 (the default model) loads in full" or "… a prompt may load in full (platform limit)".
+
+- Without a default model, or when it states no context window, the platform limit applies as
+  before.
+- The estimate's response adds `budgetModel` and `budgetLimitedBy`.
+
+**Learn more:** [Projects](../../projects.md)

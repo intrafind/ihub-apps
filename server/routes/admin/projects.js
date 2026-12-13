@@ -71,7 +71,7 @@ import {
   sendItemOriginal
 } from '../projectItemRoutes.js';
 import { getItemText } from '../../services/knowledge/ItemTextService.js';
-import { estimateProject } from '../../services/projects/projectEstimate.js';
+import { estimateBudgetOf, estimateProject } from '../../services/projects/projectEstimate.js';
 import { ACCEPTED_TYPES } from '../../services/projects/extractText.js';
 import { RESULT_BUDGET_TOKENS } from '../../sources/documentRetrieval.js';
 import { sendCreated, sendWithLocation, segment } from '../../utils/created.js';
@@ -931,7 +931,7 @@ export default function registerAdminProjectsRoutes(app) {
       await estimateProject(project, {
         user: req.user,
         language: req.user?.language || 'en',
-        budgetTokens: settings.loadAllMaxTokens,
+        ...estimateBudgetOf(configCache.getModels()?.data, settings),
         toolResultBudgetTokens: RESULT_BUDGET_TOKENS
       })
     );
