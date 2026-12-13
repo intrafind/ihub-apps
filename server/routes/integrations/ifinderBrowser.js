@@ -671,7 +671,8 @@ function queryPointerOf(body) {
  *       (`GET /integrations/ifinder/profiles/{profileId}/fields`, at most five of
  *       them, else `TOO_MANY_ADDED_FIELDS`): a facet's values (`values`, or with
  *       `exclude: true` none of them), a folder (`node`, its levels outermost
- *       first) or a date range (`range`). Filters combine with AND, the values of
+ *       first, or with `exclude: true` everything outside it and its
+ *       subfolders) or a date range (`range`). Filters combine with AND, the values of
  *       one filter with OR.
  *
  *       A page holds `limit` hits (default 20; more than 50 is cut to 50). The

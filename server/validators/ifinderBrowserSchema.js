@@ -277,8 +277,9 @@ const folderViewLevelSchema = levelSchema.refine(level => isFolderViewLevel(leve
 const facetSchema = z.string().regex(IFINDER_FIELD_PATTERN, 'Not a field name');
 
 /**
- * One filter: the values of a facet (optionally excluded), a folder node, or a
- * date range with at least one end.
+ * One filter: the values of a facet (optionally excluded), a folder node
+ * (optionally excluded: everything outside that folder and its subfolders), or
+ * a date range with at least one end.
  */
 export const ifinderFilterSchema = z.union([
   strictObject(
@@ -292,7 +293,8 @@ export const ifinderFilterSchema = z.union([
   strictObject(
     {
       facet: facetSchema,
-      node: z.array(levelSchema).min(1).max(IFINDER_MAX_FOLDER_DEPTH)
+      node: z.array(levelSchema).min(1).max(IFINDER_MAX_FOLDER_DEPTH),
+      exclude: z.boolean().optional()
     },
     FILTER_MEMBERS_MESSAGE
   ),

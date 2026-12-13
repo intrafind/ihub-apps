@@ -358,6 +358,21 @@ describe('Given the four stored shapes, when they are compiled, then each matche
       '(navigationTree:"SharePoint\u001FEinkauf\u001FVerträge")'
     ],
     [
+      'folder node, excluded (nothing in the folder or below it)',
+      { facet: 'navigationTree', node: ['SharePoint', 'Einkauf'], exclude: true },
+      '(-navigationTree:"SharePoint\u001FEinkauf")'
+    ],
+    [
+      'folder node, exclude: false is a plain folder filter',
+      { facet: 'navigationTree', node: ['SharePoint'], exclude: false },
+      '(navigationTree:"SharePoint")'
+    ],
+    [
+      'folder node, excluded, with quote and backslash in a level',
+      { facet: 'navigationTree', node: ['Recht "alt"', 'C:\\Ablage'], exclude: true },
+      '(-navigationTree:"Recht \\"alt\\"\u001FC:\\\\Ablage")'
+    ],
+    [
       'folder node with quote and backslash in a level',
       { facet: 'navigationTree', node: ['Recht "alt"', 'C:\\Ablage'] },
       '(navigationTree:"Recht \\"alt\\"\u001FC:\\\\Ablage")'
@@ -603,7 +618,8 @@ describe(`Given seeded random hostile values (seed ${SEED}), when they are compi
       const node = Array.from({ length: 1 + Math.floor(random() * 5) }, () =>
         hostileValue(random, 6)
       );
-      const filter = { facet: 'navigationTree', node };
+      const exclude = random() < 0.3;
+      const filter = { facet: 'navigationTree', node, ...(exclude ? { exclude } : {}) };
       property(
         'folder levels',
         run,
@@ -613,6 +629,8 @@ describe(`Given seeded random hostile values (seed ${SEED}), when they are compi
             const [compiled] = compile([filter]);
             const { clauses } = readFilter(compiled);
             expect(clauses).toHaveLength(1);
+            expect(clauses[0].negated).toBe(exclude);
+            expect(clauses[0].field).toBe('navigationTree');
             expect(clauses[0].phrase.split(FOLDER_LEVEL_SEPARATOR)).toEqual(node);
           } else {
             expect(refusalOf([filter]).code).toBe('VALIDATION_FAILED');

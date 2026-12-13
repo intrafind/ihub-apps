@@ -40,7 +40,9 @@
  *   `search/service/.../queryinterpretation/UserFilter.java:25-44`):
  *   values `(field:"a" OR field:"b")`, excluded values
  *   `(-field:"a" AND -field:"b")` (`tools/SelectedFilterNode.java:32-42`,
- *   `tools/ParameterHelper.java:160-175, 1069-1080`), a date range
+ *   `tools/ParameterHelper.java:160-175, 1069-1080`), a folder
+ *   `(field:"A\u001FB")` and an excluded folder `(-field:"A\u001FB")` (the
+ *   excluded value form with the path as its one value), a date range
  *   `(field:[2025-01-01 TO 2025-12-31])` with `*` for an open end
  *   (`timeline/DateTimes.java:65-104`).
  * - A filter string that starts with `#structured-filter:v1#` is read as a
@@ -389,7 +391,10 @@ function compileOne({ filter, field, shape }) {
     return `(${clauses.join(operator)})`;
   }
   if (shape === 'node') {
-    return `(${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;
+    // An excluded folder is the excluded value form with the path as its one
+    // value: everything outside the folder and its subfolders.
+    const sign = filter.exclude ? '-' : '';
+    return `(${sign}${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;
   }
   // A date range: both ends are `YYYY-MM-DD` (schema), so they carry no
   // syntax; `*` is an open end. Inclusive on both sides: the upper day counts
@@ -401,7 +406,8 @@ function compileOne({ filter, field, shape }) {
  * Compiles filters into the `filter` list `iFinderService.search` sends as
  * the public API's `filters[]` (one `QueryStringQuery` each, ANDed by
  * iFinder). Values within one filter combine with OR (or, excluded, none of
- * them); a folder path is one phrase of its levels joined by U+001F; a date
+ * them); a folder path is one phrase of its levels joined by U+001F (excluded:
+ * the same phrase negated, so nothing in that folder or below); a date
  * range is inclusive, with `*` for an open end. Two folder filters are two
  * filters and so ANDed: "any of these folders" is not expressible yet.
  *
@@ -551,9 +557,10 @@ function sFilterValueOf({ field, shape, filter }) {
  *   into the engine query, `FacetsConfiguration.java:292-301`).
  * - A filter the internal API cannot carry as the same filter is left out,
  *   and `filtered` is `false`: the counts then ignore it. These are a date
- *   range (plan 4.7), a folder filter (a level ending in `]` followed by one
- *   starting with `[` would be split in two, `ParameterHelper.java:262-272`,
- *   threat P4), a value iFinder would not read literally
+ *   range (plan 4.7), a folder filter, including or excluding (a level ending
+ *   in `]` followed by one starting with `[` would be split in two,
+ *   `ParameterHelper.java:262-272`, threat P4; an excluded folder carries the same
+ *   path, so `--` cannot carry it either), a value iFinder would not read literally
  *   ({@link isLiteralSFilterValue}) and a field iFinder reads as a geo filter.
  *
  * @param {ResolvedFilter[]|undefined} resolved - The filters to send.
