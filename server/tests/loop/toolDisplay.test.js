@@ -271,6 +271,8 @@ test('the built-in creators say what they produce; the server decides, not the i
     edit_dashboard: undefined,
     edit_docx: undefined,
     edit_pptx: undefined,
+    // Shows the model pages of an uploaded PDF; it makes no file.
+    view_pdf_pages: undefined,
     edit_xlsx: undefined,
     create_file: 'file',
     create_zip: 'archive'

@@ -22,6 +22,7 @@ import {
   renderReleaseNotesChapter,
   slugify,
   sortVersionsNewestFirst,
+  splitHighlights,
   subtractEntries
 } from '../../../server/utils/releaseNotes.js';
 
@@ -259,11 +260,55 @@ describe('renderReleaseNotesChapter', () => {
     expect(chapter).not.toContain('ships with version');
   });
 
+  test("puts a release's highlights under its heading, ahead of the sections, and does not count them", () => {
+    const chapter = renderReleaseNotesChapter([
+      release('5.7.1', {
+        'breaking-changes.md': '# Breaking Changes — 5.7.1\n\n## Act Now\n\nact\n',
+        'features.md':
+          '# Features — 5.7.1\n\n## Highlights\n\n### Users\n\nsummary\n\n## New A\n\na\n'
+      })
+    ]);
+
+    expect(chapter).toContain('- Version 5.7.1: 1 breaking change, 1 feature');
+    expect(chapter.split('\n').filter(line => line.startsWith('#'))).toEqual([
+      '# Release Notes',
+      '## Version 5.7.1',
+      '### Highlights',
+      '#### Users',
+      '### Breaking Changes',
+      '#### Act Now',
+      '### Features',
+      '#### New A'
+    ]);
+  });
+
   test('is empty when no release has an entry', () => {
     expect(renderReleaseNotesChapter([])).toBe('');
     expect(renderReleaseNotesChapter(undefined)).toBe('');
     expect(
       renderReleaseNotesChapter([release('next', { 'features.md': '# Features — Unreleased\n' })])
     ).toBe('');
+  });
+});
+
+describe('splitHighlights', () => {
+  test('takes the Highlights entry out of the features and leaves the input as it was', () => {
+    const sections = parseReleaseSections({
+      'features.md': '# Features — 5.7.1\n\n## Highlights\n\nsummary\n\n## New A\n\na\n',
+      'fixes.md': '# Fixes — 5.7.1\n\n## Fixed B\n\nb\n'
+    });
+
+    const { highlights, sections: rest } = splitHighlights(sections);
+
+    expect(highlights).toEqual({ id: 'highlights', title: 'Highlights', body: 'summary' });
+    expect(rest.features.entries.map(entry => entry.id)).toEqual(['new-a']);
+    expect(rest.fixes).toBe(sections.fixes);
+    expect(countEntries(rest)).toEqual({ total: 2, breakingChanges: 0, features: 1, fixes: 1 });
+    expect(sections.features.entries).toHaveLength(2);
+  });
+
+  test('returns null and the same sections when a release has none', () => {
+    const sections = parseReleaseSections({ 'features.md': '# Features\n\n## New A\n\na\n' });
+    expect(splitHighlights(sections)).toEqual({ highlights: null, sections });
   });
 });

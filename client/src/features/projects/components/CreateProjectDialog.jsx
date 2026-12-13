@@ -84,7 +84,7 @@ function CreateProjectDialog({ onClose, onCreated, ifinderWritable = false }) {
                 {[
                   [
                     'ihub',
-                    t('projects.create.tierIhub', 'In iHub'),
+                    t('projects.create.tierIhub', 'In $t(product.nameShort)'),
                     t(
                       'projects.create.tierIhubHint',
                       'Files, web pages and text, with instructions and sharing.'

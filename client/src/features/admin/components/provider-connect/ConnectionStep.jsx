@@ -34,14 +34,14 @@ function urlHint(t, tile, form) {
       const server = SELF_HOSTED_SERVERS.find(s => s.id === form.serverKind);
       return t(
         'admin.providers.connect.connection.urlHintSelfHosted',
-        'The API base as the iHub server reaches it (not your browser), for example {{example}}.',
+        'The API base as the $t(product.nameShort) server reaches it (not your browser), for example {{example}}.',
         { example: server?.urlPlaceholder || 'http://localhost:8000/v1' }
       );
     }
     case 'ifinder-gateway':
       return t(
         'admin.models.import.gatewayUrlHint',
-        'The gateway root, for example https://gateway:9614. iHub reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.'
+        'The gateway root, for example https://gateway:9614. $t(product.nameShort) reads /v1/gateway/models and calls the models through /v1/gateway/proxy. Enter the gateway project API key below if the gateway requires one.'
       );
     default:
       return null;
@@ -102,11 +102,11 @@ function ConnectionStep({ tile, form, target, providers, onChange }) {
           {tile.region
             ? t(
                 'admin.providers.connect.connection.introBedrock',
-                'The AWS region iHub lists and calls the models in, and a Bedrock API key. Both are stored on the AWS Bedrock provider (the key encrypted) when you finish.'
+                'The AWS region $t(product.nameShort) lists and calls the models in, and a Bedrock API key. Both are stored on the AWS Bedrock provider (the key encrypted) when you finish.'
               )
             : t(
                 'admin.providers.connect.connection.intro',
-                'Where iHub reaches the models, and the key it sends. Nothing is saved until the last step.'
+                'Where $t(product.nameShort) reaches the models, and the key it sends. Nothing is saved until the last step.'
               )}
         </p>
       </div>

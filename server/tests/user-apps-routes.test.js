@@ -1304,10 +1304,13 @@ describe('the draft of a personal app', () => {
     );
   });
 
-  it('has the limits of a personal app', () => {
+  it('fits into a personal app, and stays short where a personal app may be long', () => {
     for (const [key, value] of Object.entries(DRAFT_LIMITS)) {
-      assert.equal(value, USER_APP_LIMITS[key], key);
+      assert.ok(value <= USER_APP_LIMITS[key], key);
     }
+    // A copy of a company app may be longer than a draft the model writes.
+    assert.ok(DRAFT_LIMITS.system < USER_APP_LIMITS.system);
+    assert.ok(DRAFT_LIMITS.starterPrompts < USER_APP_LIMITS.starterPrompts);
     assert.equal(Object.keys(DRAFT_LIMITS).length, 14);
     assert.equal(userAppSettings({}).capabilities.webSearch, false);
   });

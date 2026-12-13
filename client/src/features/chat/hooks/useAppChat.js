@@ -161,11 +161,11 @@ const CHAT_REFUSAL_MESSAGES = {
 const REQUEST_TOO_LARGE_MESSAGES = {
   proxy: [
     'error.requestTooLargeProxy',
-    'Your message with its attachments was too large and was refused before it reached iHub. Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of iHub limits the size of a request.'
+    'Your message with its attachments was too large and was refused before it reached $t(product.nameShort). Remove or shrink an attachment and try again. If this happens with small files, tell your administrator: the reverse proxy in front of $t(product.nameShort) limits the size of a request.'
   ],
   server: [
     'error.requestTooLargeServer',
-    'Your message with its attachments is larger than iHub accepts. Remove or shrink an attachment and try again.'
+    'Your message with its attachments is larger than $t(product.nameShort) accepts. Remove or shrink an attachment and try again.'
   ]
 };
 
@@ -381,6 +381,8 @@ function useAppChat({
     // chat as soon as the new stream connected.
     setProcessing(false);
     setClarificationPending(false);
+    // A title the server sent belongs to the chat it was sent for.
+    setConversationTitle(null);
     activeClarificationRef.current = null;
     markRunningRun(null);
     nextTurnRef.current = null;

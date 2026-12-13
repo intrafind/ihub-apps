@@ -410,7 +410,7 @@ function AdminArtifactsPage() {
             )}
             hint={t(
               'admin.artifacts.kit.enabledHint',
-              'Charts and interactive pages work without internet access: iHub inlines these vetted libraries into the preview, the embed page and every download. The assistant uses them by default and a public CDN only when a user asks for one.'
+              'Charts and interactive pages work without internet access: $t(product.nameShort) inlines these vetted libraries into the preview, the embed page and every download. The assistant uses them by default and a public CDN only when a user asks for one.'
             )}
           />
           <div className="overflow-x-auto">
@@ -473,7 +473,7 @@ function AdminArtifactsPage() {
           <p className={HINT}>
             {t(
               'admin.artifacts.kit.supplyChain',
-              'The files ship with iHub, copied unchanged from npm at exactly these versions and checked against their recorded SHA-256 before they are used.'
+              'The files ship with $t(product.nameShort), copied unchanged from npm at exactly these versions and checked against their recorded SHA-256 before they are used.'
             )}
           </p>
         </div>
@@ -537,7 +537,7 @@ function AdminArtifactsPage() {
                 type="button"
                 onClick={addHost}
                 disabled={!newHost.trim()}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover disabled:bg-gray-400 disabled:cursor-not-allowed"
               >
                 <Icon name="PlusIcon" className="w-4 h-4 mr-1" />
                 {t('admin.artifacts.hosts.addButton', 'Add')}

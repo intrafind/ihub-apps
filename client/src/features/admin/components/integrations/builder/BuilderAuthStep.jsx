@@ -210,7 +210,7 @@ function BuilderAuthStep({ draft, onChange, errors }) {
           <p className={`${HELP_CLASS} sm:col-span-2`}>
             {t(
               'admin.integrationBuilder.auth.oauthHelp',
-              'Without a client ID iHub registers itself with the server (dynamic client registration or a client ID metadata document).'
+              'Without a client ID $t(product.nameShort) registers itself with the server (dynamic client registration or a client ID metadata document).'
             )}
           </p>
         </div>

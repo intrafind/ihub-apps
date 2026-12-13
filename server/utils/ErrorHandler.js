@@ -3,6 +3,7 @@
 
 import configCache from '../configCache.js';
 import logger from './logger.js';
+import { resolveUiRefs } from './uiTextRefs.js';
 
 class ChatError extends Error {
   constructor(message, code, details = null) {
@@ -57,7 +58,8 @@ class ErrorHandler {
           const enServer = enTranslations?.serverErrors?.[errorKey];
           const enTool = enTranslations?.toolErrors?.[errorKey];
           if (enServer || enTool) {
-            let message = enServer || enTool;
+            // `$t(product.nameShort)` in the text becomes the configured product name.
+            let message = resolveUiRefs(enServer || enTool, defaultLang);
             Object.entries(params).forEach(([k, v]) => {
               message = message.replace(`{${k}}`, v);
             });
@@ -67,7 +69,10 @@ class ErrorHandler {
         return `Error: ${errorKey}`;
       }
 
-      let message = translations.serverErrors?.[errorKey] || translations.toolErrors?.[errorKey];
+      let message = resolveUiRefs(
+        translations.serverErrors?.[errorKey] || translations.toolErrors?.[errorKey],
+        lang
+      );
       Object.entries(params).forEach(([k, v]) => {
         message = message.replace(`{${k}}`, v);
       });

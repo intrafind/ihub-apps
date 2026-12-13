@@ -109,7 +109,7 @@ describe('installation facts', () => {
     });
     expect(lines(facts)).toEqual([
       'Base URL: https://ifinder.example.com',
-      'Authentication: JWT signed by iHub',
+      'Authentication: JWT signed by $t(product.nameShort)',
       'Private key: set',
       'Default search profile: searchprofile-standard'
     ]);

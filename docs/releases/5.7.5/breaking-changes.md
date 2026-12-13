@@ -1,44 +1,64 @@
 # Breaking Changes — 5.7.5
 
-## Prompt Library: the App Generator Prompt Is Removed
+## Access: anonymous visitors use only the default model
 
-The prompt **App Generator** (`app-generator`) is no longer part of the prompt library. It
-prepared app drafts for the old **Generate with AI** wizard. The app builder of **New app** drafts
-apps with iHub's own instructions, so the prompt steered nothing any more, yet every user saw it
-on `/prompts`.
+**For:** admins · **Action:** required after upgrading, only if anonymous visitors need another model
 
-- An update deletes `contents/prompts/app-generator.json`, also a copy an administrator changed.
-  A prompt with the ID `app-generator` stored under another file name is left alone.
-- The endpoint `GET /api/admin/prompts/app-generator` is removed. Once the prompt is gone, the
-  path answers 404 like any unknown prompt ID.
-- New installations no longer ship the prompt.
-- The answer of `POST /api/admin/apps/_generate` and `POST /api/apps/_generate` no longer has
-  the field `brief`, which said whether a changed prompt prepared the draft.
+**Affects you if:** anonymous visitors should use a model that is not the default model. Check the
+model list of the group **Anonymous** under **Admin → Groups**.
 
-**Before upgrading:** If you changed the App Generator prompt and want to keep its text, copy
-`contents/prompts/app-generator.json` out of `contents/` first. Scripts that call
-`GET /api/admin/prompts/app-generator` must stop doing so; there is no replacement.
+The group **Anonymous** used to name its models (`gemini-flash-latest` and `local-vllm`). Every
+signed-in user inherits **Anonymous**, so everyone got those models. You could not limit them to a
+smaller group, such as HR. **Anonymous** now grants the Chat app and the default model.
 
-## Access: Anonymous Visitors Use Only the Default Model
+- A group's model list can hold **Default model (whichever is set as default)** (`"@default"`).
+  It follows the default when you make another model the default.
+- The update changes the list to `["@default"]` only if it is still a shipped list. A list you
+  changed stays as it is, and the server log says so.
+- Signed-in users keep their models through their other groups.
 
-The group **Anonymous** now grants the Chat app and **the default model**: whichever model is
-marked as the default on the Models page. Before, it named its models (`gemini-flash-latest` and
-`local-vllm`). Every signed-in user inherits **Anonymous**, so those models were granted to
-everyone and could not be limited to a smaller group, such as HR.
+**What to do:** after the update, add each model anonymous visitors need to the model list of
+**Anonymous** under **Admin → Groups** (**Admin → Gruppen**).
 
-- A group's model list can hold the new entry **Default model (whichever is set as default)**,
-  `"@default"` in `groups.json`. It grants the model that is the default at that moment and moves
-  with it when you make another model the default. **All (\*)** still grants every model.
-- An update changes the **Anonymous** model list to `["@default"]` only if it is still a shipped
-  list: `gemini-flash-latest` and `local-vllm`, or `gemini-flash-latest` alone. A list you changed
-  stays as it is; the server log says that it was left alone.
-- After the update, anonymous visitors on such an installation can use only the default model.
-  Signed-in users keep their models through their other groups (**All (\*)** on a new
-  installation).
-- **Who can use this model** and **Why can't someone see this?** show a grant through this entry
-  as "as the default model". **Restrict access** leaves the entry alone and says when the model
-  stays usable through it.
+**If you do nothing:** anonymous visitors can use only the default model.
+**Learn more:** [Access control → The default model as a grant](../../access-control.md#the-default-model-as-a-grant)
 
-**Before upgrading:** If anonymous visitors should keep a model that is not the default, add it to
-the group **Anonymous** under **Access & Identity → Groups → Permissions → Models** after the
-update.
+## Models: an invalid AWS region stops the model call
+
+**For:** admins · **Action:** required after upgrading, only if a Bedrock model has an invalid region
+
+**Affects you if:** an AWS Bedrock model or provider sets a region that does not exist, for example
+`us-east1` instead of `us-east-1`.
+
+Before, iHub sent the data to another region. Now the model call stops with a message that names
+the wrong region, so your data stays where you configured it. Saving a model with such a region is
+refused.
+
+**What to do:** correct the region under **Admin → Models → Providers** or in the model. Without a
+region, the server's `AWS_REGION` applies (default `eu-central-1`).
+
+**If you do nothing:** chats with that model fail with an error that names the region.
+**Learn more:** [Models → AWS Bedrock region configuration](../../models.md#region-configuration)
+
+## Prompts: the App Generator prompt is removed
+
+**For:** admins · developers · **Action:** required before upgrading, only if you changed the App Generator prompt
+
+**Affects you if:** you changed the prompt **App Generator** (`app-generator`), or a script calls
+`GET /api/admin/prompts/app-generator`.
+
+The prompt prepared drafts for the old app wizard. **New app** drafts apps with iHub's own
+instructions, so the prompt no longer did anything, yet every user saw it in the prompt library.
+
+**What to do:**
+
+1. To keep your text, copy `contents/prompts/app-generator.json` out of `contents/` before you
+   upgrade.
+2. Stop calling `GET /api/admin/prompts/app-generator`. There is no replacement.
+
+**If you do nothing:** the update deletes `contents/prompts/app-generator.json`, including a changed
+copy. A prompt with this ID under another file name stays. New installations no longer ship it.
+
+**Also removed:** `GET /api/admin/prompts/app-generator` (now 404), and the field `brief` in the
+responses from `POST /api/admin/apps/_generate` and `POST /api/apps/_generate`.
+**Learn more:** [Build your first app](../../app-quickstart.md#create-the-app-by-describing-it)

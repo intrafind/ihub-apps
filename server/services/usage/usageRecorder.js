@@ -116,7 +116,7 @@ export async function recordLlmCall(call) {
  * Record one feedback rating. Never throws.
  *
  * @param {{user: Object|null, appId?: string, modelId?: string,
- *   conversationId?: string, rating: number|string}} fb
+ *   conversationId?: string, messageId?: string, rating: number|string}} fb
  * @returns {Promise<Object|null>}
  */
 export async function recordFeedback(fb) {
@@ -134,10 +134,16 @@ export async function recordFeedback(fb) {
       conversationId: fb.conversationId || null,
       mode
     });
+    // The rated message, peppered like a conversation id: a later rating of the
+    // same message replaces this one in the reports, without the ids in the log.
+    const messageKey = fb.messageId
+      ? await fingerprintConversation(`${fb.conversationId || ''}|${fb.messageId}`)
+      : null;
     const record = buildFeedbackRecord({
       ...fb,
       uid,
       conversationId: cid,
+      messageKey,
       groups: reportGroupsOf(fb.user)
     });
     appendUsageRecord(record);

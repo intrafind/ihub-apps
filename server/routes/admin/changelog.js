@@ -16,7 +16,8 @@ import {
   isReleaseVersionName,
   normalizeVersion,
   parseReleaseSections,
-  sortVersionsNewestFirst
+  sortVersionsNewestFirst,
+  splitHighlights
 } from '../../utils/releaseNotes.js';
 
 // Next to package.json / version.txt in every layout: the repo root in development, dist/ in a
@@ -36,7 +37,8 @@ async function readReleaseSections(versionDir) {
         .catch(() => '');
     })
   );
-  return parseReleaseSections(files);
+  // The `## Highlights` entry of features.md is the release's summary, not a feature.
+  return splitHighlights(parseReleaseSections(files));
 }
 
 /**
@@ -81,7 +83,8 @@ export async function loadChangelogIndex(releasesDir, installedVersion = {}) {
   const releases = await Promise.all(
     sortVersionsNewestFirst(names).map(async version => {
       const versionDir = join(releasesDir, version);
-      const counts = countEntries(await readReleaseSections(versionDir));
+      const { sections } = await readReleaseSections(versionDir);
+      const counts = countEntries(sections);
       const unreleased = version === UNRELEASED_VERSION;
       return {
         version,
@@ -96,14 +99,14 @@ export async function loadChangelogIndex(releasesDir, installedVersion = {}) {
 }
 
 /**
- * The entries of one release, per section. `null` when the name is not a release directory or the
+ * The entries of one release, per section, and its highlights apart. `null` when the name is not a release directory or the
  * directory has no entries — the caller answers 404 either way. The requested name only selects
  * one of the directories the listing found; the path is built from that listed name, so the
  * request never contributes a path segment.
  *
  * @param {string} releasesDir
  * @param {string} version directory name: `next` or a semver version
- * @returns {Promise<null | { version: string, unreleased: boolean, sections: Record<string, Array<{ id: string, title: string, body: string }>> }>}
+ * @returns {Promise<null | { version: string, unreleased: boolean, highlights: { id: string, title: string, body: string } | null, sections: Record<string, Array<{ id: string, title: string, body: string }>> }>}
  */
 export async function loadChangelogVersion(releasesDir, version) {
   if (!isReleaseVersionName(version)) return null;
@@ -112,7 +115,7 @@ export async function loadChangelogVersion(releasesDir, version) {
   if (!known) return null;
 
   const versionDir = join(releasesDir, known);
-  const parsed = await readReleaseSections(versionDir);
+  const { highlights, sections: parsed } = await readReleaseSections(versionDir);
   if (countEntries(parsed).total === 0) return null;
 
   const sections = {};
@@ -123,7 +126,14 @@ export async function loadChangelogVersion(releasesDir, version) {
       body
     }));
   }
-  return { version: known, unreleased: known === UNRELEASED_VERSION, sections };
+  return {
+    version: known,
+    unreleased: known === UNRELEASED_VERSION,
+    highlights: highlights
+      ? { id: highlights.id, title: highlights.title, body: highlights.body }
+      : null,
+    sections
+  };
 }
 
 function currentVersion() {
@@ -165,7 +175,8 @@ export default function registerAdminChangelogRoutes(
    * GET /api/admin/changelog/:version
    * The release notes of one release — `next` for unreleased changes — split into
    * breaking changes, features and fixes, each an array of `{ id, title, body }` entries with the
-   * body as Markdown.
+   * body as Markdown. `highlights` is the release's summary (`## Highlights` in features.md) as
+   * one such entry, or null; it is not among the features.
    */
   app.get(buildServerPath('/api/admin/changelog/:version'), adminAuth, async (req, res) => {
     const release = await loadChangelogVersion(releasesDir, req.params.version);

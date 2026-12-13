@@ -16,6 +16,7 @@ import PromptVersionsModal from '../components/PromptVersionsModal';
 import { promptErrorMessage } from '../utils/promptErrors';
 import usePromptLauncher from './usePromptLauncher';
 import usePromptPreferences from './usePromptPreferences';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Everything one can do with a prompt in the library, and the dialogs that
@@ -91,7 +92,7 @@ export default function usePromptActions({ onChanged } = {}) {
       });
       if (!result) return null;
       try {
-        await navigator.clipboard.writeText(result.text);
+        await writeClipboardText(result.text);
         recordUsage(prompt.id);
         return true;
       } catch (err) {

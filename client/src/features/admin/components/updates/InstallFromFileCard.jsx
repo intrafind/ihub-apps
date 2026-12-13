@@ -18,7 +18,7 @@ function describeError(error, t) {
   if (status === 413 || (!error.response && error.code !== 'ERR_CANCELED')) {
     return t(
       'admin.updates.uploadRejectedByProxy',
-      'The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of iHub may limit the request size or time. Copy the archive to the server and use "File on the server" instead.',
+      'The upload did not reach the server (HTTP {{status}}). A reverse proxy in front of $t(product.nameShort) may limit the request size or time. Copy the archive to the server and use "File on the server" instead.',
       { status: status || '–' }
     );
   }
@@ -169,7 +169,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
       <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
         {t(
           'admin.updates.installFromFileDesc',
-          'For servers without internet access: download the release archive on another machine and hand it to iHub here. It is verified before anything is changed.'
+          'For servers without internet access: download the release archive on another machine and hand it to $t(product.nameShort) here. It is verified before anything is changed.'
         )}
       </p>
       <p className="mt-3 text-sm text-gray-800 dark:text-gray-200">
@@ -267,7 +267,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
               <button
                 type="submit"
                 disabled={!archive || busy}
-                className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="inline-flex items-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Icon name="upload" size="sm" className="mr-1.5" />
                 {t('admin.updates.uploadAndVerify', 'Upload and verify')}
@@ -318,7 +318,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
                 <button
                   type="submit"
                   disabled={!serverPath.trim() || busy}
-                  className="inline-flex items-center justify-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center px-4 py-2 rounded-md text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {t('admin.updates.verify', 'Verify')}
                 </button>

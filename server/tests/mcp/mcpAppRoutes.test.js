@@ -1,7 +1,16 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { describe, it, expect, jest, beforeAll, afterAll, beforeEach } from '@jest/globals';
+import {
+  describe,
+  it,
+  expect,
+  jest,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach
+} from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 
@@ -100,6 +109,8 @@ const { default: registerMcpAppRoutes, resolveMcpApp } =
 const { default: errorHandler } = await import('../../middleware/errorHandler.js');
 const { startTestStorage } = await import('../helpers/testStorage.js');
 const { default: runLog } = await import('../../services/loop/RunLog.js');
+const { pseudonymise, resetIdentityForTests, setPseudonymKeySource } =
+  await import('../../telemetry/identity.js');
 
 // The real access check looks a run up before it refuses, so it needs storage.
 let storage;
@@ -476,8 +487,12 @@ describe('views embedded in the result of a tool without a declared view', () =>
 });
 
 describe('POST /api/mcp-apps/handshake', () => {
-  it('logs a legacy handshake for admins, naming the server and tool', async () => {
+  afterEach(() => resetIdentityForTests());
+
+  it('Given an admin view on the legacy handshake, When it is logged, Then the line names the server, the tool and the user by pseudonym', async () => {
     logInfo.mockClear();
+    // The pseudonymisation key, as telemetry.js loads it at startup.
+    setPseudonymKeySource(() => 'a'.repeat(64));
     const res = await asUser(
       request(app)
         .post('/api/mcp-apps/handshake')
@@ -492,9 +507,12 @@ describe('POST /api/mcp-apps/handshake', () => {
       appId: 'whiteboard',
       viaToolId: 'excalidraw__create_view',
       serverId: 'excalidraw',
-      tool: 'create_view',
-      userId: 'u1'
+      tool: 'create_view'
     });
+    // The user follows telemetry.spans.userIdMode (pseudonymised by default):
+    // still named, but never by the clear id.
+    expect(entry[1]).not.toHaveProperty('userId');
+    expect(entry[1]['user.hash']).toBe(pseudonymise('u1', 'user'));
   });
 
   it('refuses a caller without access to the app', async () => {

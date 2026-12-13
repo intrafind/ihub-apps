@@ -86,6 +86,9 @@ export function docsNodesContain(nodes, path) {
   return (nodes || []).some(node => node.path === path || docsNodesContain(node.children, path));
 }
 
-/** The admin route of a documentation page, with an optional heading fragment. */
-export const docsRoute = (path, anchor) =>
-  `/admin/docs/${path.split('/').map(encodeURIComponent).join('/')}${anchor ? `#${anchor}` : ''}`;
+/**
+ * The route of a documentation page, with an optional heading fragment. `base` is the viewer's
+ * route: Admin → Documentation (`/admin/docs`) unless another is given (Help: `/help`).
+ */
+export const docsRoute = (path, anchor, base = '/admin/docs') =>
+  `${base}/${path.split('/').map(encodeURIComponent).join('/')}${anchor ? `#${anchor}` : ''}`;

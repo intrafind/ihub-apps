@@ -137,14 +137,59 @@ afterEach(() => {
   delete global.fetch;
 });
 
-test('a framed page does not navigate to the identity provider on its own', async () => {
+test('a framed page with auto-redirect starts the popup sign-in on its own', async () => {
   installServer();
 
   await runGate();
 
-  // The login is shown and waits for a click; nothing was opened or navigated.
+  expect(window.open).toHaveBeenCalledTimes(1);
+  expect(window.open.mock.calls[0][0]).toContain('/embed-auth/complete?challenge=');
+  expect(sessionStorage.getItem('autoRedirect_framed_corp')).not.toBeNull();
+  // The key of the redirect on a page opened directly stays untouched.
+  expect(sessionStorage.getItem('autoRedirect_corp')).toBeNull();
+});
+
+test('an automatic popup the browser blocks leaves the login without an error', async () => {
+  installServer();
+
+  await runGate({ openPopup: false });
+
+  expect(window.open).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('.ag-error')).toBeNull();
   expect(document.querySelector('.ag-btn').textContent).toContain('Corp SSO');
+});
+
+test('a blocked automatic popup is tried again on the next load', async () => {
+  // Somebody allows popups for the site after the block and reloads.
+  installServer();
+  await runGate({ openPopup: false });
+  expect(sessionStorage.getItem('autoRedirect_framed_corp')).toBeNull();
+
+  await runGate();
+
+  expect(window.open).toHaveBeenCalledTimes(1);
+});
+
+test('the automatic popup is not tried again within five minutes', async () => {
+  installServer();
+  sessionStorage.setItem('autoRedirect_framed_corp', String(Date.now()));
+
+  await runGate();
+
   expect(window.open).not.toHaveBeenCalled();
+});
+
+test('a framed attempt does not hold off the redirect of iHub opened directly', async () => {
+  // A frame on the same site shares its sessionStorage with iHub opened directly in that tab.
+  installServer();
+  await runGate();
+  expect(sessionStorage.getItem('autoRedirect_framed_corp')).not.toBeNull();
+
+  await runGate({ framed: false });
+
+  // The redirect branch ran: it notes its own attempt and paints no login.
+  expect(sessionStorage.getItem('autoRedirect_corp')).not.toBeNull();
+  expect(document.querySelector('.ag-btn')).toBeNull();
 });
 
 test('a click opens the popup on the sign-in page with the PKCE challenge and the provider', async () => {

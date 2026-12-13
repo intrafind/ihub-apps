@@ -175,7 +175,7 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
         >
           {t(
             'admin.marketplace.incompatible',
-            'Needs iHub {{requires}}; this server runs {{version}}.',
+            'Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.',
             {
               requires: item.requires,
               version: item.serverVersion || '?'
@@ -195,7 +195,10 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
           disabled={installing || (isInstalled && !hasUpdate) || incompatible}
           title={
             incompatible
-              ? t('admin.marketplace.incompatibleShort', 'Not compatible with this iHub version')
+              ? t(
+                  'admin.marketplace.incompatibleShort',
+                  'Not compatible with this $t(product.nameShort) version'
+                )
               : undefined
           }
           className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-colors ${
@@ -205,7 +208,7 @@ function MarketplaceItemCard({ item, onClick, onAction }) {
                 ? 'border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/20'
                 : hasUpdate
                   ? 'bg-orange-700 text-white hover:bg-orange-800'
-                  : 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50'
+                  : 'bg-action text-white hover:bg-action-hover disabled:opacity-50'
           }`}
         >
           {installing

@@ -327,7 +327,8 @@ function listedDoc(doc) {
     chars: doc.chars,
     origin: doc.provenance?.origin || 'linked',
     ...(doc.url ? { url: doc.url } : {}),
-    ...(doc.snapshotAt ? { snapshotAt: doc.snapshotAt } : {})
+    ...(doc.snapshotAt ? { snapshotAt: doc.snapshotAt } : {}),
+    ...(doc.unavailable ? { unavailable: true } : {})
   };
 }
 

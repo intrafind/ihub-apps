@@ -914,6 +914,7 @@ async function callModel({
     categories,
     mayAsk,
     mayPropose,
+    limits: REVISE_CONTENT_LIMITS[personal ? 'personal' : 'admin'],
     integrationsBlock: integrationsBlock(installed)
   });
 

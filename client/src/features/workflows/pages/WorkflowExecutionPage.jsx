@@ -34,6 +34,7 @@ import { ProjectInputValue } from '../components/ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { answerOf, executionOutputOf } from '../../../../../shared/workflowChatOutput.js';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** The Output setting of the end step an execution finished at, or ''. */
 function endStepOutputSpec(state) {
@@ -366,7 +367,7 @@ function WorkflowExecutionPage() {
   const copyToClipboard = async (fieldKey, value) => {
     const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       setCopiedFields(prev => new Set(prev).add(fieldKey));
       setTimeout(() => {
         setCopiedFields(prev => {

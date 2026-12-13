@@ -5,20 +5,20 @@
   },
   "header": {
     "titleLight": {
-      "en": "iHub",
-      "de": "iHub"
+      "en": "$t(product.nameShort)",
+      "de": "$t(product.nameShort)"
     },
     "titleBold": {
-      "en": " Apps",
-      "de": " Apps"
+      "en": " $t(product.nameAdditive)",
+      "de": " $t(product.nameAdditive)"
     },
     "defaultColor": "rgb(0, 53, 87)",
     "favicon": "/favicon.ico",
     "logo": {
       "url": "/icons/apps-svg-logo.svg",
       "alt": {
-        "en": "iHub Apps Logo",
-        "de": "iHub Apps Logo"
+        "en": "$t(product.name)",
+        "de": "$t(product.name)"
       }
     },
     "tagline": {
@@ -173,8 +173,8 @@
   },
   "appsList": {
     "title": {
-      "en": "iHub Apps",
-      "de": "iHub Apps"
+      "en": "$t(product.name)",
+      "de": "$t(product.name)"
     },
     "subtitle": {
       "en": "Choose an application to start a conversation",
@@ -374,7 +374,7 @@
   "pwa": {
     "enabled": false,
     "name": "$t(product.name)",
-    "shortName": "iHub",
+    "shortName": "$t(product.nameShort)",
     "description": "AI-powered applications platform",
     "themeColor": "#003557",
     "backgroundColor": "#ffffff",
@@ -385,20 +385,5 @@
       "iconApple": "/icons/icon-192.png"
     }
   },
-  "theme": {
-    "primaryColor": "#4f46e5",
-    "primaryDark": "#4338ca",
-    "accentColor": "#10b981",
-    "backgroundColor": "#f5f7f8",
-    "surfaceColor": "#ffffff",
-    "textColor": "#1a1a2e",
-    "textMutedColor": "#6b7280",
-    "darkMode": {
-      "primaryColor": "#4f46e5",
-      "backgroundColor": "#1a1a2e",
-      "surfaceColor": "#16213e",
-      "textColor": "#f5f5f5",
-      "textMutedColor": "#a0a0a0"
-    }
-  }
+  "theme": {}
 }

@@ -14,6 +14,7 @@ import ToolApprovalConfig from '../components/ToolApprovalConfig';
 import AdminSettingsPage from '../components/AdminSettingsPage';
 import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import { makeAdminApiCall } from '../../../api/adminApi';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * The sections load, edit and save on their own and register with the page's save bar
@@ -76,7 +77,7 @@ function SecurityPageContent() {
   const handleCopyEncrypted = async () => {
     if (!encryptedResult) return;
     try {
-      await navigator.clipboard.writeText(encryptedResult);
+      await writeClipboardText(encryptedResult);
       setEncryptMessage({
         type: 'success',
         text: t('admin.system.copiedToClipboard', 'Copied to clipboard!')
@@ -207,7 +208,7 @@ function SecurityPageContent() {
                 className={`inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white ${
                   encryptLoading || !encryptValue
                     ? 'bg-gray-400 cursor-not-allowed'
-                    : 'bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500'
+                    : 'bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring'
                 }`}
               >
                 {encryptLoading ? (
@@ -257,7 +258,7 @@ function SecurityPageContent() {
                     />
                     <button
                       onClick={handleCopyEncrypted}
-                      className="absolute top-2 right-2 inline-flex items-center px-3 py-1 border border-gray-300 dark:border-gray-600 shadow-xs text-xs font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-600 hover:bg-gray-50 dark:hover:bg-gray-500 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                      className="absolute top-2 right-2 inline-flex items-center px-3 py-1 border border-gray-300 dark:border-gray-600 shadow-xs text-xs font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-600 hover:bg-gray-50 dark:hover:bg-gray-500 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                     >
                       <Icon name="clipboard" size="sm" className="mr-1" />
                       {t('admin.system.copyButton', 'Copy')}

@@ -32,9 +32,9 @@
  *   the requested count needs.
  *   A single process keeps Node's own default, which already follows the
  *   container limit.
- * - **Young generation.** Left to Node. Node 24 already sizes it from the
- *   container (64 MB semi-space above 2 GiB), so a larger flag did nothing and
- *   a smaller one only halved it; an admin's `--max-semi-space-size` is still
+ * - **Young generation.** Left to Node. Node 26 already sizes it from the
+ *   container (32 MB semi-space above 2 GiB), so a larger flag did nothing and
+ *   a smaller one only shrank it; an admin's `--max-semi-space-size` is still
  *   passed on and budgeted.
  *
  * Measured on Kubernetes (k3s, no swap, 14 workers, 2,000–2,500 users): a
@@ -89,17 +89,18 @@ const UNLIMITED_THRESHOLD = 2 ** 60;
 
 /**
  * Node's default young generation, in MB, for a container memory limit: V8
- * sizes the semi-space from the memory it may use (16 MB up to 1 GiB, 32 MB up
- * to 2 GiB, 64 MB above), whatever `--max-old-space-size` says. Measured with
- * Node 24.22 in containers: `heap_size_limit` minus the old-space flag.
+ * sizes the semi-space from the memory it may use (8 MB up to 1 GiB, 16 MB up
+ * to 2 GiB, 32 MB above), whatever `--max-old-space-size` says. Measured with
+ * Node 26.15 in containers: `heap_size_limit` minus the old-space flag (Node 24
+ * used twice these sizes).
  *
  * @param {number} limitMb - Container memory limit in MB
  * @returns {number} MB
  */
 export function nodeYoungGenerationMb(limitMb) {
-  if (limitMb <= 1024) return YOUNG_GENERATION_FACTOR * 16;
-  if (limitMb <= 2048) return YOUNG_GENERATION_FACTOR * 32;
-  return YOUNG_GENERATION_FACTOR * 64;
+  if (limitMb <= 1024) return YOUNG_GENERATION_FACTOR * 8;
+  if (limitMb <= 2048) return YOUNG_GENERATION_FACTOR * 16;
+  return YOUNG_GENERATION_FACTOR * 32;
 }
 
 /**
@@ -328,7 +329,8 @@ export const THREAD_YOUNG_GENERATION_MB = 32;
  * The `resourceLimits` of a worker thread (extraction, search, document
  * rendering): its old-space cap and a small young generation. Without the
  * young cap a thread takes Node's container default — a thread capped at
- * 256 MB old space had a 448 MB heap limit in a 4 GB container.
+ * 256 MB old space has a 352 MB heap limit in a 4 GB container (448 MB on
+ * Node 24).
  *
  * @param {number} maxOldGenerationSizeMb - The thread's old-space cap
  * @returns {{maxOldGenerationSizeMb: number, maxYoungGenerationSizeMb: number}}

@@ -11,6 +11,7 @@ import useChats, { useChatPersistence } from '../../../shared/hooks/useChats';
 import useFavorites from '../../../shared/hooks/useFavorites';
 import IHubLogo from '../../../shared/components/IHubLogo';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
 import { rankAppShortcuts, readAppShortcutConfig } from '../../../utils/appShortcuts';
 import { getRecentAppIds } from '../../../utils/recentApps';
 import { pickDefaultChatApp } from '../../../utils/homePage';
@@ -121,7 +122,9 @@ export default function StartPage() {
   const pendingDocument = useMemo(() => readPendingDocument(searchParams), [searchParams]);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
-  const logoAlt = getLocalizedContent(uiConfig?.header?.logo?.alt, currentLanguage) || 'iHub';
+  const logoAlt =
+    localizeUiText(uiConfig?.header?.logo?.alt, currentLanguage, t) ||
+    t('product.nameShort', 'iHub');
 
   if (pendingDocument) {
     return <Navigate to={`/apps?${pendingDocumentQuery(pendingDocument)}`} replace />;
@@ -193,7 +196,7 @@ export default function StartPage() {
         {featuredApps.length > 0 && (
           <div className="mb-7">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
+              <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400">
                 {t('startPage.jumpIntoApp', 'Jump into an app')}
               </h2>
               <button
@@ -237,7 +240,7 @@ export default function StartPage() {
         {/* Pick up where you left off — the viewer's most recent stored chats */}
         {recentChats.length > 0 && (
           <div>
-            <h2 className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mb-3">
+            <h2 className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400 mb-3">
               {t('startPage.pickUpWhereYouLeftOff', 'Pick up where you left off')}
             </h2>
             <div className="flex flex-wrap gap-2">

@@ -66,6 +66,7 @@ import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { zSafeId } from '../validators/common.js';
 import validate from '../validators/validate.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 
 const COMPONENT = 'McpApps';
@@ -380,7 +381,7 @@ export default function registerMcpAppRoutes(app) {
           viaToolId: toolId,
           serverId,
           tool: name,
-          userId: user.id,
+          ...userLogFields(user.id),
           argKeys: Object.keys(args).join(', ')
         });
         return { result: await conn.callToolRaw(name, args) };
@@ -445,7 +446,7 @@ export default function registerMcpAppRoutes(app) {
               appId,
               viaToolId: toolId,
               tool: callName,
-              userId: user.id,
+              ...userLogFields(user.id),
               interactionId
             });
             return conn.callToolRaw(callName, callArgs);
@@ -473,7 +474,7 @@ export default function registerMcpAppRoutes(app) {
         viaToolId: toolId,
         serverId,
         tool: tool._mcp.originalName,
-        userId: user.id
+        ...userLogFields(user.id)
       });
       return res.status(204).end();
     }
@@ -492,7 +493,7 @@ export default function registerMcpAppRoutes(app) {
         viaToolId: toolId,
         serverId,
         uri: isUiResourceUri(uri) ? uri : uri.slice(0, 200),
-        userId: user.id
+        ...userLogFields(user.id)
       });
       const result = await run(conn => conn.readResource(uri));
       const contents = Array.isArray(result?.contents) ? result.contents : [];

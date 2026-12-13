@@ -146,8 +146,8 @@
           "type": "string"
         },
         "description": {
-          "en": "Optional subset of the app's tool ids; omit to use the app's defaults",
-          "de": "Optionale Teilmenge der Tool-IDs der App; weglassen für die Standards der App"
+          "en": "Optional: leave out tool ids. The task starts with the tools and web search switched on in this chat (for another app: the user's defaults for it); this list can only leave some out, never add one",
+          "de": "Optional: Tool-IDs weglassen. Die Aufgabe startet mit den Tools und der Websuche, die in diesem Chat eingeschaltet sind (für eine andere App: den Standards des Nutzers dafür); diese Liste kann nur welche weglassen, nie eines hinzufügen"
         }
       },
       "notify": {

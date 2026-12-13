@@ -844,7 +844,7 @@ export const platformConfigSchema = z
             upload: z.boolean().prefault(true),
             webSearch: z.boolean().prefault(false),
             skills: z.boolean().prefault(false),
-            projects: z.boolean().prefault(false),
+            projects: z.boolean().prefault(true),
             integrations: z
               .array(
                 z
@@ -984,7 +984,9 @@ export const platformConfigSchema = z
           .passthrough()
           .prefault({}),
         retentionDays: z.number().prefault(0),
-        loadAllMaxTokens: z.number().int().positive().prefault(50000),
+        // The admin's upper bound of the load-all budget (tokens). Absent: no cap,
+        // the budget is 40 % of the model's context window (`loadAllBudget`).
+        loadAllMaxTokens: z.number().int().positive().optional(),
         // The knowledge modes users may choose for a project or a chat (#3538);
         // absent offers all. `auto` is always offered.
         knowledgeModes: z.array(z.enum(KNOWLEDGE_MODES)).min(1).optional(),
@@ -1260,7 +1262,23 @@ export const platformConfigSchema = z
     embedAuth: z
       .object({
         enabled: z.boolean().optional(),
-        allowedHostOrigins: z.array(z.string()).optional()
+        allowedHostOrigins: z.array(z.string()).optional(),
+        /**
+         * The host theme bridge (iHub inside iFinder takes iFinder's colours): `follow` takes the
+         * colours a host from `allowedHostOrigins` sends, `ignore` keeps iHub's own. Absent means
+         * `follow`, so no migration adds it.
+         */
+        hostTheme: z.enum(['follow', 'ignore']).optional(),
+        /** Extra font names a host may ask for, besides Lato, Inter, Arial and Helvetica. */
+        hostThemeFonts: z
+          .array(
+            z
+              .string()
+              .trim()
+              .regex(/^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/)
+          )
+          .max(20)
+          .optional()
       })
       .passthrough()
       .optional(),

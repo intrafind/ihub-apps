@@ -3,6 +3,8 @@
 
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
+import { pathSegment } from '../utils/pathSegment';
+import { assertBatchItems } from '../../features/ifinder-browser/contract';
 
 /**
  * The user projects API (`/api/projects`, #1036 spec 1 §5.1).
@@ -127,6 +129,35 @@ export const deleteProject = async (projectId, { deleteCollection = false } = {}
 export const addProjectItem = async (projectId, item) => {
   const data = await call(() => apiClient.post(`${projectPath(projectId)}/items`, item));
   return data;
+};
+
+/**
+ * Link several iFinder documents at once (`POST /api/projects/{projectId}/items`
+ * with `{ items }`, route E5 of the iFinder browser plan). The server checks
+ * that the caller can see each document, names it from iFinder (a sent name is
+ * ignored), skips duplicates and fills up to the project's limit.
+ *
+ * Answers `201` when at least one was added, `200` when nothing was new, and
+ * rejects with `QUOTA_FILES` (413) when there was no room at all, or with
+ * `VALIDATION_FAILED` (400) and nothing written when an entry is invalid.
+ *
+ * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
+ *   or `..` rejects with a `TypeError` and sends nothing.
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items -
+ *   1–200 entries (`assertBatchItems`): no array rejects with a `TypeError`, an empty or
+ *   longer batch with a `RangeError`, and nothing is sent.
+ * @param {Object} [options]
+ * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
+ *   then rejects so that `isAbort(error)` is true.
+ * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the stored project items
+ *   of `added` and `alreadyMember`, in that order (only those of `added` are new); `added`,
+ *   `alreadyMember` and `skipped` name document ids.
+ */
+export const addProjectItems = async (projectId, items, { signal } = {}) => {
+  const path = `${PROJECTS_PATH}/${pathSegment(projectId)}/items`;
+  assertBatchItems(items);
+  return call(() => apiClient.post(path, { items }, { signal }));
 };
 
 /**
@@ -315,6 +346,18 @@ export const updateProjectMembers = (projectId, members) =>
   call(() => apiClient.put(`${projectPath(projectId)}/members`, { members }));
 
 /**
+ * Add members to a project, to the list stored at the moment of the write: a
+ * member it already has keeps their role, and a change made since the caller
+ * read the project stays.
+ *
+ * @param {string} projectId
+ * @param {Array<{type: 'user'|'group'|'everyone', id?: string, role: 'user'|'editor'}>} members
+ * @returns {Promise<Object>} The project with its new member list.
+ */
+export const addProjectMembers = (projectId, members) =>
+  call(() => apiClient.post(`${projectPath(projectId)}/members/_add`, { members }));
+
+/**
  * Users and groups a project can be shared with, and which audiences are open.
  *
  * @param {string} [query] - Search text (users need at least two characters).
@@ -433,38 +476,6 @@ export const fetchProjectChats = async (projectId, { filter = 'all', limit, curs
  */
 export const fetchPickerPages = async () => {
   const data = await call(() => apiClient.get(`${PROJECTS_PATH}/pickers/pages`));
-  return Array.isArray(data?.items) ? data.items : [];
-};
-
-/**
- * Search iFinder for documents to link, with the caller's own rights.
- *
- * @param {string} query
- * @param {{profile?: string, limit?: number}} [options]
- * @returns {Promise<Array<{documentId: string, title: string, mimeType?: string, url?: string}>>}
- */
-/**
- * The iFinder search profiles the caller may search in, as the chat input
- * offers them.
- *
- * @returns {Promise<{profiles: Array<{id: string, name: string, isDefault: boolean}>,
- *   defaultProfile: string|null, fixed: boolean, hint?: string}>}
- */
-export const fetchPickerIFinderProfiles = async () => {
-  const data = await call(() => apiClient.get(`${PROJECTS_PATH}/pickers/ifinder/profiles`));
-  return {
-    profiles: Array.isArray(data?.profiles) ? data.profiles : [],
-    defaultProfile: data?.defaultProfile || null,
-    fixed: data?.fixed === true,
-    ...(data?.hint ? { hint: data.hint } : {})
-  };
-};
-
-export const searchPickerIFinder = async (query, { profile, limit } = {}) => {
-  const params = { q: query, ...(profile ? { profile } : {}), ...(limit ? { limit } : {}) };
-  const data = await call(() =>
-    apiClient.get(`${PROJECTS_PATH}/pickers/ifinder/search`, { params })
-  );
   return Array.isArray(data?.items) ? data.items : [];
 };
 

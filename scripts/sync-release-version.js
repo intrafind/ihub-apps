@@ -132,7 +132,7 @@ async function syncReleaseVersion() {
 
         // Add and commit changes
         execSync(
-          'git add package.json client/package.json server/package.json docs/README.md docs/theme/head.hbs || true'
+          'git add package.json client/package.json server/package.json docs/README.md docs/theme/index.hbs || true'
         );
         execSync(
           `git commit -m "chore: update version to ${version} for release ${releaseTag}

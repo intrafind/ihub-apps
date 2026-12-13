@@ -57,6 +57,29 @@ describe('favoriteItems', () => {
     expect(seen).toEqual([{ storageKey: KEY, favorites: ['summarizer'] }]);
   });
 
+  test('an app favorite saved before its ID was lowercased still matches the app', () => {
+    // A favorite saved before 5.5.2 keeps the old case; the V275 migration lowercased the app.
+    localStorage.setItem(KEY, JSON.stringify(['MyApp', 'myapp', 'chat']));
+    const fav = createFavoriteItemHelpers(KEY);
+    expect(fav.getFavorites()).toEqual(['myapp', 'chat']);
+    expect(fav.isFavorite('myapp')).toBe(true);
+
+    expect(fav.toggleFavorite('myapp')).toBe(false);
+    expect(JSON.parse(localStorage.getItem(KEY))).toEqual(['chat']);
+  });
+
+  test('the Office add-in app favorites are compared in lowercase too', () => {
+    localStorage.setItem('office_favoriteApps', JSON.stringify(['MyApp']));
+    expect(createFavoriteItemHelpers('office_favoriteApps').isFavorite('myapp')).toBe(true);
+  });
+
+  test('other favorite lists keep the case of their IDs', () => {
+    const fav = createFavoriteItemHelpers('ihub_favorite_prompts');
+    fav.toggleFavorite('Prompt-A');
+    expect(fav.getFavorites()).toEqual(['Prompt-A']);
+    expect(fav.isFavorite('prompt-a')).toBe(false);
+  });
+
   test('a corrupted value is treated as no favorites', () => {
     localStorage.setItem(KEY, '{not json');
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -197,6 +220,7 @@ describe('integrationSettings', () => {
       showHeader: false,
       showFooter: false,
       showSidebar: false,
+      hostedMode: false,
       language: null
     });
     // URL parameters still apply to the current render, but nothing is

@@ -494,7 +494,7 @@ function LoggingSettings() {
                         components: { ...prev.components, enabled: e.target.checked }
                       }))
                     }
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t('admin.logging.enableComponentFilter', 'Enable component filtering')}
@@ -512,7 +512,7 @@ function LoggingSettings() {
                 <div className="mb-4 flex gap-2">
                   <button
                     onClick={handleSelectAllComponents}
-                    className="px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md transition-colors"
+                    className="px-3 py-1.5 text-sm bg-action hover:bg-action-hover text-white rounded-md transition-colors"
                   >
                     {t('admin.logging.selectAll', 'Select All')}
                   </button>
@@ -538,7 +538,7 @@ function LoggingSettings() {
                         checked={loggingConfig.components?.filter?.includes(component.id) || false}
                         onChange={() => handleComponentToggle(component.id)}
                         aria-describedby={`logging-component-${component.id}-description`}
-                        className="mt-1 rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                        className="mt-1 rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                       />
                       <div className="ml-3 flex-1">
                         <div className="text-sm font-medium text-gray-900 dark:text-gray-100">
@@ -661,7 +661,7 @@ function LoggingSettings() {
                         file: { ...prev.file, enabled: e.target.checked }
                       }))
                     }
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t('admin.logging.enableFileLogging', 'Enable file logging')}
@@ -748,7 +748,7 @@ function LoggingSettings() {
                     onChange={e =>
                       setAuthDebugConfig(prev => ({ ...prev, enabled: e.target.checked }))
                     }
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                     {t('admin.logging.enableAuthDebug', 'Enable authentication debug logging')}
@@ -764,7 +764,7 @@ function LoggingSettings() {
                         onChange={e =>
                           setAuthDebugConfig(prev => ({ ...prev, maskTokens: e.target.checked }))
                         }
-                        className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                        className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                       />
                       <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                         {t('admin.logging.maskTokens', 'Mask tokens in logs')}
@@ -781,7 +781,7 @@ function LoggingSettings() {
                             redactPasswords: e.target.checked
                           }))
                         }
-                        className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                        className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                       />
                       <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                         {t('admin.logging.redactPasswords', 'Redact passwords in logs')}
@@ -799,7 +799,7 @@ function LoggingSettings() {
                               includeRawData: e.target.checked
                             }))
                           }
-                          className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                          className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                         />
                         <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                           {t('admin.logging.includeRawData', 'Include raw authentication data')}
@@ -833,7 +833,7 @@ function LoggingSettings() {
                                   }
                                 }))
                               }
-                              className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                              className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                             />
                             <span className="ml-2 text-sm text-gray-700 dark:text-gray-300 capitalize">
                               {provider}

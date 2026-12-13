@@ -27,7 +27,7 @@
  */
 import configCache from '../../configCache.js';
 import { getBasePath } from '../../utils/basePath.js';
-import { getLocalizedString } from '../../utils/localize.js';
+import { FALLBACK_PRODUCT_NAME, productName, resolveUiText } from '../../utils/uiTextRefs.js';
 
 /** Route paths, relative to the public base (which already carries the base path). */
 export const MCP_OAUTH_CALLBACK_PATH = '/api/mcp/oauth/callback';
@@ -129,20 +129,20 @@ export function isCimdCapableBase(publicBase) {
 }
 
 /**
- * The display name iHub registers under: the UI title, or "iHub Apps".
+ * The display name iHub registers under: the UI title (by default the product name).
  * @returns {string}
  */
 export function mcpClientName() {
   let title = '';
   try {
-    title = getLocalizedString(configCache.getUI()?.data?.title, 'en', 'en', '');
+    title = resolveUiText(configCache.getUI()?.data?.title, 'en', productName('en'));
   } catch {
     title = '';
   }
   const cleaned = String(title || '')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim();
-  return (cleaned || 'iHub Apps').slice(0, MAX_CLIENT_NAME_LENGTH);
+  return (cleaned || FALLBACK_PRODUCT_NAME).slice(0, MAX_CLIENT_NAME_LENGTH);
 }
 
 /**

@@ -4,6 +4,7 @@
 import 'dotenv/config';
 import { httpFetch } from '../../utils/httpConfig.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { readBoundedBody, MAX_DOWNLOAD_BYTES } from '../../utils/boundedBodyReader.js';
 import OAuthIntegrationBase from './OAuthIntegrationBase.js';
 import { isUnavailableError } from './oauthRefreshError.js';
@@ -134,7 +135,7 @@ class GoogleDriveService extends OAuthIntegrationBase {
       if (isUnavailableError(error)) throw error;
       logger.info('User Google Drive authentication failed', {
         component: 'Google Drive',
-        userId,
+        ...userLogFields(userId),
         providerId,
         error
       });

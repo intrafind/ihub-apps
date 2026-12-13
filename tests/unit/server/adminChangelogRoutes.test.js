@@ -44,7 +44,8 @@ jest.mock('../../../server/utils/installedVersionStore.js', () => {
 });
 
 import registerAdminChangelogRoutes, {
-  loadChangelogIndex
+  loadChangelogIndex,
+  loadChangelogVersion
 } from '../../../server/routes/admin/changelog.js';
 
 let releasesDir;
@@ -181,5 +182,52 @@ describe('GET /api/admin/changelog/:version', () => {
       const response = await request(app).get(`/api/admin/changelog/${name}`);
       expect(response.status).toBe(404);
     }
+  });
+});
+
+describe('highlights', () => {
+  let dir;
+
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'ihub-releases-highlights-'));
+    mkdirSync(path.join(dir, '5.7.1'));
+    writeFileSync(
+      path.join(dir, '5.7.1', 'features.md'),
+      '# Features — 5.7.1\n\n## Highlights\n\n- **Big one.** [Read](#chat-big-one)\n\n## Chat: big one\n\nBody.\n'
+    );
+    mkdirSync(path.join(dir, '5.7.0'));
+    writeFileSync(
+      path.join(dir, '5.7.0', 'features.md'),
+      '# Features — 5.7.0\n\n## Highlights\n\nA summary and nothing else.\n'
+    );
+  });
+
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('come apart from the features and are not counted as one', async () => {
+    const release = await loadChangelogVersion(dir, '5.7.1');
+
+    expect(release.highlights).toEqual({
+      id: 'highlights',
+      title: 'Highlights',
+      body: '- **Big one.** [Read](#chat-big-one)'
+    });
+    expect(release.sections.features.map(entry => entry.id)).toEqual(['chat-big-one']);
+
+    const [listed] = await loadChangelogIndex(dir);
+    expect(listed.version).toBe('5.7.1');
+    expect(listed.counts).toEqual({ total: 1, breakingChanges: 0, features: 1, fixes: 0 });
+  });
+
+  test('alone do not make a release worth listing', async () => {
+    expect(await loadChangelogVersion(dir, '5.7.0')).toBeNull();
+    expect((await loadChangelogIndex(dir)).map(release => release.version)).toEqual(['5.7.1']);
+  });
+
+  test('are null for a release without them', async () => {
+    const response = await request(app).get('/api/admin/changelog/5.5.7');
+    expect(response.body.highlights).toBeNull();
   });
 });

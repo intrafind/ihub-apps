@@ -34,23 +34,23 @@ function scopeDescriptions(t) {
     ),
     'mcp:tools:read': t(
       'integrations.page.connections.scopes.mcpToolsRead',
-      'List the iHub tools available to you'
+      'List the $t(product.nameShort) tools available to you'
     ),
     'mcp:tools:call': t(
       'integrations.page.connections.scopes.mcpToolsCall',
-      'Run iHub tools on your behalf'
+      'Run $t(product.nameShort) tools on your behalf'
     ),
     'mcp:apps:invoke': t(
       'integrations.page.connections.scopes.mcpAppsInvoke',
-      'Run iHub apps on your behalf'
+      'Run $t(product.nameShort) apps on your behalf'
     ),
     'mcp:workflows:run': t(
       'integrations.page.connections.scopes.mcpWorkflowsRun',
-      'Run iHub workflows on your behalf'
+      'Run $t(product.nameShort) workflows on your behalf'
     ),
     'mcp:resources:read': t(
       'integrations.page.connections.scopes.mcpResourcesRead',
-      'Read iHub sources and skills available to you'
+      'Read $t(product.nameShort) sources and skills available to you'
     )
   };
 }
@@ -129,7 +129,7 @@ export default function ConnectedAppsCard({ connections = [], busy = false, onDi
               <p className="text-gray-600 dark:text-gray-400 text-sm">
                 {t(
                   'integrations.page.connections.description',
-                  'Applications you have allowed to access iHub Apps as you.'
+                  'Applications you have allowed to access $t(product.name) as you.'
                 )}
               </p>
             </div>

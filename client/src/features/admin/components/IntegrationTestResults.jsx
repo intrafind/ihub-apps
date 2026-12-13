@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * Renders the step-by-step result of an integration connection test
@@ -47,7 +48,7 @@ function CopyButton({ value, label }) {
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -238,7 +239,7 @@ function IntegrationTestResults({ title, result }) {
       {(request?.curl || jwt?.token) && (
         <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 bg-gray-50 dark:bg-gray-900/50 border-t border-gray-200 dark:border-gray-700">
           <span className="text-xs text-gray-500 dark:text-gray-400">
-            {t('admin.iFinder.testResults.reproduce', 'Reproduce outside iHub:')}
+            {t('admin.iFinder.testResults.reproduce', 'Reproduce outside $t(product.nameShort):')}
           </span>
           {request?.curl && (
             <CopyButton

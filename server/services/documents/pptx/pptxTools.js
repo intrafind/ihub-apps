@@ -24,6 +24,7 @@ import { applySlideChanges } from './pptxEdit.js';
 import { applyTemplateToPptxSpec, templateBundleFor } from '../templates/applyTemplate.js';
 import {
   loadUploadedFileOriginal,
+  PDF_FILE_MIME,
   PPTX_FILE_MIME,
   userTemplateUploadsAllowed
 } from '../templateFiles.js';
@@ -310,5 +311,104 @@ export async function runEditPptx(params) {
     return editResultOf(result, parsedChanges.length + edits.length + (params.set ? 1 : 0));
   } catch (error) {
     return toolFailure(error, 'The presentation could not be changed.');
+  }
+}
+
+/** Most pages `view_pdf_pages` shows in one call: one image of two rows of two. */
+export const VIEW_PDF_MAX_PAGES = 4;
+
+/**
+ * The page numbers asked for: "1-4", "5,7", "3", a number or a list of them;
+ * the first {@link VIEW_PDF_MAX_PAGES} pages when nothing is asked.
+ *
+ * @param {*} value
+ * @returns {number[]} Unique, in the order asked, at most {@link VIEW_PDF_MAX_PAGES}.
+ * @throws {GeneratedFileError} `invalid` when the value names no page.
+ */
+export function pageNumbersOf(value) {
+  if (value === undefined || value === null || value === '') {
+    return Array.from({ length: VIEW_PDF_MAX_PAGES }, (_, i) => i + 1);
+  }
+  const parts = Array.isArray(value) ? value.map(String) : String(value).split(',');
+  const numbers = [];
+  for (const part of parts) {
+    const range = /^\s*(\d{1,4})\s*(?:[-–]\s*(\d{1,4})\s*)?$/.exec(part);
+    if (!range) {
+      throw new GeneratedFileError(
+        `"pages" must name pages like "1-4", "5,7" or "3", not "${String(part).slice(0, 20)}".`,
+        'invalid'
+      );
+    }
+    const from = Number(range[1]);
+    const to = range[2] ? Number(range[2]) : from;
+    for (let page = from; page <= to && numbers.length <= VIEW_PDF_MAX_PAGES; page += 1) {
+      if (page >= 1 && !numbers.includes(page)) numbers.push(page);
+    }
+  }
+  if (!numbers.length) throw new GeneratedFileError('"pages" names no page.', 'invalid');
+  return numbers.slice(0, VIEW_PDF_MAX_PAGES);
+}
+
+const pageList = numbers =>
+  numbers.length > 2 && numbers.every((n, i) => i === 0 || n === numbers[i - 1] + 1)
+    ? `${numbers[0]}–${numbers[numbers.length - 1]}`
+    : numbers.join(', ');
+
+/**
+ * `view_pdf_pages`: pages of a PDF the user uploaded, as one image for the
+ * model (the image-lift seam turns `imageData` into a vision message), so it
+ * sees the design of a document it is asked to recreate. Rendered in the
+ * extraction pool's thread, as the file is the user's.
+ *
+ * @param {Object} params - Tool arguments plus the trusted context (`user`, `chatId`).
+ * @returns {Promise<Object>}
+ */
+export async function runViewPdfPages(params) {
+  try {
+    const asked = pageNumbersOf(params.pages);
+    const uploaded = await loadUploadedFileOriginal({
+      fileId: params.fileId,
+      mimeTypes: [PDF_FILE_MIME],
+      user: params.user,
+      chatId: params.chatId,
+      parameter: 'fileId'
+    });
+    const { renderPdfPageSheet } = await import('../../projects/extractionPool.js');
+    const sheet = await renderPdfPageSheet(uploaded.buffer, asked);
+    if (!sheet.rendered.length) {
+      return {
+        success: false,
+        error: `"${uploaded.name}" has ${sheet.pages} page${sheet.pages === 1 ? '' : 's'}; there is no page ${pageList(asked)}.`
+      };
+    }
+    const shown = pageList(sheet.rendered);
+    const next = sheet.rendered[sheet.rendered.length - 1] + 1;
+    const last = Math.min(sheet.pages, next + VIEW_PDF_MAX_PAGES - 1);
+    const more =
+      next <= sheet.pages
+        ? ` Call it again with pages "${next === last ? next : `${next}-${last}`}" for the next ones.`
+        : '';
+    return {
+      success: true,
+      pages: sheet.rendered,
+      pageCount: sheet.pages,
+      message: `Page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages} of "${uploaded.name}"${sheet.rendered.length > 1 ? ', two a row, left to right and top to bottom' : ''}.${more}`,
+      imageData: {
+        type: 'image',
+        base64: sheet.base64,
+        format: 'image/png',
+        filename: `${uploaded.name} — page${sheet.rendered.length === 1 ? '' : 's'} ${shown} of ${sheet.pages}`
+      }
+    };
+  } catch (error) {
+    const failure = toolFailure(error, 'The PDF pages could not be shown.');
+    if (failure.error === 'The PDF pages could not be shown.') {
+      // Not the model's mistake: a PDF pdfium cannot read, or the extraction thread failed.
+      logger.warn('PDF pages could not be rendered', {
+        component: 'PptxService',
+        errorType: error?.code || error?.name || 'Error'
+      });
+    }
+    return failure;
   }
 }

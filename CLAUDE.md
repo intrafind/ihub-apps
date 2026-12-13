@@ -85,6 +85,16 @@ Full rules: `docs/observability-guidelines.md` (use the `observability-design` s
 - Privacy: no prompts, completions, queries, tool arguments, titles, file names, URL queries, clear-text identities, secrets or raw provider error messages on any span, metric or log line. Content only through the opt-in content events.
 - Tests assert the labels/attributes and the privacy default; new signals go into the reference in `docs/telemetry.md`.
 
+### Show the Change in the PR ⚠️
+
+Full how-to: `docs/walkthroughs.md`; the PR body section: `pr-handling-guidelines` skill. Short form:
+
+- Every PR that changes what a user or admin sees adds or updates a walkthrough journey under `tests/walkthrough/` (`*.walkthrough.js`, built on `tests/walkthrough/kit.js`). A PR with nothing visible says so in one line instead.
+- CI (`.github/workflows/walkthrough.yml`) plays it and publishes the screens and, for a flow of more than one step, a captioned video as the PR's workflow artifact `walkthrough-pr-<number>`. Nothing is committed.
+- Looks: light desktop always; phone (390×844) when the layout changes; dark and German when colours or texts change.
+- The PR body gets a "Screens and video" section: the run link and artifact name, one line per screen, the video's chapters.
+- Look at your own screens (`npm run test:walkthrough -- <file>`, then open the PNGs) before asking for review, and fix what you see: cut-off text, overlaps, untranslated strings, a wrong state.
+
 ### Breaking Changes
 
 **Always ask the user before implementing backward compatibility shims.** Describe what breaks (endpoints, fields, data shapes), let them choose compat vs clean break. Never silently add compat wrappers or deprecated re-exports.
@@ -132,9 +142,19 @@ Every source file (`.js`, `.jsx`, `.cjs`, `.mjs`, `.ts`, `.tsx`, `.css`, `.sh`, 
 
 Add it to new files with `reuse annotate --copyright="IntraFind Software AG" --license=LicenseRef-iHub-Apps --exclude-year --single-line <file>` (CSS: omit `--single-line`; the tool then writes a `/* */` block, which you can compact to two lines). Files that cannot hold a comment (JSON, images, fonts, Markdown) are covered by glob in `REUSE.toml`; third-party code keeps its own notice and SPDX id there, with its text in `LICENSES/`. CI runs `reuse lint` (`.github/workflows/reuse.yml`). Bulk annotation commits belong in `.git-blame-ignore-revs` (`git config blame.ignoreRevsFile .git-blame-ignore-revs`).
 
+### Writing Docs and Release Notes ⚠️
+
+Full rules: `docs/documentation-guidelines.md` (readers, plain English, formatting, templates, screenshots). Short form:
+
+- **One main reader** per page and per release note entry: users, admins, operators or developers. Pages say it in front matter (`audience`, `type`); entries in a label line (`**For:** users · **Available:** on by default`).
+- **Outcome first.** The first sentence says what the reader gets or must do, in words a non-technical reader understands. How it works inside comes last or not at all; no internal names (run ledger, steer, worker thread, event loop, class or module names).
+- **Plain English for non-native readers:** sentences of 25 words at most, active voice, "you", present tense, the words of the UI and `docs/glossary.md`. "Returns", not "answers", for an API.
+- **UI path first, key second:** **Admin → Features → Personal apps** (`features.userApps`), with the admin page names from the guidelines' table. Users' docs name no keys.
+- **Screenshots** for every visible change: cropped, light theme, demo data, alt text, taken with `scripts/docs-screenshot.mjs` against the e2e server. Release-note screenshots go to `docs/assets/screenshots/releases/` and are never overwritten.
+
 ### Release Changelog
 
-Any change visible to admins or end users gets an entry in `docs/releases/next/` — use the `/document-feature` skill, which also decides when _not_ to write one (a fix to a feature that has not shipped yet, a near-duplicate of an existing entry). Never write into a numbered `docs/releases/<version>/` directory: the release pipeline creates those from `next/` when a tag is cut. Pure refactors, dependency bumps, and test-only changes get no entry.
+Any change visible to users, admins, operators or API developers gets an entry in `docs/releases/next/` — use the `/document-feature` skill, which also decides when _not_ to write one (a fix to a feature that has not shipped yet, a near-duplicate of an existing entry). Entries follow the templates in the guidelines: a feature body of about 120 words at most, a fix about 60, details in `docs/` behind a **Learn more** link. Anything that removes something, changes a default, access or approvals, or needs an admin to act is a **breaking change** with **Affects you if**, **What to do** and **If you do nothing** — never a bullet inside a feature. Never write into a numbered `docs/releases/<version>/` directory: the release pipeline creates those from `next/` when a tag is cut. Pure refactors, dependency bumps, and test-only changes get no entry.
 
 ### Documentation
 

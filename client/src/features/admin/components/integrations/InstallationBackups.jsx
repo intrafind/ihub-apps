@@ -48,7 +48,7 @@ function InstallationBackups({ instance, onRequest, busy = false, cardClassName,
       <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
         {t(
           'admin.integrations.migration.backups.help',
-          'iHub keeps a backup before every migration and at every version a multi-step update passes. Reverting puts back the definition of that version, the installation’s values and action policy, the bindings of its apps and its marketplace entry together.'
+          '$t(product.nameShort) keeps a backup before every migration and at every version a multi-step update passes. Reverting puts back the definition of that version, the installation’s values and action policy, the bindings of its apps and its marketplace entry together.'
         )}
       </p>
       <ul className="divide-y divide-gray-200 dark:divide-gray-700">

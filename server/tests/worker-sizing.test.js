@@ -31,9 +31,9 @@ test('a 4 GiB pod with four CPUs runs two workers with a heap limit each', () =>
   });
   assert.equal(sizing.workers, 2);
   assert.equal(sizing.workersSource, 'memory limit');
-  // (4096 − 160) / 2 = 1968 → 1968 − 850 non-heap − 3 × 64 young (Node's default) = 926
-  assert.equal(sizing.heapMb, 926);
-  assert.equal(sizing.youngMb, 192);
+  // (4096 − 160) / 2 = 1968 → 1968 − 850 non-heap − 3 × 32 young (Node's default) = 1022
+  assert.equal(sizing.heapMb, 1022);
+  assert.equal(sizing.youngMb, 96);
   assert.equal(sizing.heapSource, 'memory limit');
   assert.equal(sizing.limitMb, 4096);
   assert.equal(sizing.fits, true);
@@ -98,8 +98,8 @@ test('an explicit WORKERS wins; the heap still follows the limit', () => {
   });
   assert.equal(sizing.workers, 3);
   assert.equal(sizing.workersSource, 'env');
-  // (4096 − 160) / 3 = 1312 → 1312 − 850 − 192 (Node's default young generation) = 270
-  assert.equal(sizing.heapMb, 270);
+  // (4096 − 160) / 3 = 1312 → 1312 − 850 − 96 (Node's default young generation) = 366
+  assert.equal(sizing.heapMb, 366);
   assert.equal(sizing.fits, false, '1312 MB is below the 1700 MB a worker needs');
 });
 
@@ -123,7 +123,7 @@ test('an explicit WORKERS that does not fit gets what is left and a warning', ()
     cpus: 8,
     heapFlagSet: false
   });
-  assert.deepEqual([lab.fits, lab.heapMb], [false, 296]);
+  assert.deepEqual([lab.fits, lab.heapMb], [false, 392]);
 });
 
 test('14 workers do not fit into 18 GiB and fit into 24 GiB (the k3s lab)', () => {
@@ -136,14 +136,14 @@ test('14 workers do not fit into 18 GiB and fit into 24 GiB (the k3s lab)', () =
     });
   // (18432 − 160) / 14 = 1305 < 1700: OOM-killed under load.
   const small = sized(18432);
-  assert.deepEqual([small.fits, small.shareMb, small.heapMb], [false, 1305, 263]);
+  assert.deepEqual([small.fits, small.shareMb, small.heapMb], [false, 1305, 359]);
   assert.match(
     describeWorkerSizing(small).message,
     /14 workers do not fit into the memory limit: 1305 MB each, a worker needs 1700 MB\. At most 10 worker\(s\) fit into 18432 MB; 14 workers need 23960 MB\. Lower WORKERS or raise the limit/
   );
   // (24576 − 160) / 14 = 1744 ≥ 1700: ran without OOM.
   const big = sized(24576);
-  assert.deepEqual([big.fits, big.shareMb, big.heapMb], [true, 1744, 702]);
+  assert.deepEqual([big.fits, big.shareMb, big.heapMb], [true, 1744, 798]);
   assert.doesNotMatch(describeWorkerSizing(big).message, /do not fit/);
 });
 
@@ -210,10 +210,10 @@ test('the workers get the heap flag after the primary’s own flags', () => {
 });
 
 test('the young generation is Node’s default for the container, never a flag of ours', () => {
-  // Measured with Node 24.22 in containers: heap_size_limit − --max-old-space-size.
+  // Measured with Node 26.15 in containers: heap_size_limit − --max-old-space-size.
   assert.deepEqual(
     [768, 1024, 1100, 2048, 2100, 4096, 8192].map(nodeYoungGenerationMb),
-    [48, 48, 96, 96, 192, 192, 192]
+    [24, 24, 48, 48, 96, 96, 96]
   );
   const sizing = decideWorkerSizing({
     explicitWorkers: 6,
@@ -221,8 +221,8 @@ test('the young generation is Node’s default for the container, never a flag o
     cpus: 16,
     heapFlagSet: false
   });
-  assert.equal(sizing.heapMb, 2021 - 850 - 192);
-  assert.deepEqual(workerExecArgv(sizing, []), ['--max-old-space-size=979']);
+  assert.equal(sizing.heapMb, 2021 - 850 - 96);
+  assert.deepEqual(workerExecArgv(sizing, []), ['--max-old-space-size=1075']);
 });
 
 test('an admin semi-space flag is passed on and budgeted', () => {
@@ -260,8 +260,8 @@ test('an admin heap flag that leaves too little room does not fit', () => {
       memoryLimit: () => 8192 * MiB,
       availableParallelism: () => 8
     });
-  // (8192 − 160) / 4 = 2008; 1038 + 192 young + 850 non-heap = 2080 > 2008.
-  const tight = sized('--max-old-space-size=1038', 4);
+  // (8192 − 160) / 4 = 2008; 1134 + 96 young + 850 non-heap = 2080 > 2008.
+  const tight = sized('--max-old-space-size=1134', 4);
   assert.deepEqual([tight.fits, tight.heapMb, tight.workerNeedsMb], [false, null, 2080]);
   assert.match(
     describeWorkerSizing(tight).message,
@@ -270,7 +270,7 @@ test('an admin heap flag that leaves too little room does not fit', () => {
   // --max-heap-size is the whole heap: 1000 + 850 ≤ 2008.
   assert.equal(sized('--max-heap-size=1000', 4).fits, true);
   assert.equal(sized('--max-old-space-size=700', 4).fits, true);
-  // A single process has no primary to reserve for: 8192 ≥ 6000 + 192 + 850 is false.
+  // A single process has no primary to reserve for: 8192 ≥ 7500 + 96 + 850 is false.
   assert.equal(sized('--max-old-space-size=7500', 1).fits, false);
   assert.equal(sized('--max-old-space-size=6000', 1).fits, true);
 });
@@ -286,9 +286,9 @@ test('the decision is logged with its inputs', () => {
   );
   assert.equal(
     line.message,
-    'Worker sizing: 2 worker(s) (memory limit), heap per worker 926 MB (memory limit)'
+    'Worker sizing: 2 worker(s) (memory limit), heap per worker 1022 MB (memory limit)'
   );
-  assert.equal(line.youngGenerationMb, 192);
+  assert.equal(line.youngGenerationMb, 96);
   assert.equal(line.shareMb, 1968);
   assert.equal(line.memoryLimitMb, 4096);
   assert.equal(line.cpus, 4);

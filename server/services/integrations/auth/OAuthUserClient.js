@@ -337,13 +337,21 @@ function clientAuthMethodFor(context) {
   );
 }
 
-/** Read an error answer of a token endpoint without trusting its shape. */
-async function tokenErrorFrom(response) {
-  let body = null;
-  try {
-    body = typeof response.json === 'function' ? await response.json() : null;
-  } catch {
-    body = null;
+/**
+ * Read an error answer of a token endpoint without trusting its shape.
+ *
+ * @param {Object} response - The fetch response
+ * @param {Object|null} [parsed] - Its body, when already read (GitHub answers
+ *   a refused exchange with HTTP 200 and an `error` body)
+ */
+async function tokenErrorFrom(response, parsed) {
+  let body = parsed ?? null;
+  if (parsed === undefined) {
+    try {
+      body = typeof response.json === 'function' ? await response.json() : null;
+    } catch {
+      body = null;
+    }
   }
   const errorCode = typeof body?.error === 'string' ? body.error : undefined;
   const errorDescription =
@@ -397,6 +405,8 @@ export async function tokenRequest({ context, params }) {
     });
   }
   if (!raw || typeof raw.access_token !== 'string' || !raw.access_token) {
+    // A refusal sent with HTTP 200 (GitHub): name its `error` like any other.
+    if (typeof raw?.error === 'string' && raw.error) throw await tokenErrorFrom(response, raw);
     throw new OAuthTokenError('Token response without an access_token', {
       status: response.status
     });

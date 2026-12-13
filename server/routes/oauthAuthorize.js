@@ -9,9 +9,11 @@ import { logAudit } from '../services/AuditLogService.js';
 import { generateCode, storeCode } from '../utils/authorizationCodeStore.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { verifyJwt } from '../utils/tokenService.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import { currentSessionGroups } from '../utils/sessionGroups.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { hasConsent, grantConsent } from '../utils/consentStore.js';
 import { issueConsentTicket, verifyConsentTicket } from '../utils/consentTicket.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
@@ -461,9 +463,14 @@ async function resolveSessionUser(platform, token) {
   const decoded = token ? verifyJwt(token) : null;
   if (!decoded?.sub) return { user: null, unavailable: false };
 
-  const state = await tokenUserState(platform, decoded);
+  const { state, record } = await tokenUser(platform, decoded);
   return {
-    user: state === 'active' ? decoded : null,
+    // With the groups users.json assigns now, not those of the cookie, so a
+    // grant starts from the current ones (utils/sessionGroups.js).
+    user:
+      state === 'active'
+        ? { ...decoded, ...currentSessionGroups(decoded, record, platform.auth) }
+        : null,
     unavailable: state === 'unavailable'
   };
 }
@@ -708,7 +715,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] User denied by client group allowlist', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-store');
@@ -736,6 +743,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
           userName: currentUser.name || '',
           userUsername: currentUser.username || '',
           userGroups: currentUser.groups || [],
+          userManualGroups: currentUser.manualGroups,
           scopes: requestedScopes,
           codeChallenge: code_challenge || '',
           codeChallengeMethod: code_challenge_method || 'S256',
@@ -750,7 +758,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] Code issued (trusted client)', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         return res.redirect(callbackUrl.toString());
       }
@@ -768,6 +776,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
           userName: currentUser.name || '',
           userUsername: currentUser.username || '',
           userGroups: currentUser.groups || [],
+          userManualGroups: currentUser.manualGroups,
           scopes: requestedScopes,
           codeChallenge: code_challenge || '',
           codeChallengeMethod: code_challenge_method || 'S256',
@@ -782,7 +791,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         logger.info('[OAuth Authorize] Code issued (remembered consent)', {
           component: 'OAuthAuthorize',
           clientId: client_id,
-          userId: currentUser.sub
+          ...userLogFields(currentUser.sub)
         });
         return res.redirect(callbackUrl.toString());
       }
@@ -814,7 +823,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
       logger.info('[OAuth Authorize] Showing consent screen', {
         component: 'OAuthAuthorize',
         clientId: client_id,
-        userId: currentUser.sub
+        ...userLogFields(currentUser.sub)
       });
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
@@ -951,6 +960,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
         userName: currentUser.name || '',
         userUsername: currentUser.username || '',
         userGroups: currentUser.groups || [],
+        userManualGroups: currentUser.manualGroups,
         scopes: requestedScopes,
         codeChallenge,
         codeChallengeMethod,
@@ -1009,7 +1019,7 @@ export default function registerOAuthAuthorizeRoutes(app) {
       logger.info('[OAuth Authorize] Authorization code issued', {
         component: 'OAuthAuthorize',
         clientId: client_id,
-        userId: currentUser.sub
+        ...userLogFields(currentUser.sub)
       });
       return res.redirect(callbackUrl.toString());
     } catch (error) {

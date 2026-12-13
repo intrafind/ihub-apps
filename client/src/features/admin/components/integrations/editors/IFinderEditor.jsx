@@ -58,6 +58,14 @@ const ADVANCED_KEYS = Object.freeze([
   'facetsEndpoint'
 ]);
 
+/**
+ * Install fields of the iFinder search page inside iHub (`/search`), shown
+ * in a section of their own with the definition's titles and help texts.
+ * The colours and the web UI address only matter once the page is on.
+ */
+const SEARCH_PAGE_KEY = 'searchUiEnabled';
+const SEARCH_PAGE_DETAIL_KEYS = Object.freeze(['searchUiColors', 'searchUiUrl']);
+
 /** The URL iHub would publish as its issuer, as `server/routes/wellKnown.js` derives it. */
 function detectedIssuer() {
   if (typeof window === 'undefined') return '';
@@ -76,7 +84,7 @@ function detectedIssuer() {
  * pair with the effective issuer and the iFinder settings to copy, the
  * private key, algorithm, lifetime, issuer, audience, scope and the user
  * identity sent to iFinder, or the token exchange settings); search profiles;
- * advanced paths and limits; who may use it; the actions.
+ * the search page inside iHub; advanced paths and limits; who may use it; the actions.
  *
  * **Test connection** runs the connector's diagnostics against the unsaved
  * values (`POST …/installed/ifinder/_test`) as the signed-in admin.
@@ -137,6 +145,20 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
     [definition]
   );
   const advancedFields = ADVANCED_KEYS.map(key => fieldByKey[key]).filter(Boolean);
+  const searchPageField = fieldByKey[SEARCH_PAGE_KEY];
+  const searchPageDetailFields = SEARCH_PAGE_DETAIL_KEYS.map(key => fieldByKey[key]).filter(
+    Boolean
+  );
+  const renderInstallField = field => (
+    <ConfigFieldInput
+      key={field.key}
+      field={field}
+      value={values[field.key] ?? ''}
+      onChange={value => setValue(field.key, value)}
+      language={lang}
+      error={errors[field.key]}
+    />
+  );
   const privateKeyField = fieldByKey.privateKeyRef;
 
   const setValue = (key, value) => setValues(prev => ({ ...prev, [key]: value }));
@@ -348,7 +370,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               <p className="text-sm text-indigo-700 dark:text-indigo-300 mt-1">
                 {t(
                   `${K}.info.description`,
-                  'Every call runs as the signed-in user: iHub signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection.'
+                  'Every call runs as the signed-in user: $t(product.nameShort) signs a JWT for the user, or exchanges the user’s sign-in token at a shared OIDC provider. iAssistant runs on this connection.'
                 )}
               </p>
             </div>
@@ -400,7 +422,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               {AUTH_MODES.map(mode => (
                 <option key={mode} value={mode}>
                   {mode === 'ihubSigned'
-                    ? t(`${K}.authMode.ihubSigned`, 'iHub signs the token')
+                    ? t(`${K}.authMode.ihubSigned`, '$t(product.nameShort) signs the token')
                     : t(`${K}.authMode.oidcTokenExchange`, 'Shared OIDC provider (token exchange)')}
                 </option>
               ))}
@@ -409,11 +431,11 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               {isExchangeMode
                 ? t(
                     `${K}.authMode.oidcTokenExchangeHelp`,
-                    'iHub and iFinder share one OIDC provider. iHub keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to iHub through that provider; background runs use the stored refresh token.'
+                    '$t(product.nameShort) and iFinder share one OIDC provider. $t(product.nameShort) keeps the sign-in token of each user and exchanges it at the provider for a token for iFinder. Users must sign in to $t(product.nameShort) through that provider; background runs use the stored refresh token.'
                   )
                 : t(
                     `${K}.authMode.ihubSignedHelp`,
-                    'iHub signs the iFinder token itself, with a private key or the iHub OIDC key pair. iFinder trusts iHub as the issuer.'
+                    '$t(product.nameShort) signs the iFinder token itself, with a private key or the $t(product.nameShort) OIDC key pair. iFinder trusts $t(product.nameShort) as the issuer.'
                   )}
             </p>
           </div>
@@ -441,13 +463,13 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
                     htmlFor="ifinder-use-oidc-key-pair"
                     className="text-sm text-gray-900 dark:text-gray-100"
                   >
-                    {t(`${K}.useOidcKeyPair`, 'Sign with the iHub OIDC key pair')}
+                    {t(`${K}.useOidcKeyPair`, 'Sign with the $t(product.nameShort) OIDC key pair')}
                   </label>
                 </div>
                 <p id="ifinder-use-oidc-key-pair-help" className={`${HELP_CLASS} ml-6`}>
                   {t(
                     `${K}.useOidcKeyPairHelp`,
-                    'Tokens are signed with the RSA key of the iHub OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust iHub as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.'
+                    'Tokens are signed with the RSA key of the $t(product.nameShort) OIDC server. iFinder validates them through JWKS discovery (/.well-known/jwks.json); no key has to be distributed. Prerequisite: your iFinder instance must already trust $t(product.nameShort) as a JWT issuer via its JWKS endpoint (/.well-known/jwks.json). Without this iFinder-side configuration the connection fails with a 401 error.'
                   )}
                 </p>
                 <FieldError message={errors.useOidcKeyPair} />
@@ -555,7 +577,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
               <p id="ifinder-default-search-profile-help" className={HELP_CLASS}>
                 {t(
                   `${K}.defaultSearchProfileHelp`,
-                  'The search profile a chat searches until the user picks another one.'
+                  'The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.'
                 )}
               </p>
             </div>
@@ -609,6 +631,20 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
           </div>
         </EditorSection>
 
+        {searchPageField && (
+          <EditorSection
+            id="ifinder-search-page"
+            title={t(`${K}.searchPageSection`, 'iFinder inside $t(product.nameShort)')}
+            description={t(
+              `${K}.searchPageSectionHelp`,
+              "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar."
+            )}
+          >
+            {renderInstallField(searchPageField)}
+            {values[SEARCH_PAGE_KEY] === true && searchPageDetailFields.map(renderInstallField)}
+          </EditorSection>
+        )}
+
         {advancedFields.length > 0 && (
           <EditorSection id="ifinder-advanced" title={t(`${K}.advancedSection`, 'Advanced')}>
             <button
@@ -623,16 +659,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
             </button>
             {showAdvanced && (
               <div id="ifinder-advanced-fields" className="space-y-3">
-                {advancedFields.map(field => (
-                  <ConfigFieldInput
-                    key={field.key}
-                    field={field}
-                    value={values[field.key] ?? ''}
-                    onChange={value => setValue(field.key, value)}
-                    language={lang}
-                    error={errors[field.key]}
-                  />
-                ))}
+                {advancedFields.map(renderInstallField)}
               </div>
             )}
           </EditorSection>

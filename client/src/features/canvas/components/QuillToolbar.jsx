@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import CanvasVoiceInput from './CanvasVoiceInput';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { htmlToPlainText } from '../../../utils/htmlText';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import './QuillToolbar.css';
 
 const QuillToolbar = ({
@@ -169,7 +170,7 @@ const QuillToolbar = ({
             {/* Text style dropdown */}
             <div className="relative">
               <select
-                className="modern-select bg-white border border-gray-300 rounded-sm px-3 h-8 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                className="modern-select bg-white border border-gray-300 rounded-sm px-3 h-8 text-sm focus:outline-hidden focus:ring-2 focus:ring-action-ring"
                 onChange={e => {
                   const headerValue = e.target.value;
                   if (headerValue === '') {
@@ -331,18 +332,19 @@ const QuillToolbar = ({
               </button>
             </div>
 
-            <div className="border-l border-gray-300 h-6 mx-2"></div>
-
-            {/* Voice Input */}
-            {app && (
-              <div className="flex items-center">
-                <CanvasVoiceInput
-                  app={app}
-                  quillRef={quillRef}
-                  onSpeechResult={onVoiceInput}
-                  disabled={false}
-                />
-              </div>
+            {/* Dictation into the document, only while the app offers voice input */}
+            {app && isMicrophoneEnabled(app) && (
+              <>
+                <div className="border-l border-gray-300 h-6 mx-2"></div>
+                <div className="flex items-center">
+                  <CanvasVoiceInput
+                    app={app}
+                    quillRef={quillRef}
+                    onSpeechResult={onVoiceInput}
+                    disabled={false}
+                  />
+                </div>
+              </>
             )}
           </div>
 
@@ -356,7 +358,7 @@ const QuillToolbar = ({
               <div className="relative" ref={exportMenuRef}>
                 <button
                   onClick={() => onToggleExportMenu(!showExportMenu)}
-                  className="flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-4 py-2 text-sm bg-action hover:bg-action-hover text-white rounded-lg transition-colors"
                   title={t('canvas.export.title', 'Export Document')}
                   type="button"
                 >

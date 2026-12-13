@@ -401,6 +401,45 @@ describe('AdminChangelogPage', () => {
     expect(detailCalls()).toEqual(['/admin/changelog/5.5.6']);
   });
 
+  test('shows the highlights above the breaking changes, linked from the contents', async () => {
+    const withHighlights = {
+      ...RELEASES['5.5.7'],
+      highlights: {
+        id: 'highlights',
+        title: 'Highlights',
+        body: '- **Tools per group.** [Read more](#grant-tools-to-a-group)'
+      }
+    };
+    mockApi({
+      index: { ...INDEX, versions: INDEX.versions.slice(1) },
+      releases: { ...RELEASES, '5.5.7': withHighlights }
+    });
+    render(<AdminChangelogPage />);
+
+    const panel = await screen.findByRole('region', { name: 'Highlights' });
+    expect(within(panel).getByText('Tools per group.')).toBeVisible();
+    const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
+    expect(headings.slice(0, 2)).toEqual(['Highlights', 'Breaking changes 1']);
+    // A summary, not an entry: it has no count and is not a feature.
+    expect(screen.getByRole('heading', { level: 2, name: /New & improved/ }).textContent).toBe(
+      'New & improved 1'
+    );
+
+    const target = document.getElementById('release-5-5-7-highlights-highlights');
+    target.scrollIntoView = jest.fn();
+    fireEvent.click(within(releaseContents()).getByRole('link', { name: 'Highlights' }));
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(document.activeElement).toBe(target);
+  });
+
+  test('a release without highlights shows no panel', async () => {
+    mockApi({ index: { ...INDEX, versions: INDEX.versions.slice(1) } });
+    render(<AdminChangelogPage />);
+
+    await screen.findByRole('heading', { level: 3, name: 'Image Models Save Again' });
+    expect(screen.queryByRole('region', { name: 'Highlights' })).toBeNull();
+  });
+
   test('a malformed fragment does not break the page', async () => {
     mockApi();
     render(<AdminChangelogPage />, { route: '/admin/changelog?version=5.5.6#50%' });

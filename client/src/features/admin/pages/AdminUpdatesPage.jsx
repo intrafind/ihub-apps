@@ -412,7 +412,7 @@ function AdminUpdatesPage() {
                         <p>
                           {t(
                             'admin.system.updateAvailable',
-                            'A new version of iHub Apps is available!'
+                            'A new version of $t(product.name) is available!'
                           )}
                         </p>
                         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">

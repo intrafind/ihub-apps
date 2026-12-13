@@ -1,0 +1,56 @@
+/* SPDX-FileCopyrightText: IntraFind Software AG
+   SPDX-License-Identifier: LicenseRef-iHub-Apps */
+
+/*
+ * Lato 2.015 for the IntraFind look (client/src/styles/looks/intrafind.css).
+ * Self-hosted, no font CDN. The files are the unmodified woff2 faces of the
+ * npm package lato-font@3.0.0; see README.md in this folder.
+ * A browser downloads a face only when a page uses it.
+ */
+@font-face {
+  font-family: 'Lato';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('lato-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Lato';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('lato-normal-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Lato';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('lato-medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Lato';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('lato-semibold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Lato';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('lato-bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Lato';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url('lato-bold-italic.woff2') format('woff2');
+}

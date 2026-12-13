@@ -47,9 +47,9 @@ const REMEDIATION_KEYS = {
 /** English fallbacks of the remediation lines (the i18n files hold the real text). */
 const REMEDIATION_FALLBACKS = {
   certificateUntrusted:
-    'The iHub server does not trust the TLS certificate of this endpoint, which is typical for a private CA or a self-signed certificate. Add the host to the SSL domain whitelist and turn on "Ignore invalid SSL certificates".',
+    'The $t(product.nameShort) server does not trust the TLS certificate of this endpoint, which is typical for a private CA or a self-signed certificate. Add the host to the SSL domain whitelist and turn on "Ignore invalid SSL certificates".',
   serverError:
-    'The endpoint itself failed. Check the status and logs of the service (or of a proxy in front of it) and try again; the configuration in iHub is probably correct.',
+    'The endpoint itself failed. Check the status and logs of the service (or of a proxy in front of it) and try again; the configuration in $t(product.nameShort) is probably correct.',
   authenticationFailed:
     'The endpoint rejected the API key. Check the key on the model or its provider.',
   accessDenied:
@@ -67,13 +67,13 @@ const REMEDIATION_FALLBACKS = {
   connectionRefused:
     'Nothing accepts connections at this host and port. Check the port in the URL and that the service is running.',
   hostNotFound:
-    'The host name could not be resolved. Check the spelling of the URL, or the DNS and proxy settings of the iHub server.',
+    'The host name could not be resolved. Check the spelling of the URL, or the DNS and proxy settings of the $t(product.nameShort) server.',
   timeout:
-    'The endpoint did not answer in time. Check the URL, that the service is running, and that the iHub server can reach it (firewall, VPN, proxy).',
+    'The endpoint did not answer in time. Check the URL, that the service is running, and that the $t(product.nameShort) server can reach it (firewall, VPN, proxy).',
   requestTimeout:
     'The service took too long to answer. Try again, or check how busy the service is.',
   networkError:
-    'The connection failed. Check that the iHub server can reach the host (firewall, VPN, outbound proxy).',
+    'The connection failed. Check that the $t(product.nameShort) server can reach the host (firewall, VPN, outbound proxy).',
   rateLimitExceeded: 'The endpoint is limiting requests. Wait a moment and try again.'
 };
 

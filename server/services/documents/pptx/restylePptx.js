@@ -159,21 +159,23 @@ function placeholderOf(element) {
 }
 
 /** The layout placeholder a slide placeholder inherits its position from. */
-function inheritedRect(ph, layout) {
+function inheritedPlaceholder(ph, layout) {
   if (!ph || !layout) return null;
   const idx = attr(ph, 'idx');
   const type = attr(ph, 'type') || 'obj';
-  const match =
+  return (
     (idx !== undefined && layout.placeholders.find(p => p.idx === idx)) ||
-    layout.placeholders.find(p => p.type === type);
-  return match?.rect || null;
+    layout.placeholders.find(p => p.type === type) ||
+    null
+  );
 }
 
-function roleOf(ph) {
+function roleOf(ph, inherited) {
   if (!ph) return 'content';
   const type = attr(ph, 'type');
   if (TITLE_TYPES.has(type)) return 'title';
-  if (type === 'subTitle') return 'subtitle';
+  // A thin body line under the title of the slide's layout is its subtitle.
+  if (type === 'subTitle' || inherited?.strip) return 'subtitle';
   if (FOOTER_TYPES.has(type)) return 'footer';
   return 'content';
 }
@@ -181,12 +183,14 @@ function roleOf(ph) {
 function describeShape(element, layout) {
   const ph = placeholderOf(element);
   const xfrm = transformOf(element);
+  const inherited = inheritedPlaceholder(ph, layout);
   return {
     element,
     ph,
-    role: roleOf(ph),
+    role: roleOf(ph, inherited),
+    strip: Boolean(inherited?.strip),
     explicit: Boolean(xfrm),
-    rect: (xfrm && rectFromTransform(xfrm)) || inheritedRect(ph, layout)
+    rect: (xfrm && rectFromTransform(xfrm)) || inherited?.rect || null
   };
 }
 
@@ -238,12 +242,16 @@ function bindFixedRoles(shapes, layout) {
     if (shape.role === 'title')
       bound = take(p => p.type === 'title' || p.type === 'ctrTitle', shape);
     else if (shape.role === 'subtitle') {
+      // A subtitle line of the old layout goes to the template's subtitle or
+      // subtitle line only; else it is content, so it never takes the content area.
       bound =
         take(p => p.type === 'subTitle', shape) ||
-        take(
-          p => !p.slot && TEXT_PLACEHOLDER_TYPES.has(p.type === 'obj' ? undefined : p.type),
-          shape
-        );
+        take(p => p.strip, shape) ||
+        (!shape.strip &&
+          take(
+            p => !p.slot && TEXT_PLACEHOLDER_TYPES.has(p.type === 'obj' ? undefined : p.type),
+            shape
+          ));
     } else if (shape.role === 'footer') {
       bound = take(p => p.type === type, shape);
       if (!bound) {

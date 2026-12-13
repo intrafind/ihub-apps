@@ -282,7 +282,7 @@ function StorageProviderEditor({ instance, definition, onSaved, onCancel }) {
 
         <EditorSection
           id={`${p}-register`}
-          title={t(`${K}.registerSection`, 'Register iHub with the provider')}
+          title={t(`${K}.registerSection`, 'Register $t(product.nameShort) with the provider')}
           description={t(
             `${K}.registerSectionHelp`,
             'The provider sends users back to this URL after they sign in. It contains the installation id "{{id}}", which never changes.',

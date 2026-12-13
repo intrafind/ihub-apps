@@ -81,6 +81,9 @@ function combineUploadData(manualData, mailData) {
  * @param {Object} [options.app] - The app; its `uploads.storageMode` overrides the platform's
  * @param {Function} [options.onSendRefused] - Forwarded to useAppChat: the server asked for the
  *   AI-use notice and the user closed the dialog; called with the message that was not sent
+ * @param {boolean} [options.toolApprovals=false] - Forwarded to useAppChat: the surface draws
+ *   tool approval cards and answers them with `submitToolApproval`. Without it the server
+ *   refuses every tool call that needs approval (APPROVAL_REQUIRED_NO_USER).
  * @returns {Object} useAppChat's result with the enriched `sendMessage`, plus
  *   `storedChatSettings` and `storedChatVariables` — the settings and the app
  *   variables a reopened chat was last answered with.
@@ -94,7 +97,8 @@ function useOfficeChatAdapter({
   isFreshChat = false,
   fileUploadConfig,
   app,
-  onSendRefused
+  onSendRefused,
+  toolApprovals = false
 }) {
   const chat = useAppChat({
     appId,
@@ -102,7 +106,8 @@ function useOfficeChatAdapter({
     onMessageComplete,
     onMessageAccepted,
     ephemeral,
-    onSendRefused
+    onSendRefused,
+    toolApprovals
   });
   const { chatSettings: storedChatSettings, chatVariables: storedChatVariables } =
     useStoredChatHydration({ chat, chatId, isFreshChat });

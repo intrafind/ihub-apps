@@ -83,6 +83,26 @@ describe('feedback → iFinder routing', () => {
     assert.equal(options.rating, 100);
   });
 
+  it('forwards thumbs down as -100 and thumbs up as +100', async () => {
+    await post({ ...body, rating: 1, scale: 'thumbs' });
+    await post({ ...body, rating: 5, scale: 'thumbs' });
+
+    assert.deepEqual(
+      sent.map(([, , options]) => options.rating),
+      [-100, 100]
+    );
+  });
+
+  it('keeps the star mapping without a scale (one star is -75)', async () => {
+    await post({ ...body, rating: 1 });
+    await post({ ...body, rating: 1, scale: 'stars' });
+
+    assert.deepEqual(
+      sent.map(([, , options]) => options.rating),
+      [-75, -75]
+    );
+  });
+
   it('ignores ids the client sends', async () => {
     await post({ ...body, conversationId: 'conv-evil', ifinderMessageId: 'msg-evil' });
 

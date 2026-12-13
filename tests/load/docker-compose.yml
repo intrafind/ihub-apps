@@ -48,7 +48,7 @@ services:
       - loadtest-stubs
 
   loadtest-stubs:
-    image: node:22-alpine
+    image: node:26-alpine
     working_dir: /loadtest
     command: ['node', 'stub/server.mjs']
     volumes:

@@ -14,6 +14,7 @@ import {
 } from '../../../voice/utils/speechService';
 import { VOICE_LISTENING_STYLES, withVoiceModeSettings } from '../../utils/voiceMode';
 import { CHECKBOX_CLASS, INPUT_CLASS } from '../formStyles';
+import { isMicrophoneEnabled } from '../../../../../../shared/voiceMode.js';
 
 /** The microphone switch and, when it is on, its mode and transcript options. */
 function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
@@ -23,7 +24,7 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
         <input
           id="app-enable-microphone"
           type="checkbox"
-          checked={app.inputMode?.microphone?.enabled !== false}
+          checked={isMicrophoneEnabled(app)}
           onChange={e =>
             handleInputChange('inputMode', {
               ...app.inputMode,
@@ -43,7 +44,7 @@ function MicrophoneFields({ app, onInputChange: handleInputChange, t }) {
         </label>
       </div>
 
-      {app.inputMode?.microphone?.enabled && (
+      {isMicrophoneEnabled(app) && (
         <div className="space-y-3 pl-6">
           <div>
             <label
@@ -179,7 +180,7 @@ function SpeechServiceHint({ speechService, selectedModelMissing, t }) {
     <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
       {t(
         'admin.apps.edit.dictationModelHint',
-        'The microphone streams through the iHub server to this transcription model. Users need access to the model through their groups.'
+        'The microphone streams through the $t(product.nameShort) server to this transcription model. Users need access to the model through their groups.'
       )}
     </p>
   );
@@ -355,7 +356,7 @@ function VoiceModeFields({
   const flagEnabled = useFeatureFlags().isEnabled('voiceMode', false);
   const voiceListId = useId();
   // Same rule as the runtime: voice mode is part of voice input.
-  const micEnabled = (app.inputMode?.microphone?.enabled ?? app.microphone?.enabled) !== false;
+  const micEnabled = isMicrophoneEnabled(app);
   const voiceMode = app.inputMode?.voiceMode || {};
   const choice =
     voiceMode.enabled === true ? 'on' : voiceMode.enabled === false ? 'off' : 'platform';

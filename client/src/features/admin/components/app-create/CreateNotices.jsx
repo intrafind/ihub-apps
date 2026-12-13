@@ -77,6 +77,9 @@ function CreateNotices({ source, state, copy, onStartOver }) {
  * @param {(result: object, description: string) => void} props.onDraft
  * @param {boolean} [props.creating] - The create request runs.
  * @param {() => void} props.onStartOver
+ * @param {Array<{ code: string, id?: string }>} [props.leftOut] - What the new app
+ *   will not have of its template or source (`userApps.create.leftOut.<code>`), named
+ *   under the notice so the author knows before creating it.
  * @returns {JSX.Element|null}
  */
 export function EssentialsNotice({
@@ -88,7 +91,8 @@ export function EssentialsNotice({
   onExtrasChange,
   onDraft,
   creating,
-  onStartOver
+  onStartOver,
+  leftOut = []
 }) {
   const { t } = useTranslation();
   if (state.start === 'generated' && state.generated) {
@@ -113,7 +117,40 @@ export function EssentialsNotice({
   // A page can word the copy notice its own way: a personal copy takes less than an admin copy.
   const noteKey = (state.start === 'copy' && source?.copy?.copyNote) || NOTE_KEYS[state.start];
   if (!noteKey) return null;
-  return <p className={CALLOUT_CLASS.info}>{t(noteKey, { name: state.source?.name ?? '' })}</p>;
+  const note = (
+    <p className={CALLOUT_CLASS.info}>{t(noteKey, { name: state.source?.name ?? '' })}</p>
+  );
+  if (leftOut.length === 0) return note;
+  return (
+    <div className="space-y-3">
+      {note}
+      <LeftOutNotice leftOut={leftOut} />
+    </div>
+  );
+}
+
+/**
+ * The list of what a new app will not have of its template or source: one
+ * line per setting, a connected system by its ID.
+ *
+ * @param {object} props
+ * @param {Array<{ code: string, id?: string }>} props.leftOut
+ * @returns {JSX.Element}
+ */
+export function LeftOutNotice({ leftOut }) {
+  const { t } = useTranslation();
+  return (
+    <div className={CALLOUT_CLASS.warning} data-testid="create-left-out">
+      <p>{t('userApps.create.leftOutHeading')}</p>
+      <ul className="mt-1 list-disc pl-5">
+        {leftOut.map(({ code, id }) => (
+          <li key={`${code}:${id ?? ''}`}>
+            {t(`userApps.create.leftOut.${code}`, { id: id ?? '' })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 export default CreateNotices;

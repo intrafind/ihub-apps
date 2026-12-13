@@ -19,6 +19,7 @@ import {
   previewTypeOf,
   saveName
 } from '../utils/artifactFiles';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /** Preview types that have a rendered view as well as a source view (concept §5). */
 const HAS_CODE_VIEW = ['markdown', 'html', 'svg', 'csv', 'ipynb'];
@@ -156,7 +157,7 @@ export default function ArtifactViewer({
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(await readText());
+      await writeClipboardText(await readText());
       say('info', t('chatArtifacts.copied', 'Copied to the clipboard.'));
     } catch {
       say('error', t('chatArtifacts.copyFailed', 'The content could not be copied.'));
@@ -166,9 +167,7 @@ export default function ArtifactViewer({
   const copyAsMarkdown = async () => {
     try {
       const text = await readText();
-      await navigator.clipboard.writeText(
-        type === 'markdown' ? text : fenced(text, codeLanguageOf(name))
-      );
+      await writeClipboardText(type === 'markdown' ? text : fenced(text, codeLanguageOf(name)));
       say('info', t('chatArtifacts.copied', 'Copied to the clipboard.'));
     } catch {
       say('error', t('chatArtifacts.copyFailed', 'The content could not be copied.'));

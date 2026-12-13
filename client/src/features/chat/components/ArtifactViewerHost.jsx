@@ -159,7 +159,9 @@ function focusRegion(name, element) {
  * @param {(dock: Object) => import('react').ReactNode} [props.renderFullScreenChat] - The chat
  *   of the full-screen pane (the composer dock).
  * @param {import('react').Ref} [props.controllerRef] - Receives `{ openArtifact, openFile,
- *   openFiles, close }` for the page that renders the host.
+ *   openFiles, toggleFiles, close }` for the page that renders the host.
+ * @param {(open: boolean) => void} [props.onOpenChange] - Told when the pane shows or hides
+ *   (the chat header's Sources button, iAssistant patterns)
  */
 export default function ArtifactViewerHost({
   children,
@@ -176,7 +178,8 @@ export default function ArtifactViewerHost({
   onQuote = null,
   promptHost = null,
   renderFullScreenChat = null,
-  controllerRef = null
+  controllerRef = null,
+  onOpenChange = null
 }) {
   const { t } = useTranslation();
   const customFetch = useArtifactFetcher();
@@ -557,12 +560,35 @@ export default function ArtifactViewerHost({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [inline, toggle, isOpen, split, full, setFull]);
 
-  useImperativeHandle(controllerRef, () => ({ openArtifact, openFile, openFiles, close }), [
-    openArtifact,
-    openFile,
-    openFiles,
-    close
-  ]);
+  // The chat header's Sources button (iAssistant patterns): close the pane on
+  // show; otherwise open the files on the tab (Sources), on every layout, and
+  // bring back a sheet that stepped aside, as `toggle` does.
+  const toggleFiles = useCallback(
+    tab => {
+      if (isOpen && !sheetHidden) {
+        close();
+        return;
+      }
+      openerRef.current = document.activeElement;
+      focusHeadingRef.current = true;
+      setSheetHidden(false);
+      openFiles(tab || null);
+    },
+    [isOpen, sheetHidden, close, openFiles]
+  );
+
+  const paneShown = isOpen && !sheetHidden;
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  useEffect(() => {
+    onOpenChangeRef.current?.(paneShown);
+  }, [paneShown]);
+
+  useImperativeHandle(
+    controllerRef,
+    () => ({ openArtifact, openFile, openFiles, toggleFiles, close }),
+    [openArtifact, openFile, openFiles, toggleFiles, close]
+  );
 
   const activeId = target && target.kind !== 'files' ? target.id : null;
   const context = useMemo(

@@ -14,7 +14,7 @@ import {
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 
 const BUTTON_CLASS =
-  'inline-flex items-center rounded-md px-3 py-1.5 text-sm font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
+  'inline-flex items-center rounded-md px-3 py-1.5 text-sm font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800';
 const PRIMARY = `${BUTTON_CLASS} bg-blue-700 text-white hover:bg-blue-800`;
 const SECONDARY = `${BUTTON_CLASS} border border-gray-300 dark:border-gray-600 text-gray-800 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700`;
 
@@ -121,7 +121,7 @@ function SkillFiles({ instanceId, item, onChanged }) {
               type="button"
               aria-expanded={open === entry.path}
               onClick={() => show(entry.path)}
-              className="font-mono text-xs text-blue-700 dark:text-blue-300 underline hover:no-underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="font-mono text-xs text-blue-700 dark:text-blue-300 underline hover:no-underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
             >
               {entry.path}
             </button>

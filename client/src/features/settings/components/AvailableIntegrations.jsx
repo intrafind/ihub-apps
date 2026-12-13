@@ -132,7 +132,7 @@ export default function AvailableIntegrations({ entries, onEntriesChange, onMess
         <p className="text-sm text-gray-600 dark:text-gray-400">
           {t(
             'integrations.page.available.description',
-            'Everything your groups allow, and who iHub acts as in each. Connect once; chats use it afterwards.'
+            'Everything your groups allow, and who $t(product.nameShort) acts as in each. Connect once; chats use it afterwards.'
           )}
         </p>
       </div>
@@ -251,7 +251,7 @@ export default function AvailableIntegrations({ entries, onEntriesChange, onMess
         })}
         message={t(
           'integrations.page.disconnectConfirm',
-          'iHub will no longer act as you in {{name}}. Chats that need it will ask you to connect again.',
+          '$t(product.nameShort) will no longer act as you in {{name}}. Chats that need it will ask you to connect again.',
           { name: nameOf(pendingDisconnect) }
         )}
         confirmLabel={t('integrations.page.disconnect', 'Disconnect')}

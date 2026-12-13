@@ -34,20 +34,31 @@ Save this as `contents/locales/de.json`. During startup the server merges these 
 
 ## The Product Name and Tagline
 
-The product name has one translation key, `product.name` ("iHub Apps"). Every other text that
-mentions it, such as the footer copyright, the welcome title or the share-link button, refers to it
-as `$t(product.name)`, which i18next fills in from the same file. Override that one key and the
-name changes everywhere:
+The product name has three translation keys:
+
+| Key                    | Shipped text                                     | Used for                                                       |
+| ---------------------- | ------------------------------------------------ | -------------------------------------------------------------- |
+| `product.nameShort`    | "iHub"                                           | Every text that names the product in a sentence: "iHub is busy", "the iHub server" |
+| `product.nameAdditive` | "Apps"                                           | The bold second part of the header brand                       |
+| `product.name`         | `$t(product.nameShort) $t(product.nameAdditive)` | The full name: site title, footer copyright, PWA name          |
+
+Every text that mentions the product refers to one of them, as `$t(product.nameShort)` or
+`$t(product.name)`, which i18next fills in from the same file. Override the short name and the
+additive, and the name changes everywhere:
 
 ```json
 {
   "product": {
-    "name": "Acme Assistant"
+    "nameShort": "Acme",
+    "nameAdditive": "Assistant"
   }
 }
 ```
 
-Use the same reference in your own overrides (`"Welcome to $t(product.name)"`) instead of
+`product.name` follows the two parts. Override it as well to give the full name its own wording
+(`"name": "Acme AI Assistant"`); the texts that use the short name keep "Acme".
+
+Use the same references in your own overrides (`"Welcome to $t(product.name)"`) instead of
 spelling the name out. A key can refer to any other key the same way.
 
 The header tagline ("by IntraFind") is `product.tagline`, and the footer line ("© 2026 IntraFind
@@ -56,13 +67,29 @@ The shipped `header.tagline` and `footer.text` in `contents/config/ui.json` poin
 `$t(product.tagline)` and `$t(footer.legal)`; text you type into those fields instead, or an empty
 value, takes their place.
 
-The shipped site title (`title`) and PWA name (`pwa.name`) refer to `product.name` the same way
-(`$t(product.name)`). The client resolves `$t(key)` in the tagline, the footer text, the site title and
-the sidebar's brand fallback. The server resolves it for the PWA manifest (`name`, `short_name`,
+The shipped site title (`title`), apps list title (`appsList.title`), logo text
+(`header.logo.alt`) and PWA name (`pwa.name`) refer to `product.name` the
+same way. The header brand refers to the two parts: `header.titleLight` is `$t(product.nameShort)` and
+`header.titleBold` is ` $t(product.nameAdditive)`; the PWA short name (`pwa.shortName`) is
+`$t(product.nameShort)`. The client resolves `$t(key)` in the tagline, the footer text, the site title,
+the header brand, the logo text and the apps list title. The server also resolves it in its error
+messages. The server resolves it for the PWA manifest (`name`, `short_name`,
 `description` and the `apple-mobile-web-app-title` tag) and for the sign-in screen, in the language of the
 request (`Accept-Language`, then the platform default language, then English), from the built-in texts
 plus your overrides. A text that resolves to nothing falls back to "iHub Apps", never to the key. An
 installed PWA keeps the name it had when it was installed until it is installed again.
+
+`contents/config/platform.json` refers to `product.name` the same way for the names the integrations
+show: the display name of the Outlook add-in (`officeIntegration.displayName`), the browser extension
+(`browserExtension.displayName`) and the Nextcloud embed (`nextcloudEmbed.displayName`), the name of
+the Copilot agent (`copilotAgent.name`), and the default PDF watermark (`pdfExport.watermark.text`).
+The Copilot agent description and its built-in instructions use `$t(product.nameShort)`. The server
+fills in the name when it builds the add-in manifest, the extension and embed configuration, the
+Copilot package and the PDF. Download the Outlook manifest and the Copilot package again after you
+rename the product: an installed package keeps the name it was built with.
+
+In the admin pages these fields offer **Use the product name (default)** or a custom text, and show
+what the name resolves to. You never see or type the `$t(…)` reference itself.
 
 Every text the end-user frontend asks for by key exists in the built-in English and German files, so
 it can be overridden. A unit test (`tests/unit/client/translation-keys-exist.test.jsx`) fails when

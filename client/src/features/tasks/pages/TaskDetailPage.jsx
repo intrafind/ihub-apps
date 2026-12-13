@@ -29,6 +29,7 @@ import {
 } from '../components/TaskBadges';
 import ApprovalControls from '../components/ApprovalControls';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
+import TaskToolsSummary from '../components/TaskToolsSummary';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
   errorMessage,
@@ -309,14 +310,12 @@ export default function TaskDetailPage() {
                   {task.modelId ? ` · ${task.modelId}` : ''}
                 </dd>
               </div>
-              <div>
+              <div className="sm:col-span-2">
                 <dt className="text-gray-500">
                   {t('scheduledTasks.fields.tools', 'Tools and integrations')}
                 </dt>
-                <dd className="text-gray-900 dark:text-gray-100">
-                  {Array.isArray(task.enabledTools)
-                    ? task.enabledTools.join(', ') || t('scheduledTasks.noTools', 'None')
-                    : t('scheduledTasks.fields.appDefaultTools', "Use the app's defaults")}
+                <dd className="mt-1">
+                  <TaskToolsSummary task={task} />
                 </dd>
               </div>
               <div>

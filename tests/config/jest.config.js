@@ -5,6 +5,8 @@ export default {
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
     '^(.*)\\?url$': '<rootDir>/tests/config/fileUrlMock.js',
+    // Reads `import.meta.env.DEV`, which CommonJS cannot parse.
+    '^(.*)/utils/isDevBuild(\\.js)?$': '<rootDir>/tests/config/isDevBuildMock.js',
     // mammoth's Node build only accepts { buffer } / { path }; the document upload
     // code passes { arrayBuffer }, which only the browser build understands (Vite
     // resolves it through mammoth's `browser` field). Map it so jest exercises the
@@ -45,10 +47,14 @@ export default {
   // reaches one through the code under test (useAppChat imports uuid,
   // marked.config imports marked, BaseAdapter imports eventsource-parser, config.js imports envalid) dies
   // on `SyntaxError: Unexpected token 'export'` before a single assertion runs.
+  // `@xyflow/react` 13 and `@xyflow/system` 1 dropped their CJS builds as well,
+  // and pull in the ESM-only d3 v3 packages (d3-drag, d3-zoom, …).
   // Let babel transform those, and only those. The pattern has to match nested
   // installs too (`client/node_modules/marked`), which it does: it tests the
   // whole resolved path.
-  transformIgnorePatterns: ['/node_modules/(?!(?:uuid|marked|eventsource-parser|envalid)/)'],
+  transformIgnorePatterns: [
+    '/node_modules/(?!(?:uuid|marked|eventsource-parser|envalid|@xyflow/[^/]+|d3-[^/]+)/)'
+  ],
   testMatch: [
     '**/tests/integration/**/*.test.js',
     '**/tests/unit/server/**/*.test.js',

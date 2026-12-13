@@ -201,7 +201,7 @@ export function ConnectCard({ prompt, readOnly = false, context = 'chat', naviga
   if (needsScope) {
     why = t(
       'integrations.connect.whyScope',
-      'This request needs a permission you have not granted to iHub yet. Reconnecting keeps your connection and adds it.'
+      'This request needs a permission you have not granted to $t(product.nameShort) yet. Reconnecting keeps your connection and adds it.'
     );
   } else if (reconnect) {
     why = t(
@@ -212,19 +212,19 @@ export function ConnectCard({ prompt, readOnly = false, context = 'chat', naviga
   } else if (context === 'files') {
     why = t(
       'integrations.connect.whyFiles',
-      'To show your files, iHub needs to act as you in {{name}}.',
+      'To show your files, $t(product.nameShort) needs to act as you in {{name}}.',
       { name }
     );
   } else if (prompt.action) {
     why = t(
       'integrations.connect.whyAction',
-      'To run “{{action}}” for your request, iHub needs to act as you in {{name}}.',
+      'To run “{{action}}” for your request, $t(product.nameShort) needs to act as you in {{name}}.',
       { name, action: prompt.action }
     );
   } else {
     why = t(
       'integrations.connect.why',
-      'To answer your request, iHub needs to act as you in {{name}}.',
+      'To answer your request, $t(product.nameShort) needs to act as you in {{name}}.',
       { name }
     );
   }

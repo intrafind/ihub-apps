@@ -24,9 +24,11 @@
  * Documents marked "Not for AI" never reach the planner (`resolveProjectScope`
  * leaves them out).
  *
- * The budget is `min(platform.projects.loadAllMaxTokens, 0.4 × the model's
- * context window)`, spent in scope order (container, app links,
- * attachments). Pinned items are always injected ahead of everything else;
+ * The budget is 40 % of the model's context window, capped by
+ * `platform.projects.loadAllMaxTokens` when an admin set it (no cap by
+ * default), or {@link FALLBACK_LOAD_ALL_TOKENS} when the model states no
+ * context window ({@link loadAllBudget}). It is spent in scope order
+ * (container, app links, attachments). Pinned items are always injected ahead of everything else;
  * when pinned text alone exceeds the budget the plan still injects it and
  * says so (`overBudget`), but never past the hard limit of 75 % of the
  * model's context window, shared by every project of the scope: beyond it
@@ -57,6 +59,7 @@ import { estimateTokens, estimateTokensMemo } from '../../../shared/tokenEstimat
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { selectContent } from '../../sources/documentRetrieval.js';
 import logger from '../../utils/logger.js';
+import { mayNameItems, projectReaderOnce } from '../projects/projectItemLinks.js';
 import { neutralizeStructuralTags } from '../../../shared/promptContext.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 import { providerFor } from './registry.js';
@@ -69,6 +72,12 @@ import { renderExcerptSection } from './corpusSearch.js';
 import { DEFAULT_KNOWLEDGE_MODE, KNOWLEDGE_MODES } from '../../../shared/knowledgeModes.js';
 
 export const CONTEXT_SHARE = 0.4;
+
+/**
+ * The budget when the model states no context window (and no admin cap is
+ * set): 50,000 tokens, the old platform default of `loadAllMaxTokens`.
+ */
+export const FALLBACK_LOAD_ALL_TOKENS = 50000;
 
 /** The share of the context window no injection may exceed, pinned or not. */
 const HARD_CONTEXT_SHARE = 0.75;
@@ -115,25 +124,50 @@ const SCOPE_NOTE_TOOLS =
   'knowledge_read; knowledge_search returns only the passages that match a query.';
 
 /**
- * The load-all budget of a request.
+ * The admin's upper bound of the load-all budget, `platform.projects.loadAllMaxTokens`.
  *
- * @param {{contextWindow?: number}|null} model
- * @param {{loadAllMaxTokens?: number}} settings
- * @returns {number}
+ * @param {{loadAllMaxTokens?: number|null}|null|undefined} settings - `projectSettings(...)`.
+ * @returns {number|null} The cap in tokens, or null when none is set (absent, empty, not a
+ *   positive number): then the model's context window alone bounds the budget.
  */
-export function loadAllBudget(model, settings) {
-  const cap = Number(settings?.loadAllMaxTokens) > 0 ? Number(settings.loadAllMaxTokens) : 50000;
-  const window = Number(model?.contextWindow);
-  if (Number.isFinite(window) && window > 0)
-    return Math.min(cap, Math.floor(window * CONTEXT_SHARE));
-  return cap;
+export function loadAllCap(settings) {
+  const cap = Number(settings?.loadAllMaxTokens);
+  return Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : null;
 }
 
 /**
- * The hard limit of injected text: what the prompt may never exceed.
+ * The load-all budget of a request: what a prompt may load in full.
+ *
+ * - With a known context window: 40 % of it ({@link CONTEXT_SHARE}), and never more than
+ *   the admin's cap `loadAllMaxTokens` when one is set.
+ * - Without one: the admin's cap when set, else {@link FALLBACK_LOAD_ALL_TOKENS}.
  *
  * @param {{contextWindow?: number}|null} model
- * @param {{loadAllMaxTokens?: number}} settings
+ * @param {{loadAllMaxTokens?: number|null}} settings - `projectSettings(...)`.
+ * @returns {number} Always a positive number of tokens.
+ *
+ * @example
+ * loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: null }); // 80000
+ * loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: 50000 }); // 50000
+ * loadAllBudget(null, { loadAllMaxTokens: null }); // 50000 (the fallback)
+ */
+export function loadAllBudget(model, settings) {
+  const cap = loadAllCap(settings);
+  const window = Number(model?.contextWindow);
+  if (Number.isFinite(window) && window > 0) {
+    const share = Math.floor(window * CONTEXT_SHARE);
+    return cap === null ? share : Math.min(cap, share);
+  }
+  return cap ?? FALLBACK_LOAD_ALL_TOKENS;
+}
+
+/**
+ * The hard limit of injected text: what the prompt may never exceed:
+ * 75 % of the model's context window; without one, four times the load-all
+ * budget ({@link loadAllBudget}, so the cap or the fallback).
+ *
+ * @param {{contextWindow?: number}|null} model
+ * @param {{loadAllMaxTokens?: number|null}} settings
  * @returns {number}
  */
 export function hardLimit(model, settings) {
@@ -330,6 +364,34 @@ async function relevantExcerpts(
 }
 
 /**
+ * Fill in the catalog of each planned project: its usable documents the reader
+ * may be shown the name of. An iFinder item of a reader without the iFinder
+ * grant is left out: it cannot be read, and its name (search terms, a title)
+ * is the adder's. So is a link named after such an item, or one whose original
+ * cannot be loaded for that reader (`mayNameItem`, fail closed).
+ *
+ * Every project is checked at once, and the source project of a link is read
+ * once for the whole turn, however many links of however many projects point
+ * into it.
+ *
+ * @param {Array<{planned: Object, project: Object, usable: Object[]}>} pending -
+ *   Each planned project, the stored project it was planned from, and its usable items.
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {Promise<void>} Once every `planned.catalog` is set, in the order of `usable`.
+ */
+async function fillCatalogs(pending, user) {
+  const readProject = projectReaderOnce();
+  await Promise.all(
+    pending.map(async ({ planned, project, usable }) => {
+      const named = await mayNameItems(project, usable, user, { readProject });
+      planned.catalog = usable
+        .filter((_item, index) => named[index])
+        .map(item => docOf(project, item));
+    })
+  );
+}
+
+/**
  * Plan a scope.
  *
  * @param {import('./ProjectScope.js').ScopeEntry[]} scope
@@ -364,6 +426,8 @@ export async function planKnowledgeScope(
     Boolean(model) && model.supportsTools !== undefined && !modelSupportsTools(model);
   let remaining = budgetTokens;
   const projects = [];
+  // The planned projects whose catalog is filled in once the loop is done.
+  const pendingCatalogs = [];
   let tools = false;
   for (const entry of scope) {
     const { project } = entry;
@@ -502,7 +566,7 @@ export async function planKnowledgeScope(
     }
     tokens = injected.reduce((sum, doc) => sum + (doc.tokens ?? estimateTokens(doc.text)), 0);
     remaining = Math.max(0, remaining - tokens);
-    projects.push({
+    const planned = {
       id: project.id,
       name,
       description,
@@ -523,10 +587,14 @@ export async function planKnowledgeScope(
       injected,
       cut: [],
       unavailable,
-      // The usable documents, for the list a searched project shows the model.
-      catalog: usable.map(item => docOf(project, item))
-    });
+      // The usable documents the reader may be shown the name of, for the
+      // list a searched project shows the model (`fillCatalogs`, below).
+      catalog: []
+    };
+    projects.push(planned);
+    pendingCatalogs.push({ planned, project, usable });
   }
+  await fillCatalogs(pendingCatalogs, ctx?.user);
   // The hard limit bounds the whole prompt, not each project of it, and
   // pinned text of every project comes before unpinned text of any.
   const allocated = allocateHardLimit(projects, limitTokens, query);

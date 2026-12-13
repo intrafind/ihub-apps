@@ -180,11 +180,12 @@ export function beginTemplate(template, { language, isTaken }) {
  * @param {(name: string, language: string) => string} [options.copyLabel] -
  *   Turns a name into the copy's name ("… (copy)").
  * @returns {{ start: 'copy', language: string, draft: object,
- *   source: { id: string, name: string, noInstructions: boolean } }}
+ *   source: { id: string, name: string, noInstructions: boolean,
+ *     notCopied: Array<{ code: string, id?: string }> } }}
  */
 export function beginCopy(app, { uiLanguage, platformDefault, isTaken, copyLabel } = {}) {
   const language = primaryLanguageOf(app, uiLanguage, platformDefault);
-  const source = { ...app };
+  const { notCopied, ...source } = isPlainObject(app) ? app : {};
   // A text stored as a plain string becomes the text of the language the screen edits.
   for (const field of TEXT_FIELDS) {
     if (typeof source[field] === 'string') source[field] = { [language]: source[field] };
@@ -210,7 +211,9 @@ export function beginCopy(app, { uiLanguage, platformDefault, isTaken, copyLabel
     source: {
       id: typeof app?.id === 'string' ? app.id : '',
       name: source.name?.[language] || app?.id || '',
-      noInstructions: !instructions.some(hasText)
+      noInstructions: !instructions.some(hasText),
+      // What the copy cannot take, as `copySourceOf` (personal copies) found it.
+      notCopied: Array.isArray(notCopied) ? notCopied : []
     }
   };
 }

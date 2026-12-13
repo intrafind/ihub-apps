@@ -637,6 +637,10 @@ export const RESOURCES = [
         route: 'PUT /api/projects/:projectId/members',
         data: { members: [{ type: 'user', id: AUTHZ_USERS.bob.id, role: 'owner' }] }
       },
+      {
+        route: 'POST /api/projects/:projectId/members/_add',
+        data: { members: [{ type: 'user', id: AUTHZ_USERS.bob.id, role: 'user' }] }
+      },
       { route: 'POST /api/projects/:projectId/transfer', data: { ownerId: AUTHZ_USERS.bob.id } },
       { route: 'PUT /api/projects/:projectId/catalog', data: { listed: true } },
       { route: 'POST /api/projects/:projectId/subscription', data: {} },
@@ -1193,6 +1197,8 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/help/pages/:pageName':
+    'A Help page that ships with the build, the same for every user; no user-owned resource',
   'GET /api/auth/oidc/:provider': 'Sign-in redirect to a configured OIDC provider; no resource',
   'GET /api/auth/oidc/:provider/callback': 'OIDC sign-in callback; needs an external provider',
   'GET /.well-known/oauth-authorization-server/{*issuerPath}': 'Public OAuth metadata (RFC 8414)',
@@ -1215,6 +1221,10 @@ export const EXEMPT_ROUTES = {
     'Workflow webhook trigger, authenticated by the trigger’s own secret, not a session',
   'GET /api/integrations/:id': 'Admin-installed integration (no user-owned id); per-caller view',
   'GET /api/integrations/:id/icon': 'Icon of an admin-installed integration',
+  'GET /api/integrations/ifinder/profiles/:profileId':
+    'An iFinder search profile id, not a user-owned iHub resource; answered only when it is in the caller’s own iFinder profile list, else 403 (ifinderBrowserRoutes.profiles.test.js)',
+  'POST /api/integrations/ifinder/facets/:facetId/_search':
+    'An iFinder facet field id, not a user-owned iHub resource; answered only when it is one of the facets of the caller’s own iFinder profile, else 404 before iFinder is asked (ifinderBrowserRoutes.facets.test.js)',
   'POST /api/integrations/:id/_connect':
     'Connects the caller’s own account to an installed integration; needs an OAuth provider',
   'POST /api/integrations/:id/_reconnect':

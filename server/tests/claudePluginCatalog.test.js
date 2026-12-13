@@ -26,6 +26,19 @@ jest.unstable_mockModule('../requestThrottler.js', () => ({
   throttledRun: (_id, fn) => fn()
 }));
 
+// The SSRF guard resolves every host but the registry's own before a fetch.
+// Answered here, so the result does not depend on the runner's DNS (a CI
+// resolver once answered api.github.com with 127.0.0.2, a private address).
+const dnsError = code => Object.assign(new Error(code), { code });
+jest.unstable_mockModule('node:dns/promises', () => ({
+  default: {
+    resolve4: async () => ['203.0.113.10'],
+    resolve6: async () => {
+      throw dnsError('ENODATA');
+    }
+  }
+}));
+
 const { default: registryService } = await import('../services/marketplace/RegistryService.js');
 const { buildPluginSkillItems, resolvePluginRoot, findSkillDirs, findCompanions, indexTree } =
   await import('../services/marketplace/claudePluginCatalog.js');

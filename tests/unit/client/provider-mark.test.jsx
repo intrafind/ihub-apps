@@ -10,16 +10,18 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, fallback, options) =>
-      (typeof fallback === 'string' ? fallback : key).replace(
-        /{{(\w+)}}/g,
-        (_, name) => options?.[name]
-      ),
-    i18n: { language: 'en' }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, fallback, options) =>
+        (typeof fallback === 'string' ? fallback : key).replace(
+          /{{(\w+)}}/g,
+          (_, name) => options?.[name]
+        ),
+      i18n: { language: 'en' }
+    })
   })
-}));
+);
 
 const mockFetchChatArtifactProvenance = jest.fn();
 jest.mock('../../../client/src/api', () => ({

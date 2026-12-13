@@ -128,7 +128,7 @@ function GatewaySyncDialog({ providerId, modelId, onClose, onSynced }) {
     reason === 'unsupported'
       ? t(
           'admin.providers.sync.reasonUnsupported',
-          'The provider now lists this model as something iHub cannot run.'
+          'The provider now lists this model as something $t(product.nameShort) cannot run.'
         )
       : t('admin.providers.sync.reasonMissing', 'The provider no longer lists this model.');
 
@@ -173,9 +173,7 @@ function GatewaySyncDialog({ providerId, modelId, onClose, onSynced }) {
                 </span>
               )}
               {item.model.supportsVision && (
-                <span
-                  className={`${BADGE} bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300`}
-                >
+                <span className={`${BADGE} bg-chip text-chip-fg`}>
                   {t('admin.models.import.vision', 'Vision')}
                 </span>
               )}

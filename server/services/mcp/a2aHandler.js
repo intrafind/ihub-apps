@@ -10,6 +10,7 @@ import { runTool } from '../tools/runTool.js';
 import { withTrustedToolContext } from '../../utils/toolCallContext.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { getA2aTaskStore, taskStatus } from './a2aTaskStore.js';
@@ -25,6 +26,7 @@ import {
   ingestInboundFiles
 } from './inboundFiles.js';
 import { withA2aTaskSpan } from '../../telemetry/traces.js';
+import { productName, resolveUiText } from '../../utils/uiTextRefs.js';
 
 /**
  * Agent-to-Agent (A2A) protocol handler.
@@ -274,8 +276,8 @@ function publicSkill(skill) {
 /** The product name shown on the Agent Card. */
 function agentName() {
   const ui = configCache.getUI?.();
-  const title = getLocalizedString(ui?.data?.title ?? ui?.title, 'en');
-  return title || 'iHub Apps';
+  // The shipped title is `$t(product.name)`: resolved, never sent as a reference.
+  return resolveUiText(ui?.data?.title ?? ui?.title, 'en', productName('en'));
 }
 
 /**
@@ -825,7 +827,7 @@ async function runTaskTraced({
       component: 'A2A',
       taskId: task.id,
       skillId: skill.id,
-      userId: user.id,
+      ...userLogFields(user.id),
       state: finalState,
       error: error.message
     });
@@ -911,7 +913,7 @@ async function handleMessage(params, { user, platform, fixedSkillId, store, emit
     taskId: task.id,
     contextId: task.contextId,
     skillId: skill.id,
-    userId: user.id,
+    ...userLogFields(user.id),
     streaming: typeof emit === 'function',
     blocking: configuration.blocking !== false
   });

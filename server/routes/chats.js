@@ -174,9 +174,9 @@ async function resolveOwnerId(user) {
 /**
  * Download name of a chat's artifact archive: its title, made file-safe.
  *
- * Cut by code point and with lone surrogates replaced: a title cut in the
- * middle of an emoji is not encodable, and `buildContentDisposition` would
- * throw on it.
+ * Cut by code point and with lone surrogates replaced by `_`: half an emoji
+ * is no character of its own (`buildContentDisposition` would put U+FFFD in
+ * its place).
  *
  * @param {Object|null} chat
  * @returns {string}
@@ -277,8 +277,9 @@ async function assertMayAttach(
   }
   // The chat's app decides too: one that takes no personal projects gets
   // none attached here either, as with a message (`resolveChatProjects`).
-  // A personal app takes none (`features.projects` is off in every one), and
-  // one the caller cannot use is refused inside `appOfChat`.
+  // A personal app takes them while the administrator lets personal apps use
+  // projects (`features` from the ceiling), and one the caller cannot use is
+  // refused inside `appOfChat`.
   const { app } = await appOfChat(chat.appId, req);
   if (app && !appAllowsUserProjects(app)) {
     throw new ServiceError('APP_PROJECTS_DISABLED', 'This app takes no projects');

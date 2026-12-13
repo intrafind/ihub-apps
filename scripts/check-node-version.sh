@@ -3,9 +3,9 @@
 # SPDX-FileCopyrightText: IntraFind Software AG
 # SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-# Helper script to ensure Node.js version >=20
+# Helper script to ensure Node.js version >=26 (the major in .nvmrc and package.json engines)
 
-REQUIRED_MAJOR=20
+REQUIRED_MAJOR=26
 NODE_MAJOR=$(node -v | sed 's/v//' | cut -d. -f1)
 
 if [ "$NODE_MAJOR" -lt "$REQUIRED_MAJOR" ]; then

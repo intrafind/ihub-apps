@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
 import ResourceSelector from '../components/ResourceSelector';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import AdminLoadGate from '../components/AdminLoadGate';
@@ -14,6 +15,11 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import {
+  emptyStarterPrompt,
+  sanitizeLocalized,
+  starterPromptsFromServer
+} from '../utils/starterPrompts';
 
 function AdminBrowserExtensionPage() {
   const { t } = useTranslation();
@@ -42,21 +48,6 @@ function AdminBrowserExtensionPage() {
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
 
-  const emptyPrompt = () => ({
-    _id: crypto.randomUUID(),
-    title: {},
-    message: {}
-  });
-
-  const sanitizeLocalized = (value = {}) => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    const out = {};
-    for (const [lang, val] of Object.entries(value)) {
-      if (typeof val === 'string') out[lang] = val;
-    }
-    return out;
-  };
-
   const fetchStatus = async () =>
     (await makeAdminApiCall('/admin/browser-extension/status', { method: 'GET' })).data;
 
@@ -65,15 +56,7 @@ function AdminBrowserExtensionPage() {
     setStatus(data);
     setDisplayName(sanitizeLocalized(data.displayName));
     setDescription(sanitizeLocalized(data.description));
-    setStarterPrompts(
-      Array.isArray(data.starterPrompts)
-        ? data.starterPrompts.map(p => ({
-            _id: crypto.randomUUID(),
-            title: sanitizeLocalized(p?.title),
-            message: sanitizeLocalized(p?.message)
-          }))
-        : []
-    );
+    setStarterPrompts(starterPromptsFromServer(data.starterPrompts));
     setExtensionIds(Array.isArray(data.extensionIds) ? data.extensionIds : []);
     setAllowedGroups(
       Array.isArray(data.allowedGroups) && data.allowedGroups.length > 0
@@ -338,13 +321,13 @@ function AdminBrowserExtensionPage() {
   const handlePromptChange = (index, field, value) => {
     setStarterPrompts(prev => {
       const next = [...prev];
-      const current = next[index] || emptyPrompt();
+      const current = next[index] || emptyStarterPrompt();
       next[index] = { ...current, [field]: value };
       return next;
     });
   };
 
-  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyPrompt()]);
+  const handleAddPrompt = () => setStarterPrompts(prev => [...prev, emptyStarterPrompt()]);
   const handleRemovePrompt = index => setStarterPrompts(prev => prev.filter((_, i) => i !== index));
   const handleMovePrompt = (index, direction) => {
     setStarterPrompts(prev => {
@@ -366,7 +349,7 @@ function AdminBrowserExtensionPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.browserExtension.description',
-              'Configure the iHub browser extension, its OAuth client, and which users can install it.'
+              'Configure the $t(product.nameShort) browser extension, its OAuth client, and which users can install it.'
             )}
           </p>
         </div>
@@ -494,7 +477,7 @@ function AdminBrowserExtensionPage() {
                 <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                   {t(
                     'admin.browserExtension.packageDesc',
-                    'Download a customised extension build for this iHub deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
+                    'Download a customised extension build for this $t(product.nameShort) deployment. The base URL, OAuth client ID and starter prompts are baked in, so end users just install and sign in — no setup required. The extension ID is fixed by the signing key, so the same package works for everyone.'
                   )}
                 </p>
 
@@ -696,11 +679,10 @@ function AdminBrowserExtensionPage() {
                 {t('admin.browserExtension.displayTitle', 'Display Settings')}
               </h2>
               <div className="space-y-4">
-                <DynamicLanguageEditor
+                <LocalizedWithDefaultField
                   label={t('admin.browserExtension.displayName', 'Display Name')}
                   value={displayName}
                   onChange={setDisplayName}
-                  type="text"
                 />
                 <DynamicLanguageEditor
                   label={t('admin.browserExtension.descriptionLabel', 'Description')}
@@ -819,7 +801,7 @@ function AdminBrowserExtensionPage() {
                   <li>
                     {t(
                       'admin.browserExtension.step3',
-                      'In the extension options page, point the extension at this iHub instance and sign in with PKCE.'
+                      'In the extension options page, point the extension at this $t(product.nameShort) instance and sign in with PKCE.'
                     )}
                   </li>
                   <li>

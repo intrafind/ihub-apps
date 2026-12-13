@@ -166,7 +166,7 @@ export function projectErrorMessage(error, t) {
     case 'IFINDER_WRITES_DISABLED':
       return t(
         'projects.errors.ifinderWritesDisabled',
-        'Changing smart collections from iHub is switched off on this installation. Change them in iFinder.'
+        'Changing smart collections from $t(product.nameShort) is switched off on this installation. Change them in iFinder.'
       );
     case 'IFINDER_FORBIDDEN':
       return t(

@@ -6,6 +6,7 @@ import { httpFetch } from '../../utils/httpConfig.js';
 import { assertPublicTarget, createPinnedLookup } from '../../utils/ssrfGuard.js';
 import { isValidGraphId } from './graphIds.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { readBoundedBody, MAX_DOWNLOAD_BYTES } from '../../utils/boundedBodyReader.js';
 import OAuthIntegrationBase from './OAuthIntegrationBase.js';
 import { findCloudStorageProvider } from './cloudStorageConfig.js';
@@ -216,7 +217,7 @@ class Office365Service extends OAuthIntegrationBase {
 
       logger.info('User has valid Office 365 authentication', {
         component: 'Office365Service',
-        userId,
+        ...userLogFields(userId),
         providerId
       });
       return true;
@@ -225,7 +226,7 @@ class Office365Service extends OAuthIntegrationBase {
       if (isUnavailableError(error)) throw error;
       logger.info('User Office 365 authentication failed', {
         component: 'Office365Service',
-        userId,
+        ...userLogFields(userId),
         providerId,
         error
       });
@@ -410,7 +411,7 @@ class Office365Service extends OAuthIntegrationBase {
       if (teams.length === 0) {
         logger.warn('No teams returned from joined teams endpoint', {
           component: 'Office365Service',
-          userId,
+          ...userLogFields(userId),
           hint: 'Verify user has Teams memberships and token has Team.ReadBasic.All scope'
         });
         return [];

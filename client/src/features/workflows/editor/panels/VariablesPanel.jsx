@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { writeClipboardText } from '../../../../shared/utils/clipboard';
 
 /**
  * Lists the workflow variables a step can read, so an author picks a name
@@ -37,10 +38,14 @@ function VariablesPanel({ variables }) {
 
   const copy = value => {
     const snippet = `{{${value}}}`;
-    // Unavailable or refused clipboard: the name is still on screen to type.
-    navigator.clipboard?.writeText(snippet)?.catch(() => {});
-    setCopied(value);
-    setTimeout(() => setCopied(null), 1500);
+    // "Copied" only after a copy; when none was possible the name is still on
+    // screen to type.
+    writeClipboardText(snippet)
+      .then(() => {
+        setCopied(value);
+        setTimeout(() => setCopied(null), 1500);
+      })
+      .catch(() => {});
   };
 
   if (!variables || variables.length === 0) {
@@ -69,7 +74,7 @@ function VariablesPanel({ variables }) {
       <div className="max-h-64 overflow-y-auto space-y-2">
         {groups.map(([heading, items]) => (
           <div key={heading}>
-            <p className="text-[0.625rem] uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-0.5">
+            <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-0.5">
               {heading}
             </p>
             <ul className="space-y-0.5">
@@ -82,7 +87,7 @@ function VariablesPanel({ variables }) {
                   >
                     <span className="truncate">{`{{${v.value}}}`}</span>
                     {copied === v.value && (
-                      <span className="shrink-0 text-[0.625rem] text-green-700 dark:text-green-400">
+                      <span className="shrink-0 text-xs text-green-700 dark:text-green-400">
                         {t('workflows.editor.copied', 'copied')}
                       </span>
                     )}

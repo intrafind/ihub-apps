@@ -14,8 +14,10 @@
 #
 # A second step loads the create page and the editor cold on a deployment under
 # a path prefix (`/ihub`, tests/e2e/app-builder-subpath.spec.js): the production
-# build behind a proxy that answers only under the prefix. It names the spec, so
-# the route crawl and the short-link checks of the subpath suite do not run here.
+# build behind a proxy that answers only under the prefix. The same step runs the
+# pages of personal apps and the iFinder browser's keyboard flow on a project
+# page (tests/e2e/ifinder-browser.spec.js) under that prefix. It names the specs,
+# so the route crawl and the short-link checks of the subpath suite do not run here.
 #
 # The main Playwright suite runs in no workflow. Without this one, a change to
 # the create page, the editor or the draft endpoint would be checked by unit
@@ -39,8 +41,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Changed areas
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/changed-areas.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
   app-builder-e2e:
     name: App builder (e2e)
+    needs: changes
+    # Only when the client or the server changed.
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -59,7 +72,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -94,12 +107,13 @@ jobs:
         run: npm run build
         working-directory: client
 
-      - name: Run the app builder spec under a path prefix
+      - name: Run the subpath specs under a path prefix
         run: >-
           npx --no-install playwright test
           --config tests/config/playwright.subpath.config.js
           tests/e2e/app-builder-subpath.spec.js
           tests/e2e/user-apps-subpath.spec.js
+          tests/e2e/ifinder-browser.spec.js
           --project=chromium
 
       - name: Upload Playwright report

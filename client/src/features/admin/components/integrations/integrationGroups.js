@@ -111,7 +111,8 @@ export const INTEGRATION_GROUPS = Object.freeze([
     titleKey: 'admin.integrations.groups.builtIn.title',
     titleDefault: 'Built-in',
     descriptionKey: 'admin.integrations.groups.builtIn.description',
-    descriptionDefault: 'Integrations that ship with iHub, such as iFinder, iAssistant and Jira.',
+    descriptionDefault:
+      'Integrations that ship with $t(product.nameShort), such as iFinder, iAssistant and Jira.',
     icon: 'cog',
     accent: 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300'
   },

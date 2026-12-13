@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test';
  * lost (CU-B4, AX-B6, OB-B16, PL-B14, IN-B12, UX-N1).
  *
  * Representative pages: Security (an AdminSettingsPage page whose sections save
- * on their own), the visual workflow editor (fresh contents ship the
+ * through the page's save bar), the visual workflow editor (fresh contents ship the
  * `approval-workflow`), translation overrides (Localization) and UI
  * Customization (in-page tabs that only change the query string).
  *
@@ -22,6 +22,10 @@ const ADMIN = { username: 'admin', password: 'password123' };
 
 /** The leave dialog. */
 const leaveDialog = page => page.getByRole('alertdialog', { name: 'Leave without saving?' });
+
+/** The Save button of the page's save bar: the sections of a settings page have none of their own. */
+const saveBarButton = page =>
+  page.getByRole('region', { name: 'Save changes' }).getByRole('button', { name: 'Save Changes' });
 
 /** The "Overview" entry of the admin sidebar. */
 const sidebarOverview = page =>
@@ -117,11 +121,10 @@ test.describe('Admin unsaved-changes guard', () => {
       await openSecurity(page);
       const original = await maxAge(page).inputValue();
       const section = page.locator('#settings-section-cors');
-      const save = section.getByRole('button', { name: 'Save Configuration' });
 
       try {
         await maxAge(page).fill(String(Number(original || 0) + 1));
-        await save.click();
+        await saveBarButton(page).click();
         await expect(section.getByText('CORS configuration saved successfully')).toBeVisible();
 
         await sidebarOverview(page).click();
@@ -131,13 +134,23 @@ test.describe('Admin unsaved-changes guard', () => {
         // Put the stored value back.
         await openSecurity(page);
         await maxAge(page).fill(original);
-        await page
-          .locator('#settings-section-cors')
-          .getByRole('button', { name: 'Save Configuration' })
-          .click();
-        await expect(
-          page.locator('#settings-section-cors').getByText('CORS configuration saved successfully')
-        ).toBeVisible();
+        // The bar shows only while the page differs from what is stored: when the first save
+        // never happened, there is nothing to put back.
+        const restore = await page
+          .getByRole('region', { name: 'Save changes' })
+          .waitFor({ state: 'visible', timeout: 3000 })
+          .then(
+            () => true,
+            () => false
+          );
+        if (restore) {
+          await saveBarButton(page).click();
+          await expect(
+            page
+              .locator('#settings-section-cors')
+              .getByText('CORS configuration saved successfully')
+          ).toBeVisible();
+        }
       }
     });
   });

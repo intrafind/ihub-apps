@@ -97,7 +97,7 @@ graph TB
     end
     
     subgraph "Backend" 
-        Node[Node.js 24+]
+        Node[Node.js 26+]
         Express[Express.js]
         Clustering[Node.js Clustering]
     end
@@ -122,7 +122,7 @@ graph TB
 
 ### Prerequisites
 
-- **Node.js 24+**: Download from [nodejs.org](https://nodejs.org)
+- **Node.js 26+**: Download from [nodejs.org](https://nodejs.org)
 - **Git**: Version control
 - **Code Editor**: VS Code recommended with these extensions:
   - ES7+ React/Redux/React-Native snippets
@@ -831,7 +831,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 
 | Tier | Workflow | What runs | When |
 |---|---|---|---|
-| Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request |
+| Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
 | Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`); none yet | every pull request |
@@ -841,6 +841,25 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 A server test is in the `pr` tier unless its path puts it into the `nightly` tier. `node scripts/run-server-tests.js --list` shows how many files each tier has. Put a test into the nightly tier only when it starts real server processes or runs for minutes.
 
 The runner tiers, the quarantine list and the test tools for runs (scripted model, fake clock, golden tests, difference list, fault harness) are described in [Testing Runs](run-testing.md).
+
+#### What a pull request runs
+
+A pull request runs only the jobs that the files it changes can affect. The first job of each pull request workflow, **Changed areas** (`.github/workflows/changed-areas.yml`), sorts the changed files into areas with `scripts/ci-changed-areas.js`, and each heavy job is skipped when its area is untouched. A skipped job counts as passed, so required checks do not block the pull request.
+
+| Area | Changed by | Jobs that need it |
+|---|---|---|
+| `ui` | `client/`, `shared/`, `server/defaults/` | Accessibility **axe-core** |
+| `app` | `client/`, `shared/`, `server/`, `docker/` | Route crawl, App builder (e2e), Agents and chat (gate), Prompt-injection blast radius |
+| `server` | `server/`, `shared/`, `docker/` | test-integration, Server boots, Response shapes, Fault tests (smoke), Cross-user authorization |
+| `code` | `client/`, `shared/`, `server/`, `docker/` | `npm run test:quick` in **test-quick**, Semgrep |
+| `build` | the above, `docs/`, `browser-extension/` | Build Check |
+| `ifinder` | the iFinder browser, projects and the iFinder integration in `client/`, `server/` and `shared/i18n/`, the server's startup, defaults and migrations (`IFINDER_BROWSER_PATHS` in the script) | iFinder browser (real server) |
+
+Some files count for every area, because every job depends on them: the root `package.json` and `package-lock.json`, `tests/`, `scripts/`, the files under `.github/` that are not Markdown, and any path the script does not name. Some files count for none: `concepts/`, `.claude/`, Markdown outside `client/`, `server/` and `shared/`, and the configuration files of review bots.
+
+A pull request that changes only `docs/` or `concepts/` therefore runs the linters, the REUSE and secret checks, the build (for `docs/`) and, in **test-quick**, `npm run test:docs` instead of `npm run test:quick`: the jest suite, which holds the checks of the documentation (SUMMARY entries, links, retired words, release notes, portable file names), and the server test that scans the docs for old API paths. A test that reads `docs/` or `concepts/` belongs in the jest suite (`tests/unit/`) or in that script, or a docs-only pull request does not run it.
+
+Pushes to `main`, the nightly and runs started by hand run every job. When **Changed areas** fails, every job runs.
 
 #### The nightly run
 
@@ -874,7 +893,7 @@ A pull request run with the label `run-faults` never opens the issue; its result
 The specs in `tests/e2e-agents/` drive the chat page in a real browser against the real server. Nothing of iHub is mocked: the only stand-in is the model, a local stub that does what a marker in the message tells it. The suite starts its own server, client and stub on its own ports and its own contents directory (`contents-e2e-agents/`, deleted and seeded again on every run), so it needs no model key and no network, and it does not touch your `contents/`.
 
 ```bash
-# Node 24 is required (see .nvmrc)
+# Node 26 is required (see .nvmrc)
 npm run test:e2e:agents                      # every spec
 npm run test:e2e:agents -- smoke.spec.js     # one spec
 npm run test:e2e:agents:gate                 # what the pull request job runs
@@ -957,6 +976,36 @@ The full run is the `full` job of the same workflow: every test of the suite, th
 An overlay of the matrix may set only features that `server/featureRegistry.js` knows; `agents-run.mjs` stops on any other key. A `@matrix` test should also show that its overlay is in effect, as `smoke.spec.js` does for the chat connection with `watchChatRequests` (`helpers.mjs`): otherwise the run repeats the seeded one.
 
 Two rules are checked by `server/tests/e2e-agents-suite.test.js`: every test has a tag, and no spec answers an `/api` request itself (`page.route` with `route.fulfill`). `route.abort()` and `route.continue()` are fine: they lose or delay a real response, they do not invent one.
+
+### iFinder Browser End-to-End Suite (Real Server)
+
+The specs in `tests/e2e-ifinder/` add iFinder documents to a project in a real browser against the real server: search, select, review, add, the outcome and Undo, on a user project page and in the admin project editor. Nothing in the browser is mocked. The only stand-in is iFinder: the stand-in of the golden tests (`server/tests/golden/surfaces/ifinderStandIn.js`), served over HTTP. It checks the token iHub signs and answers each user with the documents that user may read. The mocked spec `tests/e2e/ifinder-browser.spec.js` stays for layout and keyboard; this suite covers what only the server can show.
+
+The suite starts its own stack on its own ports and contents directory (`contents-e2e-ifinder/`, deleted and seeded again on every start), so it needs no iFinder, no model key and no network. The server serves the production build of the client, at `/` on port 5601 and under `/ihub` on port 5602 (Playwright projects `root` and `subpath`; `E2E_IFINDER_PUBLIC_PORT`, `E2E_IFINDER_SUBPATH_PORT`), so build the client first. The `/ihub` port answers nothing outside the prefix, as a reverse proxy would not, so a request that drops the base path fails there.
+
+```bash
+# Node 24 is required (see .nvmrc)
+(cd client && NODE_ENV=production npm run build)
+npm run test:e2e:ifinder                         # both deployments
+npm run test:e2e:ifinder -- --project=root       # only at /
+PW_CHROMIUM_PATH=/path/to/chromium npm run test:e2e:ifinder
+```
+
+Outside CI, Playwright reuses a stack that is already running. Start one by hand with `node tests/config/ifinder-e2e-server.mjs` when you change only specs; every test resets the stand-in first. Stop it with Ctrl+C, and restart it after you change the harness or rebuild the client.
+
+What the stack seeds (`tests/config/ifinder-e2e-server.mjs`, names in `tests/config/ifinder-e2e-scenario.mjs`):
+
+- the features `projects` and `userProjects`, and a project quota of 6 items (`platform.projects.limits.maxFiles`);
+- the users `ifinder-ada` and `ifinder-bob` (group `users`, which grants iFinder) next to the default admin. One document of the search, `ADA_ONLY`, can be read by Ada and the admin only, so Bob's search finds one result less;
+- the iFinder installation, pointing at the stand-in, with its own key pair. The server signs with the private half (`IFINDER_PRIVATE_KEY`); the stand-in checks with the public half.
+
+A spec changes iFinder through the helper's control port (`tests/e2e-ifinder/helpers/ifinderHarness.js`): `changeDocument(id, { title })` renames a document, `changeDocument(id, { readers })` changes who may read it, `standInRequests()` lists what iHub asked, with the token's claims, and `resetStandIn()` puts everything back.
+
+The pull request job **iFinder browser (real server)** in `.github/workflows/e2e.yml` builds the client and runs the suite. It runs when a pull request changes a path of `IFINDER_BROWSER_PATHS` in `scripts/ci-changed-areas.js` (the browser, projects, the iFinder integration, the server's startup, defaults and migrations) or anything under `tests/`. When you move one of those files, update the list; `server/tests/ci-changed-areas.test.js` fails when a path names nothing.
+
+**Screens and the how-to video.** `npm run test:e2e:ifinder:walkthrough` plays the user journey of the browser on the same stack (its own Playwright config and project `walkthrough`, root deployment, 1440×900; the suite's projects never run it) and writes `tests/e2e-ifinder/walkthrough-output/` (gitignored): clean screenshots at twice the pixel density in `screens/NN-slug.png`, listed with title, one-sentence description, viewport, theme and language in `manifest.json`; and in `video/` a captioned recording of steps 1–8 (`ifinder-browser-walkthrough.webm`, about 65 s), a short Undo clip, a clip of a kept search that is edited later (`ifinder-browser-saved-search.webm`, steps 12–15, about a minute), a short clip of browsing by folder (`ifinder-browser-folders.webm`, steps 16–19), and `chapters.json` with the start second of each step. With `ffmpeg` on the PATH each clip is also converted to `.mp4` (H.264, `yuv420p`, `+faststart`). The caption bar and the highlight ring exist only in the recorded browser context; a screenshot refuses a page that has them. The CI job above runs the walkthrough after the suite and uploads the folder as the artifact `ifinder-browser-walkthrough`. The screen list and how the walkthrough is built are in the concept document below.
+
+`server/tests/e2e-ifinder-suite.test.js` checks that no file of the suite intercepts a request (`page.route`, `route.fulfill`, `routeFromHAR`), and that the stand-in's index is what the specs expect. The scenarios and how each maps to the plan are in `concepts/ifinder-project-browser/2026-12-10 13 S6c real-server e2e.md`.
 
 ### Manual Testing Checklist
 

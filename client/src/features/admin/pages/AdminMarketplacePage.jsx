@@ -180,7 +180,7 @@ function AdminMarketplacePage() {
               </p>
               <Link
                 to="/admin/marketplace/registries"
-                className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                className="inline-flex items-center px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
               >
                 {t('admin.marketplace.noRegistries.cta', 'Add Registry')}
               </Link>

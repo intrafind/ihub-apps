@@ -63,6 +63,8 @@ const ROOT = {
 const NOBODY = { id: 'user-nobody', name: 'No Projects', groups: ['readers'] };
 const SOLO = { id: 'user-solo', name: 'Keeps To Herself', groups: ['solo'] };
 const RUNNER = { id: 'user-runner', name: 'Workflow Runner', groups: ['runners'] };
+// May use only the models named `permitted*`, never the platform default.
+const PICKY = { id: 'user-picky', name: 'Few Models', groups: ['picky'] };
 const THIRD_PARTY = { ...GRACE, authMode: 'oauth_authorization_code' };
 
 let scratch;
@@ -162,6 +164,7 @@ const route = {
   updateItem: handlersFor(projectRoutes, 'patch', '/api/projects/:projectId/items/:itemId'),
   removeItem: handlersFor(projectRoutes, 'delete', '/api/projects/:projectId/items/:itemId'),
   members: handlersFor(projectRoutes, 'put', '/api/projects/:projectId/members'),
+  addMembers: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/members/_add'),
   transfer: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/transfer'),
   chats: handlersFor(projectRoutes, 'get', '/api/projects/:projectId/chats'),
   catalog: handlersFor(projectRoutes, 'get', '/api/projects/_catalog'),
@@ -170,6 +173,8 @@ const route = {
   unsubscribe: handlersFor(projectRoutes, 'delete', '/api/projects/:projectId/subscription'),
   estimate: handlersFor(projectRoutes, 'post', '/api/projects/:projectId/estimate'),
   adminEstimate: handlersFor(adminRoutes, 'post', '/api/admin/projects/:id/estimate'),
+  adminTokens: handlersFor(adminRoutes, 'get', '/api/admin/projects/_tokens'),
+  adminConfig: handlersFor(adminRoutes, 'get', '/api/admin/projects/_config'),
   adminList: handlersFor(adminRoutes, 'get', '/api/admin/projects'),
   adminCreate: handlersFor(adminRoutes, 'post', '/api/admin/projects'),
   adminGet: handlersFor(adminRoutes, 'get', '/api/admin/projects/:id'),
@@ -258,7 +263,7 @@ function setFeatures(overrides = {}) {
 
 async function writeUsers() {
   const users = {};
-  for (const user of [ADA, GRACE, CAROL, EDITOR, ROOT, NOBODY, SOLO]) {
+  for (const user of [ADA, GRACE, CAROL, EDITOR, ROOT, NOBODY, SOLO, PICKY]) {
     users[user.id] = { ...user, username: user.id.replace('user-', ''), active: true };
   }
   const usersFile = path.join(scratch, 'users.json');
@@ -320,11 +325,21 @@ before(async () => {
           name: 'Runners',
           permissions: { apps: ['chat'], workflows: ['wf-link'] }
         },
+        picky: {
+          id: 'picky',
+          name: 'Few models',
+          permissions: {
+            apps: ['chat'],
+            projects: true,
+            projectSharing: true,
+            models: ['permitted-first', 'permitted-default']
+          }
+        },
         authenticated: {
           id: 'authenticated',
           name: 'Authenticated',
           inherits: ['anonymous'],
-          permissions: { apps: ['chat'], projects: true, projectSharing: true }
+          permissions: { apps: ['chat'], projects: true, projectSharing: true, models: ['*'] }
         },
         anonymous: {
           id: 'anonymous',
@@ -595,6 +610,45 @@ describe('user projects', () => {
       { type: 'group', id: 'anonymous', role: 'user' }
     ]);
     assert.equal(anonymousGroup.statusCode, 400);
+  });
+
+  it('adds members to the stored list, keeps roles and changes made since, and checks like a share', async () => {
+    const project = await create(ADA);
+    const params = { projectId: project.id };
+    const add = (user, members) => drive(route.addMembers, { user, params, body: { members } });
+    // Someone shares with Grace as editor after a dialog read the project without her.
+    await setMembers(ADA, project.id, [{ type: 'user', id: GRACE.id, role: 'editor' }]);
+    const added = await add(ADA, [
+      { type: 'group', id: 'engineers', role: 'user' },
+      { type: 'user', id: GRACE.id, role: 'user' }
+    ]);
+    assert.equal(added.statusCode, 200, JSON.stringify(added.body));
+    assert.deepEqual(
+      added.body.members.map(member => [member.type, member.id, member.role]),
+      [
+        ['user', GRACE.id, 'editor'],
+        ['group', 'engineers', 'user']
+      ],
+      'Grace keeps her role; the group is added'
+    );
+    // Adding what is there changes nothing.
+    const again = await add(ADA, [{ type: 'group', id: 'engineers', role: 'user' }]);
+    assert.equal(again.statusCode, 200);
+    assert.equal(again.body.members.length, 2);
+    // The same rules as a share: the audiences, a known user, the sharing permission.
+    const everyone = await add(ADA, [{ type: 'everyone', role: 'user' }]);
+    assert.equal(everyone.statusCode, 403);
+    assert.equal(everyone.body.code, 'SHARE_TARGET_NOT_ALLOWED');
+    const unknown = await add(ADA, [{ type: 'user', id: 'user-ghost', role: 'user' }]);
+    assert.equal(unknown.statusCode, 400);
+    assert.equal(unknown.body.code, 'SHARE_TARGET_INVALID');
+    const byMember = await add(CAROL, [{ type: 'user', id: 'user-editor', role: 'user' }]);
+    assert.equal(byMember.statusCode, 403, 'a member with "Can use" may not share');
+    assert.equal(
+      (await drive(route.get, { user: CAROL, params })).body.role,
+      'user',
+      'Carol reaches the project through the group'
+    );
   });
 
   it('transfers ownership to a known user', async () => {
@@ -1827,6 +1881,157 @@ describe('token estimate routes', () => {
     );
   });
 
+  it('measures both estimates against the default model, a cap an admin set, or the fallback', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const project = await create(ADA, { name: 'Budgeted' });
+    await drive(route.adminCreate, {
+      user: EDITOR,
+      body: { id: 'budget-me', name: { en: 'Budget me' } }
+    });
+    const user = async () =>
+      (await drive(route.estimate, { user: ADA, params: { projectId: project.id } })).body;
+    const admin = async () =>
+      (await drive(route.adminEstimate, { user: EDITOR, params: { id: 'budget-me' } })).body;
+    const both = async () => [await user(), await admin()];
+    const CAP = 50000;
+    try {
+      setProjectSettings({ loadAllMaxTokens: CAP });
+      // Model-bound: 40 % of a small default window is below the cap.
+      const window = Math.floor((CAP / 0.4) * 0.5);
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'other', name: { en: 'Other' }, enabled: true, contextWindow: 1000000 },
+        { id: 'small', name: { en: 'Small' }, enabled: true, default: true, contextWindow: window }
+      ]);
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, Math.floor(window * 0.4));
+        assert.deepEqual(body.budgetModel, {
+          id: 'small',
+          name: { en: 'Small' },
+          contextWindow: window
+        });
+        assert.equal(body.budgetLimitedBy, 'model');
+      }
+      // Platform-bound: the default model would allow more than the cap an admin set.
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'big', name: { en: 'Big' }, enabled: true, default: true, contextWindow: 10000000 }
+      ]);
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, CAP);
+        assert.equal(body.budgetModel.id, 'big');
+        assert.equal(body.budgetLimitedBy, 'platform');
+      }
+      // No cap set (the default): 40 % of the window, however large.
+      setProjectSettings();
+      for (const body of await both()) {
+        assert.equal(body.budgetTokens, 4000000);
+        assert.equal(body.budgetModel.id, 'big');
+        assert.equal(body.budgetLimitedBy, 'model');
+      }
+      // No default model: the admin estimate assumes the fallback and names no model; the
+      // user estimate takes the first model the user may use.
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'plain', name: { en: 'Plain' }, enabled: true, contextWindow: 8000 }
+      ]);
+      const assumed = await admin();
+      assert.equal(assumed.budgetTokens, 50000);
+      assert.equal(assumed.budgetModel, null);
+      assert.equal(assumed.budgetLimitedBy, 'fallback');
+      const own = await user();
+      assert.equal(own.budgetTokens, 3200);
+      assert.equal(own.budgetModel.id, 'plain');
+      assert.equal(own.budgetLimitedBy, 'model');
+      // With a cap set and no default model, the admin estimate measures against the cap.
+      setProjectSettings({ loadAllMaxTokens: CAP });
+      const capped = await admin();
+      assert.equal(capped.budgetTokens, CAP);
+      assert.equal(capped.budgetModel, null);
+      assert.equal(capped.budgetLimitedBy, 'platform');
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+      setProjectSettings();
+    }
+  });
+
+  it('gives the app editor the load-all budget of the default model, not the cap alone', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const tokens = async () => (await drive(route.adminTokens, { user: EDITOR })).body;
+    try {
+      configCache.setCacheEntry('config/models.json', [
+        { id: 'big', name: { en: 'Big' }, enabled: true, default: true, contextWindow: 200000 }
+      ]);
+      // No cap (the default): 40 % of the default model's window.
+      assert.equal((await tokens()).loadAllBudgetTokens, 80000);
+      assert.equal((await drive(route.adminConfig, { user: EDITOR })).body.loadAllMaxTokens, null);
+      // A cap an admin set bounds it.
+      setProjectSettings({ loadAllMaxTokens: 50000 });
+      assert.equal((await tokens()).loadAllBudgetTokens, 50000);
+      assert.equal((await drive(route.adminConfig, { user: EDITOR })).body.loadAllMaxTokens, 50000);
+      // No default model and no cap: the fallback.
+      setProjectSettings();
+      configCache.setCacheEntry('config/models.json', []);
+      assert.equal((await tokens()).loadAllBudgetTokens, 50000);
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+      setProjectSettings();
+    }
+  });
+
+  it('measures the user estimate against a model the user may use, never an excluded default', async () => {
+    const before = configCache.get('config/models.json')?.data;
+    const project = await create(PICKY, { name: 'Picky budget' });
+    const estimate = async () =>
+      (await drive(route.estimate, { user: PICKY, params: { projectId: project.id } })).body;
+    try {
+      // The global default is not among the user's models: the first permitted one is taken.
+      configCache.setCacheEntry('config/models.json', [
+        {
+          id: 'excluded',
+          name: { en: 'Excluded' },
+          enabled: true,
+          default: true,
+          contextWindow: 1000000
+        },
+        { id: 'permitted-first', name: { en: 'First' }, enabled: true, contextWindow: 20000 }
+      ]);
+      const first = await estimate();
+      assert.equal(first.budgetModel.id, 'permitted-first');
+      assert.equal(first.budgetTokens, 8000);
+      assert.equal(first.budgetLimitedBy, 'model');
+      // A permitted model marked default wins over the first permitted one.
+      configCache.setCacheEntry('config/models.json', [
+        {
+          id: 'excluded',
+          name: { en: 'Excluded' },
+          enabled: true,
+          default: true,
+          contextWindow: 1000000
+        },
+        { id: 'permitted-first', name: { en: 'First' }, enabled: true, contextWindow: 20000 },
+        {
+          id: 'permitted-default',
+          name: { en: 'Default' },
+          enabled: true,
+          default: true,
+          contextWindow: 40000
+        }
+      ]);
+      const preferred = await estimate();
+      assert.equal(preferred.budgetModel.id, 'permitted-default');
+      assert.equal(preferred.budgetTokens, 16000);
+      // The admin estimate keeps the global list: its default model.
+      await drive(route.adminCreate, {
+        user: EDITOR,
+        body: { id: 'picky-admin', name: { en: 'Picky admin' } }
+      });
+      const adminBody = (
+        await drive(route.adminEstimate, { user: EDITOR, params: { id: 'picky-admin' } })
+      ).body;
+      assert.equal(adminBody.budgetModel.id, 'excluded');
+    } finally {
+      configCache.setCacheEntry('config/models.json', before ?? []);
+    }
+  });
+
   it('estimates an admin project for content admins only', async () => {
     const created = await drive(route.adminCreate, {
       user: EDITOR,
@@ -2495,5 +2700,62 @@ describe('moving, copying and merging admin projects', () => {
     assert.deepEqual(merged.body.target.items.map(item => item.name).sort(), ['a', 'b', 'kept']);
     assert.equal(await getProjectRepository().get('merge-a'), null);
     assert.equal(await getProjectRepository().get('merge-b'), null);
+  });
+});
+
+describe('batch add of iFinder documents (S5)', () => {
+  const batch = { items: [{ kind: 'ifinder-document', ref: { documentId: 'doc-1' } }] };
+
+  it('Given a member with the user role, when a batch is posted, then 403 and nothing written', async () => {
+    const project = await create(ADA);
+    await setMembers(ADA, project.id, [{ type: 'user', id: GRACE.id, role: 'user' }]);
+
+    const res = await drive(route.addItem, {
+      user: GRACE,
+      params: { projectId: project.id },
+      body: batch
+    });
+
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.deepEqual((await getProjectRepository().get(project.id)).items, []);
+  });
+
+  it('Given a stranger, when a batch is posted, then 404', async () => {
+    const project = await create(ADA);
+    const res = await drive(route.addItem, {
+      user: GRACE,
+      params: { projectId: project.id },
+      body: batch
+    });
+    assert.equal(res.statusCode, 404, JSON.stringify(res.body));
+  });
+
+  it('Given an owner whose groups grant no integration, when a batch is posted, then 403 INTEGRATION_NOT_GRANTED and nothing written', async () => {
+    const project = await create(ADA);
+    const res = await drive(route.addItem, {
+      user: ADA,
+      params: { projectId: project.id },
+      body: batch
+    });
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'INTEGRATION_NOT_GRANTED');
+    assert.deepEqual((await getProjectRepository().get(project.id)).items, []);
+  });
+
+  it('Given a user who is not a content admin, when a batch is posted to an admin project, then 403', async () => {
+    const created = await drive(route.adminCreate, {
+      user: EDITOR,
+      body: { id: 'batch-admin', name: { en: 'Batch' } }
+    });
+    assert.equal(created.statusCode, 201, JSON.stringify(created.body));
+
+    const res = await drive(route.adminAddItem, {
+      user: ADA,
+      params: { id: 'batch-admin' },
+      body: batch
+    });
+
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.deepEqual((await getProjectRepository().get('batch-admin')).items, []);
   });
 });

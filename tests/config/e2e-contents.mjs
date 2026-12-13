@@ -65,6 +65,10 @@ export async function seedE2eContents({ root, contentsDir }) {
   ]) {
     platform.rateLimit[key] = { ...platform.rateLimit[key], limit: RAISED_LIMIT };
   }
+  // The second sign-in limiter counts the failed sign-ins of one address (300 in 15 minutes as
+  // shipped). Every client of a test run is 127.0.0.1, so a scanner that fuzzes the login routes
+  // (the DAST workflow's ZAP API scan) would otherwise lock out the next real sign-in with a 429.
+  platform.rateLimit.authApi.perIpLimit = RAISED_LIMIT;
   // The AI-use acknowledgement (#3326) is on by default and would block every chat
   // turn of the other specs with a dialog / 428. Only ai-acknowledgement.spec.js
   // turns it on, through the admin platform API.

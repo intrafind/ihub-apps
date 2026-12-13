@@ -8,7 +8,8 @@
  * another app for this chat. The chat page opens the chat id this tab holds
  * for the app, and without stored chats that is the previous conversation —
  * so each start mints a fresh one. Only chat apps are offered; a default app
- * the viewer cannot use falls back to the first app.
+ * the viewer cannot use falls back to the installation's default (the project
+ * settings', then the start page's), and then to the first app.
  */
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -27,6 +28,10 @@ jest.mock('../../../client/src/features/chat/components/AppChatStarter', () => (
 const mockPlatform = { platformConfig: { projects: {} } };
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   usePlatformConfig: () => mockPlatform
+}));
+const mockUI = { uiConfig: { startPage: {} } };
+jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
+  useUIConfig: () => mockUI
 }));
 jest.mock('../../../client/src/shared/hooks/useApps', () => ({
   __esModule: true,
@@ -82,6 +87,8 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   mockStarter.props = null;
+  mockPlatform.platformConfig = { projects: {} };
+  mockUI.uiConfig = { startPage: {} };
   mockApps.loading = false;
   mockApps.apps = [
     { id: 'chat', name: { en: 'Chat' } },
@@ -108,6 +115,26 @@ test('someone who took the project from the catalog starts a chat outside it, wi
   expect(mockStarter.props.startParams).toEqual({ attachProject: 'prj_case' });
   fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
   expect(screen.getByTestId('location')).toHaveTextContent('/apps/chat?attachProject=prj_case');
+});
+
+test('a project without a default app starts in the start page’s default app', () => {
+  mockUI.uiConfig = { startPage: { defaultAppId: 'summarizer' } };
+  renderComposer();
+
+  expect(mockStarter.props.app.id).toBe('summarizer');
+});
+
+test('the default app for project chats and the project’s own override the start page’s', () => {
+  mockUI.uiConfig = { startPage: { defaultAppId: 'summarizer' } };
+  mockPlatform.platformConfig = { projects: { defaultAppId: 'chat' } };
+  const { unmount } = renderComposer();
+  expect(mockStarter.props.app.id).toBe('chat');
+  unmount();
+
+  mockPlatform.platformConfig = { projects: {} };
+  mockUI.uiConfig = { startPage: { defaultAppId: 'chat' } };
+  renderComposer({ defaultAppId: 'summarizer' });
+  expect(mockStarter.props.app.id).toBe('summarizer');
 });
 
 test('another app can be picked for this chat', () => {

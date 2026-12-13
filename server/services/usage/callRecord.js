@@ -172,7 +172,7 @@ export function buildCallRecord(call) {
 /**
  * Build one `feedback` record.
  * @param {{uid: string|null, groups?: string[], appId?: string, modelId?: string,
- *   conversationId?: string, rating: number|string}} fb
+ *   conversationId?: string, messageKey?: string, rating: number|string}} fb
  * @returns {Object}
  */
 export function buildFeedbackRecord(fb) {
@@ -187,6 +187,9 @@ export function buildFeedbackRecord(fb) {
   if (fb.appId) record.app = String(fb.appId);
   if (fb.modelId) record.model = String(fb.modelId);
   if (fb.conversationId) record.cid = String(fb.conversationId);
+  // The rated message (a hash of chat and message id): a later rating of the
+  // same message replaces this one in the reports (rollup.js).
+  if (fb.messageKey) record.mk = String(fb.messageKey);
   record.rating = fb.rating;
   return record;
 }

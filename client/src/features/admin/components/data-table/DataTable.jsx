@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import DataTableBody from './DataTableBody';
 import DataTableHeader from './DataTableHeader';
 import DataTablePagination from './DataTablePagination';
@@ -12,6 +12,13 @@ import {
   usePagedRows
 } from './useTablePagination';
 import { useSortedRows } from './useTableSort';
+import {
+  currentSearch,
+  readPage,
+  readPageSize,
+  writePage,
+  writePageSize
+} from './tablePersistence';
 import AdminLoadError from '../AdminLoadError';
 import { resolveListView } from '../../utils/listLoadState';
 
@@ -42,6 +49,12 @@ import { resolveListView } from '../../utils/listLoadState';
  * @param {'compact'|'normal'} [props.density]  Default 'normal'
  * @param {boolean} [props.stickyHeader]  Default true
  * @param {false|object} [props.pagination]  See useTablePagination.normalizePagination
+ * @param {{id: string}|null} [props.revealRow]  A request to show the row with this id: with
+ *   client paging the table turns to the page that holds it (in the current sort). A new object
+ *   asks again; an id that is not in `data` changes nothing. The caller scrolls to the row.
+ * @param {string} [props.persistKey]  Keeps client-side paging under this name: the page size in
+ *   localStorage (it survives a reload), the page in sessionStorage for the current URL query (it
+ *   comes back when the admin returns to the list with the same filters). See tablePersistence.js.
  * @param {object} [props.labels]
  */
 function DataTable({
@@ -65,6 +78,8 @@ function DataTable({
   density = 'normal',
   stickyHeader = true,
   pagination,
+  revealRow = null,
+  persistKey,
   labels
 }) {
   const isControlledSort = sort !== undefined;
@@ -76,11 +91,27 @@ function DataTable({
 
   const sortedRows = useSortedRows(data || [], activeSort, columns);
 
-  // Client paging state — uncontrolled
-  const [internalPage, setInternalPage] = useState(1);
-  const [internalPageSize, setInternalPageSize] = useState(
-    paginationConfig?.pageSize ?? DEFAULT_PAGE_SIZE
+  // Client paging state — uncontrolled, restored from storage when the table has a persistKey
+  const [internalPage, setInternalPage] = useState(
+    () => readPage(persistKey, currentSearch()) ?? 1
   );
+  const [internalPageSize, setInternalPageSize] = useState(
+    () =>
+      readPageSize(persistKey, paginationConfig?.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS) ??
+      paginationConfig?.pageSize ??
+      DEFAULT_PAGE_SIZE
+  );
+
+  // A new reveal request turns to the page that holds its row, during this render, so
+  // the row is in the DOM when the caller's effect looks for it.
+  const [revealedRequest, setRevealedRequest] = useState(null);
+  if (revealRow !== revealedRequest) {
+    setRevealedRequest(revealRow);
+    if (revealRow && paginationConfig?.mode === 'client') {
+      const index = sortedRows.findIndex(row => getRowId(row) === revealRow.id);
+      if (index >= 0) setInternalPage(Math.floor(index / internalPageSize) + 1);
+    }
+  }
 
   const handleSortChange = next => {
     if (isControlledSort) onSortChange && onSortChange(next);
@@ -91,12 +122,27 @@ function DataTable({
     }
   };
 
+  const currentPageSize = isServerPaged ? paginationConfig.pageSize : internalPageSize;
+  // A restored page, or one left behind by a narrower filter, can be past the end: show the last.
   const currentPage = isServerPaged
     ? paginationConfig.page
     : sortedRows.length === 0
       ? 1
-      : internalPage;
-  const currentPageSize = isServerPaged ? paginationConfig.pageSize : internalPageSize;
+      : Math.min(internalPage, Math.max(1, Math.ceil(sortedRows.length / currentPageSize)));
+
+  // Remember the page shown for the current URL query. Not while loading or empty: the list is
+  // not there yet, and page 1 would overwrite the page the admin is coming back to.
+  const savedPageRef = useRef(null);
+  useEffect(() => {
+    if (!persistKey || isServerPaged || !paginationConfig || loading || sortedRows.length === 0) {
+      return;
+    }
+    const search = currentSearch();
+    const saved = `${currentPage}|${search}`;
+    if (savedPageRef.current === saved) return;
+    savedPageRef.current = saved;
+    writePage(persistKey, currentPage, search);
+  });
 
   const pagedRows = usePagedRows(sortedRows, currentPage, currentPageSize);
   const visibleRows = isServerPaged ? sortedRows : paginationConfig ? pagedRows : sortedRows;
@@ -117,6 +163,7 @@ function DataTable({
     } else {
       setInternalPageSize(next);
       setInternalPage(1);
+      writePageSize(persistKey, next);
     }
   };
 

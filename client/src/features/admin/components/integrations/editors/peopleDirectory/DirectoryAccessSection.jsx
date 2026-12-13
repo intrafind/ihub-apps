@@ -63,7 +63,7 @@ function DirectoryAccessSection({ form, update, provider, transport, errors }) {
       title={t(`${K}.title`, 'Access')}
       description={t(
         `${K}.description`,
-        "How iHub signs in to the directory. Searches never run with a user's own password, because iHub does not keep it."
+        "How $t(product.nameShort) signs in to the directory. Searches never run with a user's own password, because $t(product.nameShort) does not keep it."
       )}
     >
       <fieldset>

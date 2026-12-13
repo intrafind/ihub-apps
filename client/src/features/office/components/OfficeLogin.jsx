@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   SparklesIcon,
   EnvelopeIcon,
@@ -20,32 +21,38 @@ import {
 import { buildAssetUrl } from '../../../utils/runtimeBasePath';
 
 // Default bullet copy — used when the host adapter does not override it.
-// Mirrors the original Outlook taskpane wording so the existing UX is
-// preserved when no provider is in scope.
+// The Outlook taskpane wording; the texts name the product with `$t(product.nameShort)`.
 const DEFAULT_OUTLOOK_BULLETS = [
   {
     icon: SparklesIcon,
-    text: 'Use iHub AI apps—chat, translation, email tools, and more—directly inside Outlook.'
+    key: 'office.login.bullets.apps',
+    text: 'Use $t(product.nameShort) AI apps—chat, translation, email tools, and more—directly inside Outlook.'
   },
   {
     icon: EnvelopeIcon,
+    key: 'office.login.bullets.mailbox',
     text: 'Work with your mailbox context when an app needs the current email or attachments.'
   },
   {
     icon: ChatBubbleLeftRightIcon,
+    key: 'office.login.bullets.chooseApp',
     text: 'Choose an app after you connect, then chat and iterate in the task pane.'
   },
   {
     icon: ShieldCheckIcon,
-    text: 'Sign in with your iHub account securely via the authentication popup.'
+    key: 'office.login.bullets.signIn',
+    text: 'Sign in with your $t(product.nameShort) account securely via the authentication popup.'
   }
 ];
 
 const OfficeLogin = ({ onSuccess, initialError = null }) => {
   const config = useOfficeConfig();
   const host = useEmbeddedHost();
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(false);
-  const [loadingMessage, setLoadingMessage] = useState('Authenticating…');
+  const [loadingMessage, setLoadingMessage] = useState(() =>
+    t('office.login.loading.authenticating', 'Authenticating…')
+  );
   const [sessionBanner, setSessionBanner] = useState(initialError);
   const [apiError, setApiError] = useState(null);
 
@@ -56,7 +63,7 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
 
   const handleAuthenticateClick = async () => {
     setApiError(null);
-    setLoadingMessage('Complete authentication in the popup…');
+    setLoadingMessage(t('office.login.loading.popup', 'Complete authentication in the popup…'));
     setIsLoading(true);
 
     try {
@@ -66,7 +73,7 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
       host.runAuthDialog(
         authorizeUrl,
         async redirectUrl => {
-          setLoadingMessage('Getting your token…');
+          setLoadingMessage(t('office.login.loading.token', 'Getting your token…'));
           const { code, state: returnedState } = parseAuthCodeFromUrl(redirectUrl);
           if (!code) {
             setApiError('Authorization failed: no code returned.');
@@ -91,7 +98,7 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
               codeVerifier: codeVerifierToUse
             });
 
-            setLoadingMessage('Loading your apps…');
+            setLoadingMessage(t('office.login.loading.apps', 'Loading your apps…'));
             if (onSuccess) {
               onSuccess(tokenData);
             }
@@ -133,12 +140,19 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
             <div className="w-12 h-12 rounded-lg bg-slate-900 flex items-center justify-center mb-3 dark:bg-slate-700">
               <img
                 src={buildAssetUrl('icons/apps-svg-logo.svg')}
-                alt="iHub Apps"
+                alt={t('product.name', 'iHub Apps')}
                 className="w-8 h-8"
               />
             </div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Welcome</h1>
-            <p className="text-sm text-slate-500 mt-1 dark:text-slate-400">{host.loginSubtitle}</p>
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+              {t('office.login.welcome', 'Welcome')}
+            </h1>
+            <p className="text-sm text-slate-500 mt-1 dark:text-slate-400">
+              {host.loginSubtitle ||
+                (host.kind === 'office'
+                  ? t('office.login.subtitle', '$t(product.name) for Outlook')
+                  : null)}
+            </p>
           </div>
 
           <div className="px-6 pt-4 pb-6 flex flex-col gap-4">
@@ -165,7 +179,7 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
                       aria-hidden
                     />
                     <span className="text-sm text-slate-700 leading-snug dark:text-slate-300">
-                      {b.text}
+                      {b.key ? t(b.key, b.text) : b.text}
                     </span>
                   </li>
                 );
@@ -178,7 +192,7 @@ const OfficeLogin = ({ onSuccess, initialError = null }) => {
               onClick={handleAuthenticateClick}
               className="w-full mt-1 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
-              {isLoading ? loadingMessage : 'Authenticate'}
+              {isLoading ? loadingMessage : t('office.login.authenticate', 'Authenticate')}
             </button>
           </div>
         </div>

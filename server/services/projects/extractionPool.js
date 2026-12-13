@@ -4,6 +4,7 @@
 import { Worker } from 'node:worker_threads';
 import configCache from '../../configCache.js';
 import {
+  renderPdfPageSheetInProcess,
   renderPdfPagesForRecognitionInProcess,
   renderScannedPdfPagesInProcess
 } from '../documents/pdf/scannedPages.js';
@@ -118,7 +119,7 @@ function ownedBytes(bytes, transfer) {
 /**
  * Run one job on a thread.
  *
- * @param {'extract'|'renderPdfPages'|'crawlPage'} task
+ * @param {'extract'|'renderPdfPages'|'renderPdfPagesForRecognition'|'renderPdfPageSheet'|'analyzePdfPageFigures'|'crawlPage'} task
  * @param {Object} payload - Plain data for the task, without the file.
  * @param {Object} file
  * @param {Buffer|Uint8Array} file.bytes
@@ -307,6 +308,22 @@ export async function renderScannedPdfPages(bytes, maxPages) {
   assertAcceptingJobs();
   if (!extractionThreadsEnabled()) return renderScannedPdfPagesInProcess(bytes, maxPages);
   const { envelope } = await runInThread('renderPdfPages', { maxPages }, { bytes });
+  if (!envelope.ok) throw new Error(envelope.error?.message || 'The PDF could not be rendered');
+  return envelope.result;
+}
+
+/**
+ * Render chosen pages of a PDF into one page sheet (PNG, base64), in a thread
+ * when the pool is on: an uploaded PDF is not rendered on the main thread.
+ *
+ * @param {Buffer} bytes - Not moved.
+ * @param {number[]} pageNumbers - 1-based.
+ * @returns {Promise<{base64: string|null, width: number, height: number, pages: number, rendered: number[]}>}
+ */
+export async function renderPdfPageSheet(bytes, pageNumbers) {
+  assertAcceptingJobs();
+  if (!extractionThreadsEnabled()) return renderPdfPageSheetInProcess(bytes, pageNumbers);
+  const { envelope } = await runInThread('renderPdfPageSheet', { pageNumbers }, { bytes });
   if (!envelope.ok) throw new Error(envelope.error?.message || 'The PDF could not be rendered');
   return envelope.result;
 }

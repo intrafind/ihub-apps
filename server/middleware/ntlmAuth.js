@@ -8,6 +8,7 @@ import { generateJwt } from '../utils/tokenService.js';
 import { validateAndPersistExternalUser } from '../utils/userManager.js';
 import { getLdapProviderByName, lookupLdapGroupsForUser } from './ldapAuth.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import authDebugService from '../utils/authDebugService.js';
 import { getAuthCookieOptions, getClearAuthCookieOptions } from '../utils/cookieSettings.js';
 import { buildServerPath } from '../utils/basePath.js';
@@ -42,6 +43,27 @@ function formatNtlmDebugArg(arg) {
     }
   }
   return String(arg);
+}
+
+/**
+ * What a log line says about express-ntlm's `request.ntlm`. The raw object
+ * names the user and their workstation in clear text; the line keeps the
+ * domain and whether the handshake authenticated, and names the user as
+ * `telemetry.spans.userIdMode` allows.
+ *
+ * @param {Object|null|undefined} ntlm - express-ntlm's `request.ntlm`
+ * @returns {Object} Fields to spread into the log entry
+ */
+function ntlmLogFields(ntlm) {
+  if (!ntlm) return { ntlm: null };
+  return {
+    ntlm: {
+      domain: ntlm.DomainName || ntlm.Domain || ntlm.domain || null,
+      authenticated: ntlm.Authenticated ?? null,
+      fields: Object.keys(ntlm)
+    },
+    ...userLogFields(ntlm.UserName || ntlm.username)
+  };
 }
 
 /**
@@ -136,7 +158,7 @@ export function createNtlmMiddleware(ntlmConfig = {}) {
       logger.warn('NTLM Auth: 403 Forbidden from express-ntlm', {
         component: 'NtlmAuth',
         url: request.originalUrl,
-        ntlm: request.ntlm || null,
+        ...ntlmLogFields(request.ntlm),
         authHeaderType: auth.split(' ')[0] || 'none',
         authHeaderLength: auth.length,
         ldapResultCode: ldapBind?.ldapResultCode ?? null,
@@ -159,7 +181,7 @@ export function createNtlmMiddleware(ntlmConfig = {}) {
       logger.error('NTLM Auth: 500 from express-ntlm', {
         component: 'NtlmAuth',
         url: request.originalUrl,
-        ntlm: request.ntlm || null,
+        ...ntlmLogFields(request.ntlm),
         hint: 'Usually means the connection cache lost the proxy between Type 1 and Type 3 (HTTP keep-alive broken by an intermediary), or the AD socket errored.'
       });
       request.ntlmFailure = new ServiceError(
@@ -262,21 +284,21 @@ export function processNtlmUser(req, ntlmConfig) {
 
   logger.debug('NTLM Auth: raw NTLM data', {
     component: 'NtlmAuth',
-    ntlmUser: JSON.stringify(ntlmUser, null, 2)
+    ...ntlmLogFields(ntlmUser)
   });
 
   // Check if user is authenticated
   if (!ntlmUser.Authenticated) {
     logger.warn('NTLM Auth: user not authenticated', {
       component: 'NtlmAuth',
-      username: ntlmUser.UserName || ntlmUser.username || 'unknown'
+      ...userLogFields(ntlmUser.UserName || ntlmUser.username)
     });
     return null;
   }
 
   logger.info('NTLM Auth: processing authenticated user', {
     component: 'NtlmAuth',
-    username: ntlmUser.UserName || ntlmUser.username
+    ...userLogFields(ntlmUser.UserName || ntlmUser.username)
   });
 
   // Extract user information.
@@ -354,8 +376,7 @@ export function processNtlmUser(req, ntlmConfig) {
 
   logger.debug('NTLM Auth: created user object', {
     component: 'NtlmAuth',
-    id: user.id,
-    name: user.name,
+    ...userLogFields(user.id),
     groups: user.groups,
     externalGroups: user.externalGroups
   });
@@ -399,7 +420,7 @@ async function enhanceUserWithLdapGroups(user, ntlmConfig) {
 
     logger.info('NTLM Auth: performing LDAP group lookup for user', {
       component: 'NtlmAuth',
-      username: user.username,
+      ...userLogFields(user.id),
       ldapProvider: ntlmConfig.ldapGroupLookupProvider
     });
 
@@ -426,7 +447,7 @@ async function enhanceUserWithLdapGroups(user, ntlmConfig) {
 
       logger.info('NTLM Auth: merged LDAP groups into user', {
         component: 'NtlmAuth',
-        username: user.username,
+        ...userLogFields(user.id),
         ldapGroupCount: ldapGroups.length,
         totalExternalGroups: mergedExternalGroups.length,
         mappedGroups: mappedGroups.join(', ')
@@ -434,13 +455,13 @@ async function enhanceUserWithLdapGroups(user, ntlmConfig) {
     } else {
       logger.info('NTLM Auth: LDAP group lookup returned no groups', {
         component: 'NtlmAuth',
-        username: user.username
+        ...userLogFields(user.id)
       });
     }
   } catch (error) {
     logger.error('NTLM Auth: LDAP group lookup failed, continuing with NTLM groups only', {
       component: 'NtlmAuth',
-      username: user.username,
+      ...userLogFields(user.id),
       ldapGroupLookupProvider: ntlmConfig.ldapGroupLookupProvider,
       error
     });
@@ -571,7 +592,7 @@ export function ntlmAuthMiddleware(req, res, next) {
       logger.warn('NTLM Auth: sign-in held back after a recent rejection', {
         component: 'NtlmAuth',
         domain,
-        user: identity.user,
+        ...userLogFields(identity.user),
         retryAfterSeconds
       });
       res.setHeader('Retry-After', String(retryAfterSeconds));
@@ -699,7 +720,10 @@ export async function processNtlmLogin(req, ntlmConfig) {
   // for a user that was never persisted could not be used, and continuing here
   // would also let a disabled user or a self-signup the admin turned off through.
   user = await validateAndPersistExternalUser(user, platform);
-  logger.info('NTLM Auth: user persisted via login', { component: 'NtlmAuth', userId: user.id });
+  logger.info('NTLM Auth: user persisted via login', {
+    component: 'NtlmAuth',
+    ...userLogFields(user.id)
+  });
 
   // Generate JWT token using centralized token service
   const sessionTimeout =

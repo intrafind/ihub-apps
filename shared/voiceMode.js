@@ -78,6 +78,21 @@ function clampNumber(value, { min, max }, fallback) {
 }
 
 /**
+ * Whether an app offers voice input (its microphone): every microphone button of the app —
+ * dictation in the chat and in the canvas, and voice mode — follows it. On unless the app
+ * sets `inputMode.microphone.enabled: false`; the top-level `microphone` is the older
+ * spelling of the same setting and counts while `inputMode.microphone.enabled` is unset.
+ *
+ * @param {Object|null|undefined} app - The app config.
+ * @returns {boolean}
+ */
+export function isMicrophoneEnabled(app) {
+  const input = isObject(app?.inputMode) ? app.inputMode : {};
+  const legacy = isObject(app?.microphone) ? app.microphone.enabled : undefined;
+  return (input.microphone?.enabled ?? legacy) !== false;
+}
+
+/**
  * Resolve the voice mode settings of an app.
  *
  * @param {Object} [options]
@@ -117,11 +132,7 @@ export function resolveVoiceModeSettings(options) {
   const platformEnabled = platformVoice.enabled === true;
   const appDefault = platformVoice.appDefault === true;
 
-  // An app that turned its microphone off has no voice input at all. The
-  // top-level `microphone` is the older spelling of the same setting.
-  const micAllowed =
-    (input.microphone?.enabled ??
-      (isObject(app?.microphone) ? app.microphone.enabled : undefined)) !== false;
+  const micAllowed = isMicrophoneEnabled(app);
   const appEnabled = typeof appVoice.enabled === 'boolean' ? appVoice.enabled : appDefault;
 
   return {

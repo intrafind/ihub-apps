@@ -21,6 +21,7 @@ import {
 import { isValidExtensionId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
+import { PRODUCT_NAME_REF } from '../../../shared/translationRefs.js';
 
 // The browser extension uses a fixed redirect URI scheme:
 //   https://<extension-id>.chromiumapp.org/cb     (Chrome / Edge)
@@ -210,7 +211,7 @@ export default function registerAdminBrowserExtensionRoutes(app) {
     res.json({
       enabled: cfg.enabled || false,
       oauthClientId: cfg.oauthClientId || '',
-      displayName: cfg.displayName || { en: 'iHub Apps', de: 'iHub Apps' },
+      displayName: cfg.displayName || { en: PRODUCT_NAME_REF, de: PRODUCT_NAME_REF },
       description: cfg.description || {
         en: 'AI-powered assistant for the browser',
         de: 'KI-gestützter Assistent für den Browser'
@@ -751,8 +752,7 @@ export default function registerAdminBrowserExtensionRoutes(app) {
       logger.info('Browser extension package downloaded', {
         component: 'AdminBrowserExtension',
         format: 'zip',
-        extensionId: cfg.signingKey.extensionId,
-        userId: req.user?.id || 'admin'
+        extensionId: cfg.signingKey.extensionId
       });
     }
   );
@@ -804,8 +804,7 @@ export default function registerAdminBrowserExtensionRoutes(app) {
       logger.info('Browser extension package downloaded', {
         component: 'AdminBrowserExtension',
         format: 'crx',
-        extensionId: cfg.signingKey.extensionId,
-        userId: req.user?.id || 'admin'
+        extensionId: cfg.signingKey.extensionId
       });
     }
   );

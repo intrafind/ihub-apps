@@ -150,7 +150,7 @@ function unauthorizedText(t, result, sendsModelKey) {
   }
   return t(
     'admin.euAiAct.test.unauthorizedNoKey',
-    "The detector asks for authentication, but iHub sends the model's API key only to the model URL's own host."
+    "The detector asks for authentication, but $t(product.nameShort) sends the model's API key only to the model URL's own host."
   );
 }
 

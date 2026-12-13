@@ -31,7 +31,8 @@ import logger from './logger.js';
  * - `cdn`      load directly from Microsoft's CDN (default)
  * - `proxy`    this server pulls from the CDN and caches; clients never
  *              contact Microsoft, only the server needs egress
- * - `bundled`  serve the `@microsoft/office-js` npm snapshot shipped in the build
+ * - `bundled`  load the Outlook module of `@microsoft/office-js` 2 built into the
+ *              add-in (client/office/officeJsBundled.js); nothing is fetched
  * - `custom`   an absolute URL the admin supplies (own CDN, artifact proxy, …)
  */
 export const OFFICE_JS_MODES = ['cdn', 'proxy', 'bundled', 'custom'];
@@ -80,7 +81,7 @@ export const OFFICE_JS_CDN_PRESETS = [
 ];
 
 /**
- * Relative URL used for `proxy` and `bundled` modes. Relative (not
+ * Relative URL used for `proxy` mode. Relative (not
  * `/office/office-js/office.js`) so that subpath deployments keep working —
  * the add-in pages are served from `/office/`, so this resolves to
  * `<base>/office/office-js/office.js` wherever the app is mounted.
@@ -172,9 +173,10 @@ export function deriveOfficeJsBaseUrl(officeJsUrl) {
  * Resolve the effective Office.js source from platform configuration.
  *
  * @param {Object} platform - The platform config (as returned by configCache)
- * @returns {{ mode: string, scriptUrl: string, upstreamBaseUrl: string|null }}
- *   `scriptUrl` is what goes into the HTML. `upstreamBaseUrl` is the CDN base
- *   the proxy pulls from, and is null for modes that do not proxy.
+ * @returns {{ mode: string, scriptUrl: string|null, upstreamBaseUrl: string|null }}
+ *   `scriptUrl` is what goes into the HTML; null in `bundled` mode, where the
+ *   add-in imports Office.js from its own build. `upstreamBaseUrl` is the CDN
+ *   base the proxy pulls from, and is null for modes that do not proxy.
  */
 export function resolveOfficeJsSource(platform) {
   const officeConfig = platform?.officeIntegration || {};
@@ -196,12 +198,12 @@ export function resolveOfficeJsSource(platform) {
   }
   const cdnUrl = cdnCandidate.value || DEFAULT_OFFICE_JS_CDN_URL;
 
-  if (mode === 'proxy' || mode === 'bundled') {
-    return {
-      mode,
-      scriptUrl: OFFICE_JS_LOCAL_URL,
-      upstreamBaseUrl: mode === 'proxy' ? deriveOfficeJsBaseUrl(cdnUrl) : null
-    };
+  if (mode === 'proxy') {
+    return { mode, scriptUrl: OFFICE_JS_LOCAL_URL, upstreamBaseUrl: deriveOfficeJsBaseUrl(cdnUrl) };
+  }
+
+  if (mode === 'bundled') {
+    return { mode, scriptUrl: null, upstreamBaseUrl: null };
   }
 
   if (mode === 'custom') {
@@ -262,4 +264,36 @@ export function rewriteOfficeJsScriptSrc(html, scriptUrl) {
   return html.replaceAll(OFFICE_JS_SCRIPT_SRC_PATTERN, (_match, prefix, _url, suffix) => {
     return `${prefix}${escapeHtmlAttribute(scriptUrl)}${suffix}`;
   });
+}
+
+/**
+ * Matches a whole Office.js `<script>` element, opening tag to closing tag.
+ * It stops at the first `<` rather than the first `>`: the add-in pages put a
+ * `>` inside the `onerror` handler, but never a `<` inside an attribute.
+ */
+const OFFICE_JS_SCRIPT_ELEMENT_PATTERN =
+  /<script\b[^<]*?\ssrc="[^"]*\/office(?:\.debug)?\.js(?:\?[^"]*)?"[^<]*<\/script>/gi;
+
+/**
+ * What replaces the Office.js `<script>` in `bundled` mode: a flag that tells
+ * `client/office/officeJsBundled.js` to import Office.js from the build.
+ */
+export const OFFICE_JS_BUNDLED_FLAG_SCRIPT =
+  '<script type="text/javascript">window.__ihubOfficeJsBundled = true;</script>';
+
+/**
+ * Point the Office.js `<script>` of an add-in HTML document at the resolved
+ * source. In `bundled` mode the tag is replaced by the flag script, because
+ * the add-in then imports Office.js from its own build.
+ *
+ * @param {string} html
+ * @param {{ mode: string, scriptUrl: string|null }} source - From `resolveOfficeJsSource`.
+ * @returns {string}
+ */
+export function renderOfficeJsSource(html, source) {
+  if (typeof html !== 'string') return html;
+  if (source?.mode === 'bundled') {
+    return html.replaceAll(OFFICE_JS_SCRIPT_ELEMENT_PATTERN, OFFICE_JS_BUNDLED_FLAG_SCRIPT);
+  }
+  return rewriteOfficeJsScriptSrc(html, source?.scriptUrl);
 }

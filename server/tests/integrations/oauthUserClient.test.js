@@ -153,6 +153,30 @@ describe('code exchange', () => {
       error => error.code === 'exchange_failed' && !/the-code|v\b/.test(error.message)
     );
   });
+
+  it('names the error of a server that refuses with HTTP 200 (GitHub)', async () => {
+    // GitHub answers a failed exchange with 200 and an `error` body, e.g. when
+    // the client secret is missing or wrong.
+    const client = new OAuthUserClient({
+      strategy: strategyWith(
+        fakeTokenEndpoint([
+          {
+            access_token: undefined,
+            refresh_token: undefined,
+            error: 'incorrect_client_credentials',
+            error_description: 'The client_id and/or client_secret passed are incorrect.'
+          }
+        ])
+      )
+    });
+    await assert.rejects(
+      client.exchangeCode({ code: 'c', codeVerifier: 'v', redirectUri: 'https://x/cb' }),
+      error =>
+        error.code === 'exchange_failed' &&
+        /HTTP 200 \(incorrect_client_credentials\)/.test(error.message) &&
+        !/client_secret passed/.test(error.message)
+    );
+  });
 });
 
 describe('refresh', () => {

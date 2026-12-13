@@ -143,6 +143,10 @@
         "type": "array",
         "items": {
           "type": "string"
+        },
+        "description": {
+          "en": "The task's new tool ids. It may remove tools, and add only tools switched on in this chat for a task of this chat's app. Web search is not set here",
+          "de": "Die neuen Tool-IDs der Aufgabe. Sie darf Tools entfernen und nur solche hinzufügen, die in diesem Chat eingeschaltet sind, für eine Aufgabe der App dieses Chats. Die Websuche wird hier nicht gesetzt"
         }
       },
       "notify": {

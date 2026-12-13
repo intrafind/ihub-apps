@@ -6,6 +6,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAdminResourceEditor } from '../hooks/useAdminResourceEditor';
+import { useListReturn } from '../hooks/useListReturn';
 import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
 import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
@@ -221,6 +222,7 @@ function AdminUserEditPage() {
   const { t } = useTranslation();
   const { userId } = useParams();
   const navigate = useNavigate();
+  const { returnTo } = useListReturn('/admin/users');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [jsonSchema, setJsonSchema] = useState(null);
@@ -242,9 +244,6 @@ function AdminUserEditPage() {
   // Save attempts that the form refused; from the first one on every error shows.
   // Counted per resource: another resource or a blank "new" form opens without errors.
   const [saveAttempts, countSaveAttempt] = useSaveAttempts(userId);
-
-  // Generate a unique ID for new users
-  const generateUserId = () => `user_${crypto.randomUUID().replaceAll('-', '_')}`;
 
   const {
     data: user,
@@ -270,9 +269,8 @@ function AdminUserEditPage() {
 
       return { ...userData, password: '' };
     },
-    // Initialize new user with generated ID
+    // A new user has no id: the server assigns it on create.
     makeDefault: () => ({
-      id: generateUserId(),
       username: '',
       email: null,
       fullName: '',
@@ -371,8 +369,8 @@ function AdminUserEditPage() {
       setSaving(true);
       setSaveError(null);
       await save();
-      // Success - navigate back to users list
-      navigate('/admin/users');
+      // Success - back to the users list, with the filters it had
+      navigate(returnTo);
     } catch (err) {
       // The form and every edit stay; a refusal (LAST_ADMIN, SELF_LOCKOUT) is shown
       // in the admin's language from its code.
@@ -407,7 +405,7 @@ function AdminUserEditPage() {
       outerClassName="min-h-screen bg-gray-50 dark:bg-gray-900"
       breadcrumbs={[
         { label: t('documentTitle.admin', 'Admin'), href: '/admin' },
-        { label: t('admin.nav.users', 'Users'), href: '/admin/users' },
+        { label: t('admin.nav.users', 'Users'), href: returnTo },
         {
           label: isNewUser ? t('admin.breadcrumbs.newUser', 'New User') : (user?.username ?? userId)
         }
@@ -452,7 +450,7 @@ function AdminUserEditPage() {
               </button>
             )}
             <button
-              onClick={() => navigate('/admin/users')}
+              onClick={() => navigate(returnTo)}
               className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm font-medium rounded-md text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
             >
               <Icon name="arrow-left" className="h-4 w-4 mr-2" />

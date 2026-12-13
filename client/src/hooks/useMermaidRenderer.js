@@ -10,6 +10,7 @@ import {
   mermaidExternalResourceReason,
   sanitizeMermaidSvg
 } from '../utils/mermaidSecurity';
+import { writeClipboardText } from '../shared/utils/clipboard';
 
 // Loaded together with Mermaid, only once a diagram is on the page.
 let svgPanZoom = null;
@@ -621,8 +622,7 @@ export const useMermaidRenderer = ({ t }) => {
       // Copy code
       if (button.classList.contains('mermaid-copy-code')) {
         const code = decodeURIComponent(button.dataset.code);
-        navigator.clipboard
-          .writeText(code)
+        writeClipboardText(code)
           .then(() => showMermaidButtonFeedback(button, 'Copied!', 'text-green-600', 'checkmark'))
           .catch(() => showMermaidButtonFeedback(button, 'Error', 'text-red-600', 'error'));
       }

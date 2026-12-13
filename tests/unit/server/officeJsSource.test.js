@@ -10,20 +10,25 @@
  * pin both halves: the URLs we accept, and the rewrite that puts one into the
  * add-in HTML.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from '@jest/globals';
 import {
   DEFAULT_OFFICE_JS_CDN_URL,
   LEGACY_OFFICE_JS_CDN_URL,
+  OFFICE_JS_BUNDLED_FLAG_SCRIPT,
   OFFICE_JS_CDN_PRESETS,
   OFFICE_JS_LOCAL_URL,
   OFFICE_JS_MODES,
   deriveOfficeJsBaseUrl,
+  renderOfficeJsSource,
   resolveOfficeJsSource,
   rewriteOfficeJsScriptSrc,
   validateOfficeJsUrl
 } from '../../../server/utils/officeJsSource.js';
 
 const platformWith = officeIntegration => ({ officeIntegration });
+const clientOfficeDir = join(__dirname, '../../../client/office');
 
 describe('validateOfficeJsUrl', () => {
   test.each([
@@ -104,10 +109,10 @@ describe('resolveOfficeJsSource', () => {
     });
   });
 
-  test('bundled mode serves locally with no upstream', () => {
+  test('bundled mode has no script URL: the add-in imports Office.js from its build', () => {
     expect(resolveOfficeJsSource(platformWith({ officeJsMode: 'bundled' }))).toEqual({
       mode: 'bundled',
-      scriptUrl: OFFICE_JS_LOCAL_URL,
+      scriptUrl: null,
       upstreamBaseUrl: null
     });
   });
@@ -148,8 +153,8 @@ describe('resolveOfficeJsSource', () => {
     ).toBe(DEFAULT_OFFICE_JS_CDN_URL);
   });
 
-  test('every advertised mode resolves to a usable script URL', () => {
-    for (const mode of OFFICE_JS_MODES) {
+  test('every advertised mode but bundled resolves to a usable script URL', () => {
+    for (const mode of OFFICE_JS_MODES.filter(m => m !== 'bundled')) {
       const resolved = resolveOfficeJsSource(
         platformWith({ officeJsMode: mode, officeJsCustomUrl: 'https://cdn.corp/office.js' })
       );
@@ -286,4 +291,60 @@ describe('rewriteOfficeJsScriptSrc escapes independently of the validator', () =
     );
     expect(out).toContain('a=1&amp;b=2');
   });
+});
+
+describe('renderOfficeJsSource', () => {
+  const html = [
+    '<head>',
+    '<script type="text/javascript">window.onerror = function () {};</script>',
+    '<script',
+    '  type="text/javascript"',
+    '  src="https://officeapis.public.onecdn.static.microsoft/1/office.js"',
+    `  onerror="if (a > b) show('Office.js failed to load', this.src)"`,
+    '></script>',
+    '<script type="text/javascript">window.history.pushState = cached;</script>',
+    '</head>',
+    '<body><script type="module" src="./taskpane-entry.jsx"></script></body>'
+  ].join('\n');
+  const bundled = resolveOfficeJsSource(platformWith({ officeJsMode: 'bundled' }));
+
+  test('bundled mode replaces the whole Office.js element with the flag', () => {
+    const out = renderOfficeJsSource(html, bundled);
+    expect(out).toContain(OFFICE_JS_BUNDLED_FLAG_SCRIPT);
+    expect(out).not.toContain('office.js');
+    expect(out).not.toContain('onerror="if');
+  });
+
+  test('bundled mode keeps every other script, including a > inside the handler', () => {
+    const out = renderOfficeJsSource(html, bundled);
+    expect(out.match(/<script/g)).toHaveLength(html.match(/<script/g).length);
+    expect(out).toContain('window.onerror = function () {};');
+    expect(out).toContain('window.history.pushState = cached;');
+    expect(out).toContain('src="./taskpane-entry.jsx"');
+  });
+
+  test('bundled mode is idempotent', () => {
+    const once = renderOfficeJsSource(html, bundled);
+    expect(renderOfficeJsSource(once, bundled)).toBe(once);
+  });
+
+  test('every other mode rewrites the src and keeps the tag', () => {
+    const proxy = resolveOfficeJsSource(platformWith({ officeJsMode: 'proxy' }));
+    const out = renderOfficeJsSource(html, proxy);
+    expect(out).toContain(`src="${OFFICE_JS_LOCAL_URL}"`);
+    expect(out).toContain(`onerror="if (a > b) show('Office.js failed to load', this.src)"`);
+    expect(out).not.toContain(OFFICE_JS_BUNDLED_FLAG_SCRIPT);
+  });
+
+  test.each(['taskpane.html', 'commands.html', 'callback.html'])(
+    'bundled mode leaves no Office.js tag in the shipped %s',
+    file => {
+      const page = readFileSync(join(clientOfficeDir, file), 'utf-8');
+      expect(page).toMatch(/src="[^"]*\/office\.js"/);
+      const out = renderOfficeJsSource(page, bundled);
+      expect(out).not.toMatch(/src="[^"]*\/office\.js"/);
+      expect(out).toContain(OFFICE_JS_BUNDLED_FLAG_SCRIPT);
+      expect(out).toMatch(/<script type="module" src="\.\/[a-z]+-entry\.jsx?"><\/script>/);
+    }
+  );
 });

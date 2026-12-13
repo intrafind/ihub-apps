@@ -32,6 +32,7 @@ import tokenStorageService from '../TokenStorageService.js';
 import { registrationFingerprint } from './mcpOAuthClientStore.js';
 import { SAFE_STORAGE_ID, tokenStorageIdFor } from '../integrations/auth/tokenSecrets.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 const COMPONENT = 'McpUserTokens';
 
@@ -59,7 +60,7 @@ export async function readUserTokens(userId, serverId) {
       logger.warn('MCP user token file could not be read; treating as not connected', {
         component: COMPONENT,
         serverId,
-        userId,
+        ...userLogFields(userId, 'account'),
         error: error.message
       });
     }
@@ -138,7 +139,9 @@ export async function writeUserTokens(userId, serverId, tokens, binding) {
     serverId,
     obtainedAt: new Date().toISOString()
   };
-  await tokenStorageService.storeUserTokens(storageId, MCP_TOKEN_SERVICE, payload, serverId);
+  await tokenStorageService.storeUserTokens(storageId, MCP_TOKEN_SERVICE, payload, serverId, {
+    accountId: userId
+  });
 }
 
 /**
@@ -165,7 +168,9 @@ export function accessTokenExpired(payload, now = Date.now()) {
  */
 export async function deleteUserTokens(userId, serverId) {
   const storageId = tokenStorageIdFor(userId);
-  return tokenStorageService.deleteUserTokens(storageId, MCP_TOKEN_SERVICE, serverId);
+  return tokenStorageService.deleteUserTokens(storageId, MCP_TOKEN_SERVICE, serverId, {
+    accountId: userId
+  });
 }
 
 /**
@@ -273,9 +278,13 @@ export async function deleteServerTokens(serverId) {
     return 0;
   }
   let removed = 0;
-  for (const { storageId } of connections) {
+  for (const { storageId, userId } of connections) {
     try {
-      if (await tokenStorageService.deleteUserTokens(storageId, MCP_TOKEN_SERVICE, serverId)) {
+      if (
+        await tokenStorageService.deleteUserTokens(storageId, MCP_TOKEN_SERVICE, serverId, {
+          accountId: userId
+        })
+      ) {
         removed += 1;
       }
     } catch (error) {

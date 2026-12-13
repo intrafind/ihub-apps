@@ -132,6 +132,7 @@ The page is laid out like [Documentation](#documentation): a header with the bre
 
 - **Release list** (left): a tree — `5.x` holds `5.5.x` holds the releases — because an installation that has been running a while has more releases than a flat list can show. Only the groups worth opening start open: the one holding the release on screen and the one holding the installed release. Every other group stays shut behind a header that carries how many releases it holds and how many of them are new, so an upgrade spanning two series does not unfold into the long list the tree replaces. A series longer than ten releases lists the newest ten and offers the rest behind **Show N older**. The release you are running is marked **Installed**. Builds from the main branch additionally list **Unreleased** — changes that are not part of a tagged release yet.
 - **New since the upgrade**: iHub records which version it was running before the one it runs now, so every release an upgrade spanned is marked **New** — jump from 5.4.3 to 5.5.1 and all six releases in between are flagged, not just the one installed. A banner above the list names the jump. A fresh installation has nothing to compare against and shows no banner and no badges. The record lives in `contents/data/installed-version.json` and is written once per start.
+- **Highlights**: a large release opens with a short summary above everything else — the most important changes in plain words, each linked to its entry. It is not counted as a feature.
 - **In this release**: a table of contents linking to every entry, grouped into **Breaking changes**, **New & improved** and **Fixes** — in that order, so what needs action comes first. On wide screens it is the column on the right and marks the entry you are reading; on smaller screens it sits above the first entry.
 - **Entries** are full Markdown, rendered like the documentation: nested and numbered lists, quoted error messages, callouts, framed tables, links and highlighted code blocks with a copy button.
 
@@ -406,7 +407,11 @@ The drafts of **New app** always follow iHub's own instructions; no prompt in th
 
 Go to **Access & Identity → Users** to view, edit, and manage user accounts.
 
-**Filtering:** Use the search box and filter dropdowns (auth method, group, status, last active) to find users. Filters are saved in the URL and persist across navigation.
+**Filtering:** Use the search box and filter dropdowns (auth method, group, status, last active) to find users. Filters are saved in the URL and persist across navigation. **Group → No groups** shows the users who have no assigned group yet, for example new users who signed in with single sign-on and still need a group.
+
+**Coming back to the list:** When you view or edit a user and then save, go back or use the breadcrumb, the list opens with the filters, sort and page you left it with.
+
+**Rows per page:** The admin lists (users, apps, models, prompts, groups and others) remember the number of rows per page you choose. It is saved in your browser, so it stays after a reload and applies again the next time you sign in on the same browser.
 
 **Editing a user:** Click the user's name to open their profile. You can change their groups, disable their account, and view their authentication methods and last active date.
 

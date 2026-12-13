@@ -379,6 +379,25 @@ export function withScheduledTaskSpan({ appId, userId, trigger }, fn) {
 }
 
 /**
+ * What a retrieval call asked for (`ihub.retrieval.operation`): a closed set,
+ * anything else is `other`. A plain search sets none.
+ *
+ * - `profile_config`: iFinder's searchbar configuration (`getconfiguration`),
+ *   the user's search profiles and their facets;
+ * - `fields`: iFinder's field catalog (`getFields`);
+ * - `facet_values`, `facet_entries`, `access_probe`: the later browser calls
+ *   (plan 4.8).
+ */
+export const RETRIEVAL_OPERATIONS = Object.freeze([
+  'profile_config',
+  'fields',
+  'facet_values',
+  'facet_entries',
+  'access_probe'
+]);
+const RETRIEVAL_OPERATION_SET = new Set(RETRIEVAL_OPERATIONS);
+
+/**
  * Run a retrieval call (`retrieval {provider}`, CLIENT). `fn` returns the
  * result; `countOf(result)` says how many hits it has.
  *
@@ -386,12 +405,26 @@ export function withScheduledTaskSpan({ appId, userId, trigger }, fn) {
  * @param {string} provider - `project`, `ifinder`, `iassistant`, …
  * @param {() => Promise<T>} fn
  * @param {(result: T) => number|undefined} [countOf]
+ * @param {Object} [options]
+ * @param {string} [options.operation] - One of {@link RETRIEVAL_OPERATIONS}, set as
+ *   `ihub.retrieval.operation`; any other value is `other`
  * @returns {Promise<T>}
+ *
+ * @example
+ * await withRetrievalSpan('ifinder', () => readFields(), undefined, { operation: 'fields' });
  */
-export function withRetrievalSpan(provider, fn, countOf) {
+export function withRetrievalSpan(provider, fn, countOf, { operation } = {}) {
   return withSpan(
     `retrieval ${nameSegment(provider)}`,
-    { kind: SpanKind.CLIENT, attributes: { 'source.provider': provider } },
+    {
+      kind: SpanKind.CLIENT,
+      attributes: {
+        'source.provider': provider,
+        ...(operation
+          ? { 'ihub.retrieval.operation': bounded(operation, RETRIEVAL_OPERATION_SET) }
+          : {})
+      }
+    },
     async span => {
       const result = await fn();
       const count = countOf ? countOf(result) : undefined;
@@ -509,6 +542,43 @@ export function withA2aTaskSpan({ skillKind, skillId, stream, userId }, fn) {
         ...(skillId ? { 'ihub.a2a.skill.id': skillId } : {}),
         ...(typeof stream === 'boolean' ? { 'ihub.streaming': stream } : {}),
         ...userSpanAttributes(userId)
+      }
+    },
+    fn
+  );
+}
+
+/** Where a batch add came from (`ihub.item.origin` on `projects.items.add_batch`). */
+const BATCH_ADD_ORIGINS = new Set(['batch', 'admin']);
+
+/**
+ * Run one batch add of project items (`projects.items.add_batch`, plan 4.8,
+ * slice S5): the existence check in iFinder (its `retrieval ifinder` spans are
+ * children) and the one write. It carries counts only: how many entries the
+ * batch sent, and once `fn` is done how many were added, were members
+ * already or were skipped. Never a document id, a title, a profile, a project
+ * or a user. A client that went away ends it as aborted, not failed.
+ *
+ * @template T
+ * @param {Object} batch
+ * @param {'batch'|'admin'} batch.origin - The route: the project's own or the admin one
+ * @param {number} batch.count - The entries the batch sent
+ * @param {(span: import('./spans.js').SpanHandle) => Promise<T>} fn - Sets the
+ *   outcome counts with `span.setAttributes`
+ * @returns {Promise<T>}
+ *
+ * @example
+ * await withBatchAddSpan({ origin: 'batch', count: 40 }, async span => {
+ *   span.setAttributes({ 'ihub.item.added': 37 });
+ * });
+ */
+export function withBatchAddSpan({ origin, count }, fn) {
+  return withSpan(
+    'projects.items.add_batch',
+    {
+      attributes: {
+        'ihub.item.origin': bounded(origin, BATCH_ADD_ORIGINS),
+        ...(Number.isInteger(count) ? { 'ihub.item.count': count } : {})
       }
     },
     fn

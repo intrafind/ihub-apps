@@ -13,7 +13,7 @@ lets a conversation survive a reload, a new device or a lost connection, and wha
 rewriting what it already said.
 
 The first-party UI does this already and needs no change. Third-party integrations that post the
-whole history — the shape [`docs/oauth-api-examples.md` §3g](../../oauth-api-examples.md) showed —
+whole history — the shape the [curl examples](../../oauth-integration-guide.md#examples-with-curl) showed —
 have two options:
 
 - **Post only the new message.** The conversation is then stored and reloadable, which is the

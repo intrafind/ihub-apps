@@ -699,7 +699,7 @@ describe('the settings of personal apps', () => {
         upload: true,
         webSearch: false,
         webSearchLimits: { maxPageReads: 10 },
-        projects: false,
+        projects: true,
         skills: false,
         integrations: []
       },

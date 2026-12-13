@@ -31,6 +31,8 @@
  * @module utils/copilotAgentPackage
  */
 
+import { productName, productShortName, resolveUiRefs } from './uiTextRefs.js';
+
 export const APP_MANIFEST_SCHEMA =
   'https://developer.microsoft.com/json-schemas/teams/v1.30/MicrosoftTeams.schema.json';
 export const APP_MANIFEST_VERSION = '1.30';
@@ -88,31 +90,43 @@ export const DEFAULT_COPILOT_AGENT_CONFIG = Object.freeze({
   appId: '',
   oauthClientId: '',
   oauthReferenceId: '',
-  name: 'iHub Apps',
+  // References to the product name, resolved when the package is built.
+  name: '$t(product.name)',
   description:
-    "Use your organization's iHub apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
+    "Use your organization's $t(product.nameShort) apps — assistants, writing aids and knowledge search — right in Microsoft 365 Copilot.",
   instructions: '',
   conversationStarters: []
 });
 
 /**
- * What the agent is told when the admin wrote nothing of their own.
+ * What the agent is told when the admin wrote nothing of their own. It names the
+ * product with `$t(product.name)` / `$t(product.nameShort)`, resolved by {@link defaultInstructions}.
  *
  * The gateway names each iHub app `app__<appId>` and takes the request as
  * `message`; the model needs to know that is the point, and that the apps,
  * not its own knowledge, are where the organization's answers live.
  */
 export const DEFAULT_INSTRUCTIONS = [
-  "You are iHub Apps, the gateway to the organization's own AI apps in iHub.",
+  "You are $t(product.name), the gateway to the organization's own AI apps in $t(product.nameShort).",
   '',
-  "Every tool whose name starts with `app__` is one iHub app: an assistant the organization configured for a task — answering from internal knowledge, drafting and reviewing text, translating, summarizing, and more. Its description says what it is for. Tools that start with `workflow__` run multi-step iHub workflows; the others are iHub's own tools.",
+  "Every tool whose name starts with `app__` is one $t(product.nameShort) app: an assistant the organization configured for a task — answering from internal knowledge, drafting and reviewing text, translating, summarizing, and more. Its description says what it is for. Tools that start with `workflow__` run multi-step $t(product.nameShort) workflows; the others are $t(product.nameShort)'s own tools.",
   '',
   "- When the user's request matches an app, call that app with the user's request as `message`, in the user's words and language. Include the text the user wants worked on — an email, a document passage — in `message` as well.",
   "- Fill in an app's other parameters only when the user said what they should be; otherwise leave them out and let the app use its defaults.",
   "- Prefer the organization's apps over your own general knowledge for anything about the organization, its documents or its processes.",
-  '- If several apps could fit, pick the most specific one. If none fits, say so and answer from your own knowledge, making clear that it is not from iHub.',
+  '- If several apps could fit, pick the most specific one. If none fits, say so and answer from your own knowledge, making clear that it is not from $t(product.nameShort).',
   "- Present the app's answer to the user as it is, keeping its sources and links. Do not invent sources."
 ].join('\n');
+
+/** {@link DEFAULT_INSTRUCTIONS} with the product name filled in. */
+export function defaultInstructions() {
+  return resolveUiRefs(DEFAULT_INSTRUCTIONS, 'en');
+}
+
+/** A setting with its `$t()` references resolved, in English like the rest of the package. */
+function resolved(text) {
+  return typeof text === 'string' ? resolveUiRefs(text, 'en') : text;
+}
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -237,9 +251,10 @@ export function buildCopilotAgentManifests({ config, baseUrl, mcpUrl, version })
     throw new Error('The Copilot agent has no OAuth client registration ID');
   }
 
-  const name = clip(settings.name, LIMITS.name) || DEFAULT_COPILOT_AGENT_CONFIG.name;
+  const name = clip(resolved(settings.name), LIMITS.name) || productName('en');
   const description =
-    clip(settings.description, LIMITS.description) || DEFAULT_COPILOT_AGENT_CONFIG.description;
+    clip(resolved(settings.description), LIMITS.description) ||
+    resolved(DEFAULT_COPILOT_AGENT_CONFIG.description);
 
   const manifest = {
     $schema: APP_MANIFEST_SCHEMA,
@@ -273,7 +288,8 @@ export function buildCopilotAgentManifests({ config, baseUrl, mcpUrl, version })
     version: DECLARATIVE_AGENT_VERSION,
     name,
     description,
-    instructions: clip(settings.instructions, LIMITS.instructions) || DEFAULT_INSTRUCTIONS,
+    instructions:
+      clip(resolved(settings.instructions), LIMITS.instructions) || defaultInstructions(),
     ...(starters.length > 0 ? { conversation_starters: starters } : {}),
     actions: [{ id: 'ihubMcp', file: PACKAGE_FILES.plugin }]
   };
@@ -284,11 +300,10 @@ export function buildCopilotAgentManifests({ config, baseUrl, mcpUrl, version })
     name_for_human: clip(name, LIMITS.pluginName),
     namespace: 'ihub',
     description_for_human: clip(
-      "Your organization's iHub apps, workflows and tools",
+      `Your organization's ${productShortName('en')} apps, workflows and tools`,
       LIMITS.pluginDescription
     ),
-    description_for_model:
-      "iHub hosts the organization's own AI apps. Each tool named app__<id> runs one app with the user's request as `message`; workflow__<id> tools run iHub workflows. Use them for anything about the organization, its documents or its processes, and for the tasks the apps describe.",
+    description_for_model: `${productShortName('en')} hosts the organization's own AI apps. Each tool named app__<id> runs one app with the user's request as \`message\`; workflow__<id> tools run ${productShortName('en')} workflows. Use them for anything about the organization, its documents or its processes, and for the tasks the apps describe.`,
     // Dynamic discovery: Copilot reads the gateway's `tools/list` at runtime,
     // so apps added or removed in iHub show up without a new package.
     functions: [],

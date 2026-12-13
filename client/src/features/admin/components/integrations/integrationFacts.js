@@ -168,7 +168,7 @@ function sourcesFact(item, sources) {
 }
 
 const IFINDER_AUTH = {
-  ihubSigned: [`${FACT_PREFIX}.choices.ihubSigned`, 'JWT signed by iHub'],
+  ihubSigned: [`${FACT_PREFIX}.choices.ihubSigned`, 'JWT signed by $t(product.nameShort)'],
   oidcTokenExchange: [`${FACT_PREFIX}.choices.oidcTokenExchange`, 'OIDC token exchange']
 };
 
@@ -229,7 +229,7 @@ function iFinderSigningKeyFact(values) {
       id: 'signingKey',
       ...label('signingKey', 'Signing key'),
       valueKey: `${FACT_PREFIX}.choices.oidcKeyPair`,
-      valueDefault: 'iHub OIDC key pair'
+      valueDefault: '$t(product.nameShort) OIDC key pair'
     };
   }
   return secretFact('signingKey', label('privateKey', 'Private key'), values.privateKeyRef);

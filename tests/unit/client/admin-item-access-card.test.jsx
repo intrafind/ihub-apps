@@ -28,7 +28,10 @@ const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, values = {}) =>
-      String(lookup(key) ?? key).replace(/{{(\w+)}}/g, (_, name) => values?.[name] ?? ''),
+      String(require('./helpers/i18nMock').resolveRefs(lookup(key)) ?? key).replace(
+        /{{(\w+)}}/g,
+        (_, name) => values?.[name] ?? ''
+      ),
     i18n: { language: 'en' }
   })
 }));

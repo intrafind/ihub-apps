@@ -338,6 +338,46 @@ describe('GET/PUT /api/integrations/preferences', () => {
   });
 });
 
+describe('a default saved under the app ID in its old case', () => {
+  it('is found under the lowercase ID and moves there on the next save', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-picker-legacy-'));
+    const provider = new FilesystemStorageProvider({ baseDir: dir, flushIntervalMs: 25 });
+    await provider.initialize();
+    const quiet = { info() {}, warn() {}, error() {}, debug() {} };
+    const preferences = new IntegrationPreferencesRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      logger: quiet
+    });
+    try {
+      // Saved before V275 lowercased the app ID `MyApp`.
+      await preferences.set('ada', 'MyApp', { enabledTools: ['jira'] });
+      assert.deepEqual((await preferences.get('ada', 'myapp')).enabledTools, ['jira']);
+      assert.equal((await preferences.get('ada', 'myapp')).appId, 'myapp');
+      assert.equal(await preferences.get('grace', 'myapp'), null);
+
+      const { written, stored } = await preferences.set(
+        'ada',
+        'myapp',
+        { enabledTools: [] },
+        { onlyIfAbsent: true }
+      );
+      assert.equal(written, false, 'the browser import does not overwrite it');
+      assert.deepEqual(stored.enabledTools, ['jira']);
+
+      await preferences.set('ada', 'myapp', { enabledTools: ['drawio'] });
+      assert.deepEqual((await preferences.get('ada', 'myapp')).enabledTools, ['drawio']);
+      assert.equal(
+        await provider.documents.get('integration-preferences', preferencesKey('ada', 'MyApp')),
+        null
+      );
+    } finally {
+      await provider.shutdown();
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('one chat, one default, one task: no leaks', () => {
   it('switching an integration on in one chat leaves the other chat, the default and a task alone', async () => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-picker-chats-'));
@@ -502,6 +542,25 @@ describe('the picker rows', () => {
     const rows = await pickerRowsForApp({ app: APPS[0], user: USERS.ada, deps });
     assert.ok(!rows.some(row => row.refs.includes('ask_user')));
     assert.ok(!rows.some(row => row.id.includes('workflow')));
+  });
+
+  it('builds the rows from the tools its caller loaded, without loading them again', async () => {
+    let loads = 0;
+    const rows = await pickerRowsForApp({
+      app: APPS[0],
+      user: USERS.ada,
+      tools: tools.filter(t => t._integration?.instanceId !== 'jira'),
+      deps: {
+        ...deps,
+        getToolsForApp: async () => {
+          loads += 1;
+          return tools;
+        }
+      }
+    });
+    assert.equal(loads, 0);
+    assert.ok(!rows.some(row => row.integration === 'jira'));
+    assert.ok(rows.some(row => row.integration === 'ifinder'));
   });
 
   it('cannot be connected by a guest', async () => {

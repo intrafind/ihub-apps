@@ -14,6 +14,7 @@ import {
   updateScheduledTask
 } from '../../../api';
 import { useScheduledTasksAvailable } from '../hooks/useScheduledTasks';
+import TaskToolChips, { ConnectionWarnings } from './TaskToolChips';
 import { errorCode, errorMessage, formatDateTime, responseData } from '../utils/taskFormat';
 
 const STATE_KEY = 'ihub.scheduledTasks.proposals';
@@ -47,6 +48,211 @@ function savedTaskFor(proposalId) {
       .catch(() => []);
   }
   return savedLookup.then(items => items.find(task => task.proposalId === proposalId) || null);
+}
+
+const DT = 'text-gray-500';
+const DD = 'text-gray-900 dark:text-gray-100';
+
+/** Whether the summary describes the tools as rows (web search, integrations). */
+function hasToolRows(summary) {
+  return (
+    summary.webSearch !== undefined || Array.isArray(summary.integrations) || !!summary.toolChanges
+  );
+}
+
+/**
+ * The integrations a card warns about when they are not connected: what a
+ * new task would use, or what a change adds or changes.
+ *
+ * @param {Object} summary
+ * @returns {Object[]}
+ */
+function proposalWarningRows(summary) {
+  if (summary.toolChanges) {
+    return [...listOf(summary.toolChanges.added), ...listOf(summary.toolChanges.changed)];
+  }
+  return listOf(summary.integrations);
+}
+
+const listOf = value => (Array.isArray(value) ? value : []);
+
+const WRITING_EFFECTS = new Set(['write', 'destructive']);
+
+/**
+ * The action names of a changed integration, each marked "(writes)" when the
+ * server says it writes.
+ */
+function actionNames(tools, t) {
+  return listOf(tools)
+    .map(tool =>
+      WRITING_EFFECTS.has(tool?.effect)
+        ? `${tool.name} ${t('scheduledTasks.tools.writes', '(writes)')}`
+        : tool?.name
+    )
+    .filter(Boolean)
+    .join(', ');
+}
+
+/**
+ * Integrations that stay on but whose actions change: the integration (with
+ * what it can do: read, write, asks for approval) and the actions added and
+ * removed, so an added writing action is seen before the change is saved.
+ */
+function ChangedIntegrations({ rows }) {
+  const { t } = useTranslation();
+  return (
+    <ul className="space-y-2">
+      {rows.map(row => {
+        const added = actionNames(row.addedTools, t);
+        const removed = actionNames(row.removedTools, t);
+        return (
+          <li key={row.id} className="space-y-1">
+            <TaskToolChips rows={[row]} showEffects />
+            {added && (
+              <p className="text-xs text-gray-700 dark:text-gray-300">
+                {t('scheduledTasks.tools.proposal.addsActions', 'Adds actions: {{names}}', {
+                  names: added
+                })}
+              </p>
+            )}
+            {removed && (
+              <p className="text-xs text-gray-700 dark:text-gray-300">
+                {t('scheduledTasks.tools.proposal.removesActions', 'Removes actions: {{names}}', {
+                  names: removed
+                })}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * The tool rows of a confirmation card's details:
+ *
+ * - a change of a task's tools: "Adds" and "Removes" with chips, "Changes"
+ *   for integrations whose actions change, the web search change, and what
+ *   stays;
+ * - otherwise "Web search" (as in the chat the card came from) and every
+ *   integration that will be on, as chips;
+ * - a proposal from before the rows existed: the tool names as text.
+ */
+function ProposalToolRows({ summary, action }) {
+  const { t } = useTranslation();
+  if (!hasToolRows(summary)) {
+    if (!Array.isArray(summary.tools)) return null;
+    return (
+      <>
+        <dt className={DT}>{t('scheduledTasks.fields.tools', 'Tools and integrations')}</dt>
+        <dd className={DD}>{summary.tools.join(', ') || t('scheduledTasks.noTools', 'None')}</dd>
+      </>
+    );
+  }
+
+  const changes = summary.toolChanges;
+  if (changes) {
+    const added = listOf(changes.added);
+    const removed = listOf(changes.removed);
+    const changed = listOf(changes.changed);
+    const touched = new Set([...added, ...removed, ...changed].map(row => row.id));
+    const unchanged = listOf(summary.integrations).filter(row => !touched.has(row.id));
+    return (
+      <>
+        {added.length > 0 && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.proposal.adds', 'Adds')}</dt>
+            <dd className={`${DD} space-y-1.5`}>
+              <TaskToolChips rows={added} showEffects />
+              <p className="text-xs text-gray-600 dark:text-gray-400">
+                {t(
+                  'scheduledTasks.tools.proposal.addsHint',
+                  'Only what is on in this chat can be added.'
+                )}
+              </p>
+            </dd>
+          </>
+        )}
+        {removed.length > 0 && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.proposal.removes', 'Removes')}</dt>
+            <dd className={DD}>
+              <TaskToolChips rows={removed} />
+            </dd>
+          </>
+        )}
+        {changed.length > 0 && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.proposal.changes', 'Changes')}</dt>
+            <dd className={DD}>
+              <ChangedIntegrations rows={changed} />
+            </dd>
+          </>
+        )}
+        {(changes.webSearch === 'on' || changes.webSearch === 'off') && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.webSearch', 'Web search')}</dt>
+            <dd className={DD}>
+              {changes.webSearch === 'on'
+                ? t('scheduledTasks.tools.proposal.webTurnedOn', 'Turned on')
+                : t('scheduledTasks.tools.proposal.webTurnedOff', 'Turned off')}
+            </dd>
+          </>
+        )}
+        {unchanged.length > 0 && (
+          <>
+            <dt className={DT}>{t('scheduledTasks.tools.proposal.unchanged', 'Unchanged')}</dt>
+            <dd className="text-gray-600 dark:text-gray-400">
+              {unchanged.map(row => row.name).join(', ')}
+            </dd>
+          </>
+        )}
+      </>
+    );
+  }
+
+  const integrations = Array.isArray(summary.integrations) ? summary.integrations : [];
+  // The server says whether web search is the chat's (a task of the chat's
+  // own app) or the app's or the user's default (another app).
+  const fromChat = action === 'create' && summary.webSearch?.fromChat === true;
+  let webText = null;
+  if (summary.webSearch) {
+    if (summary.webSearch.enabled) {
+      webText = fromChat
+        ? t('scheduledTasks.tools.proposal.webOnAsChat', 'On, as in this chat')
+        : t('scheduledTasks.tools.proposal.webOn', 'On');
+    } else {
+      webText = fromChat
+        ? t(
+            'scheduledTasks.tools.proposal.webOffAsChat',
+            'Off, as in this chat. Switch it on in the form if runs should search the web.'
+          )
+        : t('scheduledTasks.tools.proposal.webOff', 'Off');
+    }
+  }
+  return (
+    <>
+      {webText && (
+        <>
+          <dt className={DT}>{t('scheduledTasks.tools.webSearch', 'Web search')}</dt>
+          <dd className={DD}>{webText}</dd>
+        </>
+      )}
+      {Array.isArray(summary.integrations) && (
+        <>
+          <dt className={DT}>{t('scheduledTasks.tools.integrations', 'Integrations')}</dt>
+          <dd className={DD}>
+            {integrations.length > 0 ? (
+              <TaskToolChips rows={integrations} />
+            ) : (
+              t('scheduledTasks.noTools', 'None')
+            )}
+          </dd>
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -182,16 +388,7 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
             </dd>
           </>
         )}
-        {Array.isArray(summary.tools) && (
-          <>
-            <dt className="text-gray-500">
-              {t('scheduledTasks.fields.tools', 'Tools and integrations')}
-            </dt>
-            <dd className="text-gray-900 dark:text-gray-100">
-              {summary.tools.join(', ') || t('scheduledTasks.noTools', 'None')}
-            </dd>
-          </>
-        )}
+        <ProposalToolRows summary={summary} action={action} />
         {typeof summary.memory === 'boolean' && action !== 'delete' && (
           <>
             <dt className="text-gray-500">
@@ -228,6 +425,10 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
             </>
           )}
       </dl>
+
+      {!readOnly && !state && action !== 'delete' && (
+        <ConnectionWarnings rows={proposalWarningRows(summary)} variant="proposal" />
+      )}
 
       {state?.status === 'saved' && (
         <p className="text-green-700 dark:text-green-400">

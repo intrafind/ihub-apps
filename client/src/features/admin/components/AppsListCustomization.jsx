@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import DynamicLanguageEditor from '../../../shared/components/DynamicLanguageEditor';
+import LocalizedWithDefaultField from './LocalizedWithDefaultField';
 
 /**
  * The apps browser page (`/apps`): its title, subtitle, logo and whether it offers
@@ -22,17 +23,15 @@ function AppsListCustomization({ config, onUpdate, t }) {
       <div>
         {/* Apps List Title */}
         <div className="mb-4">
-          <DynamicLanguageEditor
+          <LocalizedWithDefaultField
             label={t('admin.ui.content.appsListTitle', 'Page Title')}
-            value={config.appsList?.title || {}}
+            value={config.appsList?.title}
             onChange={title => updateAppsList({ title })}
-            type="text"
-            placeholder={{
-              en: 'Apps page title',
-              de: 'Titel der Apps-Seite',
-              es: 'Título de la página de apps',
-              fr: 'Titre de la page des apps'
-            }}
+            emptyFollows={false}
+            emptyHint={t(
+              'admin.ui.content.appsListTitleEmpty',
+              'Empty text shows the built-in title of the apps page.'
+            )}
           />
         </div>
 

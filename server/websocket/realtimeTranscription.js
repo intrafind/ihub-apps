@@ -76,11 +76,13 @@ import { guestIdFromCookieHeader, setGuestId } from '../services/chat/chatOwner.
 import { WebSocketServer, WebSocket } from 'ws';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { EMBED_SESSION_COOKIE } from '../utils/embedAuth.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { resolveVoiceModeSettings } from '../../shared/voiceMode.js';
 import { verifyJwt } from '../utils/tokenService.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import { currentSessionGroups } from '../utils/sessionGroups.js';
 import {
   isAnonymousAccessAllowed,
   getDefaultAnonymousGroups,
@@ -330,18 +332,8 @@ export function isAllowedOrigin(req, platform = configCache.getPlatform() || {})
   const origin = req.headers.origin;
   if (!origin) return true; // non-browser caller — not a CSWSH vector
 
+  if (isOwnOrigin(req, origin)) return true;
   const normalized = normalizeOrigin(origin);
-  // Same-origin: the browser tab was served by this iHub instance. Check both
-  // the direct Host and the forwarded host, so this works behind a reverse
-  // proxy (production nginx) and the Vite dev proxy, where `Host` is the
-  // internal target but `X-Forwarded-Host` carries the browser-facing host.
-  const forwardedHost = (req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-  const hosts = [req.headers.host, forwardedHost].filter(Boolean).map(h => h.toLowerCase());
-  for (const host of hosts) {
-    if (normalized === `http://${host}` || normalized === `https://${host}`) {
-      return true;
-    }
-  }
 
   // Unlike HTTP CORS, a `*` wildcard is deliberately NOT honored here: this
   // socket is cookie-authenticated, and a wildcard would let any website drive
@@ -351,6 +343,40 @@ export function isAllowedOrigin(req, platform = configCache.getPlatform() || {})
     .filter(o => o !== '*')
     .map(normalizeOrigin);
   return configured.includes(normalized);
+}
+
+/**
+ * Whether `origin` is this iHub instance: the browser tab was served by it.
+ * Checks both the direct Host and the forwarded host, so this works behind a
+ * reverse proxy (production nginx) and the Vite dev proxy, where `Host` is the
+ * internal target but `X-Forwarded-Host` carries the browser-facing host.
+ */
+function isOwnOrigin(req, origin) {
+  const normalized = normalizeOrigin(origin);
+  const forwardedHost = (req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const hosts = [req.headers.host, forwardedHost].filter(Boolean).map(h => h.toLowerCase());
+  return hosts.some(host => normalized === `http://${host}` || normalized === `https://${host}`);
+}
+
+/**
+ * Whether the iHub page itself made this upgrade, so a `SameSite=None` cookie of
+ * a framed iHub (`authTokenEmbed`, `ihubGuestEmbed`) counts for it.
+ *
+ * `Sec-Fetch-Site` decides where the browser sends it. Chromium leaves it off a
+ * WebSocket handshake, so without it a browser `Origin` that is this iHub
+ * counts, as in `isSameOriginRequest` (utils/embedAuth.js). The cors.origin
+ * allowlist that `isAllowedOrigin` honors is not enough: another site on it is
+ * still another site. A handshake without either header (not a browser) gets no
+ * framed cookie.
+ *
+ * @param {import('http').IncomingMessage} req - The upgrade request.
+ * @returns {boolean}
+ */
+export function isSameOriginHandshake(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site) return site === 'same-origin';
+  const origin = req.headers.origin;
+  return Boolean(origin) && isOwnOrigin(req, origin);
 }
 
 /** The value of one cookie of a raw `Cookie` header, url-decoded; null when it is not there. */
@@ -374,9 +400,8 @@ function cookieValue(cookieHeader, name) {
  * The upgrade request never went through Express, so cookies aren't parsed.
  *
  * The session cookie of a framed iHub (`authTokenEmbed`, see utils/embedAuth.js) is
- * `SameSite=None`, so it counts only for a handshake the iHub page itself made. The
- * cors.origin allowlist that `isAllowedOrigin` honors is not enough for it: the browser
- * says `Sec-Fetch-Site: same-origin` only for the iHub page.
+ * `SameSite=None`, so it counts only for a handshake the iHub page itself made
+ * ({@link isSameOriginHandshake}).
  */
 export function extractToken(req) {
   const authHeader = req.headers.authorization;
@@ -385,10 +410,9 @@ export function extractToken(req) {
   }
   const cookieHeader = req.headers.cookie;
   if (!cookieHeader) return null;
-  const framed =
-    req.headers['sec-fetch-site'] === 'same-origin'
-      ? cookieValue(cookieHeader, EMBED_SESSION_COOKIE)
-      : null;
+  const framed = isSameOriginHandshake(req)
+    ? cookieValue(cookieHeader, EMBED_SESSION_COOKIE)
+    : null;
   return framed ?? cookieValue(cookieHeader, 'authToken');
 }
 
@@ -424,19 +448,29 @@ function verifyTokenOf(req) {
 }
 
 /**
+ * The groups a session token acts with now, as jwtAuth works them out
+ * (utils/sessionGroups.js). A token that stands for no user keeps its claim.
+ */
+function sessionGroupsOf(decoded, record, platform) {
+  if (record) return currentSessionGroups(decoded, record, platform.auth).groups;
+  return Array.isArray(decoded.groups) ? decoded.groups : [];
+}
+
+/**
  * The user a verified session token stands for, unless that user was deleted or
  * disabled since it was minted.
  *
  * @throws {Error} When the users cannot be read to check
  */
 async function sessionUserOf(decoded, platform) {
-  const userState = await tokenUserState(platform, decoded);
+  const { state: userState, record } = await tokenUser(platform, decoded);
   if (userState === 'unavailable') throw new Error('Users configuration unavailable');
   if (userState !== 'active') return null;
   return {
     id: decoded.sub || decoded.username || decoded.id || 'user',
     name: decoded.name || decoded.username || 'user',
-    groups: Array.isArray(decoded.groups) ? decoded.groups : []
+    // So a removed group closes restricted models here too.
+    groups: sessionGroupsOf(decoded, record, platform)
   };
 }
 
@@ -784,7 +818,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
       .catch(err => {
         logger.error('Realtime STT: chat turn not stored', {
           component: 'RealtimeSTT',
-          userId: user.id,
+          ...userLogFields(user.id),
           error: err.message
         });
         return null;
@@ -1045,7 +1079,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     if (retiring || !upstream || stopSentUpstream) return;
     logger.info('Realtime STT: rotating upstream session', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider.id,
       reason,
       sessionSeconds: Math.round((Date.now() - sessionStartedAt) / 1000),
@@ -1085,7 +1119,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
   const failBridge = (code, clientMessage, logMeta = {}) => {
     logger.warn('Realtime STT: bridge failure', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       code,
       url: cfg?.url,
       ...logMeta
@@ -1120,7 +1154,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     sessionAudioBytes = 0;
     logger.info('Realtime STT: upstream ready', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider.id,
       model: cfg.model,
       trigger,
@@ -1223,7 +1257,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
           gotTranscription = true;
           logger.debug('Realtime STT: transcript delta', {
             component: 'RealtimeSTT',
-            userId: user.id,
+            ...userLogFields(user.id),
             provider: provider.id,
             textLen: event.text?.length || 0
           });
@@ -1248,7 +1282,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
           gotTranscription = true;
           logger.debug('Realtime STT: transcript segment', {
             component: 'RealtimeSTT',
-            userId: user.id,
+            ...userLogFields(user.id),
             provider: provider.id,
             textLen: event.text?.length || 0
           });
@@ -1421,7 +1455,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     const pcm = Buffer.concat(batchChunks);
     logger.info('Realtime STT: batch transcription started', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider.id,
       model: cfg.model,
       audioBytes: pcm.length,
@@ -1521,7 +1555,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     if (!activeTurn && !turnAudioUpstream) {
       logger.debug('Realtime STT: dropped transcript text of an ended turn', {
         component: 'RealtimeSTT',
-        userId: user.id,
+        ...userLogFields(user.id),
         kind,
         textLen: text.length
       });
@@ -1570,7 +1604,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     const text = takeTurnText();
     logger.info('Realtime STT: turn complete', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider.id,
       turn: turn.n,
       reason,
@@ -1605,7 +1639,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     };
     logger.info('Realtime STT: turn committed', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider.id,
       turn,
       appendedFrames
@@ -1697,7 +1731,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
       .catch(err => {
         logger.error('Realtime STT: batch turn failed unexpectedly', {
           component: 'RealtimeSTT',
-          userId: user.id,
+          ...userLogFields(user.id),
           error: err.message
         });
       });
@@ -1710,7 +1744,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
       if (turn.pcm.length >= MIN_BATCH_TURN_BYTES) {
         logger.info('Realtime STT: batch transcription started', {
           component: 'RealtimeSTT',
-          userId: user.id,
+          ...userLogFields(user.id),
           provider: provider.id,
           model: cfg.model,
           turn: turn.n,
@@ -1762,7 +1796,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     if (outboxBytes + chunk.length > MAX_PENDING_BYTES) {
       logger.debug('Realtime STT: conversation audio over the hold limit dropped', {
         component: 'RealtimeSTT',
-        userId: user.id,
+        ...userLogFields(user.id),
         outboxBytes
       });
       return;
@@ -1802,7 +1836,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     stopRequested = true;
     logger.info('Realtime STT: stop received (conversation)', {
       component: 'RealtimeSTT',
-      userId: user.id,
+      ...userLogFields(user.id),
       provider: provider?.id,
       turns: turnSeq,
       appendedFrames
@@ -2006,7 +2040,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
       stopRequested = true;
       logger.info('Realtime STT: stop received', {
         component: 'RealtimeSTT',
-        userId: user.id,
+        ...userLogFields(user.id),
         provider: provider?.id,
         appendedFrames,
         pendingFrames: pending.length,
@@ -2037,7 +2071,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
   graceTimer = setTimeout(() => {
     logger.info('Realtime STT: no audio received within grace window, closing', {
       component: 'RealtimeSTT',
-      userId: user.id
+      ...userLogFields(user.id)
     });
     cleanup();
   }, NO_AUDIO_GRACE_MS);
@@ -2054,7 +2088,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
     if (!clientAlive) {
       logger.info('Realtime STT: client failed keepalive, terminating', {
         component: 'RealtimeSTT',
-        userId: user.id
+        ...userLogFields(user.id)
       });
       try {
         clientWs.terminate();
@@ -2103,7 +2137,7 @@ export function bridgeConnection(clientWs, user, limiter, options = {}) {
 
   logger.info('Realtime STT: bridge established', {
     component: 'RealtimeSTT',
-    userId: user.id
+    ...userLogFields(user.id)
   });
 }
 
@@ -2242,7 +2276,12 @@ export function attachRealtimeTranscription(httpServer) {
       user = enhanceUserWithPermissions(user, platform.auth || {}, platform);
       // An anonymous visitor's transcription lands in its chat like any turn:
       // its guest cookie says which chats are its own.
-      if (user?.id === 'anonymous') setGuestId(user, guestIdFromCookieHeader(req.headers.cookie));
+      if (user?.id === 'anonymous') {
+        const guestId = guestIdFromCookieHeader(req.headers.cookie, {
+          sameOrigin: isSameOriginHandshake(req)
+        });
+        setGuestId(user, guestId);
+      }
     } catch (err) {
       logger.warn('Realtime STT: failed to enhance user permissions', {
         component: 'RealtimeSTT',
@@ -2273,7 +2312,7 @@ export function attachRealtimeTranscription(httpServer) {
     if (!limiter.tryAcquire(limiterKey)) {
       logger.warn('Realtime STT: connection cap reached, rejecting upgrade', {
         component: 'RealtimeSTT',
-        userId: user.id,
+        ...userLogFields(user.id),
         activeTotal: limiter.total
       });
       socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');

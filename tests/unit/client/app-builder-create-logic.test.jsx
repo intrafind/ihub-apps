@@ -203,7 +203,8 @@ describe('what each start hands to the Essentials screen', () => {
     expect(start.source).toEqual({
       id: 'travel-policy',
       name: 'Reiserichtlinie',
-      noInstructions: false
+      noInstructions: false,
+      notCopied: []
     });
     expect(start.draft.name).toEqual({ en: 'Travel policy (copy)', de: 'Reiserichtlinie (Kopie)' });
     expect(start.draft.id).toBe('reiserichtlinie-kopie');
@@ -225,6 +226,13 @@ describe('what each start hands to the Essentials screen', () => {
     expect(start.draft.name).toEqual({ en: 'Old app' });
     expect(start.draft.system).toEqual({ en: 'Be helpful.' });
     expect(start.source.noInstructions).toBe(false);
+  });
+
+  it('copy: passes on what the server left out of the source, and keeps it out of the draft', () => {
+    const notCopied = [{ code: 'outputSchema' }, { code: 'integration', id: 'ihub' }];
+    const start = beginCopy({ ...SOURCE_APP, notCopied }, { uiLanguage: 'en' });
+    expect(start.source.notCopied).toEqual(notCopied);
+    expect(start.draft).not.toHaveProperty('notCopied');
   });
 
   it('copy: notes an app without instructions', () => {

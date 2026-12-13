@@ -5,7 +5,6 @@ import crypto from 'node:crypto';
 import { validateClientCredentials } from '../utils/oauthClientManager.js';
 import { buildPolicyCimdClient, resolveOAuthClient } from '../utils/oauthClientResolver.js';
 import { intersectScopes, isUserAllowedByGroups } from '../utils/oauthClientPolicy.js';
-import { findLocalUserById } from '../utils/userManager.js';
 import {
   generateOAuthToken,
   introspectOAuthToken,
@@ -20,11 +19,17 @@ import { buildServerPath } from '../utils/basePath.js';
 import { touchConsentLastUsed } from '../utils/consentStore.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { isAdmin } from '../utils/authorization.js';
 import { createOAuthTokenLimiter } from '../middleware/rateLimiting.js';
 import { consumeCode } from '../utils/authorizationCodeStore.js';
-import { localUsersFile, oauthClientsFile } from '../utils/contentsPath.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { oauthClientsFile } from '../utils/contentsPath.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import {
+  currentSessionGroups,
+  currentSnapshotGroups,
+  isLocalRecord
+} from '../utils/sessionGroups.js';
 import { verifyCodeChallenge } from '../utils/pkceUtils.js';
 import { generateJwt, decodeJwt } from '../utils/tokenService.js';
 import {
@@ -117,8 +122,41 @@ const USER_CHECK_UNAVAILABLE = 'Unable to validate the user. Please try again la
  * @returns {Promise<'active'|'missing'|'disabled'|'unavailable'>} `'unavailable'` when
  *   the users cannot be read, which says nothing about the user: callers answer 503
  */
-function delegatedUserState(platform, userId) {
-  return tokenUserState(platform, { authMode: 'oauth_authorization_code', sub: userId });
+async function delegatedUserState(platform, userId) {
+  return (await delegatedUser(platform, userId)).state;
+}
+
+/**
+ * An authorization-code introspection result checked against its user: an
+ * inactive result when the user is gone or disabled, otherwise the result with
+ * the groups the token acts with now (utils/sessionGroups.js).
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {Object} introspection - The active introspection result
+ * @param {string} token - The token, already verified by the introspection
+ * @returns {Promise<Object|null>} null when the users cannot be read
+ */
+async function withDelegatedUser(platform, introspection, token) {
+  const { state, record } = await delegatedUser(platform, introspection.sub);
+  if (state === 'unavailable') return null;
+  if (state !== 'active') return { active: false };
+  const manualGroups = decodeJwt(token)?.payload?.manualGroups;
+  return {
+    ...introspection,
+    groups: currentSnapshotGroups({ groups: introspection.groups, manualGroups }, record).groups
+  };
+}
+
+/**
+ * The user who granted delegated access: their state, as
+ * {@link delegatedUserState} gives it, and their record.
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {string} userId - The user id stored with the grant
+ * @returns {Promise<{state: string, record: (Object|undefined)}>}
+ */
+function delegatedUser(platform, userId) {
+  return tokenUser(platform, { authMode: 'oauth_authorization_code', sub: userId });
 }
 
 /**
@@ -405,6 +443,7 @@ export default function registerOAuthRoutes(app) {
           name: codeData.userName || codeData.userId,
           email: codeData.userEmail || '',
           groups: codeData.userGroups || [],
+          manualGroups: codeData.userManualGroups,
           provider: 'oauth'
         };
 
@@ -459,6 +498,7 @@ export default function registerOAuthRoutes(app) {
               userName: codeData.userName || '',
               userUsername: codeData.userUsername || '',
               userGroups: codeData.userGroups || [],
+              userManualGroups: codeData.userManualGroups,
               scopes: codeData.scopes || []
             },
             platform.oauth?.refreshTokenExpirationDays || 30
@@ -469,7 +509,7 @@ export default function registerOAuthRoutes(app) {
         logger.info('[OAuth] Authorization code exchanged', {
           component: 'OAuth',
           clientId: codeData.clientId,
-          userId: codeData.userId
+          ...userLogFields(codeData.userId)
         });
         return res.json(authCodeResponse);
       }
@@ -514,7 +554,10 @@ export default function registerOAuthRoutes(app) {
         try {
           // A refresh token must not outlive the user who granted it. The token is
           // already consumed above, so refusing here also ends the connection.
-          const refreshUserState = await delegatedUserState(platform, tokenData.userId);
+          const { state: refreshUserState, record: refreshUserRecord } = await delegatedUser(
+            platform,
+            tokenData.userId
+          );
           if (refreshUserState === 'unavailable') {
             // Nothing is known about the user, so the grant is put back as it was:
             // the client retries with the same token once the users can be read,
@@ -540,22 +583,28 @@ export default function registerOAuthRoutes(app) {
           }
 
           // The refresh-token entry carries the groups the user had when they
-          // first authorized. For a **local** user that snapshot is stale the
-          // moment an administrator edits their groups, and the user store is
-          // authoritative — so it is re-read here and the snapshot refreshed.
-          // For an OIDC or proxy user the groups come from the identity provider
-          // at sign-in and iHub holds nothing newer, so the snapshot stands; the
-          // remedies there are an admin revoke and `refreshTokenExpirationDays`.
-          const usersFilePath = localUsersFile(platform.localAuth);
+          // first authorized. Its manual part is replaced by what users.json
+          // assigns now (utils/sessionGroups.js), so a group an admin takes
+          // away ends with the next rotation, and the new entry is re-stamped.
+          // Groups from an identity provider stand as they were: iHub holds
+          // nothing newer; the remedies there are an admin revoke and
+          // `refreshTokenExpirationDays`.
           let currentGroups = tokenData.userGroups || [];
-          try {
-            const localUser = findLocalUserById(tokenData.userId, usersFilePath);
-            if (localUser) currentGroups = Array.isArray(localUser.groups) ? localUser.groups : [];
-          } catch (error) {
-            logger.warn('[OAuth] Could not re-read group membership on refresh', {
-              component: 'OAuth',
-              error: error.message
-            });
+          let currentManualGroups = tokenData.userManualGroups;
+          if (Array.isArray(tokenData.userManualGroups)) {
+            ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSnapshotGroups(
+              { groups: tokenData.userGroups, manualGroups: tokenData.userManualGroups },
+              refreshUserRecord
+            ));
+          } else if (isLocalRecord(refreshUserRecord)) {
+            // An entry from before the manual part was recorded. A local user's
+            // groups are all in users.json, so they are worked out from there
+            // and the new entry gets its manual part.
+            ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSessionGroups(
+              { authMode: 'local' },
+              refreshUserRecord,
+              platform.auth
+            ));
           }
 
           // Build user object for the new access token
@@ -565,6 +614,7 @@ export default function registerOAuthRoutes(app) {
             name: tokenData.userName || tokenData.userId,
             email: tokenData.userEmail || '',
             groups: currentGroups,
+            manualGroups: currentManualGroups,
             provider: 'oauth'
           };
 
@@ -576,7 +626,7 @@ export default function registerOAuthRoutes(app) {
             logger.info('[OAuth] Refresh denied by client group policy', {
               component: 'OAuth',
               clientId: tokenData.clientId,
-              userId: tokenData.userId
+              ...userLogFields(tokenData.userId)
             });
             return sendOAuthError(
               res,
@@ -593,7 +643,7 @@ export default function registerOAuthRoutes(app) {
             logger.info('[OAuth] Refresh denied: no granted scope survives the client policy', {
               component: 'OAuth',
               clientId: tokenData.clientId,
-              userId: tokenData.userId
+              ...userLogFields(tokenData.userId)
             });
             return sendOAuthError(
               res,
@@ -633,6 +683,7 @@ export default function registerOAuthRoutes(app) {
               // Re-stamped rather than copied: rotation is where a stale group
               // snapshot would otherwise live forever.
               userGroups: currentGroups,
+              userManualGroups: currentManualGroups,
               scopes: refreshedScopes
             },
             refreshPlatform.oauth?.refreshTokenExpirationDays || 30
@@ -651,7 +702,7 @@ export default function registerOAuthRoutes(app) {
           logger.info('[OAuth] Refresh token rotated', {
             component: 'OAuth',
             clientId: tokenData.clientId,
-            userId: tokenData.userId
+            ...userLogFields(tokenData.userId)
           });
           return res.json({
             access_token: newAccessToken,
@@ -890,11 +941,10 @@ export default function registerOAuthRoutes(app) {
       // The resource server asking whether it may serve it has to be told no:
       // answering "active" is what it would act on.
       if (introspection.active && introspection.token_type === 'oauth_authorization_code') {
-        const introspectedUserState = await delegatedUserState(platform, introspection.sub);
-        if (introspectedUserState === 'unavailable') {
+        introspection = await withDelegatedUser(platform, introspection, sanitizedToken);
+        if (!introspection) {
           return sendOAuthError(res, 503, 'server_error', USER_CHECK_UNAVAILABLE);
         }
-        if (introspectedUserState !== 'active') introspection = { active: false };
       }
 
       logger.info('[OAuth] Token introspected', {
@@ -1062,7 +1112,7 @@ export default function registerOAuthRoutes(app) {
 
       logger.info('[OAuth] UserInfo served', {
         component: 'OAuth',
-        sub: user.id,
+        ...userLogFields(user.id),
         clientId: user.clientId || 'unknown'
       });
       res.json(userInfo);

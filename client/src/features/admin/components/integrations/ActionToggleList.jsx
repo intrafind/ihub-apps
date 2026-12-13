@@ -52,7 +52,7 @@ function dynamicActionsHint(actions, storedPolicy, t) {
   if (actions.length === 0) {
     return t(
       'admin.integrationCatalog.wizard.dynamicActionsEmpty',
-      'The server lists its tools when iHub connects. Test the connection to see them; every tool is on until you switch some off.'
+      'The server lists its tools when $t(product.nameShort) connects. Test the connection to see them; every tool is on until you switch some off.'
     );
   }
   if (isAllowlist(storedPolicy)) {

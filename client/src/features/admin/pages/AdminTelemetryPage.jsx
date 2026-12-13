@@ -252,7 +252,7 @@ function AdminTelemetryPage() {
                   type="checkbox"
                   checked={config.enabled || false}
                   onChange={e => updateField('enabled', e.target.checked)}
-                  className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                 />
                 <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                   {t('admin.telemetry.enable', 'Enable telemetry (requires restart)')}
@@ -393,7 +393,7 @@ function AdminTelemetryPage() {
                     type="checkbox"
                     checked={config.spans?.enabled !== false}
                     onChange={e => updateField('spans.enabled', e.target.checked)}
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t('admin.telemetry.spans', 'Emit spans (gen_ai.* attributes)')}
@@ -404,7 +404,7 @@ function AdminTelemetryPage() {
                     type="checkbox"
                     checked={config.metrics?.enabled !== false}
                     onChange={e => updateField('metrics.enabled', e.target.checked)}
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t(
@@ -418,7 +418,7 @@ function AdminTelemetryPage() {
                     type="checkbox"
                     checked={config.events?.enabled !== false}
                     onChange={e => updateField('events.enabled', e.target.checked)}
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t(
@@ -432,7 +432,7 @@ function AdminTelemetryPage() {
                     type="checkbox"
                     checked={config.autoInstrumentation === true}
                     onChange={e => updateField('autoInstrumentation', e.target.checked)}
-                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                    className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                   />
                   <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                     {t(
@@ -487,7 +487,7 @@ function AdminTelemetryPage() {
                     >
                       {t(
                         'admin.telemetry.userIdModeHelp',
-                        'Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement.'
+                        'Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting.'
                       )}
                     </p>
                   </div>
@@ -496,7 +496,7 @@ function AdminTelemetryPage() {
                       type="checkbox"
                       checked={config.events?.includePrompts || false}
                       onChange={e => updateField('events.includePrompts', e.target.checked)}
-                      className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                     />
                     <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                       {t('admin.telemetry.includePrompts', 'Include prompt content in events')}
@@ -507,7 +507,7 @@ function AdminTelemetryPage() {
                       type="checkbox"
                       checked={config.events?.includeCompletions || false}
                       onChange={e => updateField('events.includeCompletions', e.target.checked)}
-                      className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                      className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                     />
                     <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                       {t(
@@ -571,7 +571,7 @@ function AdminTelemetryPage() {
                   type="checkbox"
                   checked={config.activitySummary?.enabled || false}
                   onChange={e => updateField('activitySummary.enabled', e.target.checked)}
-                  className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
                 />
                 <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">
                   {t(
@@ -672,7 +672,7 @@ function AdminTelemetryPage() {
                 <li>
                   {t(
                     'admin.telemetry.refMetricsHint',
-                    'Custom iHub metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.'
+                    'Custom $t(product.nameShort) metrics: ihub.app.usage, ihub.prompt.usage, ihub.errors, ihub.conversations, ihub.active.users, ihub.active.chats.'
                   )}
                 </li>
               </ul>

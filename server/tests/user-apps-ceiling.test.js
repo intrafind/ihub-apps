@@ -202,9 +202,9 @@ describe('the run object', () => {
       if (key === 'allowEmptyContent' || key === 'inputMode' || key === 'features') continue;
       assert.deepEqual(app[key], base[key], key);
     }
-    // The one project the app links is granted: the app uses projects, people still cannot
-    // attach their own (`userProjects` stays off).
-    assert.deepEqual(app.features, { projects: true, userProjects: false });
+    // Projects are allowed: the app runs inside a project of its runner and takes the ones they
+    // attach, besides the one it links.
+    assert.deepEqual(app.features, { projects: true, userProjects: true });
   });
 
   it('writes how the chat looks and starts, and keeps the microphone of the base', () => {
@@ -359,9 +359,9 @@ describe('the run object', () => {
     assert.equal(app.enabled, true);
     assert.equal(app.sendChatHistory, true);
     assert.deepEqual(app.toolApproval, { default: 'always', exemptInternalReads: true });
-    // `features: { projects: true, userProjects: true }` of the record is not read: the app uses
-    // projects because it links one that both may use, and `userProjects` is never the author's.
-    assert.deepEqual(app.features, { projects: true, userProjects: false });
+    // `features` of the record is not read: the settings and the installation decide it (the
+    // record's value with projects off is checked under "the projects of an app").
+    assert.deepEqual(app.features, { projects: true, userProjects: true });
     assert.deepEqual(app.projects, [PROJECT]);
     assert.deepEqual(app.upload, PERSONAL_UPLOAD_ON);
     assert.deepEqual(app.variables, [{ name: 'role', label: { en: 'Role' }, type: 'string' }]);
@@ -1052,10 +1052,10 @@ describe('the projects of an app (design 07, section 2.4)', () => {
   const entry = (result, id) => result.capabilities.find(capability => capability.id === id);
   const link = id => ({ id: `project:${id}` });
 
-  it('links the projects both may use, and nothing else, with the picker off', () => {
+  it('links the projects both may use, and nothing else', () => {
     const result = run(asking([{ id: PROJECT }]));
     assert.deepEqual(result.app.projects, [PROJECT]);
-    assert.deepEqual(result.app.features, { projects: true, userProjects: false });
+    assert.deepEqual(result.app.features, { projects: true, userProjects: true });
     assert.deepEqual(entry(result, link(PROJECT).id), {
       id: link(PROJECT).id,
       requested: true,
@@ -1078,7 +1078,8 @@ describe('the projects of an app (design 07, section 2.4)', () => {
       })
     });
     assert.equal(Object.hasOwn(result.app, 'projects'), false);
-    assert.deepEqual(result.app.features, { projects: false, userProjects: false });
+    // The link gives Ben nothing; the app still runs in the projects Ben chooses himself.
+    assert.deepEqual(result.app.features, { projects: true, userProjects: true });
     assert.equal(entry(result, link(PROJECT).id).reason, CAPABILITY_REASONS.youMayNot);
   });
 
@@ -1124,6 +1125,27 @@ describe('the projects of an app (design 07, section 2.4)', () => {
       assert.equal(Object.hasOwn(result.app, 'projects'), false);
       assert.equal(entry(result, link(PROJECT).id).reason, CAPABILITY_REASONS.offOnInstallation);
     }
+    // The switch and the feature also decide whether a chat runs inside a project.
+    const features = (settings, catalog) =>
+      run(asking([{ id: PROJECT }]), { settings, catalog }).app.features;
+    assert.deepEqual(
+      features(settingsWith({ projects: false }), catalogWith({ projects: access() })),
+      {
+        projects: false,
+        userProjects: false
+      }
+    );
+    assert.deepEqual(
+      features(settingsWith(), catalogWith({ projects: access(), features: { projects: false } })),
+      { projects: false, userProjects: false }
+    );
+    assert.deepEqual(
+      features(
+        settingsWith(),
+        catalogWith({ projects: access(), features: { projects: true, userProjects: false } })
+      ),
+      { projects: true, userProjects: false }
+    );
     const admin = run(asking([{ id: 'faq' }]), {
       catalog: catalogWith({
         projects: access({
@@ -1148,15 +1170,17 @@ describe('the projects of an app (design 07, section 2.4)', () => {
   });
 
   it('does not read a `projects` key or a `features` key beside the real ones', () => {
-    const result = run(
-      recordWith({
-        projects: ['hr-handbook'],
-        features: { projects: true, userProjects: true },
-        capabilities: { upload: false, webSearch: false, skills: false, integrations: [] }
-      })
-    );
+    const record = recordWith({
+      projects: ['hr-handbook'],
+      features: { projects: true, userProjects: true },
+      capabilities: { upload: false, webSearch: false, skills: false, integrations: [] }
+    });
+    const result = run(record);
     assert.equal(Object.hasOwn(result.app, 'projects'), false);
-    assert.deepEqual(result.app.features, { projects: false, userProjects: false });
+    // With projects off for personal apps, the record's `features` does not switch them on.
+    const off = run(record, { settings: settingsWith({ projects: false }) });
+    assert.equal(Object.hasOwn(off.app, 'projects'), false);
+    assert.deepEqual(off.app.features, { projects: false, userProjects: false });
   });
 
   it('is refused on a save for a person who may not use the project, or for a project that is gone', () => {

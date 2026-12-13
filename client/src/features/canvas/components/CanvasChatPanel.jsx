@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import ChatMessageList from '../../chat/components/ChatMessageList';
 import ChatInput from '../../chat/components/ChatInput';
 import Icon from '../../../shared/components/Icon';
+import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 
 const CanvasChatPanel = ({
   messages,
@@ -83,7 +84,13 @@ const CanvasChatPanel = ({
           onSubmit={onSubmit}
           isProcessing={isProcessing}
           onCancel={onCancel}
-          onVoiceInput={() => {}} // Voice input can be added later if needed
+          // Dictation into the prompt field, only while the app offers voice input. The
+          // field is controlled, so the dictated text has to reach its state.
+          onVoiceInput={
+            isMicrophoneEnabled(app)
+              ? text => onInputChange({ target: { value: text } })
+              : undefined
+          }
           selectedImage={null}
           selectedFile={null}
           imageUploadConfig={{}}

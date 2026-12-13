@@ -8,16 +8,29 @@ language = "en"
 [build]
 create-missing = false
 
+# theme/ lays the site out like the documentation inside iHub (Admin → Documentation):
+# index.hbs (layout), toc.js.hbs (contents), docs-site.css and docs-site.js.
 [output.html]
 theme = "theme"
-additional-css = ["theme/custom.css"]
-additional-js = ["theme/mermaid.min.js", "theme/mermaid-init.js"]
+default-theme = "light"
+preferred-dark-theme = "light"
+no-section-label = true
+additional-css = ["theme/docs-site.css"]
+additional-js = ["theme/mermaid.min.js", "theme/mermaid-init.js", "theme/docs-site.js"]
 git-repository-url = "https://github.com/intrafind/ihub-apps"
 edit-url-template = "https://github.com/intrafind/ihub-apps/edit/main/docs/{path}"
 
-# Removes the YAML front-matter of each page (metadata for the admin docs viewer).
-[preprocessor.strip-frontmatter]
-command = "node ../scripts/mdbook-strip-frontmatter.js"
+# Reads the YAML front-matter of each page (metadata for the admin docs viewer): removes it and
+# renders the page header from it (section, title, description), as the admin docs viewer does.
+[preprocessor.frontmatter]
+command = "node ../scripts/mdbook-frontmatter.js"
+
+# Adds the release notes from releases/ as a part of their own, one page per release, before the
+# part named here. They are not in SUMMARY.md: the pages are generated at build time.
+[preprocessor.release-notes]
+command = "node ../scripts/mdbook-release-notes.js"
+before = ["frontmatter"]
+before-part = "Developer docs"
 
 [preprocessor.template]
 command = "mdbook-template"

@@ -53,24 +53,6 @@ function tagClientConnection(req) {
   req.headers[CLIENT_CONN_HEADER] = id;
 }
 
-// Plugin that copies @microsoft/office-js/dist to dist/office/office-js after build.
-// This backs the `bundled` Office.js mode (see server/utils/officeJsSource.js) for
-// deployments with no outbound access at all. The package is no longer maintained
-// upstream, so the copy never updates — the `proxy` and `custom` modes are the
-// preferred way to serve Office.js from somewhere other than Microsoft's CDN.
-function copyOfficeJsPlugin() {
-  return {
-    name: 'copy-office-js',
-    closeBundle() {
-      const src = resolve(__dirname, 'node_modules/@microsoft/office-js/dist');
-      const dest = resolve(__dirname, 'dist/office/office-js');
-      if (!fs.existsSync(src)) return;
-      fs.mkdirSync(dest, { recursive: true });
-      fs.cpSync(src, dest, { recursive: true });
-    }
-  };
-}
-
 // Use office-addin-dev-certs if available — these are OS-trusted and required for
 // Office add-in development (WebView2/WKWebView rejects untrusted self-signed certs).
 // Run `npx office-addin-dev-certs install` once to generate and trust them.
@@ -89,7 +71,7 @@ function loadOfficeDevCerts() {
 // https://vitejs.dev/config/
 export default defineConfig({
   // vadAssetsPlugin publishes voice mode's VAD model + WebAssembly runtime under /vad/
-  plugins: [react(), authGatePlugin(), copyOfficeJsPlugin(), vadAssetsPlugin()],
+  plugins: [react(), authGatePlugin(), vadAssetsPlugin()],
   base: './', // Use relative paths for all assets - works with dynamic base tag
   envDir: '../',
   build: {
@@ -107,6 +89,7 @@ export default defineConfig({
         main: resolve(__dirname, 'index.html'),
         'office-taskpane': resolve(__dirname, 'office/taskpane.html'),
         'office-commands': resolve(__dirname, 'office/commands.html'),
+        'office-callback': resolve(__dirname, 'office/callback.html'),
         // Browser-extension surfaces — built into client/dist/extension/
         // and packaged by /api/admin/browser-extension/download.{zip,crx}.
         'extension-sidepanel': resolve(__dirname, 'extension/sidepanel.html'),

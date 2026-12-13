@@ -149,7 +149,8 @@ describe('tools of system skills', () => {
       ['edit_web_artifact', 'web-artifacts'],
       ['edit_xlsx', 'xlsx'],
       ['preview_pdf', 'pdf'],
-      ['restyle_pptx', 'pptx']
+      ['restyle_pptx', 'pptx'],
+      ['view_pdf_pages', 'pptx']
     ]);
     assert.ok(tools.every(t => t.isSystemSkillTool));
   });
@@ -174,14 +175,17 @@ describe('tools of system skills', () => {
       edit_web_artifact: null,
       edit_xlsx: null,
       preview_pdf: null,
-      restyle_pptx: 'presentation'
+      restyle_pptx: 'presentation',
+      view_pdf_pages: null
     });
   });
 
-  it('leave out the page preview for a model that cannot see images', () => {
+  it('leave out the page preview and the PDF page view for a model that cannot see images', () => {
     const ids = systemSkillToolsFor(skills, { model: { supportsImages: false } }).map(t => t.id);
     assert.ok(!ids.includes('preview_pdf'));
+    assert.ok(!ids.includes('view_pdf_pages'));
     assert.ok(ids.includes('create_pdf'));
+    assert.ok(ids.includes('create_pptx'));
   });
 
   it('come with the skill when an app enables it for a permitted user', async () => {

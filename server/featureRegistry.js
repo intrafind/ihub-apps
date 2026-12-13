@@ -91,6 +91,17 @@ export const featureRegistry = [
     default: true
   },
   {
+    // Help in the account menu (`/help`, `GET /api/help/*`): the user pages of the documentation.
+    id: 'help',
+    name: { en: 'Help', de: 'Hilfe' },
+    description: {
+      en: 'Help in the account menu: everyone who uses iHub can read and search the user guide and the FAQ that ship with this version. Turn it off to remove Help for users; admins still find the full documentation under Admin → Documentation',
+      de: 'Hilfe im Kontomenü: Alle, die iHub nutzen, können das Benutzerhandbuch und die FAQ dieser Version lesen und durchsuchen. Ausschalten entfernt die Hilfe für Benutzer; Admins finden die vollständige Dokumentation weiterhin unter Admin → Dokumentation'
+    },
+    category: 'content',
+    default: true
+  },
+  {
     id: 'usageTracking',
     name: { en: 'Usage Tracking', de: 'Nutzungsverfolgung' },
     description: {
@@ -362,6 +373,7 @@ export function isFeatureEnabled(featureId, featureConfig = {}) {
   return featureConfig[featureId] ?? entry.default;
 }
 
+/**
 /** The ids of all registered features. */
 export const FEATURE_IDS = featureRegistry.map(f => f.id);
 

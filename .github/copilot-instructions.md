@@ -53,6 +53,11 @@ npm run dev
 - Use descriptive, lowercase filenames with hyphens: `feature-name.md`
 - Add the new file to `docs/SUMMARY.md` for inclusion in the documentation site
 
+**Writing rules:** follow `docs/documentation-guidelines.md` for every page and release note
+(one main reader, outcome first, plain English for non-native readers, UI path before config
+key, screenshots taken with `scripts/docs-screenshot.mjs`). Release notes go to
+`docs/releases/next/` following the templates there.
+
 **Documentation Structure:**
 - `docs/` - User-facing feature documentation, guides, and references
   - Updated as features are added or modified

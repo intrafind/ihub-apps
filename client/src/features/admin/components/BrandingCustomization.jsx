@@ -7,6 +7,10 @@ import LocalizedWithDefaultField from './LocalizedWithDefaultField';
 import PwaCustomization from './PwaCustomization';
 import { HELP_CLASS, INPUT_CLASS, LABEL_CLASS, SECONDARY_BUTTON_CLASS } from './formStyles';
 
+/** The shipped header brand: the short name, light, then the additive, bold. */
+export const BRAND_LIGHT_REF = '$t(product.nameShort)';
+export const BRAND_BOLD_REF = ' $t(product.nameAdditive)';
+
 /**
  * The Branding tab: everything that says what the product is called and how it
  * looks at a glance. The product name has one home; the browser tab, the
@@ -51,30 +55,51 @@ function BrandingCustomization({ config, onUpdate, onSet, t }) {
               <p className={HELP_CLASS}>
                 {t(
                   'admin.ui.branding.splitBrandHint',
-                  'The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). Clear both to show the site title instead.'
+                  'The sidebar shows the name in two weights: a light part and a bold part, joined without a space (put a leading space in the bold part if you need one). By default they are the short product name and the second part of the product name.'
                 )}
               </p>
-              <DynamicLanguageEditor
-                label={t('admin.ui.header.titleLight', 'Light part (e.g. "iHub")')}
-                value={header.titleLight || {}}
-                onChange={titleLight => onUpdate('header', { titleLight })}
-                type="text"
-                placeholder={{ en: 'e.g. iHub', de: 'z.B. iHub' }}
-              />
-              <DynamicLanguageEditor
-                label={t('admin.ui.header.titleBold', 'Bold part (e.g. " Apps")')}
-                value={header.titleBold || {}}
-                onChange={titleBold => onUpdate('header', { titleBold })}
-                type="text"
-                placeholder={{ en: 'e.g.  Apps', de: 'z.B.  Apps' }}
-              />
-              {hasSplitBrand && (
+              {hasSplitBrand ? (
+                <>
+                  <LocalizedWithDefaultField
+                    label={t('admin.ui.header.titleLight', 'Light part (e.g. "iHub")')}
+                    value={header.titleLight}
+                    onChange={titleLight => onUpdate('header', { titleLight })}
+                    reference={BRAND_LIGHT_REF}
+                    followLabel={t(
+                      'admin.ui.nameField.followShort',
+                      'Use the short product name (default)'
+                    )}
+                  />
+                  <LocalizedWithDefaultField
+                    label={t('admin.ui.header.titleBold', 'Bold part (e.g. " Apps")')}
+                    value={header.titleBold}
+                    onChange={titleBold => onUpdate('header', { titleBold })}
+                    reference={BRAND_BOLD_REF}
+                    followLabel={t(
+                      'admin.ui.nameField.followAdditive',
+                      'Use the second part of the product name (default)'
+                    )}
+                  />
+                  <button
+                    type="button"
+                    className={SECONDARY_BUTTON_CLASS}
+                    onClick={() => onUpdate('header', { titleLight: {}, titleBold: {} })}
+                  >
+                    {t('admin.ui.branding.useSiteTitle', 'Show the site title in the sidebar')}
+                  </button>
+                </>
+              ) : (
                 <button
                   type="button"
                   className={SECONDARY_BUTTON_CLASS}
-                  onClick={() => onUpdate('header', { titleLight: {}, titleBold: {} })}
+                  onClick={() =>
+                    onUpdate('header', {
+                      titleLight: { en: BRAND_LIGHT_REF },
+                      titleBold: { en: BRAND_BOLD_REF }
+                    })
+                  }
                 >
-                  {t('admin.ui.branding.useSiteTitle', 'Show the site title in the sidebar')}
+                  {t('admin.ui.branding.useSplitBrand', 'Show the name in two weights')}
                 </button>
               )}
             </div>
@@ -148,12 +173,11 @@ function BrandImages({ config, onUpdate, t }) {
         </p>
       </div>
 
-      <DynamicLanguageEditor
+      <LocalizedWithDefaultField
         label={t('admin.ui.header.logoAlt', 'Logo Alt Text')}
-        value={header.logo?.alt || {}}
+        value={header.logo?.alt}
         onChange={alt => onUpdate('header', { logo: { ...header.logo, alt } })}
-        type="text"
-        placeholder={{ en: 'Logo alt text', de: 'Alternativtext des Logos' }}
+        emptyHint={t('admin.ui.nameField.emptyUsesName', 'Empty text uses the product name.')}
       />
 
       {/* Favicon Configuration */}

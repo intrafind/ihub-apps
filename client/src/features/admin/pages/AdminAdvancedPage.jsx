@@ -76,7 +76,7 @@ function AdminAdvancedPage() {
         type: 'success',
         text: t(
           'admin.system.forceRefreshDone',
-          'Force refresh triggered. Every browser clears its cached files and reloads the next time iHub is loaded in it.'
+          'Force refresh triggered. Every browser clears its cached files and reloads the next time $t(product.nameShort) is loaded in it.'
         )
       });
     } catch (error) {
@@ -111,7 +111,7 @@ function AdminAdvancedPage() {
           <p className="text-gray-600 dark:text-gray-400 mb-4">
             {t(
               'admin.onboarding.description',
-              'The setup wizard is shown to everyone until it has been completed. Turn it off if you configure iHub through platform.json, environment variables or configuration management.'
+              'The setup wizard is shown to everyone until it has been completed. Turn it off if you configure $t(product.nameShort) through platform.json, environment variables or configuration management.'
             )}
           </p>
           <div className="flex items-start gap-3 mb-4">
@@ -183,7 +183,7 @@ function AdminAdvancedPage() {
                     <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
                       {t(
                         'admin.system.warningDesc',
-                        'Every browser that uses iHub clears its cached files and reloads the next time iHub is loaded in it. Use this when deploying critical updates or when clients need to clear cached data.'
+                        'Every browser that uses $t(product.nameShort) clears its cached files and reloads the next time $t(product.nameShort) is loaded in it. Use this when deploying critical updates or when clients need to clear cached data.'
                       )}
                     </p>
                   </div>
@@ -268,7 +268,7 @@ function AdminAdvancedPage() {
         title={t('admin.system.forceRefreshConfirmTitle', 'Force a refresh for all users?')}
         message={t(
           'admin.system.forceRefreshConfirmMessage',
-          'Every browser that uses iHub clears its cached files and its locally stored data, then reloads the next time iHub is loaded in it. Pages that are open now are not interrupted.'
+          'Every browser that uses $t(product.nameShort) clears its cached files and its locally stored data, then reloads the next time $t(product.nameShort) is loaded in it. Pages that are open now are not interrupted.'
         )}
         consequences={[
           t(

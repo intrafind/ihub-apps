@@ -76,7 +76,8 @@ async function plain(call) {
  * The content without what the installation does not allow in an app of this
  * person (`capabilities` of `GET /api/apps/_config`): a switch that is off
  * there is off here, a bound system keeps only the actions on the list, and
- * the model is left out when the author may not choose one.
+ * the model is left out when the author may not choose one, or when it is not
+ * one of the models the author may use (`allowed.models`, when the page knows them).
  *
  * A template and the defaults of an empty app can carry more than a personal
  * app may ask for. The server would refuse the whole app, on a page that has
@@ -84,7 +85,8 @@ async function plain(call) {
  * the list (`allowed` absent) nothing is removed and the server decides.
  *
  * @param {object} content - The result of `pickUserAppContent`.
- * @param {object|null|undefined} allowed - `{ modelChoice, upload, webSearch, skills, integrations }`.
+ * @param {object|null|undefined} allowed - `{ modelChoice, upload, webSearch, skills, integrations }`,
+ *   and `models`, the IDs of the chat models the author may use, when they are loaded.
  * @returns {object} A new object.
  */
 export function limitToAllowed(content, allowed) {
@@ -118,8 +120,56 @@ export function limitToAllowed(content, allowed) {
       integrations
     }
   };
-  if (allowed.modelChoice !== true) delete limited.preferredModel;
+  // A model the person cannot use: no choice at all, or not one of the models they may use.
+  const usable = Array.isArray(allowed.models) ? allowed.models : null;
+  if (allowed.modelChoice !== true || (usable && !usable.includes(limited.preferredModel))) {
+    delete limited.preferredModel;
+  }
   return limited;
+}
+
+/**
+ * What {@link limitToAllowed} leaves out of `content`, so the create screen can
+ * name it before the app is created: a switch the installation does not allow
+ * this person, a connected system or some of its functions, and the settings
+ * a new app does not take over (its own list of models, linked projects, the
+ * settings of web search, and the model when the person may not choose one).
+ *
+ * @param {object} content - The result of `pickUserAppContent`.
+ * @param {object|null|undefined} allowed - As for {@link limitToAllowed}.
+ * @returns {Array<{ code: string, id?: string }>} Empty without `allowed`,
+ *   as `limitToAllowed` then removes nothing.
+ *
+ * @example
+ * capabilitiesLeftOut(
+ *   { capabilities: { webSearch: true, integrations: [{ id: 'jira', actions: ['find'] }] } },
+ *   { webSearch: false, integrations: [] }
+ * );
+ * // → [{ code: 'webSearch' }, { code: 'integration', id: 'jira' }]
+ */
+export function capabilitiesLeftOut(content, allowed) {
+  if (!isPlainObject(allowed) || !isPlainObject(content)) return [];
+  const asked = isPlainObject(content.capabilities) ? content.capabilities : {};
+  const kept = limitToAllowed(content, allowed);
+  const result = [];
+  for (const flag of ['upload', 'webSearch', 'skills']) {
+    if (asked[flag] === true && kept.capabilities[flag] !== true) result.push({ code: flag });
+  }
+  const keptActions = new Map(kept.capabilities.integrations.map(b => [b.id, b.actions]));
+  for (const binding of Array.isArray(asked.integrations) ? asked.integrations : []) {
+    const actions = keptActions.get(binding?.id);
+    if (!actions) result.push({ code: 'integration', id: binding?.id });
+    else if (actions.length < (binding.actions || []).length) {
+      result.push({ code: 'integrationActions', id: binding.id });
+    }
+  }
+  if (asked.models) result.push({ code: 'models' });
+  if (asked.projects) result.push({ code: 'projects' });
+  if (asked.webSearchSettings && kept.capabilities.webSearch === true) {
+    result.push({ code: 'webSearchSettings' });
+  }
+  if (content.preferredModel && !kept.preferredModel) result.push({ code: 'preferredModel' });
+  return result;
 }
 
 /**

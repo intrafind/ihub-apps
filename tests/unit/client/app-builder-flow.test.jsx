@@ -880,7 +880,9 @@ describe('link start', () => {
     expect(screen.getByLabelText(/^Website address/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: CREATE.link.redirect })).toBeChecked();
     expect(
-      screen.getByRole('radio', { name: new RegExp(`^${CREATE.link.iframe}`) })
+      screen.getByRole('radio', {
+        name: new RegExp(`^${mockI18n.t('admin.apps.create.link.iframe')}`)
+      })
     ).not.toBeChecked();
   });
 
@@ -912,7 +914,11 @@ describe('link start', () => {
     type(nameField(), 'Wiki');
     type(descriptionField(), 'Shows the wiki.');
     type(screen.getByLabelText(/^Website address/), 'https://wiki.example');
-    fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${CREATE.link.iframe}`) }));
+    fireEvent.click(
+      screen.getByRole('radio', {
+        name: new RegExp(`^${mockI18n.t('admin.apps.create.link.iframe')}`)
+      })
+    );
     await submit();
     const payload = lastPayload();
     expect(payload.type).toBe('iframe');

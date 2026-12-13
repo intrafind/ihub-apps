@@ -4,8 +4,9 @@
 /**
  * The item handlers the user and the admin projects routers share (spec 3
  * §2, §4, §9): the multipart upload, the refresh of a picked document, the
- * text of an item, and the pickers (iFinder search and metadata, the page
- * list, the URL check, preview and site crawl).
+ * text of an item, and the pickers (the page list, the URL check, preview and
+ * site crawl). iFinder documents are found through the iFinder browser
+ * (`routes/integrations/ifinderBrowser.js`) and added with the batch add.
  *
  * The upload goes to disk first (multer `diskStorage` into a private
  * directory per request under `contents/data/tmp/project-uploads/`), never
@@ -17,13 +18,13 @@
  * @module routes/projectItemRoutes
  */
 import fs from 'node:fs/promises';
-import { isIFinderConfigured } from '../services/integrations/ifinderConfig.js';
 import multer from 'multer';
 import configCache from '../configCache.js';
 import { listCloudStorageProvidersFor } from '../services/integrations/cloudStorageConfig.js';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { logAudit } from '../services/AuditLogService.js';
+import { auditItemName } from '../services/projects/projectAudit.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -43,10 +44,10 @@ import { setUserFileContentType } from '../utils/activeContentHeaders.js';
 import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import { ProjectError, getProjectService } from '../services/projects/ProjectService.js';
 import { PROJECTS_FEATURE, projectSettings } from '../services/projects/projectSettings.js';
+import { quotaWeightOf } from '../services/projects/projectConstants.js';
 import { ACCEPTED_TYPES, acceptedTypeOf, sniffBytes } from '../services/projects/extractText.js';
 import { projectName, serializeItem } from '../services/projects/projectView.js';
 import {
-  ifinderPickerSchema,
   itemTextUpdateSchema,
   urlCheckSchema,
   urlCrawlSchema,
@@ -122,13 +123,14 @@ export function receiveUpload(req, res, next, { allowArchives = false } = {}) {
           )
         );
       }
-      const items = project?.items || [];
-      if (items.length >= limits.maxFiles) {
+      // A saved search counts as its hits (D-4); the upload weighs one.
+      const weighed = quotaWeightOf(project?.items);
+      if (weighed + 1 > limits.maxFiles) {
         recordUpload('project', 'rejected_quota');
         return cb(
           new ProjectError('QUOTA_FILES', `A project holds at most ${limits.maxFiles} items`, {
             limit: limits.maxFiles,
-            used: items.length
+            used: weighed
           })
         );
       }
@@ -357,7 +359,7 @@ export async function refreshItem(req, res, { project, authorize }) {
     action: 'update',
     resource: 'projectItem',
     resourceId: project.id,
-    summary: `Refreshed ${item.kind} item "${item.name}" in project "${projectName(project)}"`
+    summary: `Refreshed ${item.kind} item "${auditItemName(item)}" in project "${projectName(project)}"`
   });
   res
     .status(item.status === 'pending' || item.status === 'extracting' ? 202 : 200)
@@ -389,7 +391,7 @@ export async function replaceItemText(req, res, { project, authorize }) {
     action: 'update',
     resource: 'projectItem',
     resourceId: project.id,
-    summary: `Edited the text of ${item.kind} item "${item.name}" in project "${projectName(project)}"`
+    summary: `Edited the text of ${item.kind} item "${auditItemName(item)}" in project "${projectName(project)}"`
   });
   res.json(serializeItem(item));
 }
@@ -421,7 +423,7 @@ export async function sendItemText(req, res, { project }) {
       action: 'read',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Read ${item.kind} item "${item.name}" (${item.text?.format || 'link'}) of project "${projectName(project)}"`
+      summary: `Read ${item.kind} item "${auditItemName(item)}" (${item.text?.format || 'link'}) of project "${projectName(project)}"`
     });
   }
   const download = req.query?.download === '1' || req.query?.download === 'true';
@@ -483,10 +485,6 @@ export async function sendItemOriginal(req, res, { project }) {
 
 // --- pickers ----------------------------------------------------------------
 
-function ifinderConfigured() {
-  return isIFinderConfigured();
-}
-
 function readablePage(pageConfig, user) {
   const { authRequired = false, allowedGroups } = pageConfig || {};
   if (authRequired && (!user || user.id === 'anonymous')) return false;
@@ -518,67 +516,6 @@ export function registerProjectPickerRoutes(app) {
         languages: Object.keys(config?.filePath || {})
       }));
     res.json({ items: pages });
-  });
-
-  // The search profiles the caller may search in, as the chat input offers
-  // them (`services/integrations/scopes/iFinderScopes.js`): their own, narrowed
-  // to the admin's allow-list, or the configured default when iFinder cannot
-  // say. No app is involved, so no app pins one.
-  app.get(route('/ifinder/profiles'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
-    const { default: iFinderScopes } =
-      await import('../services/integrations/scopes/iFinderScopes.js');
-    const listing = await iFinderScopes.listScopes({ user: req.user, app: null });
-    res.json({
-      profiles: listing.scopes,
-      defaultProfile: listing.defaultScope,
-      fixed: listing.fixed,
-      ...(listing.hint ? { hint: listing.hint } : {})
-    });
-  });
-
-  app.get(route('/ifinder/search'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
-    const parsed = ifinderPickerSchema.safeParse(req.query || {});
-    if (!parsed.success) throw new ServiceError('BAD_REQUEST', 'A search query is required');
-    const { q, profile, limit } = parsed.data;
-    // A profile picked here is checked like one picked in the chat input.
-    if (profile) {
-      const { default: iFinderScopes } =
-        await import('../services/integrations/scopes/iFinderScopes.js');
-      const check = await iFinderScopes.validateScope({
-        scopeId: profile,
-        user: req.user,
-        app: null
-      });
-      if (!check.ok) {
-        throw new ServiceError(check.code || 'FORBIDDEN', check.message, { status: 403 });
-      }
-    }
-    const { default: IFinderHandler } = await import('../sources/IFinderHandler.js');
-    const handler = new IFinderHandler();
-    const results = await handler.searchDocuments({
-      query: q,
-      user: req.user,
-      chatId: `project-picker-${req.user.id}`,
-      maxResults: limit,
-      ...(profile ? { searchProfile: profile } : {})
-    });
-    res.json({ items: results });
-  });
-
-  app.get(route('/ifinder/metadata'), ...gate, async (req, res) => {
-    if (!ifinderConfigured()) throw new ServiceError('NOT_FOUND', 'iFinder not found');
-    const documentId = String(req.query?.documentId || '').trim();
-    if (!documentId) throw new ServiceError('BAD_REQUEST', 'documentId is required');
-    const { default: iFinder } = await import('../services/integrations/iFinderService.js');
-    const metadata = await iFinder.getMetadata({
-      documentId,
-      chatId: `project-picker-${req.user.id}`,
-      user: req.user,
-      ...(req.query?.profile ? { searchProfile: String(req.query.profile) } : {})
-    });
-    res.json(metadata);
   });
 
   app.post(route('/url/_check'), ...gate, async (req, res) => {

@@ -174,7 +174,7 @@ export function RunTriggerLabel({ trigger }) {
   const { t } = useTranslation();
   const labels = {
     schedule: t('scheduledTasks.trigger.schedule', 'Scheduled'),
-    manual: t('scheduledTasks.trigger.manual', 'Run now'),
+    manual: t('scheduledTasks.trigger.manual', 'Manual'),
     'catch-up': t('scheduledTasks.trigger.catchUp', 'Catch-up')
   };
   return <span>{labels[trigger] || trigger}</span>;

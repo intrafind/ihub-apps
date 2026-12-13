@@ -239,7 +239,6 @@ async function startConnect(req, res, { reconnect }) {
       logger.warn('Integration sign-in could not start', {
         component: COMPONENT,
         integration: installationId,
-        userId: req.user.id,
         code: error.code,
         error: error.message
       });

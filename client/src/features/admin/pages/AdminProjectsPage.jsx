@@ -400,7 +400,7 @@ function AdminProjectsPage() {
               <p className="text-gray-600 dark:text-gray-400 mt-1">
                 {t(
                   'admin.projects.description',
-                  'Knowledge you link to apps, workflows and agents: uploaded files, web pages, iHub pages and iFinder documents.'
+                  'Knowledge you link to apps, workflows and agents: uploaded files, web pages, $t(product.nameShort) pages and iFinder documents.'
                 )}
               </p>
             </div>
@@ -544,6 +544,7 @@ function AdminProjectsPage() {
             columns={columns}
             data={filteredProjects}
             getRowId={project => project.id}
+            persistKey="admin.projects"
             actions={actions}
             loading={loading}
             empty={{

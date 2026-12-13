@@ -47,7 +47,10 @@ export const IFINDER_DEFAULTS = Object.freeze({
   tokenExchangeExtraScopes: [],
   defaultSearchProfile: 'searchprofile-standard',
   allowedSearchProfiles: [],
-  allowUserSearchProfileChange: true
+  allowUserSearchProfileChange: true,
+  searchUiEnabled: false,
+  searchUiColors: 'ihub',
+  searchUiUrl: ''
 });
 
 /** The signing algorithms iHub can sign the iFinder JWT with. */
@@ -179,7 +182,7 @@ export function validateIFinderValues(values, { issuer }) {
       return {
         key: 'tokenExchangeProvider',
         messageKey: 'admin.integrations.editors.ifinder.tokenExchange.providerRequired',
-        messageDefault: 'Select the OIDC provider iHub shares with iFinder.'
+        messageDefault: 'Select the OIDC provider $t(product.nameShort) shares with iFinder.'
       };
     }
     return null;

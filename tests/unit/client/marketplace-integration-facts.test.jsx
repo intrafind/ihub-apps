@@ -203,7 +203,9 @@ describe('MarketplaceItemDetail', () => {
     });
 
     expect(within(section).queryByTestId('integration-actions')).not.toBeInTheDocument();
-    expect(section).toHaveTextContent(en.admin.marketplace.integrationFacts.actionsDynamicHint);
+    expect(section).toHaveTextContent(
+      mockI18n.t('admin.marketplace.integrationFacts.actionsDynamicHint')
+    );
   });
 
   test('a positive action count without the list says nothing about actions', async () => {
@@ -212,7 +214,9 @@ describe('MarketplaceItemDetail', () => {
 
     expect(within(section).queryByTestId('integration-actions')).not.toBeInTheDocument();
     expect(section).not.toHaveTextContent(en.admin.marketplace.integrationFacts.noActions);
-    expect(section).not.toHaveTextContent(en.admin.marketplace.integrationFacts.actionsDynamicHint);
+    expect(section).not.toHaveTextContent(
+      mockI18n.t('admin.marketplace.integrationFacts.actionsDynamicHint')
+    );
   });
 
   test('says when an integration declares no actions', async () => {

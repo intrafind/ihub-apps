@@ -182,7 +182,11 @@ function OfficeChatPanel({
     isFreshChat,
     fileUploadConfig: selectedApp?.upload?.fileUpload,
     app: selectedApp,
-    onSendRefused: args => sendRefusedRef.current?.(args)
+    onSendRefused: args => sendRefusedRef.current?.(args),
+    // The message list below draws tool approval cards and answers them
+    // (#2945, #4176) — in the Outlook pane, its pop-out window and the
+    // browser extension alike, which all render this panel.
+    toolApprovals: true
   });
   // The AI-use acknowledgement gate; null where no provider is mounted.
   const acknowledgement = useAiAcknowledgement();
@@ -628,6 +632,37 @@ function OfficeChatPanel({
       mailSnapshot,
       acknowledgement
     ]
+  );
+
+  /**
+   * Answer a tool approval card (#2945, #4176): the decision goes out as the
+   * next message, with the model, style, output format and language a typed
+   * message sends.
+   *
+   * @param {{interactionId: string, decision: 'approve'|'reject', grant?: 'chat'}} answer
+   */
+  const { submitToolApproval, processing: adapterProcessing } = adapter;
+  const handleToolApproval = useCallback(
+    answer => {
+      const params = buildParamsFromApp(selectedApp);
+      if (selectedModel) params.modelId = selectedModel;
+      submitToolApproval(answer, params);
+    },
+    [submitToolApproval, selectedApp, selectedModel]
+  );
+
+  // What an MCP App view in this chat may do: post a follow-up message
+  // (`ui/message`) as if the user had typed it, and show the approval card for
+  // its own call to a tool that needs approval.
+  const mcpAppHost = useMemo(
+    () => ({
+      sendMessage: text => {
+        submitMessage(text);
+      },
+      isProcessing: adapterProcessing,
+      toolApprovals: true
+    }),
+    [submitMessage, adapterProcessing]
   );
 
   const handleSubmit = useCallback(
@@ -1215,6 +1250,8 @@ function OfficeChatPanel({
                     chatId={chatIdRef.current}
                     app={selectedApp}
                     showAvatars={false}
+                    onToolApproval={handleToolApproval}
+                    mcpAppHost={mcpAppHost}
                     // A stored chat keeps its generated images; don't warn that
                     // they are lost on leaving.
                   />

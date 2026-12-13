@@ -287,7 +287,7 @@ function AdminProjectSettingsPanel({
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           {t('admin.projects.fields.defaultApp', 'Default app')}:{' '}
           {project.defaultAppId ||
-            t('admin.projects.fields.defaultAppNone', 'No default (first available app)')}
+            t('admin.projects.fields.defaultAppNone', 'No default (the installation default)')}
         </p>
         <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
           {t('admin.projects.fields.id', 'Project ID')}:{' '}

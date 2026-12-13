@@ -1,217 +1,407 @@
 # Breaking Changes — Unreleased
 
-## Only the Chat Owner Can Send a Message to a Running Answer or Answer Its Approvals
+## Projects: the document an iFinder item links to can no longer be changed
 
-A message into a running answer, the answer to an approval or to a question, and a rating are
-now the owner's alone. Until now every admin could do all of this in another user's run, and
-anyone who held the id of an anonymous visitor's run could do it there. An approved call runs
-with the owner's rights, so nobody else gives the approval.
+**For:** users · admins · **Action:** none — behaviour changes
 
-- **Admins** still read every run and can stop or delete it; a stop or a delete of somebody
-  else's run through `/api/runs` is now written to the audit log (Admin → Audit Log, resource
-  `run`), and the entry of a stop says whether anything was still running. An admin can no
-  longer answer an approval or a question of another user's run, rate its answers or send a
-  message into it. Unchanged: approvals that name an approver group (the group's members and
-  admins answer them), and the approvals and questions of agent runs and of workflow runs a
-  trigger started, which run under an identity of their own and are answered by admins as before.
-- **Admin → Agents → Pending Approvals & Questions** still lists every pending approval and
-  question. An entry of a run a user started that names no approver group can now only be read
-  there: the user who started the run answers it, and an admin who tries gets
-  `403 FORBIDDEN`. The page says so above the list; it does not mark the single entries yet.
-- **Not changed, and not audited:** cancelling, restarting or deleting a workflow run from the
-  workflow run pages (`/api/workflows/executions/...`) and cancelling or resuming an agent run
-  from the agent run pages (`/api/agents/runs/...`). These routes keep their own check: an admin
-  can still do this to another user's run, and no audit entry is written.
-- **Anonymous visitors**: a run started without sign-in is stopped, deleted, rated and answered
-  only from the browser session that started its chat (the guest cookie). The run id alone
-  still reads the run and nothing more.
-- **Agent runs** take no message while they run: they run under the agent's own identity, and
-  only an owner sends one. The person who triggered the run reads, stops and answers it as before.
-- **API**: `POST /api/runs/{runId}/human-events` with `kind: "steer"` answers
-  `403 RUN_STEER_FORBIDDEN` to anyone but the owner, `409 RUN_NOT_ACTIVE` while the run waits for
-  an approval (the approval stays pending), and `429 RATE_LIMITED` after 30 messages of one caller
-  in a minute. `POST /api/runs/{runId}/interactions/{id}/answer` answers `403 FORBIDDEN` to an
-  admin who is not the owner. There is no setting that restores the old behaviour.
+**Affects you if:** you change which iFinder document an item of a project links to.
 
-**Before upgrading:** If admins or a script answer approvals or questions of other users' runs
-through the API (a workflow a user started, a scheduled task of a user), have the owner answer
-them. A script that stops an anonymous visitor's run with the run id alone needs an admin
-sign-in now.
+The **Edit** dialog of an iFinder document changes its name and **For the AI**, but no longer
+which document it links to. The admin project editor works the same way.
 
-## Qwant Is No Longer a Web Search Engine
+**What to do:** to link another document, remove the item, add the document from
+**Add documents → iFinder**, and set **For the AI** again if needed.
 
-Qwant blocks requests from most data-centre IP addresses, so it rarely answered. iHub now ships two
-web search engines: **Brave Search** and **Staan**. Both need an API key.
+**If you do nothing:** existing items keep working and keep the document they link to.
+**Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
 
-Migration V264 runs on the first start and changes what refers to Qwant:
+## Projects: iFinder items in projects need the iFinder grant
 
-- The installation of `com.intrafind/qwant-search` (`qwant`) is removed from **Admin →
-  Integrations**.
-- Apps with `websearch.provider: "qwant"` are set to `auto`: the first engine the user may use
-  (Brave, then Staan, then any third-party engine).
-- Grants of `qwant` or `com.intrafind/qwant-search` are removed from the groups. The grant "All web
-  search engines" (`type:web-search`) is not touched.
+**For:** admins · **Action:** required before upgrading, only if a group narrows its integrations
 
-Nothing replaces it. If an install used Qwant, **install and configure Brave Search or Staan** under
-**Admin → Integrations → Catalog → Web search**. Until then an app with web search on searches only
-on models with native search (Google, OpenAI, Anthropic).
+**Affects you if:** a group whose members use iFinder in projects lists single integrations in its
+**Integrations** permission instead of `*`. The shipped groups grant `*`, so they see no change.
 
-Also gone:
+iFinder documents and saved iFinder searches in projects now need the iFinder grant, as the iFinder
+tools in a chat already did. The **Integrations** permission must hold `*`, `ifinder` or
+`com.intrafind/ifinder`.
 
-- The environment variables `QWANT_SEARCH_ENDPOINT` and `QWANT_SEARCH_USER_AGENT`.
-- The tool id `qwantSearch`.
-- The `blocked` result and its `blockedBy` field of the web search connection test; they only
-  reported Qwant's bot protection.
+- Without the grant, adding or changing an iFinder item and creating a smart collection return
+  403 `INTEGRATION_NOT_GRANTED`; so does a project's iFinder browser when iFinder is configured
+  (without iFinder it returns 404 `INTEGRATION_NOT_CONFIGURED` to everyone). Such a user sees no
+  smart collections, so changing one returns 404, as for any project the user cannot see.
+- A member without the grant can open a shared project, but its iFinder items are unavailable and
+  iHub sends iFinder no request. A chat answers without them and does not name them. The project
+  page still lists them by name.
+- A document linked from another project is named after its original. Such a member does not see
+  that name in a chat or in the link's details when the original is an iFinder item, or when iHub
+  cannot check it for them because its project was deleted or is not theirs.
+- A refused browser request or change counts as the security event `integration_not_granted`;
+  reading a shared project's iFinder items without the grant is not refused and is not counted.
 
-## Projects Keep the Original of an Uploaded File
+**What to do:** in **Admin → Groups**, add `ifinder` to the **Integrations** permission of each
+such group.
 
-A file uploaded to a project is now kept next to its extracted text, encrypted the same way, so it
-can be downloaded again and handed to an app as the file it was. Until now a project kept only the
-text. Projects follow the setting chat uploads already use, **Admin → Chat history → Uploaded
-files → What the server keeps** (`platform.uploads.storageMode`), which is `original_and_text` by
-default.
+**If you do nothing:** the members of those groups lose their iFinder documents in projects.
+**Learn more:** [Projects → Who can read a project](../../projects-data-protection.md#who-can-read-a-project)
 
-- Project storage grows by the size of the uploaded files from now on. Documents uploaded before the
-  upgrade stay text only.
-- An app's own upload setting does not apply to projects; only the installation's does.
-- A project keeps an original as long as the document. `originalRetentionDays` applies to chats only.
-- Editing a document's text removes its original.
+## iFinder: documents open only in a search profile the user may use
 
-**Before upgrading:** if your installation must keep no original files (for example because your
-compliance statement says so), set **What the server keeps** to "Only the text" (`server_text_only`).
-That applies to chat uploads too.
+**For:** admins · **Action:** recommended, only if iHub cannot read your users' search profiles
 
-## MCP: Approvals on the Gateway, Stricter Sign-In Discovery
+**Affects you if:** users open iFinder documents found outside the default search profile, and
+some of these documents are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`. The server log
+line `Could not read the search profiles of the user` helps to confirm the cause; at the default log
+level it may not be written.
 
-iHub's MCP support moves to version 2 of the MCP SDK. Two behaviors change.
+A document's preview, download and details could open in a search profile the user was not offered.
+They now open only in a profile iHub knows the user may use. This closes a gap, but some requests
+that worked before are now refused with 403 `INTEGRATION_SCOPE_NOT_ALLOWED`.
 
-- **Approval-gated tools can run through the MCP gateway.** Until now the gateway refused every
-  tool whose approval mode needs a person. It now asks the person through their MCP client and
-  runs the call once they approve. A client that cannot ask still gets the refusal. What the
-  person sees is up to the client, and a client can be set up to answer on its own.
-- **Per-user sign-in checks the authorization server's metadata.** For an MCP server with
-  per-user OAuth, metadata whose `issuer` does not match the address it was fetched from is
-  refused (RFC 8414), and the user cannot sign in to that server.
+- A document opens in the installation's default profile. When **Users may change the search
+  profile** is on, it also opens in one of the user's own profiles on the allow-list; when it is
+  off, granting `fi_ifinder_allow` does not open another profile.
+- The profile an app pins or starts in also opens, but only when the request names that app and the
+  user may use it. Attaching a document to a chat or a scheduled task of the app names the app, and
+  so does refreshing the task's file before a run. iHub's previews, downloads and details do not
+  name the app yet, so there a document in an app's profile outside the user's own profiles is
+  refused for now. The iFinder project browser names the app once it ships.
+- iHub no longer reads the document in the pinned profile instead of the one asked for.
+- When iHub cannot read the user's profiles from iFinder, only the default profile opens, and an
+  app's profile under the same condition. Before, any profile was passed on.
 
-**Before upgrading:** if MCP clients should not run an approval-gated action at all, switch the
-action off on the installation, or take the integration out of the grants of the groups (or OAuth
-clients) that use the gateway, instead of relying on the gateway's refusal. If users cannot sign
-in to a per-user OAuth MCP server after the upgrade, ask its operator to fix the `issuer` in the
-authorization server's metadata.
+**What to do:** find out why iHub cannot read the users' profiles. If iFinder refuses the request,
+give users the feature `fi_ifinder_allow` in iFinder. If iFinder cannot be reached or answers with
+an error, the feature does not help: repair the connection or the iFinder service.
 
-## Document Templates Take Their Design From the Word and PowerPoint Files
+**If you do nothing:** for those users, documents from other profiles do not open. Search still
+works.
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
-A document template now holds a name, the company name, the brand colours (read from the Word and
-PowerPoint files unless set), the margins of PDFs and the fields of its Word template. The design
-itself lives in the company's Word and PowerPoint templates, so the settings that described it a
-second time are gone.
+## iFinder: requests now end after the request timeout
 
-- **Gone from a template:** the logo, the heading and body fonts and the font size, uploaded font
-  files, page size, orientation, margins of Word and PowerPoint, header, footer, page numbers, logo
-  position, the PDF base design (`default`, `professional`, `minimal`), both letterhead PDFs, the
-  PowerPoint layout choices, extra text slots, footer text, slide numbers and slide format.
-  Fonts are read from the themes of the files and cannot be edited.
-- **PDFs** are still made by iHub's own PDF engine, not from the Word file: they follow the brand
-  colours, the Word template's page and margins, and carry a footer with the company name and
-  "Page X of Y". They no longer print a letterhead or a logo.
-- **PowerPoint** finds its layouts by itself; a text slot is a placeholder named like `Kicker` or
-  `Lead`. Footer text comes from the model and slide numbers from the layout's placeholders.
-- **The chat export** keeps its built-in `default`, `professional` and `minimal` designs for
-  installations without a template; a document template no longer chooses one of them.
-- **Migration:** on the first start, every `contents/document-templates/<id>/template.json` is
-  rewritten (a margin set under `document.margins` moves to `pdf.margins`), the logo, font and
-  letterhead files are deleted, and the `{{placeholders}}` of the Word template become fields. The
-  names that do not fit in the 50 fields a template may have are written to the server log.
-  Template files with the removed settings are refused afterwards.
+**For:** admins · **Action:** recommended, only if iFinder answers slowly
 
-**Before upgrading:** put the logo and the letterhead of your documents into the Word template (the
-first-page header) and the PowerPoint template (master and layouts), and check what the Word
-template's page setup gives your PDFs. The migration deletes the logo, font and letterhead files of
-your templates: keep copies of them if you still need them.
+**Affects you if:** iFinder takes longer than 30 seconds to answer a search, or longer than
+60 seconds to send a document's text.
 
+iHub did not enforce the iFinder setting **Request timeout (ms)** before: a slow iFinder kept a
+request open as long as it took. Every iFinder request now ends after that time, 30 seconds by
+default. Reading a document's text gets 30 seconds more, 60 seconds by default.
 
-## Telemetry: Users Are Pseudonymised on Spans, Content Capture Has a New Format
+- A request that runs out fails with *iFinder request timed out* in a chat, and with
+  `504 TIMEOUT` in a project's iFinder browser.
+- A project's iFinder browser still waits at most 10 seconds, whatever the setting.
 
-Telemetry spans no longer name the user in clear text, and captured prompts and answers use the
-current OpenTelemetry format. Dashboards, trace queries or collector rules built on the old
-attribute names need updating.
+**What to do:** in **Admin → Integrations**, open the iFinder installation and raise
+**Request timeout (ms)** if your iFinder is slow.
 
-- The LLM span carries `user.hash`, a keyed hash of the user, instead of `user.id`. The new
-  setting `telemetry.spans.userIdMode` (**Admin → Telemetry → User on spans**) chooses
-  `pseudonymised` (default), `off` or `clear`; only `clear` exports `user.id`. `user.groups` is no
-  longer exported. `gen_ai.conversation.id` is hashed unless the mode is `clear`.
-- Captured content moves from the `gen_ai.content.prompt` / `gen_ai.content.completion` events to
-  the span attributes `gen_ai.input.messages` / `gen_ai.output.messages`. It is redacted (e-mail
-  addresses, phone numbers, IBANs, keys) and capped at 4096 characters whatever
-  `events.maxEventSize` says; a larger stored value is lowered to 4096. The `gen_ai.choice` event
-  is gone.
-- `telemetry.autoInstrumentation` now instruments HTTP, `fetch` and Express only. DNS, network
-  socket and file-system spans are no longer produced, URLs are exported without query string,
-  inbound spans without the caller's IP address, and winston no longer sends log records.
-- In Prometheus mode every series carries a `cluster_worker_id` label, and `service.instance.id`
-  is `<host>-w<worker>` instead of a random id per process.
-- `process.runtime.nodejs.event_loop.delay` is gone; use `nodejs.eventloop.delay.*` (with
-  percentiles) and `nodejs.eventloop.utilization` instead.
-- `process.runtime.nodejs.memory.usage` is `process.memory.usage` (resident set size); heap
-  figures are `v8js.memory.heap.*`.
-- `gen_ai.provider.name` uses the semantic-convention values: `gcp.gemini` for Google,
-  `aws.bedrock` for Bedrock, `openai` for the OpenAI Responses API.
-- The resource attribute `deployment.environment` is `deployment.environment.name`; the
-  migration renames it in `telemetry.resource`.
-- A new installation binds the Prometheus endpoint to `127.0.0.1` instead of `0.0.0.0`;
-  existing configurations keep their value.
-- A missing or unknown `telemetry.provider` exports nothing (with a warning) instead of writing
-  spans and metrics to the container log.
-- `ihub.auth.events` reports an unknown `auth.provider` or `auth.event` as `other`.
+**If you do nothing:** searches and document reads that took longer than the timeout fail instead
+of answering late.
+**Learn more:** [iFinder → Installation fields](../../iFinder-Integration.md#ifinder-installation-fields)
 
-**Before upgrading:**
+## Projects: a saved iFinder search counts as its hits
 
-- Queries on `user.id`: switch them to `user.hash`, or set `userIdMode` to `clear` where your
-  works agreement allows it. `clear` brings back `user.id` only.
-- Queries on the `gen_ai.content.*` events: switch them to `gen_ai.input.messages` /
-  `gen_ai.output.messages`, whatever the `userIdMode`.
-- Queries on `user.groups`: there is no replacement on spans; group-level analysis needs the
-  usage reports or the audit log instead.
-- Aggregate Prometheus series across workers with `sum` (or `max` for the active-user gauges).
+**For:** admins · **Action:** recommended, only if projects hold saved iFinder searches
 
-## Telemetry: LLM Metrics Use the OpenTelemetry Inference Names
+**Affects you if:** users keep saved iFinder searches in their projects or in admin projects.
 
-The LLM call metrics follow the current OpenTelemetry GenAI semantic conventions
-(`semantic-conventions-genai` v0.1.0), which name them after the inference operation. Dashboards
-and alerts built on the old names show no data until they are updated.
+A saved iFinder search now takes as many places of a project's item limit as the documents it
+reads: its number of results, or 10 when none is set. Before, it counted as one item. In a project
+of 100 items, a search for 20 results leaves room for 80 more items.
 
-| Before | Now |
+- Adding, uploading, importing, copying or moving an item, creating an admin project with items,
+  and asking a saved search for more results are refused when the project has no room for them:
+  413 `QUOTA_FILES`, with the weight used so far in `details.used`.
+- A project that is over its limit after the upgrade keeps every item. Only adding more is refused
+  until items are removed or searches ask for fewer results.
+- The usage bar of a project counts a saved search by its hits too, so it shows the room the limit
+  leaves. The API reports this as `usage.weight`; `usage.items` stays the number of items.
+
+**What to do:** check the projects that hold saved iFinder searches. If they need room, raise
+**Items per project** in **Admin → Projects → Project settings** (`projects.limits.maxFiles`,
+at most 200), or lower the number of results of their searches.
+
+**If you do nothing:** users of a full project cannot add items until they remove some.
+**Learn more:** [Projects → Platform settings](../../projects.md#platform-settings)
+
+## API: the iFinder routes of the project pickers are removed
+
+**For:** developers · **Action:** required before upgrading, only if scripts call them
+
+**Affects you if:** scripts of your own call one of the removed endpoints below. iHub's web client
+no longer does: a project's iFinder browser replaced the old pickers.
+
+| Removed | Use instead |
 | --- | --- |
-| `gen_ai.client.operation.duration` | `gen_ai.client.inference.duration` |
-| `gen_ai.client.token.usage` with `gen_ai.token.type` `input` / `output` | `gen_ai.client.inference.usage.input_tokens` / `.output_tokens` (counters, for totals) and `gen_ai.client.inference.operation.input_tokens` / `.output_tokens` (histograms, per call) |
-| `gen_ai.client.token.usage` with `cache_read` / `cache_write` / `reasoning` | `gen_ai.client.inference.usage.cache_read.input_tokens`, `.cache_write.input_tokens`, `.reasoning.output_tokens` |
+| `GET /api/projects/pickers/ifinder/profiles` | `GET /api/integrations/ifinder/profiles` |
+| `GET /api/projects/pickers/ifinder/search` | `POST /api/integrations/ifinder/documents/_search` |
+| `GET /api/projects/pickers/ifinder/metadata` | `GET /api/integrations/ifinder/files/{id}` |
 
-- The duration histogram uses the buckets of the conventions, up to 60 seconds.
-- A failed call now also records its tokens (`0`) with `error.type`, so failures show in the
-  per-call token histograms.
+The other routes under `/api/projects/pickers/` stay. Adding many iFinder documents to a project
+takes one request: `POST /api/projects/{projectId}/items` with `{ "items": [...] }`.
 
-**Before upgrading:** Replace the old metric names in your dashboards, alerts and recording rules
-as shown above; in Prometheus, `gen_ai_client_token_usage_sum{gen_ai_token_type="input"}` becomes
-`gen_ai_client_inference_usage_input_tokens_total`. The dashboards and alerts shipped in
-`docs/observability/` already use the new names.
+**What to do:** change scripts to the routes in the right column. The search takes its parameters
+in a JSON body, not in the query string.
 
-## Apps Can No Longer Be Called as Tools by the Model
+**If you do nothing:** these calls return `404`.
+**Learn more:** [Projects → API](../../projects.md#api)
 
-The model can no longer hand a question to another app as a tool (`app__<appId>`, the "concierge"
-pattern), neither in a chat nor in an Agent Factory run. The **Apps as Tools** section of the app
-editor, the apps field of the agent editor and the preview feature **App-as-Tool** (Admin →
-Features) are gone.
+## Server: log lines name the user by pseudonym, not by login
 
-- On upgrade, a migration removes the feature setting and the list of apps (`apps`) from every
-  app. Nothing replaces the list: the app answers on its own from then on. This also holds when
-  the app is called over MCP or A2A.
-- An app that listed `appAsTool` under `requiredFeatures` loses that entry. If App-as-Tool was off,
-  the migration also disables the app, so it stays hidden as before; enable it again under
-  Admin → Apps if you want users to see it.
-- Agent profiles keep their `apps` list, but it is ignored: no app is offered to the agent.
-- Unchanged: MCP and A2A clients (Microsoft 365 Copilot among them) still call apps as
-  `app__<appId>`.
+**For:** admins · operators · **Action:** required after upgrading, only if you search logs by
+user
 
-**Before upgrading:** Check which apps list other apps under **Apps as Tools**, and which agent
-profiles list apps. To let one request use several apps, build a workflow and assign it to the
-app, or let an external client reach the apps through the MCP gateway.
+**Affects you if:** your saved log queries or alerts (console, `logs/app.log`, Loki or another log
+store) filter on the `userId`, `username` or `email` field, or on a login in the message text.
+
+Log lines carried the user's login, email address or Windows name in clear text. Every log line
+now follows **Admin → Telemetry → User on spans**, also when telemetry is off:
+
+- **Pseudonymised** (default): `user.hash`, the same value as on the user's spans. No `userId`,
+  `username` or `email`.
+- **Not recorded**: no user.
+- **Clear text user id**: `userId` in the local log, as before. Logs exported through OpenTelemetry
+  (to Loki, for example) carry the login as `user.id`.
+
+This covers the user of a request and the lines that name a user themselves: sign-ins (NTLM,
+LDAP, OIDC, proxy), OAuth tokens and consents, integrations, MCP, workflows, voice and admin
+actions. A line that names a second person, such as the account an admin changed, names them by
+role: `target.user.hash` (or `targetUserId` in clear text mode) next to the admin's `user.hash`;
+the account whose tokens, consents or connections were revoked is `account.user.hash`. An actor
+that is not a person (dynamic client registration, user deletion, an agent or a run) is written in
+clear as `actorKind`. The iFinder JWT subject is no longer in the message text; it is `subject.user.hash`. The audit log
+is not changed.
+
+**What to do:**
+
+1. Switch log queries on `userId`, `username` or `email` to `user.hash` (and `target.user.hash`
+   for admin actions on an account). A user's spans show their `user.hash`. With **Not recorded**
+   there is no `user.hash`: choose **Pseudonymised** first, where your policy allows it.
+2. Or choose **Clear text user id**, where your works agreement allows it. Lines that used to
+   carry `username` or `email` then carry the `userId`; queries on exported logs use `user.id`.
+
+**If you do nothing:** queries on `userId`, `username` or `email` find nothing.
+**Configure:** `telemetry.spans.userIdMode`: `pseudonymised` (default), `off` or `clear`; no
+restart needed.
+**Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip),
+[Logging → Logging a user yourself](../../logging.md#logging-a-user-yourself-userlogfields)
+
+## Upgrade checklist
+
+**For:** admins · operators
+
+Go through the lists, skip the lines that do not apply to you, and open the linked entry for the
+details.
+
+### Required
+
+| Check | Affects you if |
+| --- | --- |
+| [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+
+### Recommended
+
+| Check | Affects you if |
+| --- | --- |
+| [Back up `contents/config/ui.json`, then check the look](#the-intrafind-look-is-the-standard-for-every-install) | you upgrade an existing iHub |
+| [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
+| [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
+| [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
+| [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
+
+## Proxy: URL patterns are matched without the query string
+
+**For:** admins · **Action:** recommended, only if a URL pattern matches the query string or ends in `$`
+
+**Affects you if:** a pattern in **Admin → Security → Outbound Proxy** (`proxy.urlPatterns`) matches
+text after `?` or `#`, such as `api-version=` or a full URL with its query, or ends in `$`.
+
+Each pattern was tested against the whole URL, query string included, so text a user typed, such as
+an iFinder search, could decide whether a request went through the proxy. Patterns now see the URL
+cut at its first `?` or `#`; everything before it is tested as before.
+
+The change works in both directions:
+
+- **A pattern that matched only through the query now misses.** `openai\.azure\.com.*api-version=`
+  no longer matches, so those requests go direct.
+- **A pattern anchored at the end of the path now matches requests with a query.** `/models$`
+  used to miss `/v1/models?stream=1`; now that request goes through the proxy.
+
+**What to do:** rewrite query patterns to match the host or the path, for example
+`openai\.azure\.com` instead of `openai\.azure\.com.*api-version=`. Check patterns ending in `$`
+and confirm the requests they now also match should use the proxy.
+
+**If you do nothing:** requests that matched only through their query string go direct instead of
+through the proxy; where the network allows outbound traffic only through the proxy, they fail.
+Requests to a path a `$` pattern names now use the proxy even when they carry a query.
+**Learn more:** [Proxy configuration → `proxy.urlPatterns`](../../proxy-configuration.md#proxyurlpatterns)
+
+## The IntraFind look is the standard for every install
+
+**For:** admins · **Action:** recommended before and after upgrading; check your custom CSS
+
+**Affects you if:** you upgrade an existing iHub. The chat page changes in both looks.
+
+![Theme & styles of an install with custom CSS: Classic is chosen, and a note explains how to switch](../../assets/screenshots/releases/ihub6-classic-custom-css.png)
+
+The upgrade moves your installation to the IntraFind look: the colours, font and shapes of
+iFinder. Colours you changed stay. An installation with custom CSS stays on **Classic**, unless an
+admin already chose a look. Answers get a toolbar and thumbs instead of stars, `+` and `/` open
+one menu, and the chat has a new header.
+
+**What to do:**
+
+1. Before upgrading, back up `contents/config/ui.json`. The upgrade rewrites it for good.
+2. After upgrading, check your colours in light and dark mode.
+3. Check custom CSS on a test installation in both looks, as [Look](../../ui.md#look) lists. Then
+   choose a look under **Admin → UI Customization → Theme & styles → Look** and save.
+4. Custom CSS only in `IHUB_UI__CUSTOM_STYLES__CSS`, or `IHUB_FEATURES__INTRAFIND_LOOK=false`? The
+   installation gets IntraFind. To keep Classic, choose **Look → Classic** and save. Then remove
+   `IHUB_FEATURES__INTRAFIND_LOOK`: it has no effect now.
+
+**If you do nothing:** an installation with custom CSS keeps Classic, but some of its rules may no
+longer apply. Every other installation shows the IntraFind look. Apps show thumbs unless set to
+stars: **Admin → Apps → (app) → Response Feedback → Rating → Five stars**.
+
+**Learn more:** [Look](../../ui.md#look) · [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
+## Theme: the colours under Theme & styles now take effect
+
+**For:** admins · **Action:** recommended after upgrading, only if you changed theme colours
+
+**Affects you if:** a colour under **Admin → UI Customization → Theme & styles** differs from its
+placeholder value, or **CSS Variables** lists an entry (`theme` in `ui.json`). If all colours still
+have their shipped values, nothing changes for you.
+
+Until now these colours had no visible effect outside the theme preview. iHub now applies them
+in light and dark mode to buttons, links, selected items, the page, menus, dialogs and text.
+Shipped values still mean "not customised". The editor warns when text on your colours is hard to
+read.
+
+**What to do:**
+
+1. Open iHub in light and in dark mode and check your colours.
+2. Fix any pair the editor marks as too low, for example with a lighter dark-mode primary colour.
+3. Check custom CSS that reads `--ih-*` variables, colours marked as invalid, and CSS variables
+   you use in dark mode, as **Learn more** describes.
+
+**If you do nothing:** your colours apply as you set them. Custom CSS that reads an `--ih-*`
+variable may get no colour, and you cannot save the UI settings while a colour is invalid.
+**Learn more:** [UI Configuration](../../ui.md#after-upgrading-from-a-version-where-the-colours-had-no-effect)
+
+## Theme: custom CSS now applies in the Outlook add-in, browser extension and Nextcloud
+
+**For:** admins · **Action:** recommended after upgrading, only if you use custom CSS
+
+**Affects you if:** **Admin → UI Customization → Theme & styles → Custom CSS** is not empty
+(`customStyles.css` in `ui.json`) and you use the Outlook add-in, the browser extension or the
+Nextcloud integration.
+
+Until now only the web app loaded your custom CSS and theme colours. The Outlook add-in, the
+browser extension and the Nextcloud sign-in page now load them too, so a rule written for the web
+app can change them.
+
+**What to do:**
+
+1. Open the Outlook add-in, the browser extension and Nextcloud and check how they look.
+2. Limit a rule with the surface marker: `html[data-surface='office'] .my-rule` applies only in
+   the Outlook add-in, `html:not([data-surface='office']) .my-rule` everywhere else. The markers
+   are `office`, `extension` and `nextcloud`.
+3. If your custom CSS has a relative `url()`, such as `url(../uploads/assets/logo.png)`, write
+   the path from the site root instead, with your path prefix if iHub runs under one:
+   `url(/ihub/uploads/assets/logo.png)`. A relative path now starts at the page, not at
+   `/api/theme.css`.
+
+**If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
+relative `url()` may not load.
+**Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
+
+## Apps: app and workflow IDs with uppercase letters become lowercase
+
+**For:** admins · **Action:** recommended after upgrading
+
+**Affects you if:** an app or workflow ID has an uppercase letter, such as `MyApp`. You can check
+with `grep -l '"id": *"[^"]*[A-Z]' contents/apps/*.json contents/workflows/*.json`.
+
+Since 5.5.2 you could not save these apps and workflows in the admin pages, and they ran without
+newer default settings. The upgrade now changes their IDs to lowercase, renames their files and
+updates the configuration that names them. Links, chats and favorites that use the old case still
+open the item. MCP tool names and A2A skill IDs follow the new case, such as `app__myapp`.
+
+**What to do:**
+
+1. Back up `contents/` before upgrading: the upgrade rewrites and renames files.
+2. After upgrading, look for `Left the apps in` or `Left the workflows in` in the startup log.
+   Such a warning names two items whose IDs differ only in case. Rename or delete one of them.
+
+**If you do nothing:** a pair of such items stays unchanged and still cannot be saved.
+**Learn more:** [Apps](../../apps.md#ids-with-uppercase-letters)
+
+## Server: iHub needs Node.js 26 or later
+
+**For:** operators · **Action:** required before upgrading, only if you run iHub from source
+
+**Affects you if:** you start iHub with `npm start`, a systemd unit or another process manager on
+a machine where you installed Node.js yourself. Check with `node --version`. The Docker image and
+the standalone binaries bring their own Node.js, so nothing changes for you if you use them.
+
+iHub now requires Node.js 26, the current long-term support line. Node.js 24 gets fixes later
+than Node.js 26 and is no longer supported by iHub. There is no transition period.
+
+**What to do:**
+
+1. Install Node.js 26, for example with `nvm install 26`.
+2. Point your service at it: a systemd unit or process manager may call a fixed path such as
+   `/usr/bin/node`, which `nvm` does not replace. Run that path with `--version` and check that
+   it prints v26.
+3. Run `npm run install:all` again, then restart iHub.
+
+**If you do nothing:** `npm install` warns with `EBADENGINE`, and building a standalone binary
+stops with an error. iHub is no longer tested on Node.js 24, so it may fail at any later update.
+**Learn more:** [Installation](../../INSTALLATION.md#prerequisites-installation)
+
+## Server: workers in a container get a larger heap
+
+**For:** operators · **Action:** none — behaviour changes
+
+**Affects you if:** you run several workers in a container with a memory limit and do not set
+`--max-old-space-size`, `--max-heap-size` or `--max-semi-space-size` yourself.
+
+Node.js 26 reserves less memory for short-lived objects than Node.js 24. iHub now gives that
+memory to each worker's heap instead: with a memory limit above 2 GiB, each worker gets 96 MB
+more heap. The total memory a worker is planned with stays the same.
+
+**Learn more:** [Scaling](../../scaling.md)
+
+## Projects: large-window models load more project text in full
+
+**For:** admins · **Action:** recommended, only if token cost matters to you
+
+**Affects you if:** projects are used in **Read everything** or **Automatic** mode with a model
+whose context window is larger than 125,000 tokens.
+
+A request loads project text in full up to 40 % of the model's context window. Before, it never
+loaded more than 50,000 tokens (`projects.loadAllMaxTokens`, 50,000 by default). That limit now
+has no default: unless an admin sets one, only the context window bounds the budget.
+
+- A model with a 200,000-token window now loads up to 80,000 tokens of project text instead of
+  50,000; a model with a 1,000,000-token window up to 400,000. Each such request costs more input
+  tokens, and projects that were searched before can now be loaded in full.
+- Models with a window up to 125,000 tokens load the same as before.
+- A model without a known context window still loads up to 50,000 tokens.
+- The upgrade removes `projects.loadAllMaxTokens` from `platform.json` when it holds 50000, the old
+  default. Any other value is kept and still applies.
+- **Estimate tokens** says when no model with a known context window is available and 50,000
+  tokens are assumed.
+
+**What to do:** to keep the old behaviour, enter 50000 under **Most tokens loaded in full per
+request** in **Admin → Projects → Project settings**, or set it in `platform.json`:
+
+```json
+{ "projects": { "loadAllMaxTokens": 50000 } }
+```
+
+**If you do nothing:** requests with large-window models put more project text into the prompt,
+which uses more tokens.
+**Learn more:** [Projects → Load in full or search](../../projects.md#load-in-full-or-search)

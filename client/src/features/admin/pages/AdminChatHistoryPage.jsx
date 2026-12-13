@@ -220,7 +220,7 @@ function CheckboxField({ id, label, help, checked, onChange, disabled = false })
           checked={!!checked}
           disabled={disabled}
           onChange={e => onChange(e.target.checked)}
-          className="rounded-sm border-gray-300 text-blue-600 focus:ring-blue-500"
+          className="rounded-sm border-gray-300 text-blue-600 focus:ring-action-ring"
         />
         <span className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">{label}</span>
       </label>
@@ -1699,7 +1699,7 @@ function AdminChatHistoryPage() {
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {t(
                     'admin.chatHistory.sharing.embedOriginsHelp',
-                    'One origin per line (scheme and host, e.g. https://portal.example.com). With none listed, only iHub itself can show the embed.'
+                    'One origin per line (scheme and host, e.g. https://portal.example.com). With none listed, only $t(product.nameShort) itself can show the embed.'
                   )}
                 </p>
               </div>

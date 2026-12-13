@@ -21,11 +21,13 @@ import { projectRunToMessage } from '../../../client/src/features/chat/runToMess
 import { transformStoredMessages } from '../../../client/src/features/chat/hooks/useChatMessages';
 import AppliedMessages from '../../../client/src/features/chat/components/AppliedMessages';
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, defaultValue) => (typeof defaultValue === 'string' ? defaultValue : key)
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, defaultValue) => (typeof defaultValue === 'string' ? defaultValue : key)
+    })
   })
-}));
+);
 jest.mock('../../../client/src/utils/debugLog', () => ({ __esModule: true, debugLog: () => {} }));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,

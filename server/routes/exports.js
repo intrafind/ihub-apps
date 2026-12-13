@@ -4,6 +4,7 @@
 import rateLimit from 'express-rate-limit';
 import { authRequired } from '../middleware/authRequired.js';
 import configCache from '../configCache.js';
+import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -21,6 +22,7 @@ import {
 } from '../services/documents/templates/applyTemplate.js';
 import { templateChoices } from '../services/documents/templates/DocumentTemplateService.js';
 import { toDocumentServiceError } from '../services/documents/documentHttpErrors.js';
+import { resolveUiRefs } from '../utils/uiTextRefs.js';
 
 /**
  * Server-side exports. `POST /api/exports/pdf` renders a chat, or any
@@ -46,7 +48,7 @@ const exportLimiter = rateLimit({
 function chatExportAllowed(appId) {
   if (!isFeatureEnabled('export', configCache.getFeatures())) return false;
   if (typeof appId !== 'string' || !appId) return true;
-  const app = (configCache.getApps()?.data || []).find(a => a.id === appId);
+  const app = findByIdCaseInsensitive(configCache.getApps()?.data || [], appId);
   // An app can switch exports off for itself (`features.export: false`).
   return app?.features?.export !== false;
 }
@@ -55,7 +57,8 @@ const BUILT_IN_THEMES = ['default', 'professional', 'minimal'];
 
 function appOf(appId) {
   if (typeof appId !== 'string' || !appId) return null;
-  return (configCache.getApps()?.data || []).find(a => a.id === appId) || null;
+  // A chat stored before V275 lowercased the app's id still names it in its old case.
+  return findByIdCaseInsensitive(configCache.getApps()?.data || [], appId) || null;
 }
 
 /**
@@ -118,7 +121,11 @@ export default function registerExportRoutes(app) {
             body.watermark && typeof body.watermark === 'object'
               ? body.watermark
               : pdfDefaults.watermark?.enabled
-                ? pdfDefaults.watermark
+                ? {
+                    ...pdfDefaults.watermark,
+                    // The shipped text is `$t(product.name)`.
+                    text: resolveUiRefs(pdfDefaults.watermark.text, body.language || 'en')
+                  }
                 : null,
           language: body.language,
           timeZone: body.timeZone

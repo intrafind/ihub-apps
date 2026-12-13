@@ -478,7 +478,7 @@ function AdminVoiceInputPage() {
                     )
                   : t(
                       'admin.voiceInput.dictation.modelHint',
-                      'The microphone streams through the iHub server to this model; its endpoint and key stay on the server, and the text shows while the user speaks. Users need access to the model through their groups.'
+                      'The microphone streams through the $t(product.nameShort) server to this model; its endpoint and key stay on the server, and the text shows while the user speaks. Users need access to the model through their groups.'
                     )}
               </p>
             )}
@@ -726,7 +726,7 @@ function AdminVoiceInputPage() {
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {t(
               'admin.voiceInput.azure.testHint',
-              'Checks the key and region from the iHub server by requesting a token, using the values above. Speech recognition itself runs in the browser: use the live dictation test below.'
+              'Checks the key and region from the $t(product.nameShort) server by requesting a token, using the values above. Speech recognition itself runs in the browser: use the live dictation test below.'
             )}
           </p>
         </div>

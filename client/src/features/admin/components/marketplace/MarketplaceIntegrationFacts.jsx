@@ -104,7 +104,7 @@ function MarketplaceIntegrationSection({ facts }) {
               {facts.actionCount === null
                 ? t(
                     'admin.marketplace.integrationFacts.actionsDynamicHint',
-                    'The server lists its actions when iHub connects to it; install and test the integration to see them.'
+                    'The server lists its actions when $t(product.nameShort) connects to it; install and test the integration to see them.'
                   )
                 : t(
                     'admin.marketplace.integrationFacts.noActions',

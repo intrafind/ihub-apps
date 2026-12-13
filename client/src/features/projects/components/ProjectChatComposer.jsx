@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { clearConversationId, resetChatId } from '../../../utils/chatId';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
+import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import AppChatStarter, { MAX_START_PATH_LENGTH } from '../../chat/components/AppChatStarter';
 import {
   ATTACH_PROJECT_QUERY_PARAM,
@@ -39,13 +40,19 @@ function ProjectChatComposer({ project, projectName, attach = false, privateChat
   const navigate = useNavigate();
   const { choices, loading } = useProjectChatApps();
   const { platformConfig } = usePlatformConfig() || {};
+  const { uiConfig } = useUIConfig() || {};
   // The user's pick for this visit; until then the project's default applies.
   const [picked, setPicked] = useState('');
   const apps = choices.map(({ app }) => app);
   const appId =
     picked && apps.some(app => app.id === picked)
       ? picked
-      : resolveProjectChatApp(apps, project.defaultAppId, platformConfig?.projects?.defaultAppId);
+      : resolveProjectChatApp(
+          apps,
+          project.defaultAppId,
+          platformConfig?.projects?.defaultAppId,
+          uiConfig?.startPage?.defaultAppId
+        );
   const app = apps.find(entry => entry.id === appId) || null;
 
   // A new chat, every time: the chat page opens the chat id this tab holds

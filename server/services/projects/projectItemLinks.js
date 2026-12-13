@@ -24,13 +24,15 @@
 import configCache from '../../configCache.js';
 import { callerContext, permissionsFor } from '../../middleware/projectAccess.js';
 import { KnowledgeError } from '../knowledge/types.js';
+import { mayReadItemOf, mayUseIFinder } from '../integrations/ifinderGrant.js';
 import { ProjectError } from './projectErrors.js';
 import { isPublished } from './projectAccess.js';
 import { getProjectRepository, isUserProjectId } from './ProjectRepository.js';
 import { isProjectsConfigured, isUserProjectsConfigured } from './projectSettings.js';
 
-/** The kind id of a linked item. */
-export const PROJECT_ITEM_KIND = 'project-item';
+import { PROJECT_ITEM_KIND } from './projectItemKindId.js';
+
+export { PROJECT_ITEM_KIND };
 
 function nameOf(project) {
   const name = project?.name;
@@ -135,18 +137,53 @@ function readerContext(user) {
   return contexts.get(user);
 }
 
+/** Reads a stored project from the repository, every time it is asked. */
+function readProject(projectId) {
+  return getProjectRepository().get(projectId);
+}
+
+/**
+ * A project reader that reads each distinct project once and answers later
+ * calls for the same id with the same promise, for the links of one listing
+ * or one turn: many links into one project read that project once.
+ *
+ * A failed read is kept too, so every link into that project fails the same
+ * way. Use a fresh reader per listing or turn: it never sees later changes.
+ *
+ * @returns {(projectId: string) => Promise<Object|null>}
+ *
+ * @example
+ * const readProject = projectReaderOnce();
+ * await mayNameItems(project, project.items, user, { readProject });
+ */
+export function projectReaderOnce() {
+  const reads = new Map();
+  return projectId => {
+    if (!reads.has(projectId)) reads.set(projectId, readProject(projectId));
+    return reads.get(projectId);
+  };
+}
+
 /**
  * The source project and item a link reads, for the reading user.
  *
  * @param {Object} project - The project holding the link.
  * @param {Object} item - The link item.
  * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options] -
+ *   `readProject`: how the source project is read ({@link projectReaderOnce}
+ *   to share reads between links); the repository by default.
  * @returns {Promise<{project: Object, item: Object}>}
  * @throws {KnowledgeError} `SOURCE_FORBIDDEN` when the reader may not use the
  *   source, `SOURCE_GONE` when the source project or item is gone, `INVALID_REF`
  *   for a link to a link.
  */
-export async function loadLinkedItem(project, item, user) {
+export async function loadLinkedItem(
+  project,
+  item,
+  user,
+  { readProject: read = readProject } = {}
+) {
   const where = { projectId: project?.id, itemId: item?.id };
   const { projectId, itemId } = item?.ref || {};
   if (!user) {
@@ -156,7 +193,7 @@ export async function loadLinkedItem(project, item, user) {
       where
     );
   }
-  const source = projectId ? await getProjectRepository().get(projectId) : null;
+  const source = projectId ? await read(projectId) : null;
   if (!source || !sourceFeatureOn(source)) {
     throw new KnowledgeError('SOURCE_GONE', 'The project of this linked document is gone', where);
   }
@@ -175,6 +212,76 @@ export async function loadLinkedItem(project, item, user) {
     throw new KnowledgeError('INVALID_REF', 'A link to a link is not read', where);
   }
   return { project: source, item: linked };
+}
+
+/**
+ * Whether a reader may be shown an item's stored name when a link's original
+ * is not loaded (an item that is not ready is reported without being read).
+ *
+ * A link stores the name of its original (`resolveProjectItemLink`), so a link
+ * to an iFinder document is named after the document, and the link does not
+ * record its original's kind. Unread, it is named only to a reader whose
+ * groups grant iFinder: for anyone else it fails closed, as an iFinder item
+ * does (slice S1a). Every other item follows {@link mayReadItemOf}.
+ *
+ * @param {Object} item - A stored item.
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {boolean}
+ */
+export function mayNameUnreadItem(item, user) {
+  if (item?.kind === PROJECT_ITEM_KIND) return mayUseIFinder(user);
+  return mayReadItemOf(item, user);
+}
+
+/**
+ * Whether a reader may be shown an item's stored name, as far as the iFinder
+ * grant goes (slice S1a): every item that is not an iFinder item or a link,
+ * an iFinder item for a reader whose groups grant iFinder, and a link for such
+ * a reader too.
+ *
+ * For a reader without the grant, a link's original is loaded with their own
+ * rights: its name is shown when the original is not an iFinder item. When
+ * the original cannot be loaded (its project gone or switched off, a project
+ * the reader may not open, the document removed, a link to a link), the name
+ * is withheld: the link does not record its original's kind, so it fails
+ * closed rather than risk naming an iFinder document. A granted reader is
+ * never asked to load anything.
+ *
+ * @param {Object} project - The project holding the item.
+ * @param {Object} item - A stored item.
+ * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options] -
+ *   How a link's source project is read ({@link loadLinkedItem}).
+ * @returns {Promise<boolean>}
+ */
+export async function mayNameItem(project, item, user, options) {
+  if (item?.kind !== PROJECT_ITEM_KIND || mayUseIFinder(user)) return mayReadItemOf(item, user);
+  try {
+    const { item: original } = await loadLinkedItem(project, item, user, options);
+    return mayReadItemOf(original, user);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * {@link mayNameItem} for several items of one project, checked concurrently,
+ * in the order of `items`. The source projects of its links are read once
+ * each ({@link projectReaderOnce}); pass `readProject` to share those reads
+ * with other projects' items, as the plan of a turn does.
+ *
+ * @param {Object} project - The project holding the items.
+ * @param {Object[]} items - Stored items of that project.
+ * @param {Object|null|undefined} user - The reader.
+ * @param {{readProject?: (projectId: string) => Promise<Object|null>}} [options]
+ * @returns {Promise<boolean[]>} Whether each item may be named, by index.
+ *
+ * @example
+ * const named = await mayNameItems(project, usable, user);
+ * const catalog = usable.filter((_item, index) => named[index]);
+ */
+export function mayNameItems(project, items, user, { readProject = projectReaderOnce() } = {}) {
+  return Promise.all(items.map(item => mayNameItem(project, item, user, { readProject })));
 }
 
 /**

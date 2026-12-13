@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 import { ADMIN, BUILDER, NORMAL_USER } from '../config/app-builder-seed.mjs';
 import { REVISED_INSTRUCTIONS_MARK, startLlmStub } from '../config/e2e-llm-stub.mjs';
+import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/commandMenu.js';
 
 /**
  * End-to-end: personal apps (concepts/app-builder-rework-2026-11/02-personal-apps.md,
@@ -33,6 +34,17 @@ import { REVISED_INSTRUCTIONS_MARK, startLlmStub } from '../config/e2e-llm-stub.
  */
 
 const NAME_PREFIX = 'E2E UA';
+
+/**
+ * A problem body as text, without its `requestId`: every answer names its own
+ * request, so two refusals are the same answer when everything else matches,
+ * byte for byte and in the same order.
+ */
+async function sameAnswerText(response) {
+  const { requestId, ...rest } = JSON.parse(await response.text());
+  expect(typeof requestId).toBe('string');
+  return JSON.stringify(rest);
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 const EN = JSON.parse(
   fs.readFileSync(path.join(here, '..', '..', 'shared', 'i18n', 'en.json'), 'utf8')
@@ -419,7 +431,7 @@ test.describe('Personal apps', () => {
       const unknown = await owner.api.get(`/api/apps/uap_${'0'.repeat(32)}`);
       const own = await owner.api.get(`/api/apps/${app.id}`);
       expect(own.status()).toBe(404);
-      expect(await own.text()).toBe(await unknown.text());
+      expect(await sameAnswerText(own)).toBe(await sameAnswerText(unknown));
       const listed = await owner.api.get('/api/apps?scope=personal');
       expect(await listed.json()).toEqual({ items: [], nextCursor: null });
       const create = await owner.api.post('/api/apps', { data: { language: 'en' } });
@@ -586,7 +598,7 @@ test.describe('Personal apps', () => {
     const denied = await cleo.api.get(`/api/apps/${app.id}`);
     const unknown = await cleo.api.get(`/api/apps/${unknownId}`);
     expect(denied.status()).toBe(404);
-    expect(await denied.text()).toBe(await unknown.text());
+    expect(await sameAnswerText(denied)).toBe(await sameAnswerText(unknown));
     const answers = [];
     cleo.page.on('response', response => {
       if (new URL(response.url()).pathname === `/api/apps/${app.id}`)
@@ -641,7 +653,7 @@ test.describe('Personal apps', () => {
       ben.page.getByTestId('user-app-badge').filter({ hasText: tr('userApps.list.badge.offered') })
     ).toBeVisible();
     // The tile of an offered app opens the editor with the offer, not the chat.
-    await ben.page.getByRole('button', { name, exact: true }).click();
+    await ben.page.getByRole('link', { name, exact: true }).click();
     await expect(ben.page).toHaveURL(new RegExp(`/apps/${app.id}/edit$`));
     const banner = ben.page.getByTestId('user-app-offer');
     await expect(banner).toContainText(tr('userApps.transfer.received', { from: OWNER_NAME }));
@@ -916,16 +928,12 @@ test.describe('Personal apps: web search for someone else', () => {
         tr('userApps.notice.notForYou', { list: tr('userApps.notice.capability.webSearch') })
       );
       await expect(notice).not.toContainText(tr('userApps.notice.asksFirst'));
-      // No switch for it, in the input row or in its menu.
+      // No switch for it, in the input row or in its command menu.
       await expect(ben.page.getByRole('button', { name: /web search/i })).toHaveCount(0);
-      const menu = ben.page.getByRole('button', { name: 'Actions menu' });
-      if (await menu.count()) {
-        await menu.click();
-        await expect(ben.page.getByRole('menuitemcheckbox', { name: /web search/i })).toHaveCount(
-          0
-        );
-        await ben.page.keyboard.press('Escape');
-      }
+      const commands = await openCommandMenu(ben.page);
+      await expect(commands.getByRole('option').first()).toBeVisible();
+      await expect(commandRow(commands, /web search/i)).toHaveCount(0);
+      await closeCommandMenu(ben.page);
       // And the model is not offered the tools: it answers in words.
       await expectChatAnswer(
         ben.page.locator('main'),
@@ -959,11 +967,12 @@ test.describe('Personal apps: web search for someone else', () => {
     await expect(notice).toContainText(tr('userApps.notice.asksFirst'));
 
     // Off until Ben switches it on for this chat.
-    await ben.page.getByRole('button', { name: 'Actions menu' }).click();
-    const toggle = ben.page.getByRole('menuitemcheckbox', { name: /web search/i });
+    const commands = await openCommandMenu(ben.page);
+    const toggle = commandRow(commands, /web search/i);
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await toggle.click();
-    await ben.page.keyboard.press('Escape');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await closeCommandMenu(ben.page);
 
     const main = ben.page.locator('main');
     const box = main.locator('textarea.chat-input-textarea:visible');

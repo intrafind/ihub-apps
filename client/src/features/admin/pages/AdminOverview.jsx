@@ -3,7 +3,7 @@
 
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { getLocalizedContent } from '../../../utils/localizeContent';
+import { localizeUiText } from '../../../utils/translationRefs';
 import {
   WindowIcon,
   UsersIcon,
@@ -438,7 +438,7 @@ function PlatformInfoSection({ info, systemPagesVisible }) {
               info.integrations.incompatible > 0
                 ? t(
                     'admin.overview.integrations.incompatible',
-                    '{{count}} installations cannot run on this iHub version',
+                    '{{count}} installations cannot run on this $t(product.nameShort) version',
                     { count: info.integrations.incompatible }
                   )
                 : undefined
@@ -653,9 +653,9 @@ export default function AdminOverview() {
   const currentLanguage = i18n.language;
   const { titleLight, titleBold, title } = uiConfig?.header ?? {};
   const instanceName =
-    titleLight || titleBold
-      ? `${getLocalizedContent(titleLight, currentLanguage)}${getLocalizedContent(titleBold, currentLanguage)}`.trim()
-      : getLocalizedContent(title, currentLanguage) || 'iHub Apps';
+    (titleLight || titleBold
+      ? `${localizeUiText(titleLight, currentLanguage, t)}${localizeUiText(titleBold, currentLanguage, t)}`.trim()
+      : localizeUiText(title, currentLanguage, t)) || t('product.name', 'iHub Apps');
 
   let statCards = [];
   if (stats && isContentAdminOnly) {

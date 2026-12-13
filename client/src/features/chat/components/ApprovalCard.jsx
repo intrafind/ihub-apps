@@ -143,7 +143,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
       aria-labelledby={titleId}
       aria-describedby={introId}
       data-testid="tool-approval-card"
-      className="mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+      className="mt-2 w-full max-w-2xl rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-gray-800 p-4 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 id={titleId} className="flex items-center gap-2 font-semibold">
@@ -217,7 +217,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
             type="button"
             disabled={disabled}
             onClick={() => decide('approve')}
-            className="inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
+            className="inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
           >
             {t('chat.toolApproval.approve', 'Approve')}
           </button>
@@ -226,7 +226,7 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
               type="button"
               disabled={disabled}
               onClick={() => decide('approve', 'chat')}
-              className="inline-flex items-center rounded-md border border-blue-700 dark:border-blue-400 px-3 py-1.5 text-sm font-medium text-blue-800 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
+              className="inline-flex items-center rounded-md border border-blue-700 dark:border-blue-400 px-3 py-1.5 text-sm font-medium text-blue-800 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
             >
               {t('chat.toolApproval.approveForChat', 'Approve & allow for this chat')}
             </button>

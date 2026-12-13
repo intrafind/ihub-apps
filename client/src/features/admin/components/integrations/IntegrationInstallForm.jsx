@@ -42,7 +42,10 @@ import { mapProblemErrorsToFields } from '../../../../utils/mapProblemErrorsToFi
 const AUTH_MODE_KEYS = {
   none: ['none', 'No sign-in (public API)'],
   'service-account': ['serviceAccount', 'Shared service account (one token for everyone)'],
-  'oauth-client': ['oauthClient', 'iHub signs in with one OAuth client (client credentials)'],
+  'oauth-client': [
+    'oauthClient',
+    '$t(product.nameShort) signs in with one OAuth client (client credentials)'
+  ],
   'api-key-user': ['apiKeyUser', 'Each user enters an API key'],
   'oauth-user': ['oauthUser', 'Each user signs in (OAuth)'],
   'enterprise-managed': ['enterpriseManaged', 'Enterprise-managed (IdP)']
@@ -471,7 +474,7 @@ function IntegrationInstallForm({
         <div className={CALLOUT_CLASS.warning}>
           {t(
             'admin.integrationCatalog.wizard.runsCode',
-            'This integration runs its own connector module in the iHub server process. Install it only from a publisher you trust.'
+            'This integration runs its own connector module in the $t(product.nameShort) server process. Install it only from a publisher you trust.'
           )}
         </div>
       )}

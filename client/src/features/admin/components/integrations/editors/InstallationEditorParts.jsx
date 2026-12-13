@@ -17,6 +17,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../../formStyles';
+import { writeClipboardText } from '../../../../../shared/utils/clipboard';
 
 /**
  * Building blocks of the dedicated installation editors (iFinder,
@@ -298,7 +299,7 @@ export function CopyableValue({ id, label, value, help }) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(value);
+      await writeClipboardText(value);
       setCopied(true);
       clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => setCopied(false), 1500);

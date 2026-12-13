@@ -81,6 +81,7 @@ export default function WorkspacePane({
         aria-modal="true"
         aria-label={label}
         hidden={hidden}
+        inert={hidden}
         data-testid="workspace-pane"
         data-state="sheet"
         data-f6-region="pane"

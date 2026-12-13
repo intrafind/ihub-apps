@@ -56,7 +56,7 @@ jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} }
 }));
 
-const { storeFeedback, cleanupFeedback } = await import('../feedbackStorage.js');
+const { storeFeedback, cleanupFeedback, readFeedbackPage } = await import('../feedbackStorage.js');
 
 function feedback(overrides = {}) {
   return {
@@ -135,5 +135,35 @@ describe('flush / cleanup race and failure handling', () => {
     const lines = await readAllLines();
     expect(lines.some(l => l.messageId === 'm2')).toBe(true);
     expect(appendCallCount).toBe(2);
+  });
+});
+
+describe('thumbs: the scale and the latest rating per message', () => {
+  it('stores the scale with the entry', async () => {
+    storeFeedback(feedback({ messageId: 'm3', rating: 1, scale: 'thumbs' }));
+    await cleanupFeedback(1);
+    const lines = await readAllLines();
+    expect(lines.find(l => l.messageId === 'm3')).toMatchObject({ rating: 1, scale: 'thumbs' });
+  });
+
+  it('lists only the latest rating of a message, and pages over the rest', async () => {
+    const line = entry => JSON.stringify({ timestamp: '2026-12-01T00:00:00Z', ...entry });
+    fileContents =
+      [
+        line({ chatId: 'c1', messageId: 'a', rating: 5 }),
+        line({ chatId: 'c1', messageId: 'b', rating: 5 }),
+        line({ chatId: 'c2', messageId: 'a', rating: 4 }),
+        line({ chatId: 'c1', messageId: 'a', rating: 1, scale: 'thumbs' })
+      ].join('\n') + '\n';
+
+    const first = await readFeedbackPage({ limit: 2 });
+    expect(first.total).toBe(3);
+    expect(first.items.map(i => `${i.chatId}/${i.messageId}/${i.rating}`)).toEqual([
+      'c1/a/1',
+      'c2/a/4'
+    ]);
+    const second = await readFeedbackPage({ limit: 2, cursor: first.nextCursor });
+    expect(second.items.map(i => `${i.chatId}/${i.messageId}/${i.rating}`)).toEqual(['c1/b/5']);
+    expect(second.nextCursor).toBeNull();
   });
 });

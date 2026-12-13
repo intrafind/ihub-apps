@@ -64,9 +64,11 @@ const mockT = (key, defaultOrOptions, maybeOptions) => {
     text
   );
 };
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: mockT, i18n: { language: 'en' } })
-}));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({ t: mockT, i18n: { language: 'en' } })
+  })
+);
 
 const AdminIntegrationsPage =
   require('../../../client/src/features/admin/pages/AdminIntegrationsPage').default;

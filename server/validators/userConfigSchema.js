@@ -6,7 +6,8 @@ import { usageLimitsSchema } from './common.js';
 
 export const userConfigSchema = z
   .object({
-    id: z.string().min(1),
+    // Assigned by the server when the user is created; a new user has none yet.
+    id: z.string().min(1).optional(),
     username: z.string().min(1),
     email: z.string().email().nullish(), // Allow null, undefined, or valid email
     fullName: z.string().nullish(),

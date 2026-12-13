@@ -64,7 +64,7 @@ export default function SharedArtifactView({ share, formatDate, extraMore = [] }
         {share.mode === 'public' && <Icon name="globe-alt" size="xs" />}
         {notes.join(' · ')}
       </span>
-      <span className="hidden sm:inline-flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+      <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
         <Icon name="eye" size="xs" />
         {t('chatSharing.viewer.readOnly', 'Read-only')}
       </span>
@@ -72,7 +72,7 @@ export default function SharedArtifactView({ share, formatDate, extraMore = [] }
         to="/"
         className="hidden lg:inline-flex items-center gap-1 text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline whitespace-nowrap"
       >
-        {t('chatSharing.viewer.openApp', 'Open iHub Apps')}
+        {t('chatSharing.viewer.openApp', 'Open $t(product.name)')}
         <Icon name="arrow-right" size="sm" />
       </Link>
     </div>

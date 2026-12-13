@@ -8,6 +8,7 @@ import AdminLoadError from './AdminLoadError';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 function AssetManager({ t }) {
   const [assets, setAssets] = useState([]);
@@ -137,8 +138,7 @@ function AssetManager({ t }) {
   };
 
   const copyToClipboard = text => {
-    navigator.clipboard
-      .writeText(text)
+    writeClipboardText(text)
       .then(() => {
         setSuccessMessage('URL copied to clipboard!');
         setTimeout(() => setSuccessMessage(''), 2000);
@@ -466,7 +466,7 @@ function AssetManager({ t }) {
                               />
                               <button
                                 onClick={() => copyToClipboard(asset.publicUrl)}
-                                className="shrink-0 inline-flex items-center px-2 py-1 text-xs bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 rounded-sm hover:bg-blue-200 dark:hover:bg-blue-900 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                                className="shrink-0 inline-flex items-center px-2 py-1 text-xs bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 rounded-sm hover:bg-blue-200 dark:hover:bg-blue-900 focus:outline-hidden focus:ring-2 focus:ring-action-ring"
                                 title={t('admin.ui.assets.copyUrl', 'Copy URL')}
                               >
                                 <svg

@@ -267,8 +267,8 @@ function AdminDisclaimerPage() {
               onChange={hint => update({ hint })}
               type="text"
               placeholder={{
-                en: 'iHub uses AI and can make mistakes. Please verify results carefully.',
-                de: 'iHub nutzt KI und kann Fehler machen. Bitte überprüfe die Ergebnisse sorgfältig.'
+                en: t('disclaimer.defaultMessage', { lng: 'en' }),
+                de: t('disclaimer.defaultMessage', { lng: 'de' })
               }}
             />
             <p className={HELP_CLASS}>

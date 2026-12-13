@@ -23,17 +23,22 @@ import {
   configureExtractionPool,
   extractionPoolStats,
   parseCrawledPage,
+  renderPdfPageSheet,
   renderScannedPdfPages,
   runInThread,
   shutdownExtractionPool
 } from '../services/projects/extractionPool.js';
-import { renderScannedPdfPagesInProcess } from '../services/documents/pdf/scannedPages.js';
+import {
+  renderPdfPageSheetInProcess,
+  renderScannedPdfPagesInProcess
+} from '../services/documents/pdf/scannedPages.js';
 import { readCrawledPage } from '../services/projects/crawledPage.js';
 import { createPdf } from '../services/documents/pdf/PdfService.js';
 import { renderPptx } from '../services/documents/pptx/renderPptx.js';
 import { projectSettings } from '../services/projects/projectSettings.js';
 import { platformConfigSchema } from '../validators/platformConfigSchema.js';
 import { initializeMetrics } from '../telemetry/metrics.js';
+import { releaseThreadHeapFlags } from '../utils/workerSizing.js';
 
 const XLSX = (await import('xlsx')).default || (await import('xlsx'));
 const { default: JSZip } = await import('jszip');
@@ -124,7 +129,13 @@ async function fixtures() {
 
 const copyOf = file => ({ ...file, bytes: Buffer.from(file.bytes) });
 
-before(() => configureExtractionPool(SETTINGS));
+before(() => {
+  // As the server does at startup (server.js): a heap flag of this process, such
+  // as `--max-old-space-size` in NODE_OPTIONS, would otherwise override every
+  // thread's `memoryMb`, and the thread meant to run out of memory would not.
+  releaseThreadHeapFlags();
+  configureExtractionPool(SETTINGS);
+});
 afterEach(() => configureExtractionPool(SETTINGS));
 after(async () => {
   await shutdownExtractionPool();
@@ -199,6 +210,15 @@ describe('extraction in worker threads', () => {
     const inThread = await renderScannedPdfPages(Buffer.from(pdf.bytes), 5);
     const inProcess = await renderScannedPdfPagesInProcess(Buffer.from(pdf.bytes), 5);
     assert.ok(inThread.pageImages.length >= 1);
+    assert.deepEqual(inThread, inProcess);
+  });
+
+  it('renders a page sheet of a PDF in a thread, identical to the in-process render', async () => {
+    const { pdf } = await fixtures();
+    const inThread = await renderPdfPageSheet(Buffer.from(pdf.bytes), [1, 2]);
+    const inProcess = await renderPdfPageSheetInProcess(Buffer.from(pdf.bytes), [1, 2]);
+    assert.ok(inThread.rendered.length >= 1);
+    assert.ok(inThread.base64.length > 0);
     assert.deepEqual(inThread, inProcess);
   });
 

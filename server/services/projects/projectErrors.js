@@ -37,6 +37,8 @@ export const STATUS_BY_CODE = Object.freeze({
   SOURCE_FORBIDDEN: 403,
   SOURCE_GONE: 404,
   SOURCE_TIMEOUT: 504,
+  // The adder's groups do not grant the integration an item reads from (iFinder).
+  INTEGRATION_NOT_GRANTED: 403,
   SHARE_TARGET_INVALID: 400,
   ITEM_NOT_FOUND: 404,
   ITEM_NOT_READY: 409,

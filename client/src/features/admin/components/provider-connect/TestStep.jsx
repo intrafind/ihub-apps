@@ -18,11 +18,11 @@ function causeAdvice(t, category) {
   return {
     unreachable: t(
       'admin.providers.connect.test.causes.unreachable',
-      'The iHub server could not reach the host. Check the host name and port, and that the server (not your browser) can reach it through your network, firewall or proxy.'
+      'The $t(product.nameShort) server could not reach the host. Check the host name and port, and that the server (not your browser) can reach it through your network, firewall or proxy.'
     ),
     tls: t(
       'admin.providers.connect.test.causes.tls',
-      'The endpoint presents a certificate the iHub server does not trust, which is usual for a private CA. Add the host to the SSL whitelist under Security, or install the CA on the server.'
+      'The endpoint presents a certificate the $t(product.nameShort) server does not trust, which is usual for a private CA. Add the host to the SSL whitelist under Security, or install the CA on the server.'
     ),
     auth: t(
       'admin.providers.connect.test.causes.auth',
@@ -66,7 +66,7 @@ function TestStep({ testing, discovery, error, url, onRetry, onEditConnection })
         <p className={STEP_INTRO}>
           {t(
             'admin.providers.connect.test.intro',
-            'iHub asks the endpoint for its model list from the server, with the key you entered.'
+            '$t(product.nameShort) asks the endpoint for its model list from the server, with the key you entered.'
           )}
         </p>
       </div>

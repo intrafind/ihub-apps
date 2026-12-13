@@ -606,7 +606,7 @@ export function MigrationConfirmDialog({ pending, onConfirm, onCancel, onSelectB
         <p>
           {t(
             'admin.integrations.migration.confirm.revert.message',
-            'The installation’s values, its action policy, the bindings of its apps and its marketplace entry go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; iHub backs up the current state first, so you can revert forward again.',
+            'The installation’s values, its action policy, the bindings of its apps and its marketplace entry go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; $t(product.nameShort) backs up the current state first, so you can revert forward again.',
             {
               backup: backup.id,
               version: backup.representedVersion || '?',
@@ -646,7 +646,7 @@ export function MigrationConfirmDialog({ pending, onConfirm, onCancel, onSelectB
         <p>
           {t(
             'admin.integrations.migration.confirm.restore.message',
-            'The installation’s values, its action policy and the bindings of its apps go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; iHub backs up the current state first.',
+            'The installation’s values, its action policy and the bindings of its apps go back to the backup {{backup}} (v{{version}}, taken {{date}}). What changed since then is replaced; $t(product.nameShort) backs up the current state first.',
             {
               backup: backup.id,
               version: backup.representedVersion || '?',
@@ -681,7 +681,7 @@ export function MigrationConfirmDialog({ pending, onConfirm, onCancel, onSelectB
       <p>
         {t(
           'admin.integrations.migration.confirm.adopt.message',
-          'You confirm that the stored values already fit {{definition}} v{{version}}. iHub checks them like the result of a migration and only then records the version; no value is changed. Values that do not fit are listed and nothing is recorded.',
+          'You confirm that the stored values already fit {{definition}} v{{version}}. $t(product.nameShort) checks them like the result of a migration and only then records the version; no value is changed. Values that do not fit are listed and nothing is recorded.',
           { definition: instance?.definitionName || instance?.definition || '', version }
         )}
       </p>

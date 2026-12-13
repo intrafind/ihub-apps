@@ -116,7 +116,9 @@ function LanguageSelector({ variant = 'header' }) {
           // The visible text (the language code) must be part of the accessible
           // name (WCAG 2.5.3, axe label-content-name-mismatch).
           aria-label={`${t('common.selectLanguage', 'Select language')}: ${current.toUpperCase()}`}
-          className="flex items-center gap-1 rounded-lg border border-gray-200 dark:border-gray-700 px-2 py-1.5 text-xs font-semibold text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 focus:outline-hidden focus:ring-1 focus:ring-indigo-400"
+          // Hover: the fill derived from a customised page colour, else the
+          // Classic gray-50 / gray-800 (no token has that pair).
+          className="flex items-center gap-1 rounded-lg border border-line px-2 py-1.5 text-xs font-semibold text-fg-muted-strong hover:bg-[var(--ih-sunken-hover,var(--color-gray-50))] dark:hover:bg-sunken-hover focus:outline-hidden focus:ring-1 focus:ring-indigo-400"
         >
           {current.toUpperCase()}
           <Icon
@@ -130,7 +132,7 @@ function LanguageSelector({ variant = 'header' }) {
             ref={menuRef}
             role="menu"
             aria-label={t('common.selectLanguage', 'Select language')}
-            className="absolute bottom-full right-0 mb-2 min-w-32 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 py-1 z-50"
+            className="absolute bottom-full right-0 mb-2 min-w-32 bg-surface rounded-lg shadow-xl border border-line py-1 z-50"
           >
             {availableLanguages.map(lang => (
               <li key={lang.code} role="none">
@@ -142,10 +144,10 @@ function LanguageSelector({ variant = 'header' }) {
                     void changeLanguage(lang.code);
                     closeMenu();
                   }}
-                  className={`flex items-center justify-between w-full px-3 py-2 text-sm text-left hover:bg-gray-100 dark:hover:bg-gray-700 ${
+                  className={`flex items-center justify-between w-full px-3 py-2 text-sm text-left hover:bg-subtle ${
                     i18n.language === lang.code
-                      ? 'text-indigo-600 dark:text-indigo-400 font-medium'
-                      : 'text-gray-700 dark:text-gray-300'
+                      ? 'text-primary-fg font-medium'
+                      : 'text-fg-secondary'
                   }`}
                 >
                   {lang.name}

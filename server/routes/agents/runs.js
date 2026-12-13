@@ -366,8 +366,7 @@ export default function registerAgentRunRoutes(app) {
       logger.info('Started agent run', {
         component: 'AgentRuns',
         profileId,
-        executionId: state.executionId,
-        actor: req.user?.id
+        executionId: state.executionId
       });
       res.status(202).json({ executionId: state.executionId, status: state.status, profileId });
     }
@@ -438,7 +437,6 @@ export default function registerAgentRunRoutes(app) {
         if (unknownMetadataSkipped > 0) {
           logger.warn('Agent runs without triggeredBy metadata excluded from list', {
             component: 'AgentRuns',
-            userId: myId,
             count: unknownMetadataSkipped
           });
         }
@@ -719,8 +717,7 @@ export default function registerAgentRunRoutes(app) {
         logger.info('Agent run resumed from terminated state', {
           component: 'AgentRunsRoute',
           runId,
-          profileId,
-          userId: req.user?.id
+          profileId
         });
         res.json({
           executionId: newState.executionId,

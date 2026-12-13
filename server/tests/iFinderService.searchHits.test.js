@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The shape of an iFinder search hit. `IFinderHandler.searchDocuments` (the
- * project item picker) and the source loader read `mimeType` and
- * `lastModified` from it, so they must stay on the hit.
+ * The shape of an iFinder search hit. The source loader (`IFinderHandler`)
+ * reads `mimeType` and `lastModified` from it, so they must stay on the hit.
  */
 import { jest } from '@jest/globals';
 
@@ -75,5 +74,25 @@ describe('iFinderService.search hit shape', () => {
     expect(hit).not.toHaveProperty('source');
     expect(hit).not.toHaveProperty('breadcrumbs');
     expect(hit).not.toHaveProperty('extension');
+  });
+
+  test('formats a size that iFinder sends as a string', async () => {
+    throttledFetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          { document: { id: ['m-1'], contentLength: ['0'] }, metadata: { teasers: [] } },
+          { document: { id: ['m-2'], contentLength: ['72'] }, metadata: { teasers: [] } }
+        ],
+        metadata: {}
+      })
+    });
+    const result = await iFinderService.search({
+      query: 'message',
+      chatId: 'c1',
+      user: { id: 'u1', name: 'Tester' }
+    });
+    expect(result.results.map(hit => hit.sizeFormatted)).toEqual(['0 B', '72 B']);
   });
 });

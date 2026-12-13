@@ -945,6 +945,7 @@ function AdminAppsPage() {
                     columns={columns}
                     data={filteredApps}
                     getRowId={app => app.id}
+                    persistKey="admin.apps"
                     actions={actions}
                     loading={loading}
                     error={loadError}

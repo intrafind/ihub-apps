@@ -35,7 +35,8 @@ function ConfigFieldInput({ field, value, onChange, language, error, secretStore
   const helpId = `${inputId}-help`;
   const title = pickText(field.title, lang, field.key);
   const description = pickText(field.description, lang);
-  const required = field.required && !field.sensitive;
+  // A required secret is required until one is stored; the field stays empty then.
+  const required = field.required === true && (!field.sensitive || !secretStored);
 
   const label = (
     <label htmlFor={inputId} className={LABEL_CLASS}>
@@ -174,9 +175,20 @@ function ConfigFieldInput({ field, value, onChange, language, error, secretStore
               ? t('admin.integrationCatalog.wizard.secretStored', 'Stored. Leave empty to keep it.')
               : ''
           }
-          aria-describedby={description ? helpId : undefined}
+          required={required}
+          aria-describedby={
+            [description ? helpId : null, error ? `${inputId}-error` : null]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
+          aria-invalid={error ? 'true' : undefined}
         />
         {help}
+        {error && (
+          <p id={`${inputId}-error`} className="mt-1 text-xs text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
       </div>
     );
   }

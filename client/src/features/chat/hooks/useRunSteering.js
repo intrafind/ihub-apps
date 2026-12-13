@@ -191,7 +191,10 @@ export function notSentText(t, error) {
     );
   }
   if (status === 503) {
-    return t('chat.steer.notSentBusy', 'Not sent: iHub is busy. Please try again in a moment.');
+    return t(
+      'chat.steer.notSentBusy',
+      'Not sent: $t(product.nameShort) is busy. Please try again in a moment.'
+    );
   }
   return t('chat.steer.notSentRetry', 'Not sent. Please try again.');
 }
@@ -507,7 +510,7 @@ function useRunSteering({ chatId }) {
           if (!here()) return;
           showToast({
             id: `steer-read-${item.id}`,
-            text: t('chat.steer.alreadyRead', 'Already read by iHub'),
+            text: t('chat.steer.alreadyRead', 'Already read by $t(product.nameShort)'),
             icon: 'chat-bubble-left'
           });
         } else if (error?.status === 404) {
@@ -593,7 +596,7 @@ function useRunSteering({ chatId }) {
         announce(
           nextTurn
             ? t('chat.steer.announceSentNext', 'Your message was sent as the next message')
-            : t('chat.steer.announceRead', 'iHub read your message')
+            : t('chat.steer.announceRead', '$t(product.nameShort) read your message')
         );
         return;
       }

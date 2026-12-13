@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 
 import {
   GUEST_COOKIE,
+  GUEST_COOKIE_EMBED,
   attachGuestIdentity,
   guestIdFromCookieHeader,
   guestIdOf,
@@ -79,6 +80,20 @@ describe('guest identity', () => {
     assert.equal(signedIn.cookies.length, 0);
   });
 
+  it('reads the twin of a framed iHub off a raw header only for the iHub page', () => {
+    const header = `authToken=x; ${GUEST_COOKIE_EMBED}=${SECRET}`;
+    assert.equal(guestIdFromCookieHeader(header), null);
+    assert.equal(guestIdFromCookieHeader(header, { sameOrigin: true }), SECRET);
+    // The Lax cookie wins where both arrive.
+    const other = 'd'.repeat(64);
+    assert.equal(
+      guestIdFromCookieHeader(`${GUEST_COOKIE_EMBED}=${other}; ${GUEST_COOKIE}=${SECRET}`, {
+        sameOrigin: true
+      }),
+      SECRET
+    );
+  });
+
   it('never rides along when the user object is serialized', () => {
     const user = anonymous();
     setGuestId(user, SECRET);
@@ -99,5 +114,84 @@ describe('guest identity', () => {
   it('a signed-in user owns chats under its run principal', async () => {
     const owner = await resolveChatOwner({ id: 'user-1' }, { mode: 'default' });
     assert.deepEqual(owner, { id: 'user-1', mode: 'default', guest: false });
+  });
+});
+
+describe('guest identity in a frame of another site', () => {
+  /** A request as the browser sends it: headers, method, protocol. */
+  function framedReq({ cookies = {}, headers = {}, method = 'POST' } = {}) {
+    const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
+    return {
+      originalUrl: '/api/apps/chat/chat/chat-1',
+      method,
+      cookies,
+      user: anonymous(),
+      protocol: 'http',
+      host: 'ihub.example.com',
+      get: name => lower[name.toLowerCase()]
+    };
+  }
+
+  function framedRes() {
+    const res = makeRes();
+    res.headers = [];
+    res.append = (name, value) => res.headers.push({ name, value });
+    return res;
+  }
+
+  const HTTPS_SAME_ORIGIN = { 'X-Forwarded-Proto': 'https', 'Sec-Fetch-Site': 'same-origin' };
+
+  it('behind HTTPS, a new guest also gets a partitioned twin with the same secret', () => {
+    const req = framedReq({ headers: HTTPS_SAME_ORIGIN });
+    const res = framedRes();
+    const minted = attachGuestIdentity(req, res);
+    assert.equal(res.cookies[0].value, minted);
+    assert.equal(res.headers.length, 1);
+    assert.equal(res.headers[0].name, 'Set-Cookie');
+    assert.equal(
+      res.headers[0].value,
+      `${GUEST_COOKIE_EMBED}=${minted}; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  });
+
+  it('sets no twin behind plain HTTP, or for a request another site made', () => {
+    const http = framedRes();
+    attachGuestIdentity(framedReq({ headers: { 'Sec-Fetch-Site': 'same-origin' } }), http);
+    assert.equal(http.headers.length, 0);
+
+    const crossSite = framedRes();
+    attachGuestIdentity(
+      framedReq({ headers: { 'X-Forwarded-Proto': 'https', 'Sec-Fetch-Site': 'cross-site' } }),
+      crossSite
+    );
+    assert.equal(crossSite.headers.length, 0);
+  });
+
+  it('a framed request that only carries the twin keeps its guest', () => {
+    const req = framedReq({
+      cookies: { [GUEST_COOKIE_EMBED]: SECRET },
+      headers: HTTPS_SAME_ORIGIN
+    });
+    const res = framedRes();
+    assert.equal(attachGuestIdentity(req, res), SECRET);
+    assert.equal(res.cookies.length, 0);
+    assert.equal(res.headers.length, 0);
+  });
+
+  it('ignores the twin on a request another site made, as if it were not there', () => {
+    const req = framedReq({
+      cookies: { [GUEST_COOKIE_EMBED]: SECRET },
+      headers: { 'X-Forwarded-Proto': 'https', 'Sec-Fetch-Site': 'cross-site' }
+    });
+    const minted = attachGuestIdentity(req, framedRes());
+    assert.notEqual(minted, SECRET);
+  });
+
+  it('prefers the Lax cookie where both arrive', () => {
+    const req = framedReq({
+      cookies: { [GUEST_COOKIE]: SECRET, [GUEST_COOKIE_EMBED]: 'e'.repeat(64) },
+      headers: HTTPS_SAME_ORIGIN
+    });
+    assert.equal(attachGuestIdentity(req, framedRes()), SECRET);
   });
 });

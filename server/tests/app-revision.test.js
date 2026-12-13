@@ -339,6 +339,42 @@ describe('the messages of a turn', () => {
     assert.equal(messages[1].content.includes('EARLIER_TURNS'), false);
   });
 
+  it('names the caps of the target, so a change never cuts what the app may keep', () => {
+    const rulesFor = limits =>
+      buildRevisionMessages({
+        content: { name: 'A' },
+        latest: 'Rename it',
+        language: 'en',
+        keys: ['name', 'variables', 'starterPrompts'],
+        limits
+      }).messages[0].content;
+    const personal = rulesFor(REVISE_CONTENT_LIMITS.personal);
+    assert.match(
+      personal,
+      new RegExp(`at most ${REVISE_CONTENT_LIMITS.personal.starterPrompts} conversation starters`)
+    );
+    assert.match(
+      personal,
+      new RegExp(`at most ${REVISE_CONTENT_LIMITS.personal.variables} input fields`)
+    );
+    const admin = rulesFor(REVISE_CONTENT_LIMITS.admin);
+    assert.match(
+      admin,
+      new RegExp(`at most ${REVISE_CONTENT_LIMITS.admin.starterPrompts} conversation starters`)
+    );
+    // Without limits: those of a generated draft.
+    assert.match(rulesFor(undefined), /at most 4 conversation starters/);
+  });
+
+  it('tells the model the caps of a personal app in a turn', async () => {
+    await revise({ draft: PERSONAL_DRAFT(), personal: { settings: { capabilities: {} } } });
+    const system = systemMessageOf(llm.calls[0]);
+    assert.match(
+      system,
+      new RegExp(`at most ${REVISE_CONTENT_LIMITS.personal.starterPrompts} conversation starters`)
+    );
+  });
+
   it('lists only the allowed keys and no proposals when fields are named', async () => {
     await revise({ fields: ['system'], allowQuestions: false });
     const system = systemMessageOf(llm.calls[0]);
@@ -1261,7 +1297,7 @@ describe('the limits of the content a turn reads', () => {
     assert.throws(() => assertRevisable(draft, 'en', 'personal'), tooLong('name'));
     // The same name fits the larger limit of an admin app.
     assert.doesNotThrow(() => assertRevisable(draft, 'en', 'admin'));
-    assert.equal(REVISE_CONTENT_LIMITS.personal.starterPrompts, 4);
+    assert.equal(REVISE_CONTENT_LIMITS.personal.starterPrompts, 10);
   });
 
   it('lets every app shipped with the server be revised', () => {
@@ -1404,7 +1440,7 @@ describe('an admin app keeps its size', () => {
 
   it('still caps a personal app at the limits of the personal-app schema', async () => {
     llm.answer = change({
-      starterPrompts: Array.from({ length: 6 }, (_, index) => ({
+      starterPrompts: Array.from({ length: 12 }, (_, index) => ({
         title: `Start ${index}`,
         message: `Message ${index}`
       }))

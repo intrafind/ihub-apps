@@ -104,7 +104,7 @@ function InboundIntegrations({ platform }) {
       <p className="mb-4 text-sm text-gray-600 dark:text-gray-400">
         {t(
           'admin.integrations.inbound.description',
-          'What connects to iHub: other applications that embed iHub or call its apps. Each one is configured on its own page.'
+          'What connects to $t(product.nameShort): other applications that embed $t(product.nameShort) or call its apps. Each one is configured on its own page.'
         )}
       </p>
       <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

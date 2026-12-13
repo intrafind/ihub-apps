@@ -298,7 +298,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/skills/${item.name}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewSkill', 'View Skill')}
                 </button>
@@ -309,7 +309,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/integrations?install=${encodeURIComponent(item.name)}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewIntegration', 'Set up integration')}
                 </button>
@@ -331,11 +331,11 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
+              className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover disabled:opacity-50 text-sm font-medium"
             >
               {actionLoading === 'install' ? '...' : t('admin.marketplace.install', 'Install')}
             </button>
@@ -348,7 +348,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                 incompatible
                   ? t(
                       'admin.marketplace.incompatibleShort',
-                      'Not compatible with this iHub version'
+                      'Not compatible with this $t(product.nameShort) version'
                     )
                   : undefined
               }
@@ -372,7 +372,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/skills/${item.name}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewSkill', 'View Skill')}
                 </button>
@@ -383,7 +383,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/integrations?install=${encodeURIComponent(item.name)}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewIntegration', 'Set up integration')}
                 </button>
@@ -416,7 +416,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
           >
             {t(
               'admin.marketplace.incompatible',
-              'Needs iHub {{requires}}; this server runs {{version}}.',
+              'Needs $t(product.nameShort) {{requires}}; this server runs {{version}}.',
               { requires: item.requires, version: item.serverVersion || '?' }
             )}
           </p>
@@ -446,9 +446,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
             </p>
             {item?.requires && (
               <p className="text-xs text-orange-800 dark:text-orange-200 mb-2">
-                {t('admin.marketplace.compatibilityLine', 'Compatibility: iHub {{requires}}', {
-                  requires: item.requires
-                })}
+                {t(
+                  'admin.marketplace.compatibilityLine',
+                  'Compatibility: $t(product.nameShort) {{requires}}',
+                  {
+                    requires: item.requires
+                  }
+                )}
               </p>
             )}
             <p className="text-sm text-orange-800 dark:text-orange-200 mb-3">
@@ -717,9 +721,13 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                           : 'text-gray-900 dark:text-white'
                       }
                     >
-                      {t('admin.marketplace.detail.compatibilityValue', 'iHub {{requires}}', {
-                        requires: item.requires
-                      })}
+                      {t(
+                        'admin.marketplace.detail.compatibilityValue',
+                        '$t(product.nameShort) {{requires}}',
+                        {
+                          requires: item.requires
+                        }
+                      )}
                     </span>
                   </div>
                 )}

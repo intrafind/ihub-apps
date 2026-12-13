@@ -515,7 +515,7 @@ function AdminPromptsPage() {
                       )
                     : t(
                         'admin.prompts.subtitle',
-                        'Create, edit, and manage prompts for your iHub Apps'
+                        'Create, edit, and manage prompts for your $t(product.name)'
                       )}
               </p>
             </div>
@@ -640,6 +640,7 @@ function AdminPromptsPage() {
                     columns={columns}
                     data={filteredPrompts}
                     getRowId={p => p.id}
+                    persistKey="admin.prompts"
                     actions={actions}
                     loading={loading}
                     error={loadError}

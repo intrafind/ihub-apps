@@ -11,6 +11,7 @@
 import configCache from '../configCache.js';
 import { resolveTranslationRefsWith } from '../../shared/translationRefs.js';
 import { getLocalizedString } from './localize.js';
+import builtInEnglish from '../../shared/i18n/en.json' with { type: 'json' };
 
 function platformDefaultLanguage() {
   try {
@@ -43,7 +44,9 @@ export function createTranslationLookup(language = 'en') {
       }
       if (typeof value === 'string' && value !== '') return value;
     }
-    return undefined;
+    // Before the locales are loaded (and in tests): the built-in English text.
+    const builtIn = getPath(builtInEnglish, key);
+    return typeof builtIn === 'string' && builtIn !== '' ? builtIn : undefined;
   };
 }
 
@@ -67,4 +70,33 @@ export function pickRequestLanguage(req) {
   const header = req?.headers?.['accept-language'];
   const primary = typeof header === 'string' ? header.split(',')[0]?.split(';')[0]?.trim() : '';
   return primary ? primary.split('-')[0].toLowerCase() : platformDefaultLanguage();
+}
+
+/** The text when the product name resolves to nothing. */
+export const FALLBACK_PRODUCT_NAME = 'iHub Apps';
+
+/** The product name (`product.name`) in `language`, never empty. */
+export function productName(language = 'en') {
+  return resolveUiRefs('$t(product.name)', language).trim() || FALLBACK_PRODUCT_NAME;
+}
+
+/** The short product name (`product.nameShort`) in `language`, never empty. */
+export function productShortName(language = 'en') {
+  return resolveUiRefs('$t(product.nameShort)', language).trim() || 'iHub';
+}
+
+/**
+ * A `{ lang: text }` map (or a plain string) with the `$t()` references of each
+ * text resolved in that text's language. For config sent to a client or into an
+ * external manifest, which cannot resolve references itself.
+ *
+ * @param {*} value
+ * @returns {*}
+ */
+export function resolveLocalizedRefs(value) {
+  if (typeof value === 'string') return resolveUiRefs(value, platformDefaultLanguage());
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([language, text]) => [language, resolveUiRefs(text, language)])
+  );
 }

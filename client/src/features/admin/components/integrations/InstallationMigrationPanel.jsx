@@ -64,7 +64,7 @@ function stateExplanation(instance, t) {
           )
         : t(
             'admin.integrations.migration.panel.review',
-            'iHub cannot tell which definition version the values of this installation were written for. It offers no actions until you restore a backup, adopt the loaded version v{{to}} or uninstall it.',
+            '$t(product.nameShort) cannot tell which definition version the values of this installation were written for. It offers no actions until you restore a backup, adopt the loaded version v{{to}} or uninstall it.',
             { to }
           );
     default:

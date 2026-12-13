@@ -17,6 +17,7 @@ import { sanitizeOfficeStartPage } from '../../utils/officeStartPage.js';
 import { sanitizeOfficeMailAction } from '../../utils/officeMailActions.js';
 import logger from '../../utils/logger.js';
 import { officeManifestVersion, resolveOfficeAddinId } from '../../utils/officeAddinManifest.js';
+import { productName, resolveLocalizedRefs } from '../../utils/uiTextRefs.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -88,7 +89,7 @@ router.get('/config', (req, res) => {
     clientId: officeConfig.oauthClientId || '',
     redirectUri: `${baseUrl}/office/callback.html`,
     // The add-in's name as the admin configured it, for the pane's header.
-    displayName: sanitizeLocalizedObject(officeConfig.displayName),
+    displayName: sanitizeLocalizedObject(resolveLocalizedRefs(officeConfig.displayName)),
     starterPrompts: sanitizeStarterPrompts(officeConfig.starterPrompts),
     calendarStarterPrompts: sanitizeStarterPrompts(officeConfig.calendarStarterPrompts),
     // Where the pane lands after sign-in and what its start page shows.
@@ -130,8 +131,10 @@ router.get('/manifest.xml', (req, res) => {
   const origin = new URL(baseUrl).origin;
 
   // Get localized values for all supported languages
-  const displayNameEn = getLocalizedContent(officeConfig.displayName, 'en') || 'iHub Apps';
-  const displayNameDe = getLocalizedContent(officeConfig.displayName, 'de') || displayNameEn;
+  // The shipped name is `$t(product.name)`; the manifest needs plain text.
+  const displayName = resolveLocalizedRefs(officeConfig.displayName);
+  const displayNameEn = getLocalizedContent(displayName, 'en') || productName('en');
+  const displayNameDe = getLocalizedContent(displayName, 'de') || productName('de');
   const descriptionEn =
     getLocalizedContent(officeConfig.description, 'en') || 'AI-powered assistant for Outlook';
   const descriptionDe = getLocalizedContent(officeConfig.description, 'de') || descriptionEn;

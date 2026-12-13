@@ -22,7 +22,7 @@
 
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isKnowledgeMode } from '../../../../../shared/knowledgeModes.js';
-import { localizedText } from './projectItems';
+import { localizedText, usedItemWeight } from './projectItems';
 
 /** Prefix of user project ids (`prj_` + 22 url-safe characters). */
 export const USER_PROJECT_ID_PREFIX = 'prj_';
@@ -384,26 +384,167 @@ export function quotaState(used, limit) {
 }
 
 /**
+ * A quota with items that are chosen but not added yet ("14 + 12 of 50"), as
+ * the usage bar's second, hatched segment shows them. The pending segment
+ * fills at most the room left in the bar; `over` says that adding all of
+ * them would pass the limit (then, and only then, the segment turns red).
+ *
+ * @param {ReturnType<typeof quotaState>} state - The quota as it is now.
+ * @param {number} pending - Items chosen but not added; anything that is not
+ *   a positive number counts as none.
+ * @returns {{pending: number, total: number, pendingRatio: number, over: boolean}}
+ *   `pendingRatio` is the pending segment's share of the bar (0 without a limit).
+ *
+ * @example
+ * pendingQuotaState(quotaState(14, 50), 12); // => { pending: 12, total: 26, pendingRatio: 0.24, over: false }
+ * pendingQuotaState(quotaState(14, 50), 38); // => { pending: 38, total: 52, pendingRatio: 0.72, over: true }
+ */
+export function pendingQuotaState(state, pending) {
+  const count = Number.isFinite(pending) && pending > 0 ? Math.floor(pending) : 0;
+  const total = state.used + count;
+  if (state.limit === null) return { pending: count, total, pendingRatio: 0, over: false };
+  const pendingRatio = Math.max(0, Math.min(1 - state.ratio, count / state.limit));
+  return { pending: count, total, pendingRatio, over: total > state.limit };
+}
+
+/**
+ * The widths of the usage bar's two segments in whole percent: the items
+ * added, and the items chosen but not added yet. Each is rounded on its own,
+ * and the pending one is cut so that the two never add up to more than 100
+ * (28.5 % + 71.5 % would otherwise round to 29 + 72).
+ *
+ * @param {ReturnType<typeof quotaState>} state - The quota as it is now.
+ * @param {ReturnType<typeof pendingQuotaState>|null} [pending] - The pending items, if any.
+ * @returns {{used: number, pending: number}} Percentages from 0 to 100.
+ *
+ * @example
+ * quotaSegmentWidths(quotaState(57, 200), pendingQuotaState(quotaState(57, 200), 143));
+ * // => { used: 29, pending: 71 }
+ */
+export function quotaSegmentWidths(state, pending = null) {
+  const used = Math.round(state.ratio * 100);
+  const pendingWidth = pending ? Math.round(pending.pendingRatio * 100) : 0;
+  return { used, pending: Math.max(0, Math.min(pendingWidth, 100 - used)) };
+}
+
+/**
+ * The quota that binds a project: the one of items and bytes that is closer
+ * to its limit once the `pending` items are added (UI brief 16, "one usage
+ * meter"). The usage meter fills to this quota and says its state in words.
+ *
+ * - Items are compared as `(used + pending) / limit`, bytes as `used / limit`:
+ *   pending items are linked documents, which weigh 0 bytes, so they only
+ *   ever add to items.
+ * - A tie goes to items. A quota without a limit is ignored; with no limit at
+ *   all, `key` is `null` and no bar is drawn.
+ * - `level` is the state of the meter, from the projected ratio:
+ *   `ok` below {@link QUOTA_WARN_RATIO} (80 %), `near` from there up to but
+ *   not including 100 %, `full` at exactly the limit, `over` above it.
+ *
+ * @param {ReturnType<typeof projectUsage>} usage - From {@link projectUsage}.
+ * @param {number} [pending=0] - Items chosen but not added yet; anything that
+ *   is not a positive number counts as none, fractions count whole items.
+ * @returns {{
+ *   key: 'items'|'bytes'|null,
+ *   state: ReturnType<typeof quotaState>|null,
+ *   pending: ReturnType<typeof pendingQuotaState>|null,
+ *   level: 'ok'|'near'|'full'|'over',
+ *   percent: number,
+ *   remaining: number,
+ *   excess: number
+ * }} `state` is the binding quota as it is now (it sizes the solid segment);
+ *   `pending` is set only when items bind and something is pending (the
+ *   hatched segment); `percent` is the projected share of the limit in whole
+ *   percent, rounded down and capped at 100 (the meter's `aria-valuenow`;
+ *   it reads 100 only when full or over); `remaining` is what
+ *   is left after the pending items (items, or bytes) and `excess` how far
+ *   the projection passes the limit, both 0 where they do not apply.
+ *
+ * @example
+ * bindingQuota(projectUsage({ usage: { weight: 3, bytes: 212 } },
+ *   { limits: { maxFiles: 6, maxProjectBytes: 524288000 } }), 3);
+ * // => { key: 'items', level: 'full', percent: 100, remaining: 0, excess: 0, … }
+ */
+export function bindingQuota(usage, pending = 0) {
+  const items = usage.items;
+  const bytes = usage.bytes;
+  const itemsPending = pendingQuotaState(items, pending);
+  const itemsRatio = items.limit === null ? null : itemsPending.total / items.limit;
+  const bytesRatio = bytes.limit === null ? null : bytes.used / bytes.limit;
+
+  let key = null;
+  if (itemsRatio !== null && (bytesRatio === null || itemsRatio >= bytesRatio)) key = 'items';
+  else if (bytesRatio !== null) key = 'bytes';
+  if (key === null) {
+    return { key, state: null, pending: null, level: 'ok', percent: 0, remaining: 0, excess: 0 };
+  }
+
+  const state = key === 'items' ? items : bytes;
+  const projected = key === 'items' ? itemsPending.total : bytes.used;
+  const ratio = key === 'items' ? itemsRatio : bytesRatio;
+  let level = 'ok';
+  if (projected > state.limit) level = 'over';
+  else if (projected === state.limit) level = 'full';
+  else if (ratio >= QUOTA_WARN_RATIO) level = 'near';
+
+  return {
+    key,
+    state,
+    pending: key === 'items' && itemsPending.pending > 0 ? itemsPending : null,
+    level,
+    // Rounded down below the limit, so a meter that is not full never says 100.
+    // `projected * 100 / limit`, not `ratio * 100`: 29 / 100 * 100 is 28.999….
+    percent:
+      level === 'full' || level === 'over' ? 100 : Math.floor((projected * 100) / state.limit),
+    remaining: Math.max(0, state.limit - projected),
+    excess: Math.max(0, projected - state.limit)
+  };
+}
+
+/**
  * The project's usage against the installation's limits (spec 1 §9.4).
  *
- * @param {{usage?: {items?: number, bytes?: number}, items?: Array}} project
+ * A user or admin project is measured by `usage.weight`, the share of
+ * `limits.maxFiles` the server's quota checks count: a saved iFinder search
+ * weighs its `maxResults` hits, every other item one. `usage.items` is the
+ * plain count the cards show and is not compared with the limit, so a project
+ * of five saved searches of 20 hits reads 100 of 100, as the server sees it.
+ * A smart collection counts its documents against iFinder's cap.
+ *
+ * `replaces` takes an item's weight out of the used amount: the weight of a
+ * saved search that is being edited, which saving replaces rather than adds
+ * to (D-4). The meter then shows the project as it would be after the save.
+ *
+ * @param {{usage?: {items?: number, weight?: number, bytes?: number}, items?: Array}} project
  * @param {{limits?: {maxFiles?: number, maxProjectBytes?: number},
  *   ifinder?: {maxDocuments?: number}}|null} config
+ * @param {Object} [options]
+ * @param {number} [options.replaces=0] - Item weight that the pending items replace.
  * @returns {{items: ReturnType<typeof quotaState>, bytes: ReturnType<typeof quotaState>}}
+ *
+ * @example
+ * projectUsage({ usage: { items: 5, weight: 100, bytes: 0 } }, { limits: { maxFiles: 100 } })
+ *   .items; // { used: 100, limit: 100, ratio: 1, level: 'full' }
+ * // Editing a saved search of 20 hits: its 20 are not counted.
+ * projectUsage({ usage: { items: 5, weight: 100 } }, { limits: { maxFiles: 100 } }, { replaces: 20 })
+ *   .items; // { used: 80, limit: 100, ratio: 0.8, level: 'warn' }
  */
-export function projectUsage(project, config) {
+export function projectUsage(project, config, { replaces = 0 } = {}) {
   const usage = project?.usage || {};
-  const items = Number.isFinite(usage.items) ? usage.items : (project?.items || []).length;
   // A smart collection is bounded by iFinder's cap, not by the local limits, and
   // holds no bytes in iHub.
   if (isIFinderProject(project)) {
+    const documents = Number.isFinite(usage.items) ? usage.items : (project?.items || []).length;
     return {
-      items: quotaState(items, config?.ifinder?.maxDocuments),
+      items: quotaState(documents, config?.ifinder?.maxDocuments),
       bytes: quotaState(0, null)
     };
   }
   return {
-    items: quotaState(items, config?.limits?.maxFiles),
+    items: quotaState(
+      Math.max(0, usedItemWeight(usage) - (Number.isFinite(replaces) ? replaces : 0)),
+      config?.limits?.maxFiles
+    ),
     bytes: quotaState(usage.bytes || 0, config?.limits?.maxProjectBytes)
   };
 }
@@ -569,22 +710,23 @@ export function appsForProjectChats(apps) {
 
 /**
  * The app a chat of the project starts in unless the user picks another: the
- * project's default app while the viewer can still use it, else the default
- * app the administrator set for project chats (`platform.projects.defaultAppId`),
- * else the first of the list. A default the viewer has no access to (or an app
- * that was removed) falls back silently; the project keeps it for those who can
- * use it.
+ * project's default app while the viewer can still use it, else the first of
+ * the installation's fallbacks the viewer can use — the default app the
+ * administrator set for project chats (`platform.projects.defaultAppId`), then
+ * the start page's default app (`ui.startPage.defaultAppId`), so one setting
+ * serves both — else the first of the list. A default the viewer has no access
+ * to (or an app that was removed) falls back silently; the project keeps it
+ * for those who can use it.
  *
  * @param {Array<{id: string}>} choices - Apps from {@link appsForProjectChats}, in display order.
  * @param {string|null|undefined} defaultAppId - The project's.
- * @param {string|null|undefined} [platformDefaultAppId] - The installation's.
+ * @param {...(string|null|undefined)} fallbackAppIds - The installation's, most specific first.
  * @returns {string|null} The app id, or null when no app can chat in projects.
  */
-export function resolveProjectChatApp(choices, defaultAppId, platformDefaultAppId) {
+export function resolveProjectChatApp(choices, defaultAppId, ...fallbackAppIds) {
   const list = choices || [];
-  if (defaultAppId && list.some(app => app.id === defaultAppId)) return defaultAppId;
-  if (platformDefaultAppId && list.some(app => app.id === platformDefaultAppId)) {
-    return platformDefaultAppId;
+  for (const id of [defaultAppId, ...fallbackAppIds]) {
+    if (id && list.some(app => app.id === id)) return id;
   }
   return list[0]?.id ?? null;
 }

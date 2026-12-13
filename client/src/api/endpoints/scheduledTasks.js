@@ -150,7 +150,7 @@ export const previewSchedule = (schedule, { count = 5 } = {}) =>
 /**
  * Tools a task of this app may use. With `select` (a chat's `enabledTools`:
  * tool references such as `ifinder` or an MCP server id), each item also says
- * whether those references select it (`selected`).
+ * whether that chat runs with it (`selected`).
  *
  * @param {string} appId
  * @param {Object} [options]
@@ -159,9 +159,13 @@ export const previewSchedule = (schedule, { count = 5 } = {}) =>
 export const fetchScheduledTaskAppTools = (appId, { select } = {}) =>
   call(() =>
     apiClient.get(`${base}/_apps/${encodeURIComponent(appId)}/tools`, {
-      // `select=a&select=b`: the server's query parser reads no `select[]`.
-      ...(Array.isArray(select) && select.length > 0
-        ? { params: { select }, paramsSerializer: { indexes: null } }
+      // `select=a&select=b`: the server's query parser reads no `select[]`. An
+      // empty list is a bare `select=`: a chat with every tool off.
+      ...(Array.isArray(select)
+        ? {
+            params: { select: select.length > 0 ? select : [''] },
+            paramsSerializer: { indexes: null }
+          }
         : {})
     })
   );

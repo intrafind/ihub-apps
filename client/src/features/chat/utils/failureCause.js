@@ -21,7 +21,7 @@
 const FAILURE_CAUSE_MESSAGES = Object.freeze({
   certificateUntrusted: [
     'chat.failureCause.certificateUntrusted',
-    'The AI model could not be reached securely: the iHub server does not trust the certificate of its service. Please tell your administrator.'
+    'The AI model could not be reached securely: the $t(product.nameShort) server does not trust the certificate of its service. Please tell your administrator.'
   ],
   serverError: [
     'chat.failureCause.serverError',
@@ -29,7 +29,7 @@ const FAILURE_CAUSE_MESSAGES = Object.freeze({
   ],
   authenticationFailed: [
     'chat.failureCause.authenticationFailed',
-    'The service of the AI model rejected the API key configured in iHub. Please tell your administrator.'
+    'The service of the AI model rejected the API key configured in $t(product.nameShort). Please tell your administrator.'
   ],
   accessDenied: [
     'chat.failureCause.accessDenied',

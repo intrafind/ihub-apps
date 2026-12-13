@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { v4 as uuidv4 } from 'uuid';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,9 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useSavedBaseline } from '../hooks/useSavedBaseline';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
+import LocalizedWithDefaultField from '../components/LocalizedWithDefaultField';
+import { PRODUCT_NAME_REF } from '../../../../../shared/translationRefs.js';
 
 const TEAMS_DEVELOPER_PORTAL_URL = 'https://dev.teams.microsoft.com/tools';
 
@@ -30,7 +34,7 @@ function CopyField({ label, value, hint }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard?.writeText(value);
+      await writeClipboardText(value);
     } catch (error) {
       console.error('Failed to copy to clipboard:', error);
       return;
@@ -125,7 +129,7 @@ function AdminCopilotAgentPage() {
     setStarters(
       Array.isArray(data.conversationStarters)
         ? data.conversationStarters.map(s => ({
-            _id: crypto.randomUUID(),
+            _id: uuidv4(),
             title: s?.title || '',
             text: s?.text || ''
           }))
@@ -173,7 +177,7 @@ function AdminCopilotAgentPage() {
         text: status.enabled
           ? t(
               'admin.copilotAgent.disabled',
-              'Copilot agent disabled. Copilot can no longer sign in to iHub.'
+              'Copilot agent disabled. Copilot can no longer sign in to $t(product.nameShort).'
             )
           : t(
               'admin.copilotAgent.enabled',
@@ -231,7 +235,8 @@ function AdminCopilotAgentPage() {
         method: 'PUT',
         body: {
           oauthReferenceId: referenceId,
-          name,
+          // An empty name follows the product name.
+          name: name.trim() || PRODUCT_NAME_REF,
           description,
           instructions,
           conversationStarters: starters
@@ -309,7 +314,7 @@ function AdminCopilotAgentPage() {
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.copilotAgent.description',
-              "Make iHub an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs iHub's apps for them — signed in with their own iHub account."
+              "Make $t(product.nameShort) an agent in Microsoft 365 Copilot. Users pick it in Copilot Chat or in Copilot's pane in Outlook, Teams and Word, and Copilot runs $t(product.nameShort)'s apps for them — signed in with their own $t(product.nameShort) account."
             )}
           </p>
         </div>
@@ -355,7 +360,7 @@ function AdminCopilotAgentPage() {
                         )
                       : t(
                           'admin.copilotAgent.statusDisabled',
-                          "Enabling creates the OAuth client Copilot signs users in with, and turns on iHub's OAuth server and MCP gateway, which the agent needs."
+                          "Enabling creates the OAuth client Copilot signs users in with, and turns on $t(product.nameShort)'s OAuth server and MCP gateway, which the agent needs."
                         )}
                   </p>
                 </div>
@@ -404,18 +409,24 @@ function AdminCopilotAgentPage() {
                   </Prerequisite>
                   <Prerequisite ok={prerequisites.publicHttps}>
                     {prerequisites.publicHttps
-                      ? t('admin.copilotAgent.prereqHttps', "iHub's public address uses HTTPS")
+                      ? t(
+                          'admin.copilotAgent.prereqHttps',
+                          "$t(product.nameShort)'s public address uses HTTPS"
+                        )
                       : t(
                           'admin.copilotAgent.prereqHttpsOff',
-                          "iHub's public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)"
+                          "$t(product.nameShort)'s public address is not HTTPS, and Copilot only calls HTTPS addresses — set the MCP gateway's Public URL (or forward X-Forwarded-Proto from the proxy)"
                         )}
                   </Prerequisite>
                   <Prerequisite ok={prerequisites.appsExposed}>
                     {prerequisites.appsExposed
-                      ? t('admin.copilotAgent.prereqApps', 'The gateway offers iHub apps as tools')
+                      ? t(
+                          'admin.copilotAgent.prereqApps',
+                          'The gateway offers $t(product.nameShort) apps as tools'
+                        )
                       : t(
                           'admin.copilotAgent.prereqAppsOff',
-                          'The gateway does not offer iHub apps — turn on "Apps" under the gateway\'s exposed capabilities'
+                          'The gateway does not offer $t(product.nameShort) apps — turn on "Apps" under the gateway\'s exposed capabilities'
                         )}
                   </Prerequisite>
                 </ul>
@@ -544,22 +555,13 @@ function AdminCopilotAgentPage() {
                     {t('admin.copilotAgent.step2Title', '2. Describe the agent')}
                   </h2>
                   <div className="space-y-4">
-                    <div>
-                      <label
-                        htmlFor="copilot-name"
-                        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-                      >
-                        {t('admin.copilotAgent.name', 'Name')}
-                      </label>
-                      <input
-                        id="copilot-name"
-                        type="text"
-                        value={name}
-                        onChange={e => setName(e.target.value)}
-                        maxLength={limits.name || 30}
-                        className={INPUT}
-                      />
-                    </div>
+                    <LocalizedWithDefaultField
+                      localized={false}
+                      label={t('admin.copilotAgent.name', 'Name')}
+                      value={name}
+                      onChange={setName}
+                      maxLength={limits.name || 30}
+                    />
                     <div>
                       <label
                         htmlFor="copilot-description"
@@ -586,7 +588,7 @@ function AdminCopilotAgentPage() {
                       <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">
                         {t(
                           'admin.copilotAgent.instructionsHint',
-                          "What Copilot is told about iHub. Leave empty to use iHub's default instructions, shown as the placeholder."
+                          "What Copilot is told about $t(product.nameShort). Leave empty to use $t(product.nameShort)'s default instructions, shown as the placeholder."
                         )}
                       </p>
                       <textarea
@@ -647,10 +649,7 @@ function AdminCopilotAgentPage() {
                         type="button"
                         disabled={starters.length >= (limits.starters || 12)}
                         onClick={() =>
-                          setStarters(prev => [
-                            ...prev,
-                            { _id: crypto.randomUUID(), title: '', text: '' }
-                          ])
+                          setStarters(prev => [...prev, { _id: uuidv4(), title: '', text: '' }])
                         }
                         className={`${SECONDARY_BUTTON} mt-2`}
                       >
@@ -683,7 +682,7 @@ function AdminCopilotAgentPage() {
                     <p className="mb-3 text-sm text-amber-700 dark:text-amber-400">
                       {t(
                         'admin.copilotAgent.needsHttps',
-                        'Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of iHub first.'
+                        'Copilot only calls HTTPS addresses. Set the MCP gateway Public URL to the HTTPS address of $t(product.nameShort) first.'
                       )}
                     </p>
                   )}

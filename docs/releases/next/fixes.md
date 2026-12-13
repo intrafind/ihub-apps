@@ -1,172 +1,183 @@
 # Fixes — Unreleased
 
-## Website Corpus: Starting a Corpus Counts as a Change
+## iFinder: iHub starts in the default search profile you chose in iFinder
 
-Finding a site's pages (`website_corpus_discover`) was declared a read, although it starts a corpus
-and, to make room, removes the user's corpora past their retention time and the oldest beyond the
-per-user limit. It is now declared a write: where an approval mode asks for writes, users confirm
-the discovery before it runs, and it never runs side by side with other tool calls. An admin who
-wants it unconfirmed can set the action back to read under **Admin → Integrations**. An
-installation with a tool approval setting lists the action as changed until an admin marks it
-reviewed.
+**For:** users · admins
 
-## App Conversation: Typing No Longer Jumps into the Test Chat
+iHub started every user in the first search profile iFinder assigned to them, even when they had
+chosen another profile as their default in iFinder. iHub now starts in the profile you chose, also
+when an app or the iFinder installation in iHub names another default search profile. Only a fixed
+profile comes first: one an app is fixed to, or the installation's default when **Users may change
+the search profile** is off. Your choice counts only when iHub offers that profile (**Offered search
+profiles**); otherwise the app's default applies, then the installation's, then iFinder's own
+default. A search that names no profile (in a chat, a scheduled task or a workflow) follows the
+same order; iHub reads the user's profile list for it once and keeps it for five minutes.
 
-When an app opened under **Edit with → Conversation**, the test chat beside it took the keyboard
-focus as soon as it had loaded. Text typed into "Tell the builder what to change" in the first
-moments then ended up in the test chat's message box. The test chat now leaves the focus in the
-builder's message box; **Restart** in the test chat still moves the focus to the test chat.
+## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
 
-## Windows Installations Before 5.6.2 Can Update in Place Again
+**For:** users · admins
 
-On Windows, `--update` and **Admin → Updates** of installations older than 5.6.2 reported "No
-binary available for platform: windows" and then "No download URL available for this platform",
-although a newer release existed. Their updater looks for a `-windows.tar.gz` archive, and the
-release only had `-win.zip`.
+When an administrator fixes the iFinder search profile for everyone or for an app, and iFinder does
+not offer that profile to a user, the profile picker now says that only the configured default is
+listed, instead of presenting it as one of the user's own profiles.
 
-- Every release now also carries `ihub-apps-v<version>-windows.tar.gz`, with the same files as
-  `-win.zip`. It is listed in the signed `checksums.sha256` like the other archives.
-- Before updating such an installation, back up `contents\`: the updater of those versions takes
-  no configuration snapshot and does not check signatures. It also leaves out files added after
-  it was written, such as `browser-extension\`, which stay missing until the next update, made
-  with 5.6.2 or later.
-- From 5.6.2 on, an installation updates from `-win.zip` and does not use the extra archive.
+## Documents: files that could run scripts download instead of opening
 
-## "Edit App" in the Chat Opens the Right Editor for Personal Apps
+**For:** users · admins
 
-In the chat of a personal app, **Edit App** opened the admin editor, which answered "Not found:
-app …" because it does not know personal apps. A person who is not an administrator did not
-get the button at all.
+From a source card, a project or a Jira attachment link, a document of type HTML, SVG, XML or
+JavaScript opened in the browser tab. A script inside it could run on iHub's address.
 
-- The button opens the personal editor (`/apps/<id>/edit`) for the owner of a personal app and
-  for everyone it is shared with as "Can edit", administrator or not.
-- Someone who may only use a personal app, or an administrator who has no edit right on it,
-  sees no button.
-- For an app of the company, nothing changes: administrators land in the admin editor.
+- Such documents from iFinder, Jira or any other connected system now download as a file. A
+  sandbox keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab. Of Jira attachments, only PNG,
+  JPEG, GIF and WebP images open there; other images download.
+- A Jira attachment whose name holds quotes or umlauts now downloads under its real name.
 
-## PDFs Print the Title Once
+## iFinder: a document id can no longer widen a search to other documents
 
-A PDF could show its title twice: on the cover page and again as the first heading of the text, or
-as the title and again as a first heading with a few more words ("Quarterly Report" and "Quarterly
-Report 2026").
+**For:** admins
 
-- A first heading that repeats the title is left out of the text when the title is on a cover page,
-  as it already was when the title sits above the text.
-- A first heading that only adds or drops words at the start or end of the title counts as the
-  title. When the heading is the longer one, its wording is printed once as the title.
-- A different first heading, and a heading further down, stay.
+A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
+search filters before it asks iFinder.
 
+- Document ids go to iFinder quoted and escaped, as iFinder does it itself. Ids with control
+  characters or over 1,024 characters are refused.
+- Saved search filters refuse invisible and control characters, dates that do not exist or end
+  before they start, and lists over 8 KiB.
 
-## Chats With a Project Know Which Documents You Mean
+Which search profile a document opens in is now checked too: see the breaking changes.
 
-In a chat with a project attached, a request such as "summarize the documents" could get a question
-back about which documents were meant. The answer only used the project once the request said "the
-documents of the project".
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
-- The assistant now takes "the documents", "the files" and similar words as the documents of the
-  attached projects, unless the message names other documents or carries files of its own.
-- To summarize or compare all documents of a large project, it reads them from the project's
-  document list instead of answering from a few search hits.
-- The same applies to projects added to a prompt step of a workflow.
+## iFinder: search terms, document ids and e-mail stay out of the log
 
-## Windows: Startup No Longer Stops When a Virus Scanner Holds a Configuration File
+**For:** operators · admins
 
-On Windows, startup could stop during the configuration migrations, most often on a fresh install,
-with an error like this:
+The server log held what users searched for in iFinder, their e-mail address and the id of every
+document read. It now holds the operation, the length of the search terms, the status and the user
+id. A search profile is no longer logged either.
 
-> Migration V233 (web_chat_inline_citations) failed: EPERM: operation not permitted, rename
-> '…\contents\.tmp_…' -> '…\contents\.migration-history.json'
+- Progress in a chat, error messages and audit summaries hold no search terms or e-mail either.
+- Outgoing requests of every integration are logged by host only, without the URL's path or query.
+- Authentication debug logging writes names and e-mail addresses as `[REDACTED]`, unless raw data
+  logging is on too.
+- Traces no longer hold document or search profile ids. The progress shown while a document is
+  fetched no longer holds its id; it still names the search profile.
 
-A virus scanner such as Microsoft Defender, the search indexer or a backup agent held the file
-open for a moment while iHub replaced it.
+**Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
 
-- iHub now tries again for about a second when Windows reports a file as locked while it replaces
-  it. This covers the configuration files and the migration history, and also the usage
-  statistics, the results of tool jobs and files a migration moves.
-- When a migration ran but the history file cannot be written, the error now says so, and the
-  history no longer lists that migration as failed.
+## iFinder: errors in projects name the cause
 
-## Usage Statistics No Longer Keep Outdated Numbers After Overlapping Rollups
+**For:** users
 
-The usage statistics could show outdated numbers for an older day. This happened when two rollups of
-the usage records ran at the same time, for example the hourly one and one started from
-**Admin → Usage**, and the one that had read the older records finished last.
+When iFinder failed, the iFinder search in a project often showed only this message:
 
-- Rollups now run one after another. In each server process they run in the order they were
-  started; between the workers and instances of a cluster they wait for each other where the
-  storage provides a lock (the default file storage does, between the workers of one machine).
-- A rollup started while another is running waits for it and then runs itself, so it includes
-  the records that arrived in the meantime.
+> A server error occurred. Please try again later.
 
-## Telemetry: Safe to Turn On
+They now say what happened: iFinder cannot read the search, you may not use the search profile,
+iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
-Turning telemetry on could send data where nobody configured it and expose secrets.
+- A saved search that finds nothing now counts as "no matches now", not as a removed item.
+- If you close the search, pick another search profile or start a different search while one
+  runs, iHub stops the iFinder request it no longer needs.
+- A search that timed out is not sent a second time.
 
-- With spans off, or with the Prometheus exporter, traces and logs were still sent to
-  `localhost:4318`, outside the proxy and certificate settings. A signal that is off now sends
-  nothing.
-- OTLP exporter headers (bearer tokens, API keys) came back in clear text from the admin
-  configuration API and the change history. They are now stored encrypted and shown as
-  `***REDACTED***`.
-- The OIDC sign-in `code` and `state`, and `token` or `key` URL parameters, reached the trace
-  backend in HTTP spans. Query strings and exception messages are now removed before export.
-- With several workers, Prometheus answered each scrape from a random worker, so counters seemed
-  to reset. One endpoint now returns every worker's series.
-- Token and duration metrics lost their model and app labels, or disappeared, when spans were off
-  or sampled out. They are now recorded either way.
-- `service.version` was always `1.0.0` in Docker; it is now the installed version.
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
 
-## Chat: A Long Answer Also Survives a Failed Status Check
+## Apps: the test chat no longer takes the focus from the form
 
-When the browser gets no reply to a chat message, because the answer takes longer than five minutes
-or a reverse proxy answers 502 or 504 first, it asks the server whether the answer is still being
-worked on. If that one check failed too, the answer ended in the browser with an error, although
-the server went on and finished it: "Request timed out. The operation may have taken longer than
-expected." after five minutes, "A server error occurred. Please try again later." after a 502 or
-504.
+**For:** users
 
-- The check is now repeated after 1, 2 and 4 seconds before an error is shown. A check that gets no
-  answer within 5 seconds counts as failed, so the error appears after 27 seconds at the latest.
-- An answer whose start the browser has already received is kept on screen whatever the check says.
-- The text "Request timed out. …" follows the language of the user interface; it was English in
-  every language.
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Restart** still moves the focus into the test chat, and so does **Test**,
+except in the conversation view, where the test chat opens beside the conversation and the focus
+stays there.
 
-No action is needed after the upgrade.
+## Projects: the add dialog and document preview work with the keyboard
 
-## A Question or Approval Card No Longer Takes the Focus While You Type
+**For:** users
 
-When the assistant asked a question or asked for approval of a tool call while you were typing
-somewhere else, for example in the app search (Ctrl+K), the card moved the keyboard focus to itself
-and the next keys landed in the card. At the end of an answer the chat input also took the focus
-back from wherever it was.
+In a project's **Add item** dialog, each kind of item was a separate Tab stop.
 
-- A card that appears while you type, or right after you pressed a key or clicked, leaves the focus
-  where it is. A screen reader announces it instead ("Approval needed: …", "The assistant asks:
-  …"). When you are not typing, the card takes the focus as before.
-- Enter in the chat input never answers a card.
-- At the end of an answer the chat input takes the focus back only when nothing else has it.
-- The question card is part of the chat, not a dialog: Tab moves on past its last control instead
-  of going round inside the card.
-- The notice of a scheduled run that waits for your approval stays until you close it; the other
-  notices still close by themselves after 12 seconds.
+- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
+- Already linked or added items have a readable label, no longer dimmed.
+- A screen reader announces the document preview as a dialog with the document's name. Enter and
+  Shift+Enter step through the highlights.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
 
-## Admin → Skills: Importing a Skill as a Zip Works Again
+## iFinder: lookups iHub makes for you stay out of iFinder's query log
 
-**Import Skill (.zip)** failed for every file, even a correctly built skill, with
+**For:** users
 
-> Failed to import skill: No skill file uploaded
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, the connection test, and the probe that maps what a search profile holds
+(`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
+are still logged.
 
-The server never read the uploaded file. Imports now install the skill.
+## iFinder: the iFinder search skill loads again
 
-- A zip made with macOS Finder's **Compress** is accepted: its `__MACOSX` folder and `.DS_Store`
-  files are left out.
-- Importing a skill that is already installed asks whether to replace it. **Replace** swaps its
-  files for the ones in the zip; files the zip does not carry are removed.
-- Each import is recorded in the audit log.
+**For:** users
 
-## Chat: The "AI-generated" Badge Shows in Full Under Very Short Answers
+Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, because its description
+was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
+then answered without the skill's query syntax and retry rules. The description is shorter now and
+the skill loads again; nothing to do after the upgrade.
 
-Under a one- or two-word answer, such as "OK", the badge saying what the answer is based on was cut
-down to its sparkle icon, and the name of the model and the other sources could not be seen. The
-answer's bubble now leaves room for the badge, however short the answer; in a narrow pane such as
-the Outlook add-in, the badge still shortens to "AI" as before.
+## Chat: placeholders, the message box and the rating dialog meet WCAG AA
+
+**For:** users
+
+Some parts of the chat were hard to see or to use with a screen reader:
+
+- Placeholder text and the message box border now have enough contrast.
+- Icon buttons under a message have names, and each message says who wrote it.
+- The rating dialog works with the keyboard, has a dark style and shows errors inside it.
+- Small labels and badges are now at least 12 pixels in size.
+
+**Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: the search keeps the keys typed right after Cmd+K
+
+**For:** admins
+
+The admin search (Cmd+K or Ctrl+K) lost the first keys you typed right after the shortcut. Typing
+"New app" and Enter could then open another page. Everything you type after the shortcut now lands
+in the search.
+
+## Admin: a changed rating counts once in the feedback reports
+
+**For:** admins
+
+When a user rated an answer and then changed the rating, both ratings were listed and counted. Now
+**Admin → Usage Reports** lists and counts only the latest rating of each answer. This holds for
+star ratings and thumbs alike. Ratings stored before this release that cannot be matched to an
+answer still count each.
+
+**Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
+
+## Admin: in Safari, the save bar no longer covers the field you move to
+
+**For:** admins
+
+In Safari, moving through an admin form with the Tab key could put the focused field behind the
+save bar at the bottom of the page. The page now scrolls on until the field is above the bar, as it
+already did in other browsers.
+
+## Users: a group you take away or grant applies at once
+
+**For:** admins
+
+When you took a group away from a user in **Admin → Users**, removing **admins** for example, the
+user kept it until they signed in again or their session ended, up to 8 hours later. A group you
+change now applies from the user's next request. This holds for local, OIDC, LDAP, Teams and NTLM
+sign-ins, and for the user's personal API keys and connected OAuth apps. Groups that come from the
+identity provider still change at the next sign-in.
+
+SSO sessions, keys and connections made before the update keep their groups. To bring them up to
+date, the user signs in again, then rotates their personal API keys and connects their OAuth apps
+again.

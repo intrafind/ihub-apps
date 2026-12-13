@@ -44,22 +44,57 @@ export function canonicalizeOrigin(raw) {
   return url.origin;
 }
 
+/** One font family name, without quotes: the rule of `sanitizeHostThemeFonts` (server/utils/embedAuth.js). */
+const FONT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
+
+/** At most this many extra font names (`MAX_HOST_THEME_FONTS` on the server). */
+const MAX_HOST_THEME_FONTS = 20;
+
+/**
+ * Split the font field into names the way the server stores them: comma-separated, trimmed,
+ * empty entries and duplicates dropped.
+ *
+ * @param {string} text - e.g. `Open Sans, Roboto`
+ * @returns {{fonts: string[], valid: boolean}} `valid` is false when a name is not a plain family
+ *   name (quotes, semicolons, …) or there are too many.
+ * @example
+ * parseFontList(' Open Sans, Roboto ,, Roboto'); // { fonts: ['Open Sans', 'Roboto'], valid: true }
+ */
+export function parseFontList(text) {
+  const fonts = [];
+  for (const raw of String(text || '').split(',')) {
+    const name = raw.trim();
+    if (!name) continue;
+    if (!FONT_NAME_PATTERN.test(name)) return { fonts, valid: false };
+    if (!fonts.includes(name)) fonts.push(name);
+  }
+  return { fonts, valid: fonts.length <= MAX_HOST_THEME_FONTS };
+}
+
 /** Browsers treat a `Secure` cookie on these as safe although they are not served over HTTPS. */
 const isLocalHost = hostname => ['localhost', '127.0.0.1', '[::1]'].includes(hostname);
 
 /**
- * Admin → Integrations → iHub in another site: the switch of the sign-in in a frame, and the list
- * of sites that may show iHub in a frame. See docs/embed-mode.md.
+ * Admin → Integrations → iHub in another site: the switch of the sign-in in a frame, the list
+ * of sites that may show iHub in a frame, and whether iHub takes the colours of such a site (the
+ * host theme bridge, `embedAuth.hostTheme` and `embedAuth.hostThemeFonts`). See docs/embed-mode.md.
  */
 function AdminEmbedAuthPage() {
   const { t } = useTranslation();
   const originInputId = useId();
   const originErrorId = useId();
+  const fontsInputId = useId();
+  const fontsHintId = useId();
+  const fontsErrorId = useId();
 
   const [enabled, setEnabled] = useState(false);
   const [origins, setOrigins] = useState([]);
   const [newOrigin, setNewOrigin] = useState('');
   const [originError, setOriginError] = useState(null);
+  // The host theme bridge: follow the host's colours (default) or keep iHub's own.
+  const [followHostTheme, setFollowHostTheme] = useState(true);
+  const [fontsText, setFontsText] = useState('');
+  const [fontsError, setFontsError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState(null);
   // Why the last save failed, shown next to the save bar (the banner above may be off screen).
@@ -68,8 +103,8 @@ function AdminEmbedAuthPage() {
   // The unsaved-changes guard: the baseline is captured after every successful load and save, so
   // a page that was just loaded is never dirty. An origin typed but not yet added counts as an edit.
   const editedValues = useMemo(
-    () => ({ enabled, origins, newOrigin }),
-    [enabled, origins, newOrigin]
+    () => ({ enabled, origins, newOrigin, followHostTheme, fontsText }),
+    [enabled, origins, newOrigin, followHostTheme, fontsText]
   );
   const { baseline, captureBaseline } = useSavedBaseline(editedValues);
   const { isDirty, blocker } = useUnsavedChanges(baseline, editedValues);
@@ -82,6 +117,9 @@ function AdminEmbedAuthPage() {
     setOrigins(Array.isArray(data?.allowedHostOrigins) ? data.allowedHostOrigins.slice() : []);
     setNewOrigin('');
     setOriginError(null);
+    setFollowHostTheme(data?.hostTheme !== 'ignore');
+    setFontsText(Array.isArray(data?.hostThemeFonts) ? data.hostThemeFonts.join(', ') : '');
+    setFontsError(null);
     captureBaseline();
   };
 
@@ -122,13 +160,32 @@ function AdminEmbedAuthPage() {
       }
       toSave = origins.includes(canonical) ? origins : [...origins, canonical];
     }
+    const parsedFonts = parseFontList(fontsText);
+    // While following is off the font field is disabled, so a wrong entry there cannot be
+    // corrected: keep the saved list instead of blocking the save.
+    const { fonts, valid: fontsValid } =
+      parsedFonts.valid || followHostTheme ? parsedFonts : parseFontList(baseline?.fontsText ?? '');
+    if (!fontsValid) {
+      setFontsError(
+        t(
+          'admin.embedAuth.hostThemeFontsInvalid',
+          'Enter at most 20 font names, separated by commas, without quotes, for example: Open Sans, Roboto.'
+        )
+      );
+      return;
+    }
     try {
       setSaving(true);
       setMessage(null);
       setSaveError(null);
       const response = await makeAdminApiCall(CONFIG_URL, {
         method: 'PUT',
-        body: { enabled, allowedHostOrigins: toSave }
+        body: {
+          enabled,
+          allowedHostOrigins: toSave,
+          hostTheme: followHostTheme ? 'follow' : 'ignore',
+          hostThemeFonts: fonts
+        }
       });
       applyConfig(response.data);
       setMessage({
@@ -153,6 +210,9 @@ function AdminEmbedAuthPage() {
     setOrigins(baseline.origins);
     setNewOrigin('');
     setOriginError(null);
+    setFollowHostTheme(baseline.followHostTheme);
+    setFontsText(baseline.fontsText);
+    setFontsError(null);
     setMessage(null);
     setSaveError(null);
   };
@@ -181,12 +241,12 @@ function AdminEmbedAuthPage() {
             ← {t('admin.integrations.backToIntegrations', 'Back to Integrations')}
           </Link>
           <h1 className="mt-2 text-3xl font-bold text-gray-900 dark:text-gray-100">
-            {t('admin.embedAuth.title', 'iHub in another site')}
+            {t('admin.embedAuth.title', '$t(product.nameShort) in another site')}
           </h1>
           <p className="text-gray-600 dark:text-gray-400 mt-2">
             {t(
               'admin.embedAuth.description',
-              'Show iHub in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.'
+              'Show $t(product.nameShort) in an iframe of another product, such as iFinder or a portal, and let people sign in there through your identity provider.'
             )}
           </p>
         </div>
@@ -209,7 +269,10 @@ function AdminEmbedAuthPage() {
         {!ready ? (
           <AdminLoadGate
             load={load}
-            resourceLabel={t('admin.embedAuth.resource', 'settings for iHub in another site')}
+            resourceLabel={t(
+              'admin.embedAuth.resource',
+              'settings for $t(product.nameShort) in another site'
+            )}
           />
         ) : (
           <>
@@ -223,7 +286,7 @@ function AdminEmbedAuthPage() {
                 onChange={setEnabled}
                 label={t(
                   'admin.embedAuth.enabledLabel',
-                  'Allow sign-in when iHub is shown in another site'
+                  'Allow sign-in when $t(product.nameShort) is shown in another site'
                 )}
                 description={t(
                   'admin.embedAuth.enabledHint',
@@ -234,7 +297,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.noSiteWarning',
-                    'The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows iHub below.'
+                    'The switch is on, but no site is allowed yet, so nothing changes. Add the site that shows $t(product.nameShort) below.'
                   )}
                 </p>
               )}
@@ -242,7 +305,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.offWithSitesNote',
-                    'The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and iHub is not limited to these sites.'
+                    'The switch is off. The list is kept but not in force: the sign-in in a frame is not available, and $t(product.nameShort) is not limited to these sites.'
                   )}
                 </p>
               )}
@@ -250,7 +313,7 @@ function AdminEmbedAuthPage() {
                 <p role="note" className={`${NOTICE} mt-4`}>
                   {t(
                     'admin.embedAuth.insecurePage',
-                    'iHub is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.'
+                    '$t(product.nameShort) is not served over HTTPS here. The session cookie of the frame needs HTTPS, so the sign-in in a frame will not work.'
                   )}
                 </p>
               )}
@@ -258,12 +321,12 @@ function AdminEmbedAuthPage() {
 
             <div className={CARD}>
               <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
-                {t('admin.embedAuth.originsTitle', 'Sites that may show iHub')}
+                {t('admin.embedAuth.originsTitle', 'Sites that may show $t(product.nameShort)')}
               </h2>
               <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
                 {t(
                   'admin.embedAuth.originsDesc',
-                  'While the switch is on, only these sites, and iHub itself, can show iHub in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show iHub.'
+                  'While the switch is on, only these sites, and $t(product.nameShort) itself, can show $t(product.nameShort) in a frame. Add every site that does so, for example iFinder, an intranet portal or a Teams tab: a site that is not listed can no longer show $t(product.nameShort).'
                 )}
               </p>
               <label
@@ -352,6 +415,59 @@ function AdminEmbedAuthPage() {
               ))}
             </div>
 
+            <div className={CARD}>
+              <h2 className="text-lg font-semibold text-admin-fg dark:text-admin-fg-dark mb-4">
+                {t('admin.embedAuth.hostThemeTitle', 'Colours of the site')}
+              </h2>
+              <Switch
+                size="md"
+                checked={followHostTheme}
+                onChange={setFollowHostTheme}
+                label={t(
+                  'admin.embedAuth.hostThemeLabel',
+                  'Take the colours of the site that shows $t(product.nameShort)'
+                )}
+                description={t(
+                  'admin.embedAuth.hostThemeHint',
+                  'iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours. A $t(product.nameShort) that is already open in a site picks up a change when it loads next.'
+                )}
+              />
+              <label
+                htmlFor={fontsInputId}
+                className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark mt-6 mb-1"
+              >
+                {t('admin.embedAuth.hostThemeFontsLabel', 'Other fonts the site may use')}
+              </label>
+              <p
+                id={fontsHintId}
+                className="text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark mb-2"
+              >
+                {t(
+                  'admin.embedAuth.hostThemeFontsHint',
+                  'Lato, Inter, Arial and Helvetica are always allowed. Add other font names, separated by commas. The font must also load in $t(product.nameShort), for example through custom CSS.'
+                )}
+              </p>
+              <input
+                id={fontsInputId}
+                type="text"
+                value={fontsText}
+                disabled={!followHostTheme}
+                onChange={event => {
+                  setFontsText(event.target.value);
+                  setFontsError(null);
+                }}
+                placeholder="Open Sans, Roboto"
+                aria-invalid={fontsError ? 'true' : undefined}
+                aria-describedby={fontsError ? `${fontsHintId} ${fontsErrorId}` : fontsHintId}
+                className="w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-admin-field-dark px-3 py-2 text-sm text-admin-fg dark:text-admin-fg-dark focus:ring-2 focus:ring-focus focus:border-focus disabled:opacity-60"
+              />
+              {fontsError && (
+                <p id={fontsErrorId} className="mt-1 text-sm text-danger">
+                  {fontsError}
+                </p>
+              )}
+            </div>
+
             <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800 p-6">
               <h2 className="text-base font-semibold text-blue-900 dark:text-blue-300 mb-3">
                 {t('admin.embedAuth.howTitle', 'What people see, and what to know')}
@@ -366,7 +482,7 @@ function AdminEmbedAuthPage() {
                 <li>
                   {t(
                     'admin.embedAuth.how2',
-                    'Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while iHub is shown by the site it was made for.'
+                    'Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while $t(product.nameShort) is shown by the site it was made for.'
                   )}
                 </li>
                 <li>

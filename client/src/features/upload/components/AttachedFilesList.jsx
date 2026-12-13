@@ -95,7 +95,7 @@ function uploadErrorText(code, t, file) {
     case 'PROXY_BODY_LIMIT':
       return t(
         'attachedFiles.errors.proxyBodyLimit',
-        'Too large for the connection to iHub, so it was not saved to the chat; the file is sent with the message only'
+        'Too large for the connection to $t(product.nameShort), so it was not saved to the chat; the file is sent with the message only'
       );
     case 'UNSUPPORTED_TYPE':
       return t(

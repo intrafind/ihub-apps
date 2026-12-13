@@ -22,6 +22,7 @@ import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { canUserAccessResource, isAdmin } from '../../utils/authorization.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { logAudit } from '../AuditLogService.js';
 import { getLocalizedString } from '../../utils/localize.js';
@@ -153,7 +154,7 @@ async function grantedSkillIds(user) {
   } catch (error) {
     logger.warn('Could not read the skills granted to a user; granting none', {
       component: COMPONENT,
-      userId: user?.id || null,
+      ...userLogFields(user?.id),
       error: error.message
     });
     return [];

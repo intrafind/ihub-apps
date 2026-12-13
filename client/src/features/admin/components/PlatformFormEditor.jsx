@@ -444,7 +444,7 @@ function PlatformFormEditor({
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                   {t(
                     'admin.auth.proxy.trustedProxiesHelp',
-                    'Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to iHub, set a shared secret as well.'
+                    'Addresses or subnets the proxy connects from, comma-separated (for example loopback, 10.0.0.5 or 10.0.0.0/8). The headers are used only on connections from these addresses. The default, loopback, covers a proxy on the same host or in the same pod; if other local processes (such as a service-mesh sidecar) forward traffic to $t(product.nameShort), set a shared secret as well.'
                   )}
                 </p>
               </div>

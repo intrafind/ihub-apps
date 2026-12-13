@@ -182,7 +182,7 @@ function MergeProjectsDialog({ projects, onClose, onDone }) {
                   <p className="mt-1 ml-6 text-amber-700 dark:text-amber-300">
                     {t(
                       'admin.projects.merge.shipped',
-                      'This project ships with iHub and comes back at the next server start. Disable it then to keep it out of the way.'
+                      'This project ships with $t(product.nameShort) and comes back at the next server start. Disable it then to keep it out of the way.'
                     )}
                   </p>
                 )}

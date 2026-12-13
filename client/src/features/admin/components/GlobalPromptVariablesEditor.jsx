@@ -12,6 +12,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from './formStyles';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 /**
  * GlobalPromptVariablesEditor - Component for managing global prompt variables
@@ -150,7 +151,7 @@ function GlobalPromptVariablesEditor({ value, onChange }) {
 
   const handleCopyToClipboard = async text => {
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
     } catch (error) {
       console.error('Failed to copy to clipboard:', error);
     }

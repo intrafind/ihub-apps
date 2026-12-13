@@ -22,6 +22,7 @@ import {
 } from '@modelcontextprotocol/server';
 import { getMcpTaskStore, taskWireShape } from './mcpTaskStore.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 export const TASKS_EXTENSION_ID = 'io.modelcontextprotocol/tasks';
 
@@ -99,7 +100,7 @@ export async function startGatewayTask({ user, toolName, run, store = getMcpTask
     component: COMPONENT,
     taskId: record.taskId,
     tool: toolName,
-    userId: user.id
+    ...userLogFields(user.id)
   });
 
   (async () => {

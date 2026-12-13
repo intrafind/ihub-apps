@@ -50,7 +50,7 @@ require that the model's first step of every message calls one of the app's tool
 - The request is built for OpenAI, OpenAI Responses, Mistral, Anthropic, Google Gemini and Amazon
   Bedrock. Self-hosted servers such as vLLM depend on the installation (vLLM is usually started with
   `--enable-auto-tool-choice`, which serves `auto`), so keep those models on **Tools - the model
-  decides**. See [Tool Calling](../tool-calling.md#requiring-a-tool-call).
+  decides**. See [Tool Calling](../../tool-calling.md#requiring-a-tool-call).
 
 ## Tool Scripts Are Checked at Startup
 

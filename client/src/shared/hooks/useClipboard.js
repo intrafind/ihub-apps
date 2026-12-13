@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import TurndownService from 'turndown';
+import { writeClipboardHtml, writeClipboardText } from '../utils/clipboard';
 
 const turndownService = new TurndownService();
 
@@ -29,7 +30,7 @@ export function useClipboard() {
       tempDiv.innerHTML = content;
       const plainText = tempDiv.textContent || tempDiv.innerText || '';
 
-      await navigator.clipboard.writeText(plainText);
+      await writeClipboardText(plainText);
       setLastCopied('text');
       console.log('✅ Text copied to clipboard');
       return { success: true, type: 'text' };
@@ -45,7 +46,7 @@ export function useClipboard() {
     setIsLoading(true);
     try {
       const markdown = turndownService.turndown(content);
-      await navigator.clipboard.writeText(markdown);
+      await writeClipboardText(markdown);
       setLastCopied('markdown');
       console.log('✅ Markdown copied to clipboard');
       return { success: true, type: 'markdown' };
@@ -63,17 +64,7 @@ export function useClipboard() {
       const tempDiv = document.createElement('div');
       tempDiv.innerHTML = content;
       const plain = tempDiv.textContent || tempDiv.innerText || '';
-      const hasClipboardWrite = navigator.clipboard && navigator.clipboard.write;
-
-      if (hasClipboardWrite) {
-        const item = new ClipboardItem({
-          'text/html': new Blob([content], { type: 'text/html' }),
-          'text/plain': new Blob([plain], { type: 'text/plain' })
-        });
-        await navigator.clipboard.write([item]);
-      } else {
-        await navigator.clipboard.writeText(content);
-      }
+      await writeClipboardHtml(content, plain);
 
       setLastCopied('html');
       console.log('✅ HTML copied to clipboard');
@@ -90,7 +81,7 @@ export function useClipboard() {
     setIsLoading(true);
     try {
       const jsonString = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
-      await navigator.clipboard.writeText(jsonString);
+      await writeClipboardText(jsonString);
       setLastCopied('json');
       console.log('✅ JSON copied to clipboard');
       return { success: true, type: 'json' };

@@ -7,18 +7,20 @@ import '@testing-library/jest-dom';
  * later. An existing provider still needs at least one model to import.
  */
 
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (key, fallback, options) => {
-      const text = typeof fallback === 'string' ? fallback : key;
-      return Object.entries(options || {}).reduce(
-        (out, [name, value]) => out.replace(`{{${name}}}`, value),
-        text
-      );
-    },
-    i18n: { language: 'en' }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    useTranslation: () => ({
+      t: (key, fallback, options) => {
+        const text = typeof fallback === 'string' ? fallback : key;
+        return Object.entries(options || {}).reduce(
+          (out, [name, value]) => out.replace(`{{${name}}}`, value),
+          text
+        );
+      },
+      i18n: { language: 'en' }
+    })
   })
-}));
+);
 
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,

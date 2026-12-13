@@ -28,10 +28,12 @@ jest.mock('uuid', () => ({
   __esModule: true,
   v4: () => '00000000-0000-0000-0000-000000000000'
 }));
-jest.mock('react-i18next', () => ({
-  __esModule: true,
-  useTranslation: () => ({ t: (key, def) => (typeof def === 'string' ? def : key) })
-}));
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    __esModule: true,
+    useTranslation: () => ({ t: (key, def) => (typeof def === 'string' ? def : key) })
+  })
+);
 jest.mock('../../../client/src/utils/debugLog', () => ({ __esModule: true, debugLog: () => {} }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   __esModule: true,

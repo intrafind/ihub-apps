@@ -29,16 +29,18 @@ import { answerInteraction } from '../../../client/src/api';
  * interaction's endpoint, not into the conversation.
  */
 
-jest.mock('react-i18next', () => ({
-  __esModule: true,
-  useTranslation: () => ({
-    t: (key, fallback, values) =>
-      typeof fallback === 'string'
-        ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? ''))
-        : key,
-    i18n: { language: 'en' }
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    __esModule: true,
+    useTranslation: () => ({
+      t: (key, fallback, values) =>
+        typeof fallback === 'string'
+          ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? ''))
+          : key,
+      i18n: { language: 'en' }
+    })
   })
-}));
+);
 jest.mock('../../../client/src/utils/debugLog', () => ({ __esModule: true, debugLog: () => {} }));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,

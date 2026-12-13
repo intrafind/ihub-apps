@@ -322,7 +322,7 @@ function AdminSkillEditPage() {
             <p>
               {t(
                 'admin.skills.systemNotice',
-                'This is a system skill delivered with iHub. It is updated with iHub and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.'
+                'This is a system skill delivered with $t(product.nameShort). It is updated with $t(product.nameShort) and cannot be changed or deleted here. Enable it for an app in the app’s Skills settings.'
               )}
             </p>
             {Array.isArray(skill.providedTools) && skill.providedTools.length > 0 && (

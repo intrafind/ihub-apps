@@ -123,6 +123,10 @@ const flush = () =>
     await new Promise(resolve => setTimeout(resolve, 0));
   });
 
+/** The English text of the display name, which the admin wrote as custom text. */
+const displayNameInput = () =>
+  within(screen.getByRole('group', { name: 'Display Name' })).getAllByRole('textbox')[0];
+
 const renderPage = async setup => {
   setUpApi(setup);
   render(
@@ -130,7 +134,7 @@ const renderPage = async setup => {
       <setup.Page />
     </MemoryRouter>
   );
-  await screen.findByLabelText('Display Name');
+  await screen.findByRole('group', { name: 'Display Name' });
   await flush();
 };
 
@@ -157,11 +161,11 @@ describe.each([
   test('a changed field shows the bar; Discard puts it back and takes the bar away', async () => {
     await renderPage(setup);
 
-    fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Renamed' } });
+    fireEvent.change(displayNameInput(), { target: { value: 'Renamed' } });
     expect(bar()).toBeInTheDocument();
 
     fireEvent.click(discardButton());
-    expect(screen.getByLabelText('Display Name')).toHaveValue(setup.status.displayName.en);
+    expect(displayNameInput()).toHaveValue(setup.status.displayName.en);
     expect(bar()).not.toBeInTheDocument();
   });
 
@@ -191,7 +195,7 @@ describe.each([
   test('Save sends the edited page and the bar goes away after the reload', async () => {
     await renderPage(setup);
     setup.addListEntry();
-    fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Renamed' } });
+    fireEvent.change(displayNameInput(), { target: { value: 'Renamed' } });
 
     await act(async () => {
       fireEvent.click(saveButton());
@@ -207,8 +211,8 @@ describe.each([
   test('a failed save keeps the bar and names the error in it', async () => {
     failSave = true;
     await renderPage(setup);
-    const original = screen.getByLabelText('Display Name').value;
-    fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'Renamed' } });
+    const original = displayNameInput().value;
+    fireEvent.change(displayNameInput(), { target: { value: 'Renamed' } });
 
     await act(async () => {
       fireEvent.click(saveButton());
@@ -218,10 +222,10 @@ describe.each([
     expect(bar()).toBeInTheDocument();
     expect(within(bar()).getByText(setup.saveError)).toBeInTheDocument();
     // The edit is still there, and Discard clears the error with it.
-    expect(screen.getByLabelText('Display Name')).toHaveValue('Renamed');
+    expect(displayNameInput()).toHaveValue('Renamed');
     // Back at the loaded value the form is clean, but the write may have gone through and only
     // its answer been lost: the bar stays until a save succeeds or the admin discards.
-    fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: original } });
+    fireEvent.change(displayNameInput(), { target: { value: original } });
     expect(bar()).toBeInTheDocument();
     fireEvent.click(discardButton());
     expect(bar()).not.toBeInTheDocument();
@@ -238,6 +242,6 @@ describe.each([
     );
     await flush();
     expect(bar()).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Display Name')).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Display Name' })).not.toBeInTheDocument();
   });
 });

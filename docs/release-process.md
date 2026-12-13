@@ -80,8 +80,9 @@ Support Bot answers from the documentation of the version it runs. See
 
 ### 5. Automated Commit Back
 
-After a successful build, the `commit-version` job checks out the **default branch** and pushes
-two commits to it:
+When a release is created, the `commit-version` job checks out the **default branch** and pushes
+two commits to it. It runs next to the binary builds and does not wait for them, so a failed build
+still publishes the version and the release notes:
 
 - `chore: update version to 3.4.0 for release v3.4.0` — the `package.json` and documentation
   version bump

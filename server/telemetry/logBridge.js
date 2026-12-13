@@ -20,7 +20,7 @@
 
 import winston from 'winston';
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { userSpanAttributes } from './identity.js';
+import { getUserIdMode, userSpanAttributes } from './identity.js';
 
 /** A string value exported as it is: an id or a code, no blanks, at most 128 characters. */
 const CODE_LIKE = /^[\w.:@/+-]{1,128}$/;
@@ -46,6 +46,9 @@ const EXPORTED_FIELDS = new Set([
   'workerIndex',
   'event'
 ]);
+
+/** The shape of a pseudonym from `identity.js`: 32 hex characters. */
+const PSEUDONYM = /^[0-9a-f]{32}$/;
 
 const SEVERITY = {
   error: [SeverityNumber.ERROR, 'ERROR'],
@@ -78,7 +81,26 @@ export function exportedLogAttributes(info) {
     const type = typeof error.code === 'string' ? error.code : error.name;
     if (typeof type === 'string' && /^[\w.]{1,64}$/.test(type)) attributes['error.type'] = type;
   }
-  return { ...attributes, ...userSpanAttributes(info?.userId) };
+  return { ...attributes, ...userAttributes(info) };
+}
+
+/**
+ * The user of a log line, as an exported attribute. A `userId` the caller
+ * logged is pseudonymised (or left out) by the mode in effect. A line without
+ * one may carry the `user.hash` the logger took from the request context
+ * (`utils/logger.js`): it is already the pseudonym and is passed on as it is,
+ * but only when it has a pseudonym's shape and the mode is not `off`.
+ *
+ * @param {Object} [info] - The winston log entry
+ * @returns {Object} What `userSpanAttributes()` returns for the mode, or `{}`
+ */
+function userAttributes(info) {
+  if (info?.userId !== undefined) return userSpanAttributes(info.userId);
+  const hash = info?.['user.hash'];
+  if (getUserIdMode() !== 'off' && typeof hash === 'string' && PSEUDONYM.test(hash)) {
+    return { 'user.hash': hash };
+  }
+  return {};
 }
 
 /** A winston transport that emits OpenTelemetry log records. */

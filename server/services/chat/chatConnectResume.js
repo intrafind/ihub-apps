@@ -38,6 +38,8 @@
  */
 import crypto from 'node:crypto';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
+import { sameId } from '../../utils/resourceDependants.js';
 import { pausedTurnQuestion, pausedTurnTranscript } from './chatToolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { logAudit } from '../AuditLogService.js';
@@ -328,7 +330,7 @@ function makeCommit({ repository, chatId, stored, user, connectedIntegration, re
       component: COMPONENT,
       chatId,
       recordId: taken.id,
-      userId: user.id,
+      ...userLogFields(user.id),
       integration: connectedIntegration,
       toolIds: calls.map(c => c.toolId)
     });
@@ -443,7 +445,7 @@ export async function prepareConnectResume({
     };
     return result;
   }
-  if (stored?.id !== request.id || (chat?.appId && appId && chat.appId !== appId)) {
+  if (stored?.id !== request.id || (chat?.appId && appId && !sameId(chat.appId, appId))) {
     result.refusal = { ...NOT_PENDING };
     return result;
   }

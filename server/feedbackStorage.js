@@ -40,7 +40,8 @@ export function storeFeedback({
   contentSnippet = '',
   conversationId = null,
   ifinderMessageId = null,
-  baseUrl = null
+  baseUrl = null,
+  scale = null
 }) {
   // Load config asynchronously if not loaded yet
   if (!configLoaded) {
@@ -61,7 +62,9 @@ export function storeFeedback({
     contentSnippet,
     conversationId,
     ifinderMessageId,
-    baseUrl
+    baseUrl,
+    // How the user rated (`thumbs` or `stars`; null: stars, before thumbs existed).
+    scale
   };
   appender.append(entry);
 }
@@ -140,15 +143,28 @@ export async function cleanupFeedback(retentionDays) {
 }
 
 /**
- * One page of stored feedback, newest first. Entries are appended in time
- * order, so a page is a slice from the end of the file: only the lines of
- * that page are parsed, and nothing is sorted.
+ * The key a rating is superseded by: the same message of the same chat. A
+ * user who changes from thumbs up to thumbs down sends a second entry; the
+ * latest one counts.
  *
- * The cursor names the line the next page ends before, so entries appended meanwhile do not
- * shift the pages that follow.
+ * @param {Object} entry - A stored feedback entry
+ * @returns {string|null} `chatId|messageId`, or null when the entry names no message
+ */
+export function feedbackKey(entry) {
+  return entry?.messageId ? `${entry.chatId || ''}|${entry.messageId}` : null;
+}
+
+/**
+ * One page of stored feedback, newest first, with only the latest rating of
+ * each message (`feedbackKey`): an earlier rating of the same message is left
+ * out, so the list matches the summary.
+ *
+ * The cursor names the line the next page ends before, so entries appended
+ * meanwhile do not shift the pages that follow.
  *
  * @param {{limit?: number, cursor?: string|null}} [opts]
  * @returns {Promise<{items: Object[], nextCursor: string|null, total: number}>}
+ *   `total` counts the entries that are shown (latest per message)
  */
 export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
   const pageSize = limitFrom(limit, { fallback: 100, max: 500 });
@@ -165,16 +181,36 @@ export async function readFeedbackPage({ limit = 100, cursor = null } = {}) {
     return { items: [], nextCursor: null, total: 0 };
   }
   const lines = content.split('\n').filter(line => line.trim());
-  const total = lines.length;
-  const end = before === null ? total : Math.min(before, total);
-  const start = Math.max(end - pageSize, 0);
-  const items = [];
-  for (let i = end - 1; i >= start; i--) {
+  // Newest first: the first entry seen for a key is its latest.
+  const entries = new Array(lines.length).fill(null);
+  const seen = new Set();
+  let total = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let entry;
     try {
-      items.push(JSON.parse(lines[i]));
+      entry = JSON.parse(lines[i]);
     } catch {
-      // Skip a malformed line.
+      continue; // Skip a malformed line.
+    }
+    const key = feedbackKey(entry);
+    if (key && seen.has(key)) continue;
+    if (key) seen.add(key);
+    entries[i] = entry;
+    total += 1;
+  }
+  const end = before === null ? lines.length : Math.min(before, lines.length);
+  const items = [];
+  let i = end - 1;
+  for (; i >= 0 && items.length < pageSize; i--) {
+    if (entries[i]) items.push(entries[i]);
+  }
+  // Another page only when an entry that is shown lies below this one.
+  let more = false;
+  for (let j = i; j >= 0; j--) {
+    if (entries[j]) {
+      more = true;
+      break;
     }
   }
-  return { items, nextCursor: start > 0 ? offsetCursor(start) : null, total };
+  return { items, nextCursor: more ? offsetCursor(i + 1) : null, total };
 }

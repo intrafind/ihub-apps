@@ -12,6 +12,7 @@ import configStore from '../services/config/ConfigStore.js';
 import configCache from '../configCache.js';
 import { announceConfigChange } from '../configSync.js';
 import logger from './logger.js';
+import { systemActorFields, userLogFields } from '../telemetry/identity.js';
 import { locateConfigFile } from './configFileLocation.js';
 import { clientIdHost, isClientIdUrl } from './clientIdMetadata.js';
 
@@ -414,16 +415,25 @@ export async function createOAuthClient(clientData, clientsFilePath, createdBy) 
     ownerUsername: clientData.ownerUsername || null,
     ownerName: clientData.ownerName || null,
     ownerEmail: clientData.ownerEmail || null,
-    ownerGroups: clientData.ownerGroups || []
+    ownerGroups: clientData.ownerGroups || [],
+    ...(Array.isArray(clientData.ownerManualGroups) && {
+      ownerManualGroups: clientData.ownerManualGroups
+    })
   };
   await updateOAuthClients(clientsFilePath, clientsConfig => {
     clientsConfig.clients[clientId] = newClient;
   });
 
   // Log client creation
-  logger.info(
-    `[OAuth] Client created | client_id=${clientId} | name=${clientData.name} | created_by=${createdBy}`
-  );
+  logger.info('[OAuth] Client created', {
+    component: 'OAuthClientManager',
+    clientId,
+    name: clientData.name,
+    // A person creating, changing or deleting a client is the request's user,
+    // whom the logger names from the request context; only a system actor
+    // (`dcr`, `user-deletion`) needs a field of its own.
+    ...systemActorFields(createdBy)
+  });
 
   // Return client with plain text secret (only time it's shown)
   return {
@@ -486,9 +496,12 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
   });
 
   // Log client update
-  logger.info(
-    `[OAuth] Client updated | client_id=${clientId} | updated_by=${updatedBy} | changes=${Object.keys(updates).join(',')}`
-  );
+  logger.info('[OAuth] Client updated', {
+    component: 'OAuthClientManager',
+    clientId,
+    changes: Object.keys(updates).join(','),
+    ...systemActorFields(updatedBy)
+  });
 
   // Return without secret
 
@@ -531,7 +544,7 @@ export async function rotateClientSecret(clientId, clientsFilePath, rotatedBy) {
   logger.info('OAuth secret rotated', {
     component: 'OAuthClientManager',
     clientId,
-    rotatedBy
+    ...systemActorFields(rotatedBy)
   });
 
   return {
@@ -564,7 +577,7 @@ export async function deleteOAuthClient(clientId, clientsFilePath, deletedBy) {
     component: 'OAuthClientManager',
     clientId,
     name: clientName,
-    deletedBy
+    ...systemActorFields(deletedBy)
   });
 }
 
@@ -634,9 +647,9 @@ export async function deletePersonalClientsByOwner(clientsFilePath, ownerUserId,
   if (removed.length > 0) {
     logger.info('Personal OAuth clients deleted with their owner', {
       component: 'OAuthClientManager',
-      ownerUserId,
+      ...userLogFields(ownerUserId, 'owner'),
       clientIds: removed,
-      deletedBy
+      ...systemActorFields(deletedBy)
     });
   }
   return removed;
@@ -667,6 +680,12 @@ export async function updatePersonalClientOwner(clientId, owner, clientsFilePath
     client.ownerName = owner.name || client.ownerName || null;
     client.ownerEmail = owner.email || client.ownerEmail || null;
     client.ownerGroups = Array.isArray(owner.groups) ? owner.groups : client.ownerGroups || [];
+    if (Array.isArray(owner.groups)) {
+      // The manual part goes with the groups it belongs to: an owner without
+      // one leaves a copy that is no longer brought up to date.
+      if (Array.isArray(owner.manualGroups)) client.ownerManualGroups = owner.manualGroups;
+      else delete client.ownerManualGroups;
+    }
     client.updatedAt = new Date().toISOString();
     updated = client;
   });
@@ -938,7 +957,7 @@ export async function deleteUnusedDynamicClients(unusedForDays, clientsFilePath,
       component: 'OAuthClientManager',
       count: clientIds.length,
       unusedForDays,
-      deletedBy
+      ...systemActorFields(deletedBy)
     });
   }
 
@@ -1080,7 +1099,7 @@ export async function upsertCimdClientPolicy(
   logger.info('[OAuth CIMD] Client policy saved', {
     component: 'OAuthClientManager',
     clientId,
-    savedBy: savedBy || 'system',
+    ...systemActorFields(savedBy || 'system'),
     fields: Object.keys(patch).join(',')
   });
 

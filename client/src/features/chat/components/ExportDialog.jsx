@@ -16,6 +16,7 @@ import { resolveTranslationRefs } from '../../../utils/translationRefs';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { fetchDocumentTemplateChoices } from '../../../api/endpoints/exports';
+import { writeClipboardText } from '../../../shared/utils/clipboard';
 
 // Formats whose content can be copied to the clipboard as plain text. Binary
 // formats (pdf, docx, xlsx, pptx) and the styled HTML document can only be
@@ -71,7 +72,10 @@ function ExportDialog({
       text:
         pdfDefaults.watermark?.enabled === false
           ? ''
-          : (pdfDefaults.watermark?.text ?? 'iHub Apps'),
+          : resolveTranslationRefs(
+              pdfDefaults.watermark?.text ?? t('product.name', 'iHub Apps'),
+              t
+            ),
       position: ['bottom-right', 'bottom-left', 'bottom-center'].includes(
         pdfDefaults.watermark?.position
       )
@@ -188,7 +192,7 @@ function ExportDialog({
       }
 
       // Copy to clipboard
-      await navigator.clipboard.writeText(content);
+      await writeClipboardText(content);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch (error) {
@@ -594,7 +598,7 @@ function ExportDialog({
           <button
             onClick={handleExport}
             disabled={isExporting || !selectedFormat}
-            className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-white bg-action hover:bg-action-hover rounded-lg disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isExporting ? (
               <>

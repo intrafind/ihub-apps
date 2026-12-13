@@ -12,15 +12,23 @@
  * cookie cannot be moved to another browser identity. The evidence of the
  * acknowledgement is the audit entry, not the cookie.
  *
+ * Behind HTTPS it has a twin, `ihubAiAckEmbed` (`SameSite=None; Partitioned`,
+ * see `utils/framedCookie.js`), so a guest's confirmation also sticks while
+ * iHub is shown in a frame of another site.
+ *
  * @module services/aiAcknowledgement/guestAcknowledgement
  */
 import crypto from 'node:crypto';
 import { GUEST_COOKIE_MAX_AGE_MS, guestIdOf } from '../chat/chatOwner.js';
 import { getCookieSecureFlag } from '../../utils/cookieSettings.js';
+import { cookieValues, framedCookieName, setFramedCookie } from '../../utils/framedCookie.js';
 import { resolveJwtSecret } from '../../utils/tokenService.js';
 
 /** Name of the acknowledgement cookie. */
 export const ACK_COOKIE = 'ihubAiAck';
+
+/** Name of its twin for iHub in a frame of another site. */
+export const ACK_COOKIE_EMBED = framedCookieName(ACK_COOKIE);
 
 /**
  * What the cookie is bound to: the guest secret of an anonymous caller, else
@@ -95,9 +103,24 @@ export function verifyAcknowledgement(value, subject, settings) {
  * @returns {boolean}
  */
 export function hasValidAcknowledgementCookie(req, settings) {
-  return (
-    verifyAcknowledgement(req.cookies?.[ACK_COOKIE], cookieSubject(req.user), settings) !== null
-  );
+  return acknowledgementCookieIssuedAt(req, cookieSubject(req.user), settings) !== null;
+}
+
+/**
+ * The issue time of the first acknowledgement cookie of the request that counts
+ * for `subject`: the `Lax` cookie, else its twin of a framed iHub.
+ *
+ * @param {import('express').Request} req
+ * @param {string|null} subject - See {@link cookieSubject}
+ * @param {{requiredVersion: number, resetAt: string|null}} settings
+ * @returns {number|null}
+ */
+export function acknowledgementCookieIssuedAt(req, subject, settings) {
+  for (const value of cookieValues(req, ACK_COOKIE)) {
+    const issuedAt = verifyAcknowledgement(value, subject, settings);
+    if (issuedAt !== null) return issuedAt;
+  }
+  return null;
 }
 
 /**
@@ -119,5 +142,6 @@ export function setAcknowledgementCookie(req, res, version) {
     maxAge: GUEST_COOKIE_MAX_AGE_MS,
     path: '/'
   });
+  setFramedCookie(req, res, ACK_COOKIE, value, GUEST_COOKIE_MAX_AGE_MS);
   return true;
 }

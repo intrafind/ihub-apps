@@ -36,6 +36,7 @@ import { hasChatClient } from '../sse.js';
 import { createPresenceMap, hasRemote, publish, subscribe } from '../clusterBus.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getLocalizedString } from '../utils/localize.js';
 
 /**
@@ -255,7 +256,7 @@ export default async function workflowRunner(params = {}) {
     logger.warn('Workflow run refused: the caller may not run this workflow', {
       component: 'workflowRunner',
       workflowId,
-      userId: user?.id || null,
+      ...userLogFields(user?.id),
       appId: _appConfig?.id || null
     });
     throw new Error(`Workflow '${workflowId}' not found`);

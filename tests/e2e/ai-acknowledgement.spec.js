@@ -154,6 +154,7 @@ test.describe('AI-use acknowledgement', () => {
   test('the users page shows the AI acknowledgement column', async ({ page }) => {
     await page.goto('/admin/users');
     await expect(page.getByRole('columnheader', { name: 'AI acknowledgement' })).toBeVisible();
-    await expect(page.getByText('Not acknowledged').first()).toBeVisible();
+    // In a row of the table: the status filter above it has an option with the same text.
+    await expect(page.getByRole('row').getByText('Not acknowledged').first()).toBeVisible();
   });
 });

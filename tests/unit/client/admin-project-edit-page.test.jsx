@@ -30,7 +30,7 @@ const mockApi = {
   fetchAdminProjectDependencies: jest.fn(),
   estimateAdminProject: jest.fn(),
   fetchProjectPickerPages: jest.fn(),
-  searchProjectPickerIFinder: jest.fn(),
+  addAdminProjectItems: jest.fn(),
   checkProjectPickerUrl: jest.fn()
 };
 
@@ -57,7 +57,7 @@ jest.mock('../../../client/src/api/adminApi', () => {
     fetchAdminProjectDependencies: forward('fetchAdminProjectDependencies'),
     estimateAdminProject: forward('estimateAdminProject'),
     fetchProjectPickerPages: forward('fetchProjectPickerPages'),
-    searchProjectPickerIFinder: forward('searchProjectPickerIFinder'),
+    addAdminProjectItems: forward('addAdminProjectItems'),
     checkProjectPickerUrl: forward('checkProjectPickerUrl'),
     getAdminApiErrorMessage: err => err?.response?.data?.detail ?? err?.message ?? 'error'
   };
@@ -626,7 +626,8 @@ describe('AdminProjectEditPage – items', () => {
     expect(within(dialog).getByRole('button', { name: 'Add' })).toBeDisabled();
 
     fireEvent.click(within(dialog).getByRole('tab', { name: 'Text' }));
-    fireEvent.change(within(dialog).getByLabelText('Text'), {
+    // The tab panel is labelled "Text" by its tab as well: ask for the field.
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Text' }), {
       target: { value: 'Vacation is 30 days.' }
     });
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Vacation' } });

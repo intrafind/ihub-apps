@@ -22,7 +22,9 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { auditPublished } from '../../services/projects/projectAudit.js';
+import { auditItemName, auditPublished } from '../../services/projects/projectAudit.js';
+import { countedAdd } from '../../services/projects/itemLinkTelemetry.js';
+import { batchRequestGuard, isBatchRequest, sendBatchAdd } from '../projectBatchAdd.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import {
@@ -69,7 +71,7 @@ import {
   sendItemOriginal
 } from '../projectItemRoutes.js';
 import { getItemText } from '../../services/knowledge/ItemTextService.js';
-import { estimateProject } from '../../services/projects/projectEstimate.js';
+import { estimateBudgetOf, estimateProject } from '../../services/projects/projectEstimate.js';
 import { ACCEPTED_TYPES } from '../../services/projects/extractText.js';
 import { RESULT_BUDGET_TOKENS } from '../../sources/documentRetrieval.js';
 import { sendCreated, sendWithLocation, segment } from '../../utils/created.js';
@@ -295,7 +297,8 @@ export default function registerAdminProjectsRoutes(app) {
       ingest,
       indexCache,
       textCache,
-      knowledgeModes
+      knowledgeModes,
+      loadAllMaxTokens
     } = projectSettings(platformConfig);
     return {
       sharing,
@@ -310,6 +313,7 @@ export default function registerAdminProjectsRoutes(app) {
       indexCache,
       textCache,
       knowledgeModes,
+      loadAllMaxTokens,
       maxFilesCeiling: MAX_FILES_CEILING
     };
   };
@@ -339,7 +343,9 @@ export default function registerAdminProjectsRoutes(app) {
    *       and files checked at once per server process) and `indexCache` (`maxEntries`, `maxHeapShare`)
    *       and `textCache` (`maxHeapShare`): the per-process search-index and
    *       item-text caches, a `maxHeapShare` of null being the built-in budget
-   *       (#3650). Full admins only.
+   *       (#3650) and `loadAllMaxTokens` (the most tokens of project text a
+   *       request loads in full; null: no cap, 40 % of the model's context
+   *       window). Full admins only.
    *     tags: [Admin Projects]
    *   put:
    *     summary: Change the sharing audiences, the tier policy, the default app and the limits
@@ -347,7 +353,8 @@ export default function registerAdminProjectsRoutes(app) {
    *       Only the fields sent are written; unknown ones are refused. Every
    *       change applies at once, without a restart: the limits are read from
    *       the config cache on each request. Lowering a limit does not remove
-   *       anything; it only refuses what would go past it.
+   *       anything; it only refuses what would go past it. `loadAllMaxTokens:
+   *       null` removes the cap.
    *     tags: [Admin Projects]
    */
   app.get(route('/_settings'), ...gate, adminAuth, (req, res) => {
@@ -363,7 +370,7 @@ export default function registerAdminProjectsRoutes(app) {
         throw new Error('Unable to read config/platform.json');
       }
       const stored = current.projects || {};
-      return {
+      const next = {
         ...current,
         projects: {
           ...stored,
@@ -384,9 +391,15 @@ export default function registerAdminProjectsRoutes(app) {
           ...(body.textCache
             ? { textCache: mergeCacheSettings(stored.textCache, body.textCache) }
             : {}),
-          ...(body.knowledgeModes ? { knowledgeModes: [...new Set(body.knowledgeModes)] } : {})
+          ...(body.knowledgeModes ? { knowledgeModes: [...new Set(body.knowledgeModes)] } : {}),
+          ...(typeof body.loadAllMaxTokens === 'number'
+            ? { loadAllMaxTokens: body.loadAllMaxTokens }
+            : {})
         }
       };
+      // null removes the cap: an absent key is no cap, never 0.
+      if (body.loadAllMaxTokens === null) delete next.projects.loadAllMaxTokens;
+      return next;
     });
     await configCache.refreshCacheEntry('config/platform.json');
     await logAudit({
@@ -410,6 +423,9 @@ export default function registerAdminProjectsRoutes(app) {
         ...flatten('indexCache', body.indexCache),
         ...flatten('textCache', body.textCache),
         ...(body.knowledgeModes ? { knowledgeModes: body.knowledgeModes.join('|') } : {}),
+        ...(body.loadAllMaxTokens !== undefined
+          ? { loadAllMaxTokens: body.loadAllMaxTokens ?? 'none' }
+          : {}),
         ...body.limits
       })
         .map(([key, value]) => `${key}=${value}`)
@@ -440,7 +456,9 @@ export default function registerAdminProjectsRoutes(app) {
       };
     }
     res.json({
-      loadAllBudgetTokens: settings.loadAllMaxTokens,
+      // What `auto` loads in full with the platform default model: the admin's
+      // cap no longer stands for it (there is none by default).
+      loadAllBudgetTokens: estimateBudgetOf(configCache.getModels()?.data, settings).budgetTokens,
       toolResultBudgetTokens: RESULT_BUDGET_TOKENS,
       projects
     });
@@ -705,10 +723,50 @@ export default function registerAdminProjectsRoutes(app) {
       })
   );
 
+  /**
+   * @swagger
+   * /api/admin/projects/{id}/items:
+   *   post:
+   *     summary: Add an item to an admin project, or up to 200 iFinder documents at once
+   *     description: >-
+   *       One item: JSON `{ kind, ref, name?, pinned? }`, or a file as multipart (`file`).
+   *       Several iFinder documents (E6): JSON `{ "items": [{ "kind": "ifinder-document",
+   *       "ref": { "documentId", "searchProfile"? } }] }` with 1 to 200 entries, handled as
+   *       `POST /api/projects/{projectId}/items` handles them: validated as a whole, looked
+   *       up in iFinder with the admin's own rights and named by their iFinder titles, the
+   *       project's item limit applied. A batch needs the admin's iFinder grant, a JSON
+   *       body and a request from iHub's own origin or one the CORS allow-list names.
+   *     tags: [Admin Projects]
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: A batch with nothing new
+   *       201:
+   *         description: >-
+   *           The item, or for a batch `{ items, added, alreadyMember, skipped }`
+   *           (`Location` is the project's items)
+   *       400:
+   *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]`)
+   *       403:
+   *         description: >-
+   *           The groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or a batch from an
+   *           origin that is not allowed (`FORBIDDEN`)
+   *       404:
+   *         description: No such admin project
+   *       413:
+   *         description: "The project has no room (`QUOTA_FILES`, `details: { limit, used }`)"
+   *       415:
+   *         description: A batch that is not a JSON body (`JSON_REQUIRED`)
+   */
   app.post(
     route('/:id/items'),
     ...gate,
     contentAdminAuth,
+    batchRequestGuard,
     async (req, res, next) => {
       if (!isMultipart(req)) return next();
       const project = await loadAdminProject(req);
@@ -720,16 +778,23 @@ export default function registerAdminProjectsRoutes(app) {
         return addUploadedItem(req, res, { project: req.project, admin: true });
       }
       const project = await loadAdminProject(req);
+      if (isBatchRequest(req)) {
+        return sendBatchAdd(req, res, {
+          project,
+          origin: 'admin',
+          location: `/api/admin/projects/${segment(project.id)}/items`
+        });
+      }
       const body = parseBody(addItemSchema, req);
-      const { item, project: stored } = await getProjectService().addItem(project.id, body, {
-        user: req.user
-      });
+      const { item, project: stored } = await countedAdd({ kind: body.kind, origin: 'admin' }, () =>
+        getProjectService().addItem(project.id, body, { user: req.user })
+      );
       logAudit({
         req,
         action: 'create',
         resource: 'projectItem',
         resourceId: project.id,
-        summary: `Added ${item.kind} item "${item.name}" to admin project "${projectName(project)}"`
+        summary: `Added ${item.kind} item "${auditItemName(item)}" to admin project "${projectName(project)}"`
       });
       sendWithLocation(
         res,
@@ -804,7 +869,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'update',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Changed ${result.item.kind} "${result.item.name || itemId}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
+      summary: `Changed ${result.item.kind} "${auditItemName(result.item, itemId)}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
     });
     res.json(serializeItem(result.item, result.project));
   });
@@ -882,7 +947,7 @@ export default function registerAdminProjectsRoutes(app) {
       await estimateProject(project, {
         user: req.user,
         language: req.user?.language || 'en',
-        budgetTokens: settings.loadAllMaxTokens,
+        ...estimateBudgetOf(configCache.getModels()?.data, settings),
         toolResultBudgetTokens: RESULT_BUDGET_TOKENS
       })
     );
@@ -900,7 +965,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'delete',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Removed ${before?.kind || 'item'} "${before?.name || itemId}" from admin project "${projectName(project)}"`
+      summary: `Removed ${before?.kind || 'item'} "${auditItemName(before, itemId)}" from admin project "${projectName(project)}"`
     });
     res.status(204).end();
   });

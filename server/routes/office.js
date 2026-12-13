@@ -12,19 +12,19 @@ import { buildServerPath } from '../utils/basePath.js';
 import { getRootDir } from '../pathUtils.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
-import { resolveOfficeJsSource, rewriteOfficeJsScriptSrc } from '../utils/officeJsSource.js';
+import { renderOfficeJsSource, resolveOfficeJsSource } from '../utils/officeJsSource.js';
 import { getOfficeJsAsset, isSafeOfficeJsAssetPath } from '../services/OfficeJsProxyService.js';
 
 /**
  * Read an add-in HTML file and point its Office.js `<script>` at the
- * configured source (Microsoft's CDN, this server's proxy or bundle, or a
- * custom URL). See `utils/officeJsSource.js` for how Office.js resolves the
+ * configured source (Microsoft's CDN, this server's proxy or a custom URL), or
+ * in Bundled mode replace it with the flag that makes the add-in import
+ * Office.js from its own build. See `utils/officeJsSource.js` for how Office.js resolves the
  * rest of the library from that one URL.
  */
 function renderOfficeHtml(filePath) {
   const html = readFileSync(filePath, 'utf-8');
-  const { scriptUrl } = resolveOfficeJsSource(configCache.getPlatform());
-  return rewriteOfficeJsScriptSrc(html, scriptUrl);
+  return renderOfficeJsSource(html, resolveOfficeJsSource(configCache.getPlatform()));
 }
 
 export default function registerOfficeRoutes(app) {
@@ -33,20 +33,13 @@ export default function registerOfficeRoutes(app) {
 
   // In production/packaged mode, serve from the built dist output (rootDir/public/office).
   // In development mode, the built output does not exist yet — serve static assets
-  // (icons, callback.html) from the client source tree instead. The HTML entry points
-  // (taskpane.html, commands.html) that need Vite processing are served natively by the
+  // (icons) from the client source tree instead. The HTML entry points (taskpane.html,
+  // commands.html, callback.html) that need Vite processing are served natively by the
   // Vite dev server at http://localhost:5173 in dev mode.
   const officePath = isDevMode
     ? path.join(rootDir, 'client', 'public', 'office')
     : path.join(rootDir, 'public', 'office');
   const officeSourceHtmlPath = isDevMode ? path.join(rootDir, 'client', 'office') : null;
-
-  // Path where @microsoft/office-js dist files live.
-  // Dev: served from the client node_modules package directly.
-  // Production: copied there by the Vite copyOfficeJsPlugin during `npm run build`.
-  const officeJsDistPath = isDevMode
-    ? path.join(rootDir, 'client', 'node_modules', '@microsoft', 'office-js', 'dist')
-    : path.join(rootDir, 'public', 'office', 'office-js');
 
   // Serve office static assets (icons, bundled JS) — always available so the
   // browser can cache icon files even when the integration is toggled.
@@ -59,17 +52,14 @@ export default function registerOfficeRoutes(app) {
     express.static(path.join(officePath, 'assets'), { maxAge: '1y', immutable: true })
   );
 
-  // Serve the Office.js library from this origin for the `proxy` and `bundled`
-  // modes, so environments that cannot reach Microsoft's CDN can still load the
-  // add-in. Mounted unconditionally: an admin can then verify the path works
-  // before switching a mode on, and Vite serves from the installed package in
-  // dev. Office.js loads every one of its other files relative to this mount.
-  const bundledOfficeJs = express.static(officeJsDistPath, { maxAge: '1y', immutable: true });
-
+  // Serve the Office.js library from this origin in `proxy` mode, so clients
+  // that cannot reach Microsoft's CDN can still load the add-in. Office.js
+  // loads every one of its other files relative to this mount. The `bundled`
+  // mode needs no mount: the add-in imports Office.js from its own build.
   app.use(buildServerPath('/office/office-js'), (req, res, next) => {
     const { mode, upstreamBaseUrl } = resolveOfficeJsSource(configCache.getPlatform());
     if (mode !== 'proxy') {
-      return bundledOfficeJs(req, res, next);
+      return next();
     }
 
     // `req.path` is relative to the mount point; strip the leading slash so the
@@ -133,9 +123,10 @@ export default function registerOfficeRoutes(app) {
   });
 
   app.get(buildServerPath('/office/callback.html'), requireOfficeEnabled, (req, res) => {
-    // callback.html is a static file; in dev mode it lives in client/public/office/
+    // In dev mode, serve the source HTML from client/office/
+    const htmlDir = isDevMode ? officeSourceHtmlPath : officePath;
     try {
-      const html = renderOfficeHtml(path.join(officePath, 'callback.html'));
+      const html = renderOfficeHtml(path.join(htmlDir, 'callback.html'));
       res.set('Content-Type', 'text/html; charset=utf-8');
       res.set('Cache-Control', 'no-cache');
       res.send(html);

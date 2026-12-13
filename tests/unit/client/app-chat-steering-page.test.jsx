@@ -77,6 +77,7 @@ jest.mock('../../../client/src/shared/hooks/useEventSource', () => ({
 const mockCapability = { persistence: true, resolving: false };
 jest.mock('../../../client/src/shared/hooks/useChats', () => ({
   __esModule: true,
+  default: () => ({ chats: [] }),
   invalidateChatsCache: jest.fn(),
   useChatPersistence: () => mockCapability.persistence,
   useChatPersistenceResolving: () => mockCapability.resolving

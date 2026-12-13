@@ -240,7 +240,7 @@ function ProjectSettingsCard({
                   : t('projects.appSelect.unavailable', '{{id}} (not available)', {
                       id: project.defaultAppId
                     })
-                : t('projects.settings.noDefaultApp', 'None — the first app is used')}
+                : t('projects.settings.noDefaultApp', 'None — the installation default is used')}
           </p>
         </ProjectPanelRow>
       )}
