@@ -200,20 +200,28 @@ contents/config/installations.json      when installed from a marketplace
 
 The package stays as it came. The admin's own changes stay where they are today, in `ui.json`. iHub layers them at runtime instead of copying the theme into `ui.json`:
 
+Token values, each later step winning over the one before:
+
 ```
 base look (intrafind.css)
   → active theme tokens (contents/themes/<id>/tokens.json)
-    → admin colours (ui.json theme.*)             admin wins over the theme
-      → imported iFinder theme (theme.imported)
+    → imported iFinder theme (theme.imported)
+      → admin colours (ui.json theme.*)           admin wins over theme and import
         → host theme (iFinder frame, live)
-          → CSS variables (theme.cssVariables)
-            → theme custom CSS (products/ihub/custom.css)
-              → admin custom CSS (ui.json customStyles.css)   admin wins again
+          → CSS variables (theme.cssVariables)    the installation's own, as today
 ```
 
-This is what lets a theme update without a merge: a new version replaces `contents/themes/<id>/`, and the admin's colours and CSS stay on top. The admin page shows, per role, which layer the value comes from ("from theme Acme Copilot", "changed here", "from iFinder").
+Style rules:
 
-The brand part works the same way. The logo fields in `ui.json` `header.logo.url` and the favicon and PWA icons default to the theme's assets when empty. An admin who set their own logo keeps it.
+```
+iHub's own styles (layered, see §6.1)
+  → theme custom CSS (products/ihub/custom.css, layer ih-theme)
+    → admin custom CSS (ui.json customStyles.css, unlayered)   admin wins again
+```
+
+The admin colours stay above the iFinder import, as today: an admin-set `primaryColor` drops the imported primary family (`PRIMARY_FAMILY` in `shared/theme/importedTheme.js`). This is what lets a theme update without a merge: a new version replaces `contents/themes/<id>/`, and the admin's colours and CSS stay on top. The admin page shows, per role, which layer the value comes from ("from theme Acme Copilot", "changed here", "from iFinder").
+
+The brand part works the same way. The logo fields in `ui.json` `header.logo.url` and the favicon and PWA icons take the theme's assets when they are empty **or still hold the shipped value** (`/icons/apps-svg-logo.svg`, `/favicon.ico` and the PWA defaults in `server/defaults/config/ui.json`), in the same way `STOCK_THEME_VALUES` treats a shipped colour as "not customised". An admin who set their own logo keeps it.
 
 ## 5. Export
 
@@ -232,10 +240,11 @@ Some brands need what tokens cannot express: a taller header, a pattern behind t
 iHub's stylesheet already uses CSS cascade layers: Tailwind v4 writes its CSS into `theme`, `base`, `components` and `utilities`. The theme's CSS goes into its own layer after them, and the protected parts get a layer before them:
 
 ```css
-@layer ih-protected, theme, base, components, utilities, ih-theme;
+@layer ih-protected, theme, base, components, utilities, ih-app, ih-theme;
 ```
 
 - **The theme beats iHub's own styles without `!important`.** A later layer wins over an earlier one, whatever the specificity, so a theme does not need selector tricks to override a utility class.
+- **iHub's own stylesheets move into a layer first.** CSS outside any layer wins over every layer, and 18 of the 19 component stylesheets under `client/src/` are unlayered today. Left as they are, they would beat the theme. Phase 1 imports them into `ih-app` (`@import … layer(ih-app)`, or a build step that wraps them). `tokens.css` and the look files can stay unlayered: they only set custom properties, and a theme sets those through `tokens.json`, not through CSS. Custom property declarations in a theme's CSS are therefore refused (§6.2).
 - **The admin's own CSS still wins.** `ui.json` `customStyles.css` stays outside any layer, and CSS outside a layer wins over every layer. An admin can correct one rule of a theme without changing the theme.
 - **The protected parts cannot be hidden.** Rules in `ih-protected` use `!important`. For `!important` declarations the layer order is reversed: the first layer wins over every later layer and over CSS outside any layer. So neither the theme nor the admin's CSS can override them (see 6.3).
 
@@ -251,6 +260,7 @@ The server parses the file with a CSS parser and writes it out again, so what it
 | `@font-face` with a source outside the package | Same; font files follow decision D5 |
 | `expression()`, `behavior`, `-moz-binding`, `javascript:` and `data:` URLs other than images | Script paths in old engines |
 | `@layer` statements that reorder the outer layers | The layer order is iHub's, not the theme's |
+| Custom property declarations (`--if-primary: …`) | Token values go into `tokens.json`, where they are checked for contrast; in a layer they would lose to the unlayered tokens anyway |
 | Selectors on `html` or `body` that set `display`, `visibility` or `content` | The whole page could be hidden |
 | More than 256 KB | A theme stylesheet is not an application |
 
