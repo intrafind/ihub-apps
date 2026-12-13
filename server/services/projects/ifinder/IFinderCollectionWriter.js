@@ -33,7 +33,7 @@
  */
 import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
-import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
+import { ifinderDocumentIdQuery, isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
 import { LockTimeoutError } from '../../../storage/errors.js';
 import iFinderService from '../../integrations/iFinderService.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, checkIFinderGrant } from '../../integrations/ifinderGrant.js';
@@ -336,14 +336,15 @@ export async function deleteCollection(user, collectionId) {
  */
 async function unreadableDocuments(user, collectionId, ids) {
   const readable = new Set();
-  // The one iFinder id rule, not `isValidId`: real ids carry `/`, `:` and `+`.
+  // The one iFinder id rule, not `isValidId`: real ids carry `/`, `:`, `+` and
+  // spaces. Each id goes into the query quoted and escaped (`ifinderDocumentIdQuery`).
   const askable = ids.filter(id => isIFinderDocumentId(id));
   for (let start = 0; start < askable.length; start += TITLE_BATCH) {
     const batch = askable.slice(start, start + TITLE_BATCH);
     let result;
     try {
       result = await iFinderService.search({
-        query: batch.map(id => `_id:"${id}"`).join(' OR '),
+        query: batch.map(id => ifinderDocumentIdQuery(id)).join(' OR '),
         chatId: `project-collection-${collectionId}`,
         user,
         maxResults: batch.length,

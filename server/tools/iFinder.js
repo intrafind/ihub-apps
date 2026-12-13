@@ -29,7 +29,8 @@ async function resolveScopedParams(params = {}) {
  * profile it ran in (`searchProfileName`), which the sources panel shows on
  * every document it found (#3056). The name comes from the user's cached
  * profile list and is read beside the call, so it adds no wait; when it is
- * unknown the result stays as it was and the panel shows the id.
+ * unknown the result stays as it was and the panel shows the id. Not for an
+ * interactive call (`progress: false`), which no run reports.
  *
  * @param {Object} params - the tool call's params
  * @param {(params: Object, scope: {fixed: boolean}) => Promise<Object>} run - the
@@ -38,6 +39,10 @@ async function resolveScopedParams(params = {}) {
  */
 async function withSearchProfileName(params, run) {
   const { scoped, fixed } = await resolveScopedParams(params);
+  // An interactive call (`progress: false`: the project picker) has no run
+  // and no sources panel to name the profile in: no profile list is read for
+  // it, which would be one more iFinder request per search.
+  if (params?.progress === false) return run(scoped, { fixed });
   const [result, names] = await Promise.all([
     run(scoped, { fixed }),
     searchProfileNames({ user: scoped.user, signal: scoped.signal })

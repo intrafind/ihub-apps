@@ -28,6 +28,8 @@ import { getProjectRepository } from '../services/projects/ProjectRepository.js'
 import { evictItemText } from '../services/knowledge/ItemTextService.js';
 import { importPendingProjects } from '../services/projects/projectImport.js';
 import {
+  budgetModelOf,
+  estimateBudgetOf,
   estimateProject,
   recommendForItem,
   recommendForProject
@@ -125,6 +127,107 @@ describe('recommendations', () => {
   });
 });
 
+describe('estimateBudgetOf: the budget of the platform default model', () => {
+  const SETTINGS = { loadAllMaxTokens: 60000 };
+
+  it('takes 40 % of the default model window when that is below the platform limit', () => {
+    const models = [
+      { id: 'small', contextWindow: 8000 },
+      { id: 'gpt-5', name: { en: 'GPT-5', de: 'GPT-5' }, default: true, contextWindow: 128000 }
+    ];
+    assert.deepEqual(estimateBudgetOf(models, SETTINGS), {
+      budgetTokens: 51200,
+      budgetModel: { id: 'gpt-5', name: { en: 'GPT-5', de: 'GPT-5' }, contextWindow: 128000 },
+      budgetLimitedBy: 'model'
+    });
+  });
+
+  it('keeps the platform limit when the default model would allow more', () => {
+    const models = [{ id: 'big', default: true, contextWindow: 1000000 }];
+    assert.deepEqual(estimateBudgetOf(models, SETTINGS), {
+      budgetTokens: 60000,
+      budgetModel: { id: 'big', name: 'big', contextWindow: 1000000 },
+      budgetLimitedBy: 'platform'
+    });
+    // Exactly at the limit, the cap is not below 40 % of the window: the model bounds it
+    // (`platform` is named only for a cap below 40 % of the window).
+    const even = estimateBudgetOf([{ id: 'even', default: true, contextWindow: 150000 }], SETTINGS);
+    assert.equal(even.budgetTokens, 60000);
+    assert.equal(even.budgetLimitedBy, 'model');
+  });
+
+  it('falls back to the platform limit without a usable default model', () => {
+    const platformOnly = { budgetTokens: 60000, budgetModel: null, budgetLimitedBy: 'platform' };
+    // No model is the default.
+    assert.deepEqual(estimateBudgetOf([{ id: 'a', contextWindow: 8000 }], SETTINGS), platformOnly);
+    // The default is switched off.
+    assert.deepEqual(
+      estimateBudgetOf(
+        [{ id: 'off', default: true, enabled: false, contextWindow: 8000 }],
+        SETTINGS
+      ),
+      platformOnly
+    );
+    // The default states no context window.
+    assert.deepEqual(estimateBudgetOf([{ id: 'nowin', default: true }], SETTINGS), platformOnly);
+    // No model list at all; without a platform limit the planner's 50 000 apply.
+    assert.deepEqual(estimateBudgetOf(undefined, SETTINGS), platformOnly);
+  });
+});
+
+describe('estimateBudgetOf: no platform cap (the default)', () => {
+  const NO_CAP = { loadAllMaxTokens: null };
+
+  it('takes 40 % of the window, however large', () => {
+    assert.deepEqual(
+      estimateBudgetOf([{ id: 'big', default: true, contextWindow: 200000 }], NO_CAP),
+      {
+        budgetTokens: 80000,
+        budgetModel: { id: 'big', name: 'big', contextWindow: 200000 },
+        budgetLimitedBy: 'model'
+      }
+    );
+    assert.equal(
+      estimateBudgetOf([{ id: 'huge', default: true, contextWindow: 1000000 }], {}).budgetTokens,
+      400000
+    );
+  });
+
+  it('assumes the 50,000-token fallback without a model or a context window', () => {
+    const fallback = { budgetTokens: 50000, budgetModel: null, budgetLimitedBy: 'fallback' };
+    assert.deepEqual(estimateBudgetOf([], {}), fallback);
+    assert.deepEqual(estimateBudgetOf(undefined, NO_CAP), fallback);
+    assert.deepEqual(estimateBudgetOf([{ id: 'nowin', default: true }], NO_CAP), fallback);
+    assert.deepEqual(estimateBudgetOf([{ id: 'a', contextWindow: 8000 }], NO_CAP), fallback);
+  });
+
+  it('names the platform only for a set cap below 40 % of the window', () => {
+    const models = [{ id: 'big', default: true, contextWindow: 200000 }];
+    assert.equal(estimateBudgetOf(models, { loadAllMaxTokens: 79999 }).budgetLimitedBy, 'platform');
+    assert.equal(estimateBudgetOf(models, { loadAllMaxTokens: 80000 }).budgetLimitedBy, 'model');
+    assert.equal(estimateBudgetOf(models, NO_CAP).budgetLimitedBy, 'model');
+  });
+});
+
+describe('budgetModelOf: the model an estimate measures against', () => {
+  const models = [
+    { id: 'off', enabled: false, default: true, contextWindow: 1000 },
+    { id: 'first', contextWindow: 8000 },
+    { id: 'second', contextWindow: 16000 }
+  ];
+
+  it('takes the enabled default model', () => {
+    assert.equal(budgetModelOf([...models, { id: 'dflt', default: true }]).id, 'dflt');
+  });
+
+  it('takes the first enabled model without a default only when asked to', () => {
+    assert.equal(budgetModelOf(models), null);
+    assert.equal(budgetModelOf(models, { firstAsFallback: true }).id, 'first');
+    assert.equal(budgetModelOf([], { firstAsFallback: true }), null);
+    assert.equal(estimateBudgetOf(models, {}, { firstAsFallback: true }).budgetModel.id, 'first');
+  });
+});
+
 describe('estimateProject', () => {
   it('counts every readable item, names the ones it cannot and recommends', async () => {
     const repository = getProjectRepository();
@@ -204,5 +307,21 @@ describe('estimateProject', () => {
     assert.equal(estimate.reason, 'comfortable');
     assert.equal(estimate.unmeasured, 0);
     assert.ok(estimate.share > 0 && estimate.share < 0.01);
+    // Without a budget source the platform limit is named.
+    assert.equal(estimate.budgetModel, null);
+    assert.equal(estimate.budgetLimitedBy, 'platform');
+  });
+
+  it('measures against the budget of the default model and names it', async () => {
+    const estimate = await estimateProject(await getProjectRepository().get('fits'), {
+      user: SYSTEM,
+      ...estimateBudgetOf([{ id: 'small', default: true, contextWindow: 1000 }], {
+        loadAllMaxTokens: 50000
+      })
+    });
+    assert.equal(estimate.budgetTokens, 400);
+    assert.deepEqual(estimate.budgetModel, { id: 'small', name: 'small', contextWindow: 1000 });
+    assert.equal(estimate.budgetLimitedBy, 'model');
+    assert.equal(estimate.share, estimate.tokens / 400);
   });
 });

@@ -23,6 +23,7 @@ import ifinderFiles from '../services/integrations/protocols/native/connectors/i
 import iFinderTokenProvider from '../services/integrations/iFinderTokenProvider.js';
 import iFinderService, { hitIsDocument } from '../services/integrations/iFinderService.js';
 import { installationsFor } from './helpers/installedIFinder.js';
+import { idsOfQuery } from './helpers/ifinderIdQuery.js';
 
 const GRANTED = {
   id: 'user-ada',
@@ -50,7 +51,7 @@ function standIn(req, res) {
   const url = new URL(req.url, 'http://stand-in');
   requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
   if (url.pathname === '/internal-api/v2/search') {
-    const asked = /_id:"([^"]+)"/.exec(url.searchParams.get('sSearchTerm') || '')?.[1];
+    const asked = idsOfQuery(url.searchParams.get('sSearchTerm') || '')?.[0];
     const named = hit.id === 'asked' ? asked : hit.id;
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
@@ -191,7 +192,7 @@ describe('Given the link search answers with a hit, when the hit names its id, t
       );
       assert.deepEqual(
         linkSearches().map(entry => entry.query.sSearchTerm),
-        ['_id:"doc-a"'],
+        ['_id:"doc\\-a"'],
         `hit id ${named}`
       );
       // The files connector follows the hit's access link to the document.

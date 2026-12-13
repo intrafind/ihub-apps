@@ -34,6 +34,17 @@ import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/command
  */
 
 const NAME_PREFIX = 'E2E UA';
+
+/**
+ * A problem body as text, without its `requestId`: every answer names its own
+ * request, so two refusals are the same answer when everything else matches,
+ * byte for byte and in the same order.
+ */
+async function sameAnswerText(response) {
+  const { requestId, ...rest } = JSON.parse(await response.text());
+  expect(typeof requestId).toBe('string');
+  return JSON.stringify(rest);
+}
 const here = path.dirname(fileURLToPath(import.meta.url));
 const EN = JSON.parse(
   fs.readFileSync(path.join(here, '..', '..', 'shared', 'i18n', 'en.json'), 'utf8')
@@ -420,7 +431,7 @@ test.describe('Personal apps', () => {
       const unknown = await owner.api.get(`/api/apps/uap_${'0'.repeat(32)}`);
       const own = await owner.api.get(`/api/apps/${app.id}`);
       expect(own.status()).toBe(404);
-      expect(await own.text()).toBe(await unknown.text());
+      expect(await sameAnswerText(own)).toBe(await sameAnswerText(unknown));
       const listed = await owner.api.get('/api/apps?scope=personal');
       expect(await listed.json()).toEqual({ items: [], nextCursor: null });
       const create = await owner.api.post('/api/apps', { data: { language: 'en' } });
@@ -587,7 +598,7 @@ test.describe('Personal apps', () => {
     const denied = await cleo.api.get(`/api/apps/${app.id}`);
     const unknown = await cleo.api.get(`/api/apps/${unknownId}`);
     expect(denied.status()).toBe(404);
-    expect(await denied.text()).toBe(await unknown.text());
+    expect(await sameAnswerText(denied)).toBe(await sameAnswerText(unknown));
     const answers = [];
     cleo.page.on('response', response => {
       if (new URL(response.url()).pathname === `/api/apps/${app.id}`)

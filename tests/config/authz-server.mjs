@@ -159,8 +159,8 @@ const PUBLIC_MODELS = ['e2e-stub'];
 const PUBLIC_PROMPTS = [];
 // No global skill for carol (and anonymous): the secret skill is one of them.
 const PUBLIC_SKILLS = [];
-// No iFinder for carol: her groups grant the integrations anonymous visitors
-// get, so the iFinder project pickers refuse her (`INTEGRATION_GATED`).
+// No iFinder for carol: her groups grant only the integrations anonymous
+// visitors get.
 const PUBLIC_INTEGRATIONS = ['ihub', 'type:web-search'];
 const groupsPath = contents('config', 'groups.json');
 const groups = readJson(groupsPath);

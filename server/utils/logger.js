@@ -403,6 +403,10 @@ function mergeRequestContext(logData) {
   if (!ctx) return logData;
 
   const merged = { ...logData };
+  // The id a user quotes from `X-Request-Id` or a problem body's `requestId`.
+  if (typeof ctx.requestId === 'string' && merged.requestId === undefined) {
+    merged.requestId = ctx.requestId;
+  }
   for (const [field, value] of Object.entries(userLogFields(ctx.userId))) {
     if (merged[field] === undefined) merged[field] = value;
   }

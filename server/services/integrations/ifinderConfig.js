@@ -33,6 +33,31 @@ export const IFINDER_DEFAULT_ENDPOINTS = Object.freeze({
   facets: '/public-api/retrieval/api/v1/search-profiles/{profileId}/facets/{facetId}/_search'
 });
 
+/**
+ * The longest an interactive iFinder call may take (the project picker, the
+ * browser; plan 4.5): someone is waiting for the answer, and the client gives
+ * up after 30 seconds. A code constant, not a setting (D-9); tool and item
+ * reads keep the installation's `timeout`.
+ */
+export const IFINDER_INTERACTIVE_TIMEOUT_MS = 10000;
+
+/**
+ * The deadline of an interactive iFinder call: the installation's timeout,
+ * but at most {@link IFINDER_INTERACTIVE_TIMEOUT_MS}.
+ *
+ * @param {{timeout?: number}} [cfg] - The iFinder configuration; the installed one by default.
+ * @returns {number} milliseconds
+ *
+ * @example
+ * interactiveTimeoutMs({ timeout: 30000 }); // 10000
+ */
+export function interactiveTimeoutMs(cfg = getIFinderConfig()) {
+  const configured = Number(cfg?.timeout);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.min(configured, IFINDER_INTERACTIVE_TIMEOUT_MS)
+    : IFINDER_INTERACTIVE_TIMEOUT_MS;
+}
+
 /** An installation of `integrations.json` by id, or null. */
 export function installedInstance(id, definitionId) {
   const installed = configCache.getIntegrations?.()?.data?.installed;

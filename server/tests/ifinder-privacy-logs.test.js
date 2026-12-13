@@ -52,6 +52,14 @@ const { default: iFinderService } = await import('../services/integrations/iFind
 const { getItemText } = await import('../services/knowledge/ItemTextService.js');
 const { getProjectRepository } = await import('../services/projects/ProjectRepository.js');
 const { auditItemName } = await import('../services/projects/projectAudit.js');
+const { resolveToolSearchProfile } =
+  await import('../services/integrations/scopes/iFinderScopes.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const browser = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+/** A search of the iFinder browser (E3) as Ada; it replaced the project picker (S6c). */
+const browserSearch = q => post(browser.url, '/documents/_search', { q }, { 'x-test-user': 'ada' });
 
 // --- the stand-in iFinder -----------------------------------------------------
 
@@ -130,7 +138,6 @@ function leaks() {
 }
 
 const route = {
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
   create: h.handlersFor('post', '/api/projects'),
   addItem: h.handlersFor('post', '/api/projects/:projectId/items')
 };
@@ -145,6 +152,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   stopObserving?.();
+  await browser.close();
   for (const level of LEVELS) logger[level] = originalLogger[level];
   server.closeAllConnections?.();
   await new Promise(resolve => server.close(resolve));
@@ -187,9 +195,9 @@ async function projectWithSavedSearch() {
 }
 
 describe('Given a sentinel query, when a search succeeds, fails with 400 and fails with 500, and a saved search misses, then no log record at any level, no progress event and no error `detail` contains the sentinel', () => {
-  test('a search that succeeds, through the picker and the iFinder service', async () => {
-    const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
-    expect(picked.statusCode).toBe(200);
+  test('a search that succeeds, through the iFinder browser and the iFinder service', async () => {
+    const picked = await browserSearch(QUERY_SENTINEL);
+    expect(picked.status).toBe(200);
     expect(picked.body.items).toHaveLength(1);
 
     const found = await iFinderService.search({
@@ -208,8 +216,8 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     'a search iFinder answers with %i and a body echoing the terms',
     async status => {
       searchMode = status;
-      const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
-      expect(picked.statusCode).toBeGreaterThanOrEqual(400);
+      const picked = await browserSearch(QUERY_SENTINEL);
+      expect(picked.status).toBeGreaterThanOrEqual(400);
       expect(sentinelsIn(picked.body)).toEqual([]);
       expect(sentinelsIn(picked.body.detail)).toEqual([]);
 
@@ -228,24 +236,36 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     }
   );
 
-  test.each([
-    ['finds nothing', 'empty', 'SOURCE_GONE'],
-    ['is answered with 500', 500, null]
-  ])('a saved search that %s, read for a chat', async (_label, mode, code) => {
+  test('a saved search that finds nothing, read for a chat, reads as an empty text (no matches now)', async () => {
     const { project, item } = await projectWithSavedSearch();
-    searchMode = mode;
-    let thrown;
-    try {
-      await getItemText(project, item, { user: ADA, chatId: 'chat-privacy', language: 'en' });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(Error);
-    if (code) expect(thrown.code).toBe(code);
-    expect(sentinelsIn({ message: thrown.message, code: thrown.code })).toEqual([]);
-    expect(records.some(entry => entry.level === 'warn')).toBe(true);
+    searchMode = 'empty';
+    const read = await getItemText(project, item, {
+      user: ADA,
+      chatId: 'chat-privacy',
+      language: 'en'
+    });
+    expect(read.text).toBe('');
     expect(leaks()).toEqual([]);
   });
+
+  test.each([['is answered with 500', 500, 'SOURCE_FAILED']])(
+    'a saved search that %s, read for a chat',
+    async (_label, mode, code) => {
+      const { project, item } = await projectWithSavedSearch();
+      searchMode = mode;
+      let thrown;
+      try {
+        await getItemText(project, item, { user: ADA, chatId: 'chat-privacy', language: 'en' });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(Error);
+      expect(thrown.code).toBe(code);
+      expect(sentinelsIn({ message: thrown.message, code: thrown.code })).toEqual([]);
+      expect(records.some(entry => entry.level === 'warn')).toBe(true);
+      expect(leaks()).toEqual([]);
+    }
+  );
 
   test('a saved search added to a project is audited by its kind, not by its terms', async () => {
     const created = await h.drive(route.create, {
@@ -278,16 +298,63 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     expect(searching).toEqual([
       {
         level: 'debug',
-        args: ['Searching in profile', expect.objectContaining({ profileId: 'standard' })]
+        args: ['Searching in profile', expect.objectContaining({ queryLength: 'lease'.length })]
       }
     ]);
     expect(serialized(searching)).not.toContain(LOGIN_ID);
     expect(searching[0].args[1]).not.toHaveProperty('userId');
+    // No profile id on a log line either (plan 4.8, control C21).
+    expect(searching[0].args[1]).not.toHaveProperty('profileId');
   });
 
   test('the e-mail the iFinder token is issued for is never logged', async () => {
     await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
     const sentTo = records.filter(entry => serialized(entry.args).includes(EMAIL));
     expect(sentTo).toEqual([]);
+  });
+});
+
+describe('Given a sentinel search profile, when the iFinder service searches, reads a document and reads facet values, then no log line at any level holds the profile id (plan 4.8, C21, security review L2)', () => {
+  const PROFILE_SENTINEL = 'zq-sentinel-profile-41b9';
+  const profileLeaks = () =>
+    records.filter(entry => serialized(entry.args).includes(PROFILE_SENTINEL));
+
+  beforeEach(() => {
+    h.setPlatform({
+      iFinder: { baseUrl: STAND_IN_URL, defaultSearchProfile: PROFILE_SENTINEL }
+    });
+  });
+
+  test('Given a search that succeeds and one iFinder answers with 500, when they run, then no log line holds the profile', async () => {
+    await iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA });
+    searchMode = 500;
+    await expect(
+      iFinderService.search({ query: 'lease', chatId: 'chat-privacy', user: ADA })
+    ).rejects.toThrow();
+    expect(records.length).toBeGreaterThan(0);
+    expect(profileLeaks()).toEqual([]);
+  });
+
+  test('Given a document read and a facet value read, when they run, then no log line holds the profile', async () => {
+    await iFinderService.getContent({ documentId: 'doc-1', chatId: 'chat-privacy', user: ADA });
+    await iFinderService
+      .getFacetValues({ facet: 'author', chatId: 'chat-privacy', user: ADA })
+      .catch(() => {});
+    expect(records.length).toBeGreaterThan(0);
+    expect(profileLeaks()).toEqual([]);
+  });
+
+  test('Given a chat bound to the profile and a model that names another, when the tool resolves the profile, then the debug line names neither', async () => {
+    const OTHER = 'zq-sentinel-profile-model-77d0';
+    const resolved = await resolveToolSearchProfile({
+      searchProfile: OTHER,
+      integrationScopes: { ifinder: PROFILE_SENTINEL },
+      user: ADA
+    });
+    expect(resolved.searchProfile).toBe(PROFILE_SENTINEL);
+    const line = records.find(entry => String(entry.args[0]).startsWith('The model named'));
+    expect(line).toBeDefined();
+    expect(profileLeaks()).toEqual([]);
+    expect(serialized(records)).not.toContain(OTHER);
   });
 });

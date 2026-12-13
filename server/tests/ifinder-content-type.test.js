@@ -32,6 +32,7 @@ import iFinderService from '../services/integrations/iFinderService.js';
 import filesRoutes from '../routes/integrations/files.js';
 import errorHandler from '../middleware/errorHandler.js';
 import { installationsFor } from './helpers/installedIFinder.js';
+import { idsOfQuery } from './helpers/ifinderIdQuery.js';
 import {
   isActiveContentType,
   isInlineContentType,
@@ -99,7 +100,7 @@ function standIn(req, res) {
   const url = new URL(req.url, 'http://stand-in');
   requests.push({ path: url.pathname, query: Object.fromEntries(url.searchParams) });
   if (url.pathname === '/internal-api/v2/search') {
-    const id = /_id:"([^"]+)"/.exec(url.searchParams.get('sSearchTerm') || '')?.[1];
+    const id = idsOfQuery(url.searchParams.get('sSearchTerm') || '')?.[0];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({
@@ -192,10 +193,16 @@ describe('Given iFinder returns `text/html` with a script for a document, when i
     assert.equal(res.headers['x-content-type-options'], 'nosniff');
     assert.match(res.headers['content-security-policy'], /sandbox/);
     assert.match(res.headers['content-security-policy'], /default-src 'none'/);
-    // The document was fetched through its access link, as before.
+    // The request names no profile, so the user's profile list is read once
+    // for the default (2026-12-05 order); then the document is fetched through
+    // its access link, as before.
     assert.deepEqual(
-      requests.map(entry => entry.path),
-      ['/internal-api/v2/search', '/internal-api/v2/docs']
+      requests.map(entry => [entry.path, entry.query.action ?? null]),
+      [
+        ['/internal-api/v2/search', 'getconfiguration'],
+        ['/internal-api/v2/search', 'search'],
+        ['/internal-api/v2/docs', null]
+      ]
     );
   });
 

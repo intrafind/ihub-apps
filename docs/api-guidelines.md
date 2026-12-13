@@ -118,6 +118,7 @@ Every `4xx` and `5xx` response is `application/problem+json` as defined by
 | `code`    | yes    | The registry code of `shared/apiErrors.js`. The client picks its message with the i18n key `apiErrors.<code>`.                        |
 | `details` | no     | A plain object: the interpolation parameters of the client's message. It never holds `code`.                                          |
 | `errors`  | no     | Validation failures only: `[{ "pointer": "/prompt/en", "code": "REQUIRED", "message": "…" }]`, `pointer` being an RFC 6901 JSON Pointer. |
+| `requestId` | no   | The request's id, equal to the `X-Request-Id` response header and to the `requestId` of its log lines. Set by the error middleware; a handler never sets it. |
 
 - **A client branches on `code`**, never on `status` alone and never on text.
 - **Validation failure:** `400`, `code: "VALIDATION_FAILED"`, one entry in `errors` per problem, all of them at once.
@@ -181,6 +182,8 @@ GET /api/conversations?limit=50&cursor=eyJ…&status=active
 - **`Idempotency-Key`** on a `POST` that must not run twice on a retry (it creates something that costs money or
   sends something to a person). The server remembers the key for 24 hours; the same key with a different body is `400`.
 - **`Retry-After`** on `429` and on `503` when the time is known.
+- **`X-Request-Id`** on every response, minted by the server (`server/middleware/setup.js`); the same id is the
+  `requestId` of a problem body and of the request's log lines. An inbound `X-Request-Id` is not echoed.
 - **`Deprecation` and `Sunset`** (RFC 9745 / RFC 8594) on an endpoint that is going away, see below.
 - **`Location`** on `201` and `202`.
 

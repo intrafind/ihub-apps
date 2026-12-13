@@ -39,6 +39,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { idsOfQuery } from './ifinderIdQuery.js';
 
 const COLLECTIONS = '/public-api/smart-collections/api/v1/smart-collections';
 const RETRIEVAL = '/public-api/retrieval/api/v1/search-profiles/';
@@ -336,20 +337,28 @@ export async function startMockIFinder({ tls } = {}) {
         if (rest[1] === '_search' && req.method === 'POST') {
           const query = String(entry.body?.query?.query || '');
           // A free-text query (the document picker) matches titles and content; an
-          // id query (`_id:"a" OR _id:"b"`) names the documents asked for.
-          const ids = query.includes('_id:')
-            ? [...query.matchAll(/_id:"([^"]+)"/g)].map(match => match[1])
-            : [...state.documents.entries()]
-                .filter(([, document]) =>
-                  query
-                    .toLowerCase()
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .every(term =>
-                      `${document.title} ${document.content}`.toLowerCase().includes(term)
-                    )
+          // id query (`_id:"a" OR _id:"b\-c"`) names the documents asked for, read
+          // as iFinder's parser reads it (`ifinderIdQuery.js`). An id query that
+          // does not parse is what an id breaking out of its phrase looks like:
+          // it is answered as iFinder answers an injected `*:*`, with every
+          // document, so a test sees the widening (`entry.widened`).
+          const asked = query.includes('_id:') ? idsOfQuery(query) : null;
+          if (query.includes('_id:') && !asked) entry.widened = true;
+          let ids;
+          if (asked) {
+            ids = asked;
+          } else if (entry.widened) {
+            ids = [...state.documents.keys()];
+          } else {
+            const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+            ids = [...state.documents.entries()]
+              .filter(([, document]) =>
+                terms.every(term =>
+                  `${document.title} ${document.content}`.toLowerCase().includes(term)
                 )
-                .map(([id]) => id);
+              )
+              .map(([id]) => id);
+          }
           entry.ids = ids;
           const size = Number(url.searchParams.get('size') ?? 10);
           const hits = ids
@@ -367,10 +376,11 @@ export async function startMockIFinder({ tls } = {}) {
           return send(res, 200, { results: hits, metadata: { total_hits: hits.length, took: 1 } });
         }
         if (rest[1] === 'docs' && req.method === 'GET') {
-          const document = visibleTo(decodeURIComponent(rest[2]), sub);
+          const id = decodeURIComponent(rest[2]);
+          const document = visibleTo(id, sub);
           if (!document) return send(res, 404);
           return send(res, 200, {
-            document: { id: rest[2], title: document.title, content: document.content },
+            document: { id, title: document.title, content: document.content },
             metadata: { took: 1 }
           });
         }

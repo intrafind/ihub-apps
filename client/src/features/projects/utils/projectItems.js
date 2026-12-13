@@ -56,8 +56,7 @@ export const CLOUD_PROVIDER_TYPE_BY_KIND = Object.freeze({
  * tab creates; the text tab writes an `upload` item from pasted text.
  *
  * Two optional static flags shape the dialog around a tab
- * (`utils/itemDialogLayout.js`); no tab sets them yet, the iFinder browser
- * (S6b PR 2) will set both:
+ * (`utils/itemDialogLayout.js`); the iFinder browser's tab sets both:
  * - `wide: true` — the dialog becomes the wide sheet (`itemDialogModalSizing`);
  * - `ownsUsage: true` — the tab shows the project's usage itself (in its
  *   footer, with what it has selected as the pending segment), so the dialog
@@ -70,8 +69,17 @@ export const ITEM_DIALOG_TABS = Object.freeze([
   { id: 'text', kind: 'upload' },
   { id: 'url', kind: 'url' },
   { id: 'page', kind: 'page' },
-  { id: 'ifinder-document', kind: 'ifinder-document' },
-  { id: 'ifinder-query', kind: 'ifinder-query' },
+  // The iFinder browser (S6c): search, select and add documents, or keep the
+  // search (S7). It replaced the two old tabs (one document, one saved
+  // search); a saved search is also edited in it ("Edit search").
+  // `kind` decides whether the tab is offered; `kinds` lists what it stands for.
+  {
+    id: 'ifinder',
+    kind: 'ifinder-document',
+    kinds: ['ifinder-document', 'ifinder-query'],
+    wide: true,
+    ownsUsage: true
+  },
   ...CLOUD_ITEM_KINDS.map(kind => ({ id: kind, kind })),
   { id: PROJECT_ITEM_KIND, kind: PROJECT_ITEM_KIND }
 ]);
@@ -83,6 +91,7 @@ const KIND_ICONS = Object.freeze({
   url: 'link',
   'web-file': 'document-text',
   page: 'document-text',
+  ifinder: 'magnifying-glass',
   'ifinder-document': 'magnifying-glass',
   'ifinder-query': 'magnifying-glass',
   office365: 'cloud',
@@ -310,10 +319,11 @@ export function textOf(value) {
  *
  * @param {string} tabId - One of {@link ITEM_DIALOG_TABS}.
  * @param {{name?: string, pinned?: boolean, text?: string, url?: string,
- *   pageId?: string, language?: string, documentId?: string, query?: string}} draft
+ *   pageId?: string, language?: string, query?: string, searchProfile?: string}} draft
  * @returns {{body: Object|null, error: null|string}} The body, or an error code
- *   (`textRequired`, `urlInvalid`, `pageRequired`, `documentRequired`,
- *   `queryRequired`, `unsupported`).
+ *   (`textRequired`, `urlInvalid`, `pageRequired`, `queryRequired`, `unsupported`).
+ *   iFinder documents are not built here: the iFinder browser sends them as one
+ *   batch (`addProjectItems`).
  *
  * @example
  * buildItemRequest('url', { url: 'https://example.com' })
@@ -340,19 +350,6 @@ export function buildItemRequest(tabId, draft = {}) {
       const ref = { pageId, ...(draft.language ? { language: draft.language } : {}) };
       return { body: { kind: 'page', ref, ...common }, error: null };
     }
-    case 'ifinder-document': {
-      const documentId = (draft.documentId || '').trim();
-      if (!documentId) return fail('documentRequired');
-      const searchProfile = (draft.searchProfile || '').trim();
-      return {
-        body: {
-          kind: 'ifinder-document',
-          ref: { documentId, ...(searchProfile ? { searchProfile } : {}) },
-          ...common
-        },
-        error: null
-      };
-    }
     case 'ifinder-query': {
       const query = (draft.query || '').trim();
       if (!query) return fail('queryRequired');
@@ -372,29 +369,69 @@ export function buildItemRequest(tabId, draft = {}) {
 }
 
 /**
- * The kinds of item whose reference can be changed after it was added: the
- * link kinds, whose content stays where it is (a URL, an iHub page, an iFinder
- * document or search). An uploaded or written document has no reference to
- * change, a cloud document and a document linked from another project are
- * picked again instead. Every item can still be edited for its name and its
- * "For the AI" setting.
+ * The kinds of item whose reference the edit dialog changes: a URL and an
+ * iHub page, whose content stays where it is. An uploaded or written document
+ * has no reference to change, a cloud document and a document linked from
+ * another project are picked again instead, a linked iFinder document is added
+ * again through the iFinder browser (S6c), and a saved iFinder search is
+ * edited in the iFinder browser ("Edit search", S7; {@link SAVED_SEARCH_KIND}).
+ * Every item can still be edited for its name and its "For the AI" setting.
  */
-export const EDITABLE_ITEM_KINDS = Object.freeze([
-  'url',
-  'page',
-  'ifinder-document',
-  'ifinder-query'
-]);
+export const EDITABLE_ITEM_KINDS = Object.freeze(['url', 'page']);
+
+/** The kind of a saved iFinder search, whose reference the iFinder browser edits (S7). */
+export const SAVED_SEARCH_KIND = 'ifinder-query';
 
 /**
- * Whether an item's reference can be changed, not only its name and its
- * "For the AI" setting.
+ * Whether an item's reference can be changed in the edit dialog, not only its
+ * name and its "For the AI" setting.
  *
  * @param {{kind?: string}|null|undefined} item
  * @returns {boolean}
  */
 export function isEditableItem(item) {
   return EDITABLE_ITEM_KINDS.includes(item?.kind);
+}
+
+/**
+ * Whether an item is a saved iFinder search, edited in the iFinder browser.
+ *
+ * @param {{kind?: string}|null|undefined} item
+ * @returns {boolean}
+ */
+export function isSavedSearchItem(item) {
+  return item?.kind === SAVED_SEARCH_KIND;
+}
+
+/**
+ * Whether two values of a reference are the same: scalars by value, lists
+ * and objects member by member, whatever the order of an object's keys (a
+ * saved search's `filters` are a list of objects, which `===` never finds
+ * equal).
+ *
+ * @param {unknown} a
+ * @param {unknown} b
+ * @returns {boolean}
+ *
+ * @example
+ * sameRefValue([{ facet: 'a', values: ['x'] }], [{ values: ['x'], facet: 'a' }]); // true
+ */
+export function sameRefValue(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((entry, index) => sameRefValue(entry, b[index]))
+    );
+  }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = Object.keys(a).filter(key => a[key] !== undefined);
+    const other = Object.keys(b).filter(key => b[key] !== undefined);
+    return keys.length === other.length && keys.every(key => sameRefValue(a[key], b[key]));
+  }
+  return false;
 }
 
 /**
@@ -416,21 +453,22 @@ export function draftFromItem(item) {
     pageId: ref.pageId || '',
     language: ref.language || '',
     documentId: ref.documentId || '',
-    documentTitle: item?.name || '',
-    searchProfile: ref.searchProfile || '',
-    query: ref.query || ''
+    documentTitle: item?.name || ''
   };
 }
 
 /**
  * What to send for an edited item: the name when it changed, the "For the AI"
- * setting when it changed, and — for the link kinds — the reference when it
- * did. The server replaces the reference as sent, so the fields the pickers do
- * not show (a content limit, a result count) are carried over from the stored
- * reference. The reference of any other kind is left alone.
+ * setting when it changed, and the reference when it did. The reference
+ * comes from the edit dialog's pickers for a URL or an iHub page, and from
+ * the iFinder browser for a saved search (`draft.searchRef`, the whole
+ * reference `savedSearchRefOf` built). The server replaces the reference as
+ * sent, so the fields the pickers do not show (a content limit) are carried
+ * over from the stored reference. References are compared member by member
+ * ({@link sameRefValue}): an unchanged saved search with filters sends nothing.
  *
  * @param {{kind: string, name?: string, ref?: Object}} item
- * @param {Object} draft - The edit dialog's draft.
+ * @param {Object} draft - The edit dialog's draft, or `{ name, searchRef }` of the browser.
  * @returns {{changes: Object|null, error: string|null}} `changes` is `null` when
  *   nothing differs; `error` is a validation code (see `buildItemRequest`).
  *
@@ -446,29 +484,18 @@ export function buildItemChanges(item, draft) {
   const aiAccess = draft.aiAccess || aiAccessOf(item);
   if (aiAccess !== aiAccessOf(item)) Object.assign(changes, aiAccessChange(aiAccess));
 
-  if (isEditableItem(item)) {
+  let ref = null;
+  if (isSavedSearchItem(item) && draft.searchRef && typeof draft.searchRef === 'object') {
+    ref = draft.searchRef;
+  } else if (isEditableItem(item)) {
     const { body, error } = buildItemRequest(item.kind, { ...draft, name: '' });
-    // A search migrated from a source that let the model supply the query has an
-    // empty one, which the server accepts: it stays empty unless one is typed.
-    const keepsEmptyQuery =
-      error === 'queryRequired' && item.kind === 'ifinder-query' && !item.ref?.query;
-    if (error && !keepsEmptyQuery) return { changes: null, error };
-    const searchProfile = (draft.searchProfile || '').trim();
-    const picked = keepsEmptyQuery
-      ? { query: '', ...(searchProfile ? { searchProfile } : {}) }
-      : body.ref;
-    // The profile and the language are optional: an emptied one is dropped.
+    if (error) return { changes: null, error };
+    // The language is optional: an emptied one is dropped.
     const kept = { ...item.ref };
-    delete kept.searchProfile;
     delete kept.language;
-    const ref = { ...kept, ...picked };
-    // The values of a reference are scalars: equal keys with equal values.
-    const stored = item.ref || {};
-    const keys = Object.keys(ref);
-    const same =
-      keys.length === Object.keys(stored).length && keys.every(key => ref[key] === stored[key]);
-    if (!same) changes.ref = ref;
+    ref = { ...kept, ...body.ref };
   }
+  if (ref && !sameRefValue(ref, item.ref || {})) changes.ref = ref;
   return { changes: Object.keys(changes).length > 0 ? changes : null, error: null };
 }
 
@@ -508,30 +535,67 @@ export function buildUrlItemRequests(pages, { pinned = false } = {}) {
 }
 
 /**
- * Whether `count` more items fit the project's item quota.
+ * The share of `limits.maxFiles` a project's usage takes: `usage.weight` as
+ * the server reports it (a saved iFinder search weighs its `maxResults` hits,
+ * every other item one), 0 without one. `usage.items` is the plain count the
+ * cards show and is never compared with the limit.
+ *
+ * @param {{weight?: number}|null|undefined} usage - The project's `usage`.
+ * @returns {number}
+ *
+ * @example
+ * usedItemWeight({ items: 5, weight: 100, bytes: 0 }); // 100
+ */
+export function usedItemWeight(usage) {
+  return Number.isFinite(usage?.weight) ? usage.weight : 0;
+}
+
+/** What a saved iFinder search reads, and weighs, when it names no `maxResults` (D-4). */
+export const DEFAULT_SAVED_SEARCH_WEIGHT = 10;
+
+/**
+ * The share of the item quota one item takes, as the server counts it
+ * (`itemQuotaWeight`, D-4): a saved iFinder search weighs the documents it
+ * reads (`ref.maxResults`, 10 without one), every other item one.
+ *
+ * @param {{kind?: string, ref?: {maxResults?: number}}|null|undefined} item
+ * @returns {number}
+ *
+ * @example
+ * itemWeightOf({ kind: 'ifinder-query', ref: { maxResults: 20 } }); // 20
+ * itemWeightOf({ kind: 'url', ref: { url: 'https://a.example' } }); // 1
+ */
+export function itemWeightOf(item) {
+  if (item?.kind !== SAVED_SEARCH_KIND) return 1;
+  const maxResults = item.ref?.maxResults;
+  return Number.isInteger(maxResults) && maxResults > 0 ? maxResults : DEFAULT_SAVED_SEARCH_WEIGHT;
+}
+
+/**
+ * Whether `count` more items, of one each, fit the project's item quota.
  *
  * @param {number} count
  * @param {{limits?: {maxFiles?: number}}|null} config
- * @param {{items?: number}|null} usage
+ * @param {{weight?: number}|null} usage - The project's usage; its `weight` is measured.
  * @returns {null|'quotaFiles'}
  */
 export function validateItemCount(count, config, usage) {
   const maxFiles = config?.limits?.maxFiles;
-  if (Number.isFinite(maxFiles) && (usage?.items || 0) + count > maxFiles) return 'quotaFiles';
+  if (Number.isFinite(maxFiles) && usedItemWeight(usage) + count > maxFiles) return 'quotaFiles';
   return null;
 }
 
 /**
- * How many more items the project takes: `Infinity` without a limit.
+ * How many more items of one each the project takes: `Infinity` without a limit.
  *
  * @param {{limits?: {maxFiles?: number}}|null} config
- * @param {{items?: number}|null} usage
+ * @param {{weight?: number}|null} usage - The project's usage; its `weight` is measured.
  * @returns {number}
  */
 export function remainingItemSlots(config, usage) {
   const maxFiles = config?.limits?.maxFiles;
   if (!Number.isFinite(maxFiles)) return Infinity;
-  return Math.max(0, maxFiles - (usage?.items || 0));
+  return Math.max(0, maxFiles - usedItemWeight(usage));
 }
 
 /**
@@ -742,7 +806,8 @@ export function validateUpload(file, config) {
  *
  * @param {Array<File>} files
  * @param {{limits?: {maxFileBytes?: number, maxFiles?: number, maxProjectBytes?: number}}|null} config
- * @param {{items?: number, bytes?: number}|null} usage - The project's current usage.
+ * @param {{weight?: number, bytes?: number}|null} usage - The project's current usage;
+ *   its `weight` is measured against `maxFiles`, each file adds one.
  * @returns {null|'fileRequired'|'fileTooLarge'|'quotaFiles'|'quotaProjectBytes'}
  */
 export function validateUploads(files, config, usage) {
@@ -753,7 +818,7 @@ export function validateUploads(files, config, usage) {
     if (error) return error;
   }
   const limits = config?.limits || {};
-  const usedItems = usage?.items || 0;
+  const usedItems = usedItemWeight(usage);
   if (Number.isFinite(limits.maxFiles) && usedItems + list.length > limits.maxFiles) {
     return 'quotaFiles';
   }

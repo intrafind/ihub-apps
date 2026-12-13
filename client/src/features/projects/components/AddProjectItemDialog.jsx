@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import {
   CLOUD_ITEM_KINDS,
   PROJECT_ITEM_KIND,
+  SAVED_SEARCH_KIND,
   buildItemDialogTabs,
   kindIcon,
   localizedText,
@@ -29,6 +30,14 @@ import ProjectUsageBar from './ProjectUsageBar';
 // The cloud tab pulls in the cloud file browsers; load it only when a cloud
 // tab is opened (the admin editor never offers one).
 const CloudItemTab = lazy(() => import('./item-dialog/CloudItemTab'));
+// The iFinder browser is a chunk of its own (≤ 45 KB gzip): loaded when its tab opens.
+const IFinderItemTab = lazy(() => import('./item-dialog/IFinderItemTab'));
+
+/** Id of the iFinder browser's tab (`ITEM_DIALOG_TABS`). */
+const IFINDER_TAB_ID = 'ifinder';
+
+/** The kinds whose tabs "Edit search" offers: the iFinder browser's. */
+const EDIT_SEARCH_KINDS = Object.freeze(['ifinder-document']);
 
 /** Id of the heading that names the dialog. */
 const TITLE_ID = 'add-project-item-title';
@@ -49,6 +58,30 @@ const TAB_FOCUS_RING =
 
 /** The title's text colour, as on main: the Modal's panel keeps its fixed white / gray-800. */
 const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
+/** Secondary text on the dialog's fixed surface (Modal: white, gray-800). */
+const SECONDARY_TEXT = 'text-gray-600 dark:text-gray-400';
+/** A tab's loading line on the dialog's fixed surface. */
+const LOADING_CLASS = 'px-6 py-4 text-sm text-gray-500 dark:text-gray-400';
+
+/**
+ * The dialog's close button (✕). In the DOM it follows the title and comes
+ * before the kind tabs, so Tab goes from the selected tab straight into the
+ * tab panel (WAI-ARIA tabs pattern), and it keeps its place when the header
+ * collapses (`compact`), so focus on it survives the collapse. Expanded it
+ * sits in the panel's top right corner, beside the title (which keeps room
+ * for it); collapsed it is shown at the end of the row (`order-last`), after
+ * the tabs.
+ *
+ * @param {boolean} compact - The header is one 44 px row.
+ * @param {boolean} alone - No tab list in the row: the button takes the free space on its left.
+ * @returns {string}
+ */
+function closeButtonClassName(compact, alone) {
+  const place = compact
+    ? `order-last shrink-0 ${alone ? 'ml-auto' : ''}`
+    : 'absolute top-4 right-4';
+  return `${place} inline-flex items-center justify-center rounded-md p-1.5 ${SECONDARY_TEXT} hover:bg-subtle ${TAB_FOCUS_RING} pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+}
 
 /**
  * @typedef {Object} ProjectItemApi
@@ -56,9 +89,11 @@ const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
  * @property {(projectId: string, upload: {file: File, name?: string, pinned?: boolean})
  *   => Promise<Object>} uploadItem - Multipart upload.
  * @property {() => Promise<Array<Object>>} fetchPages - iHub pages.
- * @property {(query: string, options?: {profile?: string}) => Promise<Array<Object>>} searchIFinder
- * @property {() => Promise<{profiles: Array<Object>, defaultProfile: string|null, fixed: boolean}>}
- *   [fetchIFinderProfiles] - The search profiles the caller may search in.
+ * @property {(projectId: string, items: Object[], options?: {signal?: AbortSignal})
+ *   => Promise<Object>} [addIFinderDocuments] - The iFinder browser's batch add: E5
+ *   (`addProjectItems`) on the project page, E6 (`addAdminProjectItems`) in the admin editor.
+ * @property {'project'|'adminProject'} [selectionScope='project'] - Where the iFinder
+ *   browser stores its selection: the admin editor keeps it apart from the project page.
  * @property {(url: string) => Promise<{ok: boolean, error?: string}>} checkUrl
  * @property {(url: string) => Promise<Object>} [previewUrl] - The text a URL would
  *   give the model (`POST …/pickers/url/_preview`).
@@ -104,10 +139,19 @@ const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
  * Dialog that adds items to a project, with one tab per item kind (#1036,
  * spec 1 §4.1): file upload (multipart), pasted text, web page (URL, with a
  * preview of its text and a crawl that adds several pages of a site), iHub
- * page, iFinder document and search, and — where `cloud` is set — the cloud
+ * page, the iFinder browser (S6c), and — where `cloud` is set — the cloud
  * kinds (OneDrive / SharePoint, Google Drive, Nextcloud) through the cloud
  * file browsers. The admin project editor and the user project page share
  * it, each with its own API (`api`).
+ *
+ * The header holds the title, the usage bar, the kind tabs and a close button
+ * (✕, "Close") that calls the Modal's `requestClose`: the discard question of
+ * a tab with unsaved input and the busy rule (`closeUnlessBusy`) apply as for
+ * Escape and a tab's Cancel. With a single tab (Edit search, a smart
+ * collection) there is no tab list: one tab is nothing to choose, and a lone
+ * pill would read as a button. The content then sits in a plain region, and
+ * focus starts on the first control of the dialog (the ✕ while the tab loads).
+ * "Edit search" puts one line of help under the header.
  *
  * The kind tabs follow the WAI-ARIA tabs pattern (as `AdminTabs`): only the
  * selected tab is in the Tab order and has focus when the dialog opens;
@@ -115,7 +159,9 @@ const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
  * first / last one. Disabled tabs are stops too (`aria-disabled`): their panel
  * says why the kind cannot be used, and the panel takes focus itself while it
  * holds nothing else to focus. The content sits in one `tabpanel` labelled by
- * the selected tab.
+ * the selected tab. While a tab adds items (`busy`) the other tabs are
+ * `aria-disabled` and cannot be selected: switching would unmount the tab and
+ * abort a request the server may already have carried out.
  *
  * A tab with `wide: true` (from `buildItemDialogTabs`) turns the dialog into
  * the wide sheet (`itemDialogModalSizing`: 1152 px, 88 vh, full screen below
@@ -136,6 +182,8 @@ const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
  * @param {Object|null} props.config - `_config` (upload accept list, limits).
  * @param {(item: Object) => void} props.onAdded - Called after items were added
  *   (the upload and URL tabs call it once for several files or pages).
+ * @param {(outcome: Object) => void} [props.onIFinderAdded] - The iFinder browser added
+ *   documents (`outcome.items`: what Undo removes); called before the dialog closes.
  * @param {ProjectItemApi} props.api
  * @param {boolean} [props.cloud=false] - Offer the cloud kinds.
  * @param {boolean} [props.projectLinks=false] - Offer linking documents of
@@ -149,6 +197,10 @@ const TITLE_TEXT = 'text-gray-900 dark:text-gray-100';
  *   kinds (a smart collection from iFinder takes `ifinder-document` and nothing
  *   else), without the name and pinned options. A tab list that ends up empty
  *   stays empty: the dialog says there is nothing to add.
+ * @param {{item: Object, save: (changes: Object) => Promise<Object|undefined>}|null} [props.editSearch] -
+ *   "Edit search" of a saved iFinder search (S7): the dialog shows only the iFinder
+ *   browser, opened with the search's profile, query, filters and order, and its search
+ *   review saves into this item through `save` (the caller's `PATCH`).
  * @param {string|null} [props.initialTab=null] - Id of the tab to open on (e.g.
  *   `'url'`); that tab is selected and has focus. The choice is read once, at
  *   mount, and kept: when the kinds are still loading and the tab is not
@@ -171,18 +223,27 @@ function AddProjectItemDialog({
   multipleUploads = false,
   project = null,
   allowedKinds = null,
-  initialTab = null
+  initialTab = null,
+  onIFinderAdded,
+  editSearch = null
 }) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language || 'en';
+  // Editing a saved search offers the iFinder browser only.
+  const onlyKinds = editSearch ? EDIT_SEARCH_KINDS : allowedKinds;
   const tabs = useMemo(() => {
     const all = buildItemDialogTabs(kinds, config, { cloud, projectLinks });
-    if (allowedKinds) {
-      return visibleItemDialogTabs(all).filter(candidate => allowedKinds.includes(candidate.kind));
+    if (onlyKinds) {
+      return visibleItemDialogTabs(all).filter(candidate => onlyKinds.includes(candidate.kind));
     }
     const shown = hideUnavailable ? visibleItemDialogTabs(all) : all;
     return shown.length > 0 ? shown : all;
-  }, [kinds, config, cloud, projectLinks, hideUnavailable, allowedKinds]);
+  }, [kinds, config, cloud, projectLinks, hideUnavailable, onlyKinds]);
+  // "Keep this search" is offered where the project takes saved searches; a
+  // smart collection holds documents only.
+  const keepSearches =
+    !allowedKinds &&
+    (kinds || []).some(kind => kind?.id === SAVED_SEARCH_KIND && kind.enabled !== false);
   const existingUrls = useMemo(() => projectUrls(project), [project]);
   // While a form adds items, Escape, the backdrop and Cancel do not close the
   // dialog, and no discard question is asked.
@@ -194,13 +255,20 @@ function AddProjectItemDialog({
   // `null` until a tab is picked: follows the first usable one, which may
   // change while the kinds are still loading. `initialTab` counts as picked;
   // while it is not (yet) among the tabs, the first usable one shows.
-  const [chosenTab, setChosenTab] = useState(initialTab);
+  const [chosenTab, setChosenTab] = useState(editSearch ? IFINDER_TAB_ID : initialTab);
+  /** Select a tab, unless an add runs: the busy tab stays (its request must settle). */
+  const selectTab = tabId => {
+    if (!busy) setChosenTab(tabId);
+  };
   const tab =
     tabs.find(candidate => candidate.id === (chosenTab ?? firstEnabled)) ||
     tabs.find(candidate => candidate.id === firstEnabled) ||
     tabs[0];
   const isCloudTab = Boolean(tab) && CLOUD_ITEM_KINDS.includes(tab.kind) && tab.enabled;
   const isLinkTab = Boolean(tab) && tab.kind === PROJECT_ITEM_KIND && tab.enabled;
+  const isIFinderTab = Boolean(tab) && tab.id === IFINDER_TAB_ID && tab.enabled;
+  /** "Upload files instead" of the iFinder browser: only when the upload tab is usable. */
+  const uploadUsable = tabs.some(candidate => candidate.id === 'upload' && candidate.enabled);
 
   const layout = useItemDialogTabLayout(tab?.id);
   const showUsage =
@@ -208,6 +276,9 @@ function AddProjectItemDialog({
   // A disabled tab (its notice) and the "nothing to add" text hold nothing to
   // focus: the panel itself is then a Tab stop, so the text can be reached.
   const panelIsTabStop = !tab?.enabled;
+  // One tab is nothing to choose: no tab list, and the content is no tab panel.
+  const showTablist = tabs.length > 1;
+  const editingSearch = isIFinderTab && Boolean(editSearch);
 
   // The tab list, to find a tab button by its `data-tab-id`; the selected
   // tab's button, which the Modal focuses when it opens.
@@ -226,6 +297,7 @@ function AddProjectItemDialog({
     const nextId = nextItemDialogTab(tabs, event.currentTarget.dataset.tabId, event.key);
     if (nextId === null) return;
     event.preventDefault();
+    if (busy) return;
     setChosenTab(nextId);
     const buttons = tablistRef.current?.querySelectorAll('[role="tab"]') || [];
     Array.from(buttons)
@@ -236,6 +308,7 @@ function AddProjectItemDialog({
   const tabLabel = candidate => {
     if (candidate.id === 'upload') return t('projects.addItem.tabs.upload', 'Upload');
     if (candidate.id === 'text') return t('projects.addItem.tabs.text', 'Text');
+    if (candidate.id === IFINDER_TAB_ID) return t('projects.addItem.tabs.ifinder', 'iFinder');
     const entry = (kinds || []).find(kind => kind.id === candidate.kind);
     return entry ? localizedText(entry.name, language) || candidate.id : candidate.id;
   };
@@ -249,9 +322,28 @@ function AddProjectItemDialog({
   const renderTabContent = layoutProps => {
     if (!tab) {
       return (
-        <p className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
+        <p className={`px-6 py-4 text-sm ${SECONDARY_TEXT}`}>
           {t('projects.addItem.nothingToAdd', 'This kind of item is not available here.')}
         </p>
+      );
+    }
+    if (isIFinderTab) {
+      return (
+        <Suspense fallback={<p className={LOADING_CLASS}>{t('common.loading', 'Loading...')}</p>}>
+          <IFinderItemTab
+            projectId={projectId}
+            project={project}
+            config={config}
+            api={api}
+            onAdded={onAdded}
+            onIFinderAdded={onIFinderAdded}
+            onClose={onClose}
+            onRequestTab={uploadUsable && !editSearch ? selectTab : undefined}
+            keepSearches={keepSearches}
+            editSearch={editSearch}
+            {...layoutProps}
+          />
+        </Suspense>
       );
     }
     if (isLinkTab) {
@@ -268,13 +360,7 @@ function AddProjectItemDialog({
     }
     if (isCloudTab) {
       return (
-        <Suspense
-          fallback={
-            <p className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">
-              {t('common.loading', 'Loading...')}
-            </p>
-          }
-        >
+        <Suspense fallback={<p className={LOADING_CLASS}>{t('common.loading', 'Loading...')}</p>}>
           <CloudItemTab
             key={tab.id}
             kind={tab.kind}
@@ -306,13 +392,40 @@ function AddProjectItemDialog({
     );
   };
 
+  let dialogTitle = t('projects.addItem.title', 'Add item');
+  if (isIFinderTab && editSearch) {
+    // "Edit search in Contracts": the browser saves into the saved search.
+    dialogTitle = (
+      <>
+        {t('projects.addItem.titleEditSearch', 'Edit search')}{' '}
+        <span className={`font-normal ${SECONDARY_TEXT}`}>
+          {t('projects.addItem.inProject', 'in {{name}}', {
+            name: localizedText(project?.name, language) || projectId
+          })}
+        </span>
+      </>
+    );
+  } else if (isIFinderTab) {
+    // "Add documents to Contracts" (FQ-5): the browser adds to this project only.
+    dialogTitle = (
+      <>
+        {t('projects.addItem.titleDocuments', 'Add documents')}{' '}
+        <span className={`font-normal ${SECONDARY_TEXT}`}>
+          {t('projects.addItem.toProject', 'to {{name}}', {
+            name: localizedText(project?.name, language) || projectId
+          })}
+        </span>
+      </>
+    );
+  }
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={closeUnlessBusy}
       {...itemDialogModalSizing(tab)}
       labelledBy={TITLE_ID}
-      initialFocusRef={selectedTabRef}
+      initialFocusRef={showTablist ? selectedTabRef : undefined}
       isDirty={layout.isDirty && !busy}
       dirtyTitle={layout.dirtyTitle}
       dirtyMessage={layout.dirtyMessage}
@@ -324,63 +437,78 @@ function AddProjectItemDialog({
             data-testid="add-item-header"
             data-compact={layout.compact ? 'true' : 'false'}
           >
-            <h3
-              id={TITLE_ID}
-              className={
-                layout.compact
-                  ? `min-w-0 shrink truncate text-base font-medium ${TITLE_TEXT}`
-                  : `text-lg font-medium ${TITLE_TEXT}`
-              }
+            {/* Expanded, the title keeps clear of the ✕ in the corner. */}
+            <div className={layout.compact ? 'min-w-0 shrink' : 'pr-10'}>
+              <h3
+                id={TITLE_ID}
+                className={
+                  layout.compact
+                    ? `min-w-0 shrink truncate text-base font-medium ${TITLE_TEXT}`
+                    : `text-lg font-medium ${TITLE_TEXT}`
+                }
+              >
+                {dialogTitle}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('common.close', 'Close')}
+              className={closeButtonClassName(layout.compact, !showTablist)}
+              data-testid="add-item-close"
             >
-              {t('projects.addItem.title', 'Add item')}
-            </h3>
+              <Icon name="x-mark" size="sm" aria-hidden="true" />
+            </button>
             {showUsage && !layout.compact && (
               <ProjectUsageBar project={project} config={config} className="mt-3" />
             )}
-            <div
-              ref={tablistRef}
-              role="tablist"
-              aria-label={t('projects.addItem.kinds', 'Item kinds')}
-              className={
-                layout.compact
-                  ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
-                  : 'mt-3 flex flex-wrap gap-1'
-              }
-            >
-              {tabs.map(candidate => {
-                const selected = candidate.id === tab?.id;
-                return (
-                  <button
-                    key={candidate.id}
-                    ref={selected ? selectedTabRef : undefined}
-                    id={tabButtonId(candidate.id)}
-                    data-tab-id={candidate.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={selected ? TABPANEL_ID : undefined}
-                    aria-disabled={!candidate.enabled || undefined}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => setChosenTab(candidate.id)}
-                    onKeyDown={handleTabKeyDown}
-                    className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
-                      layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
-                    } ${
-                      selected
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    } ${candidate.enabled ? '' : 'opacity-50'}`}
-                  >
-                    <Icon name={kindIcon(candidate.id)} size="xs" />
-                    {tabLabel(candidate)}
-                  </button>
-                );
-              })}
-            </div>
+            {showTablist && (
+              <div
+                ref={tablistRef}
+                role="tablist"
+                aria-label={t('projects.addItem.kinds', 'Item kinds')}
+                className={
+                  layout.compact
+                    ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
+                    : 'mt-3 flex flex-wrap gap-1'
+                }
+              >
+                {tabs.map(candidate => {
+                  const selected = candidate.id === tab?.id;
+                  const unusable = !candidate.enabled || (busy && !selected);
+                  return (
+                    <button
+                      key={candidate.id}
+                      ref={selected ? selectedTabRef : undefined}
+                      id={tabButtonId(candidate.id)}
+                      data-tab-id={candidate.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={selected ? TABPANEL_ID : undefined}
+                      aria-disabled={unusable || undefined}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => selectTab(candidate.id)}
+                      onKeyDown={handleTabKeyDown}
+                      className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
+                        layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+                      } ${
+                        selected
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                      } ${unusable ? 'opacity-50' : ''}`}
+                    >
+                      <Icon name={kindIcon(candidate.id)} size="xs" />
+                      {tabLabel(candidate)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Compact, the header row holds only the title and the tabs; the
-              usage bar (unless the tab shows its own) sits right under it. */}
+          {/* Compact, the header row holds only the title, the tabs and the ✕;
+              the usage bar (unless the tab shows its own) sits right under it. */}
           {showUsage && layout.compact && (
             <div
               className="px-4 py-2 border-b border-gray-200 dark:border-gray-700"
@@ -390,10 +518,20 @@ function AddProjectItemDialog({
             </div>
           )}
 
+          {/* Edit search: what to do, in one line under the (collapsed) title. */}
+          {editingSearch && (
+            <p
+              className={`px-4 py-2 text-sm border-b border-line ${SECONDARY_TEXT}`}
+              data-testid="add-item-edit-search-hint"
+            >
+              {t('projects.addItem.editSearchHint')}
+            </p>
+          )}
+
           <div
-            role="tabpanel"
+            role={showTablist ? 'tabpanel' : undefined}
             id={TABPANEL_ID}
-            aria-labelledby={tab ? tabButtonId(tab.id) : TITLE_ID}
+            aria-labelledby={showTablist ? (tab ? tabButtonId(tab.id) : TITLE_ID) : undefined}
             tabIndex={panelIsTabStop ? 0 : undefined}
             className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''} ${
               panelIsTabStop

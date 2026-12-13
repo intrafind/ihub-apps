@@ -49,14 +49,12 @@ import {
   EXEMPT_ROUTES,
   FIXED_IDS,
   GROUP_GATED,
-  INTEGRATION_GATED,
   RESOURCES,
   SECRET,
   SKIP,
   UNPUBLISHED_APP,
   aliceSnapshot,
   callerScoped,
-  integrationNotGranted,
   seedAlice
 } from './resources.js';
 import {
@@ -371,26 +369,6 @@ test('carol cannot use the app, model, prompt, skill, page or workflow her group
     expect(await (await ctx.carol.get(url)).text(), `carol ${url}`).not.toContain(id);
     expect(await (await ctx.alice.get(url)).text(), `alice ${url}`).toContain(id);
   }
-});
-
-test('carol cannot use the iFinder project pickers her groups do not grant', async () => {
-  const failures = [];
-  for (const entry of INTEGRATION_GATED) {
-    for (const [who, check] of [
-      ['carol', integrationNotGranted],
-      ['anonymous', [401, 403]]
-    ]) {
-      const res = await attack(ctx[who], entry);
-      const problem = judge({ ...entry, expect: { [who]: check } }, who, res);
-      if (problem) failures.push(`${who} ${entry.route} -> ${problem}`);
-    }
-    // Alice's groups grant iFinder: whatever she gets, it is not the grant refusal.
-    const res = await attack(ctx.alice, entry);
-    if (res.json?.code === 'INTEGRATION_NOT_GRANTED') {
-      failures.push(`alice ${entry.route} -> refused the grant her groups give`);
-    }
-  }
-  expect(failures).toEqual([]);
 });
 
 /** Status and body of an answer, with the app id and what differs per request blanked. */

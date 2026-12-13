@@ -104,7 +104,7 @@ describe('user projects', () => {
     assert.equal(project.ownership, 'user');
     assert.equal(project.tier, 'ihub');
     assert.deepEqual(project.owner, ADA);
-    assert.deepEqual(project.usage, { items: 0, bytes: 0 });
+    assert.deepEqual(project.usage, { items: 0, weight: 0, bytes: 0 });
     const owned = await repo.listOwned(ADA.id);
     assert.ok(owned.some(entry => entry.id === project.id));
     assert.equal(
@@ -350,6 +350,26 @@ describe('admin projects', () => {
     assert.equal(await repo.mutate('missing', p => p), null);
     assert.ok(await repo.delete('faq'));
     assert.equal(await repo.get('faq'), null);
+  });
+
+  it('Given an admin project stored without usage.weight, then get, listAdmin and a no-op mutate fill it in from the items', async () => {
+    const items = [
+      { id: 'itm_s', kind: 'ifinder-query', ref: { query: 'q', maxResults: 20 } },
+      { id: 'itm_t', kind: 'ifinder-query', ref: { query: 'r' } },
+      { id: 'itm_u', kind: 'upload' }
+    ];
+    await repo.createAdmin({ id: 'weighed', name: { en: 'Weighed' }, items }, { actor: ADA });
+    const rel = 'projects/weighed.json';
+    const stored = repo.config.files.get(rel);
+    assert.deepEqual(stored.usage, { items: 3, weight: 31, bytes: 0 });
+    // As written before the weight was recorded.
+    repo.config.files.set(rel, { ...stored, usage: { items: 3, bytes: 0 } });
+
+    assert.equal((await repo.get('weighed')).usage.weight, 31);
+    assert.equal((await repo.listAdmin()).find(p => p.id === 'weighed').usage.weight, 31);
+    assert.equal((await repo.mutate('weighed', () => null)).usage.weight, 31);
+    assert.equal(repo.config.files.get(rel).usage.weight, undefined, 'a read does not write');
+    assert.ok(await repo.delete('weighed'));
   });
 
   it('refuses ids shaped like user project ids and unsafe ids', async () => {
