@@ -597,7 +597,7 @@ test.describe('Accessibility — a user project page', () => {
 // iFinder and the batch add are mocked from the shared fixtures
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
-// a filter, the preview, the review, the search review (S7), a partial failure,
+// a filter, a filter group switched to Exclude (S13), the preview, the review, the search review (S7), a partial failure,
 // "iFinder unavailable", the filter sheet on a phone, the folder tree
 // expanded with a folder chosen (S8), the results on a phone (one scroll box,
 // three selected) and "Edit search" (S7, browse only: a single-select listbox
@@ -648,6 +648,33 @@ test.describe('Accessibility — the iFinder browser', () => {
       await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
       await expect(filters.getByRole('checkbox').first()).toBeChecked();
       await expectNoBlockingViolations(page, 'iFinder browser — results with a filter');
+    });
+  });
+
+  test('a filter group switched to Exclude (S13)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      const searched = () =>
+        page.waitForResponse(response =>
+          response.url().includes('/api/integrations/ifinder/documents/_search')
+        );
+      let filtered = searched();
+      await filters.getByRole('checkbox', { name: 'PDF, 64 documents' }).check();
+      await filtered;
+      const mode = filters.getByRole('group', {
+        name: 'Dateityp: include or exclude the ticked values'
+      });
+      filtered = searched();
+      await mode.getByRole('radio', { name: 'Include' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await filtered;
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(mode.getByRole('radio', { name: 'Exclude' })).toBeChecked();
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
+      ).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — a filter group excluded');
     });
   });
 
