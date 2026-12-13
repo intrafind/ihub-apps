@@ -5,7 +5,12 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import IFinderSelectionPopover from './IFinderSelectionPopover';
-import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';
+import {
+  CONTROL_HEIGHT_CLASS,
+  LINK_BUTTON_CLASS,
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS
+} from './buttonClasses';
 
 const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
 
@@ -39,7 +44,10 @@ const RESTORE_NOTE_CLASS =
  * usage meter (a slot, so the browser imports nothing from `features/projects`),
  * the restore offer of a stored selection, "Review and add (n)" once S6c
  * passes `onReview`, and "Add now" for one to three documents (the visible
- * twin of Ctrl/Cmd+Enter, frontend.md 1.8).
+ * twin of Ctrl/Cmd+Enter, frontend.md 1.8), and Cancel left of it once the
+ * dialog passes `onCancel` (its `requestClose`: the discard question and the
+ * busy rule of the dialog apply). Cancel and "Review and add" share one height
+ * (`CONTROL_HEIGHT_CLASS.footer`).
  *
  * The restore offer names a count only, never a title; nothing is selected
  * until "Restore" (plan decision 10).
@@ -48,7 +56,9 @@ const RESTORE_NOTE_CLASS =
  * the screen (UI brief 16 follow-up): the meter, then "3 selected" and
  * "Review and add (3)" on one row. "from 2 profiles" is left out there, and
  * View, Clear and Add now sit behind "More" (a disclosure button,
- * `aria-expanded`), which shows them as a row of their own.
+ * `aria-expanded`), which shows them as a row of their own. Cancel is left
+ * out there too: the dialog's ✕ closes it the same way, and the row keeps
+ * room for "Review and add".
  *
  * Focus never falls to the page when the pressed control goes away
  * (frontend.md 1.9): Clear → Undo; Undo, Discard and a finished Restore → the
@@ -76,6 +86,7 @@ const RESTORE_NOTE_CLASS =
  *   focus returns there from the review step.
  * @param {() => void} [props.onAddNow] - "Add now": offered while it is passed.
  * @param {boolean} [props.adding] - An add runs: both buttons wait.
+ * @param {() => void} [props.onCancel] - Cancel: closes the dialog (its `requestClose`).
  * @returns {JSX.Element}
  */
 export default function IFinderSelectionBar({
@@ -94,7 +105,8 @@ export default function IFinderSelectionBar({
   onReview,
   reviewButtonRef,
   onAddNow,
-  adding = false
+  adding = false,
+  onCancel
 }) {
   const { t } = useTranslation();
   const [viewOpen, setViewOpen] = useState(false);
@@ -274,13 +286,22 @@ export default function IFinderSelectionBar({
               </button>
             )}
           </div>
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className={`inline-flex items-center px-4 max-sm:hidden ${CONTROL_HEIGHT_CLASS.footer} ${SECONDARY_BUTTON_CLASS}`}
+            >
+              {t('common.cancel')}
+            </button>
+          )}
           {onReview && (
             <button
               ref={reviewButtonRef}
               type="button"
               onClick={onReview}
               disabled={count === 0 || adding}
-              className={`inline-flex items-center gap-1 px-4 py-2 max-sm:px-3 ${PRIMARY_BUTTON_CLASS}`}
+              className={`inline-flex items-center gap-1 px-4 max-sm:px-3 ${CONTROL_HEIGHT_CLASS.footer} ${PRIMARY_BUTTON_CLASS}`}
             >
               {t('ifinderBrowser.selection.review', { count })}
               <Icon name="arrow-right" size="sm" aria-hidden="true" />

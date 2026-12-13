@@ -237,6 +237,80 @@ export function startOfSavedSearch(ref = {}) {
 }
 
 /**
+ * A query as an edit compares it: trimmed, and `*` (a stored browse) as the
+ * empty query field it opens with.
+ *
+ * @param {unknown} query
+ * @returns {string}
+ */
+function comparableQueryOf(query) {
+  const trimmed = typeof query === 'string' ? query.trim() : '';
+  return trimmed === BROWSE_QUERY ? '' : trimmed;
+}
+
+/**
+ * The filters of a search as one string that does not depend on the order of
+ * the filters or of the values within a facet (OR within a facet), so that
+ * two lists with the same meaning compare equal. A folder path keeps its
+ * order: it is a path, not a set.
+ *
+ * @param {import('../filters').BrowserFilter[]} filters
+ * @returns {string}
+ */
+function comparableFiltersOf(filters) {
+  return toWireFilters(Array.isArray(filters) ? filters : [])
+    .map(filter =>
+      JSON.stringify([
+        filter.facet,
+        filter.values ? [...filter.values].sort() : null,
+        filter.exclude === true,
+        filter.node ?? null,
+        filter.range ? [filter.range.from ?? null, filter.range.to ?? null] : null
+      ])
+    )
+    .sort()
+    .join('\n');
+}
+
+/**
+ * Whether the search on screen is still the saved search being edited: the
+ * same profile, query, filters and order ("Edit search", S7). The footer's
+ * "Save search" stays disabled with "No changes yet" while it is, so the user
+ * sees that something has to change first.
+ *
+ * Compared by meaning, not by spelling: a stored `*` is the empty query, an
+ * order left at the default equals the default stored explicitly
+ * ({@link effectiveSortOf}), the order of filters and of the values within a
+ * facet does not count, and a saved search without a profile runs in the
+ * user's default profile (`defaultProfileId`).
+ *
+ * @param {SearchDefinition|null|undefined} definition - The search on screen
+ *   (`search.shown` of `useIFinderSearch`); `null` before its first page.
+ * @param {{query?: string, searchProfile?: string, filters?: unknown, sort?: string}|null|undefined} ref -
+ *   The stored ref of the edited `ifinder-query` item.
+ * @param {{defaultProfileId?: string|null}} [options] - `defaultProfileId`: the
+ *   profile the browser picks when the saved search names none.
+ * @returns {boolean} `false` when either side is missing.
+ *
+ * @example
+ * isSameSavedSearch(
+ *   { profileId: 'contracts', query: '', filters: [], sort: null },
+ *   { query: '*', searchProfile: 'contracts', sort: '-modificationDate' }
+ * ); // true: a browse, newest first, either way
+ */
+export function isSameSavedSearch(definition, ref, { defaultProfileId = null } = {}) {
+  if (!definition || !ref) return false;
+  const saved = startOfSavedSearch(ref);
+  const savedProfile = saved.profile ?? defaultProfileId ?? null;
+  if ((definition.profileId ?? null) !== savedProfile) return false;
+  const query = comparableQueryOf(definition.query);
+  if (query !== saved.query) return false;
+  const sort = effectiveSortOf({ query, sort: definition.sort ?? null });
+  if (sort !== effectiveSortOf(saved)) return false;
+  return comparableFiltersOf(definition.filters) === comparableFiltersOf(saved.filters);
+}
+
+/**
  * The name a kept search is offered with: its filter labels ("PDF · Word ·
  * since 2025-01-01") and the profile, never the query (K4): a shared
  * project's members read item names, and a query can say more than its

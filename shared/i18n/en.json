@@ -13386,6 +13386,7 @@
       "titleDocuments": "Add documents",
       "toProject": "to {{name}}",
       "titleEditSearch": "Edit search",
+      "editSearchHint": "Change the words, the scope or the filters. Save search replaces the saved search; the project keeps it up to date.",
       "inProject": "in {{name}}"
     },
     "chatBar": {
@@ -13724,7 +13725,8 @@
       "hint": "Loads every document, counts its tokens and recommends what goes into the prompt.",
       "failed": "The estimate could not be made.",
       "total": "~{{tokens}} tokens in total",
-      "budget": "{{percent}} % of the {{budget}} tokens a prompt may load in full",
+      "budgetModel": "{{percent}} % of the {{budget}} tokens {{model}} (the default model) loads in full",
+      "budgetPlatform": "{{percent}} % of the {{budget}} tokens a prompt may load in full (platform limit)",
       "minContext": "A model needs a context window of about {{tokens}} tokens to load it in full (the prompt takes at most 40 % of it).",
       "approximate": "An estimate: the model counts its own tokens, within about 10–20 %.",
       "recommendation": {
@@ -15257,6 +15259,10 @@
       "submitSearch": "Keep this search",
       "saveSearch": "Save search",
       "saveFailed": "The search could not be saved. Please try again."
+    },
+    "editSearch": {
+      "save": "Save search",
+      "noChanges": "No changes yet"
     },
     "outcome": {
       "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",

@@ -64,6 +64,26 @@ const SECONDARY_TEXT = 'text-gray-600 dark:text-gray-400';
 const LOADING_CLASS = 'px-6 py-4 text-sm text-gray-500 dark:text-gray-400';
 
 /**
+ * The dialog's close button (✕). In the DOM it follows the title and comes
+ * before the kind tabs, so Tab goes from the selected tab straight into the
+ * tab panel (WAI-ARIA tabs pattern), and it keeps its place when the header
+ * collapses (`compact`), so focus on it survives the collapse. Expanded it
+ * sits in the panel's top right corner, beside the title (which keeps room
+ * for it); collapsed it is shown at the end of the row (`order-last`), after
+ * the tabs.
+ *
+ * @param {boolean} compact - The header is one 44 px row.
+ * @param {boolean} alone - No tab list in the row: the button takes the free space on its left.
+ * @returns {string}
+ */
+function closeButtonClassName(compact, alone) {
+  const place = compact
+    ? `order-last shrink-0 ${alone ? 'ml-auto' : ''}`
+    : 'absolute top-4 right-4';
+  return `${place} inline-flex items-center justify-center rounded-md p-1.5 ${SECONDARY_TEXT} hover:bg-subtle ${TAB_FOCUS_RING} pointer-coarse:min-h-11 pointer-coarse:min-w-11`;
+}
+
+/**
  * @typedef {Object} ProjectItemApi
  * @property {(projectId: string, body: Object) => Promise<Object>} addItem - JSON item.
  * @property {(projectId: string, upload: {file: File, name?: string, pinned?: boolean})
@@ -123,6 +143,15 @@ const LOADING_CLASS = 'px-6 py-4 text-sm text-gray-500 dark:text-gray-400';
  * kinds (OneDrive / SharePoint, Google Drive, Nextcloud) through the cloud
  * file browsers. The admin project editor and the user project page share
  * it, each with its own API (`api`).
+ *
+ * The header holds the title, the usage bar, the kind tabs and a close button
+ * (✕, "Close") that calls the Modal's `requestClose`: the discard question of
+ * a tab with unsaved input and the busy rule (`closeUnlessBusy`) apply as for
+ * Escape and a tab's Cancel. With a single tab (Edit search, a smart
+ * collection) there is no tab list: one tab is nothing to choose, and a lone
+ * pill would read as a button. The content then sits in a plain region, and
+ * focus starts on the first control of the dialog (the ✕ while the tab loads).
+ * "Edit search" puts one line of help under the header.
  *
  * The kind tabs follow the WAI-ARIA tabs pattern (as `AdminTabs`): only the
  * selected tab is in the Tab order and has focus when the dialog opens;
@@ -247,6 +276,9 @@ function AddProjectItemDialog({
   // A disabled tab (its notice) and the "nothing to add" text hold nothing to
   // focus: the panel itself is then a Tab stop, so the text can be reached.
   const panelIsTabStop = !tab?.enabled;
+  // One tab is nothing to choose: no tab list, and the content is no tab panel.
+  const showTablist = tabs.length > 1;
+  const editingSearch = isIFinderTab && Boolean(editSearch);
 
   // The tab list, to find a tab button by its `data-tab-id`; the selected
   // tab's button, which the Modal focuses when it opens.
@@ -393,7 +425,7 @@ function AddProjectItemDialog({
       onClose={closeUnlessBusy}
       {...itemDialogModalSizing(tab)}
       labelledBy={TITLE_ID}
-      initialFocusRef={selectedTabRef}
+      initialFocusRef={showTablist ? selectedTabRef : undefined}
       isDirty={layout.isDirty && !busy}
       dirtyTitle={layout.dirtyTitle}
       dirtyMessage={layout.dirtyMessage}
@@ -405,64 +437,78 @@ function AddProjectItemDialog({
             data-testid="add-item-header"
             data-compact={layout.compact ? 'true' : 'false'}
           >
-            <h3
-              id={TITLE_ID}
-              className={
-                layout.compact
-                  ? `min-w-0 shrink truncate text-base font-medium ${TITLE_TEXT}`
-                  : `text-lg font-medium ${TITLE_TEXT}`
-              }
+            {/* Expanded, the title keeps clear of the ✕ in the corner. */}
+            <div className={layout.compact ? 'min-w-0 shrink' : 'pr-10'}>
+              <h3
+                id={TITLE_ID}
+                className={
+                  layout.compact
+                    ? `min-w-0 shrink truncate text-base font-medium ${TITLE_TEXT}`
+                    : `text-lg font-medium ${TITLE_TEXT}`
+                }
+              >
+                {dialogTitle}
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('common.close', 'Close')}
+              className={closeButtonClassName(layout.compact, !showTablist)}
+              data-testid="add-item-close"
             >
-              {dialogTitle}
-            </h3>
+              <Icon name="x-mark" size="sm" aria-hidden="true" />
+            </button>
             {showUsage && !layout.compact && (
               <ProjectUsageBar project={project} config={config} className="mt-3" />
             )}
-            <div
-              ref={tablistRef}
-              role="tablist"
-              aria-label={t('projects.addItem.kinds', 'Item kinds')}
-              className={
-                layout.compact
-                  ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
-                  : 'mt-3 flex flex-wrap gap-1'
-              }
-            >
-              {tabs.map(candidate => {
-                const selected = candidate.id === tab?.id;
-                const unusable = !candidate.enabled || (busy && !selected);
-                return (
-                  <button
-                    key={candidate.id}
-                    ref={selected ? selectedTabRef : undefined}
-                    id={tabButtonId(candidate.id)}
-                    data-tab-id={candidate.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={selected}
-                    aria-controls={selected ? TABPANEL_ID : undefined}
-                    aria-disabled={unusable || undefined}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => selectTab(candidate.id)}
-                    onKeyDown={handleTabKeyDown}
-                    className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
-                      layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
-                    } ${
-                      selected
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
-                    } ${unusable ? 'opacity-50' : ''}`}
-                  >
-                    <Icon name={kindIcon(candidate.id)} size="xs" />
-                    {tabLabel(candidate)}
-                  </button>
-                );
-              })}
-            </div>
+            {showTablist && (
+              <div
+                ref={tablistRef}
+                role="tablist"
+                aria-label={t('projects.addItem.kinds', 'Item kinds')}
+                className={
+                  layout.compact
+                    ? 'ml-auto flex min-w-0 flex-nowrap gap-1 overflow-x-auto'
+                    : 'mt-3 flex flex-wrap gap-1'
+                }
+              >
+                {tabs.map(candidate => {
+                  const selected = candidate.id === tab?.id;
+                  const unusable = !candidate.enabled || (busy && !selected);
+                  return (
+                    <button
+                      key={candidate.id}
+                      ref={selected ? selectedTabRef : undefined}
+                      id={tabButtonId(candidate.id)}
+                      data-tab-id={candidate.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      aria-controls={selected ? TABPANEL_ID : undefined}
+                      aria-disabled={unusable || undefined}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => selectTab(candidate.id)}
+                      onKeyDown={handleTabKeyDown}
+                      className={`inline-flex items-center gap-1.5 rounded-md ${TAB_FOCUS_RING} ${
+                        layout.compact ? 'shrink-0 px-2 py-1 text-xs' : 'px-3 py-1.5 text-sm'
+                      } ${
+                        selected
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                      } ${unusable ? 'opacity-50' : ''}`}
+                    >
+                      <Icon name={kindIcon(candidate.id)} size="xs" />
+                      {tabLabel(candidate)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Compact, the header row holds only the title and the tabs; the
-              usage bar (unless the tab shows its own) sits right under it. */}
+          {/* Compact, the header row holds only the title, the tabs and the ✕;
+              the usage bar (unless the tab shows its own) sits right under it. */}
           {showUsage && layout.compact && (
             <div
               className="px-4 py-2 border-b border-gray-200 dark:border-gray-700"
@@ -472,10 +518,20 @@ function AddProjectItemDialog({
             </div>
           )}
 
+          {/* Edit search: what to do, in one line under the (collapsed) title. */}
+          {editingSearch && (
+            <p
+              className={`px-4 py-2 text-sm border-b border-line ${SECONDARY_TEXT}`}
+              data-testid="add-item-edit-search-hint"
+            >
+              {t('projects.addItem.editSearchHint')}
+            </p>
+          )}
+
           <div
-            role="tabpanel"
+            role={showTablist ? 'tabpanel' : undefined}
             id={TABPANEL_ID}
-            aria-labelledby={tab ? tabButtonId(tab.id) : TITLE_ID}
+            aria-labelledby={showTablist ? (tab ? tabButtonId(tab.id) : TITLE_ID) : undefined}
             tabIndex={panelIsTabStop ? 0 : undefined}
             className={`flex flex-col min-h-0 ${itemDialogFillsHeight(tab) ? 'flex-1' : ''} ${
               panelIsTabStop

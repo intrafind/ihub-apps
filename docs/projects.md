@@ -602,6 +602,17 @@ affected.
   of its text). It also names the context window a model needs to load the project in full. The
   numbers are an estimate; the real decision of a request is made against the model in use.
   User projects have the same button on their page (`POST /api/projects/:projectId/estimate`).
+  - **The budget** is what a request with the platform's **default model** (the enabled model
+    marked as default) may load in full: 40 % of that model's context window, but never more than
+    the platform limit `loadAllMaxTokens` (50,000 tokens by default). The panel says which of the
+    two set it: "21 % of the 51.2K tokens GPT-5 (the default model) loads in full", or "21 % of the
+    50.0K tokens a prompt may load in full (platform limit)". Without a default model, or when the
+    default model states no context window, the platform limit is the budget. An app that uses
+    another model gets that model's budget in a chat.
+  - The response carries the budget as `budgetTokens`, the model it was computed with as
+    `budgetModel` (`{ id, name, contextWindow }`, `null` without one; `name` is the model's name
+    object, as the model list serves it) and the bound that won as `budgetLimitedBy` (`model` or
+    `platform`).
 - The name of a project on **Admin → Projects** (or **Edit project** in the list) opens its page
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
@@ -942,7 +953,9 @@ A project page shows:
 **Add documents** offers one tab per kind the installation allows: upload (several files, drag and
 drop), text, web page, iHub page, **iFinder**, and OneDrive / SharePoint, Google Drive and Nextcloud
 through the cloud file browsers. The text of a picked cloud file is taken with your account;
-refresh the item later to take it again.
+refresh the item later to take it again. The **✕** in the dialog's top right corner closes it from
+every tab, as **Cancel** and Escape do (after asking, when something would be lost). A dialog that
+offers a single kind (**Edit search**, a smart collection) shows no tabs.
 
 #### Adding documents from iFinder
 
@@ -990,8 +1003,9 @@ selection is kept and **Try again** sends it again.
 
 After an add the dialog closes and the list says **12 documents added from iFinder** with **Undo**,
 **Show** and a close button. The message stays until you close it; **Undo** removes exactly the
-documents this add linked, and those rows say **New** until then. Closing the dialog with documents
-still ticked asks **Discard 12 selected documents?** first.
+documents this add linked, and those rows say **New** until then. **Cancel** in the footer (on a
+phone the **✕** at the top) closes the dialog; closing it with documents still ticked asks
+**Discard 12 selected documents?** first.
 
 A smart collection gets the same browser with all your profiles, since it stores document ids only:
 its review offers **Add to this collection** against the collection's limit (200 documents) and
@@ -1020,11 +1034,17 @@ A date filter is kept as the dates it covered at that moment, so "Last 30 days" 
 along.
 
 **Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
-query, filters and order and runs it. The results are there to check the search, not to pick
-documents: the rows have no checkboxes, there is no **Select all shown** and no selection in the
-footer, which shows the meter only. Arrow keys, Enter and the eye icon still open a document's
-preview. Change what you need, press **Keep this search**, and **Save search** changes the same item
-(`PATCH …/items/:itemId` with the new `ref`). Saving without a change sends nothing.
+query, filters and order and runs it. One line under the title says what to do: change the words,
+the scope or the filters; **Save search** replaces the saved search, and the project keeps it up to
+date. The results are there to check the search, not to pick documents: the rows have no
+checkboxes, there is no **Select all shown** and no **Keep this search**, and the footer holds the
+meter, **Cancel** and **Save search**. Arrow keys, Enter and the eye icon still open a document's
+preview. **Save search** stays disabled, with **No changes yet** beside it, while the search on
+screen is the saved one (same profile, words, filters and order). Change what you need and press
+**Save search**: its review shows the search, its name and how many documents the project uses,
+and its **Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). The
+number of documents is set in that review, so it changes together with the search; the name can
+also be changed alone, in the item's **Edit** dialog.
 
 The meter shows the project as it will be after the save. Saving replaces what the search counts
 now; it does not add to it. Take a project at **6 of 6 items** whose search counts 3. While you edit

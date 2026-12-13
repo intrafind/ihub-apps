@@ -286,22 +286,32 @@ describe('"Edit search" is browse only (S7 edit mode)', () => {
     expect(screen.getByText(/^Showing 1–20 of/)).toBeInTheDocument();
   });
 
-  test('Given Edit search, then there is no "Select all shown" and no selection footer; the meter and "Keep this search" stay', async () => {
+  test('Given Edit search, then there is no "Select all shown", no "Keep this search" and no selection footer; the footer holds the meter and "Save search"', async () => {
     renderEditing();
     await flush();
     expect(screen.queryByRole('button', { name: 'Select all shown' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep this search' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Review and add/ })).toBeNull();
     expect(screen.queryByText(/selected$/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add now' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'More actions for the selection' })).toBeNull();
-    // The footer is the meter alone, counting the edited search as replaced.
+    // The footer: the meter, counting the edited search as replaced, and the edit's one action.
     const meter = within(footer()).getByTestId('project-usage');
     expect(within(meter).getByText('2 + 20 of 22 items')).toBeInTheDocument();
-    expect(footer().querySelectorAll('button')).toHaveLength(0);
-    // The edit's own way on: "Keep this search", then "Save search".
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    const buttons = within(footer()).getAllByRole('button');
+    expect(buttons.map(button => button.textContent)).toEqual(['Save search']);
+    // Nothing changed yet: "Save search" waits, and says why.
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[0]).toHaveAccessibleDescription('No changes yet');
+    // A filter changed: "Save search" opens the search review.
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Word, 31 documents' })[0]);
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(within(footer()).getByRole('button', { name: 'Save search' })).toBeEnabled();
+    expect(within(footer()).queryByText('No changes yet')).toBeNull();
+    fireEvent.click(within(footer()).getByRole('button', { name: 'Save search' }));
     await flush();
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Save search' })).toBeInTheDocument();

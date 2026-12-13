@@ -35,9 +35,10 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  * - A saved search with filters (S7): "Keep this search" with two filters, the
  *   search review (count and top 5 now, best 20 → 50), the kept reference;
  *   "Edit search" opens the browser with it, browse only (no checkboxes, no
- *   "Select all shown", no selection footer; the meter and "Keep this search"
- *   stay), an unchanged save sends no PATCH, a changed count updates the same
- *   item.
+ *   "Select all shown", no "Keep this search", no selection footer; the footer
+ *   holds the meter, Cancel and "Save search"), "Save search" waits with "No
+ *   changes yet" until the search changes and Cancel sends no PATCH, a changed
+ *   order and count update the same item.
  * - The folder facet (S8), from the synthetic E4 fixtures (`tree-root.json`,
  *   `tree-child.json`): without a query, the "Ordner" group opens, → on a
  *   folder loads its children once and focuses the first, Enter makes it the
@@ -614,20 +615,32 @@ test.describe('iFinder browser: a saved search with filters (S7)', () => {
       await expect(editDialog.getByRole('button', { name: 'Select', exact: true })).toHaveCount(0);
       await editDialog.getByRole('button', { name: 'Close preview' }).click();
       await expect(editRows.nth(1)).toBeFocused();
-      await editDialog.getByRole('button', { name: 'Keep this search' }).click();
-      await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
-      await editDialog.getByRole('button', { name: 'Save search' }).click();
+      // The edit's action is the footer's "Save search"; it waits while nothing changed.
+      await expect(editDialog.getByRole('button', { name: 'Keep this search' })).toHaveCount(0);
+      const editFooter = editDialog.getByTestId('ifinder-footer');
+      await expect(editFooter.getByRole('button', { name: 'Save search' })).toBeDisabled();
+      await expect(editFooter.getByText('No changes yet')).toBeVisible();
+      // Cancel closes the dialog and sends nothing.
+      await editFooter.getByRole('button', { name: 'Cancel' }).click();
       await expect(page.getByRole('dialog')).toBeHidden();
       expect(saved.patched).toEqual([]);
 
-      // A changed count updates the same item through its PATCH.
+      // Another order and count update the same item through its PATCH.
       await page.getByRole('button', { name: 'Edit search' }).click();
       const again = page.getByRole('dialog', { name: /^Edit search/ });
-      await again.getByRole('button', { name: 'Keep this search' }).click();
+      await again.getByLabel('Sort').selectOption('-modificationDate');
+      const againSave = again.getByTestId('ifinder-footer').getByRole('button', {
+        name: 'Save search'
+      });
+      await expect(againSave).toBeEnabled();
+      await againSave.click();
+      await expect(again.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
       await again.getByLabel('Documents the project uses each time').selectOption('30');
       await again.getByRole('button', { name: 'Save search' }).click();
       await expect(page.getByRole('dialog')).toBeHidden();
-      expect(saved.patched).toEqual([{ ref: { ...saved.kept[0].ref, maxResults: 30 } }]);
+      expect(saved.patched).toEqual([
+        { ref: { ...saved.kept[0].ref, sort: '-modificationDate', maxResults: 30 } }
+      ]);
       expect(saved.kept).toHaveLength(1);
     } finally {
       await project.dispose();
