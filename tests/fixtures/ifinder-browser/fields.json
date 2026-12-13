@@ -1,0 +1,24 @@
+{
+  "items": [
+    {
+      "id": "cust.documentType.keyword",
+      "label": "Dokumentart",
+      "kind": "terms"
+    },
+    {
+      "id": "creationDate",
+      "label": "Erstellt",
+      "kind": "date"
+    },
+    {
+      "id": "mediaType.keyword",
+      "label": "mediaType",
+      "kind": "terms"
+    },
+    {
+      "id": "cust.region.keyword",
+      "label": "Region",
+      "kind": "terms"
+    }
+  ]
+}

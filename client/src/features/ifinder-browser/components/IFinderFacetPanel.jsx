@@ -7,10 +7,16 @@ import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
 import IFinderTree from './IFinderTree';
+import IFinderAddFilter from './IFinderAddFilter';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
-import { PRIMARY_TINT_CLASS } from './toneClasses';
+import { ERROR_TEXT_CLASS, PRIMARY_TINT_CLASS } from './toneClasses';
 import { CHIP_TEXT_CLASS, datePresetLabel } from './IFinderFilterChips';
-import { FACET_VALUES_SHOWN } from '../config';
+import {
+  ADDED_DATE_PRESETS,
+  ADDED_FILTERS_MAX,
+  FACET_VALUES_SHOWN,
+  FILTER_VALUES_MAX
+} from '../config';
 import { folderNodeOf, isKnownDatePreset, termGroupFilterOf } from '../filters';
 
 /**
@@ -26,6 +32,10 @@ import { folderNodeOf, isKnownDatePreset, termGroupFilterOf } from '../filters';
  * @param {import('react').ReactNode} [props.actions] - Shown beside the heading (under it, from the
  *   start, when the row is too narrow, as in the rail), also while
  *   the group is folded (the "Include · Exclude" switch of a terms group, plan S13).
+ * @param {import('react').ReactNode} [props.notice] - A message under the heading, shown also
+ *   while the group is folded (the switch could not change the group, finding 2 of S13).
+ * @param {import('react').Ref<HTMLDivElement>} [props.groupRef] - The group's element.
+ * @param {import('react').Ref<HTMLButtonElement>} [props.headingRef] - The heading button.
  * @param {import('react').ReactNode|((open: boolean) => import('react').ReactNode)} props.children -
  *   The body, or a function of whether the group is open (the folder tree loads only once
  *   its group is opened).
@@ -37,6 +47,9 @@ function FacetGroup({
   open: controlledOpen,
   onOpenChange,
   actions = null,
+  notice = null,
+  groupRef,
+  headingRef,
   children
 }) {
   const [ownOpen, setOwnOpen] = useState(initiallyOpen);
@@ -44,10 +57,11 @@ function FacetGroup({
   const open = controlled ? controlledOpen : ownOpen;
   const bodyId = useId();
   return (
-    <div className="border-b border-line py-2">
+    <div ref={groupRef} className="border-b border-line py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h4 className="min-w-0 grow basis-28">
           <button
+            ref={headingRef}
             type="button"
             aria-expanded={open}
             aria-controls={bodyId}
@@ -60,6 +74,7 @@ function FacetGroup({
         </h4>
         {actions}
       </div>
+      {notice}
       <div id={bodyId} hidden={!open}>
         {typeof children === 'function' ? children(open) : children}
       </div>
@@ -127,11 +142,24 @@ function ExcludeSwitch({ facetLabel, exclude, onChange }) {
  * "Show more". A ticked value page 1 does not list (iFinder counts page 1 with
  * every filter, so an excluded value is gone from it) stays on top, ticked,
  * without a count: the ticks stay when a group switches to Exclude (plan S13).
+ * Unticking such a value takes its row off the list; the caller then moves
+ * focus (`onUnlistedUntick`), so it does not fall to the page body.
  *
  * @param {Object} props
  * @param {Array<{value: string, label: string}>} props.chosen - The group's ticked values.
+ * @param {(index: number) => void} props.onUnlistedUntick - A ticked value page 1 does not list
+ *   was unticked; `index` is its row's place in the list, where the next row now is.
  */
-function TermsFacet({ facet, block, filters, chosen, isChecked, onToggle, valuesContext }) {
+function TermsFacet({
+  facet,
+  block,
+  filters,
+  chosen,
+  isChecked,
+  onToggle,
+  onUnlistedUntick,
+  valuesContext
+}) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const showMoreRef = useRef(null);
@@ -166,12 +194,15 @@ function TermsFacet({ facet, block, filters, chosen, isChecked, onToggle, values
   return (
     <>
       <ul>
-        {[...unlisted, ...shown].map(value => (
+        {[...unlisted, ...shown].map((value, index) => (
           <FacetCheckbox
             key={value.value}
             value={value}
             checked={isChecked(value.value)}
-            onChange={() => onToggle(value.value, value.label)}
+            onChange={() => {
+              if (index < unlisted.length && isChecked(value.value)) onUnlistedUntick(index);
+              onToggle(value.value, value.label);
+            }}
           />
         ))}
       </ul>
@@ -319,7 +350,23 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {import('react').RefObject<HTMLElement>} [props.titleRef] - The heading of the
  *   container that names the panel already (the phone filter sheet). The panel then shows
  *   no heading of its own, so "Filters" is not said twice, and "Reset" focuses that one.
+ * @param {import('../contract').IFinderAddableField[]} [props.addedFacets] - The groups added
+ *   through "+ Add filter" (plan S14), in the order they were added; shown after the profile's.
+ * @param {import('../contract').IFinderAddableField[]} [props.addableFields] - The fields
+ *   "+ Add filter" offers (E8's, less those added). Empty: no "+ Add filter".
+ * @param {(field: import('../contract').IFinderAddableField) => void} [props.onAddFacet] - A field
+ *   was chosen; without it the panel offers no "+ Add filter".
+ * @param {(facetId: string) => void} [props.onRemoveFacet] - An added group's remove button.
  * @returns {JSX.Element}
+ *
+ * **Added groups (plan S14).** "+ Add filter" comes after the last group. A
+ * chosen field becomes an open group at the end, and focus moves to its
+ * heading; a terms group lists its values through E4 at once (no counts of
+ * page 1), with the "Include · Exclude" switch once a value is ticked; a date
+ * group offers {@link ADDED_DATE_PRESETS}. Its remove button ("Remove filter
+ * Author") takes the group and its filters away and gives focus to "+ Add
+ * filter" (else to the panel's heading). At most {@link ADDED_FILTERS_MAX}
+ * groups are added; then a note takes the button's place.
  */
 export default function IFinderFacetPanel({
   facets,
@@ -334,7 +381,11 @@ export default function IFinderFacetPanel({
   busy,
   valuesContext,
   folder = null,
-  titleRef
+  titleRef,
+  addedFacets = [],
+  addableFields = [],
+  onAddFacet,
+  onRemoveFacet
 }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
@@ -344,6 +395,25 @@ export default function IFinderFacetPanel({
   const focusHeading = () => headingRef.current?.focus();
   /** The Folder group left the page while focus was in it (set by `TreeFacet`). */
   const treeFocusLostRef = useRef(false);
+  /** Each group's element and heading button, by facet id (focus targets). */
+  const groupNodesRef = useRef(new Map());
+  const headingNodesRef = useRef(new Map());
+  const addButtonRef = useRef(null);
+  /**
+   * Where focus goes once the panel has rendered the change that caused it:
+   * the heading of a group just added, "+ Add filter" after a group was
+   * removed, or the row after an unticked value that left its group's list.
+   *
+   * @type {import('react').MutableRefObject<
+   *   {to: 'heading', facetId: string}|{to: 'add'}|{to: 'row', facetId: string, index: number}|null>}
+   */
+  const pendingFocusRef = useRef(null);
+  /** The group whose "Include · Exclude" switch could not merge its filters (too many values). */
+  const [refusedFacetId, setRefusedFacetId] = useState(null);
+  const nodeRef = (nodes, facetId) => node => {
+    if (node) nodes.current.set(facetId, node);
+    else nodes.current.delete(facetId);
+  };
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
   // The group's ticked values and whether it leaves them out (plan S13). A facet that holds
@@ -359,13 +429,37 @@ export default function IFinderFacetPanel({
       exclude: filter?.exclude === true
     };
   };
+  // The switch leaves a group as it is when its including and excluding filters together
+  // hold more values than one filter may (`setFilterExclude` answers `false`): it says so.
   const changeExclude = (facet, exclude) => {
-    onExcludeChange(facet.id, exclude);
+    if (onExcludeChange(facet.id, exclude) === false) {
+      setRefusedFacetId(facet.id);
+      announce(
+        t('ifinderBrowser.facets.mode.tooMany', { facet: facet.label, max: FILTER_VALUES_MAX })
+      );
+      return;
+    }
+    setRefusedFacetId(null);
     announce(
       t(exclude ? 'ifinderBrowser.facets.mode.excluded' : 'ifinderBrowser.facets.mode.included', {
         facet: facet.label
       })
     );
+  };
+  const toggleValue = (facet, value, label) => {
+    if (refusedFacetId === facet.id) setRefusedFacetId(null);
+    onToggle(facet.id, value, label);
+  };
+  const addFacet = field => {
+    pendingFocusRef.current = { to: 'heading', facetId: field.id };
+    onAddFacet(field);
+    announce(t('ifinderBrowser.facets.add.added', { facet: field.label }));
+  };
+  const removeFacet = facet => {
+    pendingFocusRef.current = { to: 'add' };
+    if (refusedFacetId === facet.id) setRefusedFacetId(null);
+    onRemoveFacet(facet.id);
+    announce(t('ifinderBrowser.facets.add.removed', { facet: facet.label }));
   };
   const presetOf = facetId =>
     filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
@@ -378,6 +472,108 @@ export default function IFinderFacetPanel({
     folderRoot !== null &&
     (folderRoot.status !== 'ready' || folderRoot.items.length > 0 || chosenFolder !== null);
   const folderHidden = folder?.tree.hidden ?? false;
+
+  // Focus a change asked for, once the change is on the page: the heading of a
+  // group just added, "+ Add filter" after a group was removed (else the panel's
+  // heading), or, after an unticked value left its group's list, the row now in
+  // its place (else the group's heading, else the panel's).
+  useLayoutEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    if (pending.to === 'heading') {
+      const heading = headingNodesRef.current.get(pending.facetId);
+      if (!heading) return;
+      pendingFocusRef.current = null;
+      heading.focus();
+      return;
+    }
+    pendingFocusRef.current = null;
+    if (pending.to === 'add') {
+      (addButtonRef.current ?? headingRef.current)?.focus();
+      return;
+    }
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const group = groupNodesRef.current.get(pending.facetId);
+    const rows = group ? group.querySelectorAll('input[type="checkbox"]') : [];
+    (
+      rows[pending.index] ??
+      headingNodesRef.current.get(pending.facetId) ??
+      headingRef.current
+    )?.focus();
+  });
+
+  const refusedNotice = facet =>
+    refusedFacetId === facet.id ? (
+      <p className={`mt-1 px-1 text-xs ${ERROR_TEXT_CLASS}`}>
+        {t('ifinderBrowser.facets.mode.tooMany', { facet: facet.label, max: FILTER_VALUES_MAX })}
+      </p>
+    ) : null;
+
+  /** The "Include · Exclude" switch of a terms group with ticked values. */
+  const excludeSwitchOf = (facet, chosen, exclude) =>
+    onExcludeChange && chosen.length > 0 ? (
+      <ExcludeSwitch
+        facetLabel={facet.label}
+        exclude={exclude}
+        onChange={next => changeExclude(facet, next)}
+      />
+    ) : null;
+
+  /** One group added through "+ Add filter": open, with its remove button. */
+  const renderAddedGroup = facet => {
+    const removeButton = (
+      <button
+        type="button"
+        onClick={() => removeFacet(facet)}
+        aria-label={t('ifinderBrowser.facets.add.remove', { facet: facet.label })}
+        title={t('ifinderBrowser.facets.add.remove', { facet: facet.label })}
+        className="inline-flex shrink-0 items-center justify-center rounded p-1 text-fg-muted hover:bg-surface-muted hover:text-fg focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11 dark:hover:bg-surface-muted/50"
+      >
+        <Icon name="x-mark" size="sm" aria-hidden="true" />
+      </button>
+    );
+    const groupProps = {
+      label: facet.label,
+      initiallyOpen: true,
+      groupRef: nodeRef(groupNodesRef, facet.id),
+      headingRef: nodeRef(headingNodesRef, facet.id)
+    };
+    if (facet.kind === 'date') {
+      return (
+        <FacetGroup key={facet.id} {...groupProps} actions={removeButton}>
+          <DateFacet
+            facet={{ ...facet, presets: ADDED_DATE_PRESETS }}
+            preset={presetOf(facet.id)}
+            onPreset={preset => onDatePreset(facet.id, preset)}
+          />
+        </FacetGroup>
+      );
+    }
+    const { chosen, exclude } = groupOf(facet.id);
+    return (
+      <FacetGroup
+        key={facet.id}
+        {...groupProps}
+        notice={refusedNotice(facet)}
+        actions={
+          <div className="flex shrink-0 items-center gap-1">
+            {excludeSwitchOf(facet, chosen, exclude)}
+            {removeButton}
+          </div>
+        }
+      >
+        <IFinderFacetValues
+          facet={facet}
+          filters={filters}
+          isChecked={value => chosen.some(entry => entry.value === value)}
+          onToggle={(value, label) => toggleValue(facet, value, label)}
+          focusOnMount={false}
+          {...valuesContext}
+        />
+      </FacetGroup>
+    );
+  };
 
   // The Folder group went with focus in it: focus goes to the panel's heading
   // (not to the page body), and a failure is said.
@@ -470,15 +666,10 @@ export default function IFinderFacetPanel({
             key={facet.id}
             label={facet.label}
             initiallyOpen={(facet.expanded ?? true) || chosen.length > 0}
-            actions={
-              onExcludeChange && chosen.length > 0 ? (
-                <ExcludeSwitch
-                  facetLabel={facet.label}
-                  exclude={exclude}
-                  onChange={next => changeExclude(facet, next)}
-                />
-              ) : null
-            }
+            groupRef={nodeRef(groupNodesRef, facet.id)}
+            headingRef={nodeRef(headingNodesRef, facet.id)}
+            notice={refusedNotice(facet)}
+            actions={excludeSwitchOf(facet, chosen, exclude)}
           >
             <TermsFacet
               facet={facet}
@@ -486,12 +677,25 @@ export default function IFinderFacetPanel({
               filters={filters}
               chosen={chosen}
               isChecked={value => chosen.some(entry => entry.value === value)}
-              onToggle={(value, label) => onToggle(facet.id, value, label)}
+              onToggle={(value, label) => toggleValue(facet, value, label)}
+              onUnlistedUntick={index => {
+                pendingFocusRef.current = { to: 'row', facetId: facet.id, index };
+              }}
               valuesContext={valuesContext}
             />
           </FacetGroup>
         );
       })}
+      {addedFacets.map(renderAddedGroup)}
+      {onAddFacet && (
+        <IFinderAddFilter
+          fields={addableFields}
+          onAdd={addFacet}
+          limitReached={addedFacets.length >= ADDED_FILTERS_MAX}
+          max={ADDED_FILTERS_MAX}
+          buttonRef={addButtonRef}
+        />
+      )}
     </section>
   );
 }

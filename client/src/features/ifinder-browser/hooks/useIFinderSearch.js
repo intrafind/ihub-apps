@@ -11,6 +11,7 @@ import {
   setDateFilter,
   setTermGroupExclude,
   setTreeFilter,
+  termGroupMergeFits,
   toggleGroupValue,
   toWireFilters
 } from '../filters';
@@ -361,12 +362,20 @@ export function useIFinderSearch({
   /**
    * The "Include · Exclude" switch of a terms facet group (plan S13): its
    * ticked values stay and are now kept or left out. Runs after the quiet
-   * time, once.
+   * time, once. A group whose including and excluding filters would together
+   * hold more values than one filter may (`termGroupMergeFits`) is left as it
+   * is and nothing runs.
+   *
+   * @param {string} facet
+   * @param {boolean} exclude
+   * @returns {boolean} `false` when the group was left as it is (too many values).
    */
   const setFilterExclude = useCallback(
     (facet, exclude) => {
+      if (!termGroupMergeFits(latestRef.current.filters, facet)) return false;
       setFilters(current => setTermGroupExclude(current, facet, exclude));
       schedule();
+      return true;
     },
     [schedule]
   );

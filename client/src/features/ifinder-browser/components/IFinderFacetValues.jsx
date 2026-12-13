@@ -70,8 +70,10 @@ function valuesErrorTextOf(error, t) {
  * facet's own filter.
  *
  * "Show more" unmounts with its click, so the value filter field takes focus
- * when this opens. A failure is shown under the field and announced through
- * the page's one live region (`useAnnounce`, K15).
+ * when this opens. A group added through "+ Add filter" (plan S14) shows this
+ * list from the start, without "Show less", and leaves focus where the panel
+ * puts it (`focusOnMount: false`). A failure is shown under the field and
+ * announced through the page's one live region (`useAnnounce`, K15).
  *
  * @param {Object} props
  * @param {{id: string, label: string}} props.facet
@@ -81,7 +83,8 @@ function valuesErrorTextOf(error, t) {
  * @param {string} [props.lang]
  * @param {(value: string) => boolean} props.isChecked
  * @param {(value: string, label: string) => void} props.onToggle
- * @param {() => void} props.onShowLess
+ * @param {() => void} [props.onShowLess] - "Show less"; without it the button is not shown.
+ * @param {boolean} [props.focusOnMount=true] - The value filter field takes focus on mount.
  * @returns {JSX.Element}
  */
 export default function IFinderFacetValues({
@@ -92,7 +95,8 @@ export default function IFinderFacetValues({
   lang,
   isChecked,
   onToggle,
-  onShowLess
+  onShowLess,
+  focusOnMount = true
 }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
@@ -105,9 +109,10 @@ export default function IFinderFacetValues({
     load();
   }, [load]);
 
+  // On mount: the field takes focus once, when "Show more" opens the list.
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+    if (focusOnMount) inputRef.current?.focus();
+  }, [focusOnMount]);
 
   const errorText = error ? valuesErrorTextOf(error, t) : null;
   useEffect(() => {
@@ -143,9 +148,11 @@ export default function IFinderFacetValues({
           />
         ))}
       </ul>
-      <button type="button" onClick={onShowLess} className={LINK_BUTTON_CLASS}>
-        {t('ifinderBrowser.facets.showLess')}
-      </button>
+      {onShowLess && (
+        <button type="button" onClick={onShowLess} className={LINK_BUTTON_CLASS}>
+          {t('ifinderBrowser.facets.showLess')}
+        </button>
+      )}
     </div>
   );
 }

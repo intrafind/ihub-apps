@@ -15083,7 +15083,19 @@
         "include": "Include",
         "exclude": "Exclude",
         "included": "{{facet}}: results have one of the ticked values.",
-        "excluded": "{{facet}}: results have none of the ticked values."
+        "excluded": "{{facet}}: results have none of the ticked values.",
+        "tooMany": "{{facet}} cannot switch: its filters hold more than {{max}} values together. Untick some values first."
+      },
+      "add": {
+        "button": "Add filter",
+        "filter": "Find a field",
+        "fields": "Fields to filter by",
+        "noMatch": "No fields match",
+        "limit_one": "You can add {{count}} filter. Remove it to add another.",
+        "limit_other": "You can add up to {{count}} filters. Remove one to add another.",
+        "added": "Filter {{facet}} added.",
+        "remove": "Remove filter {{facet}}",
+        "removed": "Filter {{facet}} removed."
       }
     },
     "chips": {

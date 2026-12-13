@@ -21,12 +21,13 @@ import SearchReview from './review/SearchReview';
 import { CONTROL_HEIGHT_CLASS, LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
+import { useIFinderAddableFields } from '../hooks/useIFinderAddableFields';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
 import { useIFinderFolderTree } from '../hooks/useIFinderFolderTree';
 import { canSelectHit, useSelection } from '../hooks/useSelection';
 import { useDestinationAdd } from '../hooks/useDestinationAdd';
 import { canAddWithoutReview } from '../review/checks';
-import { FAST_PATH_MAX } from '../config';
+import { ADDED_FILTERS_MAX, FAST_PATH_MAX } from '../config';
 import {
   isQuerySyntaxError,
   listingNoticeKindOf,
@@ -34,8 +35,11 @@ import {
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
-import { chipsOf, folderNodeOf } from '../filters';
+import { addedFacetIdsOf, chipsOf, folderNodeOf } from '../filters';
 import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
+
+/** No group added through "+ Add filter" (a stable empty list for the memos). */
+const NO_ADDED_IDS = Object.freeze([]);
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
@@ -384,9 +388,67 @@ function IFinderBrowserForUser({
   });
   const { initProfile } = search;
   const config = useIFinderProfileConfig(search.profileId, { lang });
+  // "+ Add filter" (plan S14): the fields E8 offers beyond the profile's facets.
+  const addable = useIFinderAddableFields(search.profileId, { lang });
+  /**
+   * The groups added through "+ Add filter", for the profile they were added in:
+   * they live for the dialog's session and go with a profile switch (as its filters do).
+   */
+  const [addedState, setAddedState] = useState({ profileId: null, ids: [] });
+  const addedIds = useMemo(
+    () => (addedState.profileId === search.profileId ? addedState.ids : NO_ADDED_IDS),
+    [addedState, search.profileId]
+  );
+  // A filter on an added field also has its group: a saved search opened with "Edit search",
+  // or the filters "Switch back" restores. Its group is kept once its last value is unticked.
+  const filteredAddedIds = addedFacetIdsOf(
+    search.filters,
+    (config.config?.facets ?? []).map(facet => facet.id),
+    addable.items
+  ).filter(id => !addedIds.includes(id));
+  if (filteredAddedIds.length > 0) {
+    setAddedState({ profileId: search.profileId, ids: [...addedIds, ...filteredAddedIds] });
+  }
+  const addedFacets = useMemo(
+    () =>
+      addedIds
+        .map(id => addable.items.find(field => field.id === id))
+        .filter(Boolean)
+        .slice(0, ADDED_FILTERS_MAX),
+    [addedIds, addable.items]
+  );
+  const addableFields = useMemo(
+    () => addable.items.filter(field => !addedIds.includes(field.id)),
+    [addable.items, addedIds]
+  );
   const facetLabelOf = useCallback(
-    facetId => config.config?.facets.find(facet => facet.id === facetId)?.label ?? facetId,
-    [config.config]
+    facetId =>
+      config.config?.facets.find(facet => facet.id === facetId)?.label ??
+      addable.items.find(field => field.id === facetId)?.label ??
+      facetId,
+    [config.config, addable.items]
+  );
+  /** "+ Add filter" chose a field: its group comes last. */
+  const addFacet = useCallback(
+    field =>
+      setAddedState(current => {
+        const ids = current.profileId === search.profileId ? current.ids : [];
+        if (ids.includes(field.id)) return current;
+        return { profileId: search.profileId, ids: [...ids, field.id] };
+      }),
+    [search.profileId]
+  );
+  const { filters: activeFilters, removeFilter } = search;
+  /** An added group's remove button: the group and its filters go. */
+  const removeFacet = useCallback(
+    facetId => {
+      setAddedState(current => ({
+        profileId: current.profileId,
+        ids: current.ids.filter(id => id !== facetId)
+      }));
+      if (activeFilters.some(filter => filter.facet === facetId)) removeFilter({ facet: facetId });
+    },
+    [activeFilters, removeFilter]
   );
   // The folder facet (S8): the profile's first tree facet, unless E1 says the
   // installation cannot list folders (`capabilities.tree: false`). Its tree
@@ -1103,6 +1165,10 @@ function IFinderBrowserForUser({
             }
           : null
       }
+      addedFacets={addedFacets}
+      addableFields={addableFields}
+      onAddFacet={addFacet}
+      onRemoveFacet={removeFacet}
     />
   );
   const facetPanel = hasSearched && (railShown || filtersOpen) && renderFacetPanel();

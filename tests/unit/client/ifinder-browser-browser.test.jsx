@@ -725,9 +725,12 @@ describe('the facet panel', () => {
     await renderBrowser();
     await search('rahmenvertrag');
     const rail = screen.getAllByRole('region', { name: 'Filters' })[0];
+    // "+ Add filter" (S14) opens a popup (`aria-haspopup`); it is no group.
     const groups = within(rail)
       .getAllByRole('button')
-      .filter(button => button.hasAttribute('aria-expanded'));
+      .filter(
+        button => button.hasAttribute('aria-expanded') && !button.hasAttribute('aria-haspopup')
+      );
     expect(groups.map(button => button.textContent)).toEqual([
       'Ordner',
       'Quelle',

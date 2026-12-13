@@ -30,6 +30,7 @@
  */
 
 import { PATH_SEPARATOR } from './format';
+import { FILTER_VALUES_MAX } from './config';
 
 /** A preset id: a number and a unit, days, months or years (`7d`, `30d`, `12m`, `1y`). */
 const PRESET = /^(\d{1,3})([dmy])$/;
@@ -155,17 +156,53 @@ export function toggleGroupValue(filters, facet, value, label = value) {
 }
 
 /**
+ * The distinct values of every terms filter of a facet: what the group's one
+ * filter would hold once its including and excluding filters are merged
+ * ({@link setTermGroupExclude}).
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @returns {string[]}
+ */
+function groupValuesOf(filters, facet) {
+  const terms = (filters ?? []).filter(filter => filter.facet === facet && filter.values);
+  return [...new Set(terms.flatMap(filter => filter.values))];
+}
+
+/**
+ * Whether a facet group's terms filters fit one filter: together they hold no
+ * more than `max` distinct values (the server refuses more in one filter).
+ * Only a facet with both an including and an excluding filter (a saved search
+ * stored through the API) can fail this; one filter alone never holds more.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {number} [max=FILTER_VALUES_MAX]
+ * @returns {boolean}
+ *
+ * @example
+ * termGroupMergeFits([{ facet: 'a', values: ['x'] }, { facet: 'a', values: ['y'], exclude: true }], 'a', 1);
+ * // false
+ */
+export function termGroupMergeFits(filters, facet, max = FILTER_VALUES_MAX) {
+  return groupValuesOf(filters, facet).length <= max;
+}
+
+/**
  * The "Include · Exclude" switch of a facet group (plan S13): the group's
  * terms filter keeps its ticked values and now includes or leaves them out.
  * The filter keeps its place in the list. Should the facet hold both an
  * including and an excluding filter (a saved search stored through the API),
- * they become one filter with the values of both. A facet without ticked
- * values is left as it is.
+ * they become one filter with the values of both, unless that one filter
+ * would hold more than {@link FILTER_VALUES_MAX} values: then the list is
+ * returned as it is ({@link termGroupMergeFits} tells the caller beforehand).
+ * A facet without ticked values is left as it is.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} facet
  * @param {boolean} exclude
- * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ * @returns {BrowserFilter[]} A new list; the given one is not changed (and is returned
+ *   itself when nothing changes).
  *
  * @example
  * setTermGroupExclude([{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }],
@@ -175,15 +212,40 @@ export function toggleGroupValue(filters, facet, value, label = value) {
 export function setTermGroupExclude(filters, facet, exclude) {
   const isGroupTerms = filter => filter.facet === facet && Boolean(filter.values);
   const index = filters.findIndex(isGroupTerms);
-  if (index < 0) return filters;
+  if (index < 0 || !termGroupMergeFits(filters, facet)) return filters;
   const terms = filters.filter(isGroupTerms);
-  const values = [...new Set(terms.flatMap(filter => filter.values))];
+  const values = groupValuesOf(filters, facet);
   const labels = Object.assign({}, ...terms.map(filter => filter.labels ?? {}));
   const merged = { facet, values, labels, ...(exclude ? { exclude: true } : {}) };
   return filters.flatMap((filter, position) => {
     if (position === index) return [merged];
     return isGroupTerms(filter) ? [] : [filter];
   });
+}
+
+/**
+ * The facets of the filters that are fields added through "+ Add filter"
+ * (plan S14): facets that are none of the profile's and that E8 lists, in the
+ * order of the filters, each once. "Edit search" re-creates the added groups
+ * of a saved search from them.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string[]} profileFacetIds - E2 `facets[].id`.
+ * @param {Array<{id: string}>} addable - E8 `items`.
+ * @returns {string[]}
+ *
+ * @example
+ * addedFacetIdsOf([{ facet: 'creators.keyword', values: ['Doe'] }], ['application.keyword'],
+ *   [{ id: 'creators.keyword', label: 'Author', kind: 'terms' }]);
+ * // ['creators.keyword']
+ */
+export function addedFacetIdsOf(filters, profileFacetIds, addable) {
+  const offered = new Set((addable ?? []).map(field => field.id));
+  const own = new Set(profileFacetIds ?? []);
+  const ids = (filters ?? [])
+    .map(filter => filter.facet)
+    .filter(facet => offered.has(facet) && !own.has(facet));
+  return [...new Set(ids)];
 }
 
 /**

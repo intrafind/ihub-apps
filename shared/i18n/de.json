@@ -15082,7 +15082,19 @@
         "include": "Einschließen",
         "exclude": "Ausschließen",
         "included": "{{facet}}: Treffer haben einen der markierten Werte.",
-        "excluded": "{{facet}}: Treffer haben keinen der markierten Werte."
+        "excluded": "{{facet}}: Treffer haben keinen der markierten Werte.",
+        "tooMany": "{{facet}} lässt sich nicht umschalten: Die Filter enthalten zusammen mehr als {{max}} Werte. Entfernen Sie zuerst einige Markierungen."
+      },
+      "add": {
+        "button": "Filter hinzufügen",
+        "filter": "Feld suchen",
+        "fields": "Felder zum Filtern",
+        "noMatch": "Keine passenden Felder",
+        "limit_one": "Sie können {{count}} Filter hinzufügen. Entfernen Sie ihn, um einen anderen hinzuzufügen.",
+        "limit_other": "Sie können bis zu {{count}} Filter hinzufügen. Entfernen Sie einen, um einen weiteren hinzuzufügen.",
+        "added": "Filter {{facet}} hinzugefügt.",
+        "remove": "Filter {{facet}} entfernen",
+        "removed": "Filter {{facet}} entfernt."
       }
     },
     "chips": {

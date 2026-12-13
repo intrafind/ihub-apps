@@ -48,6 +48,27 @@ export const DEFAULT_PAGE_STEP = 10;
 /** Facet values shown in the panel before "Show more". */
 export const FACET_VALUES_SHOWN = 5;
 
+/**
+ * Most values one terms filter may hold: the server refuses more
+ * (`IFINDER_MAX_FILTER_VALUES` in `server/validators/ifinderBrowserSchema.js`).
+ * The "Include · Exclude" switch does not merge a group's filters beyond it.
+ */
+export const FILTER_VALUES_MAX = 50;
+
+/**
+ * Most fields "+ Add filter" adds to one search (plan S14): the server refuses
+ * a request with filters on more (`IFINDER_MAX_ADDED_FIELDS`, 400
+ * `VALIDATION_FAILED` with `TOO_MANY_ADDED_FIELDS`).
+ */
+export const ADDED_FILTERS_MAX = 5;
+
+/**
+ * The presets of a date group added through "+ Add filter". E8 names no
+ * presets, so an added date field offers the ones the server gives a date
+ * facet of the standard set (`DATE_PRESETS` in `profileConfig.js`).
+ */
+export const ADDED_DATE_PRESETS = Object.freeze(['7d', '30d', '12m']);
+
 /** Folder levels of a hit shown in the row and kept in memory for the selection. */
 export const PATH_LEVELS_SHOWN = 3;
 

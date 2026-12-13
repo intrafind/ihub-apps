@@ -6,6 +6,7 @@ import { handleApiResponse } from '../utils/requestHandler';
 import { pathSegment } from '../utils/pathSegment';
 import {
   assertSearchRequest,
+  normalizeAddableFields,
   normalizeFacetValuesPage,
   normalizeProfileConfig,
   normalizeProfileListing,
@@ -13,9 +14,10 @@ import {
 } from '../../features/ifinder-browser/contract';
 
 /**
- * The iFinder browser API (`/api/integrations/ifinder/*`, routes E1–E4 of the
+ * The iFinder browser API (`/api/integrations/ifinder/*`, routes E1–E4 and E8 of the
  * implementation plan, section 4): the caller's search profiles, one profile's
- * facets and sort options, a document search and the values of one facet.
+ * facets and sort options, a document search, the values of one facet and
+ * the fields "+ Add filter" offers.
  * Server: `server/routes/integrations/ifinder.js`.
  *
  * Every call runs with the signed-in user's own iFinder rights and takes an
@@ -120,6 +122,26 @@ export const fetchIFinderProfileConfig = async ({ profileId, lang, signal } = {}
   const path = `${IFINDER_PATH}/profiles/${pathSegment(profileId)}`;
   const data = await call(() => apiClient.get(path, { params: langParams(lang), signal }));
   return normalizeProfileConfig(data);
+};
+
+/**
+ * The fields "+ Add filter" offers for one profile (E8,
+ * `GET /api/integrations/ifinder/profiles/{profileId}/fields`, plan S14):
+ * fields of iFinder's index beyond the profile's facets, by label. An empty
+ * list means there is nothing to add, or iFinder's field list could not be
+ * read; the panel then shows no "+ Add filter". A profile the caller may not
+ * use rejects with `INTEGRATION_SCOPE_NOT_ALLOWED` (403), as E2 does.
+ *
+ * @param {Object} options
+ * @param {string} options.profileId - One path segment (`pathSegment`).
+ * @param {string} [options.lang] - Language of the labels.
+ * @param {AbortSignal} [options.signal]
+ * @returns {Promise<{items: import('../../features/ifinder-browser/contract').IFinderAddableField[]}>}
+ */
+export const fetchIFinderAddableFields = async ({ profileId, lang, signal } = {}) => {
+  const path = `${IFINDER_PATH}/profiles/${pathSegment(profileId)}/fields`;
+  const data = await call(() => apiClient.get(path, { params: langParams(lang), signal }));
+  return normalizeAddableFields(data);
 };
 
 /**
