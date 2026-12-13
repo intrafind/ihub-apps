@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "value": "Verträge",
+      "label": "Verträge",
+      "count": 37,
+      "hasChildren": true
+    },
+    {
+      "value": "Lieferantenbewertung",
+      "label": "Lieferantenbewertung",
+      "count": 12,
+      "hasChildren": true
+    },
+    {
+      "value": "Planung",
+      "label": "Planung",
+      "count": 8,
+      "hasChildren": true
+    },
+    {
+      "value": "Prüfberichte [alt]",
+      "label": "Prüfberichte [alt]",
+      "count": 3,
+      "hasChildren": false
+    },
+    {
+      "value": "Organisation",
+      "label": "Organisation",
+      "count": 1,
+      "hasChildren": false
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

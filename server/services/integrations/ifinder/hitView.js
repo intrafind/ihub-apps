@@ -4,8 +4,8 @@
 /**
  * The parts of an iFinder hit the project browser shows, built on the server
  * so that no iFinder HTML leaves it (implementation plan 4.3, backend.md 1.8.3,
- * security control C16). This slice (S3a) holds the snippets; the rest of the
- * hit view (`path`, `fileType`, `deepLink`, …) comes with E3 in S3b.
+ * security control C16): the snippets (S3a) and the whole hit of E3
+ * (`toHitView`, S3b), which names the members the browser shows and no other.
  *
  * ## What iFinder sends as teasers (read from the iFinder source)
  *
@@ -32,6 +32,8 @@
  * @module services/integrations/ifinder/hitView
  */
 import { stripHiddenCharacters } from '../../../../shared/visibleText.js';
+import { isIFinderDocumentId } from '../../../utils/ifinderDocumentId.js';
+import { isIFinderFilterValue } from '../../../validators/ifinderBrowserSchema.js';
 
 /**
  * One piece of a snippet: plain text, `match` for the words the search found
@@ -345,6 +347,9 @@ function cut(segments) {
     if (end < segment.text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
     kept.push({ text: segment.text.slice(0, end), match: segment.match });
     room -= end;
+    // The first segment cut short ends the snippet, even when nothing of it is
+    // left (a surrogate pair that does not fit): text after it would follow a gap.
+    if (end < segment.text.length) break;
   }
   const trimmed = tidy(kept);
   const last = trimmed.at(-1);
@@ -398,21 +403,46 @@ function isTeaserMap(entry) {
 }
 
 /**
- * The string fragments of one teaser entry, in order: a plain string is one
- * fragment; a map gives the first {@link MAX_FRAGMENTS_READ} values of each
- * field but the title (a field that is no list is one value). Values that
- * are no string take no place. Anything else gives none.
+ * The string values of one field of a teaser map, in order: the first
+ * {@link MAX_FRAGMENTS_READ} values of a list (a field that is no list is one
+ * value), at most `room` of them. Values that are no string take no place.
  *
- * @param {unknown} entry
+ * @param {unknown} value - The field's value.
+ * @param {number} room - How many fragments the hit may still read.
  * @returns {string[]}
  */
-function fragmentsOfEntry(entry) {
+function fragmentsOfField(value, room) {
+  const values = Array.isArray(value) ? value : [value];
+  const read = Math.min(values.length, MAX_FRAGMENTS_READ);
+  const fragments = [];
+  for (let index = 0; index < read && fragments.length < room; index += 1) {
+    const fragment = values[index];
+    if (typeof fragment === 'string') fragments.push(fragment);
+  }
+  return fragments;
+}
+
+/**
+ * The string fragments of one teaser entry, in order, at most `room` of them:
+ * a plain string is one fragment; a map gives the fragments of each field but
+ * the title (see {@link fragmentsOfField}), and no field is read once `room`
+ * is used up. Anything else gives none.
+ *
+ * @param {unknown} entry
+ * @param {number} room - How many fragments the hit may still read; at least 1.
+ * @returns {string[]}
+ */
+function fragmentsOfEntry(entry, room) {
   if (typeof entry === 'string') return [entry];
   if (!isTeaserMap(entry)) return [];
-  return Object.entries(entry)
-    .filter(([key]) => key !== TITLE_TEASER_KEY)
-    .flatMap(([, value]) => (Array.isArray(value) ? value.slice(0, MAX_FRAGMENTS_READ) : [value]))
-    .filter(fragment => typeof fragment === 'string');
+  const fragments = [];
+  for (const key of Object.keys(entry)) {
+    if (fragments.length >= room) break;
+    if (key !== TITLE_TEASER_KEY) {
+      fragments.push(...fragmentsOfField(entry[key], room - fragments.length));
+    }
+  }
+  return fragments;
 }
 
 /**
@@ -430,7 +460,7 @@ function fragmentsOf(teasers) {
   for (const entry of entries) {
     if (fragments.length >= MAX_FRAGMENTS_READ) break;
     const room = MAX_FRAGMENTS_READ - fragments.length;
-    fragments.push(...fragmentsOfEntry(entry).slice(0, room));
+    fragments.push(...fragmentsOfEntry(entry, room));
   }
   return fragments;
 }
@@ -457,4 +487,389 @@ export function teasersToSegments(teasers) {
     if (segments.length > 0) snippets.push(segments);
   }
   return snippets;
+}
+
+/**
+ * The file types the browser tells apart (S6a contract `FILE_TYPES`). The
+ * client maps each to a tile and a label.
+ */
+export const FILE_TYPES = Object.freeze([
+  'pdf',
+  'word',
+  'excel',
+  'powerpoint',
+  'email',
+  'web',
+  'image',
+  'other'
+]);
+
+/** The file type of a media type, by its exact value (lower case, parameters removed). */
+const FILE_TYPE_BY_MEDIA_TYPE = Object.freeze({
+  'application/pdf': 'pdf',
+  'application/msword': 'word',
+  'application/rtf': 'word',
+  'text/rtf': 'word',
+  'application/vnd.oasis.opendocument.text': 'word',
+  'application/vnd.ms-excel': 'excel',
+  'text/csv': 'excel',
+  'application/vnd.oasis.opendocument.spreadsheet': 'excel',
+  'application/vnd.ms-powerpoint': 'powerpoint',
+  'application/vnd.oasis.opendocument.presentation': 'powerpoint',
+  'message/rfc822': 'email',
+  'application/vnd.ms-outlook': 'email',
+  'text/html': 'web',
+  'application/xhtml+xml': 'web'
+});
+
+/**
+ * The file type of a media type that names a family (`…wordprocessingml…`,
+ * `image/…`), checked in this order after {@link FILE_TYPE_BY_MEDIA_TYPE}.
+ */
+const FILE_TYPE_BY_MEDIA_PREFIX = Object.freeze([
+  ['application/vnd.openxmlformats-officedocument.wordprocessingml', 'word'],
+  ['application/vnd.ms-word', 'word'],
+  ['application/vnd.openxmlformats-officedocument.spreadsheetml', 'excel'],
+  ['application/vnd.ms-excel', 'excel'],
+  ['application/vnd.openxmlformats-officedocument.presentationml', 'powerpoint'],
+  ['application/vnd.ms-powerpoint', 'powerpoint'],
+  ['image/', 'image']
+]);
+
+/** The file type of a file name extension, when the media type says nothing. */
+const FILE_TYPE_BY_EXTENSION = Object.freeze({
+  pdf: 'pdf',
+  doc: 'word',
+  docx: 'word',
+  docm: 'word',
+  dot: 'word',
+  dotx: 'word',
+  odt: 'word',
+  rtf: 'word',
+  xls: 'excel',
+  xlsx: 'excel',
+  xlsm: 'excel',
+  ods: 'excel',
+  csv: 'excel',
+  ppt: 'powerpoint',
+  pptx: 'powerpoint',
+  pptm: 'powerpoint',
+  odp: 'powerpoint',
+  msg: 'email',
+  eml: 'email',
+  htm: 'web',
+  html: 'web',
+  aspx: 'web',
+  png: 'image',
+  jpg: 'image',
+  jpeg: 'image',
+  gif: 'image',
+  tif: 'image',
+  tiff: 'image',
+  bmp: 'image',
+  webp: 'image',
+  svg: 'image'
+});
+
+/**
+ * The browser's file type of a hit (E3 `items[].fileType`): by the media type
+ * iFinder indexed, else by the file name's extension, else `other`.
+ *
+ * @param {unknown} mediaType - e.g. `application/pdf`, `image/png; charset=binary`.
+ * @param {unknown} [fileName] - e.g. `Angebot.docx`.
+ * @returns {'pdf'|'word'|'excel'|'powerpoint'|'email'|'web'|'image'|'other'}
+ *
+ * @example
+ * fileTypeOf('application/vnd.openxmlformats-officedocument.wordprocessingml.document'); // 'word'
+ * fileTypeOf('application/octet-stream', 'Preisblatt.xlsx');                              // 'excel'
+ * fileTypeOf('application/zip', 'Archiv.zip');                                            // 'other'
+ */
+export function fileTypeOf(mediaType, fileName) {
+  if (typeof mediaType === 'string') {
+    const type = mediaType.split(';')[0].trim().toLowerCase();
+    if (Object.hasOwn(FILE_TYPE_BY_MEDIA_TYPE, type)) return FILE_TYPE_BY_MEDIA_TYPE[type];
+    const family = FILE_TYPE_BY_MEDIA_PREFIX.find(([prefix]) => type.startsWith(prefix));
+    if (family) return family[1];
+  }
+  if (typeof fileName === 'string') {
+    const dot = fileName.lastIndexOf('.');
+    const extension = dot >= 0 ? fileName.slice(dot + 1).toLowerCase() : '';
+    if (Object.hasOwn(FILE_TYPE_BY_EXTENSION, extension)) return FILE_TYPE_BY_EXTENSION[extension];
+  }
+  return 'other';
+}
+
+/**
+ * The values of a field of a mapped hit as a list: iFinder keeps every field
+ * as a list, and `iFinderService.search` hands a list of one on as its value.
+ *
+ * @param {unknown} value
+ * @returns {unknown[]}
+ */
+function valuesOf(value) {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
+/**
+ * The first value of a field that is a non-empty string, or `null`.
+ *
+ * @param {...unknown} candidates - Fields to try, in order.
+ * @returns {string|null}
+ */
+function firstText(...candidates) {
+  for (const candidate of candidates) {
+    const found = valuesOf(candidate).find(value => typeof value === 'string' && value.trim());
+    if (found !== undefined) return found;
+  }
+  return null;
+}
+
+/** Longest `title` and `fileName` of a hit, in characters (code points). */
+export const MAX_HIT_TITLE_LENGTH = 1_000;
+
+/**
+ * Longest creator, source name and folder level of a hit, and longest facet
+ * value label, in characters (code points): the longest filter value or folder
+ * level a request may send back (`ifinderBrowserSchema.js`, 500).
+ */
+export const MAX_HIT_LABEL_LENGTH = 500;
+
+/**
+ * A text from iFinder as the browser shows it, or `null` when nothing visible
+ * is left: the invisible characters of {@link withoutInvisible} gone (control
+ * and format characters, bidirectional overrides such as U+202E, zero-width
+ * characters, variation selectors), lone surrogates gone, whitespace one
+ * space, trimmed, and cut at `maxLength` code points (never half of a pair).
+ * `Rechnung\u202Efdp.exe` becomes `Rechnungfdp.exe`: what it really is, not
+ * `Rechnungexe.pdf`.
+ *
+ * The one display cleaner of E3: the hit's `title`, `fileName`, `creators`,
+ * `source` and `path` levels, and the labels of the facet values.
+ *
+ * @param {unknown} value
+ * @param {number} maxLength
+ * @returns {string|null}
+ *
+ * @example
+ * displayTextOf('Rechnung\u202Efdp.exe', 1000); // 'Rechnungfdp.exe'
+ * displayTextOf('\u200B', 1000);                // null
+ */
+export function displayTextOf(value, maxLength) {
+  if (typeof value !== 'string') return null;
+  const clean = withoutInvisible(value).replace(LONE_SURROGATE, '').trim();
+  if (!clean) return null;
+  if (clean.length <= maxLength) return clean;
+  return Array.from(clean).slice(0, maxLength).join('').trimEnd();
+}
+
+/** A facet value as text, or `null` for one that is none. */
+function facetValueText(value) {
+  if (typeof value === 'string') return value.trim() ? value : null;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return null;
+}
+
+/** A facet count: a whole number of at least 0 (iFinder may send it as a string), else 0. */
+function facetCount(count) {
+  const number = typeof count === 'string' && /^\d+$/.test(count) ? Number(count) : count;
+  return Number.isSafeInteger(number) && number >= 0 ? number : 0;
+}
+
+/**
+ * One facet value of iFinder as the browser offers it: E3's facet blocks and
+ * E4's value list both build their values here, from iFinder's entries as
+ * iFinder sent them (E3 from the search's `facets`, E4 through
+ * `iFinderService.getFacetValues({ strict: true })`, which drops an entry
+ * without a string or numeric `value` and never reads another facet's
+ * block). So E4 never offers a value E3 would not, and neither offers one a
+ * filter would refuse.
+ *
+ * - `value` stays as iFinder sent it (a number becomes its text), for the
+ *   round trip into a filter; a value a filter would refuse
+ *   (`isIFinderFilterValue`: a control, format, bidi or zero-width
+ *   character, more than 500 characters) cannot be picked, so it is not
+ *   offered: `null`;
+ * - `label` is its display text ({@link displayTextOf});
+ * - `count` is a whole number of at least 0.
+ *
+ * @param {unknown} entry - One `{ value, count }` of iFinder's `FacetsResult`.
+ * @returns {{value: string, label: string, count: number}|null}
+ *
+ * @example
+ * toFacetValueView({ value: 'PDF', count: '64' }); // { value: 'PDF', label: 'PDF', count: 64 }
+ * toFacetValueView({ value: 'Ada​Lovelace', count: 2 }); // null
+ */
+export function toFacetValueView(entry) {
+  const value = facetValueText(entry?.value);
+  if (value === null || !isIFinderFilterValue(value)) return null;
+  return {
+    value,
+    label: displayTextOf(value, MAX_HIT_LABEL_LENGTH) ?? value,
+    count: facetCount(entry?.count)
+  };
+}
+
+/**
+ * The first value of a field that is visible text once cleaned
+ * ({@link displayTextOf}), or `null`.
+ *
+ * @param {number} maxLength
+ * @param {...unknown} candidates - Fields to try, in order.
+ * @returns {string|null}
+ */
+function firstDisplayText(maxLength, ...candidates) {
+  for (const candidate of candidates) {
+    for (const value of valuesOf(candidate)) {
+      const text = displayTextOf(value, maxLength);
+      if (text !== null) return text;
+    }
+  }
+  return null;
+}
+
+/** The visible texts of a field ({@link displayTextOf}), in order and without repeats. */
+function textsOf(value, maxLength = MAX_HIT_LABEL_LENGTH) {
+  const texts = valuesOf(value).map(entry => displayTextOf(entry, maxLength));
+  return [...new Set(texts.filter(text => text !== null))];
+}
+
+/**
+ * The size of a file in bytes: the first value that is a whole number of at
+ * least 0, given as a number or as digits. Never `contentLength`, which counts
+ * the characters of the extracted text.
+ *
+ * @param {unknown} value
+ * @returns {number|null}
+ */
+function sizeOf(value) {
+  for (const entry of valuesOf(value)) {
+    const number = typeof entry === 'string' && /^\d+$/.test(entry.trim()) ? Number(entry) : entry;
+    if (Number.isSafeInteger(number) && number >= 0) return number;
+  }
+  return null;
+}
+
+/**
+ * A date as ISO 8601 in UTC (`2025-12-28T08:00:00.000Z`): an ISO string or an
+ * epoch in milliseconds, as iFinder may store it. Anything else is `null`.
+ *
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+function isoDateOf(value) {
+  const first = valuesOf(value)[0];
+  if (typeof first !== 'string' && typeof first !== 'number') return null;
+  const date = new Date(typeof first === 'string' && /^\d+$/.test(first) ? Number(first) : first);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/**
+ * The folder path of a hit, outermost level first: the deepest
+ * `navigationTree` entry (iFinder indexes every prefix of the path, its levels
+ * joined by U+001F), else the labels of `sourceLocations`.
+ *
+ * @param {Object} hit - A hit as `iFinderService.search` maps it.
+ * @returns {string[]}
+ */
+function pathOf(hit) {
+  // Split before cleaning: U+001F joins the levels, and the cleaner removes it.
+  const levelsOf = entry =>
+    entry
+      .split('\u001F')
+      .map(level => displayTextOf(level, MAX_HIT_LABEL_LENGTH))
+      .filter(level => level !== null);
+  const entries = valuesOf(hit.navigationTree).filter(entry => typeof entry === 'string');
+  let deepest = [];
+  for (const entry of entries) {
+    const levels = levelsOf(entry);
+    if (levels.length > deepest.length) deepest = levels;
+  }
+  if (deepest.length > 0) return deepest;
+  return textsOf(hit.sourceLocations?.label);
+}
+
+/**
+ * A link the browser may open: an absolute `http:` or `https:` URL, else `null`.
+ *
+ * @param {...unknown} candidates - Links to try, in order.
+ * @returns {string|null}
+ */
+function httpLinkOf(...candidates) {
+  for (const candidate of candidates) {
+    for (const value of valuesOf(candidate)) {
+      if (typeof value !== 'string') continue;
+      try {
+        const { protocol } = new URL(value);
+        if (protocol === 'http:' || protocol === 'https:') return value;
+      } catch {
+        // not an absolute URL: the next candidate
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * One hit of E3 (`items[]`, plan 4.3; S6a contract `IFinderWireHit`), built from
+ * a hit as `iFinderService.search` maps it. Only the members below leave the
+ * server: no iFinder HTML, no score, no field the browser does not show.
+ *
+ * - `documentId`, `title` (`''` when iFinder has none), `fileName`, `mediaType`;
+ * - `fileType` ({@link fileTypeOf});
+ * - `sizeBytes` from the file size (not the text length), `modifiedAt` as ISO 8601;
+ * - `creators`, `source` (the iFinder source name), `path` (the folder levels);
+ *
+ * `title`, `fileName`, `creators`, `source` and the `path` levels are display
+ * text ({@link displayTextOf}): without invisible characters such as a
+ * right-to-left override, `title` and `fileName` at most
+ * {@link MAX_HIT_TITLE_LENGTH} characters, the others at most
+ * {@link MAX_HIT_LABEL_LENGTH} each. `documentId` is passed on as iFinder sent
+ * it: it is the key a restore and an add send back.
+ *
+ * - `deepLink`, an absolute `http(s)` URL (the hit's deep link, else its URL);
+ * - `snippets` from the teasers ({@link teasersToSegments}).
+ *
+ * `selectable: false` marks a hit whose `documentId` breaks the one document
+ * id rule (`isIFinderDocumentId`): restore and add-to-project refuse such an
+ * id, so the browser shows the hit but does not let the user select it. Other
+ * hits carry no `selectable` member.
+ *
+ * `inProject` is the search's to add.
+ *
+ * @param {Object} hit - One entry of `iFinderService.search(...).results`.
+ * @returns {Object|null} `null` for a hit without a document id, which cannot be selected.
+ *
+ * @example
+ * toHitView({ id: 'sp:1', title: 'Rahmenvertrag', mediaType: 'application/pdf',
+ *   navigationTree: ['SharePoint', 'SharePoint\u001FEinkauf'], teasers: [] });
+ * // → { documentId: 'sp:1', title: 'Rahmenvertrag', fileName: null, mediaType: 'application/pdf',
+ * //     fileType: 'pdf', sizeBytes: null, modifiedAt: null, creators: [], source: null,
+ * //     path: ['SharePoint', 'Einkauf'], deepLink: null, snippets: [] }
+ */
+export function toHitView(hit) {
+  if (!hit || typeof hit !== 'object') return null;
+  const documentId = firstText(hit.id);
+  if (!documentId) return null;
+  const fileName = firstDisplayText(MAX_HIT_TITLE_LENGTH, hit.filename, hit.file?.name);
+  const mediaType = firstText(hit.mediaType);
+  return {
+    documentId,
+    title: firstDisplayText(MAX_HIT_TITLE_LENGTH, hit.title) ?? '',
+    fileName,
+    mediaType,
+    fileType: fileTypeOf(mediaType, fileName),
+    sizeBytes: sizeOf(hit.size ?? hit.file?.size),
+    modifiedAt: isoDateOf(hit.modificationDate),
+    creators: textsOf(hit.creators),
+    source: firstDisplayText(MAX_HIT_LABEL_LENGTH, hit.sourceName),
+    path: pathOf(hit),
+    deepLink: httpLinkOf(hit.deepLink, hit.accessInfo?.deepLink, hit.url),
+    snippets: teasersToSegments(hit.teasers),
+    // An id outside the one document id rule (a space, a parenthesis, …, as
+    // the Indexing API or Confluence Data Center can produce) cannot be
+    // restored or added to a project: the browser must not offer the hit for
+    // selection. Every other hit carries no such member.
+    ...(isIFinderDocumentId(documentId) ? {} : { selectable: false })
+  };
 }
