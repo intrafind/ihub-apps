@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:SERVICE_UNAVAILABLE",
+  "title": "The service is temporarily unavailable. Please try again later.",
+  "status": 503,
+  "detail": "The service is temporarily unavailable. Please try again later.",
+  "code": "SERVICE_UNAVAILABLE"
+}

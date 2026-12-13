@@ -1,0 +1,7 @@
+{
+  "type": "urn:ihub:problem:TIMEOUT",
+  "title": "The service did not answer in time.",
+  "status": 504,
+  "detail": "The service did not answer in time.",
+  "code": "TIMEOUT"
+}
