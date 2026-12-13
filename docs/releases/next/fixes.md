@@ -199,3 +199,17 @@ and A2A connectors pass the cancel on; other tools and workflows run to their en
 In Safari, moving through an admin form with the Tab key could put the focused field behind the
 save bar at the bottom of the page. The page now scrolls on until the field is above the bar, as it
 already did in other browsers.
+
+## Users: a group you take away or grant applies at once
+
+**For:** admins
+
+When you took a group away from a user in **Admin → Users**, removing **admins** for example, the
+user kept it until they signed in again or their session ended, up to 8 hours later. A group you
+change now applies from the user's next request. This holds for local, OIDC, LDAP, Teams and NTLM
+sign-ins, and for the user's personal API keys and connected OAuth apps. Groups that come from the
+identity provider still change at the next sign-in.
+
+SSO sessions, keys and connections made before the update keep their groups. To bring them up to
+date, the user signs in again, then rotates their personal API keys and connects their OAuth apps
+again.

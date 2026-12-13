@@ -297,7 +297,8 @@ export default function registerAdminProjectsRoutes(app) {
       ingest,
       indexCache,
       textCache,
-      knowledgeModes
+      knowledgeModes,
+      loadAllMaxTokens
     } = projectSettings(platformConfig);
     return {
       sharing,
@@ -312,6 +313,7 @@ export default function registerAdminProjectsRoutes(app) {
       indexCache,
       textCache,
       knowledgeModes,
+      loadAllMaxTokens,
       maxFilesCeiling: MAX_FILES_CEILING
     };
   };
@@ -341,7 +343,9 @@ export default function registerAdminProjectsRoutes(app) {
    *       and files checked at once per server process) and `indexCache` (`maxEntries`, `maxHeapShare`)
    *       and `textCache` (`maxHeapShare`): the per-process search-index and
    *       item-text caches, a `maxHeapShare` of null being the built-in budget
-   *       (#3650). Full admins only.
+   *       (#3650) and `loadAllMaxTokens` (the most tokens of project text a
+   *       request loads in full; null: no cap, 40 % of the model's context
+   *       window). Full admins only.
    *     tags: [Admin Projects]
    *   put:
    *     summary: Change the sharing audiences, the tier policy, the default app and the limits
@@ -349,7 +353,8 @@ export default function registerAdminProjectsRoutes(app) {
    *       Only the fields sent are written; unknown ones are refused. Every
    *       change applies at once, without a restart: the limits are read from
    *       the config cache on each request. Lowering a limit does not remove
-   *       anything; it only refuses what would go past it.
+   *       anything; it only refuses what would go past it. `loadAllMaxTokens:
+   *       null` removes the cap.
    *     tags: [Admin Projects]
    */
   app.get(route('/_settings'), ...gate, adminAuth, (req, res) => {
@@ -365,7 +370,7 @@ export default function registerAdminProjectsRoutes(app) {
         throw new Error('Unable to read config/platform.json');
       }
       const stored = current.projects || {};
-      return {
+      const next = {
         ...current,
         projects: {
           ...stored,
@@ -386,9 +391,15 @@ export default function registerAdminProjectsRoutes(app) {
           ...(body.textCache
             ? { textCache: mergeCacheSettings(stored.textCache, body.textCache) }
             : {}),
-          ...(body.knowledgeModes ? { knowledgeModes: [...new Set(body.knowledgeModes)] } : {})
+          ...(body.knowledgeModes ? { knowledgeModes: [...new Set(body.knowledgeModes)] } : {}),
+          ...(typeof body.loadAllMaxTokens === 'number'
+            ? { loadAllMaxTokens: body.loadAllMaxTokens }
+            : {})
         }
       };
+      // null removes the cap: an absent key is no cap, never 0.
+      if (body.loadAllMaxTokens === null) delete next.projects.loadAllMaxTokens;
+      return next;
     });
     await configCache.refreshCacheEntry('config/platform.json');
     await logAudit({
@@ -412,6 +423,9 @@ export default function registerAdminProjectsRoutes(app) {
         ...flatten('indexCache', body.indexCache),
         ...flatten('textCache', body.textCache),
         ...(body.knowledgeModes ? { knowledgeModes: body.knowledgeModes.join('|') } : {}),
+        ...(body.loadAllMaxTokens !== undefined
+          ? { loadAllMaxTokens: body.loadAllMaxTokens ?? 'none' }
+          : {}),
         ...body.limits
       })
         .map(([key, value]) => `${key}=${value}`)
@@ -442,7 +456,9 @@ export default function registerAdminProjectsRoutes(app) {
       };
     }
     res.json({
-      loadAllBudgetTokens: settings.loadAllMaxTokens,
+      // What `auto` loads in full with the platform default model: the admin's
+      // cap no longer stands for it (there is none by default).
+      loadAllBudgetTokens: estimateBudgetOf(configCache.getModels()?.data, settings).budgetTokens,
       toolResultBudgetTokens: RESULT_BUDGET_TOKENS,
       projects
     });

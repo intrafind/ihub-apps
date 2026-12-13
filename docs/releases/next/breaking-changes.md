@@ -230,7 +230,7 @@ steps such as the shipped law consultation workflows.
   memory, inboxes) answer `404` with an `application/problem+json` body and the code
   `NOT_FOUND`, as every API path no route serves now does (it used to be an HTML page).
 - **Switch:** **Agent Factory** is no longer in **Admin → Features**; the upgrade removes its
-  value from `features.json` (migration V277).
+  value from `features.json` (migration V278).
 - **Shipped profiles:** `claude-style-agent` and `claude-style-agent-phased` are no longer
   installed on a new installation.
 - **Runs not finished at the upgrade** (running, waiting to start, or paused at an approval or a
@@ -444,3 +444,35 @@ memory to each worker's heap instead: with a memory limit above 2 GiB, each work
 more heap. The total memory a worker is planned with stays the same.
 
 **Learn more:** [Scaling](../../scaling.md)
+
+## Projects: large-window models load more project text in full
+
+**For:** admins · **Action:** recommended, only if token cost matters to you
+
+**Affects you if:** projects are used in **Read everything** or **Automatic** mode with a model
+whose context window is larger than 125,000 tokens.
+
+A request loads project text in full up to 40 % of the model's context window. Before, it never
+loaded more than 50,000 tokens (`projects.loadAllMaxTokens`, 50,000 by default). That limit now
+has no default: unless an admin sets one, only the context window bounds the budget.
+
+- A model with a 200,000-token window now loads up to 80,000 tokens of project text instead of
+  50,000; a model with a 1,000,000-token window up to 400,000. Each such request costs more input
+  tokens, and projects that were searched before can now be loaded in full.
+- Models with a window up to 125,000 tokens load the same as before.
+- A model without a known context window still loads up to 50,000 tokens.
+- The upgrade removes `projects.loadAllMaxTokens` from `platform.json` when it holds 50000, the old
+  default. Any other value is kept and still applies.
+- **Estimate tokens** says when no model with a known context window is available and 50,000
+  tokens are assumed.
+
+**What to do:** to keep the old behaviour, enter 50000 under **Most tokens loaded in full per
+request** in **Admin → Projects → Project settings**, or set it in `platform.json`:
+
+```json
+{ "projects": { "loadAllMaxTokens": 50000 } }
+```
+
+**If you do nothing:** requests with large-window models put more project text into the prompt,
+which uses more tokens.
+**Learn more:** [Projects → Load in full or search](../../projects.md#load-in-full-or-search)

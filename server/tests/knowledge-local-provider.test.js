@@ -35,7 +35,10 @@ import {
 import { providerFor } from '../services/knowledge/registry.js';
 import { resolveProjectScope } from '../services/knowledge/ProjectScope.js';
 import {
+  FALLBACK_LOAD_ALL_TOKENS,
+  hardLimit,
   loadAllBudget,
+  loadAllCap,
   planKnowledgeScope,
   renderProjectInstructions,
   renderProjectsBlock,
@@ -386,6 +389,26 @@ describe('scope and planner', () => {
     });
     assert.equal(member.length, 1);
     assert.equal(member[0].instructions, false, 'attachments contribute knowledge only');
+  });
+
+  it('has no platform cap unless an admin sets one', () => {
+    // Absent or empty: 40 % of the window, however large.
+    assert.equal(loadAllBudget({ contextWindow: 200000 }, {}), 80000);
+    assert.equal(loadAllBudget({ contextWindow: 1000000 }, { loadAllMaxTokens: null }), 400000);
+    assert.equal(loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: '' }), 80000);
+    assert.equal(loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: 0 }), 80000);
+    // A cap set by an admin bounds it.
+    assert.equal(loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: 50000 }), 50000);
+    assert.equal(loadAllCap({}), null);
+    assert.equal(loadAllCap({ loadAllMaxTokens: 50000 }), 50000);
+    // Without a known context window: the cap when set, else the fallback.
+    assert.equal(FALLBACK_LOAD_ALL_TOKENS, 50000);
+    assert.equal(loadAllBudget(null, { loadAllMaxTokens: null }), FALLBACK_LOAD_ALL_TOKENS);
+    assert.equal(loadAllBudget({}, { loadAllMaxTokens: 20000 }), 20000);
+    // The hard limit: 75 % of the window, or four times the budget without one.
+    assert.equal(hardLimit({ contextWindow: 200000 }, {}), 150000);
+    assert.equal(hardLimit(null, {}), 4 * FALLBACK_LOAD_ALL_TOKENS);
+    assert.equal(hardLimit(null, { loadAllMaxTokens: 1000 }), 4000);
   });
 
   it('loads in full when the text fits and searches when it does not', async () => {
