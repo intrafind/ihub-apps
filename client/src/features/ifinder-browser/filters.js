@@ -413,6 +413,21 @@ export function folderNodeOf(filters, facet = null) {
 }
 
 /**
+ * Whether the folder chosen in a tree facet is excluded: the results lie
+ * outside it ("37 documents outside Hosting"), not in it.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string|null} [facet] - The tree facet's id; any folder filter when left out.
+ * @returns {boolean}
+ */
+export function folderExcludedOf(filters, facet = null) {
+  const found = (filters ?? []).find(
+    filter => Array.isArray(filter.node) && (facet === null || filter.facet === facet)
+  );
+  return found?.exclude === true;
+}
+
+/**
  * Remove one chip: a single value of a terms facet (an excluded one from its
  * excluding filter), or a whole date range or folder.
  *

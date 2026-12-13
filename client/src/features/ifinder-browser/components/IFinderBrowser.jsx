@@ -35,7 +35,13 @@ import {
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
-import { addedFacetIdsOf, chipsOf, folderNodeOf, reconcileAddedIds } from '../filters';
+import {
+  addedFacetIdsOf,
+  chipsOf,
+  folderExcludedOf,
+  folderNodeOf,
+  reconcileAddedIds
+} from '../filters';
 import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
 
 /** No group added through "+ Add filter" (a stable empty list for the memos). */
@@ -507,7 +513,8 @@ function IFinderBrowserForUser({
           q: '',
           total: settled.total,
           profileName,
-          folder: folderNodeOf(settled.filters)
+          folder: folderNodeOf(settled.filters),
+          folderExcluded: folderExcludedOf(settled.filters)
         })}.`;
     const filterLabels = chipsOf(settled.filters).map(chip => chipLabelOf(t, chip, facetLabelOf));
     announce(
@@ -1115,6 +1122,7 @@ function IFinderBrowserForUser({
   const restoreOffer = listing && !listingKind && selectable ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
   const shownFolder = folderNodeOf(search.shown?.filters ?? []);
+  const shownFolderExcluded = folderExcludedOf(search.shown?.filters ?? []);
   const countText = useMemo(
     () =>
       search.ran
@@ -1122,10 +1130,11 @@ function IFinderBrowserForUser({
             q: search.ran.q,
             total: search.total,
             profileName,
-            folder: shownFolder
+            folder: shownFolder,
+            folderExcluded: shownFolderExcluded
           })
         : '',
-    [search.ran, search.total, profileName, shownFolder, t]
+    [search.ran, search.total, profileName, shownFolder, shownFolderExcluded, t]
   );
 
   // One facet panel, mounted once: in the rail, behind "Filters (n)", or in the

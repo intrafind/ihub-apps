@@ -15017,6 +15017,8 @@
       "forQuery_other": "{{count, number}} results for \"{{query}}\"",
       "inFolder_one": "{{count}} document in {{folder}}",
       "inFolder_other": "{{count}} documents in {{folder}}",
+      "outsideFolder_one": "{{count}} document outside {{folder}}",
+      "outsideFolder_other": "{{count}} documents outside {{folder}}",
       "all_one": "{{count, number}} document",
       "all_other": "{{count, number}} documents",
       "sort": "Sort",

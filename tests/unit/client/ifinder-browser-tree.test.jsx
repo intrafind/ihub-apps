@@ -59,6 +59,7 @@ const {
 } = require('../../../client/src/features/ifinder-browser/hooks/useIFinderFolderTree');
 const {
   chipsOf,
+  folderExcludedOf,
   folderNodeOf,
   setTreeFilter,
   toWireFilters
@@ -1323,5 +1324,21 @@ describe('the folder helpers', () => {
     expect(countTextOf(enT, { q: 'x', total: 37, profileName: 'P', folder: ['Hosting'] })).toBe(
       '37 results for "x" in P'
     );
+  });
+
+  test('countTextOf says "outside" the folder when the folder is excluded', () => {
+    const excluded = { q: '', profileName: 'P', folder: ['A', 'Hosting'], folderExcluded: true };
+    expect(countTextOf(enT, { ...excluded, total: 37 })).toBe('37 documents outside Hosting');
+    expect(countTextOf(enT, { ...excluded, total: 1 })).toBe('1 document outside Hosting');
+    expect(countTextOf(enT, { ...excluded, q: 'x', total: 37 })).toBe('37 results for "x" in P');
+  });
+
+  test('folderExcludedOf tells whether the chosen folder is excluded', () => {
+    const terms = { facet: 'f', values: ['PDF'], exclude: true };
+    expect(folderExcludedOf([terms, { facet: 'tree', node: ['A'], exclude: true }])).toBe(true);
+    expect(folderExcludedOf([{ facet: 'tree', node: ['A'] }])).toBe(false);
+    expect(folderExcludedOf([{ facet: 'tree', node: ['A'], exclude: true }], 'other')).toBe(false);
+    expect(folderExcludedOf([terms])).toBe(false);
+    expect(folderExcludedOf(null)).toBe(false);
   });
 });
