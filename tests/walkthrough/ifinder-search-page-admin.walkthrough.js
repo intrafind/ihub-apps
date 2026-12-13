@@ -1,0 +1,114 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { expect } from '@playwright/test';
+import { defineWalkthrough } from './kit.js';
+
+/**
+ * An admin turns on the iFinder search page in iHub: Admin → Integrations →
+ * iFinder → Settings → "iFinder inside iHub" → Search page in iHub. The
+ * colours and the web UI address appear once it is on; after Save, the
+ * sidebar lists "Document search".
+ *
+ * The play installs iFinder with the search page off (through the admin API,
+ * against an address nothing answers on: saving does not call iFinder); the
+ * cleanup removes the installation. What a user then sees is
+ * `ifinder-search-page.walkthrough.js`.
+ */
+
+/** Whether the play installed iFinder, so the cleanup removes only its own. */
+let installed = false;
+
+defineWalkthrough({
+  name: 'ifinder-search-page-admin',
+  title: 'Turn on the iFinder search page',
+  looks: ['de'],
+  cleanup: async ({ request }) => {
+    if (!installed) return;
+    const response = await request.delete('/api/admin/integrations/installed/ifinder');
+    if (!response.ok() && response.status() !== 404) {
+      throw new Error(`Uninstalling iFinder failed: HTTP ${response.status()}`);
+    }
+    installed = false;
+  },
+  journey: async ({ page, d, t }) => {
+    const response = await page.request.post('/api/admin/integrations/installed', {
+      data: {
+        id: 'ifinder',
+        definition: 'com.intrafind/ifinder',
+        enabled: true,
+        values: {
+          baseUrl: 'https://ifinder.example.com',
+          authMode: 'ihubSigned',
+          useOidcKeyPair: true,
+          jwtSubjectField: 'email',
+          defaultSearchProfile: 'searchprofile-standard',
+          searchUiEnabled: false
+        }
+      }
+    });
+    expect(response.ok(), `install iFinder: HTTP ${response.status()}`).toBe(true);
+    installed = true;
+
+    const sidebarLink = page
+      .getByRole('link', { name: t('sidebar.ifinderSearch') })
+      .filter({ visible: true });
+
+    // 1 · The iFinder installation's settings: the search page section.
+    await page.goto('/admin/integrations/ifinder?tab=settings');
+    // The kit's t() leaves nested texts as they are: put in the product name.
+    const sectionTitle = t('admin.integrations.editors.ifinder.searchPageSection').replace(
+      '$t(product.nameShort)',
+      t('product.nameShort')
+    );
+    const section = page.getByRole('region', { name: sectionTitle });
+    // The admin pages load their code on demand; a cold start takes a while.
+    await expect(section).toBeVisible({ timeout: 20_000 });
+    await expect(sidebarLink).toHaveCount(0);
+    const toggle = section.getByRole('checkbox');
+    await expect(toggle).not.toBeChecked();
+    await section.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.step(1, 'iFinder settings: the search page section');
+    await d.point(toggle);
+    await d.shot({
+      slug: '01-section',
+      title: 'Search page in iHub, off',
+      description:
+        'Admin → Integrations → iFinder → Settings has the section "iFinder inside iHub" below the search profiles. The search page is off by default.'
+    });
+
+    // 2 · Turned on: the colours and the web UI address appear.
+    await d.step(2, 'Turn the search page on');
+    await d.click(toggle);
+    await expect(toggle).toBeChecked();
+    const colours = section.getByRole('combobox');
+    await expect(colours).toHaveValue('ihub');
+    await section.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await d.pause();
+    await d.shot({
+      slug: '02-on',
+      title: 'Search page on, with its colours and address',
+      description:
+        "Once on, the section offers the colours of the search page (iHub's by default) and the iFinder web UI address, needed only if iFinder serves its web UI elsewhere than at the base URL."
+    });
+
+    // 3 · Saved: the sidebar lists Document search.
+    await d.step(3, 'Save: Document search appears in the sidebar');
+    await d.click(page.getByRole('button', { name: t('admin.ui.save'), exact: true }));
+    await expect
+      .poll(async () => {
+        const saved = await page.request.get('/api/admin/integrations/installed/ifinder');
+        return saved.ok() ? (await saved.json()).values?.searchUiEnabled : undefined;
+      })
+      .toBe(true);
+    await page.goto('/apps');
+    await expect(sidebarLink.first()).toBeVisible({ timeout: 20_000 });
+    await d.point(sidebarLink.first());
+    await d.shot({
+      slug: '03-sidebar',
+      title: 'Document search in the sidebar',
+      description:
+        'After Save, signed-in users whose groups may use iFinder find "Document search" in the sidebar. It opens the iFinder search page at /search.'
+    });
+  }
+});

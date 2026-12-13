@@ -5,6 +5,40 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { formatTokenCount } from '../../admin/utils/tokenStats';
+import { localizedText } from '../utils/projectItems';
+
+/**
+ * The budget line: the project's share of what a prompt loads in full, and
+ * where that budget comes from. The server measures against the platform's
+ * default model (`budgetModel`): 40 % of its context window, capped by the
+ * platform limit (`loadAllMaxTokens`). `budgetLimitedBy` says which of the two
+ * bounds won: `model` names the model ("21 % of the 51.2K tokens GPT-5 (the
+ * default model) loads in full"), `platform` names the limit ("… a prompt may
+ * load in full (platform limit)"), also when there is no default model.
+ *
+ * @param {(key: string, fallback: string, options: Object) => string} t
+ * @param {{share?: number, budgetTokens: number, budgetModel?: {id: string, name?: Object|string}|null,
+ *   budgetLimitedBy?: 'model'|'platform'}} estimate - `POST …/estimate`.
+ * @param {string} language - For the model's name.
+ * @returns {string}
+ */
+export function budgetTextOf(t, estimate, language) {
+  const percent = Math.round((estimate.share || 0) * 100);
+  const budget = formatTokenCount(estimate.budgetTokens);
+  const model = estimate.budgetModel;
+  if (estimate.budgetLimitedBy === 'model' && model) {
+    return t(
+      'projects.estimate.budgetModel',
+      '{{percent}} % of the {{budget}} tokens {{model}} (the default model) loads in full',
+      { percent, budget, model: localizedText(model.name, language) || model.id }
+    );
+  }
+  return t(
+    'projects.estimate.budgetPlatform',
+    '{{percent}} % of the {{budget}} tokens a prompt may load in full (platform limit)',
+    { percent, budget }
+  );
+}
 
 /**
  * What a project-level estimate means, in words. `recommendation` is
@@ -63,8 +97,9 @@ const TONE = {
 
 /**
  * The result of "Estimate tokens" for a project: its size in tokens against
- * the prompt budget, and the recommendation (prompt or search). The per-item
- * advice is a column of the items table.
+ * the prompt budget (with where the budget comes from, {@link budgetTextOf}),
+ * and the recommendation (prompt or search). The per-item advice is a column
+ * of the items table.
  *
  * @param {Object} props
  * @param {Object} props.estimate - `POST …/estimate`.
@@ -72,7 +107,8 @@ const TONE = {
  * @returns {JSX.Element}
  */
 function ProjectEstimatePanel({ estimate, onDismiss }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n?.language || 'en';
   const verdictText = useVerdictText();
   const ref = useRef(null);
   // A result that lands below the fold would look as if the button did nothing.
@@ -81,7 +117,6 @@ function ProjectEstimatePanel({ estimate, onDismiss }) {
     ref.current?.scrollIntoView?.({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
   }, [estimate]);
   const tone = TONE[estimate.recommendation] || TONE.unknown;
-  const percent = Math.round((estimate.share || 0) * 100);
   const label =
     estimate.recommendation === 'prompt'
       ? t('projects.estimate.recommendation.prompt', 'Recommendation: in the prompt')
@@ -106,11 +141,7 @@ function ProjectEstimatePanel({ estimate, onDismiss }) {
               tokens: formatTokenCount(estimate.tokens)
             })}
             {' · '}
-            {t(
-              'projects.estimate.budget',
-              '{{percent}} % of the {{budget}} tokens a prompt may load in full',
-              { percent, budget: formatTokenCount(estimate.budgetTokens) }
-            )}
+            {budgetTextOf(t, estimate, language)}
           </p>
           <p className="mt-2 text-sm">{verdictText(estimate.recommendation, estimate.reason)}</p>
           {estimate.tokens > 0 && estimate.recommendation === 'prompt' && (

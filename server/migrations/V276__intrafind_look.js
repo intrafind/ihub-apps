@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V276 — "iHub 6": every install moves to the IntraFind look (#4229).
+ * Migration V276 — iHub 5.8: every install moves to the IntraFind look (#4229).
  *
  * The IntraFind look is the standard from this release on. This migration
  * moves `contents/config/ui.json` to it and keeps what an admin customised
