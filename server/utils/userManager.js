@@ -11,6 +11,7 @@ import configStore from '../services/config/ConfigStore.js';
 import configCache from '../configCache.js';
 import { announceConfigChange } from '../configSync.js';
 import { mapExternalGroups } from './authorization.js';
+import { manualOnlyGroups } from './sessionGroups.js';
 import logger from './logger.js';
 import { ensureFirstUserIsAdmin } from './adminRescue.js';
 import { locateConfigFile } from './configFileLocation.js';
@@ -755,6 +756,20 @@ function withRescuedManualGroups(user) {
 }
 
 /**
+ * Name the groups the session holds only because an admin assigned them, so
+ * the token can carry them (`manualGroups`) and `jwtAuth` can replace them
+ * with the ones the record assigns at the time of each request.
+ *
+ * @param {Object} user - The user returned by withRescuedManualGroups()
+ * @param {string[]} otherGroups - The groups the sign-in grants anyway
+ * @returns {Object} the same user
+ */
+function withSessionManualGroups(user, otherGroups) {
+  user.manualGroups = manualOnlyGroups(user.loginGroups?.manual, otherGroups);
+  return user;
+}
+
+/**
  * Validate and persist external user based on platform configuration
  * Consolidates the validation logic from proxyAuth.js, oidcAuth.js, ntlmAuth.js, and ldapAuth.js
  * @param {Object} externalUser - External user data (OIDC/Proxy/Teams/NTLM/LDAP)
@@ -844,7 +859,10 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
       usersFilePath
     );
 
-    return withRescuedManualGroups(userWithAdminCheck);
+    return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
+      ...mappedExternalGroups,
+      ...automaticInternalGroups
+    ]);
   }
 
   // User doesn't exist - check self-signup settings
@@ -897,5 +915,8 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
 
   userWithAdminCheck = await ensureFirstUserIsAdmin(userWithAdminCheck, authMethod, usersFilePath);
 
-  return withRescuedManualGroups(userWithAdminCheck);
+  return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
+    ...mappedExternalGroups,
+    ...automaticInternalGroups
+  ]);
 }
