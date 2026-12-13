@@ -50,6 +50,21 @@ document already in the project is not tinted and has a neutral ticked box. No s
 | Must stay green untouched (listbox, unselectable, add-item dialog, tier, review, saved search) | unchanged files, all green |
 | axe (`aria-meter-name` etc.) | `tests/e2e/accessibility.spec.js` project and iFinder groups, green |
 
+## Follow-up after the walkthrough (2026-12-13)
+
+The real-server walkthrough showed four problems. What changed and where it is tested:
+
+| Problem | Change | Test |
+| --- | --- | --- |
+| Phone footer took most of the screen (paging, meter, status, selection row and "Review and add" each a row; about one card visible) | The paging block ("Showing…", "Load 20 more", "Selection is kept…", the truncation note) moved to the **end of the scrolling list**, at every width (`IFinderResultList`: a scroll box `data-testid="ifinder-result-scroll"` holds the listbox and the block `ifinder-result-paging`; the listbox still holds options only). PageUp/PageDown measure the scroll box (`useRovingListbox({ viewportRef })`). On a phone the footer is two rows: the meter, then "3 selected" + "Review and add (3)"; "from 2 profiles" is hidden and View / Clear / Add now sit behind a **⋮ disclosure** (`aria-expanded`, `aria-controls`, `sm:hidden`), shown inline from 640 px (`sm:contents`) | `ifinder-browser-result-cards.test.jsx` › "the paging block at the end of the list" (3) and "the footer on a phone" (3) |
+| "Edit search" showed a red "Item limit reached" although saving replaces the search's own N | `projectUsage(project, config, { replaces })` takes that weight out of "used"; `ProjectUsageBar` gets `replaces`; `destination.editing.weight` (= `itemWeightOf(edited)`); `usageOptionsOf(editing)` in `review/savedSearch.js`; the browser footer passes `count + weight, { replaces: weight }`, the search review `maxResults, { replaces: weight }`; `IFinderItemTab.renderUsage(pending, { replaces })` | `project-usage-bar.test.jsx` › "an edited search replaces its own weight" (5); `ifinder-saved-search.test.jsx` › two new "project at its item limit" tests (footer fits, review fits at 20 and is over at 30) |
+| Cards too tall on desktop (about 3 at 1440×900) | card `p-3` at every width (no `sm:p-4`), list `gap-1.5 p-2`, path and meta `leading-tight`, passage and meta `mt-1.5`, passage text `leading-snug` | `ifinder-browser-result-cards.test.jsx` › "cards on a sunken list" (classes) |
+| SonarCloud S3358 / S4624 | `cardStateOf()` + `BOX_CLASS_BY_STATE` in the row; `storageTextOf()` and `meterValueTextOf()` in the meter | behaviour unchanged, covered by the tests above |
+
+Measured with the mocked e2e (filter chip shown, 3 selected): 4 cards fully visible at 1440×900,
+2 at 390×844, the first card's top not hidden. Screens: `polish-shots/v2-*.png` in the session
+scratchpad (not in the repository).
+
 ## Decisions where the brief left a choice
 
 1. **Value text without pending** uses the visible items text with its unit ("14 of 50 items,
@@ -73,6 +88,11 @@ document already in the project is not tinted and has a neutral ticked box. No s
    keeps inset and outer shadows in separate variables).
 8. **Smart collection status texts** use the item keys ("Item limit reached") as the brief lists
    no document variants.
+9. **Edit search, footer:** the browser footer counts the edited search as pending (its current
+   N) plus whatever is ticked, with that N replaced. Ticked documents do not replace the search,
+   so in a full project they show as over the limit, as they would be.
+10. **Phone "More" is a disclosure, not a menu:** the same View / Clear / Add now buttons are
+    shown or hidden, so their focus rules (Clear → Undo, View → back to View) stay as they are.
 
 ## How to run
 
