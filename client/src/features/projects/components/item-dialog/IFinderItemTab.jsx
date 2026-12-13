@@ -107,7 +107,9 @@ export default function IFinderItemTab({
   const [start] = useState(() => (editedRef ? startOfSavedSearch(editedRef) : undefined));
 
   const renderUsage = useCallback(
-    pending => <ProjectUsageBar project={project} config={config} pending={pending} />,
+    (pending, { replaces = 0 } = {}) => (
+      <ProjectUsageBar project={project} config={config} pending={pending} replaces={replaces} />
+    ),
     [project, config]
   );
 

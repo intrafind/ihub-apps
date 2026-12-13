@@ -909,7 +909,11 @@ A project page shows:
   does not push them down. They come a page at a time (10, 25 or 50, newest first), and the Projects
   page pages its list the same way; a list on these pages never grows with its content.
 - **Documents** with status, provenance and size, and the usage against the limits; from six
-  documents on the list scrolls inside its card. Owners and editors edit (name, **For the AI**), refresh, preview
+  documents on the list scrolls inside its card. The usage is one meter, **Project limits**: it
+  shows the items and the storage in one line (**3 of 6 items · 212 B of 500 MB**) and fills up to
+  the limit that is closer. From 80 % a line under it says what that means, with an icon: **Nearly
+  full: 1 item left**, **Item limit reached**, **Storage limit reached** or **2 items over the
+  limit**. A smart collection shows its one **Documents** limit the same way. Owners and editors edit (name, **For the AI**), refresh, preview
   and remove documents and retry failed cloud documents. They can also tick several documents and
   choose **Delete** to delete them all after one confirmation. A document that cannot be deleted
   stays ticked, and the page says why. **Estimate tokens** shows what each
@@ -961,8 +965,15 @@ project's name. An empty project also offers **Search iFinder**, which opens the
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has
-   room for. Documents the project has already are marked **In project**.
-4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50**),
+   room for. Documents the project has already are marked **In project** and are not tinted like
+   the ones you ticked. When a tick uses the project's last free place, screen readers hear **No
+   room left in the project.** with the count. A full storage does not stop you: linked iFinder
+   documents take no storage, and the meter says so. **Showing 1–20 of 143** and **Load 20 more**
+   come after the last result, at the end of the list. On a phone the footer keeps the meter and
+   **3 selected** with **Review and add (3)**; **View**, **Clear** and **Add now** are behind the
+   **⋮** button (*More actions for the selection*).
+4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50
+   items**, and **No room left after these** when they fill the project),
    documents the project links already, and, in a shared project, that iFinder checks each member's
    rights when a document is read. **Remove last n** drops what does not fit. **Add n documents**
    links them in one request; each is stored with the profile it was found in and read in it.
@@ -1010,7 +1021,10 @@ along.
 **Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
 query, filters and order and runs it. Change what you need, press **Keep this search**, and
 **Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
-change sends nothing. A search migrated from an iFinder source, whose query is the question asked
+change sends nothing. Saving replaces what the search counts now, so the meter shows the project
+after the save: a project at **6 of 6 items** whose search counts 3 reads **3 + 3 of 6 items** with
+**No room left after these**, not **Item limit reached**; only a search that would no longer fit
+(**3 + 5 of 6 items**) is shown as over the limit. A search migrated from an iFinder source, whose query is the question asked
 in the chat, keeps that while the query field stays empty; its review says so and shows no count.
 The item's **Edit** dialog changes its name and **For the AI** only.
 

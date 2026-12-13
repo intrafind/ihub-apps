@@ -266,3 +266,15 @@ export function sampleRequestOf(definition, { projectId, lang } = {}) {
     ...(lang ? { lang } : {})
   };
 }
+
+/**
+ * What the usage meter needs to know of an edited search: its current weight,
+ * which saving replaces (D-4). Nothing for a new search.
+ *
+ * @param {{weight?: number}|null} editing - `destination.editing`.
+ * @returns {{replaces: number}|undefined}
+ */
+export function usageOptionsOf(editing) {
+  const weight = editing?.weight ?? 0;
+  return weight > 0 ? { replaces: weight } : undefined;
+}

@@ -209,3 +209,21 @@ users see and whether an admin changed the theme colours. Its value is always 1.
 - No colour value or CSS is exported.
 
 **Learn more:** [Telemetry](../../telemetry.md#ui-theme)
+
+## Projects: one meter shows the item and storage limits
+
+**For:** users · admins · **Available:** on by default
+
+A project's documents now show one meter, **Project limits**, instead of separate bars for items
+and storage. It reads, for example, **3 of 6 items · 212 B of 500 MB** and fills up to the limit
+that is closer, so you see at a glance whether either one is nearly reached.
+
+- From 80 % a line under the meter says what that means, with an icon and in words: **Nearly full:
+  1 item left**, **Item limit reached**, **Storage limit reached** or **2 items over the limit**.
+- The same meter appears in the add dialog and, while you pick iFinder documents, counts them too
+  (**3 + 3 of 6 items**, **No room left after these**). While you edit a saved search, it counts
+  the search as replaced, not added on top, so a project that is full only because of that search
+  is not shown as full.
+- Screen readers hear the meter's amounts and its state as one sentence.
+
+**Learn more:** [Projects → The Projects page](../../projects.md#the-projects-page)
