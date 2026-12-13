@@ -119,7 +119,7 @@ export function tokenStoreSecret({ service, providerId, allowLegacy = () => fals
    * one). Without this, a legacy file left beside the scoped one is adopted
    * again after a disconnect.
    */
-  async function removeAdmissibleLegacy(storageId) {
+  async function removeAdmissibleLegacy(storageId, userId) {
     if (!providerId || !allowLegacy()) return;
     let legacy;
     try {
@@ -128,7 +128,7 @@ export function tokenStoreSecret({ service, providerId, allowLegacy = () => fals
       return;
     }
     if (!legacy || legacy.providerId) return;
-    await tokenStorage.deleteUserTokens(storageId, service, null);
+    await tokenStorage.deleteUserTokens(storageId, service, null, { accountId: userId });
   }
 
   return {
@@ -170,18 +170,25 @@ export function tokenStoreSecret({ service, providerId, allowLegacy = () => fals
     },
     async write(userId, payload) {
       const storageId = tokenStorageIdFor(userId);
-      await tokenStorage.storeUserTokens(storageId, service, payload, providerId);
+      await tokenStorage.storeUserTokens(storageId, service, payload, providerId, {
+        accountId: userId
+      });
       // The scoped file replaces an adopted legacy one.
-      await removeAdmissibleLegacy(storageId);
+      await removeAdmissibleLegacy(storageId, userId);
       return payload;
     },
     /** Delete the file the tokens are read from — never another installation's. */
     async remove(userId) {
       const file = await fileOf(userId);
       if (!file) return false;
-      const removed = await tokenStorage.deleteUserTokens(file.storageId, service, file.providerId);
+      const removed = await tokenStorage.deleteUserTokens(
+        file.storageId,
+        service,
+        file.providerId,
+        { accountId: userId }
+      );
       // A legacy file left next to the scoped one would be adopted again.
-      await removeAdmissibleLegacy(file.storageId);
+      await removeAdmissibleLegacy(file.storageId, userId);
       return removed;
     },
     async expired(userId) {

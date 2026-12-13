@@ -6,9 +6,13 @@
  * capability of its definition; `services/integrations/documentAccess.js`):
  *
  *   GET /api/integrations/:integration/files                        the probe
- *   GET /api/integrations/:integration/files/:id[?scope=]           the document's details
- *   GET /api/integrations/:integration/files/:id/content[?scope=&format=]
+ *   GET /api/integrations/:integration/files/:id[?scope=&appId=]    the document's details
+ *   GET /api/integrations/:integration/files/:id/content[?scope=&format=&appId=]
  *   GET /api/integrations/:integration/files/:id/content/:filename  the same bytes under a name
+ *
+ * `appId` (optional) names the app the document was found for: a connector may accept a scope
+ * that app pins or defaults to (iFinder: its search profile) although it is not one the user may
+ * pick. It is passed to the connector only when the request carries it.
  *
  * The document is a resource of the integration: its id is a path segment (URL-encoded, as
  * iFinder's own API takes it), which leaves room for more under `/files/:id` and for a listing
@@ -34,6 +38,7 @@ import { API_ERROR_CODES, GENERIC_ERROR_CODES } from '../../../shared/apiErrors.
 import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
 import { sendProviderContent } from '../../utils/sendProviderContent.js';
 import logger from '../../utils/logger.js';
+import { errorFacts } from '../../utils/errorFacts.js';
 import { recordSourceAction } from '../../telemetry/metrics.js';
 import {
   describeDocumentProvider,
@@ -86,6 +91,17 @@ function refOf(req) {
 }
 
 /**
+ * What a request adds to the connector call besides the reference: `{ appId }` when it names
+ * an app (`?appId=`), else nothing. Throws a 400 for an app id of an unusable shape.
+ */
+function appOf(req) {
+  const { appId } = req.query;
+  if (appId === undefined) return {};
+  if (typeof appId !== 'string' || !isValidId(appId)) throw badRequest('Invalid appId parameter');
+  return { appId };
+}
+
+/**
  * The content, named by the request's `:filename` when the integration named it neither in a
  * `Content-Disposition` nor as `fileName`, encoded so that any name is a valid header.
  */
@@ -98,7 +114,8 @@ function namedBy(filename, content) {
  * A connector's failure as the error to throw. A 401 here is the other system turning the user
  * down, not iHub: the request has passed `authRequired`. Sent as 401 it would reach the client as
  * an expired iHub session (the api client clears the token and raises the sign-in), so it is a 403.
- * A 5xx message can carry the upstream response body; the log keeps it, the client gets a generic one.
+ * A 5xx message can carry the upstream response body or the document id; the log keeps the status,
+ * code and kind of the failure (`errorFacts`), the client gets a generic message.
  * A 4xx keeps the connector's own message and, when the connector names a registry code of that
  * status (`ORIGINAL_DISCARDED`), that code.
  */
@@ -106,11 +123,15 @@ function failureOf(error, what) {
   if (error instanceof ServiceError) return error;
   const upstream = Number.isInteger(error?.status) ? error.status : 500;
   if (upstream >= 500) {
-    logger.error(`Integration ${what} failed`, { component: 'files', error });
+    // The facts only (status, code, kind): a connector's message can name the
+    // document (`No download link found for document: <id>`), and no document
+    // id goes on a log line. For the same reason the error is not kept as the
+    // cause, which the error middleware would log.
+    logger.error(`Integration ${what} failed`, { component: 'files', ...errorFacts(error) });
     return new ServiceError(
       upstream === 500 ? 'INTERNAL_ERROR' : 'UPSTREAM_ERROR',
       `Integration ${what} failed`,
-      { status: upstream, cause: error }
+      { status: upstream }
     );
   }
   const status = upstream === 401 ? 403 : upstream;
@@ -120,7 +141,10 @@ function failureOf(error, what) {
       : (CODE_BY_STATUS[status] ?? 'BAD_REQUEST');
   return new ServiceError(code, error?.message || `Integration ${what} failed`, {
     status,
-    cause: error
+    cause: error,
+    // What the connector says the user may ask for instead (`available` profiles of a refused
+    // `INTEGRATION_SCOPE_NOT_ALLOWED`).
+    ...(error?.details && typeof error.details === 'object' ? { details: error.details } : {})
   });
 }
 
@@ -144,9 +168,10 @@ router.get(
     }
     const provider = await resolve(req);
     const ref = refOf(req);
+    const app = appOf(req);
     let content;
     try {
-      content = await provider.content({ ref, user: req.user, format });
+      content = await provider.content({ ref, user: req.user, format, ...app });
     } catch (error) {
       throw failureOf(error, 'content');
     }
@@ -158,11 +183,12 @@ router.get(
 router.get('/:integration/files/:id', authRequired, async (req, res) => {
   const provider = await resolve(req);
   const ref = refOf(req);
+  const app = appOf(req);
   if (typeof provider.metadata !== 'function') {
     throw new ServiceError('DOCUMENT_DETAILS_UNAVAILABLE', 'This integration has no details');
   }
   try {
-    const details = await provider.metadata({ ref, user: req.user });
+    const details = await provider.metadata({ ref, user: req.user, ...app });
     recordSourceAction(documentProviderCategory(req.params.integration), 'details');
     return res.json(details);
   } catch (error) {

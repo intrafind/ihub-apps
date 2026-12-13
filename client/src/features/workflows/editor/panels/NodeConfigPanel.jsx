@@ -375,7 +375,7 @@ export function NodeConfigPanel({
       <div className="shrink-0 px-4 py-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
         <button
           onClick={handleApply}
-          className="w-full bg-blue-600 text-white text-sm py-2 rounded-sm hover:bg-blue-700 transition-colors"
+          className="w-full bg-action text-white text-sm py-2 rounded-sm hover:bg-action-hover transition-colors"
         >
           {t('workflows.editor.applyChanges', 'Apply Changes')}
         </button>

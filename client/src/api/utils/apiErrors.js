@@ -10,6 +10,7 @@
  */
 
 import i18next from 'i18next';
+import { isCancelledRequest } from './retryPolicy';
 
 /**
  * A text of `shared/i18n` in the language of the UI. This module is no React
@@ -31,6 +32,59 @@ export const isTimeoutError = error => {
     error?.code === 'ECONNABORTED'
   );
 };
+
+/**
+ * Whether one transport error (what axios or `fetch` rejected with) is a
+ * cancellation: axios' `CanceledError` (`__CANCEL__`, `ERR_CANCELED`) or a
+ * DOM `AbortError`. A cancellation never carries a response.
+ *
+ * @param {Object} error
+ * @returns {boolean}
+ */
+function isCancelledTransport(error) {
+  if (error.response) return false;
+  return (
+    error.__CANCEL__ === true ||
+    error.code === 'ERR_CANCELED' ||
+    error.name === 'CanceledError' ||
+    error.name === 'AbortError'
+  );
+}
+
+/**
+ * Whether a request failed because its `AbortSignal` was aborted (a newer
+ * request replaced it, the dialog closed). An abort is no error: callers show
+ * nothing for it, and the shared client neither logs nor retries it.
+ *
+ * Reads the transport error only: the error itself, or the one
+ * {@link enhanceApiError} wrapped as `originalError`. On such a wrapper only
+ * its `name` and `__CANCEL__` count, never its `code`: that is the server's
+ * problem `code`, and a server that answered `code: 'ERR_CANCELED'` did answer.
+ *
+ * @param {unknown} error - An axios error, a DOM `AbortError`, or the error
+ *   `enhanceApiError` made of either.
+ * @returns {boolean}
+ *
+ * @example
+ * try {
+ *   await searchIFinderDocuments({ q, signal });
+ * } catch (error) {
+ *   if (isAbort(error)) return; // replaced or closed: nothing to show
+ *   setError(browserErrorOf(error));
+ * }
+ */
+export function isAbort(error) {
+  if (!error || typeof error !== 'object') return false;
+  const wrapped = error.originalError;
+  if (!wrapped || typeof wrapped !== 'object') return isCancelledTransport(error);
+  if (wrapped.response) return false;
+  return (
+    isCancelledTransport(wrapped) ||
+    error.__CANCEL__ === true ||
+    error.name === 'CanceledError' ||
+    error.name === 'AbortError'
+  );
+}
 
 /**
  * Who refused a request for being too large: `'proxy'` for a 413 that carries no iHub error
@@ -102,6 +156,8 @@ export function enhanceApiError(error) {
   enhancedError.isAccessDenied = error.response?.status === 403;
   enhancedError.isAuthRequired = error.response?.status === 401;
   enhancedError.isTimeout = isTimeoutError(error);
+  // The caller cancelled it (its AbortSignal fired): not an error to show.
+  enhancedError.isCancelled = isCancelledRequest(error);
   enhancedError.requestTooLarge = requestTooLargeBy(error);
   enhancedError.code = error.response?.data?.code; // Extract error code from server response
   return enhancedError;

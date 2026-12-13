@@ -31,19 +31,20 @@ open it directly.
 | Parameter | Values                        | Effect                                                                                                        |
 | --------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `embed`   | `true`                        | Switches embed mode on for this tab. Any other value is ignored.                                              |
-| `mode`    | `light`, `dark`, `auto`       | Colour mode. `auto` follows the system setting. Any other value is ignored.                                   |
+| `mode`    | `light`, `dark`, `auto`, `family` | Colour mode. `auto` follows the system setting. `family` is the [hosted mode](#ihub-inside-ifinder-hosted-mode-and-colours): light, and the chat panel without iHub's own header. Any other value is ignored. |
 | `header`  | `false` / `true`              | Hide / show iHub's header. The sidebar is part of it: `header=false` hides both.                              |
 | `sidebar` | `false` / `true`              | Hide / show the left navigation sidebar (the classic top header is used instead when it is off).              |
 | `footer`  | `false` / `true`              | Hide / show the footer.                                                                                       |
 | `language`| `en`, `de`                    | UI language. The built-in languages are accepted (`de-DE` selects `de`); any other value is ignored.          |
+| `hostTheme`, `hostOrigin` | `1`, the host page's origin | The host sends its colours; see [iHub inside iFinder](#ihub-inside-ifinder-hosted-mode-and-colours). |
 
 `embed` and `mode` are read when the page loads. `header`, `footer`, `sidebar` and `language` are
 also read when the page changes inside iHub. The values are case-insensitive for `mode` and
 `language`.
 
 **An embed starts without iHub's chrome.** Header, footer and sidebar are all off until the host
-turns a part on with `header=true`, `footer=true` or `sidebar=true` (the sidebar needs the header
-too). So `?embed=true` alone gives the bare page; the host does not have to pass `=false` for each
+turns a part on with `header=true`, `footer=true` or `sidebar=true` (the sidebar needs the header,
+except in the hosted mode `mode=family`). So `?embed=true` alone gives the bare page; the host does not have to pass `=false` for each
 part.
 
 ## What stays in the tab
@@ -241,6 +242,50 @@ sequenceDiagram
   tab of their own.
 - Signing out in iHub in its own tab does not end the session of a frame. It ends when it expires
   or at **Sign out** in the frame.
+
+---
+
+## iHub inside iFinder: hosted mode and colours
+
+From iFinder 6.10, iHub inside iFinder keeps its chat panel and shows iFinder's colours. You do not
+need to set anything in iHub for it, unless you want iHub to keep its own colours.
+
+iFinder opens iHub with these parameters:
+
+```text
+?embed=true&mode=family&sidebar=true&header=false&footer=false&hostTheme=1&hostOrigin=https://ifinder.example.com
+```
+
+**Hosted mode** (`mode=family`). iFinder's app bar is already on the page, so iHub hides its own
+header, logo and account menu, and its language and dark-mode buttons. The chat panel stays: people
+reach **New chat**, their apps and their recent chats. iHub uses its light colours. Other embeds
+work as before: `header=false` still hides the panel there.
+
+**iFinder's colours** (`hostTheme=1`). iFinder sends its current colours and its font to iHub,
+and sends them again when they change. iHub uses them at
+once, without a reload. Until they arrive, iHub shows neutral greys for at most one second.
+
+- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**,
+  while that switch is on. Without that list, iHub takes them only from its own address, for example
+  when a reverse proxy serves iFinder and iHub under one host name.
+- If a colour would make text hard to read, iHub keeps its own colour for that part.
+- Values you set under **Admin → UI Customization → Theme & styles → CSS variables**
+  (`theme.cssVariables`) still win over iFinder's colours.
+
+### Settings
+
+Open **Admin → Integrations → iHub in another site**, section **Colours of the site**:
+
+| Setting | Key in `platform.json` | Default |
+| --- | --- | --- |
+| **Take the colours of the site that shows iHub** | `embedAuth.hostTheme`: `follow` or `ignore` | `follow` |
+| **Other fonts the site may use** | `embedAuth.hostThemeFonts`: font names | none: Lato, Inter, Arial and Helvetica are always allowed |
+
+A change to these two settings reaches an iHub that is already open in the site when it loads
+next, for example after a reload. A font the site asks for must also load in iHub, for example
+through custom CSS. With an older
+iFinder that sends no colours, iHub shows its own colours after one second. The message format for
+developers is in [Design tokens](design-tokens.md#host-theme-bridge).
 
 ---
 

@@ -30,9 +30,16 @@ keep the formats of their specifications.
 | `code`    | yes    | A code from the registry in `shared/apiErrors.js`. The client picks its message with the i18n key `apiErrors.<code>` (`shared/i18n`). **Branch on this.**                  |
 | `details` | no     | A plain object. Its members are the interpolation parameters of the client's message, or what the caller can act on (`retryAfterMs`, `currentVersion`, `linkedModels`). It never holds `code`. |
 | `errors`  | no     | Validation only: `[{ pointer, code, message }]`, `pointer` being an RFC 6901 JSON Pointer to the offending member (`/schedule/cron`).                                       |
+| `requestId` | no   | The id of the request, the same as the `X-Request-Id` response header and the `requestId` of the request's log lines and audit entries. Present whenever the error is answered inside a request. A user quotes it; an admin searches the logs for it. |
 
 Validation failures use `400` with `code: "VALIDATION_FAILED"` and one entry in `errors` per problem.
-A rate limit sets the `Retry-After` header and `details.retryAfterMs`. The media type is
+A rate limit, and a `503` whose end is known, set the `Retry-After` header and
+`details.retryAfterMs`.
+
+Every response, a success included, carries the header `X-Request-Id`. The server mints the id for
+each request; an `X-Request-Id` the client sends is not taken over.
+
+The media type is
 `application/problem+json`; a client that checks it must not compare for `application/json` only.
 
 OAuth endpoints (`/api/oauth/*`, `/.well-known/*`) and bearer-token errors keep the RFC 6749 / 6750

@@ -1,1 +1,161 @@
 # Fixes — Unreleased
+
+## iFinder: iHub starts in the default search profile you chose in iFinder
+
+**For:** users · admins
+
+iHub started every user in the first search profile iFinder assigned to them, even when they had
+chosen another profile as their default in iFinder. iHub now starts in the profile you chose, also
+when an app or the iFinder installation in iHub names another default search profile. Only a fixed
+profile comes first: one an app is fixed to, or the installation's default when **Users may change
+the search profile** is off. Your choice counts only when iHub offers that profile (**Offered search
+profiles**); otherwise the app's default applies, then the installation's, then iFinder's own
+default. A search that names no profile (in a chat, a scheduled task or a workflow) follows the
+same order; iHub reads the user's profile list for it once and keeps it for five minutes.
+
+## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
+
+**For:** users · admins
+
+When an administrator fixes the iFinder search profile for everyone or for an app, and iFinder does
+not offer that profile to a user, the profile picker now says that only the configured default is
+listed, instead of presenting it as one of the user's own profiles.
+
+## Documents: files that could run scripts download instead of opening
+
+**For:** users · admins
+
+From a source card, a project or a Jira attachment link, a document of type HTML, SVG, XML or
+JavaScript opened in the browser tab. A script inside it could run on iHub's address.
+
+- Such documents from iFinder, Jira or any other connected system now download as a file. A
+  sandbox keeps a script from running even when the browser opens it.
+- Images, PDF, plain text, audio and video still open in the tab. Of Jira attachments, only PNG,
+  JPEG, GIF and WebP images open there; other images download.
+- A Jira attachment whose name holds quotes or umlauts now downloads under its real name.
+
+## iFinder: a document id can no longer widen a search to other documents
+
+**For:** admins
+
+A hostile document id could widen an iFinder query to other documents. iHub now checks ids and saved
+search filters before it asks iFinder.
+
+- Document ids go to iFinder quoted and escaped, as iFinder does it itself. Ids with control
+  characters or over 1,024 characters are refused.
+- Saved search filters refuse invisible and control characters, dates that do not exist or end
+  before they start, and lists over 8 KiB.
+
+Which search profile a document opens in is now checked too: see the breaking changes.
+
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
+
+## iFinder: search terms, document ids and e-mail stay out of the log
+
+**For:** operators · admins
+
+The server log held what users searched for in iFinder, their e-mail address and the id of every
+document read. It now holds the operation, the length of the search terms, the status and the user
+id. A search profile is no longer logged either.
+
+- Progress in a chat, error messages and audit summaries hold no search terms or e-mail either.
+- Outgoing requests of every integration are logged by host only, without the URL's path or query.
+- Authentication debug logging writes names and e-mail addresses as `[REDACTED]`, unless raw data
+  logging is on too.
+- Traces no longer hold document or search profile ids. The progress shown while a document is
+  fetched no longer holds its id; it still names the search profile.
+
+**Learn more:** [Logging](../../logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder)
+
+## iFinder: errors in projects name the cause
+
+**For:** users
+
+When iFinder failed, the iFinder search in a project often showed only this message:
+
+> A server error occurred. Please try again later.
+
+They now say what happened: iFinder cannot read the search, you may not use the search profile,
+iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
+
+- A saved search that finds nothing now counts as "no matches now", not as a removed item.
+- If you close the search, pick another search profile or start a different search while one
+  runs, iHub stops the iFinder request it no longer needs.
+- A search that timed out is not sent a second time.
+
+**Learn more:** [iFinder → Troubleshooting](../../iFinder-Integration.md#troubleshooting)
+
+## Apps: the test chat no longer takes the focus from the form
+
+**For:** users
+
+After **Create and test**, the test chat took the keyboard focus once it had loaded. Text typed into
+the form, such as **Short description**, ended up in the chat. The focus now stays where you are: in
+the field you moved to, or on **Your app is ready to test**, where **Test it with a real example**
+leads to the test chat. **Restart** still moves the focus into the test chat, and so does **Test**,
+except in the conversation view, where the test chat opens beside the conversation and the focus
+stays there.
+
+## Projects: the add dialog and document preview work with the keyboard
+
+**For:** users
+
+In a project's **Add item** dialog, each kind of item was a separate Tab stop.
+
+- The kinds are now one Tab stop, and the arrow keys open the previous or next kind.
+- Already linked or added items have a readable label, no longer dimmed.
+- A screen reader announces the document preview as a dialog with the document's name. Enter and
+  Shift+Enter step through the highlights.
+- Tab stays in the preview. Closing it returns the focus to the control that opened it. On a phone,
+  this now also holds for a source's preview and details opened from the sources sheet.
+
+## iFinder: lookups iHub makes for you stay out of iFinder's query log
+
+**For:** users
+
+iFinder wrote lookups into its query log that no person or AI searched for: the titles of the
+documents in a project, the checks that a document exists and that you may read it, reading a
+document by its id, the connection test, and the probe that maps what a search profile holds
+(`iFinder_discover`). These lookups now stay out of the log. Searches that people and the AI run
+are still logged.
+
+## iFinder: the iFinder search skill loads again
+
+**For:** users
+
+Since 5.7.8, iHub skipped the shipped **ifinder-search** skill at startup, because its description
+was a few characters over the 1024-character limit for skill descriptions. The iFinder search app
+then answered without the skill's query syntax and retry rules. The description is shorter now and
+the skill loads again; nothing to do after the upgrade.
+
+## Chat: placeholders, the message box and the rating dialog meet WCAG AA
+
+**For:** users
+
+Some parts of the chat were hard to see or to use with a screen reader:
+
+- Placeholder text and the message box border now have enough contrast.
+- Icon buttons under a message have names, and each message says who wrote it.
+- The rating dialog works with the keyboard, has a dark style and shows errors inside it.
+- Small labels and badges are now at least 12 pixels in size.
+
+**Learn more:** [Accessibility](../../accessibility.md#chat-interface)
+
+## Admin: the search keeps the keys typed right after Cmd+K
+
+**For:** admins
+
+The admin search (Cmd+K or Ctrl+K) lost the first keys you typed right after the shortcut. Typing
+"New app" and Enter could then open another page. Everything you type after the shortcut now lands
+in the search.
+
+## Admin: a changed rating counts once in the feedback reports
+
+**For:** admins
+
+When a user rated an answer and then changed the rating, both ratings were listed and counted. Now
+**Admin → Usage Reports** lists and counts only the latest rating of each answer. This holds for
+star ratings and thumbs alike. Ratings stored before this release that cannot be matched to an
+answer still count each.
+
+**Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)

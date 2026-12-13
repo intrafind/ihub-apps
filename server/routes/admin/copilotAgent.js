@@ -493,8 +493,7 @@ export default function registerAdminCopilotAgentRoutes(app) {
     res.send(zip);
     logger.info('Copilot agent package downloaded', {
       component: COMPONENT,
-      version: manifests.manifest.version,
-      userId: req.user?.id || 'admin'
+      version: manifests.manifest.version
     });
   });
 }

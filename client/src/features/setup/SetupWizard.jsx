@@ -322,7 +322,7 @@ export default function SetupWizard() {
               </p>
               <button
                 onClick={handleGetStarted}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors"
+                className="w-full bg-action hover:bg-action-hover text-white font-semibold py-3 px-6 rounded-xl transition-colors"
               >
                 {t('setup.step1.getStarted')}
               </button>
@@ -441,7 +441,7 @@ export default function SetupWizard() {
                     setTestResult(null);
                   }}
                   placeholder={selectedProvider.placeholder}
-                  className="w-full border border-gray-300 dark:border-gray-600 rounded-xl px-4 py-2.5 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  className="w-full border border-gray-300 dark:border-gray-600 rounded-xl px-4 py-2.5 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-fg-subtle focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:border-transparent"
                   autoComplete="off"
                 />
                 {isLocal ? (
@@ -501,7 +501,7 @@ export default function SetupWizard() {
                 <button
                   onClick={handleSave}
                   disabled={saving || (!isLocal && !apiKey.trim())}
-                  className="flex-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-6 rounded-xl transition-colors"
+                  className="flex-2 bg-action hover:bg-action-hover disabled:bg-blue-400 disabled:cursor-not-allowed text-white font-semibold py-2.5 px-6 rounded-xl transition-colors"
                 >
                   {saving
                     ? t('setup.step2.savingButton')

@@ -132,9 +132,9 @@ Estimated size: about 100 lines plus tests, for the iFinder Apps team. The bridg
 
 ## Observability
 
-- **Metric:** counter `ihub.embed.host_theme.messages` with the label `outcome` from the closed set `applied | rejected_origin | rejected_shape | partially_invalid | contrast_fallback`. No origin, token name or value goes into a label.
-- **Log:** `debug` level only, with the outcome and the number of dropped keys, never values.
-- **Operator view:** "Is the bridge working?" shows as `applied` messages while iHub is used inside iFinder.
+- **Metric:** none. A counter `ihub.embed.host_theme.messages` was planned and dropped: the messages arrive in the browser, and iHub has no route for browser telemetry. It can follow as its own issue if operators need it.
+- **Log:** a browser console `debug` line per message, with the outcome from the closed set `applied | rejected_origin | rejected_shape | partially_invalid | contrast_fallback` and the number of dropped keys, never values, origins or token names.
+- **Operator view:** "Is the bridge working?" is answered on **Admin → Integrations → iHub in another site** (following on, host origins listed) and by iHub taking iFinder's colours.
 
 ## Tests
 

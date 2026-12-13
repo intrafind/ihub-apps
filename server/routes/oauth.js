@@ -20,6 +20,7 @@ import { buildServerPath } from '../utils/basePath.js';
 import { touchConsentLastUsed } from '../utils/consentStore.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { isAdmin } from '../utils/authorization.js';
 import { createOAuthTokenLimiter } from '../middleware/rateLimiting.js';
 import { consumeCode } from '../utils/authorizationCodeStore.js';
@@ -469,7 +470,7 @@ export default function registerOAuthRoutes(app) {
         logger.info('[OAuth] Authorization code exchanged', {
           component: 'OAuth',
           clientId: codeData.clientId,
-          userId: codeData.userId
+          ...userLogFields(codeData.userId)
         });
         return res.json(authCodeResponse);
       }
@@ -576,7 +577,7 @@ export default function registerOAuthRoutes(app) {
             logger.info('[OAuth] Refresh denied by client group policy', {
               component: 'OAuth',
               clientId: tokenData.clientId,
-              userId: tokenData.userId
+              ...userLogFields(tokenData.userId)
             });
             return sendOAuthError(
               res,
@@ -593,7 +594,7 @@ export default function registerOAuthRoutes(app) {
             logger.info('[OAuth] Refresh denied: no granted scope survives the client policy', {
               component: 'OAuth',
               clientId: tokenData.clientId,
-              userId: tokenData.userId
+              ...userLogFields(tokenData.userId)
             });
             return sendOAuthError(
               res,
@@ -651,7 +652,7 @@ export default function registerOAuthRoutes(app) {
           logger.info('[OAuth] Refresh token rotated', {
             component: 'OAuth',
             clientId: tokenData.clientId,
-            userId: tokenData.userId
+            ...userLogFields(tokenData.userId)
           });
           return res.json({
             access_token: newAccessToken,
@@ -1062,7 +1063,7 @@ export default function registerOAuthRoutes(app) {
 
       logger.info('[OAuth] UserInfo served', {
         component: 'OAuth',
-        sub: user.id,
+        ...userLogFields(user.id),
         clientId: user.clientId || 'unknown'
       });
       res.json(userInfo);

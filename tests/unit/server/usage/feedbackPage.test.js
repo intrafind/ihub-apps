@@ -38,10 +38,11 @@ function writeFeedback(n) {
 }
 
 describe('readFeedbackPage', () => {
-  it('returns pages newest first without reading the rest', async () => {
+  it('returns pages newest first', async () => {
     writeFeedback(10);
     const first = await readFeedbackPage({ limit: 3 });
-    expect(first.total).toBe(11);
+    // The entries that are listed: the malformed line is not one of them.
+    expect(first.total).toBe(10);
     expect(first.items.map(e => e.id)).toEqual([9, 8, 7]);
     const second = await readFeedbackPage({ limit: 3, cursor: first.nextCursor });
     expect(second.items.map(e => e.id)).toEqual([6, 5, 4]);

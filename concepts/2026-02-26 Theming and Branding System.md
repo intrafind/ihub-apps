@@ -110,7 +110,7 @@ A proper theming system that:
 ## Security Considerations
 
 1. **CSS Injection Prevention**
-   - `sanitizeCSSName()` only allows alphanumeric, hyphens, underscores
+   - `emittedCssVariableName()` (`shared/theme/themeValidation.js`) only allows alphanumeric, hyphens, underscores; the colour check runs on this emitted name
    - `sanitizeCSSValue()` removes structural characters (`;{}\\<>`)
    - Empty sanitized names are rejected
 

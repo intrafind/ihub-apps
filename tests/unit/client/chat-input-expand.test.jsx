@@ -7,7 +7,7 @@
  * collapses on send, on Escape, on a second click and when a chat starts or a
  * new one does. Other hosts do not offer the button.
  */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useState } from 'react';
 import ChatInput from '../../../client/src/features/chat/components/ChatInput';
@@ -48,10 +48,6 @@ jest.mock('../../../client/src/features/upload/components', () => ({
   CloudStoragePicker: () => null,
   AttachedFilesList: () => null
 }));
-jest.mock(
-  '../../../client/src/features/prompts/components/PromptSearch',
-  () => props => (props.isOpen ? <div data-testid="picker" /> : null)
-);
 jest.mock('../../../client/src/features/prompts/hooks/usePromptLauncher', () => () => ({
   launch: async () => null,
   dialog: null
@@ -63,7 +59,15 @@ jest.mock('../../../client/src/features/projects/components/ChatProjectPicker', 
   default: () => null,
   useOfferedProjects: () => []
 }));
-jest.mock('../../../client/src/features/chat/components/ChatInputActionsMenu', () => () => null);
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+let mockMenuProps = null;
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => ({
+  __esModule: true,
+  default: props => {
+    mockMenuProps = props;
+    return props.isOpen ? <div data-testid="picker" /> : null;
+  }
+}));
 jest.mock('../../../client/src/features/chat/components/ModelHintBanner', () => () => null);
 jest.mock('../../../client/src/features/voice/components', () => ({
   VoiceInputComponent: () => null
@@ -173,13 +177,15 @@ describe('ChatInput expand button', () => {
     expect(expandButton()).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('Escape closes the prompt picker first and leaves the composer expanded', () => {
+  test('Escape closes the command menu first and leaves the composer expanded', async () => {
     render(<Harness initial="" />);
+    await waitFor(() => expect(mockMenuProps).not.toBeNull());
     fireEvent.click(expandButton());
     fireEvent.keyDown(textbox(), { key: '/' });
-    expect(screen.getByTestId('picker')).toBeInTheDocument();
+    expect(await screen.findByTestId('picker')).toBeInTheDocument();
 
-    fireEvent.keyDown(textbox(), { key: 'Escape' });
+    // The menu handles Escape itself and reports it.
+    act(() => mockMenuProps.onClose('escape'));
     expect(screen.queryByTestId('picker')).not.toBeInTheDocument();
     expect(expandButton()).toHaveAttribute('aria-expanded', 'true');
   });

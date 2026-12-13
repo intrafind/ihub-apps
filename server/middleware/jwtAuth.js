@@ -15,6 +15,7 @@ import { verifyJwt, decodeJwt } from '../utils/tokenService.js';
 import { recordAuthEvent } from '../telemetry/metrics.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { getClearAuthCookieOptions } from '../utils/cookieSettings.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
 import {
@@ -45,7 +46,7 @@ import { ServiceError } from '../utils/ServiceError.js';
 function rejectDeletedUser(req, res, next, source, userId, dropCookie) {
   logger.warn(`JWT Auth token rejected: ${source} user not found`, {
     component: 'JwtAuth',
-    userId
+    ...userLogFields(userId)
   });
   dropCookie();
   // The sign-in endpoints, and the popup page of the sign-in in a frame, carry on as if there
@@ -77,7 +78,7 @@ function answerUnusableUser(req, res, next, state, source, userId, dropCookie) {
   }
   logger.warn(`JWT Auth token rejected: ${source} user account disabled`, {
     component: 'JwtAuth',
-    userId
+    ...userLogFields(userId)
   });
   return res.status(403).json({
     error: 'access_denied',
@@ -256,8 +257,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
     if (process.env.NODE_ENV === 'development') {
       logger.debug('JWT user authenticated', {
         component: 'JwtAuth',
-        userId: decoded.sub || decoded.username || decoded.id,
-        name: decoded.name,
+        ...userLogFields(decoded.sub || decoded.username || decoded.id),
         authMode: decoded.authMode,
         method: req.method,
         path: req.path

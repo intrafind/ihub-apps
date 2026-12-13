@@ -381,6 +381,8 @@ function useAppChat({
     // chat as soon as the new stream connected.
     setProcessing(false);
     setClarificationPending(false);
+    // A title the server sent belongs to the chat it was sent for.
+    setConversationTitle(null);
     activeClarificationRef.current = null;
     markRunningRun(null);
     nextTurnRef.current = null;

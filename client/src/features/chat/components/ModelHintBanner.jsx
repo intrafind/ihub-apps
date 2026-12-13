@@ -91,6 +91,7 @@ function ModelHintBanner({ hint, currentLanguage, onAcknowledge }) {
           onClick={handleDismiss}
           className={`shrink-0 p-1 rounded-sm hover:bg-black/5 dark:hover:bg-white/10 transition-colors ${config.iconColor}`}
           title={t('pages.appChat.modelSelector.hint.dismiss', 'Dismiss')}
+          aria-label={t('pages.appChat.modelSelector.hint.dismiss', 'Dismiss')}
         >
           <Icon name="xMark" size="sm" />
         </button>

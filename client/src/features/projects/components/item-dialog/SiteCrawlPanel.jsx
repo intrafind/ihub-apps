@@ -369,19 +369,13 @@ function SiteCrawlPanel({
                       )}
                     </>
                   ),
-                  badge: (
-                    <>
-                      {page.type === 'document' && (
-                        <span className="text-xs text-gray-600 dark:text-gray-400">
-                          {t('projects.addItem.crawlDocument', 'File')}
-                        </span>
-                      )}
-                      {existing && (
-                        <span className="text-xs text-gray-600 dark:text-gray-400">
-                          {t('projects.addItem.crawlAlready', 'Already added')}
-                        </span>
-                      )}
-                    </>
+                  status: existing
+                    ? t('projects.addItem.crawlAlready', 'Already added')
+                    : undefined,
+                  badge: page.type === 'document' && (
+                    <span className="text-xs text-gray-600 dark:text-gray-400">
+                      {t('projects.addItem.crawlDocument', 'File')}
+                    </span>
                   ),
                   action: onPreview && (
                     <button

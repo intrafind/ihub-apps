@@ -724,7 +724,7 @@ function AdminProvidersPage() {
                       !searchTerm ? (
                         <button
                           onClick={createProvider}
-                          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center justify-center gap-2"
+                          className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover flex items-center justify-center gap-2"
                         >
                           <Icon name="PlusIcon" className="w-5 h-5" />
                           {t('admin.providers.add', 'Add provider')}

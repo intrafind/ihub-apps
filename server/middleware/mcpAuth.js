@@ -12,6 +12,7 @@ import { hasAnyScope, MCP_SCOPES } from '../services/mcp/scopes.js';
 import { buildServerPath } from '../utils/basePath.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
+import { userLogFields } from '../telemetry/identity.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
 import { ownerUserState, tokenUserState } from '../utils/tokenUser.js';
 
@@ -227,14 +228,14 @@ export default async function mcpAuth(req, res, next) {
     if (userState === 'missing') {
       logger.warn('MCP token rejected: user not found', {
         component: 'McpAuth',
-        userId: decoded.sub
+        ...userLogFields(decoded.sub)
       });
       return sendUnauthorized(req, res, 'invalid_token', 'User account no longer exists');
     }
     if (userState === 'disabled') {
       logger.warn('MCP token rejected: user account disabled', {
         component: 'McpAuth',
-        userId: decoded.sub
+        ...userLogFields(decoded.sub)
       });
       return sendError(res, 403, 'access_denied', 'User account has been disabled');
     }
@@ -271,7 +272,7 @@ export default async function mcpAuth(req, res, next) {
     logger.info('Gateway request denied by client group policy', {
       component: 'McpAuth',
       clientId: decoded.client_id,
-      userId: user.id
+      ...userLogFields(user.id)
     });
     return sendError(
       res,

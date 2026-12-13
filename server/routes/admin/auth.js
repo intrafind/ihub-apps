@@ -11,6 +11,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
@@ -468,8 +469,7 @@ export default function registerAdminAuthRoutes(app) {
 
     logger.info('Created new user', {
       component: 'AdminAuth',
-      username,
-      userId,
+      ...userLogFields(userId, 'target'),
       authMethods: authMethods.join(', ')
     });
 
@@ -638,13 +638,13 @@ export default function registerAdminAuthRoutes(app) {
       } catch (error) {
         logger.warn('Could not delete stored sign-in tokens of a deactivated user', {
           component: 'AdminAuth',
-          userId,
+          ...userLogFields(userId, 'target'),
           error
         });
       }
     }
 
-    logger.info('Updated user', { component: 'AdminAuth', username: user.username, userId });
+    logger.info('Updated user', { component: 'AdminAuth', ...userLogFields(userId, 'target') });
 
     logAudit({
       req,
@@ -746,7 +746,7 @@ export default function registerAdminAuthRoutes(app) {
     // Refresh cache to ensure deleted user is removed from cache
     await configCache.refreshCacheEntry('config/users.json');
 
-    logger.info('Deleted user', { component: 'AdminAuth', username, userId });
+    logger.info('Deleted user', { component: 'AdminAuth', ...userLogFields(userId, 'target') });
 
     logAudit({
       req,

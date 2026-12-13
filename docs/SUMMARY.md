@@ -161,6 +161,7 @@
 - [Storage Providers](storage.md)
 - [Chat Persistence](chat-persistence.md)
 - [Artifacts](artifacts.md)
+- [Design tokens](design-tokens.md)
 - [API Guidelines](api-guidelines.md)
 - [Observability Guidelines](observability-guidelines.md)
 - [Documentation Guidelines](documentation-guidelines.md)

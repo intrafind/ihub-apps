@@ -62,6 +62,7 @@ import {
   PLACEHOLDER_PUBLIC_BASE
 } from './mcpOAuthPublicUrl.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { INTEGRATION_AUTH_REQUIRED } from '../integrations/auth/integrationAuthRequired.js';
 
 const COMPONENT = 'McpUserOAuthProvider';
@@ -366,7 +367,7 @@ export class McpUserOAuthProvider {
     logger.info('MCP user tokens stored', {
       component: COMPONENT,
       serverId: this.serverId,
-      userId: this.userId
+      ...userLogFields(this.userId)
     });
   }
 
@@ -424,7 +425,7 @@ export class McpUserOAuthProvider {
       logger.info('MCP user tokens were refreshed elsewhere; keeping them', {
         component: COMPONENT,
         serverId: this.serverId,
-        userId: this.userId
+        ...userLogFields(this.userId)
       });
       return false;
     }
@@ -433,7 +434,7 @@ export class McpUserOAuthProvider {
     logger.info('MCP user tokens invalidated', {
       component: COMPONENT,
       serverId: this.serverId,
-      userId: this.userId
+      ...userLogFields(this.userId)
     });
     return true;
   }

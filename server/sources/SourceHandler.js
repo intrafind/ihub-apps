@@ -55,6 +55,7 @@ class SourceHandler {
 
     // Load fresh content
     const data = await this.loadContent(sourceConfig);
+    if (!this.isCacheable(data)) return data;
 
     // Cache the result, for the caller's lifetime when it names one (a
     // project item's refresh TTL, #3536), else the handler's.
@@ -67,6 +68,17 @@ class SourceHandler {
     });
 
     return data;
+  }
+
+  /**
+   * Whether a freshly loaded result is kept for the cache's lifetime. Every
+   * result is, unless a handler says otherwise (an iFinder search that found
+   * nothing is "no matches now", asked again on the next read).
+   * @param {Object} _data - The result `loadContent` returned
+   * @returns {boolean}
+   */
+  isCacheable(_data) {
+    return true;
   }
 
   /**

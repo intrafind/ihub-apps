@@ -39,7 +39,7 @@ function ProjectRoleBadge({ project }) {
   };
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold ${STYLES[role]}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${STYLES[role]}`}
     >
       {labels[role]}
     </span>
@@ -60,7 +60,7 @@ export function ProjectAudienceBadges({ project }) {
   const audience = project?.audience || {};
   if (!audience.everyone && !audience.catalog) return null;
   const badge =
-    'inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200';
+    'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200';
   return (
     <>
       {audience.everyone && (

@@ -298,7 +298,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/skills/${item.name}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewSkill', 'View Skill')}
                 </button>
@@ -309,7 +309,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/integrations?install=${encodeURIComponent(item.name)}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewIntegration', 'Set up integration')}
                 </button>
@@ -335,7 +335,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     )
                   : undefined
               }
-              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 text-sm font-medium"
+              className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover disabled:opacity-50 text-sm font-medium"
             >
               {actionLoading === 'install' ? '...' : t('admin.marketplace.install', 'Install')}
             </button>
@@ -372,7 +372,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/skills/${item.name}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewSkill', 'View Skill')}
                 </button>
@@ -383,7 +383,7 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
                     onClose();
                     navigate(`/admin/integrations?install=${encodeURIComponent(item.name)}`);
                   }}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  className="px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
                 >
                   {t('admin.marketplace.viewIntegration', 'Set up integration')}
                 </button>

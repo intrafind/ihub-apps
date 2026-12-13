@@ -351,6 +351,7 @@ describe('adding documents', () => {
     assert.deepEqual(documentsOf(1), ['doc-a']);
     const search = ifinder.calls('search').at(-1);
     assert.equal(search.sub, ADA.email, 'asked with the user own token');
+    assert.equal(search.query.query_logging, 'disable', 'the check stays out of the query log');
     // Another user can read it, and may add it to their own collection.
     h.collection(2, GRACE.email);
     assert.equal((await addOne(GRACE, 2, 'doc-hidden')).statusCode, 201);

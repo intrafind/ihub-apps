@@ -70,8 +70,7 @@ export default function registerAdminAgentInboxesRoutes(app) {
       });
       logger.info('Added inbox item', {
         component: 'AdminAgentInboxes',
-        inboxId,
-        actor: req.user?.id
+        inboxId
       });
       res.json({ version: result.version });
     }

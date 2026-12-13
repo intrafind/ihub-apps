@@ -1477,6 +1477,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -1567,7 +1568,9 @@
     "shape": {
       "active": "boolean",
       "allowedHostOrigins": [],
-      "enabled": "boolean"
+      "enabled": "boolean",
+      "hostTheme": "string",
+      "hostThemeFonts": []
     }
   },
   "GET /api/admin/eu-ai-act/acknowledgements/_export": {
@@ -1983,6 +1986,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -1993,6 +1997,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2192,6 +2197,7 @@
       "code": "string",
       "detail": "string",
       "details": {},
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2206,6 +2212,7 @@
         "instanceId": "string",
         "reason": "string"
       },
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2438,6 +2445,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -2794,7 +2802,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
@@ -3020,6 +3029,7 @@
       "details": {
         "providerId": "string"
       },
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -3582,6 +3592,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -3918,22 +3929,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -4151,6 +4147,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -4663,6 +4660,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -4673,6 +4671,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -4754,6 +4753,9 @@
         "appName": "string",
         "logoUrl": "string",
         "primaryColor": "string"
+      },
+      "ifinderSearch": {
+        "enabled": "boolean"
       },
       "jira": {
         "enabled": "boolean"
@@ -5233,6 +5235,11 @@
         "context": "string",
         "variables": {}
       },
+      "hostTheme": {
+        "allowedOrigins": [],
+        "follow": "boolean",
+        "fontAllowlist": []
+      },
       "pdfExport": {
         "defaultTemplate": "string",
         "templates": {
@@ -5519,6 +5526,7 @@
           "en": "string"
         }
       },
+      "look": "string",
       "pages": {
         "faq": {
           "filePath": "object",
@@ -5576,22 +5584,7 @@
           "en": "string"
         }
       },
-      "theme": {
-        "accentColor": "string",
-        "backgroundColor": "string",
-        "darkMode": {
-          "backgroundColor": "string",
-          "primaryColor": "string",
-          "surfaceColor": "string",
-          "textColor": "string",
-          "textMutedColor": "string"
-        },
-        "primaryColor": "string",
-        "primaryDark": "string",
-        "surfaceColor": "string",
-        "textColor": "string",
-        "textMutedColor": "string"
-      },
+      "theme": {},
       "title": {
         "de": "string",
         "en": "string"
@@ -5672,6 +5665,31 @@
       },
       "timestamp": "string",
       "version": "string"
+    }
+  },
+  "GET /api/help/pages/:pageName": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/help/search": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "query": "string"
+    }
+  },
+  "GET /api/help/toc": {
+    "status": 200,
+    "shape": {
+      "toc": [
+        {
+          "children": [],
+          "description?": "string",
+          "part?": "boolean",
+          "path": "null|string",
+          "title": "string"
+        }
+      ],
+      "unlisted": []
     }
   },
   "GET /api/inference/v1/conversations/:conversationId": {
@@ -5765,6 +5783,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5775,6 +5794,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5794,6 +5814,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5804,6 +5825,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5817,6 +5839,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5827,6 +5850,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5846,6 +5870,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5856,6 +5881,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5865,6 +5891,31 @@
     "status": 200,
     "shape": {
       "enabled": "boolean"
+    }
+  },
+  "GET /api/integrations/ifinder/profiles": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/integrations/ifinder/profiles/:profileId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/integrations/ifinder/search-ui": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/integrations/jira/attachment/:attachmentId": {
@@ -5878,6 +5929,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5897,6 +5949,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5907,6 +5960,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5920,6 +5974,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5942,6 +5997,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5952,6 +6008,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5962,6 +6019,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -5972,6 +6030,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6001,6 +6060,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6011,6 +6071,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6034,6 +6095,7 @@
           "pointer": "string"
         }
       ],
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6225,7 +6287,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
@@ -6311,6 +6374,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -6398,36 +6462,6 @@
     "status": 200,
     "shape": {
       "items": []
-    }
-  },
-  "GET /api/projects/pickers/ifinder/metadata": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
-    }
-  },
-  "GET /api/projects/pickers/ifinder/profiles": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
-    }
-  },
-  "GET /api/projects/pickers/ifinder/search": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
     }
   },
   "GET /api/projects/pickers/pages": {
@@ -6528,6 +6562,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -7095,6 +7130,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"
@@ -7142,6 +7178,7 @@
     "shape": {
       "code": "string",
       "detail": "string",
+      "requestId": "string",
       "status": "number",
       "title": "string",
       "type": "string"

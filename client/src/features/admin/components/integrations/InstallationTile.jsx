@@ -24,11 +24,11 @@ export function installationPath(id, tab) {
  */
 const QUICK_BUTTON_BASE =
   'relative z-10 inline-flex items-center justify-center min-h-[32px] min-w-[32px] p-1.5 border shadow-xs rounded-md bg-white dark:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed';
-const QUICK_BUTTON = `${QUICK_BUTTON_BASE} border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus-visible:ring-blue-500`;
+const QUICK_BUTTON = `${QUICK_BUTTON_BASE} border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-600 focus-visible:ring-action-ring`;
 const QUICK_DANGER_BUTTON = `${QUICK_BUTTON_BASE} border-red-300 dark:border-red-700 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/40 focus-visible:ring-red-500`;
 /** The migration actions of a tile: small text buttons, above the stretched link too. */
 const MIGRATION_BUTTON =
-  'relative z-10 inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 border border-gray-300 dark:border-gray-600 shadow-xs rounded-md bg-white dark:bg-gray-700 text-xs font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed';
+  'relative z-10 inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 border border-gray-300 dark:border-gray-600 shadow-xs rounded-md bg-white dark:bg-gray-700 text-xs font-medium text-gray-800 dark:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800 disabled:opacity-50 disabled:cursor-not-allowed';
 
 /**
  * One installation on the Installed tab: a card with everything an admin

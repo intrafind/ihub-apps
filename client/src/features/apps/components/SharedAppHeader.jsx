@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import ChatHeader from '../../chat/components/ChatHeader';
+import ChatPageHeader from '../../chat/components/ChatPageHeader';
 import AppConfigForm from './AppConfigForm';
 import Icon from '../../../shared/components/Icon';
 import { useTranslation } from 'react-i18next';
@@ -74,7 +74,15 @@ function SharedAppHeader({
   // itself instead of navigating away.
   showBackButton = true,
   showEditAppButton = true,
-  onOpenCanvas
+  onOpenCanvas,
+
+  // iAssistant patterns (ChatPageHeader): the chat is stored (rename, delete),
+  // and the Sources button that opens and closes the workspace.
+  chatStored = false,
+  showSourcesButton = false,
+  sourcesOpen = false,
+  onToggleSources,
+  onChatDeleted
 }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -115,7 +123,6 @@ function SharedAppHeader({
 
   // App icon: use app-configured icon if available, otherwise fall back to mode-based icon
   const defaultIconName = mode === 'canvas' ? 'edit' : 'chat';
-  const appIcon = <Icon name={app?.icon || defaultIconName} size="lg" className="text-white" />;
 
   const exportSettings = {
     model: selectedModel,
@@ -128,12 +135,12 @@ function SharedAppHeader({
     <>
       {/* Header */}
       <div className="shrink-0">
-        <ChatHeader
+        <ChatPageHeader
           app={app}
           title={app?.name}
           description={app?.description}
           color={app?.color}
-          icon={appIcon}
+          icon={<Icon name={app?.icon || defaultIconName} size="sm" className="text-white" />}
           showClearButton={showClearButton}
           showConfigButton={true}
           showParametersButton={
@@ -163,6 +170,11 @@ function SharedAppHeader({
           compareModeActive={compareModeActive}
           onCompareModeChange={onCompareModeChange}
           compareModeDisabled={compareModeDisabled}
+          chatStored={mode === 'chat' && chatStored}
+          showSourcesButton={mode === 'chat' && showSourcesButton}
+          sourcesOpen={sourcesOpen}
+          onToggleSources={onToggleSources}
+          onChatDeleted={onChatDeleted}
         />
       </div>
 

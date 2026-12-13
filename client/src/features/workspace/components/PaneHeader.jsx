@@ -114,7 +114,7 @@ export default function PaneHeader({
       <span className="truncate">{title}</span>
       {badge && wide && (
         <span
-          className="flex-none rounded bg-gray-200 dark:bg-gray-600 px-1 text-[10px] font-semibold uppercase text-gray-700 dark:text-gray-100"
+          className="flex-none rounded bg-gray-200 dark:bg-gray-600 px-1 text-xs font-semibold uppercase text-gray-700 dark:text-gray-100"
           data-testid="pane-badge"
         >
           {badge}

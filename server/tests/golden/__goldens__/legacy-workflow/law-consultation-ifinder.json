@@ -113,10 +113,8 @@
     {
       "data": {
         "data": {
-          "query": "Bezugsdauer § 12 MLNG",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "Bezugsdauer § 12 MLNG",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -141,10 +139,8 @@
     {
       "data": {
         "data": {
-          "query": "Meldefrist § 14 MLNG",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "Meldefrist § 14 MLNG",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -169,10 +165,8 @@
     {
       "data": {
         "data": {
-          "query": "Härtefallregelung",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "Härtefallregelung",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -197,10 +191,8 @@
     {
       "data": {
         "data": {
-          "query": "Bezugsdauer und Meldefrist, § 12 und § 14 MLNG",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "Bezugsdauer und Meldefrist, § 12 und § 14 MLNG",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -225,10 +217,8 @@
     {
       "data": {
         "data": {
-          "query": "*",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "*",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -283,10 +273,8 @@
     {
       "data": {
         "data": {
-          "query": "Übergangsregelung § 20 MLNG",
           "searchProfile": "searchprofile-standard"
         },
-        "message": "Übergangsregelung § 20 MLNG",
         "phase": "ifinder_search"
       },
       "runId": "wf-exec-<id:1>",
@@ -372,7 +360,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0001",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -400,7 +387,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0002",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -428,7 +414,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0004",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -456,7 +441,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0003",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -500,7 +484,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0005",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"
@@ -528,7 +511,6 @@
     {
       "data": {
         "data": {
-          "documentId": "bmg-st-0006",
           "searchProfile": "searchprofile-standard"
         },
         "phase": "ifinder_content"

@@ -1,0 +1,113 @@
+/* SPDX-FileCopyrightText: IntraFind Software AG
+   SPDX-License-Identifier: LicenseRef-iHub-Apps */
+
+/* iFinder's default colour tokens, copied unchanged from iFinder 6
+   (searchbar/app/styles/properties/css-color.css) for the import tests. */
+:root {
+  --ifs-page-color-background: hsl(0, 0%, 100%);
+
+  --ifs-primary-color: hsla(130, 48%, 35%, 1);
+  --ifs-primary-color__hover: hsla(130, 48%, 32%, 1);
+  --ifs-primary-color__active: hsla(130, 48%, 28%, 1);
+
+  --ifs-primary-color-light: hsla(127, 29%, 94%, 1);
+  --ifs-primary-color-light__hover: hsla(127, 29%, 94%, 1); /* repeated */
+  --ifs-primary-color-light__active: hsla(130, 29%, 81%, 1);
+  --ifs-primary-color-lightest: hsla(132, 29%, 97%, 1);
+
+  --ifs-secondary: hsla(190, 48%, 38%, 1);
+
+  --ifs-secondary-light: hsla(193, 29%, 94%, 1);
+
+  --ifs-white: #ffffff;
+  --ifs-grey-20: hsla(0, 0%, 89%, 1);
+  --ifs-grey-25: hsla(210, 9%, 98%, 1);
+  --ifs-grey-40: hsla(0, 0%, 51%, 1);
+  --ifs-grey-50: hsla(210, 9%, 96%, 1);
+  --ifs-grey-75: hsla(200, 10%, 94%, 1);
+  --ifs-grey-100: hsla(210, 7%, 89%, 1);
+  --ifs-grey-200: hsla(207, 7%, 73%, 1);
+  --ifs-grey-300: hsla(212, 7%, 62%, 1);
+  --ifs-grey-400: hsla(210, 7%, 52%, 1);
+  --ifs-grey-450: hsla(212, 8%, 43%, 1);
+  --ifs-grey-500: hsla(213, 8%, 45%, 1);
+  --ifs-grey-550: hsla(212, 9%, 40%, 1);
+  --ifs-grey-600: hsla(212, 10%, 40%, 1);
+  --ifs-grey-700: hsla(214, 10%, 27%, 1);
+  --ifs-grey-800: hsla(210, 11%, 18%, 1);
+  --ifs-grey-900: hsla(210, 14%, 9%, 1);
+  --ifs-black: #000000;
+
+  --ifs-grey: var(--ifs-grey-200);
+  --ifs-grey__medium: var(--ifs-grey-500);
+  --ifs-grey__dark: var(--ifs-grey-900);
+  --ifs-grey__light: var(--ifs-grey-100);
+  --ifs-grey__lightest: var(--ifs-grey-50);
+
+  --ifs-border-color: var(--ifs-grey-100);
+  --ifs-border-color__standard: var(--ifs-grey-200);
+  /* WCAG 1.4.11: borders that identify form controls need >= 3:1 */
+  --ifs-control-border-color: var(--ifs-grey-500);
+  --ifs-scrollbar-thumb-color: var(--ifs-grey-200);
+  --ifs-scrollbar-channel-color: var(--ifs-grey-50);
+
+  --ifs-font-color__primary: var(--ifs-primary-color);
+  --ifs-font-color__secondary: var(--ifs-secondary);
+  --ifs-font-color__standard: var(--ifs-grey-700);
+  --ifs-font-color__active: var(--ifs-primary-color);
+  --ifs-font-color__dark: var(--ifs-grey-900);
+  --ifs-font-color__light: var(--ifs-grey-600);
+  --ifs-font-color__lighter: var(--ifs-grey-550);
+  /* WCAG 1.4.3: used for placeholders, needs >= 4.5:1 on light greys */
+  --ifs-font-color__lightest: var(--ifs-grey-450);
+  --ifs-font-color__disabled: var(--ifs-grey-200);
+  --ifs-font-color__inverted: white;
+  --ifs-hit-title: hsla(220, 86%, 33%, 1);
+  --ifs-source-title: hsla(216, 100%, 40%, 1);
+  --ifs-hit-title-visited: hsla(272, 71%, 39%, 1);
+
+  --ifs-favorite-star-color: var(--ifs-font-color__standard);
+  --ifs-tab-color: var(--ifs-primary-color);
+  --ifs-tag-bg-color: hsl(215, 20%, 93%);
+
+  --ifs-global-news-header__color: var(--ifs-font-color__standard);
+  --ifs-global-news-header__background-color: var(--ifs-tag-bg-color);
+
+  --ifs-mxixin-triangle-color: var(--ifs-font-color__standard);
+  --ifs-menu-colored-hover-color: var(--ifs-primary-color-light__active);
+
+  /* WCAG 1.4.11 / 2.4.7: focus indicator needs >= 3:1 against its surroundings */
+  --ifs-focus-color: hsl(198, 70%, 35%);
+  --ifs-focus-outline: var(--ifs-focus-color);
+  --ifs-semantic-wordcloud-focus: var(--ifs-focus-color);
+  /* Elements */
+  --ifs-selected-text--color: rgba(63, 69, 77, 1);
+  --ifs-pdf-highlight--color: var(--ifs-primary-color);
+
+  --ifs-semantic-success: hsla(147, 100%, 28%, 1);
+  --ifs-semantic-success__dark: hsla(146, 100%, 20%, 1);
+
+  --ifs-semantic-info: hsla(195, 66%, 45%, 1);
+  --ifs-semantic-info__dark: hsla(195, 66%, 35%, 1);
+  --ifs-semantic-info__light: hsla(197, 70%, 96%, 1);
+
+  --ifs-semantic-warning: hsla(15, 88%, 53%, 1);
+
+  --ifs-semantic-error: hsla(356, 100%, 41%, 1);
+  --ifs-semantic-error__dark: hsla(356, 100%, 31%, 1);
+  --ifs-semantic-error__light: hsla(356, 100%, 97%, 1);
+  --ifs-star-selected: hsla(43, 100%, 50%, 1);
+  --ifs-alert-bg__default-color: var(--ifs-semantic-info);
+  --ifs-alert-bg__success-color: var(--ifs-semantic-success);
+  --ifs-alert-bg__warning-color: var(--ifs-semantic-warning);
+  --ifs-alert-bg__error-color: var(--ifs-semantic-error);
+
+  --ifs-keyword-highlight: hsla(130, 48%, 35%, 0.15);
+
+  --ifs-spinner-color: var(--ifs-font-color__light);
+  /* modal */
+  --ifs-modal__wrapper-background-color: hsla(0, 0%, 80%, 0.7);
+
+  --ifs-scrollbar-thumb: var(--ifs-grey__medium);
+  --ifs-scrollbar-channel: var(--ifs-grey__light);
+}

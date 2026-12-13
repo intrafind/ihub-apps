@@ -602,7 +602,7 @@ export default function IntegrationsPage() {
                                 <a
                                   href={officeManifestUrl}
                                   download="manifest.xml"
-                                  className="shrink-0 rounded-md bg-blue-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-blue-700"
+                                  className="shrink-0 rounded-md bg-action text-white px-3 py-1.5 text-sm font-medium hover:bg-action-hover"
                                 >
                                   {t('integrations.page.office.download')}
                                 </a>

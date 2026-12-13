@@ -102,7 +102,7 @@ function ReachBadge({ state, label, detail }) {
           : '\u2026';
   return (
     <span
-      className={`inline-block rounded px-1.5 py-0.5 text-[0.6875rem] font-medium ${tone}`}
+      className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${tone}`}
       title={detail || undefined}
     >
       {mark} {label}

@@ -672,7 +672,11 @@ test.describe('Creating an app', () => {
     await page.goto('/admin/apps');
     await expect(page.getByRole('button', { name: 'New app' })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+k');
+    // The palette focuses its input a frame after it opens: wait for it, and for
+    // "New app" to be the first result, before typing and pressing Enter.
+    await expect(page.getByPlaceholder('Search pages, actions, entities...')).toBeFocused();
     await page.keyboard.type('New app');
+    await expect(page.locator('[data-index="0"]')).toContainText('New app');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/admin\/apps\/new$/);
     await expect(heading).toBeVisible();
@@ -807,8 +811,8 @@ test.describe('Creating an app', () => {
 
     await expectEditorOf(page, 'e2e-ab-keyboard');
     await expect(page.getByRole('heading', { name: 'Your app is ready to test' })).toBeVisible();
-    // The message box of the test chat takes the focus once the chat has loaded,
-    // so the author can type at once; `tabTo` presses nothing then.
+    // The focus stays on the "Your app is ready to test" heading, which the page
+    // focused to announce it; the author tabs on into the test chat's message box.
     const box = testPanel(page).locator('textarea.chat-input-textarea:visible');
     await expect(box).toBeVisible();
     await tabTo(page, box, 200);

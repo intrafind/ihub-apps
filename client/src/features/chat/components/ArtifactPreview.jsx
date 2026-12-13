@@ -554,7 +554,7 @@ export default function ArtifactPreview({
                   key={cell.id}
                   className="rounded-md border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-900"
                 >
-                  <div className="px-3 py-1 bg-gray-800 text-[11px] font-mono text-gray-400 border-b border-gray-700">
+                  <div className="px-3 py-1 bg-gray-800 text-xs font-mono text-gray-400 border-b border-gray-700">
                     {`In [${badge}]:`}
                   </div>
                   <pre className="p-3 overflow-auto text-xs leading-relaxed text-gray-100">

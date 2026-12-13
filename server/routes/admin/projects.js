@@ -22,7 +22,9 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { auditPublished } from '../../services/projects/projectAudit.js';
+import { auditItemName, auditPublished } from '../../services/projects/projectAudit.js';
+import { countedAdd } from '../../services/projects/itemLinkTelemetry.js';
+import { batchRequestGuard, isBatchRequest, sendBatchAdd } from '../projectBatchAdd.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import {
@@ -705,10 +707,50 @@ export default function registerAdminProjectsRoutes(app) {
       })
   );
 
+  /**
+   * @swagger
+   * /api/admin/projects/{id}/items:
+   *   post:
+   *     summary: Add an item to an admin project, or up to 200 iFinder documents at once
+   *     description: >-
+   *       One item: JSON `{ kind, ref, name?, pinned? }`, or a file as multipart (`file`).
+   *       Several iFinder documents (E6): JSON `{ "items": [{ "kind": "ifinder-document",
+   *       "ref": { "documentId", "searchProfile"? } }] }` with 1 to 200 entries, handled as
+   *       `POST /api/projects/{projectId}/items` handles them: validated as a whole, looked
+   *       up in iFinder with the admin's own rights and named by their iFinder titles, the
+   *       project's item limit applied. A batch needs the admin's iFinder grant, a JSON
+   *       body and a request from iHub's own origin or one the CORS allow-list names.
+   *     tags: [Admin Projects]
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: A batch with nothing new
+   *       201:
+   *         description: >-
+   *           The item, or for a batch `{ items, added, alreadyMember, skipped }`
+   *           (`Location` is the project's items)
+   *       400:
+   *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]`)
+   *       403:
+   *         description: >-
+   *           The groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or a batch from an
+   *           origin that is not allowed (`FORBIDDEN`)
+   *       404:
+   *         description: No such admin project
+   *       413:
+   *         description: "The project has no room (`QUOTA_FILES`, `details: { limit, used }`)"
+   *       415:
+   *         description: A batch that is not a JSON body (`JSON_REQUIRED`)
+   */
   app.post(
     route('/:id/items'),
     ...gate,
     contentAdminAuth,
+    batchRequestGuard,
     async (req, res, next) => {
       if (!isMultipart(req)) return next();
       const project = await loadAdminProject(req);
@@ -720,16 +762,23 @@ export default function registerAdminProjectsRoutes(app) {
         return addUploadedItem(req, res, { project: req.project, admin: true });
       }
       const project = await loadAdminProject(req);
+      if (isBatchRequest(req)) {
+        return sendBatchAdd(req, res, {
+          project,
+          origin: 'admin',
+          location: `/api/admin/projects/${segment(project.id)}/items`
+        });
+      }
       const body = parseBody(addItemSchema, req);
-      const { item, project: stored } = await getProjectService().addItem(project.id, body, {
-        user: req.user
-      });
+      const { item, project: stored } = await countedAdd({ kind: body.kind, origin: 'admin' }, () =>
+        getProjectService().addItem(project.id, body, { user: req.user })
+      );
       logAudit({
         req,
         action: 'create',
         resource: 'projectItem',
         resourceId: project.id,
-        summary: `Added ${item.kind} item "${item.name}" to admin project "${projectName(project)}"`
+        summary: `Added ${item.kind} item "${auditItemName(item)}" to admin project "${projectName(project)}"`
       });
       sendWithLocation(
         res,
@@ -804,7 +853,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'update',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Changed ${result.item.kind} "${result.item.name || itemId}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
+      summary: `Changed ${result.item.kind} "${auditItemName(result.item, itemId)}" (${Object.keys(body).join(', ')}) in admin project "${projectName(project)}"`
     });
     res.json(serializeItem(result.item, result.project));
   });
@@ -900,7 +949,7 @@ export default function registerAdminProjectsRoutes(app) {
       action: 'delete',
       resource: 'projectItem',
       resourceId: project.id,
-      summary: `Removed ${before?.kind || 'item'} "${before?.name || itemId}" from admin project "${projectName(project)}"`
+      summary: `Removed ${before?.kind || 'item'} "${auditItemName(before, itemId)}" from admin project "${projectName(project)}"`
     });
     res.status(204).end();
   });

@@ -1,0 +1,10 @@
+{
+  "type": "urn:ihub:problem:FORBIDDEN",
+  "title": "You do not have permission to do this.",
+  "status": 403,
+  "detail": "iFinder refused the request.",
+  "code": "FORBIDDEN",
+  "details": {
+    "reason": "upstream"
+  }
+}

@@ -71,7 +71,7 @@ function IntegrationInstallDialog({
             <button
               type="button"
               onClick={requestClose}
-              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
               aria-label={t('common.close', 'Close')}
             >
               <Icon name="x" size="md" />

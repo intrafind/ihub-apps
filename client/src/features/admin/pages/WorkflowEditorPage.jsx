@@ -315,7 +315,7 @@ function WorkflowEditorPage() {
                 </button>
                 <button
                   onClick={handleIdConfirm}
-                  className="text-sm px-3 py-1.5 rounded-sm bg-blue-600 text-white hover:bg-blue-700"
+                  className="text-sm px-3 py-1.5 rounded-sm bg-action text-white hover:bg-action-hover"
                 >
                   {t('workflows.editor.save', 'Save')}
                 </button>

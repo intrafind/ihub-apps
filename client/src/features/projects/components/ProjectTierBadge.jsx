@@ -25,7 +25,7 @@ function ProjectTierBadge({ project, readOnly: readOnlyOverride }) {
   if (collectionState(project) === 'deleted') {
     return (
       <span
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
         title={t(
           'projects.tier.collectionDeletedHint',
           'The smart collection of this project was deleted in iFinder.'
@@ -42,7 +42,7 @@ function ProjectTierBadge({ project, readOnly: readOnlyOverride }) {
     (project.permissions?.canEdit !== true || project.permissions?.readOnly === true);
   return (
     <span
-      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200"
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-teal-100 text-teal-800 dark:bg-teal-900/40 dark:text-teal-200"
       title={
         readOnly
           ? t(

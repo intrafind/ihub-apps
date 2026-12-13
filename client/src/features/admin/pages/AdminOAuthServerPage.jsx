@@ -297,7 +297,7 @@ function AdminOAuthServerPage() {
             </div>
             <button
               onClick={handleToggleOAuth}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 ${
                 oauthEnabled ? 'bg-blue-600' : 'bg-gray-200 dark:bg-gray-600'
               }`}
             >
@@ -382,7 +382,7 @@ function AdminOAuthServerPage() {
                     <a
                       href={`${getServerBaseUrl()}/api/admin/oauth/public-key/pem`}
                       download="jwt-public-key.pem"
-                      className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                      className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                     >
                       <Icon name="download" size="sm" className="mr-2" />
                       {t('admin.auth.oauth.downloadPem', 'Download PEM')}
@@ -403,7 +403,7 @@ function AdminOAuthServerPage() {
                     <a
                       href={`${getServerBaseUrl()}/api/admin/oauth/public-key/base64`}
                       download="jwt-public-key-base64.txt"
-                      className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                      className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                     >
                       <Icon name="download" size="sm" className="mr-2" />
                       {t('admin.auth.oauth.downloadBase64', 'Download Base64')}
@@ -464,7 +464,7 @@ function AdminOAuthServerPage() {
                       </div>
                       <button
                         onClick={() => copyToClipboard(url)}
-                        className="ml-3 shrink-0 inline-flex items-center px-2 py-1.5 border border-gray-300 dark:border-gray-600 text-xs font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                        className="ml-3 shrink-0 inline-flex items-center px-2 py-1.5 border border-gray-300 dark:border-gray-600 text-xs font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                         title={t('common.copyToClipboard', 'Copy to Clipboard')}
                       >
                         <Icon name="clipboard" size="sm" />
@@ -496,7 +496,7 @@ function AdminOAuthServerPage() {
                       'admin.auth.oauth.issuerHint',
                       'Leave blank for auto-detection from server origin'
                     )}
-                    className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                    className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                   />
                   <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                     {t(
@@ -520,7 +520,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('defaultTokenExpirationMinutes', Number(e.target.value))
                       }
-                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                     />
                   </div>
                   <div>
@@ -534,7 +534,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('maxTokenExpirationMinutes', Number(e.target.value))
                       }
-                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                     />
                   </div>
                 </div>
@@ -559,7 +559,7 @@ function AdminOAuthServerPage() {
                         !oauthConfig.authorizationCodeEnabled
                       )
                     }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 ${
                       oauthConfig.authorizationCodeEnabled
                         ? 'bg-blue-600'
                         : 'bg-gray-200 dark:bg-gray-600'
@@ -597,7 +597,7 @@ function AdminOAuthServerPage() {
                             Number(e.target.value)
                           )
                         }
-                        className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                        className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                       />
                     </div>
 
@@ -618,7 +618,7 @@ function AdminOAuthServerPage() {
                         onClick={() =>
                           updateOAuthConfig('consentRequired', !oauthConfig.consentRequired)
                         }
-                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 ${
                           oauthConfig.consentRequired
                             ? 'bg-blue-600'
                             : 'bg-gray-200 dark:bg-gray-600'
@@ -649,7 +649,7 @@ function AdminOAuthServerPage() {
                           onChange={e =>
                             updateOAuthConfig('consentMemoryDays', Number(e.target.value))
                           }
-                          className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                          className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                           {t(
@@ -679,7 +679,7 @@ function AdminOAuthServerPage() {
                     onClick={() =>
                       updateOAuthConfig('refreshTokenEnabled', !oauthConfig.refreshTokenEnabled)
                     }
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 ${
                       oauthConfig.refreshTokenEnabled
                         ? 'bg-blue-600'
                         : 'bg-gray-200 dark:bg-gray-600'
@@ -710,7 +710,7 @@ function AdminOAuthServerPage() {
                       onChange={e =>
                         updateOAuthConfig('refreshTokenExpirationDays', Number(e.target.value))
                       }
-                      className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                      className="mt-1 w-full sm:w-48 rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                     />
                   </div>
                 )}
@@ -771,7 +771,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('maxKeysPerUser', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                           />
                         </div>
                         <div>
@@ -789,7 +789,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('defaultExpirationDays', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                           />
                         </div>
                         <div>
@@ -804,7 +804,7 @@ function AdminOAuthServerPage() {
                             onChange={e =>
                               updatePersonalKeys('maxExpirationDays', Number(e.target.value))
                             }
-                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                            className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                           />
                         </div>
                       </div>
@@ -829,7 +829,7 @@ function AdminOAuthServerPage() {
                             'admin.auth.oauth.personalKeys.allowedGroupsPlaceholder',
                             'Leave empty to allow every signed-in user'
                           )}
-                          className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-blue-500 focus:ring-blue-500 sm:text-sm"
+                          className="mt-1 w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark shadow-xs bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:border-action-ring focus:ring-action-ring sm:text-sm"
                         />
                         <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                           {t(

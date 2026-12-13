@@ -29,7 +29,8 @@ import {
 import { getProjectService } from '../projects/ProjectService.js';
 import { KnowledgeProvider } from './KnowledgeProvider.js';
 import { getItemText } from './ItemTextService.js';
-import { KnowledgeError, docOf, isUsable } from './types.js';
+import { KnowledgeError, docOf, isUsable, withheldDocOf } from './types.js';
+import { mayNameItems, mayNameUnreadItem } from '../projects/projectItemLinks.js';
 import configCache from '../../configCache.js';
 import { projectSettings } from '../projects/projectSettings.js';
 import { searchIndexCacheChars } from '../../utils/cacheBudgets.js';
@@ -75,6 +76,29 @@ export function evictProjectIndex(projectId) {
  * outlast the request that asked.
  */
 const TEXT_CONCURRENCY = 6;
+
+/**
+ * What an item that cannot be read now (`isUsable` false: still processing,
+ * failed, ...) is reported as. A reader who may not use the item's source
+ * (an iFinder item, without the grant) is not told its name, as for a read
+ * that is refused: the name is the adder's and can be a document title or
+ * search terms. Import and migration can store any status, so this holds for
+ * every status, not only the ones a writer sets today. Such an item is not
+ * read, so a link's original is not loaded either: for a reader without the
+ * grant a link is unnamed too ({@link mayNameUnreadItem}, fail closed).
+ *
+ * @param {Object} item - A stored item.
+ * @param {Object|undefined} user - The reader.
+ * @returns {{document: string, name?: string, reason: string, code?: string}}
+ */
+function notReadyEntry(item, user) {
+  return {
+    document: item.id,
+    ...(mayNameUnreadItem(item, user) ? { name: item.name } : {}),
+    reason: item.status,
+    ...(item.error?.code ? { code: item.error.code } : {})
+  };
+}
 
 /** Bytes a text takes inside a JSON document: UTF-8, quotes and escapes included. */
 function serializedBytes(text) {
@@ -156,16 +180,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
 
   /** One item as a text, or as the reason it has none. Never throws. */
   async _textOf(project, item, ctx) {
-    if (!isUsable(item)) {
-      return {
-        unavailable: {
-          document: item.id,
-          name: item.name,
-          reason: item.status,
-          ...(item.error?.code ? { code: item.error.code } : {})
-        }
-      };
-    }
+    if (!isUsable(item)) return { unavailable: notReadyEntry(item, ctx?.user) };
     try {
       const { text, truncated, failed = [] } = await getItemText(project, item, ctx);
       return { text: { item, text, truncated: truncated === true, failed } };
@@ -173,7 +188,10 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
       return {
         unavailable: {
           document: item.id,
-          name: item.name,
+          // A reader who may not use the item's source is not told its name
+          // (`ItemTextService` marks that refusal `unnamed`, and so a link whose
+          // original it could not load for a reader without the iFinder grant).
+          ...(error?.unnamed === true ? {} : { name: item.name }),
           reason: error instanceof KnowledgeError ? error.code : 'ERROR',
           message: error.message
         }
@@ -198,20 +216,20 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    * The usable items of a project when they are all stored texts with a
    * recorded hash: their index key is known without decrypting a single text.
    * Null when a link item has to be fetched or a hash is missing.
+   *
+   * @param {Object} project
+   * @param {string[]|undefined} itemIds
+   * @param {Object|undefined} user - The reader: an item they may not read is
+   *   listed unavailable without its name ({@link notReadyEntry}).
    */
-  _storedEntries(project, itemIds) {
+  _storedEntries(project, itemIds, user) {
     const wanted = itemIds ? new Set(itemIds) : null;
     const usable = [];
     const unavailable = [];
     for (const item of project.items || []) {
       if (wanted && !wanted.has(item.id)) continue;
       if (!isUsable(item)) {
-        unavailable.push({
-          document: item.id,
-          name: item.name,
-          reason: item.status,
-          ...(item.error?.code ? { code: item.error.code } : {})
-        });
+        unavailable.push(notReadyEntry(item, user));
         continue;
       }
       if (item.storage !== 'text' || !item.text?.sha256) return null;
@@ -230,7 +248,7 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
    */
   async _rank(project, ctx, itemIds, request) {
     const limits = indexCacheLimits();
-    const stored = this._storedEntries(project, itemIds);
+    const stored = this._storedEntries(project, itemIds, ctx?.user);
     let warmKey = null;
     if (stored) {
       warmKey = this._indexKey(project, ctx, stored.texts);
@@ -271,14 +289,37 @@ export class LocalKnowledgeProvider extends KnowledgeProvider {
     }
   }
 
-  async list(project, _ctx, { cursor = null, limit = 100 } = {}) {
-    const items = [...(project.items || [])]
-      .sort((a, b) => {
-        const ua = isUsable(a) ? 0 : 1;
-        const ub = isUsable(b) ? 0 : 1;
-        return ua - ub || String(a.name).localeCompare(String(b.name));
-      })
-      .map(item => docOf(project, item));
+  /**
+   * The project's items as `KnowledgeDoc`s (`knowledge_list`), usable ones
+   * first. An item the reader may not read for lack of the iFinder grant is
+   * listed without its name, title, description or URL
+   * ({@link withheldDocOf}): its name is the adder's and can be search terms
+   * or a document title. So is a link, which is named after its original,
+   * when its original is such an item or cannot be loaded for that reader
+   * (`mayNameItem`: the link does not record its original's kind, so it
+   * fails closed).
+   *
+   * @param {Object} project
+   * @param {{user?: Object}} [ctx]
+   * @param {{cursor?: string|null, limit?: number}} [options]
+   * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+   */
+  async list(project, ctx, { cursor = null, limit = 100 } = {}) {
+    // Sorted by the name the reader is shown: sorting by a withheld item's own
+    // name would tell its place among the others, and so its name.
+    // Each source project of the links is read once (`mayNameItems`).
+    const named = await mayNameItems(project, project.items || [], ctx?.user);
+    const items = (project.items || [])
+      .map((item, index) => ({
+        usable: isUsable(item),
+        doc: named[index] ? docOf(project, item) : withheldDocOf(project, item)
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.usable) - Number(a.usable) ||
+          String(a.doc.name).localeCompare(String(b.doc.name))
+      )
+      .map(entry => entry.doc);
     const start = cursor ? Math.max(0, Number(cursor) || 0) : 0;
     const page = items.slice(start, start + limit);
     const nextCursor = start + limit < items.length ? String(start + limit) : null;

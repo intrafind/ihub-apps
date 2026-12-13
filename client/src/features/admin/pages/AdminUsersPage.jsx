@@ -61,7 +61,7 @@ function AuthMethodCell({ user }) {
               method === 'local'
                 ? 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200'
                 : method === 'oidc'
-                  ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300'
+                  ? 'bg-chip text-chip-fg'
                   : 'bg-purple-100 dark:bg-purple-900/50 text-purple-800 dark:text-purple-300'
             }`}
           >
@@ -103,7 +103,7 @@ function GroupsCell({ user }) {
       {groups.map((group, index) => (
         <span
           key={index}
-          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300"
+          className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-chip text-chip-fg"
         >
           {group}
         </span>
@@ -457,7 +457,7 @@ function AdminUsersPage() {
               />
               <button
                 onClick={() => navigate('/admin/users/new', { state: listState })}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
               >
                 <Icon name="plus" size="md" className="mr-2" />
                 {t('admin.users.list.addUser', 'Add User')}

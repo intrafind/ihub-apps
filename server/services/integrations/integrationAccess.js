@@ -3,6 +3,7 @@
 
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { expandUserGroups } from '../../utils/groupInheritance.js';
 import { getDefaultAnonymousGroups, getPermissionsForUser } from '../../utils/authorization.js';
 import { bindingKeyOfType, getDefinitionTypes } from './integrationTypes.js';
@@ -114,7 +115,7 @@ export function integrationPermissionsOf(user) {
   } catch (error) {
     logger.warn('Could not resolve the integration permissions of a user; granting none', {
       component: COMPONENT,
-      userId: user?.id || null,
+      ...userLogFields(user?.id),
       error: error.message
     });
     return new Set();

@@ -75,7 +75,7 @@ export default function UsageChart({ points, stacks, granularity, format = 'numb
                 x={PAD.left - 6}
                 y={y + 4}
                 textAnchor="end"
-                className="fill-gray-500 text-[10px] dark:fill-gray-400"
+                className="fill-gray-500 text-xs dark:fill-gray-400"
               >
                 {fmt(v)}
               </text>
@@ -113,7 +113,7 @@ export default function UsageChart({ points, stacks, granularity, format = 'numb
                   x={PAD.left + i * slot + slot / 2}
                   y={HEIGHT - 8}
                   textAnchor="middle"
-                  className="fill-gray-500 text-[10px] dark:fill-gray-400"
+                  className="fill-gray-500 text-xs dark:fill-gray-400"
                 >
                   {formatBucket(row.t, granularity, lang)}
                 </text>

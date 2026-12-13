@@ -27,6 +27,8 @@
  * @module utils/embedAuth
  */
 
+import { ServiceError } from './ServiceError.js';
+
 /** Name of the session cookie that belongs to a framed iHub. */
 export const EMBED_SESSION_COOKIE = 'authTokenEmbed';
 
@@ -154,4 +156,95 @@ export function isSameOriginRequest(req) {
   const origin = req.get('origin');
   if (origin) return origin === `${req.protocol}://${req.host}`;
   return safe;
+}
+
+/**
+ * What iHub does with the colours a host page sends (the host theme bridge, protocol version 1,
+ * `client/src/features/embed/hostThemeBridge.js`): `follow` takes them, `ignore` keeps iHub's own.
+ * `embedAuth.hostTheme`; absent means `follow`.
+ */
+export const HOST_THEME_MODES = Object.freeze(['follow', 'ignore']);
+
+/** How many extra font names `embedAuth.hostThemeFonts` may hold. */
+export const MAX_HOST_THEME_FONTS = 20;
+
+/** One font family name, without quotes: the rule of `shared/theme/ifinderTokens.js`. */
+const FONT_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
+
+/**
+ * The host theme mode in force.
+ *
+ * @param {object} [platform] - The platform configuration.
+ * @returns {'follow'|'ignore'} `follow` unless the admin chose `ignore`.
+ */
+export function getHostThemeMode(platform) {
+  return platform?.embedAuth?.hostTheme === 'ignore' ? 'ignore' : 'follow';
+}
+
+/**
+ * The extra font names a host may ask for, as stored. Entries that are not valid names are dropped.
+ *
+ * @param {object} [platform] - The platform configuration.
+ * @returns {string[]}
+ */
+export function getHostThemeFonts(platform) {
+  const configured = platform?.embedAuth?.hostThemeFonts;
+  if (!Array.isArray(configured)) return [];
+  const fonts = [];
+  for (const entry of configured) {
+    if (typeof entry !== 'string') continue;
+    const name = entry.trim();
+    if (FONT_NAME_PATTERN.test(name) && !fonts.includes(name)) fonts.push(name);
+  }
+  return fonts.slice(0, MAX_HOST_THEME_FONTS);
+}
+
+/**
+ * Validate the extra font names an admin enters: each a plain family name (letters, digits,
+ * spaces, `-` and `_`, at most 64 characters, no quotes), duplicates dropped, at most
+ * {@link MAX_HOST_THEME_FONTS}.
+ *
+ * @param {unknown} value - The list as sent.
+ * @returns {string[]} The trimmed names.
+ * @throws {ServiceError} `BAD_REQUEST` when it is not a list, is too long, or holds an invalid name.
+ */
+export function sanitizeHostThemeFonts(value) {
+  if (!Array.isArray(value)) {
+    throw new ServiceError('BAD_REQUEST', 'hostThemeFonts must be an array');
+  }
+  if (value.length > MAX_HOST_THEME_FONTS) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      `hostThemeFonts must not contain more than ${MAX_HOST_THEME_FONTS} entries`
+    );
+  }
+  const fonts = [];
+  value.forEach((entry, index) => {
+    const name = typeof entry === 'string' ? entry.trim() : '';
+    if (!FONT_NAME_PATTERN.test(name)) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `hostThemeFonts[${index}] must be a font family name such as "Open Sans", without quotes`
+      );
+    }
+    if (!fonts.includes(name)) fonts.push(name);
+  });
+  return fonts;
+}
+
+/**
+ * What the browser needs for the host theme bridge, sent with `GET /api/configs/platform` as
+ * `hostTheme`. Nothing in it is secret: the allowed origins are also in the `frame-ancestors`
+ * policy of every app page.
+ *
+ * @param {object} [platform] - The platform configuration.
+ * @returns {{follow: boolean, allowedOrigins: string[], fontAllowlist: string[]}} `allowedOrigins`
+ *   is empty while no list is in force; the browser then accepts only iHub's own origin.
+ */
+export function hostThemeClientConfig(platform) {
+  return {
+    follow: getHostThemeMode(platform) === 'follow',
+    allowedOrigins: getEmbedAuthOrigins(platform),
+    fontAllowlist: getHostThemeFonts(platform)
+  };
 }
