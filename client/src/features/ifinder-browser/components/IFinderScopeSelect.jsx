@@ -7,6 +7,17 @@ import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import { PRIMARY_TINT_CLASS } from './toneClasses';
 
+/**
+ * The "Search in" part of the search box: the sunken fill of mockup 2b (`bg-sunken`), from
+ * the box's top to its bottom, its outer corners following the box's border radius (the
+ * box's `rounded-md` minus its 1 px border). The box stacks below 640 px (the scope on
+ * top, the top corners rounded) and is one row from 640 px up (the left corners rounded);
+ * the query field's border is the divider, full height. The text tokens of the part
+ * (`text-fg-muted-strong`, `text-fg`) are made for the sunken fill (docs/design-tokens.md).
+ */
+const SCOPE_PART_CLASS =
+  'flex w-full min-w-0 items-center gap-1.5 self-stretch bg-sunken px-3 py-2 text-sm rounded-t-[calc(var(--radius-md)-1px)] sm:w-auto sm:rounded-tr-none sm:rounded-l-[calc(var(--radius-md)-1px)] pointer-coarse:min-h-11';
+
 /** The check mark of the chosen profile: primary-600, primary-300 in dark mode. */
 const CHOSEN_CHECK_CLASS = 'text-indigo-600 dark:text-indigo-300'; // palette-ok: no token has primary-600/primary-300 (text-primary-fg is primary-600/primary-400)
 
@@ -114,7 +125,7 @@ export default function IFinderScopeSelect({
 
   if (listing.items.length === 1 || listing.fixed) {
     return (
-      <div className="flex min-w-0 shrink items-center gap-1.5 px-3 py-2 text-sm">
+      <div className={`shrink ${SCOPE_PART_CLASS}`}>
         {listing.fixed && (
           <Icon
             name="lock-closed"
@@ -177,7 +188,7 @@ export default function IFinderScopeSelect({
   );
 
   return (
-    <div className="relative shrink-0">
+    <div className="relative flex shrink-0">
       <button
         ref={node => {
           buttonRef.current = node;
@@ -191,7 +202,7 @@ export default function IFinderScopeSelect({
           if (open) close();
           else setOpen(true);
         }}
-        className="flex max-w-[18rem] items-center gap-1.5 rounded-l-md px-3 py-2 text-sm hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none pointer-coarse:min-h-11"
+        className={`sm:max-w-[18rem] hover:bg-sunken-hover focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none focus-visible:ring-inset ${SCOPE_PART_CLASS}`}
       >
         {label}
         <span className="truncate font-medium text-fg">{current?.name}</span>

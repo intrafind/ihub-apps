@@ -23,6 +23,9 @@ const CUSTOMER_RED = '#e30613';
 const CUSTOMER_RED_RGB = 'rgb(227, 6, 19)';
 const CLASSIC_INDIGO = '#4f46e5';
 const INTRAFIND_GREEN = '#2e843d';
+/** The IntraFind look's focus colours, light and dark (styles/looks/intrafind.css). */
+const INTRAFIND_FOCUS = '#1b7298';
+const INTRAFIND_FOCUS_DARK = '#5ab9e2';
 
 /** Parses `rgb(…)` into 0–255 channels. */
 function channels(color) {
@@ -80,6 +83,24 @@ async function probeColors(page) {
     for (const key of ['fill', 'text', 'selected', 'focusPainted']) style[key] = toRgb(style[key]);
     return style;
   });
+}
+
+/** A CSS colour (such as a `color-mix(…)`) as the page paints it, in `rgb(…)`. */
+async function paintedColor(page, color) {
+  return page.evaluate(value => {
+    const el = document.createElement('span');
+    el.style.color = value;
+    document.body.appendChild(el);
+    const computed = getComputedStyle(el).color;
+    el.remove();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = computed;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return `rgb(${r}, ${g}, ${b})`;
+  }, color);
 }
 
 test.describe('Customer theme colours', () => {
@@ -170,11 +191,24 @@ test.describe('Customer theme colours', () => {
     const light = await probeColors(page);
     expect(light.primary).toBe(CUSTOMER_RED);
     expect(light.fill).toBe(CUSTOMER_RED_RGB);
-    expect(light.text).toBe(CUSTOMER_RED_RGB);
+    // Primary text is the primary itself in the Classic look; the IntraFind look
+    // darkens it a little for contrast on white (styles/looks/intrafind.css).
+    const { look } = await (await page.request.get('/api/configs/ui')).json();
+    const expectedText =
+      look === 'intrafind'
+        ? await paintedColor(page, `color-mix(in oklab, ${CUSTOMER_RED} 94%, black)`)
+        : CUSTOMER_RED_RGB;
+    expect(light.text).toBe(expectedText);
     // The selected-item tint is a light mix of the primary: warm, not indigo-blue.
     const [tintR, , tintB] = channels(light.selected);
     expect(tintR, `selected tint ${light.selected}`).toBeGreaterThan(tintB);
-    expect(isReddish(light.focusPainted), `focus ring ${light.focusPainted}`).toBeTruthy();
+    // The focus ring follows the primary in the Classic look. The IntraFind look
+    // keeps its own focus blue whatever the primary (styles/looks/intrafind.css).
+    if (look === 'intrafind') {
+      expect(light.focusPainted, 'focus ring').toBe(await paintedColor(page, INTRAFIND_FOCUS));
+    } else {
+      expect(isReddish(light.focusPainted), `focus ring ${light.focusPainted}`).toBeTruthy();
+    }
 
     // Dark mode: the stock dark primary means "follow the light primary".
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
@@ -184,6 +218,12 @@ test.describe('Customer theme colours', () => {
     // Dark primary text is a lighter shade of the customer's colour.
     expect(dark.text).not.toBe(CUSTOMER_RED_RGB);
     expect(isReddish(dark.text), `dark primary text ${dark.text}`).toBeTruthy();
-    expect(isReddish(dark.focusPainted), `dark focus ring ${dark.focusPainted}`).toBeTruthy();
+    if (look === 'intrafind') {
+      expect(dark.focusPainted, 'dark focus ring').toBe(
+        await paintedColor(page, INTRAFIND_FOCUS_DARK)
+      );
+    } else {
+      expect(isReddish(dark.focusPainted), `dark focus ring ${dark.focusPainted}`).toBeTruthy();
+    }
   });
 });

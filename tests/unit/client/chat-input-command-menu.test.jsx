@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The chat input with the iAssistant patterns (on for every install since iHub 6):
+ * The chat input with the iAssistant patterns (on for every install since iHub 5.8):
  * "/" and "+" open the one command menu. A prompt or skill picked after "/"
  * replaces the typed slash; one picked after "+" goes in at the caret, apart
  * from the words around it, and consumes nothing. Escape from a "/" menu

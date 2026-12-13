@@ -278,7 +278,8 @@ describe('ProjectPage – owner', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     // A picked, ready document can be read again from its source.
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
-    expect(await screen.findByText('2 of 25')).toBeInTheDocument();
+    // One meter for both limits (UI brief 16): the items carry their unit now.
+    expect(await screen.findByText('2 of 25 items')).toBeInTheDocument();
     expect(await screen.findByText('Notice period')).toHaveAttribute('href', '/apps/chat/c/chat-1');
     expect(screen.queryByTestId('project-read-only')).not.toBeInTheDocument();
   });

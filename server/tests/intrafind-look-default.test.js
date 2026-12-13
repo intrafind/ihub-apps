@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The IntraFind look is the standard since "iHub 6" (#4229): there is no
+ * The IntraFind look is the standard since iHub 5.8 (#4229): there is no
  * switch for it any more, `ui.json` `theme.look` alone decides (a missing look
  * means IntraFind), and `GET /api/configs/ui` sends the resolved look so every
  * client surface shows the same one.
