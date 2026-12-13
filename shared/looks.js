@@ -26,7 +26,7 @@ import { mixOklab, toHex } from './theme/contrast.js';
 /** The looks, in the order the admin picker shows them. */
 export const LOOKS = Object.freeze(['intrafind', 'classic']);
 
-/** The look of a `ui.json` without `theme.look`: the standard since iHub 6. */
+/** The look of a `ui.json` without `theme.look`: the standard since iHub 5.8. */
 export const DEFAULT_LOOK = 'intrafind';
 
 /**
