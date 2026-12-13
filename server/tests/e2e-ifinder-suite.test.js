@@ -30,6 +30,7 @@ import {
   ADA,
   ADA_ONLY,
   ADMIN,
+  FOLDER,
   PAGE1,
   PROFILE,
   TOTAL_HITS
@@ -90,6 +91,54 @@ test('the stand-in restricts one document of the profile, to Ada and the admin',
     [[ADA_ONLY.documentId, [ADA.email, ADMIN.email]]]
   );
   assert.equal(inProfile.size, TOTAL_HITS);
+});
+
+test('the stand-in lists folders: the levels the specs open, with their counts (S8)', () => {
+  const corpus = suiteCorpus();
+  // Without it the stand-in answers getfacetentries with "Invalid action" and the browser hides
+  // the Folder group.
+  assert.deepEqual(corpus.facetEntries, {});
+  const inProfile = new Set(corpus.profileDocuments[PROFILE]);
+  const documents = corpus.documents.filter(entry => inProfile.has(entry.id));
+  // A document carries each folder of its path as a value: "SharePoint", "SharePoint\x1fEinkauf", …
+  const holds = (document, path) => document.fields.navigationTree.includes(path.join('\x1f'));
+  /** The subfolders of `path`, most documents first, as the stand-in lists them. */
+  const childrenOf = path => {
+    const counts = new Map();
+    for (const document of documents) {
+      for (const value of document.fields.navigationTree) {
+        const levels = value.split('\x1f');
+        if (levels.length !== path.length + 1) continue;
+        if (path.some((name, index) => levels[index] !== name)) continue;
+        const name = levels.at(-1);
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return [...counts]
+      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+      .map(([name, count]) => ({ name, count }));
+  };
+  const countOf = path => documents.filter(document => holds(document, path)).length;
+
+  assert.deepEqual(childrenOf([]), FOLDER.top);
+  for (const level of FOLDER.opened) {
+    assert.equal(countOf(level.path), level.count, level.path.join(' › '));
+    assert.deepEqual(childrenOf(level.path), level.children, level.path.join(' › '));
+  }
+  // Each opened folder is inside the one before; the chosen one is a subfolder of the last.
+  FOLDER.opened.forEach((level, index) => assert.equal(level.path.length, index + 1));
+  const deepest = FOLDER.opened.at(-1);
+  assert.deepEqual(FOLDER.chosen.path.slice(0, -1), deepest.path);
+  // The specs reach it with one ↓ from the first subfolder.
+  const chosenName = FOLDER.chosen.path.at(-1);
+  assert.equal(
+    deepest.children.findIndex(child => child.name === chosenName),
+    1
+  );
+  assert.equal(countOf(FOLDER.chosen.path), FOLDER.chosen.count);
+  assert.equal(countOf(FOLDER.leaf.path), FOLDER.leaf.count);
+  assert.deepEqual(childrenOf(FOLDER.leaf.path), []);
+  assert.deepEqual(FOLDER.leaf.path.slice(0, -1), deepest.path);
 });
 
 test('each call returns a fresh index, so a reset undoes a change', () => {
