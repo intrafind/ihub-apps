@@ -80,13 +80,15 @@ export async function signInAsAdmin(page) {
  * @param {string[]} [options.addedMeanwhile] - Document ids someone else adds to the project
  *   just before the first batch that names them: the batch answers them as `alreadyMember`.
  * @param {Object} [options.errors] - Passed to `mockIFinderBrowser` (e.g. `{ search: 'service-unavailable' }`).
+ * @param {Object<string, Function>} [options.answers] - Passed to `mockIFinderBrowser` (not
+ *   `addItems`, which this helper answers).
  * @returns {Promise<{projectId: string, path: string, added: Object[], requests: Object,
  *   deleted: string[], openBrowser: () => Promise<import('@playwright/test').Locator>,
  *   dispose: () => Promise<void>}>}
  */
 export async function openProjectWithIFinder(
   page,
-  { failing = {}, addedMeanwhile = [], errors = {} } = {}
+  { failing = {}, addedMeanwhile = [], errors = {}, answers = {} } = {}
 ) {
   await page.addInitScript(() => {
     window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
@@ -129,6 +131,7 @@ export async function openProjectWithIFinder(
   const { requests } = await mockIFinderBrowser(page, {
     errors,
     answers: {
+      ...answers,
       addItems: body => {
         const items = [];
         const members = [];

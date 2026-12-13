@@ -106,7 +106,8 @@ function fulfillProblem(route, problemName) {
  *   `profiles`, `profileConfig`, `search`, `facetValues`, `addItems`, `adminAddItems`.
  * @param {Object<string, Function>} [options.answers] - Replace the default answer of a
  *   route (same names as `errors`): `(body, { request, params }) => ({ json, status, headers } |
- *   { problem })`; `params` holds `profileId` or `facetId`.
+ *   { problem } | null)`; `params` holds `profileId` or `facetId`; `null` (or `undefined`)
+ *   answers that request with the default.
  * @param {boolean} [options.patchConfig=true] - Add the iFinder kinds to `_config`.
  * @returns {Promise<{requests: Object<string, Array<{url: string, body: Object|null}>>}>}
  *   The requests each route received, in order.
@@ -143,9 +144,9 @@ export async function mockIFinderBrowser(
     requests[name].push({ url: request.url(), body });
     const problem = injectedProblem(name);
     if (problem) return fulfillProblem(route, problem);
-    const result = overrides[name]
-      ? await overrides[name](body, { request, params })
-      : defaultAnswer(body || {});
+    // An override that returns nothing leaves this request to the default answer.
+    const overridden = overrides[name] ? await overrides[name](body, { request, params }) : null;
+    const result = overridden ?? defaultAnswer(body || {});
     if (result.problem) return fulfillProblem(route, result.problem);
     return route.fulfill({
       status: result.status ?? 200,

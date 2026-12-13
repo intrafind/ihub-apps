@@ -628,10 +628,21 @@ describe('the facet panel', () => {
     expect(screen.queryAllByRole('button', { name: /^Remove filter/ })).toHaveLength(0);
   });
 
-  test('Given the facet groups, then the tree facet (S8) is not rendered and every group is a disclosure', async () => {
+  test('Given the facet groups, then the folder facet (S8) comes first, closed as the profile says, and every group is a disclosure', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
-    expect(screen.queryByRole('button', { name: 'Ordner' })).toBeNull();
+    const rail = screen.getAllByRole('region', { name: 'Filters' })[0];
+    const groups = within(rail)
+      .getAllByRole('button')
+      .filter(button => button.hasAttribute('aria-expanded'));
+    expect(groups.map(button => button.textContent)).toEqual([
+      'Ordner',
+      'Quelle',
+      'Dateityp',
+      'Autor',
+      'Geändert'
+    ]);
+    expect(groups[0].getAttribute('aria-expanded')).toBe('false');
     expect(screen.getAllByRole('button', { name: 'Quelle' })[0].getAttribute('aria-expanded')).toBe(
       'true'
     );

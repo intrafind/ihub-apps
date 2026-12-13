@@ -598,7 +598,8 @@ test.describe('Accessibility — a user project page', () => {
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
 // a filter, the preview, the review, the search review (S7), a partial failure,
-// "iFinder unavailable" and the filter sheet on a phone.
+// "iFinder unavailable", the filter sheet on a phone and the folder tree
+// expanded with a folder chosen (S8).
 test.describe('Accessibility — the iFinder browser', () => {
   test.beforeEach(async ({ page }) => {
     await signInAsAdmin(page);
@@ -696,6 +697,28 @@ test.describe('Accessibility — the iFinder browser', () => {
     await withIFinderResults(page, { errors: { search: 'service-unavailable' } }, async dialog => {
       await expect(dialog.getByText("iFinder can't be reached right now")).toBeVisible();
       await expectNoBlockingViolations(page, 'iFinder browser — iFinder unavailable');
+    });
+  });
+
+  test('the folder tree expanded, a folder chosen (S8)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Ordner' }).click();
+      const tree = filters.getByRole('tree', { name: 'Ordner' });
+      await tree.getByRole('treeitem', { name: 'SharePoint, 99 documents' }).focus();
+      await page.keyboard.press('ArrowRight');
+      const contracts = tree.getByRole('treeitem', { name: 'Verträge, 37 documents' });
+      await expect(contracts).toBeFocused();
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await page.keyboard.press('Enter');
+      await filtered;
+      await expect(contracts).toHaveAttribute('aria-selected', 'true');
+      // Scanned once the filtered results are in (the list is dimmed while they load).
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expectNoBlockingViolations(page, 'iFinder browser — folder tree expanded');
     });
   });
 

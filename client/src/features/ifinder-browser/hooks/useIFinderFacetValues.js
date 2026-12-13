@@ -8,6 +8,40 @@ import { FACET_PREFIX_DEBOUNCE_MS } from '../config';
 import { toWireFilters } from '../filters';
 
 /**
+ * The body of an E4 request (plan 4.2) for one facet: the query and the
+ * filters of the shown results **without the facet's own filters** (a facet
+ * counts "what else is there": OR within a facet, and a chosen folder does not
+ * change the folder tree's counts), plus a terms facet's `prefix` or a tree
+ * facet's `node`. Members without a value are left out, so the JSON of the
+ * body is a stable cache key.
+ *
+ * @param {Object} request
+ * @param {string|null} request.profileId
+ * @param {string} request.facetId
+ * @param {string} request.q - The query of the shown results (`''` browses).
+ * @param {import('../filters').BrowserFilter[]} request.filters
+ * @param {string} [request.prefix] - Terms facets only.
+ * @param {string[]} [request.node] - Tree facets only: the folder whose children are asked
+ *   (`[]` for the root), sent as a list of levels.
+ * @param {string} [request.lang]
+ * @returns {import('../contract').IFinderFacetValuesRequest}
+ *
+ * @example
+ * facetValuesBodyOf({ profileId: 'contracts', facetId: 'navigationTree', q: '', filters, node: [] });
+ * // { profileId: 'contracts', q: '', filters: [...without navigationTree], node: [] }
+ */
+export function facetValuesBodyOf({ profileId, facetId, q, filters, prefix, node, lang }) {
+  return {
+    profileId,
+    q,
+    filters: toWireFilters(filters, facetId),
+    ...(prefix ? { prefix } : {}),
+    ...(Array.isArray(node) ? { node: [...node] } : {}),
+    ...(lang ? { lang } : {})
+  };
+}
+
+/**
  * The values of one facet beyond the few page 1 shows (E4): the list behind
  * "Show more", narrowed by a typed prefix (frontend.md 1.6).
  *
@@ -19,7 +53,9 @@ import { toWireFilters } from '../filters';
  *   without that filter; a key seen before answers from memory.
  * - `setPrefix` waits {@link FACET_PREFIX_DEBOUNCE_MS} of quiet typing.
  *
- * Folder children (`node`) are S8's tree; this hook asks terms values only.
+ * Folder children (`node`) are asked by `useIFinderFolderTree`, which keeps
+ * one list per folder for the browser's session; this hook asks terms values
+ * only. Both build their request with {@link facetValuesBodyOf}.
  *
  * @param {Object} options
  * @param {string|null} options.profileId
@@ -46,13 +82,14 @@ export function useIFinderFacetValues({ profileId, facetId, q, filters, lang }) 
   const debounceRef = useRef(null);
   const [effectivePrefix, setEffectivePrefix] = useState('');
 
-  const body = {
+  const body = facetValuesBodyOf({
     profileId,
+    facetId,
     q,
-    filters: toWireFilters(filters, facetId),
+    filters,
     prefix: effectivePrefix || undefined,
     lang
-  };
+  });
   const key = JSON.stringify([facetId, body]);
 
   useEffect(() => {

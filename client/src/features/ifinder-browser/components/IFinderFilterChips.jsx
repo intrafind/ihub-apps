@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { PRIMARY_TINT_CLASS } from './toneClasses';
+import { middleTruncatedPath } from '../format';
 
 /** The note that filters were left out on a profile switch: amber-900 on amber-50, amber-100 on amber-900 at 30 % in dark mode. */
 const SWITCH_NOTE_CLASS = 'bg-amber-50 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100'; // palette-ok: no token has these pairs (bg-warning-subtle is amber-900 at 20 % in dark mode)
@@ -87,12 +88,29 @@ export function chipLabelOf(t, chip, facetLabelOf) {
 }
 
 /**
+ * What a chip shows. A folder chip shows its path cut in the middle, without
+ * the facet ("In: SharePoint › … › Hosting", mockup s3); its full text
+ * ({@link chipLabelOf}: facet and whole path) is its accessible name and its
+ * tooltip. Every other chip shows its full text.
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {{label: string, node?: string[]}} chip
+ * @param {string} label - The chip's full text.
+ * @returns {string}
+ */
+export function chipShortTextOf(t, chip, label) {
+  if (!chip.node) return label;
+  return t('ifinderBrowser.chips.inFolder', { path: middleTruncatedPath(chip.node) });
+}
+
+/**
  * The active filters as chips, "Clear all", and the note after a profile
  * switch removed filters, with "Switch back" (frontend.md 1.2, 1.9).
  *
  * Focus after removing a chip goes to the next chip, else "Clear all", else
  * the query field (`onFocusQuery`). Facet and value labels are the server's
- * and render as text.
+ * and render as text. A folder chip shows its path cut in the middle
+ * ({@link chipShortTextOf}); the full path is in its accessible name.
  *
  * @param {Object} props
  * @param {Array<{facet: string, value?: string, label: string, preset?: string}>} props.chips
@@ -153,12 +171,26 @@ export default function IFinderFilterChips({
         <ul ref={listRef} className="flex flex-wrap items-center gap-2">
           {chips.map((chip, index) => {
             const label = chipLabelOf(t, chip, facetLabelOf);
+            const shown = chipShortTextOf(t, chip, label);
             return (
-              <li key={`${chip.facet}\u0000${chip.value ?? chip.preset ?? chip.label}`}>
+              <li
+                key={`${chip.facet}\u0000${chip.value ?? chip.preset ?? chip.label}`}
+                className="max-w-full min-w-0"
+              >
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-3 text-sm ring-1 ${PRIMARY_TINT_CLASS} ${CHIP_TEXT_CLASS}`}
+                  title={shown === label ? undefined : label}
+                  className={`inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pr-1 pl-3 text-sm ring-1 ${PRIMARY_TINT_CLASS} ${CHIP_TEXT_CLASS}`}
                 >
-                  {label}
+                  {shown === label ? (
+                    label
+                  ) : (
+                    <>
+                      <span aria-hidden="true" className="min-w-0 truncate">
+                        {shown}
+                      </span>
+                      <span className="sr-only">{label}</span>
+                    </>
+                  )}
                   <button
                     type="button"
                     data-chip

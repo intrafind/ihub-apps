@@ -52,6 +52,13 @@ export const FACET_VALUES_SHOWN = 5;
 export const PATH_LEVELS_SHOWN = 3;
 
 /**
+ * Folder levels a chosen folder shows in full ("In: A › B › C"); a longer path
+ * is cut in the middle ("In: A › … › D"), with the full path in the chip's
+ * accessible name and tooltip.
+ */
+export const FOLDER_LEVELS_SHOWN = 3;
+
+/**
  * Ctrl/Cmd+Enter (and its visible twin "Add now") adds up to this many
  * selected documents without the review step, when the review would show no
  * warning (frontend.md 1.8, plan S6c).

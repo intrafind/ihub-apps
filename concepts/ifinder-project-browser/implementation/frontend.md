@@ -222,7 +222,8 @@ backend's route tests read the same files (backend adds them to `tests/contract/
   (`MAX_TREE_DEPTH`). A folder at depth 32 is a leaf in the tree: the server sends `hasChildren: false` for it, and
   `normalizeFacetValuesPage(answer, { node })` forces `false` there too (fail closed), so the tree shows no expand
   control. `childNodeOf(node, value)` throws a `RangeError` rather than build a 33-level path. Folders at depth 31 or
-  less expand as the server says.
+  less come without `hasChildren` (iFinder does not say whether a folder has children): each offers →, and one whose
+  children come back empty becomes a leaf for that search (S8 review, `isExpandable` in `IFinderTree.jsx`).
 
 ### 1.7 Destination abstraction
 

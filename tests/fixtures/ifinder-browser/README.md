@@ -69,7 +69,10 @@ the route owners review them with the fixtures. Each one marked "backend.md" is 
 4. **Tree values carry no `node`** (backend.md E4): `{ value, label, count, hasChildren }`, with `value` and
    `label` one folder level. The client builds the child's path as `[...requestNode, value]`
    (`childNodeOf` in `contract.js`), always as an array, never joined. `count` is a number (iFinder sends a
-   string).
+   string). `tree-root.json` and `tree-child.json` carry `hasChildren: true`, which the real server never
+   sends: iFinder does not say whether a folder has children, so the server leaves it out and sends `false`
+   only at `MAX_TREE_DEPTH`. Tests of that case strip it (`ifinder-browser-tree.test.jsx`, describe
+   "iFinder does not say which folders have subfolders"; the e2e "folders as the real server sends them").
 5. **Facet blocks** of page 1 (`facets[]`) have the shape of backend.md 1.3: `{ id, label, kind, values:
 [{ value, label, count, selected }], hasMore }`, not frontend.md's (`items`, `complete`). `selected` marks the
    values the request's `filters` name. Only terms facets carry counts in v1.
