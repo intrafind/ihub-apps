@@ -7,7 +7,7 @@ import SharedAppHeader from '../../../client/src/features/apps/components/Shared
 
 /**
  * The app page's header is the calm `ChatPageHeader` (#4225) with the props it
- * needs, on every install since iHub 6.
+ * needs, on every install since iHub 5.8.
  */
 
 jest.mock('react-i18next', () => ({
