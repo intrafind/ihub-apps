@@ -8447,6 +8447,12 @@
         "label": "Gleichzeitig geprüfte Dateien und Webseiten",
         "help": "Pro Serverprozess. Die Prüfung, ob sich eine Datei oder Seite geändert hat, braucht wenig Speicher; was sich geändert hat, wird danach pro Serverprozess eine Datei nach der anderen in Text umgewandelt."
       },
+      "loadAllCap": {
+        "label": "Höchstens vollständig geladene Tokens pro Anfrage",
+        "none": "Keine Grenze",
+        "invalid": "Geben Sie eine ganze Zahl über 0 ein, oder lassen Sie das Feld leer.",
+        "help": "Projekte im Modus „Alles lesen“ oder „Automatisch“ werden bis zu 40 % des Kontextfensters des Modells vollständig geladen. Leer: keine Grenze. Eine Zahl begrenzt das für jedes Modell, zum Beispiel 50000, um Kosten zu sparen. Ein Modell ohne bekanntes Kontextfenster lädt bis zu 50.000 Tokens."
+      },
       "caches": {
         "legend": "Arbeitsspeicher der Projektsuche",
         "indexEntries": {
@@ -13370,6 +13376,7 @@
       "total": "~{{tokens}} Tokens insgesamt",
       "budgetModel": "{{percent}} % der {{budget}} Tokens, die {{model}} (das Standardmodell) vollständig lädt",
       "budgetPlatform": "{{percent}} % der {{budget}} Tokens, die ein Prompt vollständig laden darf (Plattformgrenze)",
+      "budgetFallback": "{{percent}} % der {{budget}} Tokens, die für einen Prompt angenommen werden (kein Modell mit bekanntem Kontextfenster)",
       "minContext": "Ein Modell braucht ein Kontextfenster von etwa {{tokens}} Tokens, um es vollständig zu laden (der Prompt nutzt höchstens 40 % davon).",
       "approximate": "Eine Schätzung: Das Modell zählt seine Tokens selbst, die Abweichung liegt bei etwa 10–20 %.",
       "recommendation": {
@@ -14713,7 +14720,14 @@
       },
       "valuesFailed": "Die Werte dieses Filters konnten nicht geladen werden.",
       "failed": "Die Filter dieses Suchprofils konnten nicht geladen werden.",
-      "close": "Filter schließen"
+      "close": "Filter schließen",
+      "mode": {
+        "label": "{{facet}}: markierte Werte einschließen oder ausschließen",
+        "include": "Einschließen",
+        "exclude": "Ausschließen",
+        "included": "{{facet}}: Treffer haben einen der markierten Werte.",
+        "excluded": "{{facet}}: Treffer haben keinen der markierten Werte."
+      }
     },
     "chips": {
       "remove": "Filter {{label}} entfernen",
@@ -14901,6 +14915,7 @@
       "searchNameFiltered": "{{filters}} in {{profile}}",
       "searchNameDefault": "iFinder-Suche in {{profile}}",
       "searchNamePlain": "iFinder-Suche",
+      "searchNameWithout": "ohne {{value}}",
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
       "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
