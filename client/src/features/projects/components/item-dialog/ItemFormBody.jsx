@@ -107,7 +107,8 @@ async function addAllUrls(api, projectId, pages, { pinned }) {
  * @param {Object|null} props.config
  * @param {Object} props.api - See `AddProjectItemDialog`.
  * @param {boolean} props.multipleUploads
- * @param {{items?: number, bytes?: number}|null} props.usage
+ * @param {{items?: number, weight?: number, bytes?: number}|null} props.usage - The
+ *   project's usage; its `weight` is measured against `limits.maxFiles`.
  * @param {Set<string>} [props.existingUrls] - `comparableUrl` forms of the URLs
  *   the project has already.
  * @param {(item: Object) => void} props.onAdded - Called after an add, with the

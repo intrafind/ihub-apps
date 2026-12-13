@@ -12,7 +12,7 @@ listed here.
 ## How to run
 
 ```bash
-# Node 24 (see .nvmrc); the runner refuses older versions
+# Node 26 (see .nvmrc); the runner refuses older versions
 npm run test:server -- ifinder          # most of the files below
 npm run test:server -- projects-ifinder # the grant and tier files
 npm run test:server -- httpConfig.url-log-privacy
