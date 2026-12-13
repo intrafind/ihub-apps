@@ -40,6 +40,7 @@ import { reportToolCallPlaces } from '../../services/sources/toolCallScope.js';
 import { getProvenanceStore } from '../../services/provenance/ProvenanceStore.js';
 import { LLM_ERROR_CODES } from '../../services/loop/contracts/errors.js';
 import installedIntegrationService from '../../services/integrations/InstalledIntegrationService.js';
+import logger from '../../utils/logger.js';
 import {
   fakeResponse,
   makeClient,
@@ -1341,6 +1342,7 @@ test('passthrough without an upload: no _fileData is handed to the tool', async 
 test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_error logged; telemetry outcome error', async t => {
   const chatId = newChatId('http-500');
   const frames = captureFrames(t, chatId);
+  const errorLog = t.mock.method(logger, 'error', () => {});
   const { service, requests, logInteraction, telemetry, runLog } = makeService(
     [() => textResponse('boom', { status: 500 })],
     { maxRetries: 0 }
@@ -1394,6 +1396,15 @@ test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_
   assert.deepEqual(endOutcomes(telemetry), ['error']);
   assert.equal(telemetry.recordChatCallEnd.calls[0][0].error, summary.error);
   assert.equal(activeRequests.has(chatId), false);
+
+  // The operational log names the failure by its code, never by the provider's own text.
+  const failed = errorLog.mock.calls.find(call => call.arguments[0] === 'Chat turn failed');
+  assert.ok(failed, 'the failed turn is logged');
+  const fields = failed.arguments[1];
+  assert.equal(fields.code, LLM_ERROR_CODES.PROVIDER_ERROR);
+  assert.equal(fields.runId, summary.runId);
+  assert.equal('error' in fields, false, 'no raw error message on the log line');
+  assert.equal(JSON.stringify(fields).includes('boom'), false);
 });
 
 test('provider HTTP error for an administrator: the frames also name the host that was called', async t => {
