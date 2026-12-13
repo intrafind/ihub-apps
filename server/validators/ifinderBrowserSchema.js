@@ -60,7 +60,14 @@ const UNSUPPORTED_CHARACTER = /[\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Poin
 const IFINDER_MAX_FILTERS = 20;
 
 /** Most values in one value filter. */
-const IFINDER_MAX_FILTER_VALUES = 50;
+export const IFINDER_MAX_FILTER_VALUES = 50;
+
+/**
+ * Most fields outside the search profile's own facets that the filters of one
+ * request may name: the "+ Add filter" fields of iFinder's field list (plan
+ * S14, E8). The profile's own facets do not count.
+ */
+export const IFINDER_MAX_ADDED_FIELDS = 5;
 
 /** Longest filter value or folder level, in characters (code points, as Zod counts them). */
 export const IFINDER_MAX_FILTER_VALUE_LENGTH = 500;
@@ -78,11 +85,11 @@ export const MAX_FILTERS_JSON_BYTES = 8192;
  * stays `VALIDATION_FAILED`. Any other refusal of the schema carries Zod's own
  * issue code (`invalid_type`, `too_big`, `unrecognized_keys`, `custom`, …),
  * as every other route's validation error does (`utils/errorResponse.js`,
- * `classifyZod`). The client knows all six codes below, `UNKNOWN_FACET`,
+ * `classifyZod`). The client knows all seven codes below, `UNKNOWN_FACET`,
  * `FACET_NOT_TREE`, `FACET_KIND_MISMATCH`, `UNSUPPORTED_CHARACTERS`,
- * `INVALID_SORT` and `NOT_WITH_DOCUMENT_IDS` (the selection restore, S3b
- * follow-up), plus `QUERY_SYNTAX` (`VALIDATION_ITEM_CODES` of the S6a
- * contract).
+ * `INVALID_SORT`, `NOT_WITH_DOCUMENT_IDS` (the selection restore, S3b
+ * follow-up) and `TOO_MANY_ADDED_FIELDS` (S14), plus `QUERY_SYNTAX`
+ * (`VALIDATION_ITEM_CODES` of the S6a contract).
  */
 export const IFINDER_FILTER_ISSUE_CODES = Object.freeze({
   /** The filter names a facet the search profile does not have. */
@@ -99,7 +106,13 @@ export const IFINDER_FILTER_ISSUE_CODES = Object.freeze({
    * A member a restore does not take: `q` with text, `filters`, `sort` or a
    * `cursor` next to `documentIds` (a restore is a lookup, not a search).
    */
-  NOT_WITH_DOCUMENT_IDS: 'NOT_WITH_DOCUMENT_IDS'
+  NOT_WITH_DOCUMENT_IDS: 'NOT_WITH_DOCUMENT_IDS',
+  /**
+   * The filters name more than {@link IFINDER_MAX_ADDED_FIELDS} fields that are
+   * not facets of the search profile ("+ Add filter", plan S14); set at the
+   * `facet` of each filter on a field beyond the fifth.
+   */
+  TOO_MANY_ADDED_FIELDS: 'TOO_MANY_ADDED_FIELDS'
 });
 
 /**

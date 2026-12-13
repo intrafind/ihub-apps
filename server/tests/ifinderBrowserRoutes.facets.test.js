@@ -478,16 +478,30 @@ describe('E4 limit', () => {
 });
 
 describe('E4 the facet must be one of the profile', () => {
+  /** An ACL field as iFinder's field list shows it: aggregatable, but never offered (S14). */
+  const ACL_FIELD = Object.freeze({
+    type: 'keyword',
+    full_text_search: null,
+    filter: 'aclAllows',
+    aggregation: 'aclAllows',
+    sort: null
+  });
+
+  // Since S14 a field "+ Add filter" offers (E8) is answered too: a field iFinder knows is
+  // refused only when E8 leaves it out (an ACL field here), or iFinder does not know it.
   test.each([
-    ['a field iFinder knows but the profile does not list', 'contracts', 'languages.keyword'],
+    ['a field iFinder knows that "+ Add filter" does not offer', 'contracts', 'aclAllows'],
     ['a field iFinder does not know', 'contracts', 'zz_unknown.keyword'],
     ['a meta field', 'contracts', '_id'],
-    ['a facet of another profile', 'intranet', FILE_TYPE],
     ['an id that is no field name', 'contracts', 'a%3Ab'],
     ['an id with an encoded slash', 'contracts', 'a%2Fb']
   ])(
     'Given %s, when the user lists its values, then 404 NOT_FOUND as not-found.json, and iFinder is not asked for values',
     async (_label, profileId, facetId) => {
+      standIn.useResultSet({
+        ...corpus,
+        fieldCatalog: { ...corpus.fieldCatalog, aclAllows: ACL_FIELD }
+      });
       const res = await facetValues(facetId, { profileId, q: CONTRACT_QUERY });
       expect(res.status).toBe(404);
       expect(res.headers.get('content-type')).toContain(PROBLEM);
@@ -521,6 +535,21 @@ describe('E4 the facet must be one of the profile', () => {
       expect(listed.status).toBe(200);
     }
   );
+
+  test('Given a facet of another profile, when the user lists its values, then it is a field "+ Add filter" offers and is answered (S14); without the field list it is 404 NOT_FOUND', async () => {
+    const res = await facetValues(FILE_TYPE, { profileId: 'intranet', q: CONTRACT_QUERY });
+    expect(res.status).toBe(200);
+    expect(facetCalls()[0].path).toContain('/search-profiles/intranet/facets/application.keyword/');
+
+    standIn.reset();
+    standIn.useResultSet({ ...corpus, fieldCatalog: undefined });
+    resetFieldCatalog();
+    iFinderSearchProfiles.reset();
+    const refused = await facetValues(FILE_TYPE, { profileId: 'intranet', q: CONTRACT_QUERY });
+    expect(refused.status).toBe(404);
+    expect(problemOf(refused.body)).toEqual(problemOf(fixture('errors/not-found.json')));
+    expect(facetCalls()).toEqual([]);
+  });
 
   test('Given the fallback profile offers, when the user lists one of the fallback facets, then it is answered', async () => {
     const res = await facetValues(FILE_TYPE, { profileId: 'offers', q: '' });

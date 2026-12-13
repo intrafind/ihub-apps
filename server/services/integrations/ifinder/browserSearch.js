@@ -11,8 +11,9 @@
  * What one search does, in this order:
  *
  * 1. checks the body (`ifinderSearchBodySchema`, strict) and, against the
- *    search profile's facets (E2, fallback set included), its filters
- *    (`resolveSearchFilters`): every issue at once, `400 VALIDATION_FAILED`;
+ *    search profile's facets (E2, fallback set included) and the fields of
+ *    its "+ Add filter" list (E8, `addedFields.js`, at most five of them), its
+ *    filters (`resolveSearchFilters`): every issue at once, `400 VALIDATION_FAILED`;
  * 2. resolves the profile: the one named, or the user's default, and only one
  *    of the user's own list (`iFinderScopes.listScopes`), else
  *    `403 INTEGRATION_SCOPE_NOT_ALLOWED`, as E2;
@@ -51,6 +52,7 @@
  */
 import iFinderService from '../iFinderService.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
+import { addedFacetsFor, facetIdsOf } from './addedFields.js';
 import {
   compileSearchFilters,
   compileSort,
@@ -61,6 +63,7 @@ import { fromFailure } from './IFinderError.js';
 import { toFacetValueView, toHitView } from './hitView.js';
 import { MAX_SEARCH_OFFSET, decodeCursor, encodeCursor, searchHash } from './searchCursor.js';
 import { mayUseProject } from '../../projects/projectAccess.js';
+import { recordIFinderAddedFilters } from '../../../telemetry/metrics.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { zodIssueCode } from '../../../utils/errorResponse.js';
 import {
@@ -181,7 +184,9 @@ export function bodyIssues(error) {
  * @param {Object} params.user
  * @param {unknown} params.body
  * @param {AbortSignal} params.signal
- * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object|null, resolved: Array<Object>}>}
+ * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object|null,
+ *   addedFacets: Array<Object>, resolved: Array<Object>}>} `addedFacets` are the fields of
+ *   the profile's "+ Add filter" list the filters name (`addedFields.js`).
  * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue,
  *   the members a restore does not take (`restoreConflicts`) among them.
  */
@@ -208,15 +213,24 @@ async function checkRequest({ user, body, signal }) {
     issues
   });
   // A restore takes no filters (`restoreConflicts`): none to judge against the profile.
-  const filters =
-    context && !restore
-      ? resolveSearchFilters(raw.filters, { facets: context.config.facets })
-      : { issues: [], resolved: [] };
+  let filters = { issues: [], resolved: [] };
+  let addedFacets = [];
+  if (context && !restore) {
+    // A filter may also name a field of the profile's "+ Add filter" list (S14).
+    ({ addedFacets } = await addedFacetsFor({
+      user,
+      config: context.config,
+      listing: context.listing,
+      ids: facetIdsOf(raw.filters),
+      signal
+    }));
+    filters = resolveSearchFilters(raw.filters, { facets: context.config.facets, addedFacets });
+  }
   issues.push(...filters.issues);
   if (issues.length > 0) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
   }
-  return { data: parsed.data, ...context, resolved: filters.resolved };
+  return { data: parsed.data, ...context, addedFacets, resolved: filters.resolved };
 }
 
 /**
@@ -438,7 +452,11 @@ async function restoreDocuments({ user, profile, listing, ids, inProject, signal
  * body.items[0]; // { documentId, title, fileType: 'pdf', snippets: [[…]], … }
  */
 export async function searchDocuments({ user, body, signal }) {
-  const { data, profile, listing, config, resolved } = await checkRequest({ user, body, signal });
+  const { data, profile, listing, config, addedFacets, resolved } = await checkRequest({
+    user,
+    body,
+    signal
+  });
   if (data.documentIds !== undefined) {
     const inProject = await projectDocuments(user, data.projectId, signal);
     return restoreDocuments({ user, profile, listing, ids: data.documentIds, inProject, signal });
@@ -477,13 +495,15 @@ export async function searchDocuments({ user, body, signal }) {
       // `[]` asks for no facets at all (the service's default list would be sent otherwise).
       returnFacets: asked.map(facet => facet.id),
       sort: compileSort(sort),
-      filter: compileSearchFilters(data.filters, { facets: config.facets }),
+      filter: compileSearchFilters(data.filters, { facets: config.facets, addedFacets }),
       signal,
       progress: false
     },
     listing
   );
 
+  // How often added filters are used (S14): once per search, on its first page.
+  if (cursor === null) recordIFinderAddedFilters(resolved.filter(entry => entry.added));
   const hits = (Array.isArray(results?.results) ? results.results : []).slice(0, limit);
   const items = hits
     .map(toHitView)

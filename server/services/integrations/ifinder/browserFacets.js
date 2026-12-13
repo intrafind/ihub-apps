@@ -18,11 +18,12 @@
  *    or the user's default, only one of the user's own list, else
  *    `403 INTEGRATION_SCOPE_NOT_ALLOWED`);
  * 3. the facet must be one of the profile's facets as E2 lists them
- *    (fallback set included), else `404 NOT_FOUND`: the answer is the same
- *    whether or not iFinder knows the field, and iFinder is not asked for
- *    values (control C23). E2 lists no field a filter cannot name (a meta
- *    field such as `_index`, an operator word such as `OR`;
- *    `profileConfig.js` `facetsFromConfig`), so E4 never lists one either;
+ *    (fallback set included) or a field of the profile's "+ Add filter" list
+ *    as E8 lists it (`addedFields.js`, plan S14), else `404 NOT_FOUND`: the
+ *    answer is the same whether or not iFinder knows the field, and iFinder
+ *    is not asked for values (control C23). Neither list holds a field a
+ *    filter cannot name (a meta field such as `_index`, an operator word such
+ *    as `OR`; `isCompilableField`), so E4 never lists one either;
  * 4. checks the facet's kind and the filters against the profile
  *    (`resolveSearchFilters`): a `node` on a terms facet is `FACET_NOT_TREE`
  *    at `/node` (unless the schema already refused `/node`, as for
@@ -100,6 +101,7 @@ import iFinderService from '../iFinderService.js';
 import { facetEntriesFailure, getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
 import { resolveLanguage } from './profileConfig.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
+import { addedFacetsFor, facetIdsOf } from './addedFields.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
 import { toFacetValueView } from './hitView.js';
 import { BROWSE_QUERY, BROWSER_CHAT_ID, bodyIssues } from './browserSearch.js';
@@ -353,9 +355,11 @@ function kindIssues(facet, raw, earlier) {
  * @param {AbortSignal} params.signal
  * @param {(facet: {id: string, kind: string}) => void} [params.onFacet] - Called once the
  *   facet is found, before its kind and the filters are checked.
- * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object, facet: Object, resolved: Array<Object>}>}
- * @throws {ServiceError} `NOT_FOUND` (404) for a facet the profile does not
- *   have; `VALIDATION_FAILED` (400) with one `errors[]` entry per issue.
+ * @returns {Promise<{data: Object, profile: Object, listing: Object, config: Object,
+ *   addedFacets: Array<Object>, facet: Object, resolved: Array<Object>}>}
+ * @throws {ServiceError} `NOT_FOUND` (404) for a facet that is neither the
+ *   profile's nor on its "+ Add filter" list; `VALIDATION_FAILED` (400) with one
+ *   `errors[]` entry per issue.
  */
 async function checkRequest({ user, facetId, body, signal, onFacet }) {
   const parsed = ifinderFacetValuesBodySchema.safeParse(body);
@@ -372,19 +376,33 @@ async function checkRequest({ user, facetId, body, signal, onFacet }) {
   if (!context) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
   }
-  // Only a facet of the profile's own list: the same answer whether or not
-  // iFinder knows the field, and before any of its values are asked for.
-  const facet = context.config.facets.find(candidate => candidate.id === facetId);
+  // The facet and the filters may name a field of the profile's "+ Add filter" list (S14).
+  const { addedFacets } = await addedFacetsFor({
+    user,
+    config: context.config,
+    listing: context.listing,
+    ids: [facetId, ...facetIdsOf(raw.filters)],
+    signal
+  });
+  // Only a facet of the profile's own list or of its added fields: the same
+  // answer whether or not iFinder knows the field, and before any of its
+  // values are asked for.
+  const facet =
+    context.config.facets.find(candidate => candidate.id === facetId) ??
+    addedFacets.find(candidate => candidate.id === facetId);
   if (!facet) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
   onFacet?.(facet);
 
   issues.push(...kindIssues(facet, raw, issues));
-  const filters = resolveSearchFilters(raw.filters, { facets: context.config.facets });
+  const filters = resolveSearchFilters(raw.filters, {
+    facets: context.config.facets,
+    addedFacets
+  });
   issues.push(...filters.issues);
   if (issues.length > 0) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
   }
-  return { data: parsed.data, ...context, facet, resolved: filters.resolved };
+  return { data: parsed.data, ...context, addedFacets, facet, resolved: filters.resolved };
 }
 
 /**
@@ -510,7 +528,7 @@ async function listFolderChildren({
  */
 export async function listFacetValues({ user, facetId, body, signal, onFacet }) {
   if (facetId === null) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
-  const { data, profile, listing, config, facet, resolved } = await checkRequest({
+  const { data, profile, listing, config, addedFacets, facet, resolved } = await checkRequest({
     user,
     facetId,
     body,
@@ -534,7 +552,7 @@ export async function listFacetValues({ user, facetId, body, signal, onFacet }) 
       user,
       chatId: BROWSER_CHAT_ID,
       query: data.q || BROWSE_QUERY,
-      filter: compileSearchFilters(others, { facets: config.facets }),
+      filter: compileSearchFilters(others, { facets: config.facets, addedFacets }),
       // With a prefix, the most values iFinder answers, filtered here and cut to `limit`.
       maxValues: prefix === null ? limit : IFINDER_MAX_FACET_VALUES,
       searchProfile: profile.id,

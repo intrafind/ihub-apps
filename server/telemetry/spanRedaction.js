@@ -45,8 +45,9 @@ const PATH_ATTRIBUTES = ['url.path'];
  *
  * - inbound `/api/integrations/<integration>/files/<id>[/content[/<name>]]`
  *   (SERVER spans of the files routes; the file name after `content` too);
- * - inbound `/api/integrations/ifinder/profiles/<profile>` (SERVER spans of
- *   the browser's E2; E1, `/profiles` with no segment, names no profile);
+ * - inbound `/api/integrations/ifinder/profiles/<profile>[/fields]` (SERVER
+ *   spans of the browser's E2 and E8; E1, `/profiles` with no segment, names
+ *   no profile);
  * - inbound `/api/integrations/ifinder/facets/<facet>/_search` (SERVER spans
  *   of the browser's E4: the facet id is the field the user lists, and an id
  *   the profile does not have is the user's own text);
