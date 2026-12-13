@@ -129,6 +129,13 @@ export function generateJwt(user, options = {}) {
     tokenPayload.persistedUser = user.persistedUser;
   }
 
+  // The groups this session holds only because an admin assigned them; each
+  // request replaces them with the ones users.json assigns now (see
+  // utils/sessionGroups.js).
+  if (Array.isArray(user.manualGroups)) {
+    tokenPayload.manualGroups = user.manualGroups;
+  }
+
   // Add provider-specific data
   if (user.teamsData && options.authMode === 'teams') {
     tokenPayload.teamsData = user.teamsData;

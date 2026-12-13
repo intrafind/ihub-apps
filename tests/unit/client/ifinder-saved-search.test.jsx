@@ -242,6 +242,31 @@ describe('review/savedSearch: the ref of a kept search and the start of an edit'
     );
   });
 
+  test('Given a group switched to Exclude, then the offered name says "without" its values, as one part (S13)', () => {
+    const excluding = {
+      ...definition,
+      filters: [
+        {
+          facet: 'application.keyword',
+          values: ['PDF', 'Word'],
+          labels: { PDF: 'PDF', Word: 'Word' },
+          exclude: true
+        },
+        definition.filters[1]
+      ]
+    };
+    expect(defaultSearchNameOf(t, excluding, { profileName: 'Intranet', valueOf })).toBe(
+      'without PDF, Word · Last 30 days in Intranet'
+    );
+    expect(
+      defaultSearchNameOf(
+        t,
+        { ...excluding, filters: [{ ...excluding.filters[0], values: ['PDF'] }] },
+        { valueOf }
+      )
+    ).toBe('without PDF');
+  });
+
   test('Given a definition, then the count and sample request is E3 with limit 5, no facets, the same filters and the order the item reads in (E7)', () => {
     expect(sampleRequestOf(definition, { projectId: 'prj_1', lang: 'en' })).toEqual({
       profileId: 'contracts',
@@ -706,8 +731,8 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   const footerSave = () =>
     within(screen.getByTestId('ifinder-footer')).getByRole('button', { name: 'Save search' });
 
-  function renderEditing({ config = CONFIG } = {}) {
-    const save = jest.fn(async changes => ({ ...ITEM, ...changes }));
+  function renderEditing({ config = CONFIG, item = ITEM } = {}) {
+    const save = jest.fn(async changes => ({ ...item, ...changes }));
     const onAdded = jest.fn();
     const onClose = jest.fn();
     const itemApi = {
@@ -718,7 +743,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     render(
       <IFinderItemTab
         projectId="prj_1"
-        project={PROJECT}
+        project={{ ...PROJECT, items: [item] }}
         config={config}
         api={itemApi}
         onAdded={onAdded}
@@ -726,7 +751,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
         onCompactChange={() => {}}
         onDirtyChange={() => {}}
         onBusyChange={() => {}}
-        editSearch={{ item: ITEM, save }}
+        editSearch={{ item, save }}
       />
     );
     return { save, onAdded, onClose, itemApi };
@@ -779,6 +804,35 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(onAdded).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockAnnounce).toHaveBeenCalledWith('Nothing changed.');
+  });
+
+  test('Given a saved search with an excluding filter, when Edit search opens, then the group shows the values ticked and Exclude on, and saving it unchanged sends no PATCH (S13)', async () => {
+    const item = {
+      ...ITEM,
+      ref: {
+        ...ITEM.ref,
+        filters: [{ facet: 'application.keyword', values: ['PDF'], exclude: true }]
+      }
+    };
+    const { save, onClose } = renderEditing({ item });
+    await flush();
+    expect(api.searchIFinderDocuments.mock.calls[0][0].filters).toEqual([
+      { facet: 'application.keyword', values: ['PDF'], exclude: true }
+    ]);
+    expect(screen.getAllByRole('checkbox', { name: 'PDF, 64 documents' })[0]).toBeChecked();
+    const group = screen.getAllByRole('group', {
+      name: 'Dateityp: include or exclude the ticked values'
+    })[0];
+    expect(within(group).getByRole('radio', { name: 'Exclude' })).toBeChecked();
+    expect(
+      screen.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
+    ).toBeInTheDocument();
+    fireEvent.click(footerSave());
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   // UI brief 16 follow-up: a project at its limit, of which the edited search
