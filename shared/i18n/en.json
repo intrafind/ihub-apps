@@ -15261,8 +15261,7 @@
       "saveFailed": "The search could not be saved. Please try again."
     },
     "editSearch": {
-      "save": "Save search",
-      "noChanges": "No changes yet"
+      "save": "Save search"
     },
     "outcome": {
       "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",

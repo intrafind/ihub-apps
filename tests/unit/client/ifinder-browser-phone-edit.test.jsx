@@ -302,16 +302,9 @@ describe('"Edit search" is browse only (S7 edit mode)', () => {
     expect(within(meter).getByText('2 + 20 of 22 items')).toBeInTheDocument();
     const buttons = within(footer()).getAllByRole('button');
     expect(buttons.map(button => button.textContent)).toEqual(['Save search']);
-    // Nothing changed yet: "Save search" waits, and says why.
-    expect(buttons[0]).toBeDisabled();
-    expect(buttons[0]).toHaveAccessibleDescription('No changes yet');
-    // A filter changed: "Save search" opens the search review.
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Word, 31 documents' })[0]);
-    act(() => jest.advanceTimersByTime(300));
-    await flush();
-    expect(within(footer()).getByRole('button', { name: 'Save search' })).toBeEnabled();
-    expect(within(footer()).queryByText('No changes yet')).toBeNull();
-    fireEvent.click(within(footer()).getByRole('button', { name: 'Save search' }));
+    expect(buttons[0]).toBeEnabled();
+    // The edit's own way on: the footer's "Save search" opens the search review.
+    fireEvent.click(buttons[0]);
     await flush();
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByRole('button', { name: 'Save search' })).toBeInTheDocument();

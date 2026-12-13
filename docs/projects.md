@@ -1039,12 +1039,11 @@ the scope or the filters; **Save search** replaces the saved search, and the pro
 date. The results are there to check the search, not to pick documents: the rows have no
 checkboxes, there is no **Select all shown** and no **Keep this search**, and the footer holds the
 meter, **Cancel** and **Save search**. Arrow keys, Enter and the eye icon still open a document's
-preview. **Save search** stays disabled, with **No changes yet** beside it, while the search on
-screen is the saved one (same profile, words, filters and order). Change what you need and press
-**Save search**: its review shows the search, its name and how many documents the project uses,
-and its **Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). The
-number of documents is set in that review, so it changes together with the search; the name can
-also be changed alone, in the item's **Edit** dialog.
+preview. Change what you need and press **Save search**: its review shows the search, its name and
+how many documents the project uses, and its **Save search** changes the same item
+(`PATCH …/items/:itemId` with the new `ref`). To change only the number of documents, press
+**Save search** without changing the search and pick the number in the review. A save that changes
+nothing sends nothing. The name can also be changed alone, in the item's **Edit** dialog.
 
 The meter shows the project as it will be after the save. Saving replaces what the search counts
 now; it does not add to it. Take a project at **6 of 6 items** whose search counts 3. While you edit

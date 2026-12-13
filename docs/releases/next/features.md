@@ -74,9 +74,9 @@ documents match now and the top 5, lets you choose how many of the best document
   everyone who can open the project sees item names. You can change the name before keeping it.
 - **Edit search** on the row of a saved search opens the browser with its search profile, query,
   filters and order, with one line under the title that says what to do. **Save search** in the
-  footer, next to **Cancel**, changes the same item; it stays disabled with **No changes yet** until
-  the words, the search profile, the filters or the order change. The **Edit** dialog of a saved
-  search changes its name and **For the AI**.
+  footer, next to **Cancel**, opens the review that changes the same item: the words, the search
+  profile, the filters, the order or only the number of documents. Saving without a change changes
+  nothing. The **Edit** dialog of a saved search changes its name and **For the AI**.
 - Each time the project is used, the filters are checked against the search profile with the rights
   of the person asking. A search whose filters no longer fit its profile is shown as unreadable
   with that reason; it reads nothing until it is edited.

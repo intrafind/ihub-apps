@@ -31,7 +31,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [15 S8 test traceability](2026-12-12%2015%20S8%20test%20traceability.md) | Slice S8 (client): the folder facet as an ARIA tree (→ loads a folder once, Enter filters with or without a query, the "In: A › … › C" chip, hidden when iFinder cannot list folders); which test proves which acceptance line, the decisions taken, what the real-server suite still needs |
 | [16 Search screen polish](2026-12-12%2016%20Search%20screen%20polish.md) | UI/UX brief after the walkthrough review: one usage meter "Project limits" that fills to the binding quota and says near / full / over in words, and the result list as cards on a sunken list |
 | [17 Search screen polish test traceability](2026-12-12%2017%20Search%20screen%20polish%20test%20traceability.md) | The brief 16 implementation: which test proves which line, the decisions taken where the brief left a choice, how to run |
-| [18 Edit search dialog feedback](2026-12-13%2018%20Edit%20search%20dialog%20feedback.md) | Product owner feedback on Edit search: equal control heights, the full-height scope part, ✕ and Cancel, the footer's Save search with "No changes yet", the estimate budget from the default model |
+| [18 Edit search dialog feedback](2026-12-13%2018%20Edit%20search%20dialog%20feedback.md) | Product owner feedback on Edit search: equal control heights, the full-height scope part, ✕ and Cancel, Cancel and Save search in the footer, the estimate budget from the default model |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they

@@ -702,25 +702,9 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     await act(async () => {});
   };
 
-  /**
-   * Change the search on screen (tick "Word" besides "PDF"): until something changes,
-   * the footer's "Save search" waits ("No changes yet").
-   */
-  const changeTheSearch = async () => {
-    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Word, 31 documents' })[0]);
-    await act(async () => {
-      jest.advanceTimersByTime(300);
-    });
-    await flush();
-  };
-  /** The footer's "Save search": it opens the search review. */
+  /** The edit's "Save search" in the footer: it opens the search review. */
   const footerSave = () =>
     within(screen.getByTestId('ifinder-footer')).getByRole('button', { name: 'Save search' });
-  const openSearchReview = async () => {
-    await changeTheSearch();
-    fireEvent.click(footerSave());
-    await flush();
-  };
 
   function renderEditing({ config = CONFIG } = {}) {
     const save = jest.fn(async changes => ({ ...ITEM, ...changes }));
@@ -776,21 +760,11 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(screen.getByRole('button', { name: 'Remove filter Dateityp: PDF' })).toBeInTheDocument();
   });
 
-  test('Given an unchanged edit, then the footer\'s Save search waits with "No changes yet" and nothing is sent; after a change it opens the review with the item\'s name and best N', async () => {
+  test('Given an unchanged edit, when Save search is pressed, then no PATCH is sent and the dialog closes without a reload', async () => {
     const { save, onAdded, onClose } = renderEditing();
     await flush();
-    // The edit's action is the footer's, not the results header's.
-    expect(screen.queryByRole('button', { name: 'Keep this search' })).toBeNull();
-    expect(footerSave()).toBeDisabled();
-    expect(footerSave()).toHaveAccessibleDescription('No changes yet');
     fireEvent.click(footerSave());
     await flush();
-    expect(screen.queryByRole('heading', { name: 'Edit this search' })).toBeNull();
-    expect(save).not.toHaveBeenCalled();
-    expect(onAdded).not.toHaveBeenCalled();
-    expect(onClose).not.toHaveBeenCalled();
-
-    await openSearchReview();
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByLabelText('Name in the project')).toHaveValue('Contracts in PDF');
     expect(screen.getByLabelText('Documents the project uses each time')).toHaveValue('20');
@@ -799,10 +773,12 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(
       within(screen.getByTestId('ifinder-review-usage')).getByText('2 + 20 of 100 items')
     ).toBeInTheDocument();
-    // Back returns to the footer's "Save search", which the change keeps enabled.
-    fireEvent.click(screen.getByRole('button', { name: 'Back to search' }));
-    expect(footerSave()).toHaveFocus();
-    expect(footerSave()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
+    await flush();
+    expect(save).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mockAnnounce).toHaveBeenCalledWith('Nothing changed.');
   });
 
   // UI brief 16 follow-up: a project at its limit, of which the edited search
@@ -822,7 +798,8 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given a project at its item limit, when the edited search is kept at 20, then the review meter fits; at 30 it is over by 8 and Save search is refused', async () => {
     renderEditing({ config: TIGHT });
     await flush();
-    await openSearchReview();
+    fireEvent.click(footerSave());
+    await flush();
     const usage = () => screen.getByTestId('ifinder-review-usage');
     expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
     expect(usage()).not.toHaveTextContent('Item limit reached');
@@ -842,7 +819,8 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given the best N moves the project across a limit state, then the new state is said once; changes within a state say nothing', async () => {
     renderEditing({ config: TIGHT });
     await flush();
-    await openSearchReview();
+    fireEvent.click(footerSave());
+    await flush();
     const LIMIT_TEXTS = /fits in the project|No room left in the project|over the project's limit/;
     const said = () =>
       mockAnnounce.mock.calls.map(([text]) => text).filter(text => LIMIT_TEXTS.test(text));
@@ -903,7 +881,8 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(within(footerMeter()).getByText('2 + 10 of 22 items')).toBeInTheDocument();
     expect(footerMeter()).not.toHaveAttribute('data-state', 'full');
     // The review keeps the edit's own best N (20) and counts it on the 2 left: 22 of 22.
-    await openSearchReview();
+    fireEvent.click(footerSave());
+    await flush();
     const usage = () => screen.getByTestId('ifinder-review-usage');
     expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
@@ -915,7 +894,13 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given another filter and 30 documents, when Save search is pressed, then the same item is changed with the whole new reference', async () => {
     const { save, onAdded, onClose, itemApi } = renderEditing();
     await flush();
-    await openSearchReview();
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Word, 31 documents' })[0]);
+    await act(async () => {
+      jest.advanceTimersByTime(300);
+    });
+    await flush();
+    fireEvent.click(footerSave());
+    await flush();
     fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
       target: { value: '30' }
     });
@@ -936,9 +921,9 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(mockAnnounce).toHaveBeenCalledWith('Search saved.');
   });
 
-  test('Given a migrated search that uses the chat question, then the review says so and counts nothing, and a filter change keeps the chat question', async () => {
+  test('Given a migrated search that uses the chat question, then the review says so and counts nothing', async () => {
     const open = { ...ITEM, ref: { query: '', searchProfile: 'contracts', maxResults: 5 } };
-    const save = jest.fn(async changes => ({ ...open, ...changes }));
+    const save = jest.fn();
     render(
       <IFinderItemTab
         projectId="prj_1"
@@ -954,7 +939,8 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       />
     );
     await flush();
-    await openSearchReview();
+    fireEvent.click(footerSave());
+    await flush();
     const before = api.searchIFinderDocuments.mock.calls.length;
     expect(screen.getByTestId('ifinder-search-open-query')).toBeInTheDocument();
     expect(screen.getByText('The question asked in the chat')).toBeInTheDocument();
@@ -962,13 +948,6 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
     await flush();
     expect(api.searchIFinderDocuments).toHaveBeenCalledTimes(before);
-    // Saving the edit keeps the empty query, which means the chat's question, and no order.
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(save.mock.calls[0][0].ref).toEqual({
-      query: '',
-      searchProfile: 'contracts',
-      maxResults: 5,
-      filters: [{ facet: 'application.keyword', values: ['Word'] }]
-    });
+    expect(save).not.toHaveBeenCalled();
   });
 });

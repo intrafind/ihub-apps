@@ -15260,8 +15260,7 @@
       "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
     },
     "editSearch": {
-      "save": "Suche speichern",
-      "noChanges": "Noch keine Änderungen"
+      "save": "Suche speichern"
     },
     "outcome": {
       "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",

@@ -35,12 +35,7 @@ import {
   noticeTitleOf
 } from '../errorStates';
 import { chipsOf, folderNodeOf } from '../filters';
-import {
-  effectiveSortOf,
-  isSameSavedSearch,
-  keepsOpenQuery,
-  usageOptionsOf
-} from '../review/savedSearch';
+import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
@@ -257,10 +252,10 @@ export default function IFinderBrowser(props) {
  * this search" in the results header, no restore offer, no Ctrl/Cmd+Enter and
  * no selection footer. The footer (`IFinderSearchEditBar`) holds the usage
  * meter (it counts the edited search as replaced), Cancel and the primary
- * "Save search", which opens the search review; it is disabled with "No
- * changes yet" while the search on screen is the saved one
- * (`isSameSavedSearch`). Focus returns to it from the review's "Back to
- * search". Preview and the keyboard model of the list stay.
+ * "Save search", which opens the search review (also for an unchanged search:
+ * the review sets how many documents the project uses, and saving nothing
+ * new sends nothing). Focus returns to it from the review's "Back to search".
+ * Preview and the keyboard model of the list stay.
  *
  * **Phone** (below 640 px): the search, the results header and the chips
  * scroll together with the cards in one box (`data-testid="ifinder-select-scroll"`);
@@ -1049,16 +1044,6 @@ function IFinderBrowserForUser({
    * "Save search" is the footer's primary action there.
    */
   const headerKeepSearch = editing ? undefined : canKeepSearch ? keepSearch : onKeepSearch;
-  /**
-   * While a saved search is edited: the search on screen is still the saved one, so the
-   * footer's "Save search" waits for a change ("No changes yet").
-   */
-  const editUnchanged =
-    editing &&
-    (!search.shown ||
-      isSameSavedSearch(search.shown, editing.ref, {
-        defaultProfileId: listing ? initialProfileOf(listing) : null
-      }));
   const inReview = canAdd && step === 'review';
   const inSearchReview = canKeepSearch && step === 'search' && searchReview !== null;
   /** A review step covers the results: the documents review or the search review. */
@@ -1372,7 +1357,6 @@ function IFinderBrowserForUser({
         ) : (
           <IFinderSearchEditBar
             usage={usage}
-            unchanged={Boolean(editUnchanged)}
             onSave={canKeepSearch ? keepSearch : undefined}
             onCancel={onCancel}
             saveButtonRef={keepSearchButtonRef}
