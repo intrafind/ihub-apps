@@ -359,13 +359,13 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
     );
   }
   if (status === 400 && queryPointer) {
-    return new ServiceError('VALIDATION_FAILED', 'iFinder cannot read this search query', {
+    return new ServiceError('VALIDATION_FAILED', 'iFinder could not read the search query.', {
       ...options,
       details: [
         {
           path: queryPointer.split('/').filter(Boolean),
           code: 'QUERY_SYNTAX',
-          message: 'iFinder cannot read this search query'
+          message: 'iFinder could not read the search query. Check brackets and quotation marks.'
         }
       ]
     });
@@ -410,6 +410,12 @@ export function toServiceError(error, { queryPointer, target = 'profile' } = {})
   });
 }
 
+/** The outcome of an `IFINDER_FACET_UNAVAILABLE` by its `details.reason`; any other is `upstream_error`. */
+const FACET_UNAVAILABLE_OUTCOMES = Object.freeze({
+  unreadable: 'unreadable',
+  forbidden: 'forbidden'
+});
+
 /**
  * The outcome label of `ihub.ifinder.browser.requests` for a failure (plan
  * section 4.8). A success is `ok` or `empty`, decided by the route.
@@ -428,6 +434,7 @@ export function outcomeOf(error) {
     case 'VALIDATION_FAILED':
       return mapped.cause && findIFinderError(mapped.cause) ? 'invalid_query' : 'invalid_request';
     case 'BAD_REQUEST':
+    case 'INVALID_CURSOR':
       return 'invalid_request';
     case 'INTEGRATION_NOT_GRANTED':
       return 'not_granted';
@@ -442,6 +449,12 @@ export function outcomeOf(error) {
       return 'timeout';
     case 'NOT_FOUND':
       return 'invalid_request';
+    case 'IFINDER_FACET_UNAVAILABLE':
+      // The folder view (slice S4b): iFinder's answer could not be read, or
+      // iFinder refused the call; an iFinder without the action is a failure.
+      return Object.hasOwn(FACET_UNAVAILABLE_OUTCOMES, mapped.details?.reason ?? '')
+        ? FACET_UNAVAILABLE_OUTCOMES[mapped.details.reason]
+        : 'upstream_error';
     default:
       return 'upstream_error';
   }
@@ -453,11 +466,16 @@ export function outcomeOf(error) {
  * message, so a document titled "Forbidden" is not a refusal.
  *
  * @param {unknown} error
- * @returns {'SOURCE_FORBIDDEN'|'SOURCE_GONE'|'INTEGRATION_SCOPE_NOT_ALLOWED'|'SOURCE_TIMEOUT'|'SOURCE_FAILED'}
+ * @returns {'SOURCE_FORBIDDEN'|'SOURCE_GONE'|'INTEGRATION_SCOPE_NOT_ALLOWED'|'SOURCE_TIMEOUT'|'SOURCE_FAILED'|'INVALID_REF'}
+ *   `INVALID_REF`: a saved search's stored filters no longer fit its profile
+ *   (`IFinderHandler.resolveQueryScope`); counted as `failed`.
  */
 export function knowledgeCodeOf(error) {
   const { status, kind, code } = factsOf(error);
   if (code === 'INTEGRATION_SCOPE_NOT_ALLOWED') return 'INTEGRATION_SCOPE_NOT_ALLOWED';
+  // A saved search whose stored filters no longer fit its profile (slice S7, C37):
+  // a broken item, not iFinder's failure.
+  if (code === 'INVALID_REF') return 'INVALID_REF';
   if (kind === 'timeout') return 'SOURCE_TIMEOUT';
   if (kind === 'auth') return 'SOURCE_FORBIDDEN';
   if (kind === 'http' || kind === undefined) {
@@ -484,4 +502,21 @@ const UNREADABLE_REASON_BY_CODE = Object.freeze({
  */
 export function unreadableReasonOf(code) {
   return UNREADABLE_REASON_BY_CODE[code] || 'failed';
+}
+
+/**
+ * Whether a failed iFinder call may pass in a while: iFinder answered 5xx,
+ * the call ran past its deadline, or iFinder could not be reached. A caller
+ * that left (`aborted`), a refusal (4xx) or an unreadable answer is not.
+ *
+ * @param {unknown} error
+ * @returns {boolean}
+ *
+ * @example
+ * isTransientFailure(new IFinderError('x', { kind: 'http', status: 503 })); // true
+ */
+export function isTransientFailure(error) {
+  if (!(error instanceof IFinderError)) return false;
+  if (error.kind === 'timeout' || error.kind === 'network') return true;
+  return error.kind === 'http' && error.status >= 500;
 }
