@@ -15093,6 +15093,7 @@
       "undo": "Undo",
       "review": "Review and add ({{count}})",
       "addNow": "Add now",
+      "more": "More actions for the selection",
       "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
       "announceSelected_one": "Selected. {{count}} document selected.",
       "announceSelected_other": "Selected. {{count}} documents selected.",

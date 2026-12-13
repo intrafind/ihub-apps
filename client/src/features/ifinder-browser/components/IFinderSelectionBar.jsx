@@ -1,13 +1,21 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import IFinderSelectionPopover from './IFinderSelectionPopover';
 import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from './buttonClasses';
 
 const LINK = `px-2 py-1 ${LINK_BUTTON_CLASS}`;
+
+/**
+ * The secondary actions (View, Clear, Add now): inline from 640 px up
+ * (`display: contents`, they join the footer's row); on a phone a row of
+ * their own below "3 selected", shown only while "More" is open.
+ */
+const SECONDARY_ACTIONS_CLASS =
+  'flex-wrap items-center gap-2 max-sm:order-last max-sm:basis-full sm:contents';
 
 /** The offer to restore a stored selection: primary-950 text on primary-50, primary-100 on primary-950 at 40 % in dark mode. */
 const RESTORE_NOTE_CLASS =
@@ -23,6 +31,12 @@ const RESTORE_NOTE_CLASS =
  *
  * The restore offer names a count only, never a title; nothing is selected
  * until "Restore" (plan decision 10).
+ *
+ * On a phone (below 640 px) the footer stays two short rows so the cards keep
+ * the screen (UI brief 16 follow-up): the meter, then "3 selected" and
+ * "Review and add (3)" on one row. "from 2 profiles" is left out there, and
+ * View, Clear and Add now sit behind "More" (a disclosure button,
+ * `aria-expanded`), which shows them as a row of their own.
  *
  * Focus never falls to the page when the pressed control goes away
  * (frontend.md 1.9): Clear → Undo; Undo, Discard and a finished Restore → the
@@ -70,6 +84,8 @@ export default function IFinderSelectionBar({
 }) {
   const { t } = useTranslation();
   const [viewOpen, setViewOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = useId();
   const viewRef = useRef(null);
   const countRef = useRef(null);
   const undoRef = useRef(null);
@@ -81,6 +97,8 @@ export default function IFinderSelectionBar({
   // An emptied selection closes View; it must not open again (and take focus)
   // when something is selected later.
   if (viewOpen && count === 0) setViewOpen(false);
+  // Nothing to act on: the phone's "More" row closes with it.
+  if (moreOpen && count === 0) setMoreOpen(false);
 
   const requestFocus = target => {
     focusTargetRef.current = target;
@@ -151,7 +169,7 @@ export default function IFinderSelectionBar({
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {usage && <div className="min-w-48 flex-1">{usage}</div>}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:ml-0 max-sm:w-full">
           {cleared && count === 0 ? (
             <>
               <span
@@ -174,57 +192,73 @@ export default function IFinderSelectionBar({
               </button>
             </>
           ) : (
-            <>
-              <span
-                ref={countRef}
-                tabIndex={-1}
-                className="text-sm text-fg tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <span className="font-semibold">
-                  {t('ifinderBrowser.selection.count', { count })}
-                </span>
-                {count > 0 && (
-                  <span className="text-fg-tertiary">
-                    {' · '}
-                    {t('ifinderBrowser.selection.fromProfiles', { count: profileCount })}
-                  </span>
-                )}
+            <span
+              ref={countRef}
+              tabIndex={-1}
+              className="text-sm text-fg tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <span className="font-semibold">
+                {t('ifinderBrowser.selection.count', { count })}
               </span>
+              {count > 0 && (
+                <span className="text-fg-tertiary max-sm:hidden">
+                  {' · '}
+                  {t('ifinderBrowser.selection.fromProfiles', { count: profileCount })}
+                </span>
+              )}
+            </span>
+          )}
+          <button
+            type="button"
+            aria-expanded={moreOpen}
+            aria-controls={moreId}
+            onClick={() => setMoreOpen(open => !open)}
+            disabled={count === 0}
+            title={t('ifinderBrowser.selection.more')}
+            className={`mr-auto inline-flex items-center justify-center p-1 sm:hidden pointer-coarse:min-h-11 pointer-coarse:min-w-11 ${LINK_BUTTON_CLASS}`}
+          >
+            <Icon name="ellipsis-vertical" size="sm" aria-hidden="true" />
+            <span className="sr-only">{t('ifinderBrowser.selection.more')}</span>
+          </button>
+          <div id={moreId} className={`${moreOpen ? 'flex' : 'hidden'} ${SECONDARY_ACTIONS_CLASS}`}>
+            {!(cleared && count === 0) && (
+              <>
+                <button
+                  ref={viewRef}
+                  type="button"
+                  aria-expanded={viewOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => setViewOpen(open => !open)}
+                  disabled={count === 0}
+                  className={LINK}
+                >
+                  {t('ifinderBrowser.selection.view')}
+                </button>
+                <button type="button" onClick={clear} disabled={count === 0} className={LINK}>
+                  {t('ifinderBrowser.selection.clear')}
+                </button>
+              </>
+            )}
+            {onAddNow && (
               <button
-                ref={viewRef}
                 type="button"
-                aria-expanded={viewOpen}
-                aria-haspopup="dialog"
-                onClick={() => setViewOpen(open => !open)}
-                disabled={count === 0}
+                onClick={onAddNow}
+                disabled={count === 0 || adding}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                title={t('ifinderBrowser.selection.fastPathHint')}
                 className={LINK}
               >
-                {t('ifinderBrowser.selection.view')}
+                {t('ifinderBrowser.selection.addNow')}
               </button>
-              <button type="button" onClick={clear} disabled={count === 0} className={LINK}>
-                {t('ifinderBrowser.selection.clear')}
-              </button>
-            </>
-          )}
-          {onAddNow && (
-            <button
-              type="button"
-              onClick={onAddNow}
-              disabled={count === 0 || adding}
-              aria-keyshortcuts="Control+Enter Meta+Enter"
-              title={t('ifinderBrowser.selection.fastPathHint')}
-              className={LINK}
-            >
-              {t('ifinderBrowser.selection.addNow')}
-            </button>
-          )}
+            )}
+          </div>
           {onReview && (
             <button
               ref={reviewButtonRef}
               type="button"
               onClick={onReview}
               disabled={count === 0 || adding}
-              className={`inline-flex items-center gap-1 px-4 py-2 ${PRIMARY_BUTTON_CLASS}`}
+              className={`inline-flex items-center gap-1 px-4 py-2 max-sm:px-3 ${PRIMARY_BUTTON_CLASS}`}
             >
               {t('ifinderBrowser.selection.review', { count })}
               <Icon name="arrow-right" size="sm" aria-hidden="true" />

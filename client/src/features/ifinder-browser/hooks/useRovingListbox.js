@@ -42,6 +42,9 @@ function isSelectAllKey(event) {
  * @param {() => void} options.onSelectAll
  * @param {(index: number) => void} options.onActivate - Enter.
  * @param {() => boolean} options.onLoadMore - PageDown on the last option; `true` when more are coming.
+ * @param {import('react').RefObject<HTMLElement>} [options.viewportRef] - The box that scrolls
+ *   the options, when it is not the listbox itself (the list scrolls together with the
+ *   paging block after it). PageUp/PageDown step by the options that fit its height.
  * @returns {{
  *   activeIndex: number,
  *   listRef: import('react').RefObject<HTMLElement>,
@@ -59,7 +62,8 @@ export function useRovingListbox({
   onExtend,
   onSelectAll,
   onActivate,
-  onLoadMore
+  onLoadMore,
+  viewportRef
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const optionsRef = useRef(new Map());
@@ -112,9 +116,9 @@ export function useRovingListbox({
     pendingFocusRef.current = null;
   }, [generation]);
 
-  /** Options that fit the list's height; {@link DEFAULT_PAGE_STEP} when nothing is measured. */
+  /** Options that fit the visible height; {@link DEFAULT_PAGE_STEP} when nothing is measured. */
   const pageStep = () => {
-    const list = listRef.current;
+    const list = viewportRef?.current ?? listRef.current;
     const row = optionsRef.current.get(active);
     const height = list?.clientHeight ?? 0;
     const rowHeight = row?.offsetHeight ?? 0;
