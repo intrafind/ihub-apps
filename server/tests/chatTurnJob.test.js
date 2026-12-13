@@ -787,13 +787,15 @@ function deafChatService() {
   let release;
   const held = new Promise(resolve => (release = resolve));
   const calls = [];
+  const signals = [];
   const service = Object.create(env.chatService);
   service.runTurn = async params => {
     calls.push(params.runId);
+    signals.push(params.abortSignal || null);
     await held;
     return { status: 'success', content: 'Deaf.', finishReason: 'stop' };
   };
-  return { service, calls, release };
+  return { service, calls, signals, release };
 }
 
 /** The owner id the chat's claims are filed under. */
@@ -919,6 +921,35 @@ test('the app chat POST answers CHAT_BUSY when another post took the chat while 
   await first.done;
   await assert.rejects(second, error => error.code === 'CHAT_BUSY');
   assert.equal(taken?.ok, true);
+  assert.deepEqual(deaf.calls, [first.runId]);
+});
+
+test('the app chat POST checks a new message before it stops the running answer', async t => {
+  setPlatform({ chatJobs: true });
+  const deaf = deafChatService();
+  const request = turnRequest();
+  const first = await startChatTurn(request, ctx({ chatService: deaf.service }));
+  await waitUntil(() => deaf.calls.length === 1, 'the first turn');
+  t.after(() => deaf.release());
+  for (const options of [{ supersede: true }, { onBusy: 'supersede' }]) {
+    // A message the preparation refuses (an integration scope that is not the caller's).
+    const refused = await startChatTurn(
+      {
+        ...request,
+        messageId: 'msg-2',
+        message: { role: 'user', content: 'Instead', messageId: 'msg-2' },
+        integrationScopes: { lookup: 'not-yours' }
+      },
+      ctx({ ...options, waitMs: 300 })
+    );
+    assert.ok(refused.refusal, `the preparation refuses the message (${JSON.stringify(options)})`);
+    assert.equal(deaf.signals[0]?.aborted, false, 'the running answer was not stopped');
+    const { busy, claim } = await getChatRunClaims().state(request.chatId);
+    assert.equal(busy, true, 'the running answer still holds the chat');
+    assert.equal(claim?.data?.runId, first.runId);
+  }
+  deaf.release();
+  await first.done;
   assert.deepEqual(deaf.calls, [first.runId]);
 });
 

@@ -12,7 +12,9 @@
  *    (and so with the kill switch) the old route takes no claim at all: the
  *    v5.7.2 path, where the newer turn supersedes in the process.
  * 2. **Prepare.** `prepareTurn` checks the turn and refuses it as before; a
- *    refusal ends the claim.
+ *    refusal ends the claim. A message that stops the running turn (the old
+ *    route, or `onBusy: 'supersede'`) is prepared before the stop instead, so
+ *    a message that is refused leaves the running answer alone.
  * 3. **Run.** With `platform.runs.chatJobs` off, and always for a temporary,
  *    guest or anonymous chat, a program's call, a turn that answers a paused
  *    one or carries what cannot be stored (pictures, sound, the item a host
@@ -494,8 +496,8 @@ async function chatExists(chatId) {
  * Prepare a turn that takes no run claim, and run it in memory (`runInMemory`).
  * Its run id is minted here, so the caller can name the run at once.
  */
-async function startUnclaimed(request, ctx, prepareHost) {
-  const prepared = await prepareTurn(request, prepareHost);
+async function startUnclaimed(request, ctx, prepareHost, preparedBefore = null) {
+  const prepared = preparedBefore ?? (await prepareTurn(request, prepareHost));
   if (prepared.refusal || prepared.answer) return prepared;
   return runInMemory(prepared.turn, { ...ctx, runId: newRunId('chat'), endClaim: null });
 }
@@ -571,9 +573,14 @@ export async function startChatTurn(request, ctx) {
     // A chat without a claim lives in one process: the in-process check.
     if (access.ok && !supersede && hasActiveChatRequest(chatId)) {
       if (onBusy !== 'supersede') throw busyError(unclaimedHolder(chatId));
+      // Checked before the running answer is stopped: a message the
+      // preparation refuses leaves that answer running.
+      const preparedFirst = await prepareTurn(request, prepareHost);
+      if (preparedFirst.refusal || preparedFirst.answer) return preparedFirst;
       if (!(await stopUnclaimedTurn(chatId, null, { until, via }))) {
         throw busyError(unclaimedHolder(chatId));
       }
+      return startUnclaimed(request, runCtx, prepareHost, preparedFirst);
     }
     return startUnclaimed(request, runCtx, prepareHost);
   }
@@ -603,6 +610,14 @@ export async function startChatTurn(request, ctx) {
   }
   const runId = newRunId('chat');
   const claims = getChatRunClaims();
+  // A message that replaces the running answer is prepared before anything
+  // is stopped, as on the v5.7.2 path: a message the preparation refuses (or
+  // hands to a workflow) leaves the answer the reader is reading running.
+  let prepared = null;
+  if (superseding) {
+    prepared = await prepareTurn(request, prepareHost);
+    if (prepared.refusal || prepared.answer) return prepared;
+  }
   // A turn of the app chat POST holds the chat without a claim (chat jobs off).
   // A supersede stops it and waits for its end before it claims, and then
   // claims as a plain post: a claim it finds then is another post's that
@@ -659,10 +674,12 @@ export async function startChatTurn(request, ctx) {
         throw busyError(holder);
       }
     }
-    const prepared = await prepareTurn(request, prepareHost);
-    if (prepared.refusal || prepared.answer) {
-      await endClaim();
-      return prepared;
+    if (!prepared) {
+      prepared = await prepareTurn(request, prepareHost);
+      if (prepared.refusal || prepared.answer) {
+        await endClaim();
+        return prepared;
+      }
     }
     // What the preparation found decides as well: a temporary chat is never a stored job.
     if (reason === null && prepared.turn.persistence?.temporary === true) reason = 'temporary';
