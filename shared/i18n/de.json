@@ -6065,6 +6065,8 @@
           "jwtSubjectTemplateHelp": "Platzhalter: ${user.email}, ${user.username}, ${user.domain}, ${user.id}, ${user.name}.",
           "searchSection": "Suchprofile",
           "searchSectionHelp": "Welches iFinder-Suchprofil ein Chat durchsucht und welche Benutzer wählen dürfen.",
+          "searchPageSection": "iFinder in $t(product.nameShort)",
+          "searchPageSectionHelp": "Die iFinder-Suchseite unter /search, neben der Seitenleiste von $t(product.nameShort). Benutzer, deren Gruppen iFinder nutzen dürfen, finden sie als Dokumentensuche in der Seitenleiste.",
           "defaultSearchProfile": "Standard-Suchprofil",
           "defaultSearchProfileHelp": "Das Suchprofil, in dem ein Chat startet, wenn die App keines festlegt und der Benutzer in iFinder keinen angebotenen eigenen Standard gewählt hat.",
           "allowedSearchProfiles": "Suchprofile, die Benutzer wählen dürfen",
