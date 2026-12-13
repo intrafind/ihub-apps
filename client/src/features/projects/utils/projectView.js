@@ -511,16 +511,25 @@ export function bindingQuota(usage, pending = 0) {
  * of five saved searches of 20 hits reads 100 of 100, as the server sees it.
  * A smart collection counts its documents against iFinder's cap.
  *
+ * `replaces` takes an item's weight out of the used amount: the weight of a
+ * saved search that is being edited, which saving replaces rather than adds
+ * to (D-4). The meter then shows the project as it would be after the save.
+ *
  * @param {{usage?: {items?: number, weight?: number, bytes?: number}, items?: Array}} project
  * @param {{limits?: {maxFiles?: number, maxProjectBytes?: number},
  *   ifinder?: {maxDocuments?: number}}|null} config
+ * @param {Object} [options]
+ * @param {number} [options.replaces=0] - Item weight that the pending items replace.
  * @returns {{items: ReturnType<typeof quotaState>, bytes: ReturnType<typeof quotaState>}}
  *
  * @example
  * projectUsage({ usage: { items: 5, weight: 100, bytes: 0 } }, { limits: { maxFiles: 100 } })
  *   .items; // { used: 100, limit: 100, ratio: 1, level: 'full' }
+ * // Editing a saved search of 20 hits: its 20 are not counted.
+ * projectUsage({ usage: { items: 5, weight: 100 } }, { limits: { maxFiles: 100 } }, { replaces: 20 })
+ *   .items; // { used: 80, limit: 100, ratio: 0.8, level: 'warn' }
  */
-export function projectUsage(project, config) {
+export function projectUsage(project, config, { replaces = 0 } = {}) {
   const usage = project?.usage || {};
   // A smart collection is bounded by iFinder's cap, not by the local limits, and
   // holds no bytes in iHub.
@@ -532,7 +541,10 @@ export function projectUsage(project, config) {
     };
   }
   return {
-    items: quotaState(usedItemWeight(usage), config?.limits?.maxFiles),
+    items: quotaState(
+      Math.max(0, usedItemWeight(usage) - (Number.isFinite(replaces) ? replaces : 0)),
+      config?.limits?.maxFiles
+    ),
     bytes: quotaState(usage.bytes || 0, config?.limits?.maxProjectBytes)
   };
 }

@@ -617,3 +617,56 @@ describe('ProjectUsageBar: the meter', () => {
     );
   });
 });
+
+/**
+ * "Edit search" (UI brief 16 follow-up): saving an edited search replaces
+ * its own best N, it does not add to them (D-4). The meter shows the project
+ * after the save: the edited search's current weight comes out of "used"
+ * (`replaces`) and its new N is pending. An edit that fits is never shown as
+ * "Item limit reached"; one that would pass the limit is shown as over.
+ */
+describe('ProjectUsageBar: an edited search replaces its own weight', () => {
+  test('Given 6 of 6 items, one of them the edited search of 3, when it is saved unchanged, then the meter reads "3 + 3 of 6 items" with no error tone', () => {
+    render(<ProjectUsageBar project={projectOf(6)} config={LIMITS} pending={3} replaces={3} />);
+    expect(screen.getByText('3 + 3 of 6 items')).toBeInTheDocument();
+    const usage = screen.getByTestId('project-usage');
+    expect(usage).toHaveAttribute('data-state', 'full');
+    expect(statusLine()).toHaveTextContent(/^No room left after these$/);
+    expect(statusLine()).not.toHaveClass('text-red-600');
+    expect(statusLine()).toHaveClass('text-fg-secondary');
+    expect(statusLine().querySelector('[data-icon]')).toHaveAttribute(
+      'data-icon',
+      'information-circle'
+    );
+    const { pending } = itemsBar();
+    expect(pending).toHaveAttribute('data-over', 'false');
+    expect(screen.queryByText('Item limit reached')).toBeNull();
+  });
+
+  test('Given the same project, when the edited search shrinks to 2, then 1 place stays free and the meter is not full', () => {
+    render(<ProjectUsageBar project={projectOf(6)} config={LIMITS} pending={2} replaces={3} />);
+    expect(screen.getByText('3 + 2 of 6 items')).toBeInTheDocument();
+    expect(screen.getByTestId('project-usage')).toHaveAttribute('data-state', 'near');
+  });
+
+  test('Given the same project, when the edited search grows to 5, then the meter is over by 2 in words and in red', () => {
+    render(<ProjectUsageBar project={projectOf(6)} config={LIMITS} pending={5} replaces={3} />);
+    expect(screen.getByText('3 + 5 of 6 items')).toBeInTheDocument();
+    expect(screen.getByTestId('project-usage')).toHaveAttribute('data-state', 'over');
+    expect(statusLine()).toHaveTextContent('2 items over the limit');
+    expect(itemsBar().pending).toHaveAttribute('data-over', 'true');
+  });
+
+  test('Given no replaced weight, then the same 6 of 6 project reads as full ("Item limit reached")', () => {
+    render(<ProjectUsageBar project={projectOf(6)} config={LIMITS} pending={0} />);
+    expect(statusLine()).toHaveTextContent(/^Item limit reached$/);
+  });
+
+  test('projectUsage takes the replaced weight out of the items, never below 0, and leaves storage alone', () => {
+    expect(projectUsage(projectOf(6), LIMITS, { replaces: 3 }).items).toEqual(quotaState(3, 6));
+    expect(projectUsage(projectOf(2), LIMITS, { replaces: 5 }).items.used).toBe(0);
+    expect(projectUsage(projectOf(6, 400), LIMITS, { replaces: 3 }).bytes.used).toBe(400);
+    expect(projectUsage(projectOf(6), LIMITS, { replaces: Number.NaN }).items.used).toBe(6);
+    expect(projectUsage(projectOf(6), LIMITS).items.used).toBe(6);
+  });
+});

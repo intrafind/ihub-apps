@@ -367,7 +367,8 @@ describe('projectDestination: the search mode (S7)', () => {
     expect(destination.editing).toEqual({
       itemId: 's1',
       name: 'PDF in Verträge',
-      ref: edited.ref
+      ref: edited.ref,
+      weight: 20
     });
     expect(destination.searchRoom).toBe(16 + 20);
     await expect(
@@ -648,7 +649,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     await act(async () => {});
   };
 
-  function renderEditing() {
+  function renderEditing({ config = CONFIG } = {}) {
     const save = jest.fn(async changes => ({ ...ITEM, ...changes }));
     const onAdded = jest.fn();
     const onClose = jest.fn();
@@ -661,7 +662,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       <IFinderItemTab
         projectId="prj_1"
         project={PROJECT}
-        config={CONFIG}
+        config={config}
         api={itemApi}
         onAdded={onAdded}
         onClose={onClose}
@@ -710,14 +711,52 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByLabelText('Name in the project')).toHaveValue('Contracts in PDF');
     expect(screen.getByLabelText('Documents the project uses each time')).toHaveValue('20');
-    // The edited search's own 20 are freed: nothing more is pending.
-    expect(screen.getByTestId('ifinder-review-usage')).toHaveTextContent('22 of 100');
+    // The meter shows the project after the save: the search's own 20 are replaced, not added.
+    // An exact match: "22 + 20 of 100 items" would contain the text as well.
+    expect(
+      within(screen.getByTestId('ifinder-review-usage')).getByText('2 + 20 of 100 items')
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
     await flush();
     expect(save).not.toHaveBeenCalled();
     expect(onAdded).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockAnnounce).toHaveBeenCalledWith('Nothing changed.');
+  });
+
+  // UI brief 16 follow-up: a project at its limit, of which the edited search
+  // is 20. Saving replaces those 20; the meter must not read "Item limit reached".
+  const TIGHT = { limits: { maxFiles: 22 } };
+
+  test('Given a project at its item limit, when Edit search opens, then the footer meter counts the search as replaced ("2 + 20 of 22 items"), with no error', async () => {
+    renderEditing({ config: TIGHT });
+    await flush();
+    const meter = screen.getByTestId('project-usage');
+    expect(within(meter).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    expect(meter).toHaveTextContent('No room left after these');
+    expect(meter).not.toHaveTextContent('Item limit reached');
+    expect(meter).toHaveAttribute('data-state', 'full');
+  });
+
+  test('Given a project at its item limit, when the edited search is kept at 20, then the review meter fits; at 30 it is over by 8 and Save search is refused', async () => {
+    renderEditing({ config: TIGHT });
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    await flush();
+    const usage = () => screen.getByTestId('ifinder-review-usage');
+    expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    expect(usage()).not.toHaveTextContent('Item limit reached');
+    expect(within(usage()).getByTestId('project-usage')).not.toHaveAttribute('data-state', 'over');
+    expect(screen.queryByTestId('ifinder-search-over')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
+      target: { value: '30' }
+    });
+    expect(within(usage()).getByText('2 + 30 of 22 items')).toBeInTheDocument();
+    expect(usage()).toHaveTextContent('10 items over the limit');
+    expect(within(usage()).getByTestId('project-usage')).toHaveAttribute('data-state', 'over');
+    expect(screen.getByTestId('ifinder-search-over')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save search' })).toBeDisabled();
   });
 
   test('Given another filter and 30 documents, when Save search is pressed, then the same item is changed with the whole new reference', async () => {
