@@ -49,6 +49,9 @@ import { resolveListView } from '../../utils/listLoadState';
  * @param {'compact'|'normal'} [props.density]  Default 'normal'
  * @param {boolean} [props.stickyHeader]  Default true
  * @param {false|object} [props.pagination]  See useTablePagination.normalizePagination
+ * @param {{id: string}|null} [props.revealRow]  A request to show the row with this id: with
+ *   client paging the table turns to the page that holds it (in the current sort). A new object
+ *   asks again; an id that is not in `data` changes nothing. The caller scrolls to the row.
  * @param {string} [props.persistKey]  Keeps client-side paging under this name: the page size in
  *   localStorage (it survives a reload), the page in sessionStorage for the current URL query (it
  *   comes back when the admin returns to the list with the same filters). See tablePersistence.js.
@@ -75,6 +78,7 @@ function DataTable({
   density = 'normal',
   stickyHeader = true,
   pagination,
+  revealRow = null,
   persistKey,
   labels
 }) {
@@ -97,6 +101,17 @@ function DataTable({
       paginationConfig?.pageSize ??
       DEFAULT_PAGE_SIZE
   );
+
+  // A new reveal request turns to the page that holds its row, during this render, so
+  // the row is in the DOM when the caller's effect looks for it.
+  const [revealedRequest, setRevealedRequest] = useState(null);
+  if (revealRow !== revealedRequest) {
+    setRevealedRequest(revealRow);
+    if (revealRow && paginationConfig?.mode === 'client') {
+      const index = sortedRows.findIndex(row => getRowId(row) === revealRow.id);
+      if (index >= 0) setInternalPage(Math.floor(index / internalPageSize) + 1);
+    }
+  }
 
   const handleSortChange = next => {
     if (isControlledSort) onSortChange && onSortChange(next);

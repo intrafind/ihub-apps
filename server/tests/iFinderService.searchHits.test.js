@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The shape of an iFinder search hit. `IFinderHandler.searchDocuments` (the
- * project item picker) and the source loader read `mimeType` and
- * `lastModified` from it, so they must stay on the hit.
+ * The shape of an iFinder search hit. The source loader (`IFinderHandler`)
+ * reads `mimeType` and `lastModified` from it, so they must stay on the hit.
  */
 import { jest } from '@jest/globals';
 

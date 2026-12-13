@@ -365,10 +365,10 @@ describe('iFinder tools bound to the chat scope', () => {
     );
   });
 
-  it('searches the default without asking iFinder when nothing is named', async () => {
+  it('Given nothing is named, when a tool call resolves its profile, then it reads the user list once and searches the default the order picks (no user choice: the installation default)', async () => {
     const result = await resolveToolSearchProfile({ user: USER, appConfig: SEARCH_APP });
     assert.deepEqual(result, { searchProfile: 'searchprofile-standard', fixed: false });
-    assert.equal(profileReads, 0);
+    assert.equal(profileReads, 1);
   });
 
   it('reports a fixed profile from iFinder_listProfiles', async () => {

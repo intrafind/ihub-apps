@@ -27,7 +27,7 @@ what is there, how to use it, which test covers what, and how to run the tests.
 | Status badge | `CheckableList` row prop `status` | A text pill for rows that cannot be chosen ("Already linked", "Already added"); `opacity-60` is gone. `muted` now only drops the hover. |
 | Focus target after an add | `ProjectItemsSection.jsx` `#project-items-title` has `tabIndex={-1}` | S6c focuses it after the dialog closes on success (frontend.md 1.9). |
 | Focus trap | `shared/hooks/useFocusTrap.js` `getFocusableElements` | Skips elements with a negative `tabIndex`, inside `[inert]` or `[hidden]`. Every `Modal`, `Drawer` and panel uses it; the trap wraps from the first / last *tabbable* element. |
-| Chat source ⋮ menu | `AnswerSources.jsx` `ActionsMenu` | Choosing an entry focuses the ⋮ button first (as `DataTableKebabMenu`), so the preview returns focus there. On the phone sheet the sheet's own trap takes focus to its Close button when a dialog closes (unchanged). |
+| Chat source ⋮ menu | `AnswerSources.jsx` `ActionsMenu` | Choosing an entry focuses the ⋮ button first (as `DataTableKebabMenu`), so the preview returns focus there. On the phone sheet, when a dialog closes, the sheet's own trap returns focus to the control that opened the dialog, or to the sheet's Close button if that control has left the sheet meanwhile (`AnswerSources.jsx` `trapFocusRef`, since `fadb5b4`). |
 
 ## Decisions taken here
 
