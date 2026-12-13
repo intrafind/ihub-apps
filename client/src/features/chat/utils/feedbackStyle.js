@@ -25,7 +25,7 @@ export const FEEDBACK_STYLES = Object.freeze(['thumbs', 'stars']);
  * The rating style of an app's answers.
  *
  * The app's `features.feedbackStyle` decides; absent or unknown means thumbs
- * (the default since iHub 6).
+ * (the default since iHub 5.8).
  *
  * @param {Object|null|undefined} app - The app configuration
  * @returns {'thumbs'|'stars'} The style to render
