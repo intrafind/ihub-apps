@@ -46,7 +46,8 @@ test.describe('Files index in a shared chat', () => {
       .getByTestId('files-selection-bar')
       .getByRole('button', { name: /Download \.zip/ })
       .click();
-    expect((await selected).suggestedFilename()).toBe('A demo project.zip');
+    // Playwright's WebKit suggests the name with "_" for each space.
+    expect((await selected).suggestedFilename().replaceAll('_', ' ')).toBe('A demo project.zip');
     expect(zipRequests.at(-1).artifactIds).toHaveLength(2);
 
     const all = page.waitForEvent('download');

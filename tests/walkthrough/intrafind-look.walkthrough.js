@@ -9,7 +9,7 @@ import { defineWalkthrough } from './kit.js';
  * Theme & styles → Look, IntraFind, Save. The apps page, a chat with an answer
  * and the admin pages then show iFinder's green, greys, Lato and shapes.
  *
- * Since iHub 6 a fresh install already shows the IntraFind look
+ * Since iHub 5.8 a fresh install already shows the IntraFind look
  * (ihub6-default-look.walkthrough.js); this journey shows the switch from
  * Classic. The play starts from Classic (set through the admin API), and the
  * cleanup puts the stored theme back and deletes the chat.

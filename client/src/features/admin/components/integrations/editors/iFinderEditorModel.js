@@ -47,7 +47,10 @@ export const IFINDER_DEFAULTS = Object.freeze({
   tokenExchangeExtraScopes: [],
   defaultSearchProfile: 'searchprofile-standard',
   allowedSearchProfiles: [],
-  allowUserSearchProfileChange: true
+  allowUserSearchProfileChange: true,
+  searchUiEnabled: false,
+  searchUiColors: 'ihub',
+  searchUiUrl: ''
 });
 
 /** The signing algorithms iHub can sign the iFinder JWT with. */
