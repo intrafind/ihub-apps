@@ -33,6 +33,11 @@ function isSelectAllKey(event) {
  * announced with `aria-disabled`, as the APG listbox pattern asks; the caller
  * refuses their toggle.
  *
+ * With `selectable: false` (editing a saved search, where documents are not
+ * picked) the list is browsed only: the arrows, Home/End, PageUp/PageDown and
+ * Enter work as above; Shift+↑/↓ only move, Space does nothing (it does not
+ * scroll the list away either) and Ctrl/Cmd+A is left to the browser.
+ *
  * @param {Object} options
  * @param {number} options.count - Options rendered.
  * @param {number} options.generation - Changes when a new result list replaces the old one:
@@ -45,6 +50,8 @@ function isSelectAllKey(event) {
  * @param {import('react').RefObject<HTMLElement>} [options.viewportRef] - The box that scrolls
  *   the options, when it is not the listbox itself (the list scrolls together with the
  *   paging block after it). PageUp/PageDown step by the options that fit its height.
+ * @param {boolean} [options.selectable=true] - `false`: the options cannot be chosen
+ *   (no toggle, no extend, no select all).
  * @returns {{
  *   activeIndex: number,
  *   listRef: import('react').RefObject<HTMLElement>,
@@ -63,7 +70,8 @@ export function useRovingListbox({
   onSelectAll,
   onActivate,
   onLoadMore,
-  viewportRef
+  viewportRef,
+  selectable = true
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const optionsRef = useRef(new Map());
@@ -149,11 +157,11 @@ export function useRovingListbox({
     const move = target => moveTo(event, target);
     switch (event.key) {
       case 'ArrowDown':
-        if (event.shiftKey && active < last) onExtend(active + 1);
+        if (selectable && event.shiftKey && active < last) onExtend(active + 1);
         move(active + 1);
         break;
       case 'ArrowUp':
-        if (event.shiftKey && active > 0) onExtend(active - 1);
+        if (selectable && event.shiftKey && active > 0) onExtend(active - 1);
         move(active - 1);
         break;
       case 'Home':
@@ -171,14 +179,14 @@ export function useRovingListbox({
       case ' ':
       case 'Spacebar':
         event.preventDefault();
-        onToggle(active, { shift: event.shiftKey });
+        if (selectable) onToggle(active, { shift: event.shiftKey });
         break;
       case 'Enter':
         event.preventDefault();
         onActivate(active);
         break;
       default:
-        if (isSelectAllKey(event)) {
+        if (selectable && isSelectAllKey(event)) {
           event.preventDefault();
           onSelectAll();
         }

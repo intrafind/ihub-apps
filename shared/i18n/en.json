@@ -15029,7 +15029,8 @@
       "forQueryInProfile_other": "{{count, number}} results for \"{{query}}\" in {{profile}}",
       "allInProfile_one": "{{count, number}} document in {{profile}}",
       "allInProfile_other": "{{count, number}} documents in {{profile}}",
-      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview."
+      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview.",
+      "keyboardHintBrowse": "Arrow keys move, Enter opens the preview."
     },
     "fileTypes": {
       "pdf": "PDF",

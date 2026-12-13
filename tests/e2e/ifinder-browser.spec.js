@@ -24,14 +24,20 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  *   three result rows are fully visible and so is the footer with "Review and
  *   add"; at 390 px the dialog is a full-screen sheet without horizontal
  *   scrolling, and Escape in the filter sheet gives focus back to "Filters".
+ *   At 390 × 844 the search, the results header and the chips scroll away
+ *   with the cards in one box while the footer stays pinned: the first card is
+ *   whole below the header at first, three or more once the header is passed,
+ *   and PageDown keeps the focused card in view above the footer.
  * - A partial add: "2 of 3 added. 1 could not be added." with the reason and
  *   "Retry failed (1)", which sends that one document only.
  * - A document another member added meanwhile (`alreadyMember`): the banner
  *   counts only the new ones, and Undo leaves the other one in the project.
  * - A saved search with filters (S7): "Keep this search" with two filters, the
  *   search review (count and top 5 now, best 20 → 50), the kept reference;
- *   "Edit search" opens the browser with it, an unchanged save sends no
- *   PATCH, a changed count updates the same item.
+ *   "Edit search" opens the browser with it, browse only (no checkboxes, no
+ *   "Select all shown", no selection footer; the meter and "Keep this search"
+ *   stay), an unchanged save sends no PATCH, a changed count updates the same
+ *   item.
  * - The folder facet (S8), from the synthetic E4 fixtures (`tree-root.json`,
  *   `tree-child.json`): without a query, the "Ordner" group opens, → on a
  *   folder loads its children once and focuses the first, Enter makes it the
@@ -266,6 +272,105 @@ test.describe('iFinder browser on a project page (S6c)', () => {
     }
   });
 
+  test('layout at 390 × 844: the search scrolls away with the cards, the footer stays pinned', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      const options = dialog
+        .locator('[role="listbox"][aria-multiselectable="true"]')
+        .getByRole('option');
+      await expect(options.first()).toBeVisible();
+      // A filter chip (through the sheet and "Show n results") and three selected.
+      await dialog.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByTestId('ifinder-filter-sheet');
+      await sheet.getByRole('checkbox', { name: /^PDF, / }).check();
+      await sheet.getByRole('button', { name: /^Show \d+ results?/ }).click();
+      await expect(sheet).toBeHidden();
+      await expect(dialog.getByRole('button', { name: /^Remove filter/ })).toBeVisible();
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      for (const row of [1, 2, 3]) {
+        await options.nth(row).click();
+        await expect(options.nth(row)).toHaveAttribute('aria-selected', 'true');
+      }
+      const footer = dialog.getByTestId('ifinder-footer');
+      await expect(footer.getByRole('button', { name: 'Review and add (3)' })).toBeVisible();
+
+      const box = dialog.getByTestId('ifinder-select-scroll');
+      /** The cards wholly inside the box, and where the box, the footer and the first card are. */
+      const measure = () =>
+        box.evaluate(element => {
+          const outer = element.getBoundingClientRect();
+          const footerBox = element
+            .closest('[role="dialog"]')
+            .querySelector('[data-testid="ifinder-footer"]')
+            .getBoundingClientRect();
+          const bottom = Math.min(outer.bottom, footerBox.top);
+          const cards = [...element.querySelectorAll('[role="listbox"] [role="option"]')];
+          const whole = card => {
+            const r = card.getBoundingClientRect();
+            return r.top >= outer.top - 0.5 && r.bottom <= bottom + 0.5;
+          };
+          const list = element.querySelector('[data-testid="ifinder-result-scroll"]');
+          return {
+            whole: cards.filter(whole).length,
+            firstWhole: whole(cards[0]),
+            boxScrolls:
+              getComputedStyle(element).overflowY === 'auto' &&
+              element.scrollHeight > element.clientHeight,
+            listScrolls: ['auto', 'scroll'].includes(getComputedStyle(list).overflowY),
+            footerBelowBox: footerBox.top >= outer.bottom - 0.5,
+            footerAtBottom: Math.round(footerBox.bottom) === window.innerHeight
+          };
+        });
+      // The initial position: ticking the rows scrolled them into view.
+      await box.evaluate(element => {
+        element.scrollTop = 0;
+      });
+      const start = await measure();
+      expect(start.boxScrolls, 'the select step scrolls as one box').toBe(true);
+      expect(start.listScrolls, 'the list has no scroll box of its own').toBe(false);
+      expect(start.footerBelowBox && start.footerAtBottom, 'the footer is pinned').toBe(true);
+      expect(start.firstWhole, 'the first card is whole below the header').toBe(true);
+
+      // Scrolled past the search and the results header: three cards or more.
+      await box.evaluate(element => {
+        const listbox = element.querySelector('[role="listbox"]');
+        element.scrollTop +=
+          listbox.getBoundingClientRect().top - element.getBoundingClientRect().top;
+      });
+      const scrolled = await measure();
+      expect(scrolled.whole, 'cards in view once the header is passed').toBeGreaterThanOrEqual(3);
+      await expect(footer.getByRole('button', { name: 'Review and add (3)' })).toBeVisible();
+
+      // PageDown moves by the cards that fit the box; the card it lands on is in view.
+      await options.first().focus();
+      await page.keyboard.press('PageDown');
+      const focused = dialog.locator('[role="option"]:focus');
+      await expect(focused).toHaveCount(1);
+      const position = Number(await focused.getAttribute('aria-posinset'));
+      expect(position, 'PageDown moves more than one card').toBeGreaterThan(2);
+      const inView = await focused.evaluate(card => {
+        const r = card.getBoundingClientRect();
+        const footerTop = card
+          .closest('[role="dialog"]')
+          .querySelector('[data-testid="ifinder-footer"]')
+          .getBoundingClientRect().top;
+        return r.top >= 0 && r.bottom <= footerTop + 0.5;
+      });
+      expect(inView, 'the focused card is not under the footer').toBe(true);
+    } finally {
+      await project.dispose();
+    }
+  });
+
   test('a partial add: "2 of 3 added", the reason, and "Retry failed (1)" sends that one only', async ({
     page
   }) => {
@@ -488,6 +593,27 @@ test.describe('iFinder browser: a saved search with filters (S7)', () => {
         filters: saved.kept[0].ref.filters,
         sort: 'relevance'
       });
+      // Browse only: the search is edited, no document is picked. The rows are
+      // a single-select listbox without checkboxes; preview and keys stay.
+      const editRows = editDialog.getByRole('listbox').getByRole('option');
+      await expect(editRows.first()).toBeVisible();
+      await expect(editDialog.getByRole('listbox')).not.toHaveAttribute('aria-multiselectable');
+      await expect(editDialog.getByTestId('ifinder-result-checkbox')).toHaveCount(0);
+      await expect(editDialog.getByRole('button', { name: 'Select all shown' })).toHaveCount(0);
+      await expect(editDialog.getByRole('button', { name: /^Review and add/ })).toHaveCount(0);
+      await expect(editDialog.getByText(/^\d+ selected$/)).toHaveCount(0);
+      await expect(editDialog.getByText('The project takes no more documents')).toHaveCount(0);
+      await expect(editDialog.getByTestId('ifinder-footer')).toBeVisible();
+      await editRows.first().focus();
+      await page.keyboard.press('ArrowDown');
+      await expect(editRows.nth(1)).toBeFocused();
+      await page.keyboard.press('Space');
+      await expect(editRows.nth(1)).not.toHaveAttribute('aria-selected');
+      await page.keyboard.press('Enter');
+      await expect(editDialog.getByRole('button', { name: 'Show document' })).toBeVisible();
+      await expect(editDialog.getByRole('button', { name: 'Select', exact: true })).toHaveCount(0);
+      await editDialog.getByRole('button', { name: 'Close preview' }).click();
+      await expect(editRows.nth(1)).toBeFocused();
       await editDialog.getByRole('button', { name: 'Keep this search' }).click();
       await expect(editDialog.getByRole('heading', { name: 'Edit this search' })).toBeFocused();
       await editDialog.getByRole('button', { name: 'Save search' }).click();

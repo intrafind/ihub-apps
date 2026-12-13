@@ -15028,7 +15028,8 @@
       "forQueryInProfile_other": "{{count, number}} Treffer für „{{query}}“ in {{profile}}",
       "allInProfile_one": "{{count, number}} Dokument in {{profile}}",
       "allInProfile_other": "{{count, number}} Dokumente in {{profile}}",
-      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau."
+      "keyboardHint": "Pfeiltasten bewegen, die Leertaste wählt aus, die Eingabetaste öffnet die Vorschau.",
+      "keyboardHintBrowse": "Pfeiltasten bewegen, die Eingabetaste öffnet die Vorschau."
     },
     "fileTypes": {
       "pdf": "PDF",

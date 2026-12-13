@@ -969,9 +969,10 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    the ones you ticked. When a tick uses the project's last free place, screen readers hear **No
    room left in the project.** with the count. A full storage does not stop you: linked iFinder
    documents take no storage, and the meter says so. **Showing 1–20 of 143** and **Load 20 more**
-   come after the last result, at the end of the list. On a phone the footer keeps the meter and
-   **3 selected** with **Review and add (3)**; **View**, **Clear** and **Add now** are behind the
-   **⋮** button (*More actions for the selection*).
+   come after the last result, at the end of the list. On a phone the search, the results header
+   and the filter chips scroll away with the results, so the list gets the screen; only the footer
+   stays in place. It keeps the meter and **3 selected** with **Review and add (3)**; **View**,
+   **Clear** and **Add now** are behind the **⋮** button (*More actions for the selection*).
 4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50
    items**, and **No room left after these** when they fill the project),
    documents the project links already, and, in a shared project, that iFinder checks each member's
@@ -1019,7 +1020,10 @@ A date filter is kept as the dates it covered at that moment, so "Last 30 days" 
 along.
 
 **Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
-query, filters and order and runs it. Change what you need, press **Keep this search**, and
+query, filters and order and runs it. The results are there to check the search, not to pick
+documents: the rows have no checkboxes, there is no **Select all shown** and no selection in the
+footer, which shows the meter only. Arrow keys, Enter and the eye icon still open a document's
+preview. Change what you need, press **Keep this search**, and
 **Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
 change sends nothing. Saving replaces what the search counts now, so the meter shows the project
 after the save: a project at **6 of 6 items** whose search counts 3 reads **3 + 3 of 6 items** with

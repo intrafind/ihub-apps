@@ -130,7 +130,10 @@ export default function IFinderSelectionBar({
   };
 
   return (
-    <div className="relative border-t border-line bg-surface px-3 py-2">
+    <div
+      className="relative border-t border-line bg-surface px-3 py-2"
+      data-testid="ifinder-footer"
+    >
       {restoreOffer && (
         <div
           className={`mb-2 flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-sm ${RESTORE_NOTE_CLASS}`}
