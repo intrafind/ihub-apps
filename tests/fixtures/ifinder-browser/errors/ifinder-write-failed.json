@@ -1,0 +1,12 @@
+{
+  "type": "urn:ihub:problem:IFINDER_WRITE_FAILED",
+  "title": "iFinder could not change the collection.",
+  "status": 502,
+  "detail": "iFinder reported an error and no document was added",
+  "code": "IFINDER_WRITE_FAILED",
+  "details": {
+    "outcome": "none",
+    "added": [],
+    "not": ["sharepoint-einkauf:8798f082-5bac-dd3c-d061-14840e95b866"]
+  }
+}

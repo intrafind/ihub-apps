@@ -67,6 +67,29 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
 
   const startValue = current.defaultScope || '';
   const startKnown = !startValue || (profiles || []).some(profile => profile.id === startValue);
+  // Without a start profile a chat starts in the user's own iFinder default,
+  // else the installation's; a fixed app (or a locked installation) searches
+  // the installation's default (server: `ifinder/defaultCandidates.js`).
+  const followsUserDefault = mode !== 'fixed' && !switchLocked;
+  let emptyStartLabel;
+  if (followsUserDefault) {
+    emptyStartLabel = installationDefault
+      ? t(
+          'admin.apps.edit.ifinderUserOrInstallationDefaultNamed',
+          "User's iFinder default, else {{profile}}",
+          { profile: installationDefault }
+        )
+      : t(
+          'admin.apps.edit.ifinderUserOrInstallationDefault',
+          "User's iFinder default, else installation default"
+        );
+  } else {
+    emptyStartLabel = installationDefault
+      ? t('admin.apps.edit.ifinderInstallationDefaultNamed', 'Installation default ({{profile}})', {
+          profile: installationDefault
+        })
+      : t('admin.apps.edit.ifinderInstallationDefault', 'Installation default');
+  }
 
   return (
     <div className="bg-white dark:bg-gray-800 shadow-sm px-4 py-5 sm:rounded-lg sm:p-6">
@@ -173,18 +196,7 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
                           )
                         }
                       >
-                        <option value="">
-                          {installationDefault
-                            ? t(
-                                'admin.apps.edit.ifinderInstallationDefaultNamed',
-                                'Installation default ({{profile}})',
-                                { profile: installationDefault }
-                              )
-                            : t(
-                                'admin.apps.edit.ifinderInstallationDefault',
-                                'Installation default'
-                              )}
-                        </option>
+                        <option value="">{emptyStartLabel}</option>
                         {!startKnown && <option value={startValue}>{startValue}</option>}
                         {profiles.map(profile => (
                           <option key={profile.id} value={profile.id}>
@@ -200,10 +212,7 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
                         type="text"
                         value={startValue}
                         onChange={e => onBindingChange(setStartProfile(binding, e.target.value))}
-                        placeholder={t(
-                          'admin.apps.edit.ifinderInstallationDefault',
-                          'Installation default'
-                        )}
+                        placeholder={emptyStartLabel}
                         className={`${INPUT_CLASS} mt-0 font-mono`}
                       />
                     )}
@@ -221,7 +230,7 @@ function IFinderSection({ binding, onBindingChange, detail, notice = null, insta
                   <p className={HELP_CLASS}>
                     {t(
                       'admin.apps.edit.ifinderStartInDesc',
-                      "The search profile a chat starts in. Empty: the installation's default search profile."
+                      "The search profile a chat starts in when the user has chosen no default of their own in iFinder. Empty: the user's default in iFinder, else the installation's default search profile. A fixed app searches the start profile, else the installation's default."
                     )}
                   </p>
                   {error && (

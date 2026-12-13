@@ -1,0 +1,428 @@
+{
+  "results": [
+    {
+      "facetname": "navigationTree",
+      "datepicker": false,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": true,
+      "termSort": "",
+      "facets": [
+        {
+          "count": "200",
+          "term": "Ordner 001"
+        },
+        {
+          "count": "199",
+          "term": "Ordner 002"
+        },
+        {
+          "count": "198",
+          "term": "Ordner 003"
+        },
+        {
+          "count": "197",
+          "term": "Ordner 004"
+        },
+        {
+          "count": "196",
+          "term": "Ordner 005"
+        },
+        {
+          "count": "195",
+          "term": "Ordner 006"
+        },
+        {
+          "count": "194",
+          "term": "Ordner 007"
+        },
+        {
+          "count": "193",
+          "term": "Ordner 008"
+        },
+        {
+          "count": "192",
+          "term": "Ordner 009"
+        },
+        {
+          "count": "191",
+          "term": "Ordner 010"
+        },
+        {
+          "count": "190",
+          "term": "Ordner 011"
+        },
+        {
+          "count": "189",
+          "term": "Ordner 012"
+        },
+        {
+          "count": "188",
+          "term": "Ordner 013"
+        },
+        {
+          "count": "187",
+          "term": "Ordner 014"
+        },
+        {
+          "count": "186",
+          "term": "Ordner 015"
+        },
+        {
+          "count": "185",
+          "term": "Ordner 016"
+        },
+        {
+          "count": "184",
+          "term": "Ordner 017"
+        },
+        {
+          "count": "183",
+          "term": "Ordner 018"
+        },
+        {
+          "count": "182",
+          "term": "Ordner 019"
+        },
+        {
+          "count": "181",
+          "term": "Ordner 020"
+        },
+        {
+          "count": "180",
+          "term": "Ordner 021"
+        },
+        {
+          "count": "179",
+          "term": "Ordner 022"
+        },
+        {
+          "count": "178",
+          "term": "Ordner 023"
+        },
+        {
+          "count": "177",
+          "term": "Ordner 024"
+        },
+        {
+          "count": "176",
+          "term": "Ordner 025"
+        },
+        {
+          "count": "175",
+          "term": "Ordner 026"
+        },
+        {
+          "count": "174",
+          "term": "Ordner 027"
+        },
+        {
+          "count": "173",
+          "term": "Ordner 028"
+        },
+        {
+          "count": "172",
+          "term": "Ordner 029"
+        },
+        {
+          "count": "171",
+          "term": "Ordner 030"
+        },
+        {
+          "count": "170",
+          "term": "Ordner 031"
+        },
+        {
+          "count": "169",
+          "term": "Ordner 032"
+        },
+        {
+          "count": "168",
+          "term": "Ordner 033"
+        },
+        {
+          "count": "167",
+          "term": "Ordner 034"
+        },
+        {
+          "count": "166",
+          "term": "Ordner 035"
+        },
+        {
+          "count": "165",
+          "term": "Ordner 036"
+        },
+        {
+          "count": "164",
+          "term": "Ordner 037"
+        },
+        {
+          "count": "163",
+          "term": "Ordner 038"
+        },
+        {
+          "count": "162",
+          "term": "Ordner 039"
+        },
+        {
+          "count": "161",
+          "term": "Ordner 040"
+        },
+        {
+          "count": "160",
+          "term": "Ordner 041"
+        },
+        {
+          "count": "159",
+          "term": "Ordner 042"
+        },
+        {
+          "count": "158",
+          "term": "Ordner 043"
+        },
+        {
+          "count": "157",
+          "term": "Ordner 044"
+        },
+        {
+          "count": "156",
+          "term": "Ordner 045"
+        },
+        {
+          "count": "155",
+          "term": "Ordner 046"
+        },
+        {
+          "count": "154",
+          "term": "Ordner 047"
+        },
+        {
+          "count": "153",
+          "term": "Ordner 048"
+        },
+        {
+          "count": "152",
+          "term": "Ordner 049"
+        },
+        {
+          "count": "151",
+          "term": "Ordner 050"
+        },
+        {
+          "count": "150",
+          "term": "Ordner 051"
+        },
+        {
+          "count": "149",
+          "term": "Ordner 052"
+        },
+        {
+          "count": "148",
+          "term": "Ordner 053"
+        },
+        {
+          "count": "147",
+          "term": "Ordner 054"
+        },
+        {
+          "count": "146",
+          "term": "Ordner 055"
+        },
+        {
+          "count": "145",
+          "term": "Ordner 056"
+        },
+        {
+          "count": "144",
+          "term": "Ordner 057"
+        },
+        {
+          "count": "143",
+          "term": "Ordner 058"
+        },
+        {
+          "count": "142",
+          "term": "Ordner 059"
+        },
+        {
+          "count": "141",
+          "term": "Ordner 060"
+        },
+        {
+          "count": "140",
+          "term": "Ordner 061"
+        },
+        {
+          "count": "139",
+          "term": "Ordner 062"
+        },
+        {
+          "count": "138",
+          "term": "Ordner 063"
+        },
+        {
+          "count": "137",
+          "term": "Ordner 064"
+        },
+        {
+          "count": "136",
+          "term": "Ordner 065"
+        },
+        {
+          "count": "135",
+          "term": "Ordner 066"
+        },
+        {
+          "count": "134",
+          "term": "Ordner 067"
+        },
+        {
+          "count": "133",
+          "term": "Ordner 068"
+        },
+        {
+          "count": "132",
+          "term": "Ordner 069"
+        },
+        {
+          "count": "131",
+          "term": "Ordner 070"
+        },
+        {
+          "count": "130",
+          "term": "Ordner 071"
+        },
+        {
+          "count": "129",
+          "term": "Ordner 072"
+        },
+        {
+          "count": "128",
+          "term": "Ordner 073"
+        },
+        {
+          "count": "127",
+          "term": "Ordner 074"
+        },
+        {
+          "count": "126",
+          "term": "Ordner 075"
+        },
+        {
+          "count": "125",
+          "term": "Ordner 076"
+        },
+        {
+          "count": "124",
+          "term": "Ordner 077"
+        },
+        {
+          "count": "123",
+          "term": "Ordner 078"
+        },
+        {
+          "count": "122",
+          "term": "Ordner 079"
+        },
+        {
+          "count": "121",
+          "term": "Ordner 080"
+        },
+        {
+          "count": "120",
+          "term": "Ordner 081"
+        },
+        {
+          "count": "119",
+          "term": "Ordner 082"
+        },
+        {
+          "count": "118",
+          "term": "Ordner 083"
+        },
+        {
+          "count": "117",
+          "term": "Ordner 084"
+        },
+        {
+          "count": "116",
+          "term": "Ordner 085"
+        },
+        {
+          "count": "115",
+          "term": "Ordner 086"
+        },
+        {
+          "count": "114",
+          "term": "Ordner 087"
+        },
+        {
+          "count": "113",
+          "term": "Ordner 088"
+        },
+        {
+          "count": "112",
+          "term": "Ordner 089"
+        },
+        {
+          "count": "111",
+          "term": "Ordner 090"
+        },
+        {
+          "count": "110",
+          "term": "Ordner 091"
+        },
+        {
+          "count": "109",
+          "term": "Ordner 092"
+        },
+        {
+          "count": "108",
+          "term": "Ordner 093"
+        },
+        {
+          "count": "107",
+          "term": "Ordner 094"
+        },
+        {
+          "count": "106",
+          "term": "Ordner 095"
+        },
+        {
+          "count": "105",
+          "term": "Ordner 096"
+        },
+        {
+          "count": "104",
+          "term": "Ordner 097"
+        },
+        {
+          "count": "103",
+          "term": "Ordner 098"
+        },
+        {
+          "count": "102",
+          "term": "Ordner 099"
+        },
+        {
+          "count": "101",
+          "term": "Ordner 100"
+        }
+      ]
+    },
+    {
+      "facetname": "modificationDate",
+      "datepicker": true,
+      "expanded": false,
+      "hasMore": false,
+      "hasMonolingual": false,
+      "hierarchical": false,
+      "termSort": "",
+      "facets": []
+    }
+  ],
+  "systemData": {
+    "version": "6.9.0"
+  }
+}

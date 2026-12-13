@@ -4,11 +4,15 @@
 /**
  * The iFinder grant on projects: the user's groups must grant the iFinder
  * integration (`permissions.integrations` holds `*`, the installation id
- * `ifinder` or the definition id `com.intrafind/ifinder`) to use the project
- * pickers, to add an `ifinder-*` item, and to read one (decision O5).
+ * `ifinder` or the definition id `com.intrafind/ifinder`) to use the iFinder
+ * browser, to add an `ifinder-*` item, and to read one (decision O5).
  *
  * Driven through the real route chains (tier harness) against a fake iFinder
  * that records every request, so "no iFinder call" is checked, not assumed.
+ * The browser's routes (E1 `GET /api/integrations/ifinder/profiles`, E2
+ * `GET …/profiles/{profileId}`, E3 `POST …/documents/_search`) run on an express
+ * app of their own (`ifinderBrowserApp.js`). They replace the project pickers
+ * (`/api/projects/pickers/ifinder/*`, gone with S6c), whose tests these were.
  * A refusal is counted as the security event `integration_not_granted`, with
  * no label but the event.
  *
@@ -40,6 +44,15 @@ const { getProjectRepository } = await import('../services/projects/ProjectRepos
 const { getProjectService } = await import('../services/projects/ProjectService.js');
 const { providerFor } = await import('../services/knowledge/registry.js');
 const { getItemText } = await import('../services/knowledge/ItemTextService.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, get, post } = await import('./helpers/ifinderBrowserApp.js');
+const app = await startBrowserApp({
+  router: browserRouter,
+  errorHandler,
+  users: { ada: ADA, byid: BYID, bydef: BYDEF, none: NONE }
+});
+const as = person => ({ 'x-test-user': person.name });
 
 /** Security events counted, as `[value, labels]`. */
 const securityEvents = [];
@@ -58,17 +71,22 @@ initializeMetrics({
 });
 
 const route = {
-  profiles: h.handlersFor('get', '/api/projects/pickers/ifinder/profiles'),
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
-  metadata: h.handlersFor('get', '/api/projects/pickers/ifinder/metadata'),
   create: h.handlersFor('post', '/api/projects'),
   addItem: h.handlersFor('post', '/api/projects/:projectId/items')
 };
 
-const PICKER_CALLS = [
-  ['GET /api/projects/pickers/ifinder/profiles', route.profiles, {}],
-  ['GET /api/projects/pickers/ifinder/search', route.search, { q: 'lease' }],
-  ['GET /api/projects/pickers/ifinder/metadata', route.metadata, { documentId: 'doc-a' }]
+/** The browser's routes: a name and the call, as a person. */
+const BROWSER_CALLS = [
+  ['GET /api/integrations/ifinder/profiles', person => get(app.url, '/profiles', as(person))],
+  [
+    'GET /api/integrations/ifinder/profiles/{profileId}',
+    // The configured default of the tier harness.
+    person => get(app.url, '/profiles/searchprofile-standard', as(person))
+  ],
+  [
+    'POST /api/integrations/ifinder/documents/_search',
+    person => post(app.url, '/documents/_search', { q: 'lease' }, as(person))
+  ]
 ];
 
 const ITEMS = [
@@ -94,7 +112,10 @@ async function clearProjects() {
   }
 }
 
-after(() => h.close());
+after(async () => {
+  await app.close();
+  await h.close();
+});
 beforeEach(async () => {
   h.reset();
   await clearProjects();
@@ -102,25 +123,16 @@ beforeEach(async () => {
   ifinder.addDocument('doc-a', { title: 'Lease agreement', content: 'lease terms' });
 });
 
-describe('Given a user whose groups lack the iFinder grant, when they call any `/api/projects/pickers/ifinder/*` route or add an `ifinder-*` item, then 403 `INTEGRATION_NOT_GRANTED`; when they read a shared project with an iFinder item, then no iFinder call is made and the item counts as unavailable, unnamed', () => {
-  for (const [name, handlers, query] of PICKER_CALLS) {
+describe('Given a user whose groups lack the iFinder grant, when they call any route of the iFinder browser or add an `ifinder-*` item, then 403 `INTEGRATION_NOT_GRANTED`; when they read a shared project with an iFinder item, then no iFinder call is made and the item counts as unavailable, unnamed', () => {
+  for (const [name, call] of BROWSER_CALLS) {
     it(`${name} answers 403 INTEGRATION_NOT_GRANTED without calling iFinder`, async () => {
-      const res = await drive(handlers, { user: NONE, query });
-      assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+      const res = await call(NONE);
+      assert.equal(res.status, 403, JSON.stringify(res.body));
       assert.equal(res.body.code, 'INTEGRATION_NOT_GRANTED');
       assert.deepEqual(ifinder.requests, []);
       assert.deepEqual(refusals(), [[1, { 'security.event': 'integration_not_granted' }]]);
     });
   }
-
-  it('the picker refusal comes before the configured check, so it says nothing about the setup', async () => {
-    h.setPlatform({ iFinder: {} });
-    const refused = await drive(route.profiles, { user: NONE });
-    assert.equal(refused.statusCode, 403, JSON.stringify(refused.body));
-    assert.equal(refused.body.code, 'INTEGRATION_NOT_GRANTED');
-    const unconfigured = await drive(route.profiles, { user: ADA });
-    assert.equal(unconfigured.statusCode, 404, JSON.stringify(unconfigured.body));
-  });
 
   for (const body of ITEMS) {
     it(`adding an ${body.kind} item answers 403 INTEGRATION_NOT_GRANTED without calling iFinder`, async () => {
@@ -207,16 +219,11 @@ describe('the grant keys', () => {
     ['the installation id `ifinder`', BYID],
     ['the definition id `com.intrafind/ifinder`', BYDEF]
   ]) {
-    it(`${key} opens the pickers and lets the user add iFinder items`, async () => {
-      const profiles = await drive(route.profiles, { user: reader });
-      assert.equal(profiles.statusCode, 200, JSON.stringify(profiles.body));
-      const search = await drive(route.search, { user: reader, query: { q: 'lease' } });
-      assert.equal(search.statusCode, 200, JSON.stringify(search.body));
-      const metadata = await drive(route.metadata, {
-        user: reader,
-        query: { documentId: 'doc-a' }
-      });
-      assert.equal(metadata.statusCode, 200, JSON.stringify(metadata.body));
+    it(`${key} opens the iFinder browser and lets the user add iFinder items`, async () => {
+      for (const [name, call] of BROWSER_CALLS) {
+        const res = await call(reader);
+        assert.equal(res.status, 200, `${name}: ${JSON.stringify(res.body)}`);
+      }
 
       const project = await createProject(reader);
       for (const body of ITEMS) {

@@ -503,7 +503,8 @@ function projectOf(summary, user, items = []) {
     owner,
     members: [],
     items,
-    usage: { items: summary.documentCount, bytes: 0 },
+    // Its documents weigh one each: the weight is the count.
+    usage: { items: summary.documentCount, weight: summary.documentCount, bytes: 0 },
     source: { type: 'smart-collection', collectionId: summary.id },
     createdAt: summary.createdAt,
     createdBy: owner,
