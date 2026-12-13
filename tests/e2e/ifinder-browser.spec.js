@@ -50,6 +50,13 @@ import { loadFixture } from './helpers/ifinderBrowserRoutes.js';
  *   `exclude: true` and the chip says "not PDF"; unticking the last value
  *   removes the filter and the next tick includes; on a phone the switch is in
  *   the filter sheet.
+ * - Add a filter on any field (S14): "+ Add filter" after the last group opens
+ *   a combobox over E8's fields (`fields.json`); Escape closes it and focus
+ *   returns to the button; typing narrows the list and Enter adds an open
+ *   group, focused on its heading; its values come from E4, a tick searches
+ *   with the filter, Exclude works on it; "Remove filter Dokumentart" takes
+ *   the group and its filter away and focus goes back to "+ Add filter". On a
+ *   phone the same works in the filter sheet without horizontal scrolling.
  */
 
 const PAGE1 = loadFixture('search-page1');
@@ -952,6 +959,148 @@ test.describe('iFinder browser: exclude a filter group (S13)', () => {
       await expect(
         dialog.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
       ).toBeVisible();
+    } finally {
+      await project.dispose();
+    }
+  });
+});
+
+test.describe('iFinder browser: add a filter on any field (S14)', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  /** Wait for the next E3 call the page makes. */
+  const nextSearch = page =>
+    page.waitForResponse(response =>
+      response.url().includes('/api/integrations/ifinder/documents/_search')
+    );
+
+  /** Search "rahmenvertrag" in a new project's browser and wait for the rows. */
+  async function searchContracts(project) {
+    const dialog = await project.openBrowser();
+    await dialog
+      .getByRole('searchbox', { name: 'Search documents in iFinder' })
+      .fill('rahmenvertrag');
+    await dialog.page().keyboard.press('Enter');
+    await expect(
+      dialog.locator('[role="listbox"][aria-multiselectable="true"]').getByRole('option').first()
+    ).toBeVisible();
+    return dialog;
+  }
+
+  test(`add "Dokumentart" by keyboard, tick a value, exclude it, remove the group${BASE_PATH ? ` under ${BASE_PATH}` : ''}`, async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const dialog = await searchContracts(project);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      expect(project.requests.fields).toHaveLength(1);
+      expect(project.requests.fields[0].url).toContain('/profiles/contracts/fields');
+
+      // Escape closes only the popup; focus returns to the button.
+      const addFilter = filters.getByRole('button', { name: 'Add filter' });
+      await addFilter.click();
+      const field = filters.getByRole('combobox', { name: 'Find a field' });
+      await expect(field).toBeFocused();
+      await expect(filters.getByRole('option')).toHaveCount(4);
+      // The popup fits the filter column: nothing scrolls sideways, so the
+      // group headings and the button itself stay whole.
+      const popup = page.getByTestId('ifinder-add-filter-popup');
+      const scrolled = await popup.evaluate(node => {
+        const sideways = [];
+        for (let up = node.parentElement; up; up = up.parentElement) {
+          if (up.scrollLeft !== 0) sideways.push(up.tagName);
+          if (up.matches('[role="dialog"], dialog')) break;
+        }
+        return sideways;
+      });
+      expect(scrolled).toEqual([]);
+      const [inner, outer] = [await popup.boundingBox(), await filters.boundingBox()];
+      expect(inner.x).toBeGreaterThanOrEqual(outer.x - 0.5);
+      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
+      await page.keyboard.press('Escape');
+      await expect(field).toHaveCount(0);
+      await expect(addFilter).toBeFocused();
+      await expect(dialog).toBeVisible();
+
+      // Enter opens it again; typing narrows; Enter adds the active field.
+      await page.keyboard.press('Enter');
+      await expect(field).toBeFocused();
+      await page.keyboard.type('dok');
+      await expect(filters.getByRole('option')).toHaveCount(1);
+      const before = project.requests.search.length;
+      await page.keyboard.press('Enter');
+      const heading = filters.getByRole('button', { name: 'Dokumentart', exact: true });
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveAttribute('aria-expanded', 'true');
+      // Adding the group searches nothing; its values come from E4.
+      expect(project.requests.search.length).toBe(before);
+      await expect
+        .poll(() => project.requests.facetValues.map(entry => entry.url))
+        .toContainEqual(expect.stringContaining('/facets/cust.documentType.keyword/_search'));
+
+      let searched = nextSearch(page);
+      await filters.getByRole('checkbox', { name: 'Vertrag, 98 documents' }).check();
+      await searched;
+      expect(project.requests.search.at(-1).body.filters).toEqual([
+        { facet: 'cust.documentType.keyword', values: ['Vertrag'] }
+      ]);
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter Dokumentart: Vertrag' })
+      ).toBeVisible();
+
+      // S13's switch works on an added group too.
+      const mode = filters.getByRole('group', {
+        name: 'Dokumentart: include or exclude the ticked values'
+      });
+      searched = nextSearch(page);
+      await mode.getByRole('radio', { name: 'Include' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await searched;
+      expect(project.requests.search.at(-1).body.filters).toEqual([
+        { facet: 'cust.documentType.keyword', values: ['Vertrag'], exclude: true }
+      ]);
+
+      // The group's remove button takes the group and its filter away.
+      searched = nextSearch(page);
+      await filters.getByRole('button', { name: 'Remove filter Dokumentart' }).click();
+      await searched;
+      expect(project.requests.search.at(-1).body.filters).toEqual([]);
+      await expect(heading).toHaveCount(0);
+      await expect(addFilter).toBeFocused();
+    } finally {
+      await project.dispose();
+    }
+  });
+
+  test('on a phone "+ Add filter" is in the filter sheet and its popup fits', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      const dialog = await searchContracts(project);
+      await dialog.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = page.getByTestId('ifinder-filter-sheet');
+      await sheet.getByRole('button', { name: 'Add filter' }).click();
+      await expect(sheet.getByRole('combobox', { name: 'Find a field' })).toBeFocused();
+      const overflow = await sheet.evaluate(node => node.scrollWidth - node.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+      await sheet.getByRole('option', { name: /Erstellt/ }).click();
+      await expect(sheet.getByRole('button', { name: 'Erstellt', exact: true })).toBeFocused();
+      const searched = nextSearch(page);
+      await sheet.getByText('Last 30 days', { exact: true }).last().click();
+      await searched;
+      const filter = project.requests.search.at(-1).body.filters[0];
+      expect(filter.facet).toBe('creationDate');
+      expect(filter.range.from).toEqual(expect.any(String));
+      // Escape closes the sheet (no popup is open); the chip names the added field.
+      await page.keyboard.press('Escape');
+      await expect(sheet).toBeHidden();
+      await expect(dialog.getByRole('button', { name: /^Remove filter Erstellt/ })).toBeVisible();
     } finally {
       await project.dispose();
     }

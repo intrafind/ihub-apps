@@ -58,7 +58,10 @@ import {
  * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
  * folders open, a subfolder chosen, a query inside it, and the tree in the
  * filter sheet at phone width; 28 a filter group switched to Exclude (step 20):
- * File type with "PDF" ticked leaves the PDFs out, the chip reads "not PDF".
+ * File type with "PDF" ticked leaves the PDFs out, the chip reads "not PDF";
+ * 29–31 a filter on a field the profile does not list (step 21): "+ Add filter"
+ * open and narrowed to "Media type", the added group with a value ticked, and
+ * the group removed again.
  * The videos: steps 1–8, a short Undo clip, the kept search and the folders
  * as clips of their own, so the main video stays about a minute.
  */
@@ -961,6 +964,74 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '28-filter-group-excluded',
         title: 'A filter group that leaves its values out',
         description: `File type, with "PDF" ticked, is switched from Include to Exclude: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the chip reads "File type: not PDF", and PDF stays ticked in its group.`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: add a filter on a field the profile does not list (desktop)', async ({
+    browser
+  }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(21);
+      await page.goto(`/projects/${projectId}`);
+      await page.getByRole('button', { name: ENGLISH.add, exact: true }).first().click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('tab', { name: 'iFinder' }).click();
+      await searchFor(dialog);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+
+      // "+ Add filter" lists the fields iFinder knows that the profile does not
+      // show; "Media type" carries the administrator's label from iFinder.
+      const addFilter = filters.getByRole('button', { name: 'Add filter' });
+      await addFilter.click();
+      const field = filters.getByRole('combobox', { name: 'Find a field' });
+      await expect(field).toBeFocused();
+      await expect(filters.getByRole('option', { name: /^Media type/ })).toBeVisible();
+      await expect(filters.getByRole('option', { name: /^Language/ })).toBeVisible();
+      await field.fill('med');
+      await expect(filters.getByRole('option')).toHaveCount(1);
+      await d.pause();
+      await d.shot({
+        slug: '29-add-filter-popup',
+        title: '"+ Add filter" with its field list open',
+        description:
+          'Below the filter groups of the profile, "+ Add filter" opens a searchable list of the other fields iFinder knows (here "Language" and "Media type"). Typing "med" narrows it to "Media type"; Enter or a click adds it as a filter group.'
+      });
+
+      // Adding the field opens its group; ticking a value searches with it.
+      await page.keyboard.press('Enter');
+      const heading = filters.getByRole('button', { name: 'Media type', exact: true });
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveAttribute('aria-expanded', 'true');
+      await filters.getByRole('checkbox', { name: /^application\/pdf, / }).click();
+      await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
+      const pdfs = await resultCount(dialog);
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter Media type: application/pdf' })
+      ).toBeVisible();
+      await d.pause();
+      await d.shot({
+        slug: '30-added-group-value-ticked',
+        title: 'An added filter group with a value ticked',
+        description: `"Media type" is now a filter group of its own, with the Include · Exclude switch of any group and, next to it, a button that removes the group. Ticking "application/pdf" narrows the results to ${pdfs}; the chip reads "Media type: application/pdf".`
+      });
+
+      // The group's remove button takes the group and its filter away.
+      await filters.getByRole('button', { name: 'Remove filter Media type', exact: true }).click();
+      await expect(heading).toHaveCount(0);
+      await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS} results`);
+      await expect(addFilter).toBeFocused();
+      await d.pause();
+      await d.shot({
+        slug: '31-added-group-removed',
+        title: 'The added filter group removed',
+        description: `"Remove filter Media type" takes the group and its ticked value away: all ${TOTAL_HITS} results are back, the chip is gone, and focus returns to "+ Add filter", which offers the field again.`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);

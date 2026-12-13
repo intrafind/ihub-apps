@@ -5907,6 +5907,9 @@
   "GET /api/integrations/ifinder/profiles/:profileId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/integrations/ifinder/profiles/:profileId/fields": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/integrations/ifinder/search-ui": {
     "status": 404,
     "shape": {

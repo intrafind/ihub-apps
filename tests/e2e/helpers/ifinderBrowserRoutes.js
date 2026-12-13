@@ -103,7 +103,7 @@ function fulfillProblem(route, problemName) {
  * @param {Object<string, string|{problem: string, once?: boolean}>} [options.errors] - A problem
  *   fixture (file name under `errors/` without `.json`) to answer a route with instead: every
  *   time for a string, only the first request for `{ problem, once: true }`. Routes:
- *   `profiles`, `profileConfig`, `search`, `facetValues`, `addItems`, `adminAddItems`.
+ *   `profiles`, `profileConfig`, `fields`, `search`, `facetValues`, `addItems`, `adminAddItems`.
  * @param {Object<string, Function>} [options.answers] - Replace the default answer of a
  *   route (same names as `errors`): `(body, { request, params }) => ({ json, status, headers } |
  *   { problem } | null)`; `params` holds `profileId` or `facetId`; `null` (or `undefined`)
@@ -119,6 +119,7 @@ export async function mockIFinderBrowser(
   const requests = {
     profiles: [],
     profileConfig: [],
+    fields: [],
     search: [],
     facetValues: [],
     addItems: [],
@@ -170,6 +171,11 @@ export async function mockIFinderBrowser(
     if (method === 'GET' && profileMatch) {
       const profileId = decodeURIComponent(profileMatch[1]);
       return answer(route, 'profileConfig', { profileId }, () => answers.profileConfig(profileId));
+    }
+    const fieldsMatch = /^\/profiles\/([^/]+)\/fields$/.exec(rest);
+    if (method === 'GET' && fieldsMatch) {
+      const profileId = decodeURIComponent(fieldsMatch[1]);
+      return answer(route, 'fields', { profileId }, () => answers.fields(profileId));
     }
     if (method === 'POST' && rest === '/documents/_search') {
       return answer(route, 'search', {}, body => answers.search(body));

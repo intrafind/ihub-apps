@@ -597,7 +597,8 @@ test.describe('Accessibility — a user project page', () => {
 // iFinder and the batch add are mocked from the shared fixtures
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
-// a filter, a filter group switched to Exclude (S13), the preview, the review, the search review (S7), a partial failure,
+// a filter, a filter group switched to Exclude (S13), "+ Add filter" with its
+// popup open and an added group with a value ticked (S14), the preview, the review, the search review (S7), a partial failure,
 // "iFinder unavailable", the filter sheet on a phone, the folder tree
 // expanded with a folder chosen (S8), the results on a phone (one scroll box,
 // three selected) and "Edit search" (S7, browse only: a single-select listbox
@@ -675,6 +676,32 @@ test.describe('Accessibility — the iFinder browser', () => {
         dialog.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
       ).toBeVisible();
       await expectNoBlockingViolations(page, 'iFinder browser — a filter group excluded');
+    });
+  });
+
+  test('"+ Add filter" with its popup open, then an added group (S14)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Add filter' }).click();
+      const field = filters.getByRole('combobox', { name: 'Find a field' });
+      await expect(field).toBeFocused();
+      await expect(filters.getByRole('option')).toHaveCount(4);
+      await expectNoBlockingViolations(page, 'iFinder browser — "+ Add filter" popup open');
+
+      await field.fill('Dokument');
+      await page.keyboard.press('Enter');
+      await expect(filters.getByRole('button', { name: 'Dokumentart', exact: true })).toBeFocused();
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await filters.getByRole('checkbox', { name: 'Vertrag, 98 documents' }).check();
+      await filtered;
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(
+        filters.getByRole('button', { name: 'Remove filter Dokumentart' })
+      ).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — an added filter group');
     });
   });
 
