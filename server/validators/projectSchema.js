@@ -571,15 +571,6 @@ export function normalizeProjectLink(link) {
   };
 }
 
-/** Query of `GET /api/projects/pickers/ifinder/search`. */
-export const ifinderPickerSchema = z
-  .object({
-    q: z.string().trim().min(1).max(1000),
-    profile: z.string().trim().max(200).optional(),
-    limit: z.coerce.number().int().min(1).max(50).prefault(10)
-  })
-  .passthrough();
-
 /** Body of `POST /api/projects/pickers/url/_check`. */
 export const urlCheckSchema = z
   .object({

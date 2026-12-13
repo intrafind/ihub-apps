@@ -194,7 +194,7 @@ Smaller ones: the facet list is needed only when there is a filter (N8); exports
 Run them:
 
 ```bash
-export PATH=/opt/node24/bin:$PATH
+# Node 26 (see .nvmrc); the server test runner refuses older versions
 node scripts/run-server-tests.js ifinderFilterCompiler
 node scripts/run-server-tests.js ifinderHitView
 node scripts/run-server-tests.js ifinder-browser-input-checks

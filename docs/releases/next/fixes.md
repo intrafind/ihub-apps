@@ -1,5 +1,26 @@
 # Fixes — Unreleased
 
+## iFinder: iHub starts in the default search profile you chose in iFinder
+
+**For:** users · admins
+
+iHub started every user in the first search profile iFinder assigned to them, even when they had
+chosen another profile as their default in iFinder. iHub now starts in the profile you chose, also
+when an app or the iFinder installation in iHub names another default search profile. Only a fixed
+profile comes first: one an app is fixed to, or the installation's default when **Users may change
+the search profile** is off. Your choice counts only when iHub offers that profile (**Offered search
+profiles**); otherwise the app's default applies, then the installation's, then iFinder's own
+default. A search that names no profile (in a chat, a scheduled task or a workflow) follows the
+same order; iHub reads the user's profile list for it once and keeps it for five minutes.
+
+## iFinder: a fixed search profile you cannot use is no longer shown as one of yours
+
+**For:** users · admins
+
+When an administrator fixes the iFinder search profile for everyone or for an app, and iFinder does
+not offer that profile to a user, the profile picker now says that only the configured default is
+listed, instead of presenting it as one of the user's own profiles.
+
 ## Documents: files that could run scripts download instead of opening
 
 **For:** users · admins
@@ -50,7 +71,7 @@ id. A search profile is no longer logged either.
 
 **For:** users
 
-When iFinder failed, the iFinder pickers in a project often showed only this message:
+When iFinder failed, the iFinder search in a project often showed only this message:
 
 > A server error occurred. Please try again later.
 
@@ -58,7 +79,7 @@ They now say what happened: iFinder cannot read the search, you may not use the 
 iFinder is busy (try again in a few seconds), or iFinder did not answer in time.
 
 - A saved search that finds nothing now counts as "no matches now", not as a removed item.
-- If you close the picker, pick another search profile or start a different search while one
+- If you close the search, pick another search profile or start a different search while one
   runs, iHub stops the iFinder request it no longer needs.
 - A search that timed out is not sent a second time.
 
