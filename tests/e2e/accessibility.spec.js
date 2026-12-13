@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './helpers/axe.js';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
 import { openProjectWithIFinder } from './helpers/ifinderBrowserProject.js';
