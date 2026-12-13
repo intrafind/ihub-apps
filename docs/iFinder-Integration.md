@@ -756,6 +756,30 @@ A [workflow step](workflows.md#integration-scopes-in-a-node) sets one with `inte
 are checked as the user running them: a profile they no longer have fails the run with an error
 naming it.
 
+### Filters of the project browser
+
+The project browser's filters come from two places:
+
+- **The search profile.** iFinder's search profile names its facets (at most 10), in iFinder's
+  search profile settings. iHub has no setting for them. When iHub cannot read them, it shows a
+  standard set: source, file type, author, language, folder and modified date.
+- **+ Add filter.** Users can add a filter on any field of iFinder's index that the profile does not
+  show. The list comes from iFinder's field list (the **Fields** endpoint), read once per iFinder
+  address and kept for 10 minutes. It holds fields that iFinder can count values of, and date
+  fields, up to 300, by label. A label comes from iFinder's translations (`ifs.filter.<field>`),
+  else it is the field name.
+
+The list leaves out the profile's own facets and every field a user should not filter on: fields
+that start with `_`, access control fields (`acl…`, `…permission…`, `security…`, `accessInfo`),
+iFinder's hints (`…_hint`) and its system fields (`id`, `idHash`, `contentHash`, `schemaVersion`,
+`context`, `agent…`). It shows field names, never values, and only to users who may search the
+profile. A filter on an added field only narrows the results; iFinder's rights apply as before.
+
+One search takes filters on up to five added fields. iHub checks every field against iFinder's
+current list, in the browser's search, in its value lists and in a saved search. When iFinder's
+field list cannot be read, **+ Add filter** is not shown and the profile's own filters work as
+before. A saved search with a filter on an added field then cannot be read until the list is back.
+
 ### Sources panel
 
 The documents a turn's `iFinder_search`, `iFinder_getMetadata` and `iFinder_getContent` calls found
@@ -1128,7 +1152,8 @@ two classic failures:
 | `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` from a project's iFinder browser (when iFinder is configured; otherwise it returns `404 INTEGRATION_NOT_CONFIGURED` to everyone) or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | `400 VALIDATION_FAILED` with `errors[0].pointer: "/q"` in the project browser's search (`errors[0].code: QUERY_SYNTAX`; `"/filters"` when the browser searched without a query) | iFinder cannot parse the search query | Fix the query syntax (unbalanced quotes or parentheses, a bad field name) |
-| `400 VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET` in the project browser's search | A filter names a facet the search profile does not have (any more) | Reload the browser: it reads the profile's facets again |
+| `400 VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET` in the project browser's search | A filter names a facet the search profile does not have (any more), and iFinder's field list does not offer the field for **+ Add filter** either | Reload the browser: it reads the profile's facets and the field list again |
+| `400 VALIDATION_FAILED` with `errors[].code: TOO_MANY_ADDED_FIELDS` in the project browser's search | The filters name more than five fields that are not facets of the search profile | Remove an added filter group; the browser itself adds no more than five |
 | `400 INVALID_CURSOR` in the project browser's search | The "more hits" position belongs to another search or another user, or the search changed in between | Search again from the first page |
 | `400 VALIDATION_FAILED` with `errors[].code: NOT_WITH_DOCUMENT_IDS` in the project browser's search | The request restores a stored selection (`documentIds`) and also sends search terms, filters, a sort order or a page position; a restore takes none of them | Send the restore with `documentIds` alone (`profileId`, `projectId` and `lang` may come with it) |
 | `400 VALIDATION_FAILED` with `errors[].pointer: "/documentIds/<n>"` in the project browser's search | A stored document id breaks the id rule (whitespace, quotes, backslashes, parentheses, `\|`, control characters, more than 1024 characters) or is listed twice; `"/documentIds"` for none or more than 200 | Discard the stored selection and select the documents again |

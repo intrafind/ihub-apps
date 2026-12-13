@@ -16,6 +16,8 @@ each member's iFinder rights apply; one click links them all.
 - A filter group can leave its ticked values out: **Include · Exclude** beside, for example, **File
   type** turns "only PDFs" into "no PDFs", and the chip reads **File type: not PDF**. A saved search
   keeps the choice.
+- **+ Add filter** filters on a field the search profile does not show, such as **Region**, from
+  iFinder's list of fields; up to five per search. A saved search keeps these filters too.
 - **Cancel** in the browser's footer and a **✕** in the dialog's corner (on every tab of **Add
   documents**) close the dialog; with documents ticked, they ask first.
 
@@ -40,7 +42,8 @@ for the request, so an admin finds what happened.
 Projects count the items added and the reads that failed, with the reason
 (`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder browser counts its
 requests by outcome (`ihub.ifinder.browser.requests`) and their duration
-(`ihub.ifinder.browser.duration`). An admin sees whether
+(`ihub.ifinder.browser.duration`), and the filters added with **+ Add filter** by kind
+(`ihub.ifinder.browser.added_filters`). An admin sees whether
 users add iFinder content to projects, and whether a failed read comes from a missing grant, from
 iFinder, or from a timeout.
 

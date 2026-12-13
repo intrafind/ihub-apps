@@ -32,6 +32,7 @@ Six roles worked on it independently, from the same brief and the same code:
 | [16 Search screen polish](2026-12-12%2016%20Search%20screen%20polish.md) | UI/UX brief after the walkthrough review: one usage meter "Project limits" that fills to the binding quota and says near / full / over in words, and the result list as cards on a sunken list |
 | [17 Search screen polish test traceability](2026-12-12%2017%20Search%20screen%20polish%20test%20traceability.md) | The brief 16 implementation: which test proves which line, the decisions taken where the brief left a choice, how to run |
 | [18 Edit search dialog feedback](2026-12-13%2018%20Edit%20search%20dialog%20feedback.md) | Product owner feedback on Edit search: equal control heights, the full-height scope part, ✕ and Cancel, Cancel and Save search in the footer, the estimate budget from the default model |
+| [19 S14 test traceability](2026-12-13%2019%20S14%20test%20traceability.md) | Slice S14: "+ Add filter" on any field iFinder knows (E8, the five-field limit, added groups, the counter) and the two S13 review findings; which test proves which acceptance line, the decisions taken, what is left open |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they

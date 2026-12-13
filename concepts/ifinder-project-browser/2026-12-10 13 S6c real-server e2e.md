@@ -38,7 +38,7 @@ harness or a new client build.
 | What | File |
 | --- | --- |
 | Ports, users, the documents the specs use | `tests/config/ifinder-e2e-scenario.mjs` |
-| The stand-in's index: the contract corpus, one document restricted to Ada and the admin, `facetEntries` for the folder call | `tests/config/ifinder-e2e-corpus.mjs` (on `server/tests/helpers/ifinderSearchCorpus.js`) |
+| The stand-in's index: the contract corpus, one document restricted to Ada and the admin, `facetEntries` for the folder call, `mediaType` in the field catalog for "+ Add filter" | `tests/config/ifinder-e2e-corpus.mjs` (on `server/tests/helpers/ifinderSearchCorpus.js`) |
 | The stack: contents, stand-in, server, proxy, control port | `tests/config/ifinder-e2e-server.mjs` |
 | Playwright config, projects `root` and `subpath` | `tests/config/playwright.ifinder.config.js` |
 | The specs | `tests/e2e-ifinder/ifinder-browser-real.spec.js` |
@@ -178,6 +178,9 @@ The screens, by step (11 holds the states testers ask for):
 | `26-search-in-folder` | 19 | "hosting" inside Verträge: 3 results by relevance, the chip still on, the folder counts following the query. |
 | `27-phone-folder-tree` | 16 | 390 px: the Folder group first in the filter sheet, SharePoint open with Einkauf and Vertrieb indented under it. |
 | `28-filter-group-excluded` | 20 | S13: File type with "PDF" ticked, switched to Exclude: 79 of 143 results remain, the chip "File type: not PDF"; PDF stays ticked on top of its group without a count (iFinder no longer counts it); in the rail the switch wraps under the group's heading. |
+| `29-add-filter-popup` | 21 | S14: "+ Add filter" open below the profile's groups, "med" typed: one field left, "Media type" (the administrator's iFinder label) over its id `mediaType.keyword`; the popup is as wide as the filter column. |
+| `30-added-group-value-ticked` | 21 | S14: the added group "Media type" with "application/pdf" ticked: 63 of 143 results, the chip "Media type: application/pdf"; the group has the Include · Exclude switch and, next to it, its remove button. |
+| `31-added-group-removed` | 21 | S14: "Remove filter Media type" pressed: the group and its chip are gone, all 143 results are back, focus is on "+ Add filter". |
 
 What the journey does not show, because the UI does not offer it: selecting the document that is
 already in the project (its row is disabled and says "In project"; the review's "already in the
@@ -200,6 +203,12 @@ folder has subfolders, so every folder offers → until its answer comes back em
 `tests/config/ifinder-e2e-scenario.mjs`; the guard test checks them against the index. The
 walkthrough opens folders by their chevrons (a click on the name chooses the folder), the
 real-server test by keyboard.
+
+**Added filters (S14).** `suiteCorpus()` adds `mediaType` to the field catalog and gives it a
+label in the configuration's `translations` block ("Media type", "Medientyp"). So "+ Add filter"
+offers a field with values: every document has a media type (63 of 143 are `application/pdf`).
+The catalog's `languages` is offered too, but no document holds it, so its group stays empty.
+Without these two changes the walkthrough of step 21 would have no field worth ticking.
 
 A local container whose Playwright ffmpeg is not the version this Playwright expects cannot record
 ("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a

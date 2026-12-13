@@ -513,15 +513,18 @@ iHub product counters & gauges:
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
   `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
-  and sort orders, `search` for a search of the browser, `facet_values` for the values of one facet
+  and sort orders, `fields` for the fields **+ Add filter** offers for one profile
+  (`/api/integrations/ifinder/profiles/{profileId}/fields`), `search` for a search of the browser, `facet_values` for the values of one facet
   of the browser, `folder_children` for the children of one folder of a folder facet; a request to
   the facet route counts as `facet_values` until the facet is known to be a folder facet, so the
   refusals of the gate, the limiter, the profile check and an unknown facet stay `facet_values`) and
-  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
-  read, the configured default is offered; or a profile's own facets could not be used, the
-  fallback facets are answered), `invalid_query` (iFinder cannot parse the
+  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits; for `fields`, no field to add), `fallback` (the
+  user's profiles could not be read, the configured default is offered; or a profile's own facets
+  could not be used, the fallback facets are answered; or iFinder's field list could not be read,
+  so **+ Add filter** offers nothing), `invalid_query` (iFinder cannot parse the
   query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
-  browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  browser search may not use, a facet the profile does not list and **+ Add filter** does not
+  offer, or filters on more than five added fields), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
   user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
   its internal API answered 404 or "Invalid action", or the profile has no facet configuration of
@@ -549,6 +552,14 @@ iHub product counters & gauges:
   for that beyond the request's own outcome. No label, span
   attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
   profile, document or project id, a title, or how many ids a restore named
+- `ihub.ifinder.browser.added_filters` - counter of the filters on fields added with
+  **+ Add filter** in the iFinder browser's searches (plan S14), one per such filter, by
+  `ihub.ifinder.field_kind`: `terms` (values of a field) or `date` (a date range); anything else is
+  `other`. Counted once per search, when its first page is answered: a further page, a restore
+  and a refused search count nothing. A filter on one of the profile's own facets is not counted.
+  Never the field, its values, the profile or the user. It tells whether people use the feature;
+  the field list itself is read in the `retrieval ifinder` span with `ihub.retrieval.operation`
+  `fields` (cached for 10 minutes per iFinder address, shared with the profile configuration)
 - `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
   browser (`GET /api/integrations/ifinder/profiles/{profileId}`) answered with the fallback facets
   instead of the profile's own, by `ihub.ifinder.fallback_reason`: `forbidden` (iFinder refused

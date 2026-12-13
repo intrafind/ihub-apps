@@ -991,6 +991,13 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    readers hear the change. Unticking the last value removes the filter and the group includes
    again. A saved search keeps the choice, its offered name says **without PDF**, and **Edit
    search** shows the group on Exclude. Folder and date groups have no Exclude.
+   **+ Add filter**, below the last group, filters on a field the profile does not show, such as
+   **Region** or **Created**. It lists the fields of iFinder's index by name; type to narrow the
+   list, choose one with Enter or a click. The field becomes an open group at the end, with its
+   values (or date presets for a date field) and **Include · Exclude**. Its **×** button ("Remove
+   filter Region") removes the group and its filter. A search takes up to five added fields. The
+   groups stay while the dialog is open; a saved search keeps their filters, and **Edit search**
+   shows the groups again. Without iFinder's field list there is no **+ Add filter**.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has
@@ -1075,7 +1082,8 @@ changes its name and **For the AI** only.
 Each time the project is used, the stored filters are checked against the search profile and
 turned into the iFinder filter again, for the person asking; the profile must be one they may use.
 A filter on a facet the profile no longer has makes the item unavailable with *The filters of this
-iFinder search no longer fit its search profile*; it reads nothing until the search is edited.
+iFinder search no longer fit its search profile*; it reads nothing until the search is edited. A
+filter on a field added with **+ Add filter** fits as long as iFinder's field list offers the field.
 Two searches that differ only in their filters, order or number of documents are cached apart,
 per user.
 
@@ -1096,9 +1104,10 @@ The `ref` of an `ifinder-query` item, as the browser stores it and the API takes
 
 `filters` take the shape of the browser's search (`values`, optionally `exclude: true`; `range`
 with `from`/`to`; `node` for a folder); `sort` is `relevance`, `-modificationDate` or
-`modificationDate`. Adding a search whose filters name a facet the profile does not have is
-refused with `400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be
-asked for the profile's facets, the add is not refused; the first read checks them).
+`modificationDate`. A filter may also name a field that **+ Add filter** offers for the profile
+(at most five such fields). Adding a search whose filters name any other facet is refused with
+`400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be asked for the
+profile's facets or its field list, the add is not refused; the first read checks them).
 
 ### Adding web pages
 
