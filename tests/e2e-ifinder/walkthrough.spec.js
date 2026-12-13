@@ -243,7 +243,7 @@ async function addFromIFinder(page, d, projectId) {
   await d.shot({
     slug: '03-search-results',
     title: 'Search results',
-    description: `${TOTAL_HITS} results for "${QUERY}" as cards: the title, its folder path under it, a highlighted snippet, author, date and size; filters with counts on the left and the meter "Project limits" below.`
+    description: `${TOTAL_HITS} results for "${QUERY}" as cards: the title, its folder path under it, a highlighted snippet, author, date and size; filters with counts on the left and the meter "Project limits" below; the paging waits at the end of the list.`
   });
 
   // 4 · A filter.
@@ -455,7 +455,7 @@ async function keepAndEditSearch(page, d, projectId) {
   await d.shot({
     slug: '20-edit-search-restored',
     title: 'Edit search: the search restored',
-    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results; the meter below reads "6 of 6 items" and "Item limit reached", so the other rows say "The project takes no more documents".`
+    description: `"Edit search" opens the browser as "Edit search" in the bid, with the query "${QUERY}", the filter "PDF" ticked and its ${pdfCount} results; the meter below counts the search as replaced, "3 + 3 of 6 items" with "No room left after these", and the other rows say "The project takes no more documents".`
   });
 
   // 15 · Another filter, then save into the same item.
@@ -481,7 +481,7 @@ async function keepAndEditSearch(page, d, projectId) {
   await d.shot({
     slug: '21-edit-search-review',
     title: 'Edit search: the review',
-    description: `The review of the changed search: the filters "PDF" and "${EDITED_SOURCE}", ${editedCount} documents matching now, the project still uses the best ${KEPT_COUNT}, and the name is changed to "${EDITED_NAME}"; the meter still reads "6 of 6 items" and "Item limit reached", because the search keeps its ${KEPT_COUNT} items.`
+    description: `The review of the changed search: the filters "PDF" and "${EDITED_SOURCE}", ${editedCount} documents matching now, the project still uses the best ${KEPT_COUNT}, and the name is changed to "${EDITED_NAME}"; the meter reads "3 + 3 of 6 items" and "No room left after these": saving replaces the search's ${KEPT_COUNT} items, so it fits.`
   });
   await d.click(editReview.getByRole('button', { name: 'Save search', exact: true }));
   await expect(page.getByRole('dialog')).toBeHidden();
@@ -712,7 +712,7 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '11-phone-selection',
         title: 'Selection at phone width',
         description:
-          'At 390 px three PDFs are selected; the footer shows the meter "3 + 3 of 6 items" with "No room left after these", counts the selection and offers "Review and add (3)".'
+          'At 390 px three PDFs are selected; the two-row footer shows the meter "3 + 3 of 6 items" with "No room left after these", then "3 selected", the ⋮ button that holds View, Clear and Add now, and "Review and add (3)".'
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);

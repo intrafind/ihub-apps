@@ -152,7 +152,7 @@ The screens, by step (11 holds the states testers ask for):
 | --- | --- | --- |
 | `01-project-page` | 1 | The bid "Bid: City of Freiburg, IT services 2027" with two uploaded files and one iFinder document; the meter "Project limits" at "3 of 6 items · 212 B of 500 MB". |
 | `02-choose-search-profile` | 2 | "Add documents" → iFinder, the profile menu open (default "Verträge (SharePoint)" and two more). |
-| `03-search-results` | 3 | 143 results for "rahmenvertrag" as cards (title, folder icon and path under it, snippet with a bar on its left, author, date, size), the filters with counts, the meter below. |
+| `03-search-results` | 3 | 143 results for "rahmenvertrag" as cards (title, folder icon and path under it, snippet with a bar on its left, author, date, size), the filters with counts, the meter below; the paging ("Showing 1–20 of 143", "Load 20 more") sits at the end of the list. |
 | `04-filter-applied` | 4 | File type "PDF": 64 results, the filter as a chip. |
 | `05-selection` | 5 | Three PDFs selected; the bid's document says "In project"; the meter "3 + 3 of 6 items · 212 B of 500 MB", the three hatched, "No room left after these"; rows that no longer fit say "The project takes no more documents". |
 | `06-review` | 6 | The review: the three under their profile, the meter "3 + 3 of 6 items" and "No room left after these". |
@@ -160,7 +160,7 @@ The screens, by step (11 holds the states testers ask for):
 | `08-show-new-documents` | 8 | After "Show": the first new row, marked "New"; the meter red, "Item limit reached". |
 | `09-undo` | 9 | After "Undo": the three documents from before. |
 | `10-phone-filter-sheet` | 10 | 390 px: the filters as a bottom sheet, "PDF" ticked. |
-| `11-phone-selection` | 10 | 390 px: three selected; the footer holds the paging, the meter "3 + 3 of 6 items" with "No room left after these", the selection bar and "Review and add (3)". |
+| `11-phone-selection` | 10 | 390 px: three selected; the footer has two rows: the meter "3 + 3 of 6 items" with "No room left after these", then "3 selected", the ⋮ disclosure "More actions for the selection" (View, Clear, Add now) and "Review and add (3)". |
 | `12-partial-add-project-full` | 11 | "2 of 3 added": a colleague took the last place during the review; the row says "The project is full.". The outcome view has no meter. |
 | `13-document-no-longer-readable` | 11 | "2 of 3 added": iFinder took Ada's right to read one document during the review. |
 | `14-admin-editor-review` | 11 | The admin project editor (Admin > Projects): the same review for two documents; the meter "0 + 2 of 6 items · 0 B of 500 MB", no status line. |
@@ -169,8 +169,8 @@ The screens, by step (11 holds the states testers ask for):
 | `17-review-german` | 11 | The review step in German: "Projektlimits", "3 + 3 von 6 Elementen", "Danach ist kein Platz mehr frei". |
 | `18-keep-search-review` | 12 | "Keep this search" for "rahmenvertrag" with "PDF": 64 match now, the top 5, the best 3 (counts as 3 items, meter "3 + 3 of 6 items", "No room left after these"), the name "PDF in Verträge (SharePoint)". |
 | `19-kept-search-row` | 13 | The project's documents: the search as one row "iFinder search", "Linked", with the "Edit search" action (magnifier); the meter red at "6 of 6 items", "Item limit reached". |
-| `20-edit-search-restored` | 14 | "Edit search in Bid: …": the query, the "PDF" filter ticked and its 64 results, restored; the footer meter red at "6 of 6 items", so the rows say "The project takes no more documents". |
-| `21-edit-search-review` | 15 | "Edit this search": filters "PDF" and "SharePoint Einkauf", 50 match, still the best 3, the name changed by hand; the meter red at "6 of 6 items", "Item limit reached", although saving only replaces the search's 3 items. |
+| `20-edit-search-restored` | 14 | "Edit search in Bid: …": the query, the "PDF" filter ticked and its 64 results, restored; the footer meter counts the edited search as replaced: "3 + 3 of 6 items", "No room left after these"; the rows say "The project takes no more documents". |
+| `21-edit-search-review` | 15 | "Edit this search": filters "PDF" and "SharePoint Einkauf", 50 match, still the best 3, the name changed by hand; the meter "3 + 3 of 6 items" and "No room left after these", since saving replaces the search's 3 items. |
 | `22-edited-search-row` | 15 | The same row with the new name; still four rows and "6 of 6 items" ("Search saved." is announced to screen readers only). |
 | `23-folder-tree` | 16 | A browse of all 143 documents, newest first; the Folder group, first among the filters, open with SharePoint (99), Fileshare (33), Exchange (11) and "Counts include subfolders". |
 | `24-subfolders-open` | 17 | SharePoint and Einkauf open: Einkauf (61), Vertrieb (38) under SharePoint; Archiv (45), Verträge (9), Lieferantenbewertung (3), Planung (3), Organisation (1) under Einkauf, each level indented. |
@@ -204,6 +204,35 @@ A local container whose Playwright ffmpeg is not the version this Playwright exp
 ("Executable doesn't exist at …/ffmpeg-1013/ffmpeg-linux"). Point `PLAYWRIGHT_BROWSERS_PATH` at a
 folder that links the installed browsers and holds `ffmpeg-1013/ffmpeg-linux` → a system ffmpeg
 with `libvpx-vp9`; CI is not affected (`playwright install chromium` installs the matching one).
+
+## Results of the run with the polish fixes (2026-12-13)
+
+Run after merging `feat/ifinder-browser-polish` at 279ba29a28, which answers the notes of the run
+below: the paging ("Showing…", "Load 20 more", "Selection is kept…") moved to the end of the
+scrolling list, the cards are tighter, the phone footer has two rows with View, Clear and Add now
+behind a ⋮ disclosure ("More actions for the selection") below 640 px, and editing a kept search
+counts the search as replaced.
+
+- No assertion had to change. No spec clicks View, Clear or Add now, or "Load 20 more", and none
+  checks the meter's colour on screens 20 and 21.
+- Descriptions changed for 03 (the paging at the end of the list), 11 (the two-row footer with ⋮),
+  20 and 21 (the meter at "3 + 3 of 6 items" with "No room left after these", no longer red).
+- `npm run test:e2e:ifinder:walkthrough` with `CI=1`: `13 passed (4.6m)`; 27 screens, four clips:
+  the main clip 64.3 s, the Undo clip 15.4 s, the kept-search clip 59.9 s, the folders clip 41.8 s
+  (5.5 MB `.mp4`, 25 MB `.webm` in all); the chapters move by less than a second.
+- `npm run test:e2e:ifinder` with `CI=1`: `16 passed (43.3s)`.
+- `server/tests/e2e-ifinder-suite.test.js`: 7 of 7.
+- Seen in the screens:
+  - On the desktop about 4.5 cards fit above the fold (03); on 05 two of the three selected rows
+    are in view.
+  - At 390 px (11) the footer is two rows under the meter, and the list shows about one and a half
+    cards: the search box, "Filters (1)", "Select all shown", "Keep this search" and the filter
+    chip take the upper half of the screen.
+  - On "Edit search" (20) the footer still shows the selection bar for single documents ("0
+    selected", "Review and add (0)"), and the rows say "The project takes no more documents". The
+    text is right, since the edited search fills the room, but an edit of a search may not need the
+    selection bar at all.
+  - Dark mode (16) and German (17) read well.
 
 ## Results of the run with the search-screen polish (2026-12-12)
 
