@@ -38,3 +38,20 @@ export const SECONDARY_BUTTON_CLASS =
 /** A text button that reads like a link: View, Clear, Undo, Show more, Reset, Cancel. */
 export const LINK_BUTTON_CLASS =
   'rounded text-sm font-medium text-indigo-700 hover:underline disabled:opacity-60 pointer-coarse:min-h-11 dark:text-indigo-300'; // palette-ok: primary-700/primary-300 link text; no token has this pair (text-primary-fg is 4.48:1 on the dark amber note)
+
+/**
+ * The heights the controls of one row share, so that a select, an outlined and
+ * a filled button line up whatever their border or padding (a border adds 2 px
+ * to a padded button, a select draws its own box). The caller adds
+ * `inline-flex items-center` and the horizontal padding, no vertical padding.
+ * On a touch screen `pointer-coarse:min-h-11` of the button classes still
+ * raises every control of the row to 44 px together.
+ *
+ * - `toolbar`: the line above the results (Filters (n), Sort, Select all shown,
+ *   Keep this search).
+ * - `footer`: the footer's actions (Cancel, Review and add, Save search).
+ */
+export const CONTROL_HEIGHT_CLASS = Object.freeze({
+  toolbar: 'h-8',
+  footer: 'h-9'
+});

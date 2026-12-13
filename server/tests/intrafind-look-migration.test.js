@@ -60,7 +60,7 @@ describe('the snapshot of the stock values', () => {
     assert.equal(shippedUi().header.defaultColor, STOCK_HEADER_COLOR);
   });
 
-  it('leaves nothing to change in the shipped ui.json (iHub 6 defaults)', () => {
+  it('leaves nothing to change in the shipped ui.json (iHub 5.8 defaults)', () => {
     const { config, actions } = migrateUiToIntrafindLook(shippedUi());
     assert.deepEqual(actions, []);
     assert.deepEqual(config, shippedUi());

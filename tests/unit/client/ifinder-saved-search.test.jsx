@@ -68,6 +68,7 @@ const {
   maxResultsChoicesOf,
   sampleRequestOf,
   savedSearchRefOf,
+  searchLimitStateOf,
   startOfSavedSearch,
   storedMaxResultsOf
 } = require('../../../client/src/features/ifinder-browser/review/savedSearch');
@@ -367,7 +368,8 @@ describe('projectDestination: the search mode (S7)', () => {
     expect(destination.editing).toEqual({
       itemId: 's1',
       name: 'PDF in Verträge',
-      ref: edited.ref
+      ref: edited.ref,
+      weight: 20
     });
     expect(destination.searchRoom).toBe(16 + 20);
     await expect(
@@ -380,6 +382,58 @@ describe('projectDestination: the search mode (S7)', () => {
     });
     expect(save).toHaveBeenCalledWith({ ref: { query: '*', maxResults: 30 } });
     expect(result.kind).toBe('updated');
+  });
+});
+
+describe('searchLimitStateOf: where a search leaves the item limit', () => {
+  test('Given the best N against the room, then it fits below, is full at, and over above it', () => {
+    expect(searchLimitStateOf(10, 20)).toEqual({ state: 'fits', excess: 0 });
+    expect(searchLimitStateOf(20, 20)).toEqual({ state: 'full', excess: 0 });
+    expect(searchLimitStateOf(30, 20)).toEqual({ state: 'over', excess: 10 });
+    // No limit: always fits. No room at all: every document is over.
+    expect(searchLimitStateOf(100, Infinity)).toEqual({ state: 'fits', excess: 0 });
+    expect(searchLimitStateOf(3, 0)).toEqual({ state: 'over', excess: 3 });
+    expect(searchLimitStateOf(3, -2)).toEqual({ state: 'over', excess: 3 });
+  });
+});
+
+describe('projectDestination: the edited search weighs what the project snapshot says', () => {
+  const CAPTURED = {
+    id: 's1',
+    kind: 'ifinder-query',
+    name: 'PDF in Verträge',
+    ref: { query: '*', maxResults: 20 }
+  };
+  const CONFIG = { limits: { maxFiles: 22 } };
+
+  test('Given another editor lowered the search to 10 and the project reloaded, then the edit replaces 10, not the 20 captured when it started', () => {
+    const reloaded = {
+      id: 'prj_1',
+      name: 'Contracts',
+      usage: { items: 3, weight: 12 },
+      items: [{ ...CAPTURED, ref: { query: '*', maxResults: 10 } }]
+    };
+    const destination = buildProjectDestination({
+      project: reloaded,
+      config: CONFIG,
+      addItems: jest.fn(),
+      editSearch: { item: CAPTURED, save: jest.fn() }
+    });
+    expect(destination.editing.weight).toBe(10);
+    // 22 - 12 weighed, plus the 10 the save frees.
+    expect(destination.searchRoom).toBe(20);
+    // The edit itself still starts from the captured definition.
+    expect(destination.editing.ref).toEqual(CAPTURED.ref);
+  });
+
+  test('Given a snapshot that does not list the item, then the captured weight is used', () => {
+    const destination = buildProjectDestination({
+      project: { id: 'prj_1', name: 'Contracts', usage: { items: 3, weight: 22 }, items: [] },
+      config: CONFIG,
+      addItems: jest.fn(),
+      editSearch: { item: CAPTURED, save: jest.fn() }
+    });
+    expect(destination.editing.weight).toBe(20);
   });
 });
 
@@ -648,7 +702,11 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     await act(async () => {});
   };
 
-  function renderEditing() {
+  /** The edit's "Save search" in the footer: it opens the search review. */
+  const footerSave = () =>
+    within(screen.getByTestId('ifinder-footer')).getByRole('button', { name: 'Save search' });
+
+  function renderEditing({ config = CONFIG } = {}) {
     const save = jest.fn(async changes => ({ ...ITEM, ...changes }));
     const onAdded = jest.fn();
     const onClose = jest.fn();
@@ -661,7 +719,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       <IFinderItemTab
         projectId="prj_1"
         project={PROJECT}
-        config={CONFIG}
+        config={config}
         api={itemApi}
         onAdded={onAdded}
         onClose={onClose}
@@ -705,19 +763,132 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
   test('Given an unchanged edit, when Save search is pressed, then no PATCH is sent and the dialog closes without a reload', async () => {
     const { save, onAdded, onClose } = renderEditing();
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     expect(screen.getByRole('heading', { name: 'Edit this search' })).toHaveFocus();
     expect(screen.getByLabelText('Name in the project')).toHaveValue('Contracts in PDF');
     expect(screen.getByLabelText('Documents the project uses each time')).toHaveValue('20');
-    // The edited search's own 20 are freed: nothing more is pending.
-    expect(screen.getByTestId('ifinder-review-usage')).toHaveTextContent('22 of 100');
+    // The meter shows the project after the save: the search's own 20 are replaced, not added.
+    // An exact match: "22 + 20 of 100 items" would contain the text as well.
+    expect(
+      within(screen.getByTestId('ifinder-review-usage')).getByText('2 + 20 of 100 items')
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save search' }));
     await flush();
     expect(save).not.toHaveBeenCalled();
     expect(onAdded).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mockAnnounce).toHaveBeenCalledWith('Nothing changed.');
+  });
+
+  // UI brief 16 follow-up: a project at its limit, of which the edited search
+  // is 20. Saving replaces those 20; the meter must not read "Item limit reached".
+  const TIGHT = { limits: { maxFiles: 22 } };
+
+  test('Given a project at its item limit, when Edit search opens, then the footer meter counts the search as replaced ("2 + 20 of 22 items"), with no error', async () => {
+    renderEditing({ config: TIGHT });
+    await flush();
+    const meter = screen.getByTestId('project-usage');
+    expect(within(meter).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    expect(meter).toHaveTextContent('No room left after these');
+    expect(meter).not.toHaveTextContent('Item limit reached');
+    expect(meter).toHaveAttribute('data-state', 'full');
+  });
+
+  test('Given a project at its item limit, when the edited search is kept at 20, then the review meter fits; at 30 it is over by 8 and Save search is refused', async () => {
+    renderEditing({ config: TIGHT });
+    await flush();
+    fireEvent.click(footerSave());
+    await flush();
+    const usage = () => screen.getByTestId('ifinder-review-usage');
+    expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    expect(usage()).not.toHaveTextContent('Item limit reached');
+    expect(within(usage()).getByTestId('project-usage')).not.toHaveAttribute('data-state', 'over');
+    expect(screen.queryByTestId('ifinder-search-over')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
+      target: { value: '30' }
+    });
+    expect(within(usage()).getByText('2 + 30 of 22 items')).toBeInTheDocument();
+    expect(usage()).toHaveTextContent('10 items over the limit');
+    expect(within(usage()).getByTestId('project-usage')).toHaveAttribute('data-state', 'over');
+    expect(screen.getByTestId('ifinder-search-over')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save search' })).toBeDisabled();
+  });
+
+  test('Given the best N moves the project across a limit state, then the new state is said once; changes within a state say nothing', async () => {
+    renderEditing({ config: TIGHT });
+    await flush();
+    fireEvent.click(footerSave());
+    await flush();
+    const LIMIT_TEXTS = /fits in the project|No room left in the project|over the project's limit/;
+    const said = () =>
+      mockAnnounce.mock.calls.map(([text]) => text).filter(text => LIMIT_TEXTS.test(text));
+    // Opening at 20 (the last free place) says nothing about the limit.
+    expect(said()).toEqual([]);
+    const count = () => screen.getByLabelText('Documents the project uses each time');
+    const choose = value => fireEvent.change(count(), { target: { value } });
+    choose('10');
+    expect(said()).toEqual(['The search fits in the project.']);
+    choose('5');
+    expect(said()).toHaveLength(1);
+    choose('30');
+    expect(said().at(-1)).toBe("10 items over the project's limit.");
+    choose('50');
+    expect(said()).toHaveLength(2);
+    choose('20');
+    expect(said()).toEqual([
+      'The search fits in the project.',
+      "10 items over the project's limit.",
+      'No room left in the project after this search.'
+    ]);
+    // The visible status stays the meter's own.
+    expect(screen.getByTestId('ifinder-review-usage')).toHaveTextContent(
+      'No room left after these'
+    );
+  });
+
+  test('Given another editor lowered the search from 20 to 10 (usage 22 → 12), when the project reloads, then the meters use the 10 from the snapshot, not the 20 captured at the start', async () => {
+    const save = jest.fn();
+    const props = {
+      projectId: 'prj_1',
+      config: TIGHT,
+      api: {
+        addIFinderDocuments: api.addProjectItems,
+        addItem: jest.fn(),
+        errorMessage: error => error.message
+      },
+      onAdded: () => {},
+      onClose: () => {},
+      onCompactChange: () => {},
+      onDirtyChange: () => {},
+      onBusyChange: () => {},
+      editSearch: { item: ITEM, save }
+    };
+    const { rerender } = render(<IFinderItemTab {...props} project={PROJECT} />);
+    await flush();
+    const footerMeter = () =>
+      within(screen.getByTestId('ifinder-footer')).getByTestId('project-usage');
+    expect(within(footerMeter()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    const lowered = {
+      ...PROJECT,
+      usage: { items: 3, weight: 12, bytes: 0 },
+      items: [{ ...ITEM, ref: { ...ITEM.ref, maxResults: 10 } }]
+    };
+    rerender(<IFinderItemTab {...props} project={lowered} />);
+    await flush();
+    // 12 used, of which the search is 10: "2 + 10", not "0 + 20" (the captured 20 clamped to full).
+    expect(within(footerMeter()).getByText('2 + 10 of 22 items')).toBeInTheDocument();
+    expect(footerMeter()).not.toHaveAttribute('data-state', 'full');
+    // The review keeps the edit's own best N (20) and counts it on the 2 left: 22 of 22.
+    fireEvent.click(footerSave());
+    await flush();
+    const usage = () => screen.getByTestId('ifinder-review-usage');
+    expect(within(usage()).getByText('2 + 20 of 22 items')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
+      target: { value: '10' }
+    });
+    expect(within(usage()).getByText('2 + 10 of 22 items')).toBeInTheDocument();
   });
 
   test('Given another filter and 30 documents, when Save search is pressed, then the same item is changed with the whole new reference', async () => {
@@ -728,7 +899,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       jest.advanceTimersByTime(300);
     });
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     fireEvent.change(screen.getByLabelText('Documents the project uses each time'), {
       target: { value: '30' }
@@ -768,7 +939,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
       />
     );
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep this search' }));
+    fireEvent.click(footerSave());
     await flush();
     const before = api.searchIFinderDocuments.mock.calls.length;
     expect(screen.getByTestId('ifinder-search-open-query')).toBeInTheDocument();
