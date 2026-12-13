@@ -14,7 +14,13 @@ import logger from '../../utils/logger.js';
 import { withRetrievalSpan } from '../../telemetry/traces.js';
 import { networkErrorClass } from '../../telemetry/networkErrors.js';
 import { ifinderDocumentIdQuery, isIFinderDocumentId } from '../../utils/ifinderDocumentId.js';
-import { IFinderError, fromFailure, fromResponse } from './ifinder/IFinderError.js';
+import {
+  IFinderError,
+  fromFailure,
+  fromResponse,
+  isTransientFailure
+} from './ifinder/IFinderError.js';
+import { defaultProfileFor, fixedDefaultProfile, isAllowed } from './ifinder/defaultCandidates.js';
 
 /**
  * What a caller that passed something other than a document id needs to hear.
@@ -192,6 +198,18 @@ function logFailure(message, operation, error) {
 }
 
 /**
+ * Whether a facet entry's `value` is one a strict reading keeps: a string or a
+ * finite number, as the project browser's E3 accepts in a search's facet
+ * block (`hitView.js` `toFacetValueView`, which then judges the text).
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isFacetValue(value) {
+  return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value));
+}
+
+/**
  * Fields `getMetadata` asks for when the caller does not project its own.
  * Enough to answer "who wrote it, when, where is it, how do I open it"
  * without a content fetch; `id` is what follow-up calls pass.
@@ -288,6 +306,68 @@ class IFinderService {
   }
 
   /**
+   * The search profile a call that names none searches: the user's default in
+   * iHub's order (`ifinder/defaultCandidates.js`).
+   *
+   * The user's profile list is read through the same cached loader the picker
+   * uses (`iFinderSearchProfiles.getUserSearchProfiles`): a cold cache costs one
+   * read, which concurrent callers share and which stays cached for its TTL; a
+   * warm cache costs none. So a call without a profile (a project's title
+   * lookup, a workflow node or scheduled task without one, a download without a
+   * scope) picks the same profile on every run, whether or not the user opened
+   * the picker before.
+   *
+   * When the list cannot be read (iFinder down, no `fi_ifinder_allow`, no
+   * iFinder token), and for an anonymous caller, the order runs without it
+   * (the installation's `defaultSearchProfile`, or the app's default when
+   * offered). A 5xx, timeout or network failure is remembered for
+   * `TRANSIENT_FAILURE_TTL_MS` (30 s; a 403 for the loader's own 60 s), during
+   * which no read is made. It waits at most the list read's own deadline
+   * (`timeout`) and throws only when the caller's signal fired (the caller
+   * left; no search should follow). A fixed default (the app's pin, users may
+   * not change the profile, or a hidden picker) needs no list and reads none.
+   *
+   * @param {Object} [user]
+   * @param {Object} [options]
+   * @param {Object|null} [options.app] - the app whose pin and default apply
+   * @param {AbortSignal} [options.signal] - the caller's signal; when it fires
+   *   the wait ends and the order runs without the list
+   * @returns {Promise<string>}
+   */
+  async defaultSearchProfileFor(user, { app = null, signal } = {}) {
+    const cfg = this.getConfig();
+    const withoutList = () => defaultProfileFor({ cfg, app, profiles: null });
+    if (!user?.id || user.id === 'anonymous' || !cfg.baseUrl || fixedDefaultProfile(cfg, app)) {
+      return withoutList();
+    }
+    const listOf = {
+      user,
+      baseUrl: cfg.baseUrl,
+      application: cfg.searchProfileApplication || undefined
+    };
+    if (iFinderSearchProfiles.hasTransientFailure(listOf)) return withoutList();
+    try {
+      const profiles = await iFinderSearchProfiles.getUserSearchProfiles({
+        ...listOf,
+        timeout: cfg.timeout,
+        signal
+      });
+      return defaultProfileFor({ cfg, app, profiles });
+    } catch (error) {
+      // The caller went away: nobody waits for a search any more.
+      if (signal?.aborted) throw error;
+      if (isTransientFailure(error)) iFinderSearchProfiles.rememberTransientFailure(listOf);
+      // No profile id and no user on the line (plan 4.8, C21).
+      logger.debug('Could not read the search profiles of the user; using the configured default', {
+        component: 'IFinderService',
+        status: error?.status,
+        kind: error?.kind
+      });
+      return withoutList();
+    }
+  }
+
+  /**
    * Validate common parameters
    * @param {Object} user - User object
    * @param {string} chatId - Chat ID for tracking
@@ -319,6 +399,9 @@ class IFinderService {
   /**
    * Search for documents in iFinder
    * @param {Object} params - Search parameters
+   * @param {boolean} [params.logDocumentKeys=false] - Log the field names of
+   *   the first hit at info (`Metadata raw doc keys`, `Metadata empty keys`):
+   *   the diagnostic of `getMetadata`, which sets it. No other caller does.
    * @param {boolean} [params.queryLogging=true] - Whether iFinder writes the search
    *   to its query log. `false` sends `query_logging=disable`; leaving the parameter
    *   out would not do, since iFinder then logs the search.
@@ -383,6 +466,7 @@ class IFinderService {
     sort,
     filter,
     queryLogging = true,
+    logDocumentKeys = false,
     signal,
     progress = true
   }) {
@@ -392,7 +476,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || config.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // The search terms are content: neither the log nor the progress event
     // carries them, only their length. Nor does the line name the user (an
@@ -508,8 +592,10 @@ class IFinderService {
         });
       }
 
-      // Diagnostic logging for metadata queries (_id: lookups)
-      if (query.startsWith('_id:') && data.results?.length > 0) {
+      // Diagnostic logging for metadata lookups: only when the caller asks
+      // (`getMetadata`), not for every `_id:` query (a restore of the
+      // project browser, the title and existence checks of project items).
+      if (logDocumentKeys && data.results?.length > 0) {
         const rawDoc = data.results[0].document || {};
         const rawKeys = Object.keys(rawDoc);
         const emptyKeys = rawKeys.filter(k => {
@@ -624,7 +710,7 @@ class IFinderService {
             url: getFieldValue(doc, 'url'),
             deepLink: getFieldValue(doc, 'accessInfo.deepLink'),
             documentType: getFieldValue(doc, 'documentType'),
-            // Read by IFinderHandler.searchDocuments and the project item picker
+            // Read by IFinderHandler (the source loader)
             mimeType: getFieldValue(doc, 'mediaType'),
             content: getFieldValue(doc, 'content'),
             createdDate: getFieldValue(doc, 'createdDate'),
@@ -683,7 +769,7 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const config = this.getConfig();
-    const profileId = searchProfile || config.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
     // Track the action. Not the document id: a progress event goes to every
     // listener of the run's bus, and the id names a document of this user's.
@@ -869,6 +955,7 @@ class IFinderService {
       maxResults: 1,
       searchProfile,
       returnFields: projectedFields,
+      logDocumentKeys: true,
       queryLogging: false,
       signal,
       progress
@@ -956,9 +1043,19 @@ class IFinderService {
    * @param {string} [params.method] HTTP method, default GET.
    * @param {Object} [params.body]   JSON body for POST.
    * @param {AbortSignal} [params.signal]
+   * @param {boolean} [params.logFailures=true] - Log a refused request; false
+   *   when the caller logs the failure itself, once.
    * @returns {Promise<Object>} Parsed JSON response
    */
-  async _apiRequest({ path, user, label = 'iFinderApi', method = 'GET', body, signal }) {
+  async _apiRequest({
+    path,
+    user,
+    label = 'iFinderApi',
+    method = 'GET',
+    body,
+    signal,
+    logFailures = true
+  }) {
     const cfg = this.getConfig();
     const url = `${cfg.baseUrl.replace(/\/+$/, '')}${path}`;
     const authHeader = await authorizationHeaderFor(user);
@@ -976,11 +1073,13 @@ class IFinderService {
 
     if (!response.ok) {
       await discardBody(response);
-      logger.error('iFinder API request failed', {
-        component: 'IFinderService',
-        label,
-        status: response.status
-      });
+      if (logFailures) {
+        logger.error('iFinder API request failed', {
+          component: 'IFinderService',
+          label,
+          status: response.status
+        });
+      }
       throw fromResponse(label, response, label);
     }
 
@@ -1010,24 +1109,44 @@ class IFinderService {
    * @param {string} [params.schemaType] Schema type to describe. Only `document` exists today.
    * @param {string} [params.filterPrefix] Return only fields whose name starts with this prefix.
    * @param {AbortSignal} [params.signal]
+   * @param {boolean} [params.progress=true] - Emit the `ifinder_fields` progress event. An
+   *   interactive call (the project browser) has no run to report to: `false` emits nothing.
+   * @param {boolean} [params.logFailures=true] - Log a failure here; false when
+   *   the caller logs it itself, once (the project browser's field catalog).
    * @returns {Promise<Object>} { schemaType, totalFields, fields, filterable, aggregatable, sortable, fullTextSearchable }
    */
-  async getFields({ user, chatId, schemaType = 'document', filterPrefix, signal }) {
+  async getFields({
+    user,
+    chatId,
+    schemaType = 'document',
+    filterPrefix,
+    signal,
+    progress = true,
+    logFailures = true
+  }) {
     this.validateCommon(user, chatId);
 
     if (!isValidId(schemaType)) {
       throw new Error('Invalid schema type');
     }
 
-    emitToolProgress(chatId, {
-      phase: 'ifinder_fields',
-      data: { schemaType }
-    });
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_fields',
+        data: { schemaType }
+      });
+    }
 
     try {
       const cfg = this.getConfig();
       const path = cfg.endpoints.fields.replace('{schemaType}', encodeURIComponent(schemaType));
-      const data = await this._apiRequest({ path, user, label: 'iFinderFields', signal });
+      const data = await this._apiRequest({
+        path,
+        user,
+        label: 'iFinderFields',
+        signal,
+        logFailures
+      });
 
       const raw = data && typeof data === 'object' ? data : {};
       const prefix = typeof filterPrefix === 'string' && filterPrefix ? filterPrefix : null;
@@ -1073,7 +1192,8 @@ class IFinderService {
 
       return result;
     } catch (error) {
-      logger.error('Field catalog error', { component: 'IFinderService', error });
+      // By its facts only, and a caller that went away is not an error (plan 4.4).
+      if (logFailures) logFailure('Field catalog error', 'fields', error);
       this._handleError(error);
     }
   }
@@ -1100,7 +1220,22 @@ class IFinderService {
    * @param {string} [params.sort]         `count:desc` (default), `value:asc` or `value:desc`.
    * @param {string} [params.searchProfile]
    * @param {AbortSignal} [params.signal]
-   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }
+   * @param {boolean} [params.progress=true] - Emit the `ifinder_facet_values` progress event. An
+   *   interactive call (the project browser's E4) has no run to report to: `false` emits nothing.
+   * @param {boolean} [params.logFailures=true] - Log a failure here; false when the
+   *   caller logs it itself, once (the project browser's E4, through its error middleware).
+   * @param {boolean} [params.strict=false] - Read iFinder's answer strictly, as the project
+   *   browser's E3 reads the facet block of a search ({@link IFinderService#_strictFacetBlock}):
+   *   only the block whose `id` is `facet` (no other block in its place), only entries whose
+   *   `value` is a string or a finite number (no `key`, `label`, `'(unknown)'` or bare string in
+   *   its place), and `hasMore` only when `has_more` is `true`. The project browser's E4 passes
+   *   it, so it never offers a value the user could not pick; the AI tool and the native
+   *   connector keep the lenient reading ({@link IFinderService#_normaliseFacets}).
+   * @returns {Promise<Object>} { facet, searchProfile, query, totalValues, hasMore, values }.
+   *   `hasMore` is iFinder's `has_more`: the endpoint asks the engine for `size + 1`
+   *   values and says whether more than `size` came back (iFinder
+   *   `publicapi/FacetsController.java:68, 105`), so it is true exactly when the facet has
+   *   values beyond those answered.
    */
   async getFacetValues({
     facet,
@@ -1111,7 +1246,10 @@ class IFinderService {
     maxValues = 50,
     sort = 'count:desc',
     searchProfile,
-    signal
+    signal,
+    progress = true,
+    logFailures = true,
+    strict = false
   }) {
     if (!facet || typeof facet !== 'string') {
       throw new Error('facet parameter is required');
@@ -1119,13 +1257,15 @@ class IFinderService {
     this.validateCommon(user, chatId);
 
     const cfg = this.getConfig();
-    const profileId = searchProfile || cfg.defaultSearchProfile;
+    const profileId = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
 
-    emitToolProgress(chatId, {
-      phase: 'ifinder_facet_values',
-      message: facet,
-      data: { facet, searchProfile: profileId }
-    });
+    if (progress) {
+      emitToolProgress(chatId, {
+        phase: 'ifinder_facet_values',
+        message: facet,
+        data: { facet, searchProfile: profileId }
+      });
+    }
 
     try {
       const endpoint = cfg.endpoints.facets
@@ -1147,16 +1287,18 @@ class IFinderService {
         label: 'iFinderFacetValues',
         method: 'POST',
         body,
-        signal
+        signal,
+        logFailures
       });
 
-      const blocks = this._normaliseFacets(data);
-      const block = blocks.find(b => b.field === facet) ||
-        blocks[0] || { values: [], hasMore: false };
+      const block = strict
+        ? this._strictFacetBlock(data, facet)
+        : this._lenientFacetBlock(data, facet);
 
+      // Neither the facet nor the profile: the browser's facet id comes from its request path.
       logger.info('Fetched iFinder facet values', {
         component: 'IFinderService',
-        facet,
+        operation: 'facet_values',
         valueCount: block.values.length
       });
 
@@ -1169,7 +1311,8 @@ class IFinderService {
         values: block.values
       };
     } catch (error) {
-      logger.error('Facet values error', { component: 'IFinderService', facet, error });
+      // By its facts only, and a caller that went away is not an error (plan 4.4).
+      if (logFailures) logFailure('Facet values error', 'facet_values', error);
       this._handleError(error);
     }
   }
@@ -1187,17 +1330,24 @@ class IFinderService {
    * When iFinder cannot be asked (an older or restricted installation, a user
    * without `fi_ifinder_allow`), only the configured default is reported.
    *
+   * `defaultSearchProfile` is the profile a call that names none searches, in
+   * iHub's order (`ifinder/defaultCandidates.js`): the app's pin, the user's
+   * own iFinder choice, the app's default, the installation's default,
+   * iFinder's administrator default, the first offered. `isUserDefault` keeps
+   * iFinder's own mark.
+   *
    * @param {Object} params
    * @param {Object} params.user
    * @param {string} params.chatId
+   * @param {Object} [params.appConfig] - the chat's app: its pin comes first, its default after the user's choice
    * @param {AbortSignal} [params.signal]
    * @returns {Promise<Object>} { defaultSearchProfile, profiles, source }
    */
-  async listProfiles({ user, chatId, signal }) {
+  async listProfiles({ user, chatId, appConfig = null, signal }) {
     this.validateCommon(user, chatId);
 
     const cfg = this.getConfig();
-    const defaultProfile = cfg.defaultSearchProfile;
+    const configuredDefault = cfg.defaultSearchProfile;
 
     emitToolProgress(chatId, { phase: 'ifinder_profiles', data: {} });
 
@@ -1220,22 +1370,25 @@ class IFinderService {
       );
     }
 
-    // The admin allow-list narrows what is offered; the default always stays.
-    const allowed = profile =>
-      cfg.allowedSearchProfiles.length === 0 ||
-      cfg.allowedSearchProfiles.includes(profile.id) ||
-      profile.id === defaultProfile;
-    const profiles = (userProfiles || []).filter(allowed).map(profile => ({
-      id: profile.id,
-      name: profile.name,
-      isDefault: profile.id === defaultProfile,
-      isUserDefault: profile.isDefault
-    }));
-    if (!profiles.some(profile => profile.id === defaultProfile)) {
+    const defaultProfile = defaultProfileFor({ cfg, app: appConfig, profiles: userProfiles });
+    // The admin allow-list narrows what is offered; the configured default always stays.
+    const profiles = (userProfiles || [])
+      .filter(profile => isAllowed(cfg, profile.id))
+      .map(profile => ({
+        id: profile.id,
+        name: profile.name,
+        isDefault: profile.id === defaultProfile,
+        isUserDefault: profile.isDefault
+      }));
+    // Unshifted in turn, so the default ends up first.
+    for (const id of new Set([configuredDefault, defaultProfile])) {
+      if (profiles.some(profile => profile.id === id)) continue;
+      // Not in the user's list (or the list is unknown): flagged, so a model
+      // that searched it in vain can tell why.
       profiles.unshift({
-        id: defaultProfile,
-        name: defaultProfile,
-        isDefault: true,
+        id,
+        name: id,
+        isDefault: id === defaultProfile,
         isUserDefault: false,
         ...(userProfiles ? { available: false } : {})
       });
@@ -1432,6 +1585,54 @@ class IFinderService {
   }
 
   /**
+   * The block of `facet` in a facet payload, read leniently: the block of that
+   * field, else the first block, else none; values as
+   * {@link IFinderService#_normaliseFacets} reads them (`'(unknown)'` for an
+   * entry without a value). What the AI tool and the native connector get.
+   *
+   * @param {unknown} data - The answer of the facet endpoint.
+   * @param {string} facet - The facet asked for.
+   * @returns {{values: Array<{value: unknown, count: unknown}>, hasMore: boolean}}
+   */
+  _lenientFacetBlock(data, facet) {
+    const blocks = this._normaliseFacets(data);
+    return blocks.find(b => b.field === facet) || blocks[0] || { values: [], hasMore: false };
+  }
+
+  /**
+   * The block of `facet` in the public API's `FacetsResult`
+   * (`{ results: [{ id, type, has_more, values: [{ value, count }] }] }`),
+   * read as the project browser's E3 reads the facet block of a search
+   * (`browserSearch.js` `facetBlocks`):
+   *
+   * - only the block whose `id` is `facet`; none is no values, never another
+   *   facet's block in its place;
+   * - only entries whose `value` is a string or a finite number, kept with
+   *   their `count` as iFinder sent it; an entry without one is left out,
+   *   never read from `key` or `label` or offered as `'(unknown)'`;
+   * - `hasMore` only when `has_more` is `true`.
+   *
+   * @param {unknown} data - The answer of the facet endpoint.
+   * @param {string} facet - The facet asked for.
+   * @returns {{values: Array<{value: string|number, count: unknown}>, hasMore: boolean}}
+   *
+   * @example
+   * iFinderService._strictFacetBlock(
+   *   { results: [{ id: 'a', has_more: 'yes', values: [{ count: 3 }, { value: 'x', count: 1 }] }] },
+   *   'a'
+   * ); // { values: [{ value: 'x', count: 1 }], hasMore: false }
+   */
+  _strictFacetBlock(data, facet) {
+    const results = Array.isArray(data?.results) ? data.results : [];
+    const found = results.find(result => result?.id === facet);
+    if (!found) return { values: [], hasMore: false };
+    const values = (Array.isArray(found.values) ? found.values : [])
+      .filter(entry => isFacetValue(entry?.value))
+      .map(entry => ({ value: entry.value, count: entry.count }));
+    return { values, hasMore: found.has_more === true };
+  }
+
+  /**
    * Normalise a facet payload into `[{ field, values: [{value, count}], hasMore }]`.
    *
    * The public API answers with `FacetsResult` — `{ metadata, results: [{ id,
@@ -1545,11 +1746,13 @@ class IFinderService {
    * @param {Object} params.user - User object for authentication
    * @param {string} [params.searchProfile] - The search profile, already checked
    *   for this user (`connectors/ifinder/files.js` `checkedRef`)
+   * @param {AbortSignal} [params.signal] - The caller's signal: it ends the
+   *   read of the user's profile list (for the default) and the link search
    * @returns {Promise<string>} Relative URL like "internal-api/v2/docs?action=fetchdocument&id=<token>"
    * @throws {Error} with `noOriginal: true` when the document is found but iFinder offers no
    *   download link for it (a document of which iFinder keeps only the text)
    */
-  async resolveDocumentLink({ documentId, user, searchProfile }) {
+  async resolveDocumentLink({ documentId, user, searchProfile, signal }) {
     if (!documentId) {
       throw documentError('Document ID is required', 400);
     }
@@ -1564,7 +1767,7 @@ class IFinderService {
     const baseUrl = config.baseUrl.replace(/\/+$/, '');
     const authHeader = await authorizationHeaderFor(user);
 
-    const profile = searchProfile || config.defaultSearchProfile;
+    const profile = searchProfile || (await this.defaultSearchProfileFor(user, { signal }));
     const searchUrl =
       `${baseUrl}/internal-api/v2/search?` +
       new URLSearchParams({
@@ -1586,7 +1789,8 @@ class IFinderService {
     const response = await fetchIFinder('document_link', 'iFinderDocLink', searchUrl, {
       method: 'GET',
       headers: { Authorization: authHeader, Accept: 'application/json' },
-      timeout: config.timeout
+      timeout: config.timeout,
+      ...(signal ? { signal } : {})
     });
 
     if (!response.ok) {
@@ -1594,7 +1798,7 @@ class IFinderService {
       throw fromResponse('document_link', response, 'iFinder document link search');
     }
 
-    const data = await readJson('document_link', response);
+    const data = await readJson('document_link', response, signal);
 
     // The internal search API may return results under various keys — log for debugging
     logger.debug('Document link search response keys', {

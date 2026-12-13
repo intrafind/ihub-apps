@@ -405,8 +405,10 @@ project, size of one file and of one project, projects per user; see
    type one; it cannot be changed later), an optional description, **Who can use this project?**,
    the **instructions**, and, under **Category and tags (optional)**, a category and tags.
 2. **Create and add items** creates the project and opens its editor with the **Add item** dialog
-   already open: upload files, paste text, or add a web page, an iHub page, an iFinder document or
-   an iFinder search.
+   already open: upload files, paste text, or add a web page, an iHub page or documents from
+   iFinder (the same browser as in user projects, see
+   [Adding documents from iFinder](#adding-documents-from-ifinder); the editor reloads the items
+   afterwards and shows no **Undo**).
 3. Pin items that must always reach the model (see [Load in full or search](#load-in-full-or-search)):
    choose **Edit** on an item and set **For the AI** to *Pinned*. Preview the stored text, edit the
    text of an uploaded, written or migrated document, edit an item's name, refresh or remove an item
@@ -604,7 +606,9 @@ affected.
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
   (*Normal*, *Pinned* or *Not for AI*) in the item's **Edit** dialog, which also changes its name
-  (and, for a link item, what it points at). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
+  (and, for a web page or an iHub page, what it points at; an iFinder document keeps its
+  document: remove it and add the other one instead; a saved iFinder search changes its search
+  with **Edit search**, see [Saved iFinder searches](#saved-ifinder-searches)). The table marks a pinned or *Not for AI* document. **Used by** lists the apps, workflows and agents that link
   the project, and the settings are rows beside the items, each changed in a dialog.
 - `GET /api/admin/projects/_tokens` reports each admin project's size in tokens, items and bytes,
   together with the load-all budget (`loadAllBudgetTokens`) and the tool result budget. The app
@@ -932,15 +936,111 @@ A project page shows:
 ### Adding documents
 
 **Add documents** offers one tab per kind the installation allows: upload (several files, drag and
-drop), text, web page, iHub page, iFinder document or search, and OneDrive / SharePoint, Google
-Drive and Nextcloud through the cloud file browsers. The text of a picked cloud file is taken with
-your account; refresh the item later to take it again.
+drop), text, web page, iHub page, **iFinder**, and OneDrive / SharePoint, Google Drive and Nextcloud
+through the cloud file browsers. The text of a picked cloud file is taken with your account;
+refresh the item later to take it again.
 
-The iFinder document and search tabs have **Search in**: your iFinder search profiles, the same
-list the chat input offers (narrowed to `iFinder.allowedSearchProfiles`; not shown with a single
-profile or when users may not change it). A profile other than the default is stored with the item
-and the document is read in it. A smart collection holds document ids only, so its picker searches
-the default profile.
+#### Adding documents from iFinder
+
+The **iFinder** tab is a document browser. The dialog title then reads **Add documents to** and the
+project's name. An empty project also offers **Search iFinder**, which opens the dialog on this tab.
+
+1. **Search in** lists your iFinder search profiles, the same list the chat input offers (narrowed
+   to `iFinder.allowedSearchProfiles`; not shown with a single profile or when users may not change
+   it). Search with words, `"phrases"` or `author:name`, or leave the field empty to browse.
+2. **Filters** narrow the results by the profile's facets (source, file type, author, date); on a
+   phone they open as a sheet. **Sort** offers the profile's sort orders.
+   When the profile has a folder tree, its **Folder** group comes first: open a folder with its
+   arrow (→ on the keyboard) to see its subfolders, and click a folder (Enter) to show the documents
+   in it, with or without a search. iFinder does not say in advance which folders have subfolders,
+   so every folder has an arrow; one without subfolders loses it once opened. Without a search they
+   are sorted newest first, and the header
+   reads, for example, **37 documents in Hosting**. Counts include subfolders. The chosen folder is
+   a chip such as **In: SharePoint › … › Hosting**; remove the chip to leave the folder. When iFinder
+   cannot list the folders, the group is not shown and the other filters work as before.
+3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
+   eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
+   across pages and profiles, for this browser tab, and no more can be ticked than the project has
+   room for. Documents the project has already are marked **In project**.
+4. **Review and add (n)** shows the selection grouped by profile, the room left (**14 + 12 of 50**),
+   documents the project links already, and, in a shared project, that iFinder checks each member's
+   rights when a document is read. **Remove last n** drops what does not fit. **Add n documents**
+   links them in one request; each is stored with the profile it was found in and read in it.
+
+With one to three documents ticked and nothing to warn about, **Add now** (or Ctrl+Enter, ⌘+Enter
+on a Mac) adds them without the review.
+
+When some documents cannot be added, the review stays open: "9 of 12 added. 3 could not be added.",
+each row with its reason (the project is full, the document no longer exists, you can no longer open
+it, iFinder did not answer, …). **Retry failed (3)** sends those again; **Remove failed from
+selection** or **Done** ends the add. When iFinder cannot be reached at all, nothing is added, the
+selection is kept and **Try again** sends it again.
+
+After an add the dialog closes and the list says **12 documents added from iFinder** with **Undo**,
+**Show** and a close button. The message stays until you close it; **Undo** removes exactly the
+documents this add linked, and those rows say **New** until then. Closing the dialog with documents
+still ticked asks **Discard 12 selected documents?** first.
+
+A smart collection gets the same browser with all your profiles, since it stores document ids only:
+its review offers **Add to this collection** against the collection's limit (200 documents) and
+sends no profile. A linked iFinder document's reference is not edited; rename or remove the item
+instead.
+
+#### Saved iFinder searches
+
+Instead of documents, a project can keep a search: one item that reads the best documents of the
+search again each time the project is used, with the rights of the person asking. It is offered
+where the `ifinder-query` kind is on; a smart collection holds documents only.
+
+1. Search and filter in the browser as above, then press **Keep this search** above the results
+   (or **Keep this search instead** in the review of selected documents). What is kept is the
+   search on screen: its profile, query, filters and order.
+2. The review shows the search as chips, **143 documents match now.** with the top 5 (**Refresh
+   count** asks again), and **Documents the project uses each time**: the best 20 by default, 1 to
+   100. A search counts as that many items of the project (**Counts as 20 items of the project.**),
+   and the usage bar shows it; a search that does not fit says how many more fit.
+3. The name is made from the filters and the profile ("PDF · Word in Contracts", "iFinder search in
+   Contracts"), never from the query, because every member reads item names. Change it if you
+   like, then **Keep this search**.
+
+A search without a query is kept as `*`, newest first: it reads the documents the review showed.
+A date filter is kept as the dates it covered at that moment, so "Last 30 days" does not move
+along.
+
+**Edit search** on a saved search's row opens the dialog on the browser with the search's profile,
+query, filters and order and runs it. Change what you need, press **Keep this search**, and
+**Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
+change sends nothing. A search migrated from an iFinder source, whose query is the question asked
+in the chat, keeps that while the query field stays empty; its review says so and shows no count.
+The item's **Edit** dialog changes its name and **For the AI** only.
+
+Each time the project is used, the stored filters are checked against the search profile and
+turned into the iFinder filter again, for the person asking; the profile must be one they may use.
+A filter on a facet the profile no longer has makes the item unavailable with *The filters of this
+iFinder search no longer fit its search profile*; it reads nothing until the search is edited.
+Two searches that differ only in their filters, order or number of documents are cached apart,
+per user.
+
+The `ref` of an `ifinder-query` item, as the browser stores it and the API takes it:
+
+```json
+{
+  "query": "rahmenvertrag",
+  "searchProfile": "contracts",
+  "maxResults": 20,
+  "filters": [
+    { "facet": "application.keyword", "values": ["PDF", "Word"] },
+    { "facet": "modificationDate", "range": { "from": "2025-01-01" } }
+  ],
+  "sort": "-modificationDate"
+}
+```
+
+`filters` take the shape of the browser's search (`values`, optionally `exclude: true`; `range`
+with `from`/`to`; `node` for a folder); `sort` is `relevance`, `-modificationDate` or
+`modificationDate`. Adding a search whose filters name a facet the profile does not have is
+refused with `400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be
+asked for the profile's facets, the add is not refused; the first read checks them).
 
 ### Adding web pages
 
@@ -1431,7 +1531,7 @@ would go past it.
 
 | Key                         | Default             | Meaning                                                                                                  |
 | --------------------------- | ------------------- | -------------------------------------------------------------------------------------------------------- |
-| `limits.maxFiles`           | `100`               | Items per project, every kind counted. At most 200 (the document cap of an iFinder smart collection).    |
+| `limits.maxFiles`           | `100`               | Items per project, every kind counted. A saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. At most 200 (the document cap of an iFinder smart collection). |
 | `limits.maxFileBytes`       | `20971520` (20 MB)  | Size of one uploaded or picked file.                                                                     |
 | `limits.maxProjectBytes`    | `524288000` (500 MB) | Sum of the original file sizes in one project.                                                          |
 | `limits.maxProjectsPerUser` | `20`                | User projects one person may own; 0 or less means no limit. Admin projects do not count.                 |
@@ -1637,7 +1737,7 @@ changing it takes a content admin.
 | `POST`   | `/api/projects/:projectId/estimate`           | member    | Tokens of every document and the recommendation (prompt or search).                              |
 | `DELETE` | `/api/projects/:projectId`                    | owner     | Delete the project and its documents. For a smart collection, `?deleteCollection=true` deletes the collection in iFinder too. |
 | `GET`    | `/api/projects/:projectId/items`              | member    | The items.                                                                                       |
-| `POST`   | `/api/projects/:projectId/items`              | editor    | Add an item: multipart field `file` (plus `name`, `pinned`), or JSON `{ kind, ref, name?, pinned? }`, or `{ kind: "upload", text, name }`. Text kinds answer `202` while extracting, link kinds `201`. A smart collection takes `ifinder-document` only (also `{ items: [...] }`). |
+| `POST`   | `/api/projects/:projectId/items`              | editor    | Add an item: multipart field `file` (plus `name`, `pinned`), or JSON `{ kind, ref, name?, pinned? }`, or `{ kind: "upload", text, name }`. Text kinds answer `202` while extracting, link kinds `201`. A smart collection takes `ifinder-document` only. `{ items: [...] }` adds iFinder documents in one request (see below). |
 | `GET`    | `/api/projects/:projectId/items/:itemId`      | member    | One item; poll it while it extracts.                                                             |
 | `PATCH`  | `/api/projects/:projectId/items/:itemId`      | editor    | Change `name`, `pinned`, `excludedFromAi` ("Not for AI"; excludes `pinned`), and for a file from a website or a web page `refreshTtl` (seconds or `"never"`, `null` for the project's). Item answers carry `refresh`: the TTL that applies, where it comes from, and for a file `checkedAt` and `nextAt`. |
 | `DELETE` | `/api/projects/:projectId/items/:itemId`      | editor    | Remove the item. From a smart collection: the membership only.                                   |
@@ -1655,6 +1755,41 @@ changing it takes a content admin.
 | `GET`    | `/api/projects/:projectId/chats`              | member    | The chats in the project, newest first, a page at a time: `?filter=all`, `mine` or `others`; `limit` (default 20, at most 100) and `cursor`. Answers `{ items, nextCursor, total }`. |
 | `PATCH`  | `/api/chats/:chatId`                          | chat owner | `{ attachedProjectIds }` replaces the projects attached to the chat (new ones need the right to use them; `404` otherwise). |
 
+Every project in an answer, in a list too, carries `usage`:
+
+| Field    | What it is                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------ |
+| `items`  | How many items the project holds: the number the project cards show.                                         |
+| `weight` | What the items take of `limits.maxFiles`: a saved iFinder search counts as its results (`maxResults`, 10 when not set), every other item as one. Compare this with `maxFiles`, not `items`; the `QUOTA_FILES` checks and `details.used` use it. For a smart collection it equals `items`. |
+| `bytes`  | The original bytes of the project's documents, compared with `limits.maxProjectBytes`.                       |
+
+#### Adding iFinder documents in one request
+
+`POST /api/projects/:projectId/items` and `POST /api/admin/projects/:id/items` take a JSON body
+`{ "items": [{ "kind": "ifinder-document", "ref": { "documentId", "searchProfile"? } }] }` with 1 to
+200 entries. The caller needs the iFinder grant.
+
+- The batch is checked as a whole: one invalid entry, another kind or more than 200 entries answer
+  `400 VALIDATION_FAILED` with one `errors[]` entry per field (`pointer` such as
+  `/items/3/ref/documentId`), and nothing is written. A `name` sent with an entry is ignored.
+- iHub asks iFinder, with the caller's rights, which of the documents exist: one search per 50 ids,
+  kept out of iFinder's search log. The item is named after the title iFinder returns, else its file
+  name, else its id. A document iFinder does not return is skipped with `NOT_FOUND`; the entries of a
+  search profile the caller may not use are skipped with `INTEGRATION_SCOPE_NOT_ALLOWED`.
+- A document the project holds already, or that the batch names twice, is listed in
+  `alreadyMember` and added once.
+- The free room of the project is filled in the order of the batch; the rest is skipped with
+  `QUOTA_FILES`. With no room at all the answer is `413 QUOTA_FILES` (`details.limit`,
+  `details.used`) and nothing is written.
+- The answer is `201` with `Location: …/items` when something was added, otherwise `200`:
+  `{ items, added, alreadyMember, skipped }`, where `added` and `alreadyMember` hold document ids and
+  `skipped` holds `{ documentId, code }`.
+- The body must be JSON (`415 JSON_REQUIRED` otherwise), and a request from another site is refused
+  with `403 FORBIDDEN` unless its origin is on the CORS allow-list, as for the iFinder browser.
+
+On a smart collection the same body adds the documents to the collection in iFinder; a batch that
+would pass its 200-document cap is refused as a whole (`413 QUOTA_COLLECTION_DOCUMENTS`).
+
 The chat request (`POST /api/apps/:appId/chat/:chatId`) accepts `projectId`, the project the chat
 runs in (first turn; a different one later answers `PROJECT_MISMATCH`), and `projects`, projects
 attached to the chat for their documents only.
@@ -1664,9 +1799,6 @@ Picker helpers, needing the `projects` flag and a signed-in user:
 | Method | Path                                    | What it does                                                    |
 | ------ | --------------------------------------- | --------------------------------------------------------------- |
 | `GET`  | `/api/projects/pickers/pages`           | iHub pages you may read, with their languages.                  |
-| `GET`  | `/api/projects/pickers/ifinder/profiles` | Your iFinder search profiles, as the chat input offers them.   |
-| `GET`  | `/api/projects/pickers/ifinder/search`  | iFinder search with your rights; `?q=&profile=&limit=`. A profile outside the allow-list answers `403 INTEGRATION_SCOPE_NOT_ALLOWED`. |
-| `GET`  | `/api/projects/pickers/ifinder/metadata` | One iFinder document's metadata; `?documentId=&profile=`.      |
 | `POST` | `/api/projects/pickers/url/_check`       | Check a URL `{ url }` before adding it.                         |
 | `POST` | `/api/projects/pickers/url/_preview`    | The text a URL `{ url }` gives the model, before it is added.   |
 | `POST` | `/api/projects/pickers/url/_crawl`       | Pages of a site: `{ url, maxPages?, maxDepth?, samePath?, otherHostDocuments? }` (`otherHostDocuments`: also list documents on other hosts). |
@@ -1694,7 +1826,7 @@ Content admins, behind the `projects` flag. User projects are reachable by full 
 | `PUT`    | `/api/admin/projects/:id`                   | Replace the settings; items change through the item routes. Without `refreshTtl` the stored one stays. |
 | `PATCH`  | `/api/admin/projects/:id`                   | Change some settings, `refreshTtl` among them (`null` for the installation's).               |
 | `DELETE` | `/api/admin/projects/:id`                   | Delete; `PROJECT_IN_USE` with the dependencies while something links it.                    |
-| `POST`   | `/api/admin/projects/:id/items`             | Add an item, as in the user API.                                                            |
+| `POST`   | `/api/admin/projects/:id/items`             | Add an item, as in the user API; `{ items: [...] }` adds iFinder documents in one request, as the user API does, with the admin's iFinder rights. |
 | `PATCH`  | `/api/admin/projects/:id/items/:itemId`     | Change `name`, `pinned`, `excludedFromAi`, `refreshTtl` (a file from a website or a web page).                |
 | `DELETE` | `/api/admin/projects/:id/items/:itemId`     | Remove an item.                                                                             |
 | `POST`   | `/api/admin/projects/_move`                 | Move items into another admin project `{ sourceId, targetId, itemIds }`. Answers `{ transferred, failed, source, target }`; an item that cannot go is in `failed` with its code. |
