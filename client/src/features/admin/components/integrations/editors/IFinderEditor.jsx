@@ -58,6 +58,14 @@ const ADVANCED_KEYS = Object.freeze([
   'facetsEndpoint'
 ]);
 
+/**
+ * Install fields of the iFinder search page inside iHub (`/search`), shown
+ * in a section of their own with the definition's titles and help texts.
+ * The colours and the web UI address only matter once the page is on.
+ */
+const SEARCH_PAGE_KEY = 'searchUiEnabled';
+const SEARCH_PAGE_DETAIL_KEYS = Object.freeze(['searchUiColors', 'searchUiUrl']);
+
 /** The URL iHub would publish as its issuer, as `server/routes/wellKnown.js` derives it. */
 function detectedIssuer() {
   if (typeof window === 'undefined') return '';
@@ -76,7 +84,7 @@ function detectedIssuer() {
  * pair with the effective issuer and the iFinder settings to copy, the
  * private key, algorithm, lifetime, issuer, audience, scope and the user
  * identity sent to iFinder, or the token exchange settings); search profiles;
- * advanced paths and limits; who may use it; the actions.
+ * the search page inside iHub; advanced paths and limits; who may use it; the actions.
  *
  * **Test connection** runs the connector's diagnostics against the unsaved
  * values (`POST …/installed/ifinder/_test`) as the signed-in admin.
@@ -137,6 +145,20 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
     [definition]
   );
   const advancedFields = ADVANCED_KEYS.map(key => fieldByKey[key]).filter(Boolean);
+  const searchPageField = fieldByKey[SEARCH_PAGE_KEY];
+  const searchPageDetailFields = SEARCH_PAGE_DETAIL_KEYS.map(key => fieldByKey[key]).filter(
+    Boolean
+  );
+  const renderInstallField = field => (
+    <ConfigFieldInput
+      key={field.key}
+      field={field}
+      value={values[field.key] ?? ''}
+      onChange={value => setValue(field.key, value)}
+      language={lang}
+      error={errors[field.key]}
+    />
+  );
   const privateKeyField = fieldByKey.privateKeyRef;
 
   const setValue = (key, value) => setValues(prev => ({ ...prev, [key]: value }));
@@ -609,6 +631,20 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
           </div>
         </EditorSection>
 
+        {searchPageField && (
+          <EditorSection
+            id="ifinder-search-page"
+            title={t(`${K}.searchPageSection`, 'iFinder inside $t(product.nameShort)')}
+            description={t(
+              `${K}.searchPageSectionHelp`,
+              "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar."
+            )}
+          >
+            {renderInstallField(searchPageField)}
+            {values[SEARCH_PAGE_KEY] === true && searchPageDetailFields.map(renderInstallField)}
+          </EditorSection>
+        )}
+
         {advancedFields.length > 0 && (
           <EditorSection id="ifinder-advanced" title={t(`${K}.advancedSection`, 'Advanced')}>
             <button
@@ -623,16 +659,7 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
             </button>
             {showAdvanced && (
               <div id="ifinder-advanced-fields" className="space-y-3">
-                {advancedFields.map(field => (
-                  <ConfigFieldInput
-                    key={field.key}
-                    field={field}
-                    value={values[field.key] ?? ''}
-                    onChange={value => setValue(field.key, value)}
-                    language={lang}
-                    error={errors[field.key]}
-                  />
-                ))}
+                {advancedFields.map(renderInstallField)}
               </div>
             )}
           </EditorSection>

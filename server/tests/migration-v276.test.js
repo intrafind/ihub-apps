@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V276 specs — "iHub 6" moves contents/config/ui.json to the
+ * Migration V276 specs — iHub 5.8 moves contents/config/ui.json to the
  * IntraFind look (#4229). The rules themselves are tested row by row in
  * intrafind-look-migration.test.js; this file tests the migration around
  * them: it runs only with a ui.json, writes only when something changes,
@@ -18,7 +18,7 @@ import { description, precondition, up, version } from '../migrations/V276__intr
 
 const UI = 'config/ui.json';
 
-/** The 5.x shipped theme (server/defaults/config/ui.json before iHub 6). */
+/** The 5.x shipped theme (server/defaults/config/ui.json before iHub 5.8). */
 const RELEASE_THEME = {
   primaryColor: '#4f46e5',
   primaryDark: '#4338ca',
@@ -168,7 +168,7 @@ describe('V276 intrafind_look', () => {
     assert.deepEqual(await readUi(), first);
   });
 
-  it('leaves the shipped iHub 6 defaults as they are', async () => {
+  it('leaves the shipped iHub 5.8 defaults as they are', async () => {
     const defaults = JSON.parse(
       await fs.readFile(
         path.join(import.meta.dirname, '..', 'defaults', 'config', 'ui.json'),

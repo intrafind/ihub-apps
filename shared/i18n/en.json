@@ -5159,6 +5159,8 @@
           "jwtSubjectTemplateHelp": "Placeholders: ${user.email}, ${user.username}, ${user.domain}, ${user.id}, ${user.name}.",
           "searchSection": "Search profiles",
           "searchSectionHelp": "Which iFinder search profile a chat searches, and which ones users may pick.",
+          "searchPageSection": "iFinder inside $t(product.nameShort)",
+          "searchPageSectionHelp": "iFinder's own search page at /search, next to the $t(product.nameShort) sidebar. Users whose groups may use iFinder find it as Document search in the sidebar.",
           "defaultSearchProfile": "Default search profile",
           "defaultSearchProfileHelp": "The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.",
           "allowedSearchProfiles": "Search profiles users may pick",
@@ -13028,6 +13030,7 @@
       "titleDocuments": "Add documents",
       "toProject": "to {{name}}",
       "titleEditSearch": "Edit search",
+      "editSearchHint": "Change the words, the scope or the filters. Save search replaces the saved search; the project keeps it up to date.",
       "inProject": "in {{name}}"
     },
     "chatBar": {
@@ -13338,15 +13341,26 @@
     },
     "usage": {
       "bytesOf": "{{used}} of {{limit}}",
-      "items": "Items",
       "itemsOf": "{{used}} of {{limit}}",
       "itemsPending": "{{used}} + {{pending}}",
       "itemsPendingOf": "{{used}} + {{pending}} of {{limit}}",
-      "itemsPendingOfOver": "{{used}} + {{pending}} of {{limit}} (over the limit)",
       "pendingValueText": "{{used}} added, {{pending}} selected, limit {{limit}}",
-      "pendingValueTextOver": "{{used}} added, {{pending}} selected, limit {{limit}} exceeded",
-      "storage": "Storage",
-      "documents": "Documents"
+      "documents": "Documents",
+      "limits": "Project limits",
+      "itemsOfUnit_one": "{{used}} of {{count}} item",
+      "itemsOfUnit_other": "{{used}} of {{count}} items",
+      "itemsPendingOfUnit_one": "{{used}} + {{pending}} of {{count}} item",
+      "itemsPendingOfUnit_other": "{{used}} + {{pending}} of {{count}} items",
+      "statusNearItems_one": "Nearly full: {{count}} item left",
+      "statusNearItems_other": "Nearly full: {{count}} items left",
+      "statusNearStorage": "Nearly full: {{free}} storage left",
+      "statusFullPending": "No room left after these",
+      "statusFullItems": "Item limit reached",
+      "statusFullStorage": "Storage limit reached",
+      "statusLinksFit": "; linked iFinder documents still fit",
+      "statusOverItems_one": "{{count}} item over the limit",
+      "statusOverItems_other": "{{count}} items over the limit",
+      "statusOverStorage": "Storage limit exceeded"
     },
     "estimate": {
       "button": "Estimate tokens",
@@ -13355,7 +13369,8 @@
       "hint": "Loads every document, counts its tokens and recommends what goes into the prompt.",
       "failed": "The estimate could not be made.",
       "total": "~{{tokens}} tokens in total",
-      "budget": "{{percent}} % of the {{budget}} tokens a prompt may load in full",
+      "budgetModel": "{{percent}} % of the {{budget}} tokens {{model}} (the default model) loads in full",
+      "budgetPlatform": "{{percent}} % of the {{budget}} tokens a prompt may load in full (platform limit)",
       "minContext": "A model needs a context window of about {{tokens}} tokens to load it in full (the prompt takes at most 40 % of it).",
       "approximate": "An estimate: the model counts its own tokens, within about 10–20 %.",
       "recommendation": {
@@ -14663,7 +14678,8 @@
       "forQueryInProfile_other": "{{count, number}} results for \"{{query}}\" in {{profile}}",
       "allInProfile_one": "{{count, number}} document in {{profile}}",
       "allInProfile_other": "{{count, number}} documents in {{profile}}",
-      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview."
+      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview.",
+      "keyboardHintBrowse": "Arrow keys move, Enter opens the preview."
     },
     "fileTypes": {
       "pdf": "PDF",
@@ -14727,12 +14743,14 @@
       "undo": "Undo",
       "review": "Review and add ({{count}})",
       "addNow": "Add now",
+      "more": "More actions for the selection",
       "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
       "announceSelected_one": "Selected. {{count}} document selected.",
       "announceSelected_other": "Selected. {{count}} documents selected.",
       "announceDeselected_one": "Removed from selection. {{count}} document selected.",
       "announceDeselected_other": "Removed from selection. {{count}} documents selected.",
       "pageCapped": "Selected {{selected}} of {{total}}; the project is full.",
+      "announceFull": "No room left in the project.",
       "restore_one": "Restore your selected document?",
       "restore_other": "Restore your {{count}} selected documents?",
       "restoreAction": "Restore",
@@ -14875,6 +14893,10 @@
       "usesBest_other": "The project uses the best {{count}} each time it is asked.",
       "searchCounts_one": "Counts as {{count}} item of the project.",
       "searchCounts_other": "Counts as {{count}} items of the project.",
+      "limitFits": "The search fits in the project.",
+      "limitFull": "No room left in the project after this search.",
+      "limitOver_one": "{{count}} item over the project's limit.",
+      "limitOver_other": "{{count}} items over the project's limit.",
       "searchOver": "Only {{room}} more fit in this project. Let the project use fewer documents.",
       "nameLabel": "Name in the project",
       "nameHint": "Everyone who can open the project sees this name.",
@@ -14884,6 +14906,9 @@
       "submitSearch": "Keep this search",
       "saveSearch": "Save search",
       "saveFailed": "The search could not be saved. Please try again."
+    },
+    "editSearch": {
+      "save": "Save search"
     },
     "outcome": {
       "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",

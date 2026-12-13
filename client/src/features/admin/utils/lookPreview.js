@@ -48,11 +48,11 @@ export function draftLook(theme) {
   return parseLook(theme?.look) ?? DEFAULT_LOOK;
 }
 
-/** The `theme.lookSetBy` value of a Classic look the iHub 6 upgrade chose (V276). */
+/** The `theme.lookSetBy` value of a Classic look the iHub 5.8 upgrade chose (V276). */
 export const LOOK_SET_BY_MIGRATION = 'migration';
 
 /**
- * Whether Theme & styles suggests the IntraFind look: the upgrade to iHub 6
+ * Whether Theme & styles suggests the IntraFind look: the upgrade to iHub 5.8
  * put the install on Classic because of its custom CSS (`theme.lookSetBy:
  * 'migration'`, written by V276), and no admin has picked a look since. A
  * Classic look an admin chose gets no note.
