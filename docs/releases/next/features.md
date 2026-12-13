@@ -13,9 +13,11 @@ each member's iFinder rights apply; one click links them all.
 - After adding, a message offers **Undo** until you close it, and the new rows say **New**.
 - An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
 - Smart collections use the same browser, with all your search profiles.
-- A filter group can leave its ticked values out: **Include · Exclude** beside, for example, **File
-  type** turns "only PDFs" into "no PDFs", and the chip reads **File type: not PDF**. A saved search
-  keeps the choice.
+- A filter group can leave its ticked values out: the **Exclude (is not)** button in the header of,
+  for example, **File type** turns "only PDFs" into "no PDFs"; the heading then shows **not**, PDF
+  is struck through, and the chip reads **File type: not PDF**. The **Folder** group can be
+  excluded the same way: **Not in: SharePoint › Einkauf** shows everything outside that folder. A
+  saved search keeps the choice.
 - **+ Add filter** filters on a field the search profile does not show, such as **Region**, from
   iFinder's list of fields; up to five per search. A saved search keeps these filters too.
 - **Cancel** in the browser's footer and a **✕** in the dialog's corner (on every tab of **Add
