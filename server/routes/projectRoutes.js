@@ -1012,7 +1012,9 @@ export default function registerProjectRoutes(app) {
 
   // Load every document, count its tokens and say whether the text belongs
   // in the prompt; the same estimate as the admin page, for a project the
-  // caller may use.
+  // caller may use. The budget is that of a model the caller may use: the
+  // permitted default, else the first permitted model (as `RequestBuilder`
+  // picks one), never a model their groups exclude.
   app.post(
     route('/:projectId/estimate'),
     ...gate,
@@ -1020,11 +1022,12 @@ export default function registerProjectRoutes(app) {
     projectAccessRequired('use'),
     async (req, res) => {
       const settings = projectSettings(configCache.getPlatform() || {});
+      const permittedModels = (await configCache.getModelsForUser(req.user))?.data;
       res.json(
         await estimateProject(req.project, {
           user: req.user,
           language: req.user?.language || 'en',
-          ...estimateBudgetOf(configCache.getModels()?.data, settings),
+          ...estimateBudgetOf(permittedModels, settings, { firstAsFallback: true }),
           toolResultBudgetTokens: RESULT_BUDGET_TOKENS
         })
       );
