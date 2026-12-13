@@ -12,6 +12,7 @@ import { isPersonalKeyExpired, isPersonalKeysEnabled } from '../utils/personalAp
 import { isCurrentKeyGeneration } from '../utils/oauthTokenService.js';
 import { ownerUserState, resolveTokenUser, userRecordState } from '../utils/tokenUser.js';
 import { verifyJwt, decodeJwt } from '../utils/tokenService.js';
+import { currentExternalGroups, currentLocalGroups } from '../utils/sessionGroups.js';
 import { recordAuthEvent } from '../telemetry/metrics.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
@@ -687,13 +688,15 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
             return refuseUser(userRecord, 'local', userId);
           }
 
-          // User exists and is active, create user object from token
+          // User exists and is active, create user object from token. The
+          // groups come from the record, so a group an admin takes away or
+          // grants applies from the next request (utils/sessionGroups.js).
           user = {
             id: userId,
             username: decoded.username || userId,
             name: decoded.name || decoded.username || userId,
             email: decoded.email || '',
-            groups: decoded.groups || [],
+            groups: currentLocalGroups(userRecord, platform.auth),
             authMode: 'local',
             // The provider the token was minted for; the admin lockout guard
             // (utils/adminGuards.js) keeps this route open.
@@ -744,7 +747,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.preferred_username || decoded.sub,
           name: decoded.name || decoded.given_name || decoded.username,
           email: decoded.email || '',
-          groups: decoded.groups || [],
+          groups: currentExternalGroups(decoded, userRecord),
           authMode: 'oidc',
           authProvider: decoded.authProvider,
           timestamp: Date.now()
@@ -777,7 +780,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.sub,
           name: decoded.name || decoded.displayName || decoded.username,
           email: decoded.email || decoded.mail || '',
-          groups: decoded.groups || [],
+          groups: currentExternalGroups(decoded, userRecord),
           // Minted by loginLdapUser when the provider has a NetBIOS domain
           // configured or detected. Needed here for the iFinder
           // `domain\\username` subject, which is otherwise only resolvable on
@@ -811,7 +814,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.userPrincipalName,
           name: decoded.name || decoded.displayName || decoded.username,
           email: decoded.email || decoded.userPrincipalName,
-          groups: decoded.groups || [],
+          groups: currentExternalGroups(decoded, userRecord),
           authMode: 'teams',
           authProvider: decoded.authProvider,
           timestamp: Date.now()
@@ -840,7 +843,7 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
           username: decoded.username || decoded.id,
           name: decoded.name || decoded.username || decoded.id,
           email: decoded.email || '',
-          groups: decoded.groups || [],
+          groups: currentExternalGroups(decoded, userRecord),
           authMode: 'ntlm',
           authProvider: decoded.authProvider,
           domain: decoded.domain,
