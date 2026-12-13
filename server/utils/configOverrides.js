@@ -255,7 +255,7 @@ const reportedUnknownFeatureVariables = new Set();
 /**
  * Logs one warning for an `IHUB_FEATURES__<ID>` variable whose id is not a
  * registered feature, such as the removed `IHUB_FEATURES__INTRAFIND_LOOK`
- * (iHub 6). Such a variable has no effect. Each variable is reported once per
+ * (iHub 5.8). Such a variable has no effect. Each variable is reported once per
  * process, and in a cluster only by the first worker (`WORKER_INDEX` 0). The
  * line names the variable only, never its value.
  *

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect, request as playwrightRequest } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
+import AxeBuilder from './helpers/axe.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/commandMenu.js';

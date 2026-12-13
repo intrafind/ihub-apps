@@ -325,7 +325,7 @@ describe('generateThemeCSS: an imported iFinder theme (#4222)', () => {
     assert.match(css, /--if-link: #0052cc;/);
   });
 
-  it('applies the import without any switch (iHub 6)', () => {
+  it('applies the import without any switch (iHub 5.8)', () => {
     const theme = { imported: imported({ '--if-primary': '#0060a0', '--if-link': '#0052cc' }) };
     assert.match(generateThemeCSS(theme), /#0060a0/);
   });

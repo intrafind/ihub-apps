@@ -23,6 +23,7 @@
  * `results.inFolder`) are checked in English and German by
  * `ifinder-browser-i18n.test.jsx` (literal scan and the frontend.md 1.15 table).
  */
+import { useLayoutEffect } from 'react';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
 jest.mock('react-i18next', () => {
@@ -1111,6 +1112,38 @@ describe('the folder tree: memory', () => {
     await flush();
     expect(treeCalls()).toHaveLength(TREE_CACHE_LIMIT + 2);
     expect(treeCalls().at(-1).q).toBe('q0');
+  });
+
+  test('Given the top level answers after the render that marked it loading was committed but before its effects ran, then it is not asked again', async () => {
+    // The order CI met under load: the answer arrives between the commit of
+    // `started` and that commit's passive effects. A layout effect runs in that
+    // window, so the answer is delivered from one, synchronously.
+    const page = { items: [{ value: 'SharePoint', label: 'SharePoint', count: 99 }] };
+    let deliver = null;
+    api.searchIFinderFacetValues.mockImplementationOnce(() => ({
+      then(onAnswer) {
+        deliver = () => onAnswer(page);
+      }
+    }));
+    const { result } = renderHook(
+      props => {
+        const tree = useIFinderFolderTree(props);
+        useLayoutEffect(() => {
+          if (tree.rootStatus === 'loading' && deliver) {
+            const answer = deliver;
+            deliver = null;
+            answer();
+          }
+        });
+        return tree;
+      },
+      { initialProps: propsOf('') }
+    );
+    act(() => result.current.activate());
+    await flush();
+
+    expect(treeCalls()).toHaveLength(1);
+    expect(result.current.levelOf([]).items).toEqual(page.items);
   });
 
   test('withCappedEntry keeps the newest entries, moves a set key to the end, never drops a kept key, and copies the map', () => {
