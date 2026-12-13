@@ -128,6 +128,52 @@ export function smartCollectionIdOf(project) {
  */
 export const MAX_FILES_CEILING = 200;
 
+/**
+ * The hits a saved iFinder search (`ifinder-query`) reads when its reference
+ * names no `maxResults`: the default of the tool and the reader.
+ */
+export const DEFAULT_IFINDER_QUERY_RESULTS = 10;
+
+/**
+ * How much of a project's item limit (`limits.maxFiles`) one item takes
+ * (D-4, "a saved search counts as its hits"): a saved iFinder search counts as
+ * the documents it reads (`ref.maxResults`, {@link DEFAULT_IFINDER_QUERY_RESULTS}
+ * when unset), every other item as one. The one rule of every quota check:
+ * adding, uploading, importing, moving or copying an item, creating an admin
+ * project with items, and pointing a saved search at more hits.
+ *
+ * A project that holds more than its limit after this rule came in keeps every
+ * item; only what would add weight is refused.
+ *
+ * @param {{kind?: string, ref?: {maxResults?: unknown}}|null|undefined} item - A
+ *   stored item or an item to add (`{ kind, ref }`).
+ * @returns {number} a whole number of at least 1
+ *
+ * @example
+ * itemQuotaWeight({ kind: 'ifinder-query', ref: { maxResults: 20 } }); // 20
+ * itemQuotaWeight({ kind: 'ifinder-query', ref: {} });                 // 10
+ * itemQuotaWeight({ kind: 'upload' });                                  // 1
+ */
+export function itemQuotaWeight(item) {
+  if (item?.kind !== 'ifinder-query') return 1;
+  const results = Number(item.ref?.maxResults);
+  return Number.isInteger(results) && results >= 1 ? results : DEFAULT_IFINDER_QUERY_RESULTS;
+}
+
+/**
+ * The share of the item limit a list of items takes: the sum of their
+ * {@link itemQuotaWeight}s.
+ *
+ * @param {Array<Object>|null|undefined} items
+ * @returns {number}
+ *
+ * @example
+ * quotaWeightOf(project.items); // 85
+ */
+export function quotaWeightOf(items) {
+  return (items || []).reduce((sum, item) => sum + itemQuotaWeight(item), 0);
+}
+
 /** Most members one project may carry. */
 export const MAX_MEMBERS = 100;
 

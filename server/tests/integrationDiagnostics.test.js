@@ -17,7 +17,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import jwt from 'jsonwebtoken';
 import { FetchError } from 'node-fetch';
-import { withHostOnlyMessage } from '../utils/httpConfig.js';
+import { withHostOnlyMessage } from '../utils/urlForLog.js';
 import {
   DiagnosticsReport,
   STATUS,

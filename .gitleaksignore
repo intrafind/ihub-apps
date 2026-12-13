@@ -42,3 +42,8 @@ c8d7622c449445d778c9fd2c62be3ac52a469084:server/tests/app-unpublished-access.tes
 # (needsAttention.test.js) in a commit already pushed, which cannot be
 # rewritten. The line itself now carries a `gitleaks:allow` comment.
 b99baca5a45102a3ccea53acad374504ec6388f6:server/tests/run/needsAttention.test.js:generic-api-key:42
+
+# A privacy sentinel, not a secret: the test constant SECRET in an E4
+# validation test (ifinderBrowserRoutes.facets.test.js) of a commit already
+# pushed on the S4a stack. The line itself is now named SENTINEL.
+aec64725af4cff71f3ac076c610b8d5b5f115202:server/tests/ifinderBrowserRoutes.facets.test.js:generic-api-key:497

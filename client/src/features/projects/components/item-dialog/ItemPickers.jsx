@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import { formatBytes } from '../../../admin/utils/systemResourcesFormat';
-import { localizedText, textOf, uploadAccept } from '../../utils/projectItems';
+import { localizedText, uploadAccept } from '../../utils/projectItems';
 import { withZipAccept } from '../../utils/projectImport';
 import { HINT_CLASS, INPUT_CLASS, LABEL_CLASS, SECONDARY_BUTTON } from './dialogStyles';
 import SiteCrawlPanel from './SiteCrawlPanel';
@@ -13,7 +13,7 @@ import UrlPreviewPanel from './UrlPreviewPanel';
 
 /**
  * The pickers of the "Add item" dialog, one per picker type of spec 1 §4.1
- * (`upload`, `url`, `page`, `ifinder`) plus the pasted-text tab. Each one
+ * (`upload`, `url`, `page`) plus the pasted-text tab; the `ifinder` tab is the iFinder browser. Each one
  * only edits the dialog's draft; the dialog builds and sends the request.
  *
  * @module features/projects/components/item-dialog/ItemPickers
@@ -360,327 +360,15 @@ export function PagePicker({ draft, update, pages }) {
 }
 
 /**
- * The iFinder search profiles the caller may search in, loaded once; null while
- * loading or without a loader, `{profiles: []}` when they could not be read.
- *
- * @param {(() => Promise<Object>)|undefined} fetchProfiles
- * @returns {{profiles: Array<{id: string, name: string}>, defaultProfile: string|null,
- *   fixed: boolean}|null}
- */
-function useIFinderProfiles(fetchProfiles) {
-  const [listing, setListing] = useState(null);
-  useEffect(() => {
-    if (typeof fetchProfiles !== 'function') return undefined;
-    // Closing the picker cancels the request, and the server stops its
-    // iFinder request with it. A cancelled request sets nothing.
-    const controller = new AbortController();
-    fetchProfiles({ signal: controller.signal })
-      .then(result => !controller.signal.aborted && setListing(result))
-      .catch(
-        () =>
-          !controller.signal.aborted &&
-          setListing({ profiles: [], defaultProfile: null, fixed: false })
-      );
-    return () => controller.abort();
-  }, [fetchProfiles]);
-  return listing;
-}
-
-/**
- * The profile a picker searches in until the user picks another: the one the
- * profile list names as the user's default. Never empty while the user has a
- * profile: an empty choice would fall back to the configured default, which
- * need not be one of theirs.
- *
- * @param {ReturnType<typeof useIFinderProfiles>} listing
- * @returns {string}
- */
-function initialProfile(listing) {
-  if (!listing || listing.fixed || !listing.profiles?.length) return '';
-  return listing.defaultProfile || listing.profiles[0].id;
-}
-
-/**
- * Put the profile the picker shows into the draft once the list arrives, so the
- * search and the stored item use exactly that one.
- *
- * @param {ReturnType<typeof useIFinderProfiles>} listing
- * @param {Object} draft
- * @param {(changes: Object) => void} update
- */
-function useInitialProfile(listing, draft, update) {
-  const initial = initialProfile(listing);
-  const current = draft.searchProfile;
-  useEffect(() => {
-    // Only fills an empty choice: a profile the user picked stays theirs.
-    if (initial && !current) update({ searchProfile: initial });
-  }, [initial, current, update]);
-}
-
-/**
- * Where an iFinder picker searches: the caller's search profiles, as the chat
- * input offers them. Not shown with a single profile or a fixed one. The draft
- * holds the profile shown (`useInitialProfile`), which is stored with the item
- * and read with it.
+ * The picker of one link kind — a web page or an iHub page — wired to the
+ * loaders of a `ProjectItemApi`. The add dialog and the edit dialog show the
+ * same one. iFinder has no picker here: the add dialog adds documents and
+ * saved searches through the iFinder browser, a linked document's reference
+ * is not edited (rename and remove stay), and a saved search is edited in the
+ * iFinder browser ("Edit search", S7).
  *
  * @param {Object} props
- * @param {string} props.id
- * @param {ReturnType<typeof useIFinderProfiles>} props.listing
- * @param {string} props.value - The draft's `searchProfile`.
- * @param {(profile: string) => void} props.onChange
- * @returns {JSX.Element|null}
- */
-function IFinderProfileSelect({ id, listing, value, onChange }) {
-  const { t } = useTranslation();
-  if (!listing || listing.fixed || listing.profiles.length < 2) return null;
-  return (
-    <div>
-      <label htmlFor={id} className={LABEL_CLASS}>
-        {t('projects.addItem.ifinderProfile', 'Search in')}
-      </label>
-      <select
-        id={id}
-        value={value || initialProfile(listing)}
-        onChange={e => onChange(e.target.value)}
-        className={INPUT_CLASS}
-      >
-        {listing.profiles.map(profile => (
-          <option key={profile.id} value={profile.id}>
-            {profile.name || profile.id}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-/**
- * One iFinder document, found by a search with the caller's own rights, in the
- * search profile they pick (when they have more than one).
- *
- * @param {Object} props
- * @param {Object} props.draft
- * @param {(changes: Object) => void} props.update
- * @param {(query: string, options: {profile?: string, signal: AbortSignal}) => Promise<Array<Object>>} props.searchIFinder
- *   - `signal` fires when the search is no longer wanted: the picker closed, the profile
- *   changed, or a new search replaced it.
- * @param {(options: {signal: AbortSignal}) => Promise<Object>} [props.fetchProfiles] - The
- *   caller's search profiles; without it the default profile is searched.
- * @param {(error: Error) => string} props.errorMessage
- * @returns {JSX.Element}
- */
-export function IFinderDocumentPicker({
-  draft,
-  update,
-  searchIFinder,
-  fetchProfiles,
-  errorMessage
-}) {
-  const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState(null);
-  const [searching, setSearching] = useState(false);
-  const [error, setError] = useState(null);
-  const profiles = useIFinderProfiles(fetchProfiles);
-  useInitialProfile(profiles, draft, update);
-  /** The running search: what it asks for, and how to cancel it. */
-  const runningRef = useRef(null);
-
-  // Closing the picker cancels the running search; the server then stops
-  // its iFinder request too.
-  useEffect(() => () => runningRef.current?.controller.abort(), []);
-
-  /** Cancel the running search: its answer is no longer wanted. */
-  const cancelSearch = () => {
-    runningRef.current?.controller.abort();
-    runningRef.current = null;
-    setSearching(false);
-  };
-
-  const search = async () => {
-    const terms = query.trim();
-    // Enter in the field reaches here too, not only the (disabled) button.
-    if (!terms) return;
-    const asked = `${draft.searchProfile || ''}\u0000${terms}`;
-    // The same search again while it runs is not sent twice.
-    if (runningRef.current?.asked === asked) return;
-    // A new search replaces the running one, which is cancelled.
-    runningRef.current?.controller.abort();
-    const controller = new AbortController();
-    runningRef.current = { asked, controller };
-    setSearching(true);
-    setError(null);
-    try {
-      const found = await searchIFinder(terms, {
-        ...(draft.searchProfile ? { profile: draft.searchProfile } : {}),
-        signal: controller.signal
-      });
-      if (!controller.signal.aborted) setResults(found);
-    } catch (err) {
-      // A cancelled search is no error: a newer one or nothing waits for it.
-      if (controller.signal.aborted) return;
-      setResults([]);
-      setError(errorMessage(err));
-    } finally {
-      if (runningRef.current?.controller === controller) {
-        runningRef.current = null;
-        setSearching(false);
-      }
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <IFinderProfileSelect
-        id="project-item-ifinder-profile"
-        listing={profiles}
-        value={draft.searchProfile}
-        onChange={searchProfile => {
-          // A hit of another profile is not offered under this one, and a
-          // search still running in the old profile is cancelled.
-          cancelSearch();
-          setResults(null);
-          update({ searchProfile, documentId: '', documentTitle: '' });
-        }}
-      />
-      <label htmlFor="project-item-ifinder-search" className={LABEL_CLASS}>
-        {t('projects.addItem.ifinderSearch', 'Search iFinder')}
-      </label>
-      <div className="flex gap-2">
-        <input
-          id="project-item-ifinder-search"
-          type="search"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
-          onKeyDown={e => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              void search();
-            }
-          }}
-          className={INPUT_CLASS}
-        />
-        <button
-          type="button"
-          onClick={search}
-          disabled={!query.trim() || searching}
-          className={SECONDARY_BUTTON}
-        >
-          {searching
-            ? t('projects.addItem.searching', 'Searching...')
-            : t('projects.addItem.search', 'Search')}
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      )}
-      {results && (
-        <ul
-          className="max-h-56 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-md divide-y divide-gray-200 dark:divide-gray-700"
-          data-testid="ifinder-results"
-        >
-          {results.length === 0 && (
-            <li className="p-3 text-sm text-gray-500 dark:text-gray-400">
-              {t('projects.addItem.noResults', 'No documents found.')}
-            </li>
-          )}
-          {results.map(result => {
-            const selected = draft.documentId === result.documentId;
-            const title = textOf(result.title);
-            return (
-              <li key={result.documentId}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    update({
-                      documentId: result.documentId,
-                      documentTitle: title || result.documentId,
-                      // The name follows the picked document until the user
-                      // types one of their own.
-                      name: !draft.name || draft.name === draft.documentTitle ? title : draft.name
-                    })
-                  }
-                  aria-pressed={selected}
-                  className={`w-full text-left p-3 text-sm ${
-                    selected
-                      ? 'bg-indigo-50 dark:bg-indigo-900/30'
-                      : 'hover:bg-gray-50 dark:hover:bg-gray-700'
-                  }`}
-                >
-                  <div className="font-medium text-gray-900 dark:text-gray-100 truncate">
-                    {title || result.documentId}
-                  </div>
-                  <div className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                    {[textOf(result.mimeType), textOf(result.url)].filter(Boolean).join(' · ')}
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {draft.documentId && (
-        <p className="text-sm text-gray-600 dark:text-gray-400">
-          {t('projects.addItem.selectedDocument', 'Selected: {{title}}', {
-            title: draft.documentTitle
-          })}
-        </p>
-      )}
-    </div>
-  );
-}
-
-/**
- * An iFinder search whose matching documents are read whenever the project is
- * used, in the search profile the caller picks (when they have more than one).
- *
- * @param {{draft: Object, update: (changes: Object) => void,
- *   fetchProfiles?: () => Promise<Object>}} props
- * @returns {JSX.Element}
- */
-export function IFinderQueryPicker({ draft, update, fetchProfiles }) {
-  const { t } = useTranslation();
-  const profiles = useIFinderProfiles(fetchProfiles);
-  useInitialProfile(profiles, draft, update);
-  return (
-    <div className="space-y-3">
-      <IFinderProfileSelect
-        id="project-item-query-profile"
-        listing={profiles}
-        value={draft.searchProfile}
-        onChange={searchProfile => update({ searchProfile })}
-      />
-      <div>
-        <label htmlFor="project-item-query" className={LABEL_CLASS}>
-          {t('projects.addItem.query', 'Search query')}
-        </label>
-        <input
-          id="project-item-query"
-          type="text"
-          value={draft.query}
-          onChange={e => update({ query: e.target.value })}
-          className={INPUT_CLASS}
-        />
-        <p className={HINT_CLASS}>
-          {t(
-            'projects.addItem.queryHint',
-            'The documents matching this query are read whenever the project is used.'
-          )}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The picker of one link kind — a web page, an iHub page, an iFinder document
- * or an iFinder search — wired to the loaders of a `ProjectItemApi`. The add
- * dialog and the edit dialog show the same one.
- *
- * @param {Object} props
- * @param {string} props.kind - `url`, `page`, `ifinder-document` or `ifinder-query`.
+ * @param {string} props.kind - `url` or `page`.
  * @param {Object} props.draft
  * @param {(changes: Object) => void} props.update
  * @param {import('../AddProjectItemDialog').ProjectItemApi} props.api
@@ -703,24 +391,6 @@ export function LinkKindPicker({ kind, draft, update, api, pages = null, urlProp
       );
     case 'page':
       return <PagePicker draft={draft} update={update} pages={pages} />;
-    case 'ifinder-document':
-      return (
-        <IFinderDocumentPicker
-          draft={draft}
-          update={update}
-          searchIFinder={api.searchIFinder}
-          fetchProfiles={api.fetchIFinderProfiles}
-          errorMessage={api.errorMessage}
-        />
-      );
-    case 'ifinder-query':
-      return (
-        <IFinderQueryPicker
-          draft={draft}
-          update={update}
-          fetchProfiles={api.fetchIFinderProfiles}
-        />
-      );
     default:
       return null;
   }
