@@ -35,6 +35,28 @@ export const RESULT_CARD_CLASS = 'rounded-card border border-line bg-surface sha
 const IN_PROJECT_BOX_CLASS = 'border-line-control bg-subtle-strong text-fg-secondary';
 
 /**
+ * The state a card shows: the user's own pick, a document already in the
+ * project, or neither. A pick wins: a document in the project cannot be
+ * picked.
+ *
+ * @param {boolean} selected
+ * @param {'inProject'|'notSelectable'|'noRoom'|null} disabledReason
+ * @returns {'selected'|'in-project'|undefined} The card's `data-state`.
+ */
+function cardStateOf(selected, disabledReason) {
+  if (selected) return 'selected';
+  if (disabledReason === 'inProject') return 'in-project';
+  return undefined;
+}
+
+/** The look of the card's box per {@link cardStateOf}; a plain empty box otherwise. */
+const BOX_CLASS_BY_STATE = {
+  selected: `border-primary-fg text-on-primary ${CHECKED_BOX_FILL_CLASS}`,
+  'in-project': IN_PROJECT_BOX_CLASS
+};
+const EMPTY_BOX_CLASS = 'border-line-control bg-surface';
+
+/**
  * "In project": the one wording and look of a document that is already in
  * the destination, everywhere in the browser (row, preview, selection). Green
  * ok tone, a check icon and the word, so the state never rests on colour.
@@ -80,7 +102,7 @@ export function FolderPath({ levels }) {
   if (levels.length === 0) return null;
   const last = levels.length - 1;
   return (
-    <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-fg-tertiary">
+    <p className="mt-0.5 flex min-w-0 items-center gap-1 text-xs leading-tight text-fg-tertiary">
       <Icon name="folder" size="xs" aria-hidden="true" className="shrink-0" />
       <span className="truncate" data-testid="ifinder-result-path">
         {levels.map((level, index) => (
@@ -167,6 +189,7 @@ function IFinderResultRow({
   const path = shortPathOf(hit.path);
   const meta = metaLineOf(hit, i18n.language);
   const checked = selected || disabledReason === 'inProject';
+  const cardState = cardStateOf(selected, disabledReason);
 
   return (
     // The option is the interactive element; its keys are handled by the listbox.
@@ -181,9 +204,9 @@ function IFinderResultRow({
       tabIndex={tabbable ? 0 : -1}
       onFocus={() => onOptionFocus(index)}
       onClick={event => onClick(index, event)}
-      data-state={selected ? 'selected' : disabledReason === 'inProject' ? 'in-project' : undefined}
+      data-state={cardState}
       className={[
-        'relative grid shrink-0 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_auto] items-start gap-x-3 rounded-card border p-3 shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset motion-reduce:transition-none sm:p-4 pointer-coarse:min-h-11',
+        'relative grid shrink-0 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_auto] items-start gap-x-3 rounded-card border p-3 shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset motion-reduce:transition-none pointer-coarse:min-h-11',
         // Only the user's own picks are tinted; a document in the project is not (screen 05).
         selected
           ? `${SELECTED_ROW_CLASS} ${SELECTED_EDGE_CLASS}`
@@ -197,11 +220,7 @@ function IFinderResultRow({
         data-testid="ifinder-result-checkbox"
         className={[
           'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border',
-          selected
-            ? `border-primary-fg text-on-primary ${CHECKED_BOX_FILL_CLASS}`
-            : disabledReason === 'inProject'
-              ? IN_PROJECT_BOX_CLASS
-              : 'border-line-control bg-surface',
+          BOX_CLASS_BY_STATE[cardState] ?? EMPTY_BOX_CLASS,
           disabledReason === 'notSelectable' ? 'border-dashed opacity-50' : ''
         ].join(' ')}
       >
@@ -217,11 +236,11 @@ function IFinderResultRow({
         </div>
         <FolderPath levels={path} />
         {Array.isArray(hit.snippets) && hit.snippets.length > 0 && (
-          <div className="mt-2 border-l-2 border-line pl-2.5">
+          <div className="mt-1.5 border-l-2 border-line pl-2.5">
             <SnippetText snippets={hit.snippets} />
           </div>
         )}
-        <p className="mt-2 text-xs text-fg-muted tabular-nums">
+        <p className="mt-1.5 text-xs leading-tight text-fg-muted tabular-nums">
           <span className="sr-only">
             {fileTypeLabelOf(t, hit.fileType)}
             {meta ? ' · ' : ''}
@@ -229,12 +248,12 @@ function IFinderResultRow({
           {meta}
         </p>
         {disabledReason === 'notSelectable' && (
-          <p className="mt-2 text-xs font-medium text-fg-secondary">
+          <p className="mt-1.5 text-xs font-medium text-fg-secondary">
             {t('ifinderBrowser.results.notSelectable')}
           </p>
         )}
         {disabledReason === 'noRoom' && (
-          <p className={`mt-2 text-xs font-medium ${WARNING_TEXT_CLASS}`}>
+          <p className={`mt-1.5 text-xs font-medium ${WARNING_TEXT_CLASS}`}>
             {t('ifinderBrowser.results.noRoom')}
           </p>
         )}

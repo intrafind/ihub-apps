@@ -49,9 +49,10 @@ const MAX_UNREADABLE_ROUNDS = 3;
  *   options?: {signal?: AbortSignal}) => Promise<Object>} add - Sends one batch (E5 or E6)
  *   and resolves with the server's answer `{ items, added, alreadyMember, skipped }`. For a
  *   smart collection see {@link addSkippingUnreadable}.
- * @property {{itemId: string, name: string, ref: Object}|null} editing - Set while a saved
- *   search is edited ("Edit search"): the browser opens with its definition and saves into
- *   that item.
+ * @property {{itemId: string, name: string, ref: Object, weight: number}|null} editing - Set
+ *   while a saved search is edited ("Edit search"): the browser opens with its definition and
+ *   saves into that item. `weight` is what the search counts now (its best N, D-4): saving
+ *   replaces it, so the usage meter does not count it on top.
  * @property {number} searchRoom - How many documents a kept search may read: the room
  *   left, plus what the edited search weighs now (D-4: a search counts as its best N).
  * @property {(search: {ref: Object, name: string}) => Promise<SearchSaved>} [saveSearch] -
@@ -215,6 +216,7 @@ export function buildProjectDestination({
   const remaining = limit === null ? Infinity : Math.max(0, limit - used);
   const projectId = project.id;
   const edited = editSearch?.item ?? null;
+  const editedWeight = edited ? itemWeightOf(edited) : 0;
   const searches = !collection && (edited ? typeof editSearch.save === 'function' : keepSearches);
   const saveSearch = searches
     ? ({ ref, name }) => saveSearchInto({ projectId, addItem, editSearch, ref, name })
@@ -226,10 +228,15 @@ export function buildProjectDestination({
     room: { used, limit, remaining },
     modes: addModesOf({ collection, searches }),
     editing: edited
-      ? { itemId: edited.id, name: localizedText(edited.name, language), ref: edited.ref ?? {} }
+      ? {
+          itemId: edited.id,
+          name: localizedText(edited.name, language),
+          ref: edited.ref ?? {},
+          weight: editedWeight
+        }
       : null,
     // The edited search's own weight is freed when it changes (D-4).
-    searchRoom: remaining + (edited ? itemWeightOf(edited) : 0),
+    searchRoom: remaining + editedWeight,
     saveSearch,
     errorMessage,
     name: localizedText(project.name, language),

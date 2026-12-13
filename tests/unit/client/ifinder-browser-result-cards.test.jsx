@@ -14,6 +14,14 @@
  * - when a change takes the project's last free place, the debounced
  *   selection message ends with "No room left in the project." (one message).
  *
+ * Follow-up (screens of the real-server walkthrough):
+ *
+ * - the paging block ("Showing…", "Load 20 more", "Selection is kept…") sits
+ *   at the end of the scrolling list, after the last card and outside the
+ *   listbox, and PageUp/PageDown measure that scrolling box;
+ * - on a phone the footer is two short rows: View, Clear and Add now sit
+ *   behind "More" (a disclosure), "from 2 profiles" is left out.
+ *
  * The listbox semantics (name from content, one sr-only element per row) are
  * in ifinder-browser-listbox.test.jsx and stay as they are.
  */
@@ -47,6 +55,8 @@ jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
 const api = require('../../../client/src/api/endpoints/ifinderBrowser');
 const IFinderResultList =
   require('../../../client/src/features/ifinder-browser/components/IFinderResultList').default;
+const IFinderSelectionBar =
+  require('../../../client/src/features/ifinder-browser/components/IFinderSelectionBar').default;
 const IFinderBrowserModule = require('../../../client/src/features/ifinder-browser/components/IFinderBrowser');
 const IFinderBrowser = IFinderBrowserModule.default;
 const { projectRoomUsedUp } = IFinderBrowserModule;
@@ -56,7 +66,14 @@ const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
 const PAGE1 = normalizeSearchPage(loadFixture('search-page1'));
 
 /** The list with fixed props; `selectedIds` are ticked, row 1 of the fixture is in the project. */
-function renderList({ selectedIds = [], compact, status = 'ready', hits = PAGE1.items } = {}) {
+function renderList({
+  selectedIds = [],
+  compact,
+  status = 'ready',
+  hits = PAGE1.items,
+  hasMore = true,
+  truncated = false
+} = {}) {
   const selected = new Set(selectedIds);
   return render(
     <>
@@ -64,8 +81,8 @@ function renderList({ selectedIds = [], compact, status = 'ready', hits = PAGE1.
       <IFinderResultList
         hits={hits}
         total={143}
-        hasMore
-        truncated={false}
+        hasMore={hasMore}
+        truncated={truncated}
         status={status}
         generation={1}
         labelledBy="heading"
@@ -88,10 +105,13 @@ const checkboxOf = option => within(option).getByTestId('ifinder-result-checkbox
 const tileOf = option => checkboxOf(option).nextElementSibling;
 
 describe('cards on a sunken list', () => {
-  test('Given hits, then the listbox is the sunken list and the options are its direct children, as cards', () => {
+  test('Given hits, then the listbox sits on the sunken scroll box and the options are its direct children, as cards', () => {
     renderList();
     const listbox = screen.getByRole('listbox');
-    expect(listbox).toHaveClass('flex', 'flex-col', 'gap-2', 'bg-sunken', 'p-2', 'sm:p-3');
+    expect(listbox).toHaveClass('flex', 'flex-col', 'gap-1.5', 'p-2');
+    const scroll = screen.getByTestId('ifinder-result-scroll');
+    expect(listbox.parentElement).toBe(scroll);
+    expect(scroll).toHaveClass('bg-sunken', 'overflow-y-auto', 'min-h-48', 'flex-1');
     for (const option of options()) {
       expect(option.parentElement).toBe(listbox);
       expect(option).toHaveClass(
@@ -99,7 +119,6 @@ describe('cards on a sunken list', () => {
         'border',
         'shadow-xs',
         'p-3',
-        'sm:p-4',
         'grid',
         'grid-cols-[auto_auto_minmax(0,1fr)_auto]',
         'gap-x-3',
@@ -108,8 +127,9 @@ describe('cards on a sunken list', () => {
         'focus-visible:ring-focus',
         'focus-visible:ring-inset'
       );
-      // The old row divider is gone.
+      // The old row divider is gone, and the card keeps p-3 at every width.
       expect(option).not.toHaveClass('border-b');
+      expect(option).not.toHaveClass('sm:p-4');
     }
   });
 
@@ -117,7 +137,7 @@ describe('cards on a sunken list', () => {
     renderList({ hits: [], status: 'loading' });
     const skeleton = screen.getByTestId('ifinder-result-skeleton');
     expect(skeleton).toHaveAttribute('aria-hidden', 'true');
-    expect(skeleton).toHaveClass('bg-sunken', 'gap-2', 'p-2', 'sm:p-3');
+    expect(skeleton).toHaveClass('bg-sunken', 'gap-1.5', 'p-2');
     expect(skeleton.children.length).toBeGreaterThan(0);
     for (const card of skeleton.children) {
       expect(card).toHaveClass('rounded-card', 'border', 'border-line', 'bg-surface', 'h-24');
@@ -139,10 +159,10 @@ describe('cards on a sunken list', () => {
     );
     const path = within(option).getByTestId('ifinder-result-path');
     const passage = option.querySelector('.border-l-2');
-    expect(passage).toHaveClass('mt-2', 'border-line', 'pl-2.5');
+    expect(passage).toHaveClass('mt-1.5', 'border-line', 'pl-2.5');
     expect(passage.querySelector('p.line-clamp-2')).not.toBeNull();
     const meta = option.querySelector('.tabular-nums');
-    expect(meta).toHaveClass('mt-2', 'text-xs', 'text-fg-muted');
+    expect(meta).toHaveClass('mt-1.5', 'text-xs', 'leading-tight', 'text-fg-muted');
     // Document order: title → path → passage → metadata.
     const order = [title, path, passage, meta];
     for (let index = 1; index < order.length; index += 1) {
@@ -165,7 +185,15 @@ describe('cards on a sunken list', () => {
     // Only the last level is emphasised.
     expect(path.querySelectorAll('span')).toHaveLength(1);
     const line = path.parentElement;
-    expect(line).toHaveClass('mt-0.5', 'flex', 'min-w-0', 'items-center', 'gap-1', 'text-xs');
+    expect(line).toHaveClass(
+      'mt-0.5',
+      'flex',
+      'min-w-0',
+      'items-center',
+      'gap-1',
+      'text-xs',
+      'leading-tight'
+    );
     expect(line.querySelector('svg[data-icon="folder"]')).toHaveAttribute('aria-hidden', 'true');
     // The separators are text: the option's name says the path as shown.
     expect(option.textContent).toContain('Vertrieb › Angebote › Öffentliche Ausschreibungen');
@@ -373,5 +401,125 @@ describe('the selection message when the last place is used', () => {
     await renderBrowserWithRoom(6);
     tick(1, 2, 3);
     expect(spoken()).toEqual(['Selected. 3 documents selected.']);
+  });
+});
+
+describe('the paging block at the end of the list', () => {
+  test('Given hits, then "Showing", "Load 20 more" and "Selection is kept" follow the last card inside the scroll box, outside the listbox', () => {
+    renderList();
+    const scroll = screen.getByTestId('ifinder-result-scroll');
+    const listbox = screen.getByRole('listbox');
+    const paging = screen.getByTestId('ifinder-result-paging');
+    expect(paging.parentElement).toBe(scroll);
+    expect(listbox.contains(paging)).toBe(false);
+    expect(listbox.nextElementSibling).toBe(paging);
+    const last = options().at(-1);
+    expect(last.compareDocumentPosition(paging) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(paging).getByText('Showing 1–20 of 143')).toBeInTheDocument();
+    expect(within(paging).getByRole('button', { name: 'Load 20 more' })).toBeInTheDocument();
+    expect(
+      within(paging).getByText('Selection is kept across pages and profiles')
+    ).toBeInTheDocument();
+    // The listbox holds options only.
+    expect([...listbox.children].every(child => child.getAttribute('role') === 'option')).toBe(
+      true
+    );
+  });
+
+  test('Given the last page of a truncated set, then the truncation note is in the paging block too', () => {
+    renderList({ hasMore: false, truncated: true });
+    const paging = screen.getByTestId('ifinder-result-paging');
+    expect(within(paging).queryByRole('button', { name: /Load/ })).toBeNull();
+    const note = within(paging).getByText(/^Only the first .* results are shown\./);
+    expect(paging.lastElementChild).toBe(note);
+  });
+
+  test('Given the scroll box fits three cards, when PageDown is pressed on the first card, then focus moves three cards on (the box is measured, not the listbox)', () => {
+    renderList();
+    const scroll = screen.getByTestId('ifinder-result-scroll');
+    const listbox = screen.getByRole('listbox');
+    Object.defineProperty(scroll, 'clientHeight', { configurable: true, value: 300 });
+    // The listbox no longer scrolls: it is as tall as all its cards.
+    Object.defineProperty(listbox, 'clientHeight', { configurable: true, value: 2000 });
+    for (const option of options()) {
+      Object.defineProperty(option, 'offsetHeight', { configurable: true, value: 100 });
+    }
+    act(() => options()[0].focus());
+    fireEvent.keyDown(listbox, { key: 'PageDown' });
+    expect(options()[3]).toHaveFocus();
+  });
+});
+
+describe('the footer on a phone', () => {
+  const ENTRIES = PAGE1.items.slice(1, 4).map(hit => ({
+    documentId: hit.documentId,
+    profile: 'contracts',
+    title: hit.title,
+    fileName: null,
+    fileType: hit.fileType,
+    sizeBytes: hit.sizeBytes,
+    path: []
+  }));
+
+  function renderBar({ entries = ENTRIES, onAddNow = jest.fn() } = {}) {
+    const props = {
+      profileCount: 2,
+      onRemove: jest.fn(),
+      onClear: jest.fn(),
+      cleared: false,
+      onUndoClear: jest.fn(),
+      restoreOffer: null,
+      onRestore: jest.fn(),
+      onDiscardRestore: jest.fn(),
+      restoring: false,
+      restoreMessages: [],
+      usage: <div data-testid="usage-slot" />,
+      onReview: jest.fn(),
+      onAddNow
+    };
+    const view = render(<IFinderSelectionBar entries={entries} {...props} />);
+    return {
+      ...view,
+      rerenderWith: next => view.rerender(<IFinderSelectionBar entries={next} {...props} />)
+    };
+  }
+
+  const more = () => screen.getByRole('button', { name: 'More actions for the selection' });
+  const group = () => document.getElementById(more().getAttribute('aria-controls'));
+
+  test('Given a selection, then "More" is a phone-only disclosure, closed, that controls View, Clear and Add now', () => {
+    renderBar();
+    expect(more()).toHaveClass('sm:hidden');
+    expect(more()).toHaveAttribute('aria-expanded', 'false');
+    // Closed: hidden on a phone, inline (display: contents) from 640 px up.
+    expect(group()).toHaveClass('hidden', 'sm:contents');
+    expect(group()).not.toHaveClass('flex');
+    for (const name of ['View', 'Clear', 'Add now']) {
+      expect(group().contains(screen.getByRole('button', { name }))).toBe(true);
+    }
+    // Count and "Review and add" stay outside it, on one row.
+    expect(group().contains(screen.getByRole('button', { name: /Review and add/ }))).toBe(false);
+    expect(group().contains(screen.getByText('3 selected'))).toBe(false);
+    expect(screen.getByText(/from 2 profiles/)).toHaveClass('max-sm:hidden');
+  });
+
+  test('Given "More" is pressed, then the actions open as a row of their own; pressed again, they close', () => {
+    renderBar();
+    fireEvent.click(more());
+    expect(more()).toHaveAttribute('aria-expanded', 'true');
+    expect(group()).toHaveClass('flex', 'max-sm:basis-full', 'max-sm:order-last', 'sm:contents');
+    expect(group()).not.toHaveClass('hidden');
+    fireEvent.click(more());
+    expect(more()).toHaveAttribute('aria-expanded', 'false');
+    expect(group()).toHaveClass('hidden');
+  });
+
+  test('Given "More" is open, when the selection empties, then it closes and is disabled', () => {
+    const { rerenderWith } = renderBar();
+    fireEvent.click(more());
+    rerenderWith([]);
+    expect(more()).toHaveAttribute('aria-expanded', 'false');
+    expect(more()).toBeDisabled();
+    expect(group()).toHaveClass('hidden');
   });
 });

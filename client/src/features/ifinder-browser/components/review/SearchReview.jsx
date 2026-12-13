@@ -18,6 +18,7 @@ import {
   maxResultsChoicesOf,
   sampleRequestOf,
   savedSearchRefOf,
+  usageOptionsOf,
   storedMaxResultsOf
 } from '../../review/savedSearch';
 import { LINK_BUTTON_CLASS } from '../buttonClasses';
@@ -106,7 +107,8 @@ function useSearchSample(definition, { projectId, lang, skip }) {
  * @param {(facetId: string) => string} props.facetLabelOf
  * @param {string|null} props.sortLabel - The order's label in the profile.
  * @param {string} [props.lang]
- * @param {(pending: number) => import('react').ReactNode} [props.renderUsage]
+ * @param {(pending: number, options?: {replaces?: number}) => import('react').ReactNode} [props.renderUsage] -
+ *   The usage meter; `replaces` is the edited search's current weight.
  * @param {string} props.backLabel - "Back to search", "Back to these 12 documents".
  * @param {() => void} props.onBack
  * @param {() => void} props.onChangeSearch
@@ -178,9 +180,9 @@ export default function SearchReview({
   // The server refuses only a search that weighs more than the room allows;
   // an edited search that does not grow always fits (it frees its own weight).
   const over = maxResults > room && maxResults > (keep ? storedMaxResultsOf(keep) : 0);
-  // The meter's pending part: what the project weighs more once the search is kept.
-  const freed = editing ? room - (destination.room?.remaining ?? room) : 0;
-  const usage = renderUsage?.(Math.max(0, maxResults - freed));
+  // The meter shows the project after the save: the search's best N pending,
+  // and an edited search's current weight taken out, since saving replaces it.
+  const usage = renderUsage?.(maxResults, usageOptionsOf(editing));
   const sharingMembers = destination.sharing?.members ?? 0;
   const query = definition.query.trim();
 

@@ -15092,6 +15092,7 @@
       "undo": "Rückgängig",
       "review": "Prüfen und hinzufügen ({{count}})",
       "addNow": "Jetzt hinzufügen",
+      "more": "Weitere Aktionen zur Auswahl",
       "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
       "announceSelected_one": "Ausgewählt. {{count}} Dokument ausgewählt.",
       "announceSelected_other": "Ausgewählt. {{count}} Dokumente ausgewählt.",

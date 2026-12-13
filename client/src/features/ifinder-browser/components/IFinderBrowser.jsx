@@ -34,7 +34,7 @@ import {
   noticeTitleOf
 } from '../errorStates';
 import { chipsOf, folderNodeOf } from '../filters';
-import { effectiveSortOf, keepsOpenQuery } from '../review/savedSearch';
+import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
@@ -153,8 +153,8 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  *   the search review (S7).
  * @property {(search: {ref: Object, name: string}) => Promise<Object>} [saveSearch] - Keeps
  *   the search on screen (S7).
- * @property {{itemId: string, name: string, ref: Object}|null} [editing] - The saved search
- *   being edited: the search review saves into it.
+ * @property {{itemId: string, name: string, ref: Object, weight?: number}|null} [editing] - The
+ *   saved search being edited: the search review saves into it; `weight` is what it counts now.
  */
 
 /**
@@ -192,7 +192,10 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @param {(dirty: boolean, details?: {message?: string}) => void} [props.onDirtyChange] - `true`
  *   while documents are selected, with the discard question "Discard 12 selected documents?".
  * @param {(compact: boolean) => void} [props.onCompactChange] - The dialog header collapses.
- * @param {(pending: number) => import('react').ReactNode} [props.renderUsage] - The usage meter.
+ * @param {(pending: number, options?: {replaces?: number}) => import('react').ReactNode} [props.renderUsage] -
+ *   The usage meter. While a saved search is edited, the footer counts that search as pending
+ *   and passes its current weight as `replaces`: saving replaces it, so the meter shows the
+ *   project after the save ("3 + 3 of 6 items"), not a full one.
  * @param {() => void} [props.onKeepSearch] - "Keep this search" for a caller with a step of
  *   its own. Ignored when the destination keeps searches (`modes` has `'search'`): the
  *   browser then shows its own search review (S7).
@@ -275,6 +278,8 @@ function IFinderBrowserForUser({
   const [restoreMessages, setRestoreMessages] = useState([]);
   const narrow = useMediaQuery(NARROW_QUERY);
   const phone = useMediaQuery(PHONE_QUERY);
+  /** "Edit search": the meter counts the edited search as replaced, not added on top (D-4). */
+  const editingUsage = usageOptionsOf(destination.editing);
   /** `'select'` (search and pick) or `'review'` (check and add), frontend.md 1.1. */
   const [step, setStep] = useState('select');
   const reviewButtonRef = useRef(null);
@@ -1270,7 +1275,7 @@ function IFinderBrowserForUser({
           onDiscardRestore={handleDiscardRestore}
           restoring={restoring}
           restoreMessages={restoreMessages}
-          usage={renderUsage?.(selection.count)}
+          usage={renderUsage?.(selection.count + (editingUsage?.replaces ?? 0), editingUsage)}
           onReview={reviewSelection}
           reviewButtonRef={reviewButtonRef}
           onAddNow={offerAddNow ? () => void addNow() : undefined}

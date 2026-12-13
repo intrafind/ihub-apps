@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useImperativeHandle, useState } from 'react';
+import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import IFinderResultRow, { RESULT_CARD_CLASS } from './IFinderResultRow';
 import { SECONDARY_BUTTON_CLASS } from './buttonClasses';
@@ -12,15 +12,25 @@ import { useRovingListbox } from '../hooks/useRovingListbox';
 const SKELETON_ROWS = 5;
 
 /**
- * The sunken background the result cards sit on, with the gap between them
- * (UI brief 16). The listbox and the skeleton share it, so the first page
- * replaces the placeholders without a jump.
+ * The cards in a column with the gap between them (UI brief 16). The listbox
+ * and the skeleton share it, so the first page replaces the placeholders
+ * without a jump.
  */
-const CARD_LIST_CLASS = 'flex flex-col gap-2 bg-sunken p-2 sm:p-3';
+const CARD_LIST_CLASS = 'flex flex-col gap-1.5 p-2';
+
+/** The sunken background the cards sit on. */
+const SUNKEN_CLASS = 'bg-sunken';
 
 /**
  * The result list: a multi-select `listbox` with roving focus (frontend.md
  * 1.2, 1.8, 1.9), "Load more", the position line and the truncation note.
+ *
+ * The paging block ("Showing 1–20 of 64", "Load 20 more", "Selection is kept
+ * across pages and profiles") and the truncation note sit at the end of the
+ * scrolling list, after the last card, not below it: they are read where the
+ * list ends and take no height from the cards while the user looks at them
+ * (UI brief 16 follow-up; on a phone the footer is left the meter and the
+ * selection). They are outside the `listbox`, which holds options only.
  *
  * While a search runs the previous hits stay, the list is `aria-busy` and
  * dimmed, and after {@link BUSY_TEXT_AFTER_MS} "Searching…" shows. Skeleton
@@ -82,7 +92,10 @@ export default function IFinderResultList({
   const busy = status === 'loading' || status === 'loadingMore';
   const [showBusyText, setShowBusyText] = useState(false);
 
+  /** The scrolling box of the cards and the paging block; PageUp/PageDown measure it. */
+  const viewportRef = useRef(null);
   const roving = useRovingListbox({
+    viewportRef,
     count: hits.length,
     generation,
     onToggle,
@@ -132,37 +145,73 @@ export default function IFinderResultList({
       )}
       {hits.length > 0 && (
         <div
-          ref={roving.listRef}
-          role="listbox"
-          aria-multiselectable="true"
-          tabIndex={-1}
-          aria-labelledby={labelledBy}
-          aria-describedby={hintId}
-          aria-busy={busy}
-          onKeyDown={roving.onKeyDown}
-          className={`min-h-48 flex-1 overflow-y-auto scroll-pb-24 ${CARD_LIST_CLASS} ${busy ? 'opacity-60' : ''}`}
+          ref={viewportRef}
+          className={`min-h-48 flex-1 overflow-y-auto scroll-pb-24 ${SUNKEN_CLASS}`}
+          data-testid="ifinder-result-scroll"
         >
-          {hits.map((hit, index) => (
-            <IFinderResultRow
-              key={hit.documentId}
-              hit={hit}
-              index={index}
-              setSize={setSize}
-              selected={isSelected(hit)}
-              disabledReason={disabledReasonOf(hit)}
-              previewed={previewedIndex === index}
-              tabbable={index === roving.activeIndex}
-              registerOption={roving.registerOption}
-              onOptionFocus={roving.onOptionFocus}
-              onClick={handleClick}
-              onPreview={onPreview}
-              tileSize={compact ? 'sm' : 'md'}
-            />
-          ))}
+          <div
+            ref={roving.listRef}
+            role="listbox"
+            aria-multiselectable="true"
+            tabIndex={-1}
+            aria-labelledby={labelledBy}
+            aria-describedby={hintId}
+            aria-busy={busy}
+            onKeyDown={roving.onKeyDown}
+            className={`${CARD_LIST_CLASS} ${busy ? 'opacity-60' : ''}`}
+          >
+            {hits.map((hit, index) => (
+              <IFinderResultRow
+                key={hit.documentId}
+                hit={hit}
+                index={index}
+                setSize={setSize}
+                selected={isSelected(hit)}
+                disabledReason={disabledReasonOf(hit)}
+                previewed={previewedIndex === index}
+                tabbable={index === roving.activeIndex}
+                registerOption={roving.registerOption}
+                onOptionFocus={roving.onOptionFocus}
+                onClick={handleClick}
+                onPreview={onPreview}
+                tileSize={compact ? 'sm' : 'md'}
+              />
+            ))}
+          </div>
+          <div
+            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 pt-1 pb-3 text-sm text-fg-secondary"
+            data-testid="ifinder-result-paging"
+          >
+            <span className="tabular-nums">
+              {t('ifinderBrowser.results.showing', { from: 1, to: hits.length, total })}
+            </span>
+            {hasMore && (
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={busy}
+                className={`px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
+              >
+                {t('ifinderBrowser.results.loadMore', { count: Math.min(PAGE_SIZE, remaining) })}
+              </button>
+            )}
+            <span className="basis-full text-xs text-fg-tertiary sm:basis-auto">
+              {t('ifinderBrowser.results.selectionKept')}
+            </span>
+            {truncated && !hasMore && (
+              <p className="basis-full">
+                {t('ifinderBrowser.results.truncated', { max: MAX_RESULTS })}
+              </p>
+            )}
+          </div>
         </div>
       )}
       {busy && hits.length === 0 && (
-        <div aria-hidden="true" className={CARD_LIST_CLASS} data-testid="ifinder-result-skeleton">
+        <div
+          aria-hidden="true"
+          className={`${CARD_LIST_CLASS} ${SUNKEN_CLASS}`}
+          data-testid="ifinder-result-skeleton"
+        >
           {Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <div
               key={index}
@@ -174,31 +223,6 @@ export default function IFinderResultList({
       {showBusyText && (
         <p className="px-3 py-1 text-sm text-fg-secondary">
           {t('ifinderBrowser.states.searching')}
-        </p>
-      )}
-      {hits.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2 text-sm text-fg-secondary">
-          <span className="tabular-nums">
-            {t('ifinderBrowser.results.showing', { from: 1, to: hits.length, total })}
-          </span>
-          {hasMore && (
-            <button
-              type="button"
-              onClick={handleLoadMore}
-              disabled={busy}
-              className={`px-3 py-1.5 ${SECONDARY_BUTTON_CLASS}`}
-            >
-              {t('ifinderBrowser.results.loadMore', { count: Math.min(PAGE_SIZE, remaining) })}
-            </button>
-          )}
-          <span className="text-xs text-fg-tertiary">
-            {t('ifinderBrowser.results.selectionKept')}
-          </span>
-        </div>
-      )}
-      {truncated && !hasMore && hits.length > 0 && (
-        <p className="px-3 pb-2 text-sm text-fg-secondary">
-          {t('ifinderBrowser.results.truncated', { max: MAX_RESULTS })}
         </p>
       )}
     </div>

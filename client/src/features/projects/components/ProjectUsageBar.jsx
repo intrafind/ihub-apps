@@ -154,6 +154,37 @@ function itemsTextOf(t, items, pending, withUnit) {
 }
 
 /**
+ * The visible storage amount: "212 B of 500 MB", or only what is used when
+ * there is no storage limit.
+ *
+ * @param {Function} t - i18next `t`.
+ * @param {ReturnType<typeof projectUsage>['bytes']} bytes
+ * @returns {string}
+ */
+function storageTextOf(t, bytes) {
+  if (bytes.limit === null) return formatBytes(bytes.used);
+  return t('projects.usage.bytesOf', '{{used}} of {{limit}}', {
+    used: formatBytes(bytes.used),
+    limit: formatBytes(bytes.limit)
+  });
+}
+
+/**
+ * The meter's `aria-valuetext`: the items, the storage if any, and the
+ * status line if any ("3 added, 3 selected, limit 6, 212 B of 500 MB. No room
+ * left after these.").
+ *
+ * @param {string} itemsText
+ * @param {string|null} storage
+ * @param {{text: string}|null} status
+ * @returns {string}
+ */
+function meterValueTextOf(itemsText, storage, status) {
+  const amounts = storage ? `${itemsText}, ${storage}` : itemsText;
+  return status ? `${amounts}. ${status.text}.` : amounts;
+}
+
+/**
  * The meter's track and its segments: the binding quota as it is now
  * (solid) and, while items bind, the items that are chosen but not added yet
  * (hatched).
@@ -225,12 +256,21 @@ function QuotaBar({ label, binding, valueText }) {
  * @param {number} [props.pending] - Items chosen but not added yet. Passing a
  *   number (0 included) marks the iFinder tab and its review, where a full
  *   storage still lets linked documents in (the status line says so).
+ * @param {number} [props.replaces=0] - Item weight that the pending items
+ *   replace: the edited saved search's own best N ("Edit search", D-4).
+ *   The meter shows the project as it will be after the save, so an edit
+ *   that fits is not shown as "Item limit reached".
  * @param {string} [props.className]
  * @returns {JSX.Element}
+ *
+ * @example
+ * // A project of 6 of 6 items, one of them the edited search of 3:
+ * <ProjectUsageBar project={project} config={config} pending={3} replaces={3} />
+ * // => "3 + 3 of 6 items", "No room left after these" (not an error)
  */
-function ProjectUsageBar({ project, config, pending, className = '' }) {
+function ProjectUsageBar({ project, config, pending, replaces = 0, className = '' }) {
   const { t } = useTranslation();
-  const usage = projectUsage(project, config);
+  const usage = projectUsage(project, config, { replaces });
   const binding = bindingQuota(usage, pending);
   const collection = isIFinderProject(project);
   const linksContext = Number.isFinite(pending);
@@ -242,21 +282,12 @@ function ProjectUsageBar({ project, config, pending, className = '' }) {
     : t('projects.usage.limits', 'Project limits');
   const items = itemsTextOf(t, usage.items, pendingCount, !collection);
   // A smart collection holds ids, not files: no storage.
-  const storage = collection
-    ? null
-    : usage.bytes.limit !== null
-      ? t('projects.usage.bytesOf', '{{used}} of {{limit}}', {
-          used: formatBytes(usage.bytes.used),
-          limit: formatBytes(usage.bytes.limit)
-        })
-      : formatBytes(usage.bytes.used);
+  const storage = collection ? null : storageTextOf(t, usage.bytes);
   const status = statusOf(t, binding, linksContext);
   const look = status ? STATUS_LOOKS[status.tone] : null;
 
   const partClass = key => (status && binding.key === key ? BINDING_PART_CLASS : '');
-  const valueText = `${items.valueText}${storage ? `, ${storage}` : ''}${
-    status ? `. ${status.text}.` : ''
-  }`;
+  const valueText = meterValueTextOf(items.valueText, storage, status);
 
   return (
     <div
