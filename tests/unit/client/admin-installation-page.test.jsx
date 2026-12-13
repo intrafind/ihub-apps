@@ -430,6 +430,48 @@ describe('installation page: settings', () => {
     expect(await screen.findByText('Integration "ifinder" saved.')).toBeInTheDocument();
   });
 
+  test('the iFinder editor turns on the search page in iHub with the shipped definition fields', async () => {
+    // The shipped definition's own fields: a field added there and not here
+    // would leave the setting without a place in the editor.
+    const shipped = require('../../../server/defaults/integration-definitions/com.intrafind__ifinder/integration.json');
+    const searchPageFields = shipped.install.filter(field => field.key.startsWith('searchUi'));
+    expect(searchPageFields.map(field => field.key)).toEqual([
+      'searchUiEnabled',
+      'searchUiColors',
+      'searchUiUrl'
+    ]);
+    mockApi.fetchInstalledIntegration.mockResolvedValue({
+      ...IFINDER_DETAIL,
+      definition: {
+        ...IFINDER_DEFINITION,
+        install: [...IFINDER_DEFINITION.install, ...searchPageFields]
+      }
+    });
+    renderAt('/admin/integrations/ifinder?tab=settings');
+    const editor = await screen.findByTestId('ifinder-editor');
+
+    const toggle = within(editor).getByLabelText('Search page in iHub');
+    expect(toggle).not.toBeChecked();
+    // Colours and address only once the page is on.
+    expect(within(editor).queryByLabelText('Colours of the search page')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(within(editor).getByLabelText('Colours of the search page')).toHaveValue('ihub');
+    fireEvent.change(within(editor).getByLabelText('iFinder web UI address'), {
+      target: { value: 'https://search-ui.example.com' }
+    });
+    expectNoMissingKeys();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(mockApi.updateInstalledIntegration).toHaveBeenCalledTimes(1));
+    const [, body] = mockApi.updateInstalledIntegration.mock.calls[0];
+    expect(body.values).toMatchObject({
+      searchUiEnabled: true,
+      searchUiColors: 'ihub',
+      searchUiUrl: 'https://search-ui.example.com',
+      baseUrl: 'https://ifinder.example.com'
+    });
+  });
+
   test('a CKAN installation gets the generic form; its definition has releases', async () => {
     renderAt('/admin/integrations/govdata?tab=settings');
 
