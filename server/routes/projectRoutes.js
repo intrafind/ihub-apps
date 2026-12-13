@@ -92,7 +92,7 @@ import {
 import { batchRequestGuard, isBatchRequest, sendBatchAdd } from './projectBatchAdd.js';
 import { enabledItemKinds } from '../services/projects/kinds/registry.js';
 import { ACCEPTED_TYPES } from '../services/projects/extractText.js';
-import { estimateProject } from '../services/projects/projectEstimate.js';
+import { estimateBudgetOf, estimateProject } from '../services/projects/projectEstimate.js';
 import { RESULT_BUDGET_TOKENS } from '../sources/documentRetrieval.js';
 import { projectName, serializeItem, serializeProject } from '../services/projects/projectView.js';
 import { linkStatesFor } from '../services/projects/projectItemLinks.js';
@@ -1024,7 +1024,7 @@ export default function registerProjectRoutes(app) {
         await estimateProject(req.project, {
           user: req.user,
           language: req.user?.language || 'en',
-          budgetTokens: settings.loadAllMaxTokens,
+          ...estimateBudgetOf(configCache.getModels()?.data, settings),
           toolResultBudgetTokens: RESULT_BUDGET_TOKENS
         })
       );

@@ -91,6 +91,9 @@ const IGNORED_CONSOLE = [
   /Download the React DevTools/
 ];
 
+/** Page errors that browsers raise themselves and that are no fault of the app. */
+const BENIGN_PAGE_ERRORS = [/^ResizeObserver loop completed with undelivered notifications/];
+
 const isExpected = (method, url, status) =>
   EXPECTED_FAILURES.some(
     ([m, u, statuses]) => m.test(method) && u.test(url) && statuses.includes(status)
@@ -142,7 +145,13 @@ test.describe('Route crawl', () => {
           if (status === 404 && method === 'GET') notFound.add(key);
         }
       });
-      page.on('pageerror', error => problems.push(`${key}: exception: ${error.message}`));
+      page.on('pageerror', error => {
+        // Not an exception of the app: the browser reports a resize that it
+        // delivers in the next frame (a layout that reacts to its own size). Only
+        // WebKit passes it on to Playwright; the other browsers drop it.
+        if (BENIGN_PAGE_ERRORS.some(pattern => pattern.test(error.message))) return;
+        problems.push(`${key}: exception: ${error.message}`);
+      });
       page.on('console', message => {
         if (message.type() !== 'error') return;
         const text = message.text();

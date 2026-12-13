@@ -198,3 +198,11 @@ it finished. Now its run stops, as it does when you press Stop in a chat. The ap
 and A2A connectors pass the cancel on; other tools and workflows run to their end.
 
 **Learn more:** [MCP Integration](../../mcp-integration.md#how-ihub-resources-map-to-mcp)
+
+## Admin: in Safari, the save bar no longer covers the field you move to
+
+**For:** admins
+
+In Safari, moving through an admin form with the Tab key could put the focused field behind the
+save bar at the bottom of the page. The page now scrolls on until the field is above the bar, as it
+already did in other browsers.

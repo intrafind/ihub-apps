@@ -36,6 +36,12 @@ function scrollContainersOf(element) {
  * the bar or the window changes size (the scroll area can be another one
  * then). What the containers had before comes back when the bar goes.
  *
+ * Safari (WebKit) ignores `scroll-padding` when it scrolls a focused control
+ * into view, so a control that the focus reaches can still end up under the
+ * bar. After each focus change the control is therefore measured, and when the
+ * bar covers it, its scroll area scrolls on by the covered part. Where the
+ * browser has kept the space, nothing is covered and nothing moves.
+ *
  * @param {{ current: HTMLElement|null }} barRef - The bar.
  * @param {boolean} shown - The bar is rendered.
  */
@@ -62,13 +68,33 @@ export function useStickyBarSpace(barRef, shown) {
       }
     };
 
+    let frame = 0;
+    const uncover = event => {
+      const target = event.target;
+      if (!(target instanceof Element) || bar.contains(target)) return;
+      cancelAnimationFrame(frame);
+      // After the browser's own scroll to the control, which can follow the event.
+      frame = requestAnimationFrame(() => {
+        const barBox = bar.getBoundingClientRect();
+        const box = target.getBoundingClientRect();
+        const covered = box.bottom + GAP - barBox.top;
+        if (covered <= 0 || box.right <= barBox.left || box.left >= barBox.right) return;
+        // Only a control that scrolls with the bar's area: a sidebar beside it does not.
+        const [scroller] = scrollContainersOf(target);
+        if (scrollContainersOf(bar).includes(scroller)) scroller.scrollBy({ top: covered });
+      });
+    };
+
     reserve();
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reserve) : null;
     observer?.observe(bar);
     window.addEventListener('resize', reserve);
+    document.addEventListener('focusin', uncover);
     return () => {
       observer?.disconnect();
       window.removeEventListener('resize', reserve);
+      document.removeEventListener('focusin', uncover);
+      cancelAnimationFrame(frame);
       release();
     };
   }, [barRef, shown]);
