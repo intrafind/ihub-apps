@@ -634,7 +634,7 @@ function ProjectSharingSettingsForm({ initial }) {
           <div className="space-y-1">
             <label
               htmlFor="project-settings-load-all-cap"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+              className="block text-sm font-medium text-fg-secondary"
             >
               {t('admin.projects.loadAllCap.label', 'Most tokens loaded in full per request')}
             </label>
@@ -649,14 +649,11 @@ function ProjectSharingSettingsForm({ initial }) {
               onChange={e => updateCapInput(e.target.value)}
               aria-invalid={!cap.valid || undefined}
               aria-describedby="project-settings-load-all-cap-help"
-              className="block w-full max-w-[12rem] rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100 px-3 py-2 aria-[invalid=true]:border-red-500"
+              className="block w-full max-w-[12rem] rounded-md border border-admin-control-border dark:border-admin-control-border-dark bg-control text-sm text-fg px-3 py-2 aria-[invalid=true]:border-danger"
             />
-            <p
-              id="project-settings-load-all-cap-help"
-              className="text-xs text-gray-500 dark:text-gray-400"
-            >
+            <p id="project-settings-load-all-cap-help" className="text-xs text-fg-muted">
               {!cap.valid && (
-                <span className="block text-red-600 dark:text-red-400">
+                <span className="block text-danger">
                   {t(
                     'admin.projects.loadAllCap.invalid',
                     'Enter a whole number above 0, or leave empty.'
