@@ -98,6 +98,8 @@ export function openableLinkOf(hit) {
  * @param {boolean} props.selected
  * @param {'inProject'|'notSelectable'|'noRoom'|null} props.disabledReason
  * @param {() => void} props.onToggleSelect
+ * @param {boolean} [props.selectable=true] - `false` (editing a saved search): no Select button
+ *   and no reason why a document cannot be selected; "In project" stays as information.
  * @param {() => void} props.onClose
  * @returns {JSX.Element}
  */
@@ -108,6 +110,7 @@ export default function IFinderPreviewPane({
   selected,
   disabledReason,
   onToggleSelect,
+  selectable = true,
   onClose
 }) {
   const { t, i18n } = useTranslation();
@@ -151,10 +154,11 @@ export default function IFinderPreviewPane({
   const inProject = disabledReason === 'inProject';
   // Why Select is disabled, as the text next to it: a hit that may not be
   // selected at all, or one that no longer fits (an already selected hit can
-  // always be unselected).
+  // always be unselected). Browse only, there is no Select and so no reason.
   let blockedReason = null;
-  if (disabledReason === 'notSelectable') blockedReason = t('ifinderBrowser.results.notSelectable');
-  else if (!selected && disabledReason === 'noRoom')
+  if (selectable && disabledReason === 'notSelectable')
+    blockedReason = t('ifinderBrowser.results.notSelectable');
+  else if (selectable && !selected && disabledReason === 'noRoom')
     blockedReason = t('ifinderBrowser.results.noRoom');
 
   return (
@@ -241,7 +245,7 @@ export default function IFinderPreviewPane({
             {t('ifinderBrowser.results.openInIFinder')}
           </button>
         )}
-        {!inProject && (
+        {selectable && !inProject && (
           <button
             type="button"
             aria-pressed={selected}
