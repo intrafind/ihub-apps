@@ -18,6 +18,7 @@ import {
   maxResultsChoicesOf,
   sampleRequestOf,
   savedSearchRefOf,
+  searchLimitStateOf,
   usageOptionsOf,
   storedMaxResultsOf
 } from '../../review/savedSearch';
@@ -26,6 +27,12 @@ import { PRIMARY_NOTE_CLASS } from '../toneClasses';
 import { CHIP_TEXT_CLASS, chipLabelOf, chipValueOf } from '../IFinderFilterChips';
 import { metaLineOf } from '../IFinderResultRow';
 import { CheckLine, ReviewSubmit } from './ReviewChecks';
+
+/** What is said when the best N moves the project into a limit state ("over" has a count). */
+const LIMIT_STATE_KEYS = {
+  fits: 'ifinderBrowser.review.limitFits',
+  full: 'ifinderBrowser.review.limitFull'
+};
 
 /** The input class of the review's own fields (as the browser's selects). */
 const FIELD_CLASS =
@@ -96,7 +103,9 @@ function useSearchSample(definition, { projectId, lang, skip }) {
  * Focus goes to the heading when the step opens (as `IFinderReview`); Escape
  * and the back button leave it, except while the save runs. Everything said
  * goes through the page's one live region (`useAnnounce`, K15): the count
- * once it arrives and a failed save.
+ * once it arrives, a failed save, and a best N that moves the project into
+ * another limit state ({@link searchLimitStateOf}: fits, no room left after
+ * it, over the limit), once per crossing.
  *
  * @param {Object} props
  * @param {import('../../destinations/projectDestination').ProjectDestination} props.destination
@@ -183,6 +192,19 @@ export default function SearchReview({
   // The meter shows the project after the save: the search's best N pending,
   // and an edited search's current weight taken out, since saving replaces it.
   const usage = renderUsage?.(maxResults, usageOptionsOf(editing));
+  const { state: limitState, excess } = searchLimitStateOf(maxResults, room);
+  // A change of the best N that moves the project across a limit state is said
+  // once; a change within the same state is not (the meter has no live region).
+  const saidLimitStateRef = useRef(limitState);
+  useEffect(() => {
+    if (saidLimitStateRef.current === limitState) return;
+    saidLimitStateRef.current = limitState;
+    announce(
+      limitState === 'over'
+        ? t('ifinderBrowser.review.limitOver', { count: excess })
+        : t(LIMIT_STATE_KEYS[limitState])
+    );
+  }, [limitState, excess, announce, t]);
   const sharingMembers = destination.sharing?.members ?? 0;
   const query = definition.query.trim();
 

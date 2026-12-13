@@ -1023,14 +1023,19 @@ along.
 query, filters and order and runs it. The results are there to check the search, not to pick
 documents: the rows have no checkboxes, there is no **Select all shown** and no selection in the
 footer, which shows the meter only. Arrow keys, Enter and the eye icon still open a document's
-preview. Change what you need, press **Keep this search**, and
-**Save search** changes the same item (`PATCH …/items/:itemId` with the new `ref`). Saving without a
-change sends nothing. Saving replaces what the search counts now, so the meter shows the project
-after the save: a project at **6 of 6 items** whose search counts 3 reads **3 + 3 of 6 items** with
-**No room left after these**, not **Item limit reached**; only a search that would no longer fit
-(**3 + 5 of 6 items**) is shown as over the limit. A search migrated from an iFinder source, whose query is the question asked
-in the chat, keeps that while the query field stays empty; its review says so and shows no count.
-The item's **Edit** dialog changes its name and **For the AI** only.
+preview. Change what you need, press **Keep this search**, and **Save search** changes the same item
+(`PATCH …/items/:itemId` with the new `ref`). Saving without a change sends nothing.
+
+The meter shows the project as it will be after the save. Saving replaces what the search counts
+now; it does not add to it. Take a project at **6 of 6 items** whose search counts 3. While you edit
+the search, its meter reads **3 + 3 of 6 items**. It says **No room left after these**, not **Item
+limit reached**. A search that would no longer fit is shown as over the limit, for example **3 + 5
+of 6 items**. When the best N moves the project into another of these states, screen readers hear
+the new state once.
+
+A search migrated from an iFinder source, whose query is the question asked in the chat, keeps that
+while the query field stays empty; its review says so and shows no count. The item's **Edit** dialog
+changes its name and **For the AI** only.
 
 Each time the project is used, the stored filters are checked against the search profile and
 turned into the iFinder filter again, for the person asking; the profile must be one they may use.

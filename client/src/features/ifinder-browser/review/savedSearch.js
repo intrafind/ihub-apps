@@ -101,6 +101,27 @@ export function maxResultsChoicesOf(current) {
 }
 
 /**
+ * Where a kept search leaves the project's item limit, as the usage meter
+ * shows it: it fits, it takes the last free place ("No room left after
+ * these"), or it is over the limit. A search weighs items only (its best N),
+ * so the item limit is the one it moves.
+ *
+ * @param {number} maxResults - The search's best N.
+ * @param {number} room - What a search may weigh (`destination.searchRoom`: the
+ *   room left plus an edited search's own weight); `Infinity` without a limit.
+ * @returns {{state: 'fits'|'full'|'over', excess: number}} `excess`: items over the limit.
+ *
+ * @example
+ * searchLimitStateOf(20, 20); // { state: 'full', excess: 0 }
+ * searchLimitStateOf(30, 20); // { state: 'over', excess: 10 }
+ */
+export function searchLimitStateOf(maxResults, room) {
+  if (!Number.isFinite(room) || maxResults < room) return { state: 'fits', excess: 0 };
+  if (maxResults === room) return { state: 'full', excess: 0 };
+  return { state: 'over', excess: maxResults - Math.max(0, room) };
+}
+
+/**
  * Whether a stored reference has an empty query, which means "the question
  * asked in the chat" (a search migrated from an iFinder source). The review
  * cannot show its documents: they depend on the question.

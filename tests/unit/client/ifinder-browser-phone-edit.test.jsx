@@ -389,3 +389,80 @@ describe('"Edit search" is browse only (S7 edit mode)', () => {
     expect(screen.getAllByText('The project takes no more documents').length).toBeGreaterThan(0);
   });
 });
+
+// --- closing View: focus goes where a control is rendered (CodeRabbit, PR #4256) ---
+
+describe('closing View on a phone', () => {
+  const IFinderSelectionBar =
+    require('../../../client/src/features/ifinder-browser/components/IFinderSelectionBar').default;
+  const ENTRIES = PAGE1.items.slice(1, 3).map(hit => ({
+    documentId: hit.documentId,
+    profile: 'contracts',
+    title: hit.title,
+    fileName: null,
+    fileType: hit.fileType,
+    sizeBytes: hit.sizeBytes,
+    path: []
+  }));
+
+  function renderBar() {
+    render(
+      <IFinderSelectionBar
+        entries={ENTRIES}
+        profileCount={1}
+        onRemove={jest.fn()}
+        onClear={jest.fn()}
+        cleared={false}
+        onUndoClear={jest.fn()}
+        restoreOffer={null}
+        onRestore={jest.fn()}
+        onDiscardRestore={jest.fn()}
+        restoring={false}
+        restoreMessages={[]}
+        onReview={jest.fn()}
+      />
+    );
+  }
+
+  const more = () => screen.getByRole('button', { name: 'More actions for the selection' });
+  const view = () => screen.getByRole('button', { name: 'View' });
+  /** Give a control a box (rendered) or none (inside a hidden ancestor), as the layout would. */
+  const rendered = (node, shown) => {
+    node.getClientRects = () => (shown ? [{ width: 10, height: 10 }] : []);
+  };
+
+  /** More → View → close More while the list is open → close the list. */
+  function openViewThenCloseMore() {
+    fireEvent.click(more());
+    fireEvent.click(view());
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(more());
+    expect(more()).toHaveAttribute('aria-expanded', 'false');
+  }
+
+  test('Given View was hidden behind a closed "More" row, when the list closes, then focus goes to "More"', () => {
+    renderBar();
+    openViewThenCloseMore();
+    rendered(view(), false);
+    rendered(more(), true);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(more()).toHaveFocus();
+  });
+
+  test('Given View is shown (640 px and up, or "More" still open), when the list closes, then focus goes back to View', () => {
+    renderBar();
+    fireEvent.click(view());
+    rendered(view(), true);
+    rendered(more(), false);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(view()).toHaveFocus();
+  });
+
+  test('Given neither control reports a box (no layout), then focus goes back to View as before', () => {
+    renderBar();
+    fireEvent.click(view());
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(view()).toHaveFocus();
+  });
+});

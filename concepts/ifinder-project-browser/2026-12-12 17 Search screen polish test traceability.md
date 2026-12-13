@@ -150,6 +150,27 @@ other rows say 'The project takes no more documents'"; that sentence is no longe
 real-server suite in this branch (`tests/e2e-ifinder/`) does not open "Edit search" and needed no
 change.
 
+## Follow-up 3: CodeRabbit findings on PR #4256 (2026-12-13)
+
+Seven review findings, fixed on the same branch in one commit. Each code change has a test.
+
+| Finding | Change | Test |
+| --- | --- | --- |
+| Closing "View" focused the View button, which is hidden behind "More" below 640 px, so focus was lost | `IFinderSelectionBar` checks at close time whether View is rendered (`getClientRects().length > 0`). If it is not and "More" is, focus goes to "More"; otherwise to View | `ifinder-browser-phone-edit.test.jsx` › "closing View on a phone" (3) |
+| Choosing a best N in the search review that moves the project into another limit state was not announced | `searchLimitStateOf(maxResults, room)` in `review/savedSearch.js` returns `fits`, `full` or `over`. `SearchReview` announces a new state once through `useAnnounce`; staying in the same state says nothing. The meter's visible status is unchanged. Keys `ifinderBrowser.review.limitFits`, `limitFull`, `limitOver_one/_other` | `ifinder-saved-search.test.jsx` › `searchLimitStateOf` and "announces the limit state once when the best N crosses it" |
+| The edit-search meter used the search's weight captured when the browser opened; another editor's change was ignored | `projectDestination` reads the edited search's weight from the current project snapshot (`currentItemOf`: same id in `project.items`), falling back to the captured item | `ifinder-saved-search.test.jsx` › "projectDestination: the edited search weighs what the project snapshot says" (2) and the footer/review test 22/22 → 12/22 |
+| Release note too long | `docs/releases/next/features.md` "Projects: one meter shows the item and storage limits": about 100 words, short sentences, no saved-search detail, moved to the end of the users entries, with `docs/assets/screenshots/releases/projects-limits-meter.png` | docs link test, `server/tests/mdbook-release-notes.test.js` |
+| `docs/projects.md` saved-search meter paragraph hard to read | Split into short sentences, one idea each | prettier |
+
+Note on the third finding: the review suggested "selecting 2 must show 14 of 22". Since follow-up 2,
+"Edit search" is browse only, so nothing can be selected there. The test checks the same thing
+where it can happen: the footer and the search review show **2 + 10 of 22 items** after the other
+editor's change, not **2 + 20**.
+
+The screenshot was taken with `scripts/docs-screenshot.mjs` (light theme, cropped with `--clip`)
+from a mocked e2e server whose `projects.limits.maxFiles` was set to 6, on a project with 5 small
+text files.
+
 ## How to run
 
 ```bash
