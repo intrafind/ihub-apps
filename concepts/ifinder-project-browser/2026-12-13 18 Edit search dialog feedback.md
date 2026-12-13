@@ -56,7 +56,7 @@ it before you change the dialog header, the browser footer or the token estimate
   `project-ifinder-tier.test.jsx`.
   Run: `npx jest --config tests/config/jest.config.js <paths>` from the repository root.
 - Server: `node --test server/tests/projects-estimate.test.js server/tests/projects-routes.test.js`.
-- Playwright (not run when this was written): `tests/e2e/ifinder-browser.spec.js` (the edit flow
+- Playwright (both pass, run on 2026-12-13): `tests/e2e/ifinder-browser.spec.js` (the edit flow
   opens the review from the footer's "Save search": an unchanged save and Cancel send nothing, a
   count-only change sends one PATCH) and
   `tests/e2e-ifinder/walkthrough.spec.js` steps 14–15 (screens 20 and 21).
