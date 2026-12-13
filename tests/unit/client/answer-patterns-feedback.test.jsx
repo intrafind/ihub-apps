@@ -14,7 +14,7 @@ import { isAnswerToolbarPinned } from '../../../client/src/features/chat/utils/a
 
 /**
  * The answer patterns of the iAssistant look (#4224), on for every install
- * since iHub 6: the toolbar that stays visible on the
+ * since iHub 5.8: the toolbar that stays visible on the
  * newest answer, and thumbs feedback (up records 5 at once, down records 1
  * with an optional comment on Send, Cancel records nothing). Stars stay
  * available as the app setting `features.feedbackStyle: 'stars'`.
