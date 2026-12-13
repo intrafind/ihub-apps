@@ -1882,8 +1882,8 @@ export class ChatHost {
       runId,
       modelId: model?.id,
       provider: model?.provider,
-      code: errorInfo.code,
-      error: err?.message
+      // No err.message: it can carry the provider's raw error text.
+      code: errorInfo.code
     });
     if (errorInfo.isContextWindowError) {
       logger.warn('Context window exceeded', {
