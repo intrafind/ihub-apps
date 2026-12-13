@@ -4,8 +4,11 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V277 specs — the `agentFactory` flag leaves features.json (and a
- * stale copy in platform.json); every other flag is left as it is.
+ * Migration V277 specs — removing the old default load-all cap.
+ *
+ * `projects.loadAllMaxTokens` of exactly 50000 (the value V172 wrote) is
+ * removed; any other value is an admin's choice and stays; a platform.json
+ * without the key is not written.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -17,107 +20,119 @@ import {
   up,
   precondition,
   version,
-  description
-} from '../migrations/V277__remove_agent_factory_flag.js';
+  description,
+  OLD_DEFAULT_LOAD_ALL_MAX_TOKENS
+} from '../migrations/V277__remove_default_load_all_cap.js';
 
-let baseDir = null;
+let baseDir;
 
 function makeCtx(dir) {
-  const writes = [];
+  const logs = [];
+  let writes = 0;
   return {
-    writes,
-    fileExists: rel =>
+    logs,
+    get writes() {
+      return writes;
+    },
+    fileExists: async rel =>
       fs
         .stat(path.join(dir, rel))
         .then(() => true)
         .catch(() => false),
     readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
     writeJson: async (rel, data) => {
-      writes.push(rel);
+      writes += 1;
       await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
     },
-    log: () => {},
-    warn: () => {}
+    log: m => logs.push(['info', m]),
+    warn: m => logs.push(['warn', m])
   };
 }
 
-async function setUp({ features, platform }) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
+async function seed(platform) {
+  const dir = await fs.mkdtemp(path.join(baseDir, 'v277-'));
   await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  if (features) {
-    await fs.writeFile(path.join(dir, 'config/features.json'), JSON.stringify(features), 'utf8');
-  }
-  if (platform) {
+  if (platform !== null) {
     await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
   }
   return dir;
 }
 
-const readJson = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
+async function readPlatform(dir) {
+  return JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
+}
 
 before(async () => {
-  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v277-'));
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-v277-'));
 });
 
 after(async () => {
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
-describe('V277 remove the agentFactory feature flag', () => {
-  it('exports its version and description', () => {
+describe('V277 identity', () => {
+  it('is numbered and described as its file name says', () => {
     assert.equal(version, '277');
-    assert.equal(description, 'remove_agent_factory_flag');
+    assert.equal(description, 'remove_default_load_all_cap');
+    assert.equal(OLD_DEFAULT_LOAD_ALL_MAX_TOKENS, 50000);
   });
 
-  it('runs only when there is a features or platform file', async () => {
-    const dir = await fs.mkdtemp(path.join(baseDir, 'empty-'));
-    assert.equal(await precondition(makeCtx(dir)), false);
-    assert.equal(await precondition(makeCtx(await setUp({ features: {} }))), true);
-    assert.equal(await precondition(makeCtx(await setUp({ platform: {} }))), true);
+  it('runs only when platform.json exists', async () => {
+    assert.equal(await precondition(makeCtx(await seed(null))), false);
+    assert.equal(await precondition(makeCtx(await seed({}))), true);
   });
+});
 
-  it('removes the flag from features.json, whatever its value, and keeps the others', async () => {
-    for (const value of [true, false]) {
-      const dir = await setUp({ features: { agentFactory: value, skills: true } });
-      await up(makeCtx(dir));
-      assert.deepEqual(await readJson(dir, 'config/features.json'), { skills: true });
-    }
-  });
-
-  it('removes a stale copy of the flag from platform.json', async () => {
-    const dir = await setUp({
-      platform: { defaultLanguage: 'en', features: { agentFactory: true, other: 1 } }
-    });
-    await up(makeCtx(dir));
-    assert.deepEqual(await readJson(dir, 'config/platform.json'), {
-      defaultLanguage: 'en',
-      features: { other: 1 }
-    });
-  });
-
-  it('writes nothing when no file names the flag, and a second run changes nothing', async () => {
-    const dir = await setUp({
-      features: { skills: true },
-      platform: { defaultLanguage: 'en', features: { other: 1 } }
+describe('V277 projects.loadAllMaxTokens', () => {
+  it('removes the old default 50000 and keeps every other projects setting', async () => {
+    const dir = await seed({
+      projects: { retentionDays: 0, loadAllMaxTokens: 50000, refreshTtl: 604800 },
+      other: { kept: true }
     });
     const ctx = makeCtx(dir);
     await up(ctx);
-    assert.deepEqual(ctx.writes, []);
-
-    const named = await setUp({ features: { agentFactory: false } });
-    await up(makeCtx(named));
-    const again = makeCtx(named);
-    await up(again);
-    assert.deepEqual(again.writes, []);
+    const platform = await readPlatform(dir);
+    assert.equal('loadAllMaxTokens' in platform.projects, false);
+    assert.deepEqual(platform.projects, { retentionDays: 0, refreshTtl: 604800 });
+    assert.deepEqual(platform.other, { kept: true });
+    assert.equal(ctx.writes, 1);
   });
 
-  it('the shipped defaults no longer carry the flag', async () => {
-    const defaults = JSON.parse(
-      await fs.readFile(
-        path.join(import.meta.dirname, '..', 'defaults', 'config', 'features.json'),
-        'utf8'
-      )
-    );
-    assert.equal(Object.hasOwn(defaults, 'agentFactory'), false);
+  it('keeps a value an admin chose, below or above the old default', async () => {
+    for (const value of [16000, 120000]) {
+      const dir = await seed({ projects: { loadAllMaxTokens: value } });
+      const ctx = makeCtx(dir);
+      await up(ctx);
+      assert.equal((await readPlatform(dir)).projects.loadAllMaxTokens, value);
+      assert.equal(ctx.writes, 0);
+    }
+  });
+
+  it('keeps a value that only looks like the old default (a string)', async () => {
+    const dir = await seed({ projects: { loadAllMaxTokens: '50000' } });
+    const ctx = makeCtx(dir);
+    await up(ctx);
+    assert.equal((await readPlatform(dir)).projects.loadAllMaxTokens, '50000');
+    assert.equal(ctx.writes, 0);
+  });
+
+  it('does not write a platform.json without the key or without a projects block', async () => {
+    for (const platform of [{}, { projects: { retentionDays: 0 } }]) {
+      const dir = await seed(platform);
+      const ctx = makeCtx(dir);
+      await up(ctx);
+      assert.deepEqual(await readPlatform(dir), platform);
+      assert.equal(ctx.writes, 0);
+    }
+  });
+
+  it('is idempotent', async () => {
+    const dir = await seed({ projects: { loadAllMaxTokens: 50000 } });
+    await up(makeCtx(dir));
+    const once = await readPlatform(dir);
+    const ctx = makeCtx(dir);
+    await up(ctx);
+    assert.deepEqual(await readPlatform(dir), once);
+    assert.equal(ctx.writes, 0);
   });
 });
