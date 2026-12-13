@@ -41,7 +41,7 @@ import configCache from '../../configCache.js';
 import { memberTargetKey } from './projectAccess.js';
 import { isKnowledgeMode } from '../../../shared/knowledgeModes.js';
 import { isReservedAdminProjectId } from '../../validators/projectSchema.js';
-import { SMART_COLLECTION_SOURCE, isCollectionStub } from './projectConstants.js';
+import { SMART_COLLECTION_SOURCE, isCollectionStub, quotaWeightOf } from './projectConstants.js';
 
 const COMPONENT = 'ProjectRepository';
 
@@ -329,7 +329,7 @@ export class ProjectRepository {
 
   async _loadUser(projectId) {
     const doc = await this.documents.get(USER_PROJECTS_NAMESPACE, projectId);
-    return { project: doc?.data || null, etag: doc ? doc.etag : null };
+    return { project: withUsageWeight(doc?.data || null), etag: doc ? doc.etag : null };
   }
 
   async _writeUser(project, etag) {
@@ -347,7 +347,7 @@ export class ProjectRepository {
 
   async _loadAdmin(projectId) {
     const data = await this.config.readJson(adminPath(projectId));
-    return { project: data && typeof data === 'object' ? data : null };
+    return { project: data && typeof data === 'object' ? withUsageWeight(data) : null };
   }
 
   async _afterAdminChange() {
@@ -415,7 +415,7 @@ export class ProjectRepository {
       owner: actor,
       members: [],
       items: [],
-      usage: { items: 0, bytes: 0 },
+      usage: { items: 0, weight: 0, bytes: 0 },
       createdAt: now,
       createdBy: actor,
       updatedAt: now,
@@ -488,7 +488,7 @@ export class ProjectRepository {
       { ownerId: String(ownerId) },
       Infinity
     );
-    return docs.map(doc => doc.data);
+    return docs.map(doc => withUsageWeight(doc.data));
   }
 
   /** How many projects one user owns. */
@@ -573,7 +573,7 @@ export class ProjectRepository {
         continue;
       }
       if (!includeDisabled && project.enabled === false) continue;
-      projects.push(project);
+      projects.push(withUsageWeight(project));
     }
     return projects;
   }
@@ -618,7 +618,7 @@ export class ProjectRepository {
       skipped += page.skipped || 0;
       for (const doc of page.items) {
         scanned += 1;
-        if (doc?.data && filter(doc.data)) projects.push(doc.data);
+        if (doc?.data && filter(doc.data)) projects.push(withUsageWeight(doc.data));
       }
       next = page.nextCursor;
       if (next && (scanned >= maxScanned || projects.length >= max)) {
@@ -709,7 +709,7 @@ export class ProjectRepository {
         assertWritable(authorize, current);
         const next = await fn(structuredClone(current));
         if (!next) {
-          result = current;
+          result = withUsageWeight(current);
           return undefined;
         }
         result = stamp(next);
@@ -1163,11 +1163,19 @@ export class ProjectRepository {
 }
 
 /**
- * The denormalised usage of a project: items and the original bytes of the
- * text items.
+ * The denormalised usage of a project: how many items it holds, what they
+ * weigh against `limits.maxFiles` ({@link quotaWeightOf}: a saved iFinder
+ * search counts as its hits), and the original bytes of the text items.
+ *
+ * `items` is the count the cards show ("12 documents"); `weight` is what the
+ * usage bar and every quota check measure.
  *
  * @param {Object[]} items
- * @returns {{items: number, bytes: number}}
+ * @returns {{items: number, weight: number, bytes: number}}
+ *
+ * @example
+ * usageOf([{ kind: 'ifinder-query', ref: { maxResults: 20 } }, { kind: 'upload' }]);
+ * // { items: 2, weight: 21, bytes: 0 }
  */
 export function usageOf(items = []) {
   let bytes = 0;
@@ -1175,7 +1183,26 @@ export function usageOf(items = []) {
     const original = Number(item?.text?.original?.bytes);
     if (Number.isFinite(original) && original > 0) bytes += original;
   }
-  return { items: items.length, bytes };
+  return { items: items.length, weight: quotaWeightOf(items), bytes };
+}
+
+/**
+ * The project as read, with `usage.weight` filled in when the stored usage
+ * has none: a project written before the weight was recorded carries it only
+ * from its next write. The stored document is not changed; a project that has
+ * a weight, or no `usage` at all, is returned as it is.
+ *
+ * @param {Object|null} project - A stored project document.
+ * @returns {Object|null}
+ *
+ * @example
+ * withUsageWeight({ items: [{ kind: 'ifinder-query', ref: { maxResults: 20 } }],
+ *   usage: { items: 1, bytes: 0 } }).usage; // { items: 1, bytes: 0, weight: 20 }
+ */
+export function withUsageWeight(project) {
+  const usage = project?.usage;
+  if (!usage || typeof usage !== 'object' || Number.isFinite(usage.weight)) return project;
+  return { ...project, usage: { ...usage, weight: quotaWeightOf(project.items) } };
 }
 
 let cachedRepository = null;

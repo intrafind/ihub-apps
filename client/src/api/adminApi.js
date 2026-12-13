@@ -5,6 +5,8 @@ import { apiClient } from './client.js';
 import { CRAWL_REQUEST_TIMEOUT_MS } from './endpoints/projects.js';
 import { buildApiUrl } from '../utils/runtimeBasePath';
 import { captureRevision, reportConfigConflict, withIfMatch } from './adminConfigRevision.js';
+import { pathSegment } from './utils/pathSegment.js';
+import { assertBatchItems } from '../features/ifinder-browser/contract';
 
 const isPlainObjectForBody = value =>
   value !== null &&
@@ -787,6 +789,37 @@ export const addAdminProjectItem = async (projectId, item) => {
 };
 
 /**
+ * Link several iFinder documents to an admin project at once
+ * (`POST /api/admin/projects/{projectId}/items` with `{ items }`, route E6 of
+ * the iFinder browser plan). Same body and answer as the user route
+ * (`addProjectItems` in `endpoints/projects.js`); the documents are checked
+ * with the admin's own iFinder rights. Rejects with the raw axios error, as
+ * every `makeAdminApiCall` does.
+ *
+ * @param {string} projectId - One path segment (`pathSegment`): a non-string, `''`, `.`
+ *   or `..` rejects with a `TypeError` and sends nothing.
+ * @param {Array<{kind: 'ifinder-document', ref: {documentId: string, searchProfile?: string}}>} items -
+ *   1–200 entries (`assertBatchItems`): no array rejects with a `TypeError`, an empty or
+ *   longer batch with a `RangeError`, and nothing is sent.
+ * @param {Object} [options]
+ * @param {AbortSignal} [options.signal] - Aborts the request (the dialog closed); the call
+ *   then rejects with axios' cancellation, which `isAbort(error)` recognises.
+ * @returns {Promise<{items: Array<Object>, added: string[], alreadyMember: string[],
+ *   skipped: Array<{documentId: string, code: string}>}>} `items`: the stored project items
+ *   of `added` and `alreadyMember`, in that order (only those of `added` are new).
+ */
+export const addAdminProjectItems = async (projectId, items, { signal } = {}) => {
+  const path = `${ADMIN_PROJECTS_PATH}/${pathSegment(projectId)}/items`;
+  assertBatchItems(items);
+  const response = await makeAdminApiCall(path, {
+    method: 'POST',
+    body: { items },
+    signal
+  });
+  return response.data;
+};
+
+/**
  * Upload a file as a new item (multipart, field `file`).
  *
  * @param {string} projectId
@@ -941,37 +974,6 @@ export const fetchAdminProjectItemText = async (projectId, itemId, { maxChars = 
  */
 export const fetchProjectPickerPages = async () => {
   const response = await makeAdminApiCall('/projects/pickers/pages');
-  return Array.isArray(response.data?.items) ? response.data.items : [];
-};
-
-/**
- * Search iFinder for documents to link.
- *
- * @param {string} query
- * @param {{profile?: string, limit?: number}} [options]
- * @returns {Promise<Array<{documentId: string, title: string, mimeType?: string, url?: string}>>}
- */
-/**
- * The iFinder search profiles the admin may search in for the item picker.
- *
- * @returns {Promise<{profiles: Array<{id: string, name: string, isDefault: boolean}>,
- *   defaultProfile: string|null, fixed: boolean}>}
- */
-export const fetchProjectPickerIFinderProfiles = async () => {
-  const response = await makeAdminApiCall('/projects/pickers/ifinder/profiles');
-  const data = response.data || {};
-  return {
-    profiles: Array.isArray(data.profiles) ? data.profiles : [],
-    defaultProfile: data.defaultProfile || null,
-    fixed: data.fixed === true
-  };
-};
-
-export const searchProjectPickerIFinder = async (query, { profile, limit } = {}) => {
-  const params = new URLSearchParams({ q: query });
-  if (profile) params.set('profile', profile);
-  if (limit) params.set('limit', String(limit));
-  const response = await makeAdminApiCall(`/projects/pickers/ifinder/search?${params}`);
   return Array.isArray(response.data?.items) ? response.data.items : [];
 };
 
