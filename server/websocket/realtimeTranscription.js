@@ -448,6 +448,15 @@ function verifyTokenOf(req) {
 }
 
 /**
+ * The groups a session token acts with now, as jwtAuth works them out
+ * (utils/sessionGroups.js). A token that stands for no user keeps its claim.
+ */
+function sessionGroupsOf(decoded, record, platform) {
+  if (record) return currentSessionGroups(decoded, record, platform.auth).groups;
+  return Array.isArray(decoded.groups) ? decoded.groups : [];
+}
+
+/**
  * The user a verified session token stands for, unless that user was deleted or
  * disabled since it was minted.
  *
@@ -460,13 +469,8 @@ async function sessionUserOf(decoded, platform) {
   return {
     id: decoded.sub || decoded.username || decoded.id || 'user',
     name: decoded.name || decoded.username || 'user',
-    // The groups as users.json assigns them now, as jwtAuth works them out
-    // (utils/sessionGroups.js), so a removed group closes models here too.
-    groups: record
-      ? currentSessionGroups(decoded, record, platform.auth).groups
-      : Array.isArray(decoded.groups)
-        ? decoded.groups
-        : []
+    // So a removed group closes restricted models here too.
+    groups: sessionGroupsOf(decoded, record, platform)
   };
 }
 

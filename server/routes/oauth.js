@@ -123,6 +123,27 @@ async function delegatedUserState(platform, userId) {
 }
 
 /**
+ * An authorization-code introspection result checked against its user: an
+ * inactive result when the user is gone or disabled, otherwise the result with
+ * the groups the token acts with now (utils/sessionGroups.js).
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {Object} introspection - The active introspection result
+ * @param {string} token - The token, already verified by the introspection
+ * @returns {Promise<Object|null>} null when the users cannot be read
+ */
+async function withDelegatedUser(platform, introspection, token) {
+  const { state, record } = await delegatedUser(platform, introspection.sub);
+  if (state === 'unavailable') return null;
+  if (state !== 'active') return { active: false };
+  const manualGroups = decodeJwt(token)?.payload?.manualGroups;
+  return {
+    ...introspection,
+    groups: currentSnapshotGroups({ groups: introspection.groups, manualGroups }, record).groups
+  };
+}
+
+/**
  * The user who granted delegated access: their state, as
  * {@link delegatedUserState} gives it, and their record.
  *
@@ -922,24 +943,9 @@ export default function registerOAuthRoutes(app) {
       // The resource server asking whether it may serve it has to be told no:
       // answering "active" is what it would act on.
       if (introspection.active && introspection.token_type === 'oauth_authorization_code') {
-        const { state: introspectedUserState, record: introspectedRecord } = await delegatedUser(
-          platform,
-          introspection.sub
-        );
-        if (introspectedUserState === 'unavailable') {
+        introspection = await withDelegatedUser(platform, introspection, sanitizedToken);
+        if (!introspection) {
           return sendOAuthError(res, 503, 'server_error', USER_CHECK_UNAVAILABLE);
-        }
-        if (introspectedUserState !== 'active') {
-          introspection = { active: false };
-        } else {
-          // The groups the token acts with now, as jwtAuth works them out
-          // (utils/sessionGroups.js), not those it was minted with. The token
-          // has just been verified, so its claims can be read as they are.
-          const manualGroups = decodeJwt(sanitizedToken)?.payload?.manualGroups;
-          introspection.groups = currentSnapshotGroups(
-            { groups: introspection.groups, manualGroups },
-            introspectedRecord
-          ).groups;
         }
       }
 
