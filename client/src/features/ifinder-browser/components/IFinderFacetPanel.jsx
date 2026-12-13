@@ -8,9 +8,10 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
 import IFinderTree from './IFinderTree';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
-import { datePresetLabel } from './IFinderFilterChips';
+import { PRIMARY_TINT_CLASS } from './toneClasses';
+import { CHIP_TEXT_CLASS, datePresetLabel } from './IFinderFilterChips';
 import { FACET_VALUES_SHOWN } from '../config';
-import { folderNodeOf, isKnownDatePreset } from '../filters';
+import { folderNodeOf, isKnownDatePreset, termGroupFilterOf } from '../filters';
 
 /**
  * One facet group: a heading button that folds it (`aria-expanded`), and its
@@ -22,30 +23,43 @@ import { folderNodeOf, isKnownDatePreset } from '../filters';
  * @param {boolean} [props.open] - Controlled: the group's open state is the caller's (the
  *   folder facet keeps it for the browser's session); `initiallyOpen` is then unused.
  * @param {(open: boolean) => void} [props.onOpenChange] - With `open`: the heading was pressed.
+ * @param {import('react').ReactNode} [props.actions] - Shown beside the heading (under it, from the
+ *   start, when the row is too narrow, as in the rail), also while
+ *   the group is folded (the "Include · Exclude" switch of a terms group, plan S13).
  * @param {import('react').ReactNode|((open: boolean) => import('react').ReactNode)} props.children -
  *   The body, or a function of whether the group is open (the folder tree loads only once
  *   its group is opened).
  * @returns {JSX.Element}
  */
-function FacetGroup({ label, initiallyOpen, open: controlledOpen, onOpenChange, children }) {
+function FacetGroup({
+  label,
+  initiallyOpen,
+  open: controlledOpen,
+  onOpenChange,
+  actions = null,
+  children
+}) {
   const [ownOpen, setOwnOpen] = useState(initiallyOpen);
   const controlled = controlledOpen !== undefined;
   const open = controlled ? controlledOpen : ownOpen;
   const bodyId = useId();
   return (
     <div className="border-b border-line py-2">
-      <h4>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={bodyId}
-          onClick={() => (controlled ? onOpenChange(!open) : setOwnOpen(value => !value))}
-          className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-fg-secondary uppercase pointer-coarse:min-h-11"
-        >
-          {label}
-          <Icon name={open ? 'chevron-up' : 'chevron-down'} size="sm" aria-hidden="true" />
-        </button>
-      </h4>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <h4 className="min-w-0 grow basis-28">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={bodyId}
+            onClick={() => (controlled ? onOpenChange(!open) : setOwnOpen(value => !value))}
+            className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-fg-secondary uppercase pointer-coarse:min-h-11"
+          >
+            {label}
+            <Icon name={open ? 'chevron-up' : 'chevron-down'} size="sm" aria-hidden="true" />
+          </button>
+        </h4>
+        {actions}
+      </div>
       <div id={bodyId} hidden={!open}>
         {typeof children === 'function' ? children(open) : children}
       </div>
@@ -54,12 +68,70 @@ function FacetGroup({ label, initiallyOpen, open: controlledOpen, onOpenChange, 
 }
 
 /**
+ * The "Include · Exclude" switch of a terms group with ticked values (plan
+ * S13, decision 2.4-16): two radios in one group, so it is one tab stop and
+ * the arrow keys choose; its name says the group ("File type: keep or leave
+ * out the ticked values"). The caller announces the change.
+ *
+ * @param {Object} props
+ * @param {string} props.facetLabel
+ * @param {boolean} props.exclude - The group leaves its ticked values out.
+ * @param {(exclude: boolean) => void} props.onChange
+ * @returns {JSX.Element}
+ */
+function ExcludeSwitch({ facetLabel, exclude, onChange }) {
+  const { t } = useTranslation();
+  const radioNameId = useId();
+  const options = [
+    { exclude: false, label: t('ifinderBrowser.facets.mode.include') },
+    { exclude: true, label: t('ifinderBrowser.facets.mode.exclude') }
+  ];
+  return (
+    <fieldset
+      data-testid="ifinder-exclude-switch"
+      className="flex shrink-0 rounded-md border border-line-control p-0.5 text-xs font-medium"
+    >
+      <legend className="sr-only">
+        {t('ifinderBrowser.facets.mode.label', { facet: facetLabel })}
+      </legend>
+      {options.map(option => {
+        const checked = option.exclude === exclude;
+        return (
+          <label
+            key={String(option.exclude)}
+            className={`inline-flex cursor-pointer items-center rounded px-2 py-0.5 has-focus-visible:ring-2 has-focus-visible:ring-focus pointer-coarse:min-h-11 ${
+              checked
+                ? `ring-1 ${PRIMARY_TINT_CLASS} ${CHIP_TEXT_CLASS}`
+                : 'text-fg-secondary hover:bg-surface-muted dark:hover:bg-surface-muted/50'
+            }`}
+          >
+            <input
+              type="radio"
+              name={radioNameId}
+              checked={checked}
+              onChange={() => onChange(option.exclude)}
+              className="sr-only"
+            />
+            {option.label}
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+/**
  * A terms facet: the values of page 1 (at most {@link FACET_VALUES_SHOWN}),
  * and "Show more" when the server holds more (`hasMore`), which opens the
  * full list (E4). "Show less" unmounts with its click and gives focus back to
- * "Show more".
+ * "Show more". A ticked value page 1 does not list (iFinder counts page 1 with
+ * every filter, so an excluded value is gone from it) stays on top, ticked,
+ * without a count: the ticks stay when a group switches to Exclude (plan S13).
+ *
+ * @param {Object} props
+ * @param {Array<{value: string, label: string}>} props.chosen - The group's ticked values.
  */
-function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext }) {
+function TermsFacet({ facet, block, filters, chosen, isChecked, onToggle, valuesContext }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const showMoreRef = useRef(null);
@@ -88,10 +160,13 @@ function TermsFacet({ facet, block, filters, isChecked, onToggle, valuesContext 
   }
   const values = block?.values ?? [];
   const shown = values.slice(0, FACET_VALUES_SHOWN);
+  const unlisted = chosen
+    .filter(entry => !shown.some(value => value.value === entry.value))
+    .map(entry => ({ ...entry, count: null }));
   return (
     <>
       <ul>
-        {shown.map(value => (
+        {[...unlisted, ...shown].map(value => (
           <FacetCheckbox
             key={value.value}
             value={value}
@@ -230,6 +305,8 @@ function DateFacet({ facet, preset, onPreset }) {
  * @param {import('../contract').IFinderFacetBlock[]|null} props.blocks - Page 1's counts.
  * @param {import('../filters').BrowserFilter[]} props.filters
  * @param {(facetId: string, value: string, label: string) => void} props.onToggle
+ * @param {(facetId: string, exclude: boolean) => void} [props.onExcludeChange] - The
+ *   "Include · Exclude" switch of a terms group (plan S13); without it no switch is shown.
  * @param {(facetId: string, preset: string|null) => void} props.onDatePreset
  * @param {() => void} props.onReset
  * @param {'ifinder'|'fallback'|null} props.source
@@ -249,6 +326,7 @@ export default function IFinderFacetPanel({
   blocks,
   filters,
   onToggle,
+  onExcludeChange,
   onDatePreset,
   onReset,
   source,
@@ -268,10 +346,27 @@ export default function IFinderFacetPanel({
   const treeFocusLostRef = useRef(false);
   const shown = facets.filter(facet => facet.kind === 'terms' || facet.kind === 'date');
   const blockOf = id => blocks?.find(block => block.id === id) ?? null;
-  // The ticked values: an excluding filter (a saved search's) shows as its chip only.
-  const valuesOf = facetId =>
-    filters.find(filter => filter.facet === facetId && filter.values && !filter.exclude)?.values ??
-    [];
+  // The group's ticked values and whether it leaves them out (plan S13). A facet that holds
+  // both an including and an excluding filter (a saved search stored through the API) shows
+  // the including one; the excluding one is a chip.
+  const groupOf = facetId => {
+    const filter = termGroupFilterOf(filters, facetId);
+    return {
+      chosen: (filter?.values ?? []).map(value => ({
+        value,
+        label: filter.labels?.[value] ?? value
+      })),
+      exclude: filter?.exclude === true
+    };
+  };
+  const changeExclude = (facet, exclude) => {
+    onExcludeChange(facet.id, exclude);
+    announce(
+      t(exclude ? 'ifinderBrowser.facets.mode.excluded' : 'ifinderBrowser.facets.mode.included', {
+        facet: facet.label
+      })
+    );
+  };
   const presetOf = facetId =>
     filters.find(filter => filter.facet === facetId && filter.range)?.preset ?? null;
   const chosenFolder = folder ? folderNodeOf(filters, folder.facet.id) : null;
@@ -368,19 +463,29 @@ export default function IFinderFacetPanel({
           );
         }
         const block = blockOf(facet.id);
-        const chosen = valuesOf(facet.id);
+        const { chosen, exclude } = groupOf(facet.id);
         if (!block?.values.length && chosen.length === 0) return null;
         return (
           <FacetGroup
             key={facet.id}
             label={facet.label}
             initiallyOpen={(facet.expanded ?? true) || chosen.length > 0}
+            actions={
+              onExcludeChange && chosen.length > 0 ? (
+                <ExcludeSwitch
+                  facetLabel={facet.label}
+                  exclude={exclude}
+                  onChange={next => changeExclude(facet, next)}
+                />
+              ) : null
+            }
           >
             <TermsFacet
               facet={facet}
               block={block}
               filters={filters}
-              isChecked={value => chosen.includes(value)}
+              chosen={chosen}
+              isChecked={value => chosen.some(entry => entry.value === value)}
               onToggle={(value, label) => onToggle(facet.id, value, label)}
               valuesContext={valuesContext}
             />

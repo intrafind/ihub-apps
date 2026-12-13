@@ -57,7 +57,8 @@ import {
  * another filter and a new name saved into the same item; 23–27 the folders
  * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
  * folders open, a subfolder chosen, a query inside it, and the tree in the
- * filter sheet at phone width.
+ * filter sheet at phone width; 28 a filter group switched to Exclude (step 20):
+ * File type with "PDF" ticked leaves the PDFs out, the chip reads "not PDF".
  * The videos: steps 1–8, a short Undo clip, the kept search and the folders
  * as clips of their own, so the main video stays about a minute.
  */
@@ -920,6 +921,46 @@ test.describe('walkthrough of the iFinder project browser', () => {
         slug: '27-phone-folder-tree',
         title: 'Folders at phone width',
         description: `At 390 px the Folder group sits first in the filter sheet, with ${first.path[0]} open: its subfolders ${first.children.map(folder => `${folder.name} (${folder.count})`).join(' and ')} indented under it.`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: exclude a filter group (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(20);
+      await page.goto(`/projects/${projectId}`);
+      await page.getByRole('button', { name: ENGLISH.add, exact: true }).first().click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('tab', { name: 'iFinder' }).click();
+      await searchFor(dialog);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('checkbox', { name: /^PDF, / }).click();
+      await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
+      const pdfs = await resultCount(dialog);
+      // The ticked group's "Include · Exclude" switch: Exclude leaves the PDFs out.
+      const mode = filters.getByRole('group', {
+        name: 'File type: include or exclude the ticked values'
+      });
+      await expect(mode.getByRole('radio', { name: 'Include' })).toBeChecked();
+      await mode.getByText('Exclude', { exact: true }).click();
+      await expect(mode.getByRole('radio', { name: 'Exclude' })).toBeChecked();
+      await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS - pdfs} results`);
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter File type: not PDF' })
+      ).toBeVisible();
+      // iFinder no longer counts the PDFs; the tick stays, without a count.
+      await expect(filters.getByRole('checkbox', { name: 'PDF', exact: true })).toBeChecked();
+      await d.pause();
+      await d.shot({
+        slug: '28-filter-group-excluded',
+        title: 'A filter group that leaves its values out',
+        description: `File type, with "PDF" ticked, is switched from Include to Exclude: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the chip reads "File type: not PDF", and PDF stays ticked in its group.`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
