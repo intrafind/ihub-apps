@@ -192,8 +192,25 @@ is open and does not block the iHub case.
 Behaviour of the tool host:
 
 - It accepts only tools named in the grant. A call to another tool is refused.
-- It calls `runTool()` with the user, app and chat from the grant. Integration OAuth, the connector
-  registry, chat files, chat sources and system-skill tools work as today.
+- It calls `runTool()` with the same trusted context that `ChatService.runTurn()` passes today, and
+  it builds that context from iHub's own state, never from the call. The grant names the user, the
+  app, the chat and the run. From these the tool host loads:
+  - the app configuration and the user;
+  - the integration scopes the user picked for the chat (`integrationScopes`). Without them a scoped
+    integration would search without its filter, for example a catalog search without the chosen
+    publisher;
+  - one skill log for the whole turn (`turnSkills`), kept per run id and created at the start of the
+    turn, even before any skill is loaded. Tools such as `create_dashboard` refuse to run until
+    their skill is loaded, and they skip that check when the log is missing. A missing log would
+    therefore bypass the check.
+
+  Integration OAuth, the connector registry, chat files, chat sources and system-skill tools then
+  work as today.
+- It enforces the app's tool approval policy itself. Today the approval check is a seam of the agent
+  loop (`server/services/loop/seams/approvalSeam.js`) and runs before `runTool()`, so calling
+  `runTool()` alone would skip it. Until Ragtime can pause a turn for approval, the tool host
+  refuses every call that needs approval with a structured error, and Ragtime tells the model the
+  tool is not available.
 - When a user connection is missing, it returns `INTEGRATION_AUTH_REQUIRED` with the connect URL.
   Ragtime passes this to iHub as an event, and iHub shows the Connect card as today.
 - It limits the result size. Today `AgentLoop` stores a result above
@@ -322,7 +339,9 @@ How the evidence record moves is open. Options are listed under [Decisions neede
 The following components are new or change:
 
 - **`RagtimeEngine`** (new, `server/services/engine/`). `ChatService.runTurn()` calls it instead of
-  `AgentLoop.run()` when the app's engine is Ragtime. It builds the turn spec, creates the grant,
+  `AgentLoop.run()` when the chat is a Ragtime chat. A new chat takes its engine from the app's
+  setting and records it; every later turn uses the engine recorded on the chat, so switching the
+  app does not move existing chats. It builds the turn spec, creates the grant,
   calls Ragtime and feeds the translated events into the existing `chatChannel`.
 - **Tool host** (new route plus a scoped variant of `McpServerService`).
 - **Chat read path.** `ChatRepository` reads messages of Ragtime-backed chats from Ragtime.
@@ -402,8 +421,9 @@ per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-
    tool. Details in the companion concept.
 3. **iHub milestone.** `RagtimeEngine` behind the per-app engine switch, the tool host, and event
    translation. Pilot: the iAssistant app with one integration (for example Jira) and one
-   `SKILL.md` skill.
-4. **Parity.** Approvals and questions, files and images, the audit record, usage accounting, and
+   `SKILL.md` skill. The tool host refuses calls that need approval, as described under
+   [Tool host](#tool-host), so the pilot cannot run such a tool without the user's consent.
+4. **Parity.** Approvals and questions (the tool host then stops refusing approval-required calls), files and images, the audit record, usage accounting, and
    then scheduled tasks.
 5. **Decision on iHub's own loop** for chat, based on the answer to decision 1.
 
