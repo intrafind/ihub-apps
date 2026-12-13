@@ -54,6 +54,9 @@ on:
       code:
         description: 'client or server: the full test suite'
         value: ${{ jobs.classify.outputs.code }}
+      ifinder:
+        description: 'the iFinder project browser, projects, the iFinder integration (scripts/ci-changed-areas.js)'
+        value: ${{ jobs.classify.outputs.ifinder }}
 
 permissions:
   contents: read
@@ -75,6 +78,7 @@ jobs:
       docs: ${{ steps.areas.outputs.docs }}
       build: ${{ steps.areas.outputs.build }}
       code: ${{ steps.areas.outputs.code }}
+      ifinder: ${{ steps.areas.outputs.ifinder }}
 
     steps:
       - name: Checkout the classifier

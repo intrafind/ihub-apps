@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "A folder level contains characters the folder view cannot carry.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/node/1",
+      "code": "UNSUPPORTED_CHARACTERS",
+      "message": "A folder level contains characters the folder view cannot carry."
+    }
+  ]
+}

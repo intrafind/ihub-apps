@@ -12,7 +12,7 @@ took and why, and how to continue. Read it before you change a file listed here.
 ## How to run
 
 ```bash
-# Node 24 (see .nvmrc). Seed contents/ first in a fresh worktree, as CI does:
+# Node 26 (see .nvmrc). Seed contents/ first in a fresh worktree, as CI does:
 node -e "import('./server/utils/setupUtils.js').then(m => m.performInitialSetup())"
 npm run test:server -- ifinderErrorMapping
 npm run test:server -- iFinderSearchProfiles.singleflight
