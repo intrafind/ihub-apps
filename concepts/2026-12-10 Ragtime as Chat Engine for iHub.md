@@ -1,6 +1,8 @@
 # Ragtime as the Chat Engine for iHub
 
-Status: proposal · 2026-12-10 · nothing implemented
+Status: proposal · 2026-12-10, revised 2026-12-13 · nothing implemented
+Decided 2026-12-13: an iHub app is not a Ragtime profile, and iHub sends the full turn spec with
+the first message and with every later one; Ragtime calls iHub's tools over MCP.
 Companion concept (Ragtime side): `intrafind/ifinder`,
 `ifinder/rag/ragtime/service/docs/concepts/ihub-chat-engine/01_a_RagtimeAsChatEngineForIHub.md`
 
@@ -121,8 +123,10 @@ The companion concept describes Ragtime in detail. The facts that shape this des
    the chat and the tool ids this turn may call. Details are under [Tool grant](#tool-grant).
 4. iHub sends the message to Ragtime (`POST …/conversations/{id}/messages`) with a **turn spec**: the
    rendered system prompt, the model and its parameters, and the tool definitions. Each tool is
-   marked as **native** (Ragtime runs it) or **remote** (Ragtime calls the tool host). The grant
-   and the tool host URL travel with it.
+   marked as **native** (Ragtime runs it) or **remote** (Ragtime calls an MCP server). A remote
+   tool names its MCP server by an id that Ragtime knows from its configuration, so a request
+   cannot point Ragtime at an arbitrary URL. The grant travels with the turn spec. Details are
+   under [Turn spec](#turn-spec).
 5. Ragtime runs the tool-loop workflow. It calls the model with all tool definitions. For a native
    tool call it runs its own skill. For a remote tool call it sends the call to iHub's tool host,
    with the grant.
@@ -136,21 +140,54 @@ The companion concept describes Ragtime in detail. The facts that shape this des
 Ragtime decides the order of steps and stores the outcome. iHub decides what the model is told,
 which tools exist and how they run.
 
+### Turn spec
+
+We decided that an iHub app is **not** a Ragtime conversation profile. iHub syncs no app into
+Ragtime. Instead it sends the complete turn spec when it creates the conversation and again with
+every message. The turn spec holds:
+
+- the rendered system prompt, including the skill catalog and the active skills;
+- the model and its parameters;
+- the tool definitions, each native or remote;
+- structured output settings, where the app has an `outputSchema`;
+- the tool grant.
+
+The reasons:
+
+- iHub renders the prompt per turn anyway, with user data, the date and variables.
+- An admin's change to an app takes effect on the next message, with no sync step and no state in
+  Ragtime that can drift from iHub's configuration.
+- The tool list depends on the user: their groups, their integration connections and the scope
+  they picked. A shared profile could not hold it.
+- Ragtime stays free of iHub's app model. A profile keeps its meaning in Ragtime: it selects the
+  workflow and Ragtime's own defaults, such as the retrieval index. iHub uses one predefined
+  profile for the tool-loop workflow and puts everything app-specific into the turn spec.
+
+The cost is a larger request per message. A system prompt with a skill catalog and a few dozen tool
+definitions is probably 10 to 40 KB. Compared with the model call this is small.
+
+Ragtime stores the turn spec it received with the user message, or at least a content hash of it.
+Without that, nobody could later tell which prompt and tools produced an answer. How much it
+stores is part of the audit decision under [Decisions needed](#decisions-needed).
+
 ### Tool host
 
 The tool host is the one endpoint through which Ragtime runs iHub tools. iHub owns its definition.
 
-We propose **MCP over streamable HTTP**. MCP (Model Context Protocol) is the open protocol for
+We decided on **MCP over streamable HTTP**. MCP (Model Context Protocol) is the open protocol for
 offering tools to a model host: the client lists tools and calls them with JSON arguments. The
 reasons:
 
+- Ragtime gets one generic MCP client instead of an iHub-specific callback. The same client can call
+  other MCP servers directly, without iHub in between. An operator registers such a server in
+  Ragtime's configuration, and a turn spec offers its tools as remote tools.
 - iHub already runs an inbound MCP server (`server/services/mcp/McpServerService.js`) for the MCP
   gateway, so most of the server side exists.
-- An MCP client in Ragtime could also reach other MCP servers directly later, without iHub.
 - MCP has a standard error result and progress notifications, which map to iHub's `tool/progress`.
 
-A plain REST endpoint (`POST /api/runs/{runId}/tool-calls`) would also work and is simpler to secure.
-We have not decided between the two; MCP is the preference, not a decision.
+For MCP servers other than iHub, the tool grant does not apply. Ragtime needs a way to
+authenticate to each of them, for example a technical account or a token exchange per user. That
+is open and does not block the iHub case.
 
 Behaviour of the tool host:
 
@@ -193,6 +230,46 @@ Skills stay entirely in iHub:
 Ragtime sees only a longer system prompt and more tools. It needs no skill loader. Ragtime's own
 Java skills (RAG, conversational search, document skills) appear in the same tool list as native
 tools, so the model chooses between an iFinder search and a Jira lookup in one decision.
+
+### Provider reasoning state
+
+Several providers return an opaque piece of reasoning state with a tool call and refuse the next
+request if the caller does not send it back. The caller cannot read or rebuild this state; it can
+only store it and return it unchanged. Whoever runs the loop must therefore keep it. With this
+proposal that is Ragtime.
+
+| Provider | What it returns | What happens without it |
+|---|---|---|
+| Google Gemini 2.5 and 3 (thinking) | A `thoughtSignature` on the first `functionCall` part of a response. On Google's OpenAI-compatible endpoint it sits in each tool call as `extra_content.google.thought_signature` | Gemini 3 rejects the request with `400 … missing a thought_signature`. It checks every function call of the current turn, counted from the last user message with text |
+| Anthropic Claude (extended thinking) | `thinking` blocks with a `signature`, and `redacted_thinking` blocks | With tools, the API rejects a request whose last assistant tool call comes without its thinking block |
+| OpenAI Responses API (reasoning models) | `reasoning` items, with `encrypted_content` when the response is not stored | Probably a rejection when a `function_call` item comes back without its reasoning item; at least the model loses its reasoning |
+
+iHub handles this today:
+
+- `server/adapters/toolCalling/thoughtSignatures.js` reads a Gemini signature from every place a
+  caller might put it and writes it back onto the `functionCall` part.
+- `GoogleConverter` keeps the signature in the tool call's `metadata.thoughtSignature`.
+- `AnthropicConverter` keeps the raw content blocks, including thinking blocks and their
+  signature.
+- When no signature exists, for example for history from another model, iHub sends Google's
+  documented sentinel `skip_thought_signature_validator`. Gemini then skips the check instead of
+  failing.
+
+Ragtime has nothing of this today: `core/llm-client` has no tool calls, and its transports cover
+OpenAI, Azure OpenAI, Mistral and vLLM. For the tool loop Ragtime needs the following:
+
+- Every assistant tool call and assistant message in `llm-client` carries an opaque,
+  provider-specific **reasoning state** field. The transport that received it is the only code
+  that interprets it.
+- Ragtime stores that field with the turn items of the message, unindexed, and sends it back on
+  every later model call: within the turn, where the providers require it, and in later turns.
+- The model gateway forwards the fields in both directions. For Gemini behind an OpenAI-compatible
+  proxy, this is `extra_content.google.thought_signature`.
+- When the model changes between turns, the stored state belongs to another model and cannot be
+  replayed. Ragtime drops it and, for Gemini, sends the sentinel. The turn spec makes this case
+  likely, because iHub sends the model with every message and the user can switch models.
+- The state is never shown to the user, never rendered into a prompt, and never put on spans,
+  metrics or logs.
 
 ### Events
 
@@ -290,9 +367,11 @@ only be stored by running a workflow.
 tool calls, iHub runs them and posts the results, and Ragtime continues. OpenAI's Assistants API
 works this way. Advantages: Ragtime makes no outbound call and needs no grant, and the request
 always goes through the iFinder webapp. Disadvantages: one turn becomes several HTTP requests, and
-Ragtime must store a paused turn after every tool round. Ragtime needs a paused turn anyway for
-approvals and questions, so this alternative is a serious candidate. The two teams should decide
-between callback and caller-executed tools before building either.
+Ragtime must store a paused turn after every tool round. Not chosen: with MCP, Ragtime can also call
+systems other than iHub, which caller-executed tools cannot do.
+
+**One Ragtime profile per app.** iHub would sync every app into a Ragtime profile and send only the
+per-turn parts. Rejected on 2026-12-13, for the reasons under [Turn spec](#turn-spec).
 
 ## Decisions needed
 
@@ -300,16 +379,12 @@ between callback and caller-executed tools before building either.
    for every installation without Ragtime. That contradicts the decision of
    `2026-08-26 One Agentic Loop` that there is exactly one loop. If it does not, every iHub
    installation needs Ragtime, OpenSearch with the Insight Plugin license, and the model gateway.
-2. **Turn spec per message or a synced profile?** iHub could send the rendered prompt and tools with
-   every message, or sync each app into a Ragtime profile and send only what changes per turn.
-   Our preference is a mix: the profile holds the model, parameters and tool definitions; the
-   message carries the rendered system prompt, the active skills and the grant. The prompt must be
-   per message because iHub renders it with user data, the date and variables.
+2. ~~Turn spec per message or a synced profile?~~ Decided: per message, see [Turn spec](#turn-spec).
 3. **Who may send a system prompt to Ragtime?** Today any user with iAssistant access can call the
    public API. If the API accepts a system prompt and tools, Ragtime must know that the caller is
    iHub. One option is a token exchange that gives iHub's token an `act` claim (RFC 8693, "acting
    party"), so the token names both the user and iHub.
-4. **Callback or caller-executed tools?** See the alternatives above.
+4. ~~Callback or caller-executed tools?~~ Decided: Ragtime calls iHub's tool host over MCP.
 5. **Where does the audit record live?** Options: Ragtime stores everything, including the model
    input per call; or Ragtime stores tool calls and answers and iHub keeps the evidence record of
    the prompts it sent.
@@ -348,7 +423,10 @@ between callback and caller-executed tools before building either.
 - **Scope in Ragtime.** Native tool calling touches the LLM client, the model gateway, the message
   model and its OpenSearch schema, and the workflow layer. This is the largest part of the plan.
 - **Provider coverage.** iHub customers use Anthropic, Google and Bedrock models. If the gateway
-  does not support them with tool calling, those customers lose their models.
+  does not support them with tool calling, those customers lose their models. Tool calling alone
+  is not enough: the gateway and the transports must also carry each provider's reasoning state
+  (see [Provider reasoning state](#provider-reasoning-state)), or thinking models fail on the
+  second model call of a turn.
 - **Latency.** Every remote tool call adds a round trip from Ragtime to iHub. For most tools the
   tool itself dominates. For fast local tools such as `read_skill_resource` the extra hop is
   visible.
