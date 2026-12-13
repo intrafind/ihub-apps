@@ -3,7 +3,7 @@
 
 /**
  * What the IntraFind look migration does to one `ui.json` (#4223). Not a
- * migration itself: `V276__intrafind_look.js` ("iHub 6", #4229) calls
+ * migration itself: `V276__intrafind_look.js` (iHub 5.8, #4229) calls
  * {@link migrateUiToIntrafindLook}, and `server/defaults/config/ui.json` holds
  * its result on the 5.x defaults.
  *
