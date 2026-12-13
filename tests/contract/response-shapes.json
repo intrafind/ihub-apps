@@ -2665,7 +2665,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
@@ -5755,6 +5756,20 @@
       "enabled": "boolean"
     }
   },
+  "GET /api/integrations/ifinder/profiles": {
+    "status": 404,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/integrations/ifinder/profiles/:profileId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/integrations/ifinder/search-ui": {
     "status": 404,
     "shape": {
@@ -6135,7 +6150,8 @@
       "updatedBy": "string",
       "usage": {
         "bytes": "number",
-        "items": "number"
+        "items": "number",
+        "weight": "number"
       }
     }
   },
@@ -6309,39 +6325,6 @@
     "status": 200,
     "shape": {
       "items": []
-    }
-  },
-  "GET /api/projects/pickers/ifinder/metadata": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
-    }
-  },
-  "GET /api/projects/pickers/ifinder/profiles": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
-    }
-  },
-  "GET /api/projects/pickers/ifinder/search": {
-    "status": 404,
-    "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
     }
   },
   "GET /api/projects/pickers/pages": {

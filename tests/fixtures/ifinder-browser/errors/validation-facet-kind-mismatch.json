@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "The filters are not valid.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/filters/0/values",
+      "code": "FACET_KIND_MISMATCH",
+      "message": "The filter does not fit the kind of its facet."
+    }
+  ]
+}

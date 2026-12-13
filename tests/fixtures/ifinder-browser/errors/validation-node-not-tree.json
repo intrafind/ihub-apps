@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "Only a folder facet takes a folder path.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/node",
+      "code": "FACET_NOT_TREE",
+      "message": "Only a folder facet takes a folder path."
+    }
+  ]
+}

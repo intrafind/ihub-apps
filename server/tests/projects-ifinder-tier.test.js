@@ -138,12 +138,15 @@ function makeResponse() {
 }
 
 /** Run a route the way express would: the path guards first, then its handlers. */
-async function drive(handlers, { params = {}, query = {}, body = {}, user, method = 'GET' } = {}) {
+async function drive(
+  handlers,
+  { params = {}, query = {}, body = {}, user, method = 'GET', headers = {} } = {}
+) {
   const req = {
     params,
     query,
     body,
-    headers: {},
+    headers,
     user: user ? { ...user, groups: [...(user.groups || [])] } : undefined,
     ip: '127.0.0.1',
     method,
@@ -767,6 +770,51 @@ describe('the write allow-list', () => {
     ]) {
       assert.equal(byRoute(method, template), 403, `${method} ${template}`);
     }
+  });
+
+  it('Given a batch added to a collection, then 201 with Location of the collection items, as the batch add of a user project answers (S5)', async () => {
+    collection(1, ADA.email, { documents: ['doc-a'] });
+    ifinder.addDocument('doc-a', { title: 'A' });
+    ifinder.addDocument('doc-b', { title: 'B' });
+    ifinder.addDocument('doc-c', { title: 'C' });
+    const add = handlersFor(projects, 'post', '/api/projects/:projectId/items');
+
+    const res = await drive(add, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: pid(1) },
+      body: {
+        items: ['doc-a', 'doc-b', 'doc-c'].map(documentId => ({
+          kind: 'ifinder-document',
+          ref: { documentId }
+        }))
+      }
+    });
+
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.equal(res.headers.location, `/api/projects/${pid(1)}/items`);
+    assert.deepEqual(res.body.added, ['doc-b', 'doc-c']);
+    assert.deepEqual(res.body.alreadyMember, ['doc-a']);
+  });
+
+  it('Given a batch to a collection from an unlisted origin, then 403 FORBIDDEN before iFinder is asked (S5)', async () => {
+    collection(1, ADA.email, { documents: ['doc-a'] });
+    ifinder.addDocument('doc-b', { title: 'B' });
+    ifinder.reset();
+    const add = handlersFor(projects, 'post', '/api/projects/:projectId/items');
+
+    const res = await drive(add, {
+      user: ADA,
+      method: 'POST',
+      params: { projectId: pid(1) },
+      headers: { origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' },
+      body: { items: [{ kind: 'ifinder-document', ref: { documentId: 'doc-b' } }] }
+    });
+
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'FORBIDDEN');
+    assert.equal(ifinder.requests.length, 0);
+    assert.deepEqual(ifinder.documentIdsOf(ID(1)), ['doc-a']);
   });
 
   it('gives the same refusal for a closed route whether or not the collection exists', async () => {
