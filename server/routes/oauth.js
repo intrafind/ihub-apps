@@ -25,7 +25,8 @@ import { isAdmin } from '../utils/authorization.js';
 import { createOAuthTokenLimiter } from '../middleware/rateLimiting.js';
 import { consumeCode } from '../utils/authorizationCodeStore.js';
 import { localUsersFile, oauthClientsFile } from '../utils/contentsPath.js';
-import { tokenUserState } from '../utils/tokenUser.js';
+import { tokenUser } from '../utils/tokenUser.js';
+import { currentLocalGroups, currentSnapshotGroups } from '../utils/sessionGroups.js';
 import { verifyCodeChallenge } from '../utils/pkceUtils.js';
 import { generateJwt, decodeJwt } from '../utils/tokenService.js';
 import {
@@ -118,8 +119,20 @@ const USER_CHECK_UNAVAILABLE = 'Unable to validate the user. Please try again la
  * @returns {Promise<'active'|'missing'|'disabled'|'unavailable'>} `'unavailable'` when
  *   the users cannot be read, which says nothing about the user: callers answer 503
  */
-function delegatedUserState(platform, userId) {
-  return tokenUserState(platform, { authMode: 'oauth_authorization_code', sub: userId });
+async function delegatedUserState(platform, userId) {
+  return (await delegatedUser(platform, userId)).state;
+}
+
+/**
+ * The user who granted delegated access: their state, as
+ * {@link delegatedUserState} gives it, and their record.
+ *
+ * @param {Object} platform - Platform configuration
+ * @param {string} userId - The user id stored with the grant
+ * @returns {Promise<{state: string, record: (Object|undefined)}>}
+ */
+function delegatedUser(platform, userId) {
+  return tokenUser(platform, { authMode: 'oauth_authorization_code', sub: userId });
 }
 
 /**
@@ -406,6 +419,7 @@ export default function registerOAuthRoutes(app) {
           name: codeData.userName || codeData.userId,
           email: codeData.userEmail || '',
           groups: codeData.userGroups || [],
+          manualGroups: codeData.userManualGroups,
           provider: 'oauth'
         };
 
@@ -460,6 +474,7 @@ export default function registerOAuthRoutes(app) {
               userName: codeData.userName || '',
               userUsername: codeData.userUsername || '',
               userGroups: codeData.userGroups || [],
+              userManualGroups: codeData.userManualGroups,
               scopes: codeData.scopes || []
             },
             platform.oauth?.refreshTokenExpirationDays || 30
@@ -515,7 +530,10 @@ export default function registerOAuthRoutes(app) {
         try {
           // A refresh token must not outlive the user who granted it. The token is
           // already consumed above, so refusing here also ends the connection.
-          const refreshUserState = await delegatedUserState(platform, tokenData.userId);
+          const { state: refreshUserState, record: refreshUserRecord } = await delegatedUser(
+            platform,
+            tokenData.userId
+          );
           if (refreshUserState === 'unavailable') {
             // Nothing is known about the user, so the grant is put back as it was:
             // the client retries with the same token once the users can be read,
@@ -541,22 +559,32 @@ export default function registerOAuthRoutes(app) {
           }
 
           // The refresh-token entry carries the groups the user had when they
-          // first authorized. For a **local** user that snapshot is stale the
-          // moment an administrator edits their groups, and the user store is
-          // authoritative — so it is re-read here and the snapshot refreshed.
-          // For an OIDC or proxy user the groups come from the identity provider
-          // at sign-in and iHub holds nothing newer, so the snapshot stands; the
-          // remedies there are an admin revoke and `refreshTokenExpirationDays`.
-          const usersFilePath = localUsersFile(platform.localAuth);
+          // first authorized. Its manual part is replaced by what users.json
+          // assigns now (utils/sessionGroups.js), so a group an admin takes
+          // away ends with the next rotation, and the new entry is re-stamped.
+          // Groups from an identity provider stand as they were: iHub holds
+          // nothing newer; the remedies there are an admin revoke and
+          // `refreshTokenExpirationDays`.
           let currentGroups = tokenData.userGroups || [];
-          try {
-            const localUser = findLocalUserById(tokenData.userId, usersFilePath);
-            if (localUser) currentGroups = Array.isArray(localUser.groups) ? localUser.groups : [];
-          } catch (error) {
-            logger.warn('[OAuth] Could not re-read group membership on refresh', {
-              component: 'OAuth',
-              error: error.message
-            });
+          let currentManualGroups = tokenData.userManualGroups;
+          if (Array.isArray(tokenData.userManualGroups)) {
+            ({ groups: currentGroups, manualGroups: currentManualGroups } = currentSnapshotGroups(
+              { groups: tokenData.userGroups, manualGroups: tokenData.userManualGroups },
+              refreshUserRecord
+            ));
+          } else {
+            // An entry from before the manual part was recorded: a local user's
+            // groups are all in users.json, so they are read from there.
+            const usersFilePath = localUsersFile(platform.localAuth);
+            try {
+              const localUser = findLocalUserById(tokenData.userId, usersFilePath);
+              if (localUser) currentGroups = currentLocalGroups(localUser, platform.auth);
+            } catch (error) {
+              logger.warn('[OAuth] Could not re-read group membership on refresh', {
+                component: 'OAuth',
+                error: error.message
+              });
+            }
           }
 
           // Build user object for the new access token
@@ -566,6 +594,7 @@ export default function registerOAuthRoutes(app) {
             name: tokenData.userName || tokenData.userId,
             email: tokenData.userEmail || '',
             groups: currentGroups,
+            manualGroups: currentManualGroups,
             provider: 'oauth'
           };
 
@@ -634,6 +663,7 @@ export default function registerOAuthRoutes(app) {
               // Re-stamped rather than copied: rotation is where a stale group
               // snapshot would otherwise live forever.
               userGroups: currentGroups,
+              userManualGroups: currentManualGroups,
               scopes: refreshedScopes
             },
             refreshPlatform.oauth?.refreshTokenExpirationDays || 30

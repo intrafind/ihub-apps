@@ -20,13 +20,19 @@
  *   now. A group the identity provider also grants is not in that claim, so
  *   removing it by hand does not take away what the provider gives.
  *
- * A token minted before the claim existed keeps its groups as they are until
- * it expires.
+ * Copies of a session's groups live on after it: a personal API key keeps its
+ * owner's (`ownerGroups`, `ownerManualGroups`), and an OAuth grant keeps the
+ * groups of the user who authorized it (`userGroups`, `userManualGroups`, and
+ * the `manualGroups` claim of the tokens it mints). They are brought up to
+ * date the same way, from the record of the user they stand for.
+ *
+ * A token or copy made before the manual part was recorded keeps its groups
+ * as they are until it expires or is renewed.
  *
  * @module utils/sessionGroups
  */
 
-import { enhanceUserGroups } from './authorization.js';
+import { enhanceUserGroups, getAuthenticatedGroup } from './authorization.js';
 
 const stringsOf = value =>
   Array.isArray(value) ? value.filter(group => typeof group === 'string') : [];
@@ -45,6 +51,20 @@ export function manualOnlyGroups(manualGroups, otherGroups) {
 }
 
 /**
+ * The groups users.json assigns a user by hand. A local user without any falls
+ * back to `users`, as the local sign-in does.
+ *
+ * @param {Object} record - The user's record in users.json
+ * @returns {string[]}
+ */
+function recordManualGroups(record) {
+  if (Array.isArray(record?.internalGroups)) return stringsOf(record.internalGroups);
+  return Array.isArray(record?.authMethods) && record.authMethods.includes('local')
+    ? ['users']
+    : [];
+}
+
+/**
  * A local user's groups now, worked out the way the local sign-in does.
  *
  * @param {Object} record - The user's record in users.json
@@ -52,24 +72,55 @@ export function manualOnlyGroups(manualGroups, otherGroups) {
  * @returns {string[]}
  */
 export function currentLocalGroups(record, authConfig) {
-  const base = Array.isArray(record?.internalGroups) ? record.internalGroups : ['users'];
-  return enhanceUserGroups({ id: record?.id, groups: [...base] }, authConfig || {}).groups;
+  const base = Array.isArray(record?.internalGroups) ? stringsOf(record.internalGroups) : ['users'];
+  return enhanceUserGroups({ id: record?.id, groups: base }, authConfig || {}).groups;
 }
 
 /**
- * An external (OIDC, LDAP, Teams, NTLM) session's groups now: the groups the
- * sign-in granted, with the manual ones replaced by those the record assigns
- * now.
+ * A copy of groups taken earlier (a token's claims, a personal API key, an
+ * OAuth grant), brought up to date: the groups it holds only because an admin
+ * assigned them are replaced by those the record assigns now.
+ *
+ * Without `manualGroups` the copy predates this and is returned as it is.
+ *
+ * @param {{groups?: string[], manualGroups?: string[]}} snapshot
+ * @param {Object} record - The user's record in users.json
+ * @returns {{groups: string[], manualGroups: (string[]|undefined)}} The groups
+ *   now, and the part of them that is manual only, to store with a new copy
+ */
+export function currentSnapshotGroups(snapshot, record) {
+  const snapshotGroups = stringsOf(snapshot?.groups);
+  if (!Array.isArray(snapshot?.manualGroups)) {
+    return { groups: snapshotGroups, manualGroups: undefined };
+  }
+
+  const earlierManual = new Set(stringsOf(snapshot.manualGroups));
+  const granted = snapshotGroups.filter(group => !earlierManual.has(group));
+  const manual = recordManualGroups(record);
+  return {
+    groups: [...new Set([...granted, ...manual])],
+    manualGroups: manualOnlyGroups(manual, granted)
+  };
+}
+
+/**
+ * The groups a session token acts with now, and their manual-only part, which
+ * goes on `req.user` so that anything copied from the session (a personal API
+ * key, an OAuth grant) can be brought up to date the same way.
  *
  * @param {Object} claims - The verified token claims
  * @param {Object} record - The user's record in users.json
- * @returns {string[]}
+ * @param {Object} authConfig - `platform.auth`
+ * @returns {{groups: string[], manualGroups: (string[]|undefined)}}
  */
-export function currentExternalGroups(claims, record) {
-  const tokenGroups = stringsOf(claims?.groups);
-  if (!Array.isArray(claims?.manualGroups)) return tokenGroups;
-
-  const signInManual = new Set(stringsOf(claims.manualGroups));
-  const granted = tokenGroups.filter(group => !signInManual.has(group));
-  return [...new Set([...granted, ...stringsOf(record?.internalGroups)])];
+export function currentSessionGroups(claims, record, authConfig) {
+  if (claims?.authMode === 'local') {
+    return {
+      groups: currentLocalGroups(record, authConfig),
+      manualGroups: manualOnlyGroups(recordManualGroups(record), [
+        getAuthenticatedGroup(authConfig)
+      ])
+    };
+  }
+  return currentSnapshotGroups(claims, record);
 }

@@ -12,7 +12,10 @@
  * - local: the groups are worked out again from the record,
  * - OIDC, LDAP, Teams, NTLM: the manually assigned groups follow the record,
  *   the groups the sign-in grants anyway stay,
- * - a token minted before the `manualGroups` claim keeps its groups.
+ * - a token minted before the `manualGroups` claim keeps its groups,
+ * - what is copied from a session follows the record the same way: the groups
+ *   of a personal API key's owner and those of an OAuth authorization-code
+ *   token.
  *
  * Native-ESM jest, like jwt-persisted-user-validation.test.js.
  */
@@ -96,8 +99,9 @@ jest.unstable_mockModule('../services/TokenStorageService.js', () => ({
 const { default: jwtAuth } = await import('../middleware/jwtAuth.js');
 const { validateAndPersistExternalUser } = await import('../utils/userManager.js');
 const { generateJwt } = await import('../utils/tokenService.js');
-const { manualOnlyGroups, currentExternalGroups, currentLocalGroups } =
+const { manualOnlyGroups, currentSnapshotGroups, currentLocalGroups } =
   await import('../utils/sessionGroups.js');
+const { generatePersonalApiKey } = await import('../utils/oauthTokenService.js');
 
 /** What each provider hands to `validateAndPersistExternalUser`. */
 const EXTERNAL_USERS = {
@@ -164,8 +168,13 @@ function assignGroups(userId, groups) {
   state.cache.users[userId].internalGroups = [...groups];
 }
 
-/** Send one request through the real middleware and return the user it built. */
+/** Send one request through the real middleware and return its groups. */
 async function groupsFor(token) {
+  return (await requestUser(token)).groups;
+}
+
+/** Send one request through the real middleware and return the user it built. */
+async function requestUser(token) {
   const req = {
     headers: { authorization: `Bearer ${token}` },
     cookies: {},
@@ -180,7 +189,7 @@ async function groupsFor(token) {
     nextCalled = true;
   });
   expect(nextCalled).toBe(true);
-  return req.user.groups;
+  return req.user;
 }
 
 beforeEach(() => {
@@ -297,6 +306,130 @@ describe.each(SSO_MODES)('%s session', mode => {
   });
 });
 
+describe('what a session hands on', () => {
+  it('names the manual-only groups on req.user for an SSO session', async () => {
+    const { userId } = await signIn('oidc');
+    assignGroups(userId, ['admins', 'authenticated']);
+    const { token } = await signIn('oidc');
+
+    const req = await requestUser(token);
+
+    expect(req.manualGroups).toEqual(['admins']);
+  });
+
+  it('names the manual-only groups on req.user for a local session', async () => {
+    const record = {
+      id: 'user_local_2',
+      username: 'jdoe',
+      active: true,
+      authMethods: ['local'],
+      internalGroups: ['admins', 'users']
+    };
+    state.disk.users[record.id] = structuredClone(record);
+    state.cache.users[record.id] = structuredClone(record);
+    const { token } = generateJwt(
+      { ...record, groups: ['admins', 'users', 'authenticated'] },
+      { authMode: 'local' }
+    );
+
+    expect((await requestUser(token)).manualGroups).toEqual(['admins', 'users']);
+  });
+});
+
+describe('personal API key', () => {
+  const OWNER_ID = 'user_key_owner';
+
+  function ownerWithKey({ manualGroups } = {}) {
+    const owner = {
+      id: OWNER_ID,
+      username: 'owner',
+      active: true,
+      authMethods: ['oidc'],
+      internalGroups: ['admins']
+    };
+    state.disk.users[OWNER_ID] = structuredClone(owner);
+    state.cache.users[OWNER_ID] = structuredClone(owner);
+    state.platform.oauth = {
+      enabled: { authz: true, clients: true },
+      personalKeys: { enabled: true }
+    };
+    const client = {
+      clientId: 'key-owner-1',
+      name: 'Owner key',
+      active: true,
+      personal: true,
+      ownerUserId: OWNER_ID,
+      ownerUsername: 'owner',
+      // Copied from the owner's session when the key was made.
+      ownerGroups: ['authenticated', 'idp-team', 'admins'],
+      ...(manualGroups && { ownerManualGroups: manualGroups }),
+      scopes: ['mcp:tools'],
+      metadata: {}
+    };
+    state.clients.clients[client.clientId] = client;
+    return generatePersonalApiKey(client, 30).api_key;
+  }
+
+  it("acts with the owner's groups as users.json assigns them now", async () => {
+    const key = ownerWithKey({ manualGroups: ['admins'] });
+    expect(await groupsFor(key)).toContain('admins');
+
+    assignGroups(OWNER_ID, ['managers']);
+
+    const groups = await groupsFor(key);
+    expect(groups).not.toContain('admins');
+    expect(groups).toEqual(expect.arrayContaining(['authenticated', 'idp-team', 'managers']));
+  });
+
+  it('keeps the copied groups of a key made before the manual part was recorded', async () => {
+    const key = ownerWithKey();
+
+    assignGroups(OWNER_ID, []);
+
+    expect(await groupsFor(key)).toContain('admins');
+  });
+});
+
+describe('OAuth authorization-code token', () => {
+  function mint(userId, claims) {
+    return generateJwt(
+      { id: userId, username: 'jdoe', ...claims },
+      {
+        authMode: 'oauth_authorization_code',
+        additionalClaims: { client_id: 'mcp-client', scopes: [], aud: 'mcp-client' }
+      }
+    ).token;
+  }
+
+  beforeEach(() => {
+    state.platform.oauth = { enabled: { authz: true, clients: true } };
+    state.clients.clients['mcp-client'] = { clientId: 'mcp-client', active: true };
+  });
+
+  it('loses a manually assigned group as soon as an admin takes it away', async () => {
+    const { userId } = await signIn('oidc');
+    assignGroups(userId, ['admins']);
+    const token = mint(userId, {
+      groups: ['authenticated', 'admins'],
+      manualGroups: ['admins']
+    });
+    expect(await groupsFor(token)).toContain('admins');
+
+    assignGroups(userId, []);
+
+    const groups = await groupsFor(token);
+    expect(groups).not.toContain('admins');
+    expect(groups).toContain('authenticated');
+  });
+
+  it('leaves a token without the manualGroups claim as it was', async () => {
+    const { userId } = await signIn('oidc');
+    const token = mint(userId, { groups: ['authenticated', 'admins'] });
+
+    expect(await groupsFor(token)).toContain('admins');
+  });
+});
+
 describe('sessionGroups helpers', () => {
   it('names only the manual groups nothing else grants', () => {
     expect(manualOnlyGroups(['admins', 'authenticated', 'admins'], ['authenticated'])).toEqual([
@@ -305,12 +438,19 @@ describe('sessionGroups helpers', () => {
     expect(manualOnlyGroups(undefined, ['authenticated'])).toEqual([]);
   });
 
-  it('swaps the sign-in manual groups for the current ones', () => {
-    const claims = { groups: ['authenticated', 'admins'], manualGroups: ['admins'] };
-    expect(currentExternalGroups(claims, { internalGroups: ['managers'] })).toEqual([
-      'authenticated',
-      'managers'
-    ]);
+  it('swaps the earlier manual groups for the current ones', () => {
+    const snapshot = { groups: ['authenticated', 'admins'], manualGroups: ['admins'] };
+    expect(currentSnapshotGroups(snapshot, { internalGroups: ['managers'] })).toEqual({
+      groups: ['authenticated', 'managers'],
+      manualGroups: ['managers']
+    });
+  });
+
+  it('leaves a copy without a manual part as it was', () => {
+    expect(currentSnapshotGroups({ groups: ['admins'] }, { internalGroups: [] })).toEqual({
+      groups: ['admins'],
+      manualGroups: undefined
+    });
   });
 
   it('works out local groups like the local sign-in', () => {
