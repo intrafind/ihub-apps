@@ -25,9 +25,13 @@ const mockApi = {
   fetchProjectWarnings: jest.fn(),
   fetchProjectsConfig: jest.fn(),
   fetchProjectCatalog: jest.fn(),
-  fetchProjectItemText: jest.fn(),
-  searchPickerIFinder: jest.fn()
+  fetchProjectItemText: jest.fn()
 };
+// The add dialog's iFinder browser (S6c) talks to E1–E5 through these; the
+// shared mock answers from the fixtures of tests/fixtures/ifinder-browser.
+jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
+  require('./helpers/ifinderBrowserApiMock').sharedIFinderBrowserApiMock()
+);
 jest.mock('../../../client/src/api', () => ({
   fetchProject: (...args) => mockApi.fetchProject(...args),
   fetchProjects: (...args) => mockApi.fetchProjects(...args),
@@ -40,7 +44,14 @@ jest.mock('../../../client/src/api', () => ({
   fetchProjectItemText: (...args) => mockApi.fetchProjectItemText(...args),
   fetchProjectChats: () => Promise.resolve({ items: [], nextCursor: null, total: 0 }),
   fetchPickerPages: () => Promise.resolve([]),
-  searchPickerIFinder: (...args) => mockApi.searchPickerIFinder(...args),
+  addProjectItems: (...args) =>
+    require('./helpers/ifinderBrowserApiMock')
+      .sharedIFinderBrowserApiMock()
+      .addProjectItems(...args),
+  fetchIFinderProfiles: (...args) =>
+    require('./helpers/ifinderBrowserApiMock')
+      .sharedIFinderBrowserApiMock()
+      .fetchIFinderProfiles(...args),
   checkPickerUrl: () => Promise.resolve({}),
   previewPickerUrl: () => Promise.resolve({}),
   crawlPickerUrl: () => Promise.resolve({}),
@@ -489,68 +500,80 @@ describe('a smart collection its owner manages', () => {
     expect(screen.getByTestId('project-ifinder-banner')).toHaveTextContent(/add, remove or rename/);
   });
 
-  it('adds a document from the iFinder picker only, sends the reference alone, and reloads', async () => {
-    const { addProjectItem } = require('../../../client/src/api');
-    addProjectItem.mockResolvedValue({ item: { id: 'itm_c' } });
-    mockApi.searchPickerIFinder.mockResolvedValue([
-      { documentId: 'doc-c', title: 'Policy', mimeType: 'application/pdf' }
-    ]);
+  /** Open "Add documents", search in the browser and tick the first selectable hit. */
+  async function openBrowserAndSelectOne() {
+    const browserApi = require('./helpers/ifinderBrowserApiMock').sharedIFinderBrowserApiMock();
+    browserApi.__control.reset();
     renderPage();
     await screen.findByRole('heading', { name: 'Contracts' });
     fireEvent.click(screen.getByRole('button', { name: /add documents/i }));
     const dialog = await screen.findByRole('dialog');
-    // One tab: the iFinder document. No upload, text, web page, cloud, search or project link.
+    const query = await within(dialog).findByRole('searchbox', {
+      name: 'ifinderBrowser.query.label'
+    });
+    fireEvent.change(query, { target: { value: 'rahmenvertrag' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ifinderBrowser.query.submit' }));
+    // The result list is the multi-select listbox (the profile list is another).
+    const results = await within(dialog).findAllByRole('option');
+    const option = results.find(
+      candidate =>
+        candidate.closest('[aria-multiselectable]') &&
+        candidate.getAttribute('aria-disabled') !== 'true'
+    );
+    fireEvent.click(option);
+    return { dialog, browserApi };
+  }
+
+  it('adds documents through the iFinder browser only, with the normal profile choice, sends the ids without a profile, and reloads (S6c)', async () => {
+    const { dialog, browserApi } = await openBrowserAndSelectOne();
+    // One tab: the iFinder browser. No upload, text, web page, cloud, search or project link.
     expect(
       within(dialog)
         .getAllByRole('tab')
         .map(tab => tab.textContent)
-    ).toEqual(['iFinder document']);
+    ).toEqual(['iFinder']);
     expect(within(dialog).queryByLabelText(/pinned/i)).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText('Name')).not.toBeInTheDocument();
-    expect(within(dialog).getByTestId('project-usage')).toHaveTextContent('2 of 200');
-    fireEvent.change(within(dialog).getByLabelText('Search iFinder'), {
-      target: { value: 'policy' }
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Search' }));
-    fireEvent.click(await within(dialog).findByRole('button', { name: /Policy/ }));
-    mockApi.fetchProject.mockClear();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    await waitFor(() =>
-      expect(addProjectItem).toHaveBeenCalledWith(COLLECTION_ID, {
-        kind: 'ifinder-document',
-        ref: { documentId: 'doc-c' }
-      })
+    // The normal profile picker: a smart collection is no longer held to the default (D-8).
+    expect(within(dialog).getByText('ifinderBrowser.scope.label')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('project-usage')).toHaveTextContent('2 + 1 of 200');
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /ifinderBrowser.selection.review/ })
     );
+    // The collection review offers one way only: "Add to this collection".
+    expect(await within(dialog).findByText('ifinderBrowser.review.collectionTitle')).toBeVisible();
+    expect(within(dialog).queryByText('ifinderBrowser.review.documentsHint')).toBeNull();
+    mockApi.fetchProject.mockClear();
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'ifinderBrowser.review.submitCollection' })
+    );
+    await waitFor(() => expect(browserApi.addProjectItems).toHaveBeenCalledTimes(1));
+    const [projectId, items] = browserApi.addProjectItems.mock.calls[0];
+    expect(projectId).toBe(COLLECTION_ID);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toEqual({
+      kind: 'ifinder-document',
+      ref: { documentId: expect.any(String) }
+    });
     await waitFor(() => expect(mockApi.fetchProject).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByTestId('ifinder-added-banner')).toBeInTheDocument();
   });
 
-  it('shows why an add was refused, in the dialog', async () => {
-    const { addProjectItem } = require('../../../client/src/api');
-    addProjectItem.mockRejectedValue(
-      Object.assign(new Error('x'), {
-        originalError: {
-          response: {
-            status: 413,
-            data: {
-              error: 'A smart collection holds at most 200 documents',
-              details: { code: 'QUOTA_COLLECTION_DOCUMENTS', limit: 200, used: 200 }
-            }
-          }
-        }
-      })
+  it('shows why an add was refused, in the dialog, and keeps the selection', async () => {
+    const { dialog, browserApi } = await openBrowserAndSelectOne();
+    browserApi.__control.rejectNext('addProjectItems', 'quota-files');
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: /ifinderBrowser.selection.review/ })
     );
-    mockApi.searchPickerIFinder.mockResolvedValue([{ documentId: 'doc-c', title: 'Policy' }]);
-    renderPage();
-    await screen.findByRole('heading', { name: 'Contracts' });
-    fireEvent.click(screen.getByRole('button', { name: /add documents/i }));
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Search iFinder'), { target: { value: 'p' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Search' }));
-    fireEvent.click(await within(dialog).findByRole('button', { name: /Policy/ }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'at most 200 documents; this one already has 200'
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'ifinderBrowser.review.submitCollection' })
     );
+    expect(await within(dialog).findByText('ifinderBrowser.results.noRoom')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(
+      within(dialog).getByRole('button', { name: 'ifinderBrowser.review.submitCollection' })
+    ).toBeInTheDocument();
   });
 
   it('removes only the membership, and says the document stays', async () => {

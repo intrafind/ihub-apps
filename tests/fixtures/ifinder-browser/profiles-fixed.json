@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "contracts",
+      "name": "Verträge (SharePoint)",
+      "isDefault": true
+    }
+  ],
+  "defaultProfile": "contracts",
+  "fixed": true,
+  "hint": null,
+  "capabilities": {
+    "tree": true
+  },
+  "source": "ifinder"
+}

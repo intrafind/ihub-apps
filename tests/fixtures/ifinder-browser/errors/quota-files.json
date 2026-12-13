@@ -1,0 +1,11 @@
+{
+  "type": "urn:ihub:problem:QUOTA_FILES",
+  "title": "The project has reached its maximum number of files.",
+  "status": 413,
+  "detail": "The project has reached its maximum number of files.",
+  "code": "QUOTA_FILES",
+  "details": {
+    "limit": 50,
+    "used": 50
+  }
+}
