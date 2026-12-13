@@ -3,12 +3,29 @@
 
 import cache, { DEFAULT_CACHE_TTL } from '../../utils/cache';
 import { API_REQUEST_TIMEOUT } from '../client';
-import { enhanceApiError } from './apiErrors';
+import { enhanceApiError, isAbort } from './apiErrors';
+import { isApiErrorCode } from '../../../../shared/apiErrors.js';
 
 export { isTimeoutError } from './apiErrors';
 
 // Keep track of pending requests for deduplication
 const pendingRequests = new Map();
+
+/**
+ * Writes a failed request to the console. Only a fixed classification reaches
+ * it: the response body, the server's message and the query string can carry
+ * what the user typed (a proxy in front of iFinder may echo it), so they stay
+ * out. The code too, unless it is one of iHub's registry codes.
+ */
+function logApiError(error, enhancedError) {
+  const path = String(error.config?.url ?? '').split(/[?#]/)[0];
+  console.error(`API Error: ${enhancedError.status ?? 'network'} ${path}`, {
+    status: enhancedError.status,
+    code: isApiErrorCode(enhancedError.code) ? enhancedError.code : undefined,
+    method: error.config?.method,
+    path
+  });
+}
 
 // Handle API responses with in-memory caching and optional ETag support
 // Cache entries live only for the lifetime of the page. Data is kept in memory
@@ -84,16 +101,12 @@ export const handleApiResponse = async (
           timestamp: new Date().toISOString()
         };
 
-        // A request its caller cancelled is not an error: nobody waits for it.
-        if (enhancedError.isCancelled) throw enhancedError;
+        // An aborted request (its caller cancelled it, a newer one replaced it,
+        // the view closed) is no error: nothing to report, and nothing a reader
+        // of the console should chase.
+        if (enhancedError.isCancelled || isAbort(error)) throw enhancedError;
 
-        console.error(`API Error: ${enhancedError.originalMessage}`, {
-          status: enhancedError.status,
-          userFriendlyMessage: enhancedError.message,
-          details: error.response?.data,
-          url: error.config?.url
-        });
-
+        logApiError(error, enhancedError);
         throw enhancedError;
       } finally {
         // Always clear the pending request reference when done
