@@ -185,8 +185,10 @@ is written to the audit log as the `personalApiKey` resource.
   clustered deployment a worker that has not yet seen the rotation may accept the superseded
   credential for a moment, exactly as it would still accept a key deleted a moment ago.
 - **Group changes apply on the key's next request.** A group you assign or remove in
-  **Admin → Users** applies to the user's keys right away. Two cases still need a rotation: keys
-  created before this behaviour existed, and groups that come from the identity provider, which
-  the key keeps as they were when it was created or last rotated.
+  **Admin → Users** applies to the user's keys right away. Two cases still need a rotation:
+  - Keys created or last rotated from a session that started before this behaviour existed. The
+    user signs out, signs in again, and then rotates the key.
+  - Groups that come from the identity provider. The key keeps them as they were when it was
+    created or last rotated.
 - **Users only see their own keys.** A key belonging to somebody else is reported as missing rather
   than as forbidden, so the endpoints never confirm that it exists.

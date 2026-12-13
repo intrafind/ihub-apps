@@ -72,8 +72,19 @@ function recordManualGroups(record) {
  * @returns {string[]}
  */
 export function currentLocalGroups(record, authConfig) {
-  const base = Array.isArray(record?.internalGroups) ? stringsOf(record.internalGroups) : ['users'];
-  return enhanceUserGroups({ id: record?.id, groups: base }, authConfig || {}).groups;
+  return enhanceUserGroups({ id: record?.id, groups: localManualGroups(record) }, authConfig || {})
+    .groups;
+}
+
+/**
+ * A local user's manually assigned groups, with the `users` fallback the local
+ * sign-in uses when the record has none (an empty list stays empty).
+ *
+ * @param {Object} record - The user's record in users.json
+ * @returns {string[]}
+ */
+function localManualGroups(record) {
+  return Array.isArray(record?.internalGroups) ? stringsOf(record.internalGroups) : ['users'];
 }
 
 /**
@@ -117,9 +128,7 @@ export function currentSessionGroups(claims, record, authConfig) {
   if (claims?.authMode === 'local') {
     return {
       groups: currentLocalGroups(record, authConfig),
-      manualGroups: manualOnlyGroups(recordManualGroups(record), [
-        getAuthenticatedGroup(authConfig)
-      ])
+      manualGroups: manualOnlyGroups(localManualGroups(record), [getAuthenticatedGroup(authConfig)])
     };
   }
   return currentSnapshotGroups(claims, record);

@@ -99,7 +99,7 @@ jest.unstable_mockModule('../services/TokenStorageService.js', () => ({
 const { default: jwtAuth } = await import('../middleware/jwtAuth.js');
 const { validateAndPersistExternalUser } = await import('../utils/userManager.js');
 const { generateJwt } = await import('../utils/tokenService.js');
-const { manualOnlyGroups, currentSnapshotGroups, currentLocalGroups } =
+const { manualOnlyGroups, currentSnapshotGroups, currentLocalGroups, currentSessionGroups } =
   await import('../utils/sessionGroups.js');
 const { generatePersonalApiKey } = await import('../utils/oauthTokenService.js');
 
@@ -444,6 +444,16 @@ describe('sessionGroups helpers', () => {
       groups: ['authenticated', 'managers'],
       manualGroups: ['managers']
     });
+  });
+
+  it('counts the local users fallback as manual, and keeps an empty list empty', () => {
+    expect(currentSessionGroups({ authMode: 'local' }, { id: 'u1' }, {})).toEqual({
+      groups: ['users', 'authenticated'],
+      manualGroups: ['users']
+    });
+    expect(
+      currentSessionGroups({ authMode: 'local' }, { id: 'u1', internalGroups: [] }, {})
+    ).toEqual({ groups: ['authenticated'], manualGroups: [] });
   });
 
   it('leaves a copy without a manual part as it was', () => {

@@ -1,16 +1,5 @@
 # Fixes — Unreleased
 
-## Users: a group you take away or grant applies at once
-
-**For:** admins
-
-When you took a group away from a user in **Admin → Users**, removing **admins** for example, the
-user kept it until they signed in again or their session ended, up to 8 hours later. A group you
-change now applies from the user's next request. This holds for local, OIDC, LDAP, Teams and NTLM
-sign-ins, and for the user's personal API keys and connected OAuth apps. Groups that come from the
-identity provider still change at the next sign-in. Sessions, keys and connections made before the
-update keep their groups until they end or are renewed.
-
 ## iFinder: iHub starts in the default search profile you chose in iFinder
 
 **For:** users · admins
@@ -170,3 +159,17 @@ star ratings and thumbs alike. Ratings stored before this release that cannot be
 answer still count each.
 
 **Learn more:** [Feedback](../../feedback-feature.md#thumbs-up-and-down)
+
+## Users: a group you take away or grant applies at once
+
+**For:** admins
+
+When you took a group away from a user in **Admin → Users**, removing **admins** for example, the
+user kept it until they signed in again or their session ended, up to 8 hours later. A group you
+change now applies from the user's next request. This holds for local, OIDC, LDAP, Teams and NTLM
+sign-ins, and for the user's personal API keys and connected OAuth apps. Groups that come from the
+identity provider still change at the next sign-in.
+
+SSO sessions, keys and connections made before the update keep their groups. To bring them up to
+date, the user signs in again, then rotates their personal API keys and connects their OAuth apps
+again.
