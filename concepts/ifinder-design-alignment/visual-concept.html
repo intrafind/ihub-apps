@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iHub in the iFinder family</title>
+<meta name="claude:search" content="A UI design concept for bringing iHub Apps closer to the iFinder search and iAssistant look. It shows a switchable mockup of the iHub chat screen today and with an IntraFind theme in light and dark, colour tokens with contrast values, before-and-after components, a live demo of iHub taking its colours from iFinder, a phased roadmap and open decisions. Like a design spec sheet or style guide proposal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lato:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design proposal for product, UX and engineering colleagues
+   IDEA the page is itself set in the proposed IntraFind theme, like a spec sheet from the design team
+   PICTURE a working mockup of the iHub chat screen that switches Today / IntraFind light / IntraFind dark
+   COLOUR white and iFinder grey-50 bands, iFinder green as the one accent, indigo only where "today" is shown
+   TYPE Lato throughout (iFinder's face), Inter only inside the "today" mockups
+   LAYOUT title and switcher across the top, mockup full width beneath; then findings, tokens, pairs, roadmap, decisions */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14171a);--band:light-dark(#f4f5f6,#1b1f22);--ink:light-dark(#3e444c,#e9ebec);--strong:light-dark(#14171a,#f7f7f8);--muted:light-dark(#5c6570,#acb2b9);--line:light-dark(#e1e3e5,#3c4248);--green:light-dark(#2a7937,#85b589);--fill:#2e843d;--tint:light-dark(#eaf3eb,#1b2b22);--focus:light-dark(#1b7298,#5ab9e2)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Lato,Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{color:var(--strong);line-height:1.1;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);text-wrap:balance;max-width:20ch}
+h2{font-size:28px;margin-bottom:8px}
+h3{font-size:17px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--green)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.grey{background:var(--band)}
+.lead{font-size:18px;color:var(--ink);max-width:62ch;margin-top:14px}
+.top{display:flex;flex-wrap:wrap;gap:20px;align-items:end;justify-content:space-between;margin-bottom:24px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:4px;background:var(--bg);flex-wrap:wrap}
+.seg button{font:inherit;font-size:15px;border:0;background:none;color:var(--ink);padding:0 16px;min-height:40px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--fill);color:#fff;font-weight:700}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:0 max(5vw,16px)}
+.nav a{flex:none;padding:14px 12px;color:var(--muted);text-decoration:none;font-size:15px}
+.nav a:hover{color:var(--green)}
+
+/* ---------- mockup tokens ---------- */
+[data-v=today]{--p:#4f46e5;--pfg:#4338ca;--tn:#eef0f4;--ct:#e0e7ff;--ctfg:#4338ca;--fg:#111827;--mu:#6b7280;--bg0:#fff;--sf:#fff;--sk:#f9fafb;--bd:#e5e7eb;--cb:#e5e7eb;--ff:Inter,system-ui,sans-serif;--rb:999px;--rc:999px;--rq:20px;--sh:0 10px 24px rgb(0 0 0/.12);--send:#4f46e5;--act:#eef2ff}
+[data-v=light]{--p:#2e843d;--pfg:#2a7937;--tn:#eaf3eb;--ct:#eaf3eb;--ctfg:#2a7937;--fg:#3e444c;--mu:#5c6570;--bg0:#fff;--sf:#fff;--sk:#f4f5f6;--bd:#e1e3e5;--cb:#6a727c;--ff:Lato,Inter,system-ui,sans-serif;--rb:6px;--rc:4px;--rq:16px 16px 4px 16px;--sh:0 1px 3px rgb(0 0 0/.08);--send:#3e444c;--act:#eaf3eb}
+[data-v=dark]{--p:#2e843d;--pfg:#85b589;--tn:#1b2b22;--ct:#1b2b22;--ctfg:#85b589;--fg:#e9ebec;--mu:#acb2b9;--bg0:#14171a;--sf:#1b1f22;--sk:#14171a;--bd:#3c4248;--cb:#7c858d;--ff:Lato,Inter,system-ui,sans-serif;--rb:6px;--rc:4px;--rq:16px 16px 4px 16px;--sh:0 1px 3px rgb(0 0 0/.3);--send:#e9ebec;--act:#1b2b22}
+.m{font-family:var(--ff);color:var(--fg);background:var(--bg0);font-size:14px;line-height:1.5}
+.shot{border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgb(0 0 0/.06)}
+.app{display:grid;grid-template-columns:72px 260px minmax(0,1fr) 300px;height:600px}
+[data-v=today] .app{grid-template-columns:284px minmax(0,1fr)}
+.rail{background:var(--sk);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 0;overflow:hidden}
+[data-v=today] .rail,[data-v=today] .right{display:none}
+.logo{width:32px;height:32px;border-radius:8px;background:var(--p);color:#fff;display:grid;place-items:center;font-weight:700;margin-bottom:10px}
+.ri{width:48px;height:44px;border-radius:8px;display:grid;place-items:center;color:var(--mu);position:relative}
+.ri.on{background:var(--act);color:var(--pfg)}
+.ri.on::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--p)}
+.ri svg,.ib svg,.tb svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sp{flex:1}
+.av{width:32px;height:32px;border-radius:50%;background:var(--bd);display:grid;place-items:center;font-size:12px;font-weight:700;color:var(--fg)}
+.area{background:var(--sk);border-right:1px solid var(--bd);padding:14px 12px;overflow:hidden;display:flex;flex-direction:column;gap:6px}
+.ah{display:flex;justify-content:space-between;align-items:center;font-weight:700;color:var(--fg);height:28px;margin-bottom:4px}
+.newb{background:var(--p);color:#fff;border-radius:var(--rb);height:36px;display:flex;align-items:center;justify-content:center;font-weight:700;gap:6px}
+.srch{border:1px solid var(--cb);border-radius:var(--rb);height:34px;display:flex;align-items:center;padding:0 10px;color:var(--mu);background:var(--sf)}
+.lbl{font-size:12px;color:var(--mu);font-weight:700;margin:10px 4px 2px}
+.it{padding:6px 8px;border-radius:6px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.it.on{background:var(--act);color:var(--pfg);font-weight:700}
+[data-v=light] .it.on::before,[data-v=dark] .it.on::before{content:"";position:absolute;left:-12px;top:6px;bottom:6px;width:4px;border-radius:0 4px 4px 0;background:var(--p)}
+.dot{width:20px;height:20px;border-radius:5px;flex:none}
+.m .tonly{display:none}
+[data-v=today] .tonly{display:block}
+[data-v=today] .ib.tonly{display:grid}
+[data-v=today] .ponly{display:none}
+.main{display:flex;flex-direction:column;background:var(--bg0);overflow:hidden}
+.hd{height:56px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px;padding:0 16px;flex:none}
+.ttl{font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{color:var(--mu);font-size:12px}
+.ib{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--mu);flex:none}
+[data-v=today] .ib{width:40px;height:40px;border-radius:50%;background:#f3f4f6;color:#4b5563}
+.ib.on{background:var(--act);color:var(--pfg)}
+.chat{flex:1;overflow:hidden;padding:20px 24px 0;display:flex;flex-direction:column;gap:16px;max-width:720px;width:100%;margin:0 auto}
+.q{align-self:end;background:var(--tn);border-radius:var(--rq);padding:10px 14px;max-width:80%;line-height:1.7}
+.ans{line-height:1.7}
+.ah2{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mu);margin-bottom:4px}
+.badge{border:1px solid var(--bd);border-radius:999px;padding:0 8px;font-size:11px}
+.c{display:inline-block;background:var(--ct);color:var(--ctfg);border-radius:var(--rc);font-size:11px;font-weight:700;padding:0 6px;line-height:18px;margin:0 2px;vertical-align:1px}
+.tbar{display:flex;gap:2px;align-items:center;margin-top:6px;color:var(--mu);flex-wrap:wrap}
+.tb{width:32px;height:32px;border-radius:6px;display:grid;place-items:center}
+.pill{border:1px solid var(--bd);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:6px}
+.stars{color:#9ca3af;font-size:13px;margin-top:6px}
+.comp{margin:12px auto 14px;width:calc(100% - 48px);max-width:720px;background:var(--sk);border:1px solid var(--cb);border-radius:12px;padding:8px 10px;flex:none}
+[data-v=today] .comp{background:#fff;border-radius:16px;box-shadow:var(--sh)}
+[data-v=dark] .comp{background:var(--sf)}
+.chips{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--bd);border-radius:999px;padding:1px 10px;font-size:12px;color:var(--mu);background:var(--sf)}
+.crow{display:flex;align-items:center;gap:8px;color:var(--mu)}
+.crow .grow{flex:1}
+.send{width:32px;height:32px;border-radius:8px;background:var(--send);display:grid;place-items:center;color:var(--bg0)}
+[data-v=today] .send{border-radius:50%;color:#fff}
+.disc{font-size:11px;color:var(--mu);text-align:center;margin:-8px 0 8px}
+.right{border-left:1px solid var(--bd);background:var(--sf);display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;gap:16px;padding:0 16px;border-bottom:1px solid var(--bd);height:56px;align-items:end}
+.tab{padding-bottom:12px;color:var(--mu)}
+.tab.on{color:var(--pfg);font-weight:700;box-shadow:inset 0 -3px 0 var(--p)}
+.src{margin:10px 12px 0;border:1px solid var(--bd);border-radius:8px;padding:10px 12px}
+.src b{display:block;color:var(--fg);font-size:13px}
+.src span{font-size:12px;color:var(--mu)}
+.src .n{float:right}
+.src p{font-size:12px;margin:4px 0 0}
+@media(max-width:1000px){.app{grid-template-columns:72px 220px minmax(0,1fr) 0}.right{display:none}[data-v=today] .app{grid-template-columns:240px minmax(0,1fr)}}
+@media(max-width:700px){.app{grid-template-columns:56px minmax(0,1fr);height:560px}.area{display:none}[data-v=today] .app{grid-template-columns:minmax(0,1fr)}.ri{width:40px}.chat{padding:16px 14px 0}.comp{width:calc(100% - 24px)}}
+
+/* ---------- findings ---------- */
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:24px 32px;margin-top:20px}
+.fact .n{font-size:clamp(32px,4vw,44px);font-weight:700;color:var(--strong);line-height:1}
+.fact p{font-size:15px;margin-top:6px}
+.fact code{font-size:13px}
+/* ---------- tokens ---------- */
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:700}
+.sw{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.sw i{width:22px;height:22px;border-radius:5px;border:1px solid rgb(0 0 0/.12);flex:none}
+.cr{font-variant-numeric:tabular-nums;color:var(--muted);font-size:13px;white-space:nowrap}
+.bad{color:light-dark(#d1000e,#f76e77);font-weight:700}
+.type{display:grid;grid-template-columns:repeat(auto-fit,minmax(18em,1fr));gap:24px;margin-top:28px}
+.spec{border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--bg)}
+.spec .big{font-size:40px;line-height:1.1;color:var(--strong)}
+.spec .sm{font-size:14px;line-height:1.7;margin-top:8px}
+/* ---------- pairs ---------- */
+.pairs{display:grid;gap:28px;margin-top:20px}
+.pair{display:grid;grid-template-columns:12em minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+.pair h3{margin-top:6px}
+.pair p{font-size:14px;color:var(--muted)}
+.cell{border:1px solid var(--line);border-radius:10px;padding:16px;min-height:96px}
+.cell .m{background:transparent}
+.tag{font-size:12px;color:var(--muted);margin-bottom:8px;font-family:Lato,sans-serif}
+.card{border-radius:12px;padding:14px;display:flex;gap:12px;align-items:start}
+[data-v=today] .card{background:#0e7490;color:#fff;box-shadow:var(--sh)}
+[data-v=today] .card .sub{color:#e0f2fe}
+[data-v=light] .card{background:#fff;border:1px solid var(--bd)}
+.card .dot{width:40px;height:40px;border-radius:10px;background:#0e7490}
+[data-v=today] .card .dot{background:rgb(255 255 255/.2)}
+.btn{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:var(--rb);font-weight:700;margin:0 6px 6px 0}
+.btn.p{background:var(--p);color:#fff}
+.btn.s{background:var(--sk);color:var(--fg)}
+[data-v=today] .btn.s{background:#fff;border:1px solid #d1d5db}
+.pop{border:1px solid var(--bd);border-radius:8px;padding:10px;margin-top:8px;box-shadow:0 4px 12px rgb(0 0 0/.08);max-width:280px}
+.pop .ta{border:1px solid var(--cb);border-radius:6px;height:44px;margin:6px 0;color:var(--mu);font-size:12px;padding:6px}
+/* ---------- iFinder frame ---------- */
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(20em,1fr));gap:24px;margin-top:20px}
+.fr{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.frb{display:grid;grid-template-columns:44px 0 minmax(0,1fr);height:200px}
+.frb.new{grid-template-columns:44px 120px minmax(0,1fr)}
+.ifr{background:#f4f5f6;border-right:1px solid #e1e3e5;display:flex;flex-direction:column;align-items:center;gap:8px;padding-top:10px}
+.ifr i{width:22px;height:22px;border-radius:6px;background:#c9ced3}
+.ifr i:first-child{background:#2e843d}
+.ifp{background:#f4f5f6;border-right:1px solid #e1e3e5;padding:10px 8px;display:flex;flex-direction:column;gap:6px}
+.ifp i{height:10px;border-radius:4px;background:#d7dbdf}
+.ifp i:first-child{height:20px;background:#2e843d}
+.ifc{padding:16px;display:flex;flex-direction:column;gap:8px;background:#fff}
+.ifc i{height:10px;border-radius:4px;background:#e1e3e5}
+.ifc .qq{align-self:end;width:50%;height:18px;background:#eaf3eb;border-radius:8px}
+.frb.old .ifc{background:#111827}
+.frb.old .ifc i{background:#374151}
+.frb.old .ifc .qq{background:#4f46e5}
+.frc{padding:14px 16px;font-size:15px}
+.br{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:32px;align-items:start}
+.bwin{--hp:#2e843d;--ht:#eaf3eb;--hf:#2e843d;--hfg:#2a7937;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;color:#3e444c;font:14px/1.5 Lato,Inter,sans-serif}
+.bbar{height:34px;background:#e9ebec;display:flex;align-items:center;gap:6px;padding:0 12px;font-size:12px;color:#5c6570}
+.bbar i{width:10px;height:10px;border-radius:50%;background:#c9ced3}
+.bbar span{margin-left:10px;background:#fff;border-radius:6px;padding:1px 10px}
+.bgrid{display:grid;grid-template-columns:56px minmax(0,1fr);height:330px}
+.brail{background:#f4f5f6;border-right:1px solid #e1e3e5;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:12px}
+.brail i{width:28px;height:28px;border-radius:7px;background:#d7dbdf}
+.brail i.on{background:var(--hp)}
+.bmain{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.bsearch{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid #e1e3e5;align-items:center}
+.bsearch .f{flex:1;border:1px solid #6a727c;border-radius:20px;height:32px;padding:0 14px;display:flex;align-items:center;color:#656d76}
+.bsearch .b{background:var(--hp);color:#fff;border-radius:6px;padding:0 14px;height:32px;display:flex;align-items:center;font-weight:700}
+.bframe{margin:12px;border:2px dashed #c9ced3;border-radius:8px;display:grid;grid-template-columns:150px minmax(0,1fr);overflow:hidden;position:relative}
+.bframe::before{content:"iHub (frame)";position:absolute;right:8px;top:4px;font-size:11px;color:#656d76}
+.bpan{background:#f4f5f6;border-right:1px solid #e1e3e5;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12px}
+.bpan .nb{background:var(--hf);color:#fff;border-radius:6px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.bpan .a{padding:3px 6px;border-radius:5px}
+.bpan .a.on{background:var(--ht);color:var(--hfg);font-weight:700;box-shadow:inset 3px 0 0 var(--hf)}
+.bchat{padding:22px 14px 10px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.bchat .q{background:var(--ht);border-radius:14px 14px 4px 14px;padding:6px 10px;align-self:end;max-width:85%}
+.bchat .c{background:var(--ht);color:var(--hfg)}
+.bchat .cp{margin-top:auto;border:1px solid #6a727c;background:#f4f5f6;border-radius:10px;height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 4px 0 10px;color:#656d76}
+.bchat .sd{width:26px;height:26px;border-radius:7px;background:#3e444c}
+.bside h3{margin-top:0}
+.sws{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.sws button{font:inherit;font-size:14px;display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);cursor:pointer}
+.sws button[aria-pressed=true]{border-color:var(--ink);font-weight:700}
+.sws i{width:18px;height:18px;border-radius:50%}
+.pick{display:flex;align-items:center;gap:10px;font-size:15px}
+.pick input{width:44px;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:2px}
+.msg{margin-top:14px;background:var(--band);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;line-height:1.5;overflow-x:auto}
+.stat{margin-top:10px;font-size:14px;padding:10px 12px;border-radius:8px;background:var(--tint)}
+.stat.warn{background:light-dark(#fef0ec,#33190f)}
+@media(max-width:860px){.br{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.bframe{grid-template-columns:minmax(0,1fr)}.bpan{display:none}.bgrid{grid-template-columns:44px minmax(0,1fr)}}
+/* ---------- roadmap ---------- */
+.rm{margin-top:20px;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:15em minmax(0,1fr);gap:16px;align-items:center}
+.track{position:relative;height:30px;background:var(--band);border-radius:6px}
+.bar{position:absolute;top:0;bottom:0;border-radius:6px;background:var(--fill);color:#fff;font-size:13px;display:flex;align-items:center;padding:0 8px;white-space:nowrap;overflow:hidden}
+.bar.q{background:light-dark(#c9ced3,#3c4248);color:var(--strong)}
+.bar.h{background:repeating-linear-gradient(135deg,var(--fill) 0 8px,color-mix(in oklab,var(--fill) 80%,white) 8px 16px)}
+.bar.r{background:var(--strong);color:var(--bg);font-weight:700}
+.row small{display:block;color:var(--muted);font-size:13px}
+.axis{display:grid;grid-template-columns:15em minmax(0,1fr);gap:16px;font-size:13px;color:var(--muted)}
+.axis div:last-child{display:flex;justify-content:space-between}
+.dec td:first-child{white-space:nowrap;color:var(--muted)}
+footer{font-size:14px;color:var(--muted)}
+@media(max-width:760px){.pair{grid-template-columns:minmax(0,1fr)}.row,.axis{grid-template-columns:minmax(0,1fr);gap:4px}.axis div:first-child{display:none}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 6px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--muted);font-size:12px;flex:none}}
+@media(prefers-reduced-motion:no-preference){.m *{transition:background-color .2s,color .2s,border-radius .2s}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></symbol>
+ <symbol id="chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+ <symbol id="proj" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z"/></symbol>
+ <symbol id="task" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+ <symbol id="lib" viewBox="0 0 24 24"><path d="M5 4h4v16H5zM10 4h4v16h-4zM15 5l4 1-3 14-4-1"/></symbol>
+ <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+ <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 2-2.5 2-2.5 4M12 17h.01"/></symbol>
+ <symbol id="gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
+ <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v7h14v-7"/></symbol>
+ <symbol id="panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+ <symbol id="more" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01"/></symbol>
+ <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></symbol>
+ <symbol id="up" viewBox="0 0 24 24"><path d="M7 10v10H4V10zM7 10l4-7c2 0 3 1 3 3v3h5c1 0 2 1 2 2l-2 7c-.3 1-1 2-2 2H7"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="M7 14V4H4v10zM7 14l4 7c2 0 3-1 3-3v-3h5c1 0 2-1 2-2l-2-7c-.3-1-1-2-2-2H7"/></symbol>
+ <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+ <symbol id="clip" viewBox="0 0 24 24"><path d="M20 11l-8 8a5 5 0 01-7-7l8-8a3 3 0 014 4l-8 8a1 1 0 01-2-2l7-7"/></symbol>
+ <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+ <symbol id="bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4zM10 21h4"/></symbol>
+ <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></symbol>
+ <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+ <symbol id="dl" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 20h14"/></symbol>
+ <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 1110 4a6 6 0 0010 10z"/></symbol>
+</svg>
+
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>iHub in the iFinder family: UI design concept</h1>
+    <p class="lead">iHub should look and work like a member of the iFinder and iAssistant family, whether it runs on its own or inside iFinder. New versions get iFinder's colours, typeface, shapes, screen layout and answer patterns as <b>the standard look</b>, switched on for every install in one release; today's look stays selectable as Classic. iHub keeps its dark mode and everything else it does better.</p>
+   </div>
+   <div>
+    <div class="seg" role="group" aria-label="Show the chat screen as">
+     <button type="button" data-set="today" aria-pressed="false">Today</button>
+     <button type="button" data-set="light" aria-pressed="true">IntraFind light</button>
+     <button type="button" data-set="dark" aria-pressed="false">IntraFind dark</button>
+    </div>
+   </div>
+  </div>
+  <div class="shot m" id="mock" data-v="light">
+   <div class="app">
+    <nav class="rail" aria-label="Product navigation (mockup)">
+     <div class="logo">i</div>
+     <div class="ri"><svg><use href="#home"/></svg></div>
+     <div class="ri on"><svg><use href="#chat"/></svg></div>
+     <div class="ri"><svg><use href="#proj"/></svg></div>
+     <div class="ri"><svg><use href="#task"/></svg></div>
+     <div class="ri"><svg><use href="#lib"/></svg></div>
+     <div class="ri" title="iFinder Search"><svg><use href="#search"/></svg></div>
+     <div class="sp"></div>
+     <div class="ri"><svg><use href="#gear"/></svg></div>
+     <div class="ri"><svg><use href="#help"/></svg></div>
+     <div class="ri"><svg><use href="#bell"/></svg></div>
+     <div class="av">DM</div>
+    </nav>
+    <aside class="area">
+     <div class="ah"><span class="ponly">Chat</span><span class="tonly">iHub</span><span class="ib ponly" style="width:28px;height:28px"><svg><use href="#panel"/></svg></span></div>
+     <div class="tonly">
+      <div class="it"><svg width="18" height="18" style="fill:none;stroke:currentColor;stroke-width:1.8"><use href="#home"/></svg>Home</div>
+      <div class="it on" style="background:#eef2ff;color:#4338ca">Apps</div>
+      <div class="it">Prompts</div>
+      <div class="it">Workflows</div>
+     </div>
+     <div class="newb"><svg width="16" height="16" style="fill:none;stroke:#fff;stroke-width:2"><use href="#plus"/></svg>New chat</div>
+     <div class="srch ponly">Search chats and apps</div>
+     <div class="lbl">Apps</div>
+     <div class="it"><span class="dot" style="background:#0e7490"></span>Policy assistant</div>
+     <div class="it"><span class="dot" style="background:#b45309"></span>Translator</div>
+     <div class="it"><span class="dot" style="background:#6d28d9"></span>Meeting summary</div>
+     <div class="lbl">Today</div>
+     <div class="it on">Hotel limit for Munich trips</div>
+     <div class="it">Summarise the Q3 board deck</div>
+     <div class="lbl">Yesterday</div>
+     <div class="it">Translate offer letter to French</div>
+     <div class="it">Draft reply to supplier</div>
+    </aside>
+    <main class="main">
+     <div class="hd">
+      <span class="dot" style="background:#0e7490;width:24px;height:24px"></span>
+      <div style="flex:1;overflow:hidden"><div class="ttl ponly">Hotel limit for Munich trips</div><div class="ttl tonly">Policy assistant</div><div class="sub ponly">Policy assistant</div></div>
+      <span class="ib tonly"><svg><use href="#plus"/></svg></span><span class="ib tonly"><svg><use href="#dl"/></svg></span><span class="ib tonly"><svg><use href="#pen"/></svg></span><span class="ib tonly"><svg><use href="#trash"/></svg></span><span class="ib tonly"><svg><use href="#share"/></svg></span><span class="ib tonly"><svg><use href="#panel"/></svg></span><span class="ib tonly"><svg><use href="#gear"/></svg></span>
+      <span class="ib ponly"><svg><use href="#share"/></svg></span><span class="ib on ponly"><svg><use href="#panel"/></svg></span><span class="ib ponly"><svg><use href="#more"/></svg></span>
+     </div>
+     <div class="chat">
+      <div class="q">What is our hotel limit for a business trip to Munich?</div>
+      <div class="ans">
+       <div class="ah2 ponly"><span class="dot" style="background:#0e7490;width:16px;height:16px;border-radius:4px"></span>Policy assistant · AI-generated <span class="badge">Based on 3 documents</span></div>
+       In Munich you may book up to <b>€165 per night</b> without approval <span class="c">1</span>. During trade fairs the limit rises to €220 if you book at least 14 days ahead <span class="c">2</span>. Breakfast is included in the limit; parking is claimed separately <span class="c">3</span>.
+       <div class="tbar ponly"><span class="tb"><svg><use href="#copy"/></svg></span><span class="tb"><svg><use href="#up"/></svg></span><span class="tb"><svg><use href="#down"/></svg></span><span class="pill">Sources (3)</span><span class="tb"><svg><use href="#more"/></svg></span></div>
+       <div class="stars tonly">Rate this answer ★★★★★ <span style="font-size:11px">(toolbar appears on hover)</span></div>
+      </div>
+     </div>
+     <div class="comp">
+      <div class="chips ponly"><span class="chip">Travel Policy 2026</span><span class="chip">iFinder: HR documents</span></div>
+      <div class="crow"><span class="ib" style="width:28px;height:28px;background:none"><svg><use href="#plus"/></svg></span><span class="grow">Ask a follow-up, or type / for commands</span><span class="ib" style="width:28px;height:28px;background:none"><svg><use href="#mic"/></svg></span><span class="send"><svg width="16" height="16" style="fill:none;stroke:currentColor;stroke-width:2.2"><use href="#arrow"/></svg></span></div>
+     </div>
+     <div class="disc">AI answers can be wrong. Check important information.</div>
+    </main>
+    <aside class="right">
+     <div class="tabs"><span class="tab on">Sources (3)</span><span class="tab">Context</span><span class="tab">Artifacts</span></div>
+     <div class="src"><span class="n c">1</span><b>Travel Policy 2026.pdf</b><span>SharePoint · HR · page 4</span><p>Hotel cost per night, Munich: up to €165 …</p></div>
+     <div class="src"><span class="n c">2</span><b>Trade fair rules</b><span>Intranet · Travel</span><p>During trade fairs, a limit of €220 applies …</p></div>
+     <div class="src"><span class="n c">3</span><b>Expense FAQ</b><span>Confluence · Finance</span><p>Parking is not part of the hotel limit …</p></div>
+    </aside>
+   </div>
+  </div>
+  <p class="note">Mockup with sample content. "Today" shows iHub as it ships now. The two IntraFind views show the proposed look with the new shell (rail, chat panel, right panel), editable chat title, AI-generated label, visible answer toolbar with thumbs feedback, and green citation chips.</p>
+ </div>
+</header>
+
+<nav class="nav" aria-label="Sections"><a href="#findings">What we found</a><a href="#tokens">Colour and type</a><a href="#components">Components</a><a href="#frame">Inside iFinder</a><a href="#ship">How it ships</a><a href="#roadmap">Roadmap</a><a href="#decisions">Decisions</a></nav>
+
+<section class="band grey" id="findings">
+ <div class="wrap">
+  <h2>Customer colours don't reach the screen, and inside iFinder iHub has no navigation</h2>
+  <p>Product, UX and UI design reviewed both code bases. These numbers decide how we build it.</p>
+  <div class="facts">
+   <div class="fact"><div class="n">0</div><p>client files read the theme colours admins set in <code>ui.json</code>. The server writes <code>--ih-primary</code> and the others; nothing uses them.</p></div>
+   <div class="fact"><div class="n">25,660</div><p>hard-coded colour classes in 1,304 files, including 2,437 indigo. 58&nbsp;% are in the admin UI.</p></div>
+   <div class="fact"><div class="n">2 → 0</div><p>Inside iFinder, iHub is opened without header and sidebar, so users lose apps, recent chats and "New chat".</p></div>
+   <div class="fact"><div class="n">2.54:1</div><p>contrast of iHub's placeholder text. The composer border reaches 1.47:1. Both fail WCAG AA; iFinder's values pass.</p></div>
+   <div class="fact"><div class="n">None</div><p>iFinder has no dark mode, but iHub inside iFinder follows the OS and can turn dark in a light iFinder.</p></div>
+   <div class="fact"><div class="n">7</div><p>round grey buttons in iHub's chat header. iAssistant shows the chat title and one menu.</p></div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="tokens">
+ <div class="wrap">
+  <h2>One green, iFinder's greys, and a dark mode iFinder doesn't have yet</h2>
+  <p>One primary colour drives the whole accent family through <code>color-mix</code>, so a customer's own colour still works. Contrast is against the page background of each mode.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Role</th><th>Today</th><th>IntraFind light</th><th>IntraFind dark (new)</th></tr></thead>
+   <tbody id="tok"></tbody>
+  </table>
+  </div>
+  <div class="type">
+   <div class="spec" style="font-family:Inter,sans-serif"><div class="tag">Today: Inter</div><div class="big">Ask your documents</div><div class="sm">Answers 14&nbsp;px, line height 1.5. 1,863 uses of medium weight.</div></div>
+   <div class="spec"><div class="tag">Proposed: Lato, as in iFinder</div><div class="big">Ask your documents</div><div class="sm">Answers 14&nbsp;px, line height 1.7. Self-hosted woff2 with 400, 500, 600 and 700 plus italics; Inter stays the fallback for Greek, Cyrillic and CJK.</div></div>
+   <div class="spec"><div class="tag">Shape and depth</div><div style="display:flex;gap:10px;align-items:end;margin:10px 0"><span style="width:44px;height:36px;border-radius:6px;background:var(--fill)"></span><span style="width:60px;height:44px;border-radius:12px;border:1px solid var(--line)"></span><span style="width:70px;height:52px;border-radius:16px;background:var(--tint)"></span><span style="width:60px;height:28px;border-radius:999px;border:1px solid var(--line)"></span></div><div class="sm">Controls 6&nbsp;px, cards 12&nbsp;px, starter cards and bubbles 16&nbsp;px, pills round. Three soft shadow levels replace <code>shadow-lg</code>.</div></div>
+  </div>
+ </div>
+</section>
+
+<section class="band grey" id="components">
+ <div class="wrap">
+  <h2>The same component, today and in the IntraFind look</h2>
+  <div class="pairs" id="pairs"></div>
+ </div>
+</section>
+
+<section class="band" id="frame">
+ <div class="wrap">
+  <h2>Inside iFinder, iHub keeps its chat panel and takes iFinder's colours live</h2>
+  <p>A new hosted mode hides iHub's own rail, logo and account menu, because iFinder's rail is already there. The chat panel stays, so apps and recent chats are one click away. iFinder sends its current design tokens, with every customer override, to the iHub frame. When an admin changes iFinder's styling, the embedded iHub changes with it.</p>
+  <div class="frames">
+   <div class="fr"><div class="frb old"><div class="ifr"><i></i><i></i><i></i><i></i></div><div></div><div class="ifc"><i style="width:40%"></i><div class="qq"></div><i></i><i style="width:80%"></i><i style="width:60%"></i></div></div><div class="frc"><b>Today.</b> iFinder's rail, then iHub with no navigation, dark because the OS is dark.</div></div>
+   <div class="fr"><div class="frb new"><div class="ifr"><i></i><i></i><i></i><i></i></div><div class="ifp"><i></i><i></i><i style="width:80%"></i><i></i><i style="width:70%"></i></div><div class="ifc"><i style="width:40%"></i><div class="qq"></div><i></i><i style="width:80%"></i><i style="width:60%"></i></div></div><div class="frc"><b>Proposed.</b> iFinder's rail, iHub's chat panel, the chat in iFinder's light look.</div></div>
+  </div>
+  <div class="br">
+   <div class="bwin" id="bwin" aria-label="Mockup: iFinder with iHub in a frame">
+    <div class="bbar"><i></i><i></i><i></i><span>search.example.com/ihub</span></div>
+    <div class="bgrid">
+     <div class="brail"><i></i><i></i><i class="on"></i><i></i></div>
+     <div class="bmain">
+      <div class="bsearch"><div class="f">Search documents</div><div class="b">Search</div></div>
+      <div class="bframe">
+       <div class="bpan"><div class="nb">New chat</div><div class="a">Policy assistant</div><div class="a on">Hotel limit Munich</div><div class="a">Board deck summary</div></div>
+       <div class="bchat"><div class="q">What is our hotel limit in Munich?</div><div>Up to €165 per night <span class="c">1</span>, €220 during trade fairs <span class="c">2</span>.</div><div class="cp">Ask a follow-up<span class="sd"></span></div></div>
+      </div>
+     </div>
+    </div>
+   </div>
+   <div class="bside">
+    <h3>Try it: change iFinder's primary colour</h3>
+    <p style="font-size:15px">This is the one value a customer sets in iFinder's theme (<code>--ifs-primary-color</code>). The iFinder search button changes, and so does everything in the iHub frame.</p>
+    <div class="sws" id="sws" role="group" aria-label="iFinder primary colour"></div>
+    <label class="pick" for="pick"><input type="color" id="pick" value="#2e843d">Any colour</label>
+    <pre class="msg" id="msg" aria-label="Message iFinder sends to the frame"></pre>
+    <div class="stat" id="stat" role="status"></div>
+   </div>
+  </div>
+  <p class="note">Mockup. iHub derives the tint and the accent text from the one colour iFinder sends; if a colour would make text unreadable, iHub darkens it for that role only.</p>
+ </div>
+</section>
+
+<section class="band grey" id="ship">
+ <div class="wrap">
+  <h2>Every install gets the new look in one release, and keeps what admins customised</h2>
+  <p>Phases 1 to 3 are built behind an internal switch, on in nightly and demo builds only. One release turns it on for every install, standalone or inside iFinder, so users see one change instead of five. A migration runs at the first start:</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>The install has</th><th>The migration does</th></tr></thead>
+   <tbody>
+    <tr><td data-l="Has">Stock theme values</td><td data-l="Does">Replaces them with the IntraFind values</td></tr>
+    <tr><td data-l="Has">Theme colours an admin changed (without effect until now)</td><td data-l="Does">Keeps them; they now apply, through the contrast guard</td></tr>
+    <tr><td data-l="Has">A changed header colour</td><td data-l="Does">Carries it over as the primary colour, so the brand stays</td></tr>
+    <tr><td data-l="Has">Custom CSS</td><td data-l="Does">Leaves it untouched and keeps the Classic look until the admin switches</td></tr>
+    <tr><td data-l="Has">Its own iFinder theme</td><td data-l="Does">Nothing automatic: the admin imports it, later it syncs</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p style="margin-top:16px"><b>A customer's own iFinder colours, without embedding.</b> In Theme &amp; styles, an admin uploads their iFinder theme file. iHub reads only the <code>--ifs-*</code> values, checks them and shows a preview. Later, iFinder serves its resolved colours read-only, and iHub syncs them through the configured iFinder connection. Then a customer brands iFinder once, and both products follow.</p>
+  <p><b>Classic stays selectable.</b> Admins can keep today's colours, font and shapes as the Classic look. Layout and features are the same in both looks, so no screen exists twice.</p>
+ </div>
+</section>
+
+<section class="band" id="roadmap">
+ <div class="wrap">
+  <h2>Built behind a switch, turned on for everyone in one release</h2>
+  <p>About 18 weeks to the release that switches every install, plus about one week for the iFinder Apps team. Phase 1 ships as it is ready because nothing visible changes. The layout follows in the next minor release.</p>
+  <div class="rm" id="rm"></div>
+  <div class="axis"><div></div><div><span>Week 0</span><span>Week 12</span><span>Week 24</span></div></div>
+ </div>
+</section>
+
+<section class="band grey" id="decisions">
+ <div class="wrap">
+  <h2>Decisions: three taken, nine open</h2>
+  <div class="scroll">
+  <table class="stack dec">
+   <thead><tr><th>#</th><th>Question</th><th>Our recommendation</th><th>Who decides</th></tr></thead>
+   <tbody id="dec"></tbody>
+  </table>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Full concept with token tables, component specifications, the target layout and the product framing: <code>concepts/ifinder-design-alignment/</code> in the ihub-apps repository (branch <code>claude/practical-noether-na9fn2</code>). Contrast values are WCAG 2.x ratios; the dark values are proposals not yet checked in the running product. Mockup content is sample data.</p>
+ </div>
+</footer>
+
+<script>
+{
+const T=[
+ ['Primary fill (main button, active marker)','#4f46e5','','#2e843d','4.68 white on it','#2e843d',''],
+ ['Primary text (links on tint, active nav)','#4338ca','','#2a7937','5.40','#85b589','7.68'],
+ ['Primary tint (question, citations)','#eef0f4','','#eaf3eb','','#1b2b22',''],
+ ['Body text','#111827','','#3e444c','9.83','#e9ebec','15.04'],
+ ['Muted text','#6b7280','','#5c6570','5.91','#acb2b9','7.76'],
+ ['Placeholder','#9ca3af','2.54 bad','#656d76','5.25','#979ea5','6.12'],
+ ['Control border','#e5e7eb','1.47 bad','#6a727c','4.87','#7c858d','4.42'],
+ ['Focus ring (outer, 2 px offset)','#6366f1','','#1b7298','5.38','#5ab9e2','8.12'],
+ ['Link','#4f46e5','','#0052cc','6.82','#7aafff','7.43'],
+ ['Danger','#dc2626','','#d1000e','5.65','#f76e77','5.89'],
+ ['Page / panel','#ffffff','','#f4f5f6','','#14171a','']
+];
+const sw=(c,r)=>`<span class="sw"><i style="background:${c}"></i>${c}</span>${r?` <span class="cr${r.includes('bad')?' bad':''}">${r.replace(' bad',' fails')}</span>`:''}`;
+document.getElementById('tok').innerHTML=T.map(t=>`<tr><td data-l="Role">${t[0]}</td><td data-l="Today">${sw(t[1],t[2])}</td><td data-l="Light">${sw(t[3],t[4])}</td><td data-l="Dark">${sw(t[5],t[6])}</td></tr>`).join('');
+
+const ic=n=>`<span class="tb"><svg><use href="#${n}"/></svg></span>`;
+const P=[
+ ['Composer','Grey fill at rest, a border that meets 3:1, dark send button, context chips above the text.',`<div class="comp" style="width:100%;margin:0"><div class="chips ponly"><span class="chip">Travel Policy 2026</span></div><div class="crow">${ic('plus')}<span class="grow">Ask anything</span><span class="send"><svg width="16" height="16" style="fill:none;stroke:currentColor;stroke-width:2.2"><use href="#arrow"/></svg></span></div></div>`],
+ ['Question and answer','Tinted question bubble with line height 1.7; the answer says it is AI-generated; citations are green chips.',`<div class="q" style="max-width:100%;margin-left:auto;width:fit-content">Who approves trips abroad?</div><div class="ans" style="margin-top:10px"><div class="ah2 ponly">AI-generated</div>Your team lead approves, then Travel books <span class="c">1</span>.</div>`],
+ ['Feedback','Thumbs up records at once. Thumbs down opens a small popover for a comment instead of a five-star modal.',`<div class="tbar ponly">${ic('copy')}${ic('up')}<span class="tb" style="background:var(--act);color:var(--pfg)"><svg><use href="#down"/></svg></span><span class="pill">Sources (2)</span></div><div class="pop ponly"><b style="font-size:13px">What went wrong?</b><div class="ta">Optional comment</div><span class="btn p" style="height:30px">Send</span><span class="btn s" style="height:30px">Cancel</span></div><div class="tonly"><div class="stars" style="font-size:22px;color:#f59e0b">★★★★★</div><div class="sub">Opens a modal with a comment field</div></div>`],
+ ['App card','Neutral card; the app colour stays on the icon tile only. No shadow until hover.',`<div class="card"><span class="dot"></span><div><b>Policy assistant</b><div class="sub">Answers questions on travel, expenses and HR policies.</div></div></div>`],
+ ['Buttons','One shared button: 36 px, 6 px radius. Secondary is a borderless grey fill.',`<span class="btn p">Save</span><span class="btn s">Cancel</span>`],
+ ['Current place in navigation','A 4 px primary marker and bold text, as in iFinder\'s rail and chat list.',`<div class="area" style="background:transparent;border:0;padding:0 0 0 12px"><div class="it">Draft reply to supplier</div><div class="it on">Hotel limit for Munich trips</div><div class="it">Translate offer letter</div></div>`]
+];
+document.getElementById('pairs').innerHTML=P.map(p=>`<div class="pair"><div><h3>${p[0]}</h3><p>${p[1]}</p></div><div class="cell m" data-v="today"><div class="tag">Today</div>${p[2]}</div><div class="cell m" data-v="light"><div class="tag">IntraFind look</div>${p[2]}</div></div>`).join('');
+
+const R=[
+ ['0. Discovery','Brand decision, token mapping, custom-CSS survey',0,2,'q'],
+ ['1. Token foundation','Ships as ready: theme colours work, a11y fixes, look unchanged',2,4,''],
+ ['2. IntraFind look','Light, dark, enhanced contrast; Lato; iFinder theme import; migration',6,4,'h'],
+ ['3. Answer patterns','Toolbar, thumbs, citations, command menu, iFinder bridge',10,6,'h'],
+ ['Release "iHub 6"','The switch is on for every install; release note; screenshots',16,2,'r'],
+ ['4. Shell and home','Next minor: rail, chat panel, admin in the shell, starter cards',18,4,''],
+ ['5. iFinder theme sync','Standalone iHub fetches iFinder\'s colours',22,2,'q']
+];
+document.getElementById('rm').innerHTML=R.map(r=>`<div class="row"><div><b>${r[0]}</b><small>${r[1]}</small></div><div class="track"><div class="bar ${r[4]}" style="left:${r[2]/24*100}%;width:${r[3]/24*100}%">${r[3]} wk${r[4]==='h'?' · behind switch':''}</div></div></div>`).join('');
+
+const D=[
+ ['Which colour is "IntraFind": iFinder product green, or corporate navy (iHub\'s current header colour)?','Green for the product; navy stays a custom option','Product, marketing'],
+ ['Is the IntraFind look the default?','Decided: yes, for every install, new and existing, embedded or not, from one release','Product'],
+ ['Keep today\'s look selectable as "Classic"?','Decided: yes, with no planned removal; same layout and features, only colours, font and shapes differ','Product'],
+ ['Name of the switching release','"iHub 6", in step with iFinder 6','Product, marketing'],
+ ['Thumbs feedback replaces the 1–5 scale. How is it stored?','Up = 5, down = 1, so reports keep working; stars stay as an app setting','Product, analytics'],
+ ['Theme colours customers set earlier start to apply. Accept or reset?','Accept, through the contrast guard, in the breaking-change note','Product'],
+ ['Will iFinder serve its resolved theme read-only, so a standalone iHub can sync it?','Yes, same keys as the bridge','iFinder Apps team'],
+ ['Inside iFinder, whose look wins?','Decided: iFinder\'s, carried over live by the host theme bridge; the iHub admin can switch it off','Product, iFinder Apps'],
+ ['Will iFinder send mode=family, its design tokens and its accessibility setting? Which release?','Ask for 6.10; about 100 lines in iFinder\'s iHub view','iFinder Apps team'],
+ ['Switch to iFinder\'s icon set?','Not now; revisit with shared tokens','UI design'],
+ ['Does the admin UI follow the new look?','Colours with the release, layout in phase 4','Product'],
+ ['Enhanced contrast for everyone, not only inside iFinder?','Yes, in the account menu','UX']
+];
+document.getElementById('dec').innerHTML=D.map((d,i)=>`<tr><td data-l="#">${i+1}</td><td data-l="Question">${d[0]}</td><td data-l="Recommendation">${d[1]}</td><td data-l="Who">${d[2]}</td></tr>`).join('');
+
+const hx=h=>{h=h.replace('#','');return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16))};
+const toHex=a=>'#'+a.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join('');
+const lum=a=>{const c=a.map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const mix=(a,b,t)=>a.map((v,i)=>v*t+b[i]*(1-t));
+const W=[255,255,255],K=[0,0,0];
+const bwin=document.getElementById('bwin'),msg=document.getElementById('msg'),stat=document.getElementById('stat'),pick=document.getElementById('pick'),sws=document.getElementById('sws');
+const S=[['iFinder green','#2e843d'],['IntraFind navy','#003557'],['Customer red','#b3123e'],['Customer purple','#6b2fa3'],['Pale yellow','#f2d14b']];
+sws.innerHTML=S.map(x=>`<button type="button" data-c="${x[1]}" aria-pressed="false"><i style="background:${x[1]}"></i>${x[0]}</button>`).join('');
+const apply=c=>{
+ const p=hx(c),tint=mix(p,W,.1);
+ let fill=p,t=1;while(ratio(fill,W)<4.5&&t>.2){t-=.05;fill=mix(p,K,t)}
+ let fg=p;t=1;while(ratio(fg,tint)<4.5&&t>.2){t-=.05;fg=mix(p,K,t)}
+ bwin.style.setProperty('--hp',c);bwin.style.setProperty('--ht',toHex(tint));bwin.style.setProperty('--hf',toHex(fill));bwin.style.setProperty('--hfg',toHex(fg));
+ msg.textContent=JSON.stringify({type:'ihub:host-theme',version:1,colorScheme:'light',enhancedAccessibility:false,tokens:{'--ifs-primary-color':c,'--ifs-primary-color-light':toHex(tint),'--ifs-font-color__standard':'#3e444c','--ifs-focus-color':'#1b7298'}},null,2);
+ const r=ratio(p,W);
+ if(toHex(fill)!==c.toLowerCase()){stat.className='stat warn';stat.textContent=`Contrast guard: white text on ${c} is only ${r.toFixed(2)}:1. iHub uses ${toHex(fill)} for its buttons and keeps ${c} where no text sits on it.`}
+ else{stat.className='stat';stat.textContent=`Applied. White text on ${c}: ${r.toFixed(2)}:1. Accent text on the tint: ${ratio(fg,tint).toFixed(2)}:1.`}
+ for(const b of sws.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.c===c));
+ pick.value=c;
+};
+sws.addEventListener('click',e=>{const b=e.target.closest('button');if(b)apply(b.dataset.c)});
+pick.addEventListener('input',()=>apply(pick.value));
+apply('#2e843d');
+const mock=document.getElementById('mock');
+const btns=[...document.querySelectorAll('.seg button')];
+btns.forEach(b=>b.addEventListener('click',()=>{mock.dataset.v=b.dataset.set;btns.forEach(x=>x.setAttribute('aria-pressed',String(x===b)))}));
+}
+</script>
+</body>
+</html>

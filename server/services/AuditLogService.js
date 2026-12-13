@@ -262,6 +262,8 @@ export function logAudit({
         resourceId: entry.resourceId,
         result: entry.result,
         source: entry.source,
+        // The audit trail names the actor in clear by design (audit.* settings).
+        // log-identity-ignore: mirror of the audit entry, not an ordinary log line
         actor: { id: entry.actor.id, authenticated: entry.actor.authenticated },
         requestId: entry.requestId
       });

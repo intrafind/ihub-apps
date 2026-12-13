@@ -185,7 +185,7 @@ function SourceSection({ form, update, ldapProviders, provider, presets, errors 
               onClick={() => setOverridesOpen(open => !open)}
               aria-expanded={overridesOpen}
               aria-controls="pd-source-overrides"
-              className="inline-flex items-center min-h-[24px] text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500 rounded-sm"
+              className="inline-flex items-center min-h-[24px] text-sm font-medium text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-action-ring rounded-sm"
             >
               <Icon
                 name={overridesOpen ? 'chevron-up' : 'chevron-down'}

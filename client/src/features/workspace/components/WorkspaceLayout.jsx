@@ -52,6 +52,9 @@ export default function WorkspaceLayout({ children, className = '', chatClassNam
         className={`flex min-h-0 min-w-0 flex-1 flex-col ${chatClassName}`}
         style={split && !hideChat ? { minWidth: PANE_LIMITS.chatMin } : undefined}
         hidden={hideChat}
+        // Also inert, so a stylesheet that overrides `hidden` cannot bring the
+        // hidden column back into the Tab order.
+        inert={hideChat}
         data-testid="workspace-chat-column"
       >
         {children}

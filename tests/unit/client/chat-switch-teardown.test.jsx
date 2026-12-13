@@ -62,6 +62,8 @@ jest.mock('../../../client/src/api', () => ({
 // aborted, which is what the real transport does for an AbortError.
 const mockOpenCalls = [];
 const mockSignals = [];
+// The last stream's event callback: lets a test send the server's frames.
+const mockStream = { onEvent: null };
 jest.mock('../../../client/src/shared/utils/openSseStream', () => {
   const actual = jest.requireActual('../../../client/src/shared/utils/openSseStream');
   return {
@@ -70,6 +72,7 @@ jest.mock('../../../client/src/shared/utils/openSseStream', () => {
     openSseStream: jest.fn((url, { signal, onOpen, onEvent }) => {
       mockOpenCalls.push(url);
       mockSignals.push(signal);
+      mockStream.onEvent = onEvent;
       onOpen?.();
       // The frame that tells `useAppChat` the connection is live and the
       // queued body may go out.
@@ -127,6 +130,30 @@ test('opening another chat mid-stream leaves the durable run alone', async () =>
 
   // The server-side turn keeps running: nothing asked it to stop.
   expect(stopAppChatStream).not.toHaveBeenCalled();
+});
+
+test('a title the server sent for one chat is not shown for the chat opened next', async () => {
+  const { result, rerender } = renderHook(({ chatId }) => useAppChat({ appId: 'acme', chatId }), {
+    initialProps: { chatId: 'chat-aaa' }
+  });
+
+  await startTurn(result, 'a long question');
+  await act(async () => {
+    mockStream.onEvent?.('meta', {
+      v: 2,
+      seq: 2,
+      runId: 'run-aaa',
+      ts: new Date(0).toISOString(),
+      type: 'meta',
+      data: { title: 'Trip to Paris' }
+    });
+  });
+  expect(result.current.conversationTitle).toBe('Trip to Paris');
+
+  await act(async () => {
+    rerender({ chatId: 'chat-bbb' });
+  });
+  expect(result.current.conversationTitle).toBeNull();
 });
 
 test('…and releases the composer of the chat that was just opened', async () => {

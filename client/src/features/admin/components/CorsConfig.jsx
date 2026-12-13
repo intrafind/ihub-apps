@@ -214,7 +214,7 @@ function CorsConfig({ onDirtyChange }) {
           <button
             onClick={handleAddOrigin}
             disabled={!newOrigin.trim()}
-            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400 disabled:cursor-not-allowed"
+            className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring disabled:bg-gray-400 disabled:cursor-not-allowed"
           >
             <Icon name="PlusIcon" className="w-4 h-4 mr-1" />
             {t('admin.cors.addOrigin', 'Add Origin')}

@@ -107,15 +107,12 @@
     "favorite": "Favorite",
     "unfavorite": "Unfavorite",
     "promptSearch": {
-      "placeholder": "Search prompts...",
       "appSpecific": "app",
-      "skill": "skill",
       "viewAll": "View all prompts"
     },
     "magicPrompt": "Magic prompt",
     "undo": "Undo",
     "share": "Share",
-    "menu": "Menu",
     "shortCode": "Short code",
     "includeSettings": "Include settings & variables",
     "expiresAt": "Expires At",
@@ -174,8 +171,6 @@
     "untitledFile": "Document {{index}}",
     "ok": "OK",
     "retry": "Retry",
-    "hideParameters": "Hide Parameters",
-    "showParameters": "Show Parameters",
     "confirm": "Confirm",
     "clearSelection": "Clear",
     "refresh": "Refresh",
@@ -227,9 +222,8 @@
     "view": "View"
   },
   "chatActions": {
-    "menu": "Actions menu",
-    "quickActions": "Quick Actions",
-    "attachFile": "Attach File"
+    "attachFile": "Attach File",
+    "undoMagicPrompt": "Undo magic prompt"
   },
   "websearch": {
     "title": "Web Search",
@@ -545,7 +539,6 @@
       "clearCache": "Clear Cache & Reload",
       "canvas": "Canvas",
       "share": "Share",
-      "canvasMode": "Canvas Mode",
       "answerQuestionAbove": "Please answer the question above to continue",
       "optionalMessagePlaceholder": "Type here (optional)..."
     },
@@ -587,7 +580,6 @@
     },
     "compareMode": {
       "toggle": "Compare Mode",
-      "disable": "Disable Compare Mode",
       "modelA": "Model A",
       "modelB": "Model B",
       "tooltip": "Compare responses from two different models side-by-side"
@@ -646,9 +638,6 @@
     "sourcePassage": {
       "less": "less",
       "more": "more"
-    },
-    "input": {
-      "contextSection": "Message context"
     },
     "pending": {
       "steer": "Will be read at the next step",
@@ -726,9 +715,16 @@
       "signIn": "Sign In",
       "closeLogin": "Close login dialog",
       "usage": "Usage",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "help": "Help"
     },
     "userMenu": "User menu"
+  },
+  "help": {
+    "title": "Help",
+    "backHome": "Go to the Help start page",
+    "searchLabel": "Search Help",
+    "searchPlaceholder": "Search Help..."
   },
   "widget": {
     "fallback": {
@@ -2960,6 +2956,12 @@
       "remove": "Remove",
       "removeOrigin": "Remove {{origin}}",
       "httpOrigin": "{{origin}} is not served over HTTPS. The session cookie of the frame needs HTTPS, so signing in from that site will not work.",
+      "hostThemeTitle": "Colours of the site",
+      "hostThemeLabel": "Take the colours of the site that shows $t(product.nameShort)",
+      "hostThemeHint": "iFinder 6.10 and later send their colours and font, and send them again when they change. $t(product.nameShort) uses them while it is shown there. Only the sites in the list above can send colours, and only while “Allow sign-in when $t(product.nameShort) is shown in another site” is on; otherwise only $t(product.nameShort)’s own address can. Off, $t(product.nameShort) keeps its own colours. A $t(product.nameShort) that is already open in a site picks up a change when it loads next.",
+      "hostThemeFontsLabel": "Other fonts the site may use",
+      "hostThemeFontsHint": "Lato, Inter, Arial and Helvetica are always allowed. Add other font names, separated by commas. The font must also load in $t(product.nameShort), for example through custom CSS.",
+      "hostThemeFontsInvalid": "Enter at most 20 font names, separated by commas, without quotes, for example: Open Sans, Roboto.",
       "howTitle": "What people see, and what to know",
       "how1": "People click Sign in in the frame and allow the pop-up if their browser asks. If they are already signed in at the identity provider, the window closes by itself.",
       "how2": "Both sites need HTTPS. The session of the frame is a cookie that scripts cannot read, and it is sent only while $t(product.nameShort) is shown by the site it was made for.",
@@ -3693,7 +3695,7 @@
       "userIdModePseudonymised": "Pseudonymised (recommended)",
       "userIdModeOff": "Not recorded",
       "userIdModeClear": "Clear text user id",
-      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement."
+      "userIdModeHelp": "Pseudonymised spans carry a keyed hash (user.hash) instead of the login, so traces of one user can be grouped without naming them. Clear text exports the login and may need a works agreement. Request log lines follow the same setting."
     },
     "systemResources": {
       "title": "System resources",
@@ -4173,9 +4175,11 @@
         "ifinderEnabled": "Enable iFinder",
         "ifinderSearchProfile": "Search profile",
         "ifinderStartIn": "Start in",
-        "ifinderStartInDesc": "The search profile a chat starts in. Empty: the installation's default search profile.",
+        "ifinderStartInDesc": "The search profile a chat starts in when the user has chosen no default of their own in iFinder. Empty: the user's default in iFinder, else the installation's default search profile. A fixed app searches the start profile, else the installation's default.",
         "ifinderInstallationDefault": "Installation default",
         "ifinderInstallationDefaultNamed": "Installation default ({{profile}})",
+        "ifinderUserOrInstallationDefault": "User's iFinder default, else installation default",
+        "ifinderUserOrInstallationDefaultNamed": "User's iFinder default, else {{profile}}",
         "ifinderLoad": "Load from iFinder",
         "ifinderLoading": "Loading…",
         "ifinderLoadFailed": "The search profiles could not be loaded: {{error}}",
@@ -4213,9 +4217,9 @@
         "maxVideoSizeHelp": "Up to 51200 MB (50 GB). With audio extraction, an MP4 or MOV can be any size: only its audio is read. Other formats (WebM, MKV, ...) and videos sent as they are work up to 2 GB. Each file type has its own limit.",
         "supportedVideoFormats": "Supported Video Formats",
         "feedback": "Response Feedback",
-        "feedbackDesc": "Let users rate this app’s responses with stars and an optional comment",
+        "feedbackDesc": "Let users rate this app’s responses with thumbs up or down (or five stars) and an optional comment",
         "enableFeedback": "Enable response feedback",
-        "feedbackNote": "When disabled, the star rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
+        "feedbackNote": "When disabled, the rating is hidden under this app’s responses and the feedback API rejects submissions for it. The platform-level feedback feature must also be enabled for the rating to appear; all of it is also manageable under Admin → Feedback.",
         "platformDefaultService": "Platform default ({{service}})",
         "browserService": "Browser (Web Speech API)",
         "initialRows": "Rows in a new chat",
@@ -4609,7 +4613,11 @@
         "recognizeTextDefault": "Installation default",
         "recognizeTextOn": "On",
         "recognizeTextOff": "Off",
-        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set."
+        "recognizeTextHelp": "Whether images and scanned PDFs attached in this app's chats are read as text by the text recognition model (Admin → Chat history → Uploaded files) and stored with that text, instead of being sent to the chat model as pictures. Has no effect while no text recognition model is set.",
+        "feedbackStyle": "Rating",
+        "feedbackStyleThumbs": "Thumbs up and down",
+        "feedbackStyleStars": "Five stars",
+        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5083,7 +5091,8 @@
         "unavailableOption": "{{model}} (not available)",
         "help": "The description of a new app is sent to this model, for admin apps and personal apps. It is used only for people whose groups may use it; everyone else gets the automatic choice: the standard chat model among the models they may use.",
         "unavailable": "The model {{model}} is not an enabled chat model. Drafts use the automatic choice until you pick another model."
-      }
+      },
+      "envForced": "Set by the server"
     },
     "iFinder": {
       "testResults": {
@@ -5549,7 +5558,7 @@
           "searchSection": "Search profiles",
           "searchSectionHelp": "Which iFinder search profile a chat searches, and which ones users may pick.",
           "defaultSearchProfile": "Default search profile",
-          "defaultSearchProfileHelp": "The search profile a chat searches until the user picks another one.",
+          "defaultSearchProfileHelp": "The search profile a chat starts in when the app sets none and the user has chosen no offered default of their own in iFinder.",
           "allowedSearchProfiles": "Search profiles users may pick",
           "allowedSearchProfilesPlaceholder": "All of the user's profiles",
           "allowedSearchProfilesHelp": "One search profile id per line. Empty offers every profile the user has in iFinder.",
@@ -6564,7 +6573,109 @@
           "primaryButton": "Primary Button",
           "accentButton": "Accent Button",
           "mutedText": "This is muted text."
-        }
+        },
+        "contrast": {
+          "title": "Text contrast",
+          "description": "Text needs a contrast of at least {{min}}:1 to be readable (WCAG AA). Light text in dark mode is derived from the primary colour; if it is too dark, set a lighter primary colour for dark mode.",
+          "modeLight": "Light mode",
+          "modeDark": "Dark mode",
+          "onPrimary": "white text on the primary colour",
+          "primaryOnBackground": "primary-coloured text on the page",
+          "textOnSurface": "text on cards, menus and dialogs",
+          "pair": "{{mode}}: {{pair}}",
+          "warningTitle": "Some text may be hard to read",
+          "tooLow": "{{pair}} has a contrast of {{ratio}}:1, below {{min}}:1.",
+          "pass": "Readable",
+          "fail": "Too low",
+          "unchecked": "Not checked: this colour format cannot be measured",
+          "uncheckedReference": "Not checked: this colour is set by a CSS variable reference"
+        },
+        "look": {
+          "title": "Look",
+          "intrafind": "IntraFind",
+          "intrafindHint": "Colours, font and shapes of iFinder",
+          "classic": "Classic",
+          "classicHint": "The look of earlier versions",
+          "fromLook": "From the IntraFind look",
+          "fromLight": "From the light mode colour",
+          "classicDefaultIgnored": "This is the Classic default colour. The IntraFind look shows its own colour instead.",
+          "customCssHint": "This install stays on the Classic look because it has custom CSS, which was written for Classic. Check your custom CSS in the IntraFind look, then choose IntraFind and save.",
+          "customCssShow": "Show custom CSS"
+        },
+        "ifinderImport": {
+          "title": "Import iFinder theme",
+          "description": "Take your iFinder colours into iHub. Paste or upload your iFinder theme file (custom-overrides.scss or the compiled custom.css). iHub reads only the --ifs-* design tokens and ignores everything else.",
+          "open": "Import iFinder theme",
+          "openAgain": "Import another iFinder theme",
+          "status": "{{count}} values imported from iFinder on {{date}}.",
+          "remove": "Remove import",
+          "pasteLabel": "Theme file content",
+          "check": "Check values",
+          "upload": "Upload file",
+          "uploadHint": ".scss or .css, at most {{size}} KB",
+          "fileTooLarge": "The file is larger than {{size}} KB.",
+          "fileWrongType": "Choose a .scss or .css file.",
+          "nothingFound": "The file has no iFinder token iHub can use. Check that it contains --ifs-* values in a :root block.",
+          "acceptedTitle": "Values iHub takes ({{count}})",
+          "ignored": "{{count}} other --ifs-* values in the file have no counterpart in iHub and are ignored.",
+          "skippedTitle": "Skipped values ({{count}})",
+          "contrastTitle": "Some colours would be hard to read. iHub keeps its own value for them.",
+          "contrastPair": "{{pair}}: {{ratio}}:1, needs {{min}}:1. Not imported: {{token}}.",
+          "overridden": "Colours you set yourself stay and win over the import: {{names}}. Reset them under \"Light Mode Colors\" to use the imported values.",
+          "previewTitle": "Preview (light mode)",
+          "previewHeading": "Your iFinder colours in iHub",
+          "previewQuestion": "Which contracts end this year?",
+          "previewAnswer": "Three contracts end this year. The details are in the cited documents.",
+          "previewCitation": "Source 1",
+          "previewLink": "A link",
+          "previewField": "Ask a question",
+          "previewFocused": "Focused button",
+          "apply": "Apply",
+          "applyHint": "Apply replaces an earlier import. Dark mode keeps its own colours, derived from your primary colour.",
+          "reason": {
+            "too-many": "Too many values",
+            "unknown-key": "Not a token iHub uses",
+            "not-text": "Empty value",
+            "too-long": "Longer than 128 characters",
+            "forbidden": "Contains url(), braces, a semicolon or other CSS that is not allowed",
+            "invalid-colour": "Not a valid colour",
+            "invalid-length": "Not a valid length",
+            "font-not-allowed": "A font iHub does not allow",
+            "unresolved": "Refers to a value the file does not define",
+            "unmeasurable": "Not a colour iHub can check for contrast (use hex, rgb() or hsl(), fully opaque)",
+            "read-failed": "The file could not be read",
+            "contrast": "Too little contrast"
+          },
+          "pair": {
+            "text-on-bg": "Body text on the page",
+            "text-on-surface": "Body text on cards and panels",
+            "text-on-subtle": "Body text on grey panels",
+            "strong-on-bg": "Headings on the page",
+            "muted-on-bg": "Secondary text on the page",
+            "placeholder-on-bg": "Placeholder text on the page",
+            "on-primary": "White text on the primary colour",
+            "on-primary-hover": "White text on the hover colour",
+            "on-primary-pressed": "White text on the pressed colour",
+            "primary-fg-on-bg": "Primary-coloured text on the page",
+            "primary-fg-on-subtle": "Primary-coloured text on the light tint",
+            "text-on-primary-subtle": "Body text on the light tint",
+            "link-on-bg": "Links on the page",
+            "link-visited-on-bg": "Visited links on the page",
+            "success-on-bg": "Success text on the page",
+            "success-on-tint": "Success text on its tint",
+            "info-on-bg": "Information text on the page",
+            "info-on-tint": "Information text on its tint",
+            "warning-on-bg": "Warning text on the page",
+            "warning-on-tint": "Warning text on its tint",
+            "danger-on-bg": "Error text on the page",
+            "danger-on-tint": "Error text on its tint",
+            "focus-on-bg": "Focus ring on the page",
+            "control-border-on-bg": "Field borders on the page"
+          },
+          "coloursHint": "Colours left at their shipped value use your imported iFinder colours. A colour you change here wins over the import.",
+          "droppedForContrast": "Not imported: too little contrast, iHub keeps its own value"
+        },
+        "variableInvalidColor": "--{{name}} sets a theme colour, so its value must be a CSS colour or a var() reference, such as #e30613 or var(--brand)."
       },
       "resource": "UI settings",
       "title": "UI Customization",
@@ -6577,7 +6688,9 @@
       "remove": "Remove",
       "error": "Failed to load configuration",
       "loading": "Loading UI configuration...",
-      "backup": "Backup Config"
+      "backup": "Backup Config",
+      "invalidThemeColors": "Fix the colours marked under Theme & styles before saving: {{keys}}.",
+      "invalidThemeColorsNoField": "Fix these colours before saving: {{keys}}. These have no field under Theme & styles, so correct or remove them in ui.json: {{unmarked}}."
     },
     "groupSelect": {
       "placeholder": "Search groups or type a name…",
@@ -10188,7 +10301,17 @@
     "rated": "Rated",
     "sendFeedback": "Send Feedback",
     "thankYou": "Thank you for your feedback!",
-    "sending": "Sending..."
+    "sending": "Sending...",
+    "commentLabel": "Comment",
+    "helpful": "Helpful",
+    "notHelpful": "Not helpful",
+    "whatWentWrong": "What went wrong?",
+    "commentOptional": "Optional comment",
+    "send": "Send",
+    "cancel": "Cancel",
+    "thanks": "Thanks for your feedback.",
+    "failed": "Your feedback could not be sent. Try again.",
+    "recordedDown": "Recorded: not helpful"
   },
   "errors": {
     "componentError": "Component Error",
@@ -10437,8 +10560,6 @@
     },
     "answerBasis": {
       "title": "About this answer",
-      "chipLabel": "AI-generated, based on {{what}}. About this answer",
-      "chipLabelWorkflow": "AI-generated in a workflow. About this answer",
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
@@ -10569,7 +10690,17 @@
     "readAloudStop": "Stop reading",
     "readAloudError": "Read aloud failed: {{error}}",
     "openImage": "Open image {{number}}",
-    "generatingResponse": "Generating response..."
+    "generatingResponse": "Generating response...",
+    "senderLabel": {
+      "user": "You said:",
+      "assistant": "AI-generated answer:"
+    },
+    "toolbar": {
+      "label": "Answer actions"
+    },
+    "copyAnswer": "Copy answer",
+    "copyOptions": "More copy options",
+    "moreActions": "More actions"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11522,7 +11653,7 @@
     "darkModeSectionHint": "Override colors for dark mode. Leave empty to use light mode values.",
     "preview": "Preview",
     "resetToDefaults": "Reset to Defaults",
-    "colorInvalid": "Please enter a valid hex color (e.g., #4f46e5)"
+    "colorInvalid": "Please enter a valid CSS colour (e.g., #4f46e5)"
   },
   "thoughts": {
     "phase": {
@@ -11657,8 +11788,8 @@
     "resultsList": "Search results"
   },
   "starRating": {
-    "rate": "Rate {{count}} star",
-    "rate_plural": "Rate {{count}} stars",
+    "rate_one": "Rate {{count}} star",
+    "rate_other": "Rate {{count}} stars",
     "poor": "Poor",
     "fair": "Fair",
     "good": "Good",
@@ -11855,7 +11986,8 @@
       "skill": "Skill",
       "prompt": "Prompt",
       "task": "Scheduled task"
-    }
+    },
+    "ifinderSearch": "Document search"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -11951,12 +12083,15 @@
     "title": "Document preview",
     "loading": "Loading document…",
     "textOnly": "Extracted text (the original is not kept)",
-    "pageCount": "{{count}} page",
-    "pageCount_plural": "{{count}} pages",
+    "pageCount_one": "{{count}} page",
+    "pageCount_other": "{{count}} pages",
     "matchPosition": "{{current}} of {{total}}",
     "noMatches": "Passage not found",
     "previousMatch": "Previous highlight",
     "nextMatch": "Next highlight",
+    "previousMatchShortcut": "Previous highlight (Shift+Enter)",
+    "nextMatchShortcut": "Next highlight (Enter)",
+    "documentText": "Document text",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "highlight": "Highlight",
@@ -12467,17 +12602,6 @@
       "label": "Show",
       "mine": "My prompts",
       "shared": "Shared with me"
-    },
-    "groups": {
-      "favorites": "Favorites",
-      "global": "Global prompts",
-      "mine": "My prompts",
-      "recent": "Recently used",
-      "shared": "Shared with me",
-      "skills": "Skills",
-      "mySkills": "My skills",
-      "sharedSkills": "Shared skills",
-      "serverSkills": "Skills of connected servers"
     },
     "history": {
       "current": "current",
@@ -13185,8 +13309,6 @@
       "noResults": "No documents found.",
       "page": "Page",
       "pinned": "Pinned (always in the prompt)",
-      "query": "Search query",
-      "queryHint": "The documents matching this query are read whenever the project is used.",
       "search": "Search",
       "searching": "Searching...",
       "selectedDocument": "Selected: {{title}}",
@@ -13194,7 +13316,8 @@
       "submit": "Add",
       "tabs": {
         "text": "Text",
-        "upload": "Upload"
+        "upload": "Upload",
+        "ifinder": "iFinder"
       },
       "text": "Text",
       "title": "Add item",
@@ -13257,10 +13380,13 @@
       "linkPublishedDetail": "Published for everyone",
       "linkFromAppsDetail": "Comes with one of your apps",
       "nothingToAdd": "This kind of item is not available here.",
-      "ifinderProfile": "Search in",
       "crawlOtherHosts": "Include files on other websites",
       "archiveHint": "A ZIP archive is unpacked: each supported file in it becomes a document.",
-      "recognitionHint": "The text of images and of scanned PDF pages is recognized when they are added: the pages are sent to the provider of the text recognition model."
+      "recognitionHint": "The text of images and of scanned PDF pages is recognized when they are added: the pages are sent to the provider of the text recognition model.",
+      "titleDocuments": "Add documents",
+      "toProject": "to {{name}}",
+      "titleEditSearch": "Edit search",
+      "inProject": "in {{name}}"
     },
     "chatBar": {
       "inProject": "In project: {{name}}",
@@ -13366,7 +13492,8 @@
         "edit": "Edit",
         "schedule": "Refresh schedule",
         "downloadOriginal": "Download original",
-        "useInApp": "Use in app…"
+        "useInApp": "Use in app…",
+        "editSearch": "Edit search"
       },
       "add": "Add documents",
       "columns": {
@@ -13424,7 +13551,18 @@
       "removeSelectedTitle": "Remove selected documents",
       "removeSelectedFromCollectionConfirm": "Remove {{count}} documents from the collection? The documents stay in iFinder.",
       "removeSelectedAction": "Remove documents",
-      "removeSelectedFailed": "{{count}} documents could not be removed: {{reason}}"
+      "removeSelectedFailed": "{{count}} documents could not be removed: {{reason}}",
+      "addedFromIFinder_one": "{{count}} document added from iFinder",
+      "addedFromIFinder_other": "{{count}} documents added from iFinder",
+      "undoAdd": "Undo",
+      "showAdded": "Show",
+      "newBadge": "New",
+      "addUndone_one": "{{count}} document removed again.",
+      "addUndone_other": "{{count}} documents removed again.",
+      "undoFailed_one": "{{count}} document could not be removed.",
+      "undoFailed_other": "{{count}} documents could not be removed.",
+      "dismissBanner": "Dismiss",
+      "searchIFinder": "Search iFinder"
     },
     "list": {
       "emptyText": "Create a project, add your documents and instructions, and start chats that know them.",
@@ -13558,10 +13696,26 @@
     },
     "usage": {
       "bytesOf": "{{used}} of {{limit}}",
-      "items": "Items",
       "itemsOf": "{{used}} of {{limit}}",
-      "storage": "Storage",
-      "documents": "Documents"
+      "itemsPending": "{{used}} + {{pending}}",
+      "itemsPendingOf": "{{used}} + {{pending}} of {{limit}}",
+      "pendingValueText": "{{used}} added, {{pending}} selected, limit {{limit}}",
+      "documents": "Documents",
+      "limits": "Project limits",
+      "itemsOfUnit_one": "{{used}} of {{count}} item",
+      "itemsOfUnit_other": "{{used}} of {{count}} items",
+      "itemsPendingOfUnit_one": "{{used}} + {{pending}} of {{count}} item",
+      "itemsPendingOfUnit_other": "{{used}} + {{pending}} of {{count}} items",
+      "statusNearItems_one": "Nearly full: {{count}} item left",
+      "statusNearItems_other": "Nearly full: {{count}} items left",
+      "statusNearStorage": "Nearly full: {{free}} storage left",
+      "statusFullPending": "No room left after these",
+      "statusFullItems": "Item limit reached",
+      "statusFullStorage": "Storage limit reached",
+      "statusLinksFit": "; linked iFinder documents still fit",
+      "statusOverItems_one": "{{count}} item over the limit",
+      "statusOverItems_other": "{{count}} items over the limit",
+      "statusOverStorage": "Storage limit exceeded"
     },
     "estimate": {
       "button": "Estimate tokens",
@@ -13794,8 +13948,6 @@
     }
   },
   "integrationPicker": {
-    "search": "Search integrations",
-    "searchPlaceholder": "Search integrations…",
     "attach": "Attach",
     "upload": "Upload file",
     "imageGeneration": "Image generation",
@@ -14310,6 +14462,7 @@
     "ITEMS_NOT_EDITABLE": "The items of this project cannot be edited here.",
     "SHARE_TARGET_INVALID": "The share target is not valid.",
     "IFINDER_UNAVAILABLE": "iFinder is not available right now.",
+    "IFINDER_FACET_UNAVAILABLE": "The folder view of iFinder is not available.",
     "IFINDER_WRITES_DISABLED": "Writing to iFinder collections is turned off.",
     "UPLOAD_TOO_LARGE": "The upload is too large.",
     "COPILOT_AGENT_DISABLED": "The Microsoft 365 Copilot agent is turned off.",
@@ -14825,5 +14978,354 @@
     "recognizedPagesTruncated": "Text recognized from the first {{count}} page(s) only",
     "recognizedPagesFailed": "Text recognized from {{count}} page(s); {{failed}} page(s) could not be read",
     "recognizedBy": "Recognized by {{model}}"
+  },
+  "ifinderBrowser": {
+    "steps": {
+      "select": "Select",
+      "review": "Review and add"
+    },
+    "scope": {
+      "label": "Search in",
+      "fixed": "Set by your administrator",
+      "filter": "Filter profiles",
+      "yourDefault": "Your default",
+      "profiles": "Profiles",
+      "keepsSelection_one": "Switching keeps your selected document.",
+      "keepsSelection_other": "Switching keeps your {{count}} selected documents.",
+      "noMatch": "No profiles match"
+    },
+    "query": {
+      "label": "Search documents in iFinder",
+      "placeholder": "Search documents in iFinder…",
+      "submit": "Search",
+      "clear": "Clear search",
+      "hint": "Search like in iFinder: words, \"phrases\", author:name"
+    },
+    "results": {
+      "forQuery_one": "{{count, number}} result for \"{{query}}\"",
+      "forQuery_other": "{{count, number}} results for \"{{query}}\"",
+      "inFolder_one": "{{count}} document in {{folder}}",
+      "inFolder_other": "{{count}} documents in {{folder}}",
+      "all_one": "{{count, number}} document",
+      "all_other": "{{count, number}} documents",
+      "sort": "Sort",
+      "selectPage": "Select all shown",
+      "keepSearch": "Keep this search",
+      "loadMore_one": "Load {{count}} more",
+      "loadMore_other": "Load {{count}} more",
+      "showing": "Showing {{from, number}}–{{to, number}} of {{total, number}}",
+      "truncated": "Only the first {{max, number}} results are shown. Narrow your search to find the others.",
+      "selectionKept": "Selection is kept across pages and profiles",
+      "inProject": "In project",
+      "inSelection": "In selection",
+      "otherProfile": "Other profile",
+      "restricted": "Restricted",
+      "noRoom": "The project takes no more documents",
+      "notSelectable": "This document cannot be added to a project.",
+      "preview": "Preview",
+      "openInIFinder": "Open in iFinder",
+      "untitled": "Untitled document",
+      "forQueryInProfile_one": "{{count, number}} result for \"{{query}}\" in {{profile}}",
+      "forQueryInProfile_other": "{{count, number}} results for \"{{query}}\" in {{profile}}",
+      "allInProfile_one": "{{count, number}} document in {{profile}}",
+      "allInProfile_other": "{{count, number}} documents in {{profile}}",
+      "keyboardHint": "Arrow keys move, Space selects, Enter opens the preview.",
+      "keyboardHintBrowse": "Arrow keys move, Enter opens the preview."
+    },
+    "fileTypes": {
+      "pdf": "PDF",
+      "word": "DOC",
+      "excel": "XLS",
+      "powerpoint": "PPT",
+      "email": "Mail",
+      "web": "Web",
+      "image": "IMG",
+      "other": "File"
+    },
+    "facets": {
+      "title": "Filters",
+      "reset": "Reset",
+      "more": "Show more",
+      "showLess": "Show less",
+      "filterValues": "Filter {{facet}}",
+      "value_one": "{{label}}, {{count, number}} document",
+      "value_other": "{{label}}, {{count, number}} documents",
+      "fallback": "The filters of this search profile could not be read; standard filters are shown.",
+      "none": "This search profile has no filters.",
+      "removedOnSwitch_one": "{{count}} filter was removed when you switched to {{profile}}.",
+      "removedOnSwitch_other": "{{count}} filters were removed when you switched to {{profile}}.",
+      "switchBack": "Switch back",
+      "open": "Filters ({{count}})",
+      "apply_one": "Show {{count}} result",
+      "apply_other": "Show {{count}} results",
+      "date": {
+        "any": "Any time",
+        "7d": "Last 7 days",
+        "30d": "Last 30 days",
+        "12m": "Last 12 months"
+      },
+      "valuesFailed": "The values of this filter could not be loaded.",
+      "failed": "The filters of this search profile could not be loaded.",
+      "close": "Close filters"
+    },
+    "chips": {
+      "remove": "Remove filter {{label}}",
+      "clearAll": "Clear all",
+      "inFolder": "In: {{path}}",
+      "label": "{{facet}}: {{value}}",
+      "between": "{{from}} – {{to}}",
+      "since": "since {{from}}",
+      "until": "until {{to}}",
+      "excluded": "not {{value}}"
+    },
+    "tree": {
+      "subfolderCounts": "Counts include subfolders",
+      "loading": "Loading folders…",
+      "failed": "The folders could not be loaded."
+    },
+    "selection": {
+      "count_one": "{{count}} selected",
+      "count_other": "{{count}} selected",
+      "fromProfiles_one": "from {{count}} profile",
+      "fromProfiles_other": "from {{count}} profiles",
+      "view": "View",
+      "clear": "Clear",
+      "cleared": "Selection cleared.",
+      "undo": "Undo",
+      "review": "Review and add ({{count}})",
+      "addNow": "Add now",
+      "more": "More actions for the selection",
+      "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+      "announceSelected_one": "Selected. {{count}} document selected.",
+      "announceSelected_other": "Selected. {{count}} documents selected.",
+      "announceDeselected_one": "Removed from selection. {{count}} document selected.",
+      "announceDeselected_other": "Removed from selection. {{count}} documents selected.",
+      "pageCapped": "Selected {{selected}} of {{total}}; the project is full.",
+      "announceFull": "No room left in the project.",
+      "restore_one": "Restore your selected document?",
+      "restore_other": "Restore your {{count}} selected documents?",
+      "restoreAction": "Restore",
+      "restoreDiscard": "Discard",
+      "restoreDropped_one": "{{count}} document from a search profile you can no longer use was left out.",
+      "restoreDropped_other": "{{count}} documents from a search profile you can no longer use were left out.",
+      "restoreUnavailable_one": "{{count}} document is no longer available.",
+      "restoreUnavailable_other": "{{count}} documents are no longer available.",
+      "restoreFailed": "Your selection could not be restored. Try again in a moment.",
+      "removeEntry": "Remove {{title}} from the selection",
+      "nudge": "Adding many documents? Keep this search instead: it stays up to date.",
+      "discardTitle": "Add documents",
+      "restoreNoRoom_one": "{{count}} document did not fit into the project and was left out.",
+      "restoreNoRoom_other": "{{count}} documents did not fit into the project and were left out.",
+      "restored_one": "{{count}} document restored.",
+      "restored_other": "{{count}} documents restored.",
+      "announceUndone_one": "Selection restored. {{count}} document selected.",
+      "announceUndone_other": "Selection restored. {{count}} documents selected.",
+      "discard_one": "Discard your selected document?",
+      "discard_other": "Discard {{count}} selected documents?"
+    },
+    "preview": {
+      "title": "Preview",
+      "close": "Close preview",
+      "showDocument": "Show document",
+      "select": "Select",
+      "selected": "Selected",
+      "back": "Back to results",
+      "matches": "Matches",
+      "meta": {
+        "source": "Source",
+        "author": "Author",
+        "modified": "Modified",
+        "size": "Size",
+        "folder": "Folder",
+        "profile": "Profile",
+        "type": "Type"
+      }
+    },
+    "states": {
+      "unavailableTitle": "iFinder can't be reached right now",
+      "unavailableBody_one": "Your selected document is kept. Try again in a moment, or add files another way.",
+      "unavailableBody_other": "Your {{count}} selected documents are kept. Try again in a moment, or add files another way.",
+      "notSetUp": "iFinder is not set up on this server.",
+      "retry": "Try again",
+      "uploadInstead": "Upload files instead",
+      "noProfilesTitle": "You have no iFinder search profiles yet.",
+      "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files, add web pages or use cloud storage.",
+      "forbiddenTitle": "Your account may not search iFinder.",
+      "forbiddenBody": "Ask your administrator for access.",
+      "integrationAuthTitle": "Connect your iFinder account first.",
+      "integrationAuthBody": "iHub is not signed in to iFinder for you yet. Connect your account, then try again.",
+      "signedOutTitle": "Your session has ended.",
+      "invalidRequest": "iFinder could not run this search. Change the search or the filters and try again.",
+      "filterMismatchTitle": "A filter does not fit this search profile.",
+      "filterMismatchBody": "The search profile's filters have changed since the filter was set. Remove it to search again.",
+      "filterMismatchAction": "Remove the filter",
+      "invalidSortTitle": "This search profile does not offer the chosen sort order.",
+      "invalidSortAction": "Use the default sort",
+      "unsupportedValue": "A filter value contains characters iFinder cannot search for. Remove the value and search again.",
+      "unsupportedFolderLevel": "A folder name contains characters iFinder cannot search in. Choose another folder.",
+      "noResults": "No documents match \"{{query}}\" in {{profile}}",
+      "didYouMean": "Did you mean {{suggestion}}?",
+      "searchOther": "Search in {{profile}}",
+      "removeFilter": "Remove filter {{label}}",
+      "wildcardTip": "Use fewer words, or * for word endings: {{example}}",
+      "searching": "Searching…",
+      "slow": "iFinder is taking longer than usual…",
+      "cancel": "Cancel",
+      "timeout": "iFinder did not answer in time.",
+      "rateLimited": "Too many searches in a short time. Try again in {{seconds}} s.",
+      "querySyntax": "iFinder cannot read this query. Check brackets and quotes.",
+      "profileGone": "{{profile}} is no longer available to you. Searching in {{fallback}} instead.",
+      "code": "Error code {{code}}",
+      "unavailableBody_zero": "Try again in a moment, or add files another way.",
+      "signedOutBody_zero": "Sign in again.",
+      "signedOutBody_one": "Sign in again. Your selected document is kept in this tab.",
+      "signedOutBody_other": "Sign in again. Your {{count}} selected documents are kept in this tab.",
+      "noResultsBrowse": "No documents in {{profile}}",
+      "rateLimitedNow": "Too many searches in a short time. Try again now.",
+      "collectionBusy": "Another change to this collection is running. Try again in a moment.",
+      "notReadable": "You cannot read some of these documents in iFinder, so none was added. Remove them and try again.",
+      "collectionForbidden": "iFinder does not allow your account to change smart collections.",
+      "collectionWritesOff": "Changing smart collections is switched off on this installation. Change them in iFinder."
+    },
+    "announce": {
+      "results_one": "{{count, number}} result for {{query}} in {{profile}}.",
+      "results_other": "{{count, number}} results for {{query}} in {{profile}}.",
+      "filtered": "Filtered by {{filters}}.",
+      "cancelled": "Search cancelled. The search settings match the results on screen again.",
+      "cancelledBeforeResults": "Search cancelled. The search settings are back to how they were."
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "slash": "/ focuses the search field",
+      "toggle": "Single-key shortcuts"
+    },
+    "review": {
+      "heading_one": "{{count}} document selected",
+      "heading_other": "{{count}} documents selected",
+      "fromProfiles": "From {{count}} profiles: {{list}}",
+      "backToSearch": "Back to search",
+      "documents_one": "This document",
+      "documents_other": "These {{count}} documents",
+      "documentsHint": "Linked: read from iFinder with each reader's rights. Each counts as 1 item.",
+      "searchLink": "Keep this search instead",
+      "over": "Only {{room}} more fit in this project. You selected {{count}}.",
+      "removeLast": "Remove last {{count}}",
+      "duplicates_one": "{{count}} was already in the project and is left out.",
+      "duplicates_other": "{{count}} were already in the project and are left out.",
+      "sharing_one": "Shared with {{count}} member. iFinder checks access every time the project is used, with the rights of the person asking. Members only get the documents they may open themselves.",
+      "sharing_other": "Shared with {{count}} members. iFinder checks access every time the project is used, with the rights of the person asking. Members only get the documents they may open themselves.",
+      "removeEntry": "Remove {{title}} from the selection",
+      "submitDocuments_one": "Add {{count}} document",
+      "submitDocuments_other": "Add {{count}} documents",
+      "collectionTitle": "Add to this collection",
+      "collectionHint": "The documents go into the smart collection \"{{name}}\" in iFinder. There is no other way to add here.",
+      "submitCollection": "Add to this collection ({{count}})",
+      "search": "This search, kept up to date",
+      "editHeading": "Edit this search",
+      "backToDocuments_one": "Back to this document",
+      "backToDocuments_other": "Back to these {{count}} documents",
+      "definitionProfile": "Search profile",
+      "definitionQuery": "Search",
+      "definitionAll": "All documents",
+      "definitionQuestion": "The question asked in the chat",
+      "definitionFilters": "Filters",
+      "definitionSort": "Order",
+      "changeSearch": "Change search",
+      "openQuery": "This search uses the question asked in the chat. Its documents depend on the question, so none are shown here.",
+      "matchesNow_one": "{{count}} document matches now.",
+      "matchesNow_other": "{{count}} documents match now.",
+      "counting": "Counting the documents…",
+      "countFailed": "The documents could not be counted right now. You can still keep the search.",
+      "updatedNow": "Updated just now",
+      "refreshCount": "Refresh count",
+      "topNow": "Top {{count}} right now",
+      "bestLabel": "Documents the project uses each time",
+      "usesBest_one": "The project uses the best document each time it is asked.",
+      "usesBest_other": "The project uses the best {{count}} each time it is asked.",
+      "searchCounts_one": "Counts as {{count}} item of the project.",
+      "searchCounts_other": "Counts as {{count}} items of the project.",
+      "limitFits": "The search fits in the project.",
+      "limitFull": "No room left in the project after this search.",
+      "limitOver_one": "{{count}} item over the project's limit.",
+      "limitOver_other": "{{count}} items over the project's limit.",
+      "searchOver": "Only {{room}} more fit in this project. Let the project use fewer documents.",
+      "nameLabel": "Name in the project",
+      "nameHint": "Everyone who can open the project sees this name.",
+      "searchNameFiltered": "{{filters}} in {{profile}}",
+      "searchNameDefault": "iFinder search in {{profile}}",
+      "searchNamePlain": "iFinder search",
+      "submitSearch": "Keep this search",
+      "saveSearch": "Save search",
+      "saveFailed": "The search could not be saved. Please try again."
+    },
+    "outcome": {
+      "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+      "retry": "Retry failed ({{count}})",
+      "removeFailed": "Remove failed from selection",
+      "done": "Done",
+      "added_one": "{{count}} document added.",
+      "added_other": "{{count}} documents added.",
+      "reason": {
+        "QUOTA": "The project is full.",
+        "NOT_FOUND": "This document no longer exists in iFinder.",
+        "FORBIDDEN": "You can no longer open this document.",
+        "PROFILE": "This search profile is no longer available to you.",
+        "UPSTREAM": "iFinder did not answer.",
+        "BUSY": "The collection is being changed; try again.",
+        "other": "This document could not be added."
+      },
+      "searchKept": "Search kept in the project.",
+      "searchSaved": "Search saved.",
+      "searchUnchanged": "Nothing changed."
+    }
+  },
+  "ifinder": {
+    "facets": {
+      "sourceName": "Source",
+      "application": "File type",
+      "creators": "Author",
+      "languages": "Language",
+      "navigationTree": "Folder",
+      "modificationDate": "Modified"
+    },
+    "sort": {
+      "relevance": "Relevance",
+      "newestFirst": "Newest first",
+      "oldestFirst": "Oldest first"
+    }
+  },
+  "ifinderSearch": {
+    "title": "Document search",
+    "loading": "Loading the iFinder search…",
+    "errorTitle": "The iFinder search could not be loaded",
+    "errorHint": "iFinder may be unavailable right now. Try again in a moment. If it keeps failing, contact your administrator.",
+    "retry": "Try again"
+  },
+  "appCard": {
+    "info": "About {{name}}"
+  },
+  "commandMenu": {
+    "label": "Commands",
+    "filter": "Filter commands",
+    "sections": {
+      "attach": "Attach",
+      "tools": "Tools and integrations",
+      "context": "Message context",
+      "prompts": "Prompts",
+      "skills": "Skills"
+    },
+    "allPrompts": "All prompts ({{count}})",
+    "allSkills": "All skills ({{count}})",
+    "back": "Back",
+    "empty": "No matching commands",
+    "connect": "Connect {{name}}",
+    "integrationSettings": "Scopes and more settings"
+  },
+  "chatHeader": {
+    "editTitle": "Rename chat",
+    "sources": "Sources",
+    "more": "More chat actions",
+    "deleteChat": "Delete chat",
+    "parameters": "Parameters"
   }
 }

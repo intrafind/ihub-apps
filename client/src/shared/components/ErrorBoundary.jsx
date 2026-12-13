@@ -116,14 +116,14 @@ function ErrorFallback({ error, resetErrorBoundary }) {
         {chunkError ? (
           <button
             onClick={() => window.location.reload()}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-sm transition-colors"
+            className="bg-primary hover:bg-primary-hover text-white py-2 px-4 rounded-sm transition-colors"
           >
             {t('error.reloadPage', 'Reload Page')}
           </button>
         ) : (
           <button
             onClick={resetErrorBoundary}
-            className="bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-4 rounded-sm transition-colors"
+            className="bg-primary hover:bg-primary-hover text-white py-2 px-4 rounded-sm transition-colors"
           >
             {t('error.tryAgain', 'Try Again')}
           </button>

@@ -1,6 +1,12 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithArtifacts.js';
+import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
+import { openProjectWithIFinder } from './helpers/ifinderBrowserProject.js';
+import { loadFixture as loadIFinderFixture } from './helpers/ifinderBrowserRoutes.js';
+
+/** Page 1 of the iFinder browser's search fixture (for its axe scans). */
+const IFINDER_PAGE1 = loadIFinderFixture('search-page1');
 
 /**
  * Accessibility End-to-End Tests
@@ -478,7 +484,374 @@ test.describe('Accessibility — a user project page', () => {
       }
     }
   });
+
+  /**
+   * Switches user projects on, creates a project, opens its page and the
+   * "Add item" dialog, runs `body(dialog)`, and puts everything back.
+   *
+   * @param {import('@playwright/test').Page} page
+   * @param {(dialog: import('@playwright/test').Locator) => Promise<void>} body
+   */
+  async function withAddDialog(page, body) {
+    const features = await page.request.get('/api/admin/features');
+    const wasOn = (await features.json()).features?.find(f => f.id === 'userProjects')?.enabled;
+    await page.request.put('/api/admin/features', { data: { userProjects: true } });
+    let projectId = null;
+    try {
+      const created = await page.request.post('/api/projects', {
+        data: { name: 'Add dialog keyboard check', instructions: 'Answer briefly.' }
+      });
+      expect(created.status(), await created.text()).toBe(201);
+      projectId = (await created.json()).id;
+      await gotoSettled(page, `/projects/${projectId}`);
+      // The first-run disclaimer would hold the focus and take every click.
+      await acknowledgeDisclaimer(page);
+      await page.getByRole('button', { name: 'Add documents' }).first().click();
+      const dialog = page.getByRole('dialog', { name: 'Add item' });
+      await expect(dialog).toBeVisible();
+      await body(dialog);
+    } finally {
+      if (projectId) await page.request.delete(`/api/projects/${projectId}`);
+      if (wasOn !== true) {
+        await page.request.put('/api/admin/features', { data: { userProjects: false } });
+      }
+    }
+  }
+
+  // S6b PR 1 (frontend concept F1, plan 6.6): the kind tabs of the add dialog
+  // follow the WAI-ARIA tabs pattern (every tab is an arrow-key stop, disabled
+  // ones included: coordinator decision 2026-12-03), and the open dialog has
+  // no blocking violation.
+  test('the add dialog: kind tabs by keyboard, one tab in the Tab order, no blocking violations', async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    await withAddDialog(page, async dialog => {
+      const tabs = dialog.getByRole('tab');
+      const count = await tabs.count();
+      expect(count, 'a fresh install offers at least two kinds').toBeGreaterThan(1);
+      const first = tabs.first();
+      // Focus on open is on the selected tab, the only one in the Tab order.
+      await expect(first).toHaveAttribute('aria-selected', 'true');
+      await expect(first).toBeFocused();
+      await expect(dialog.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+      const panel = dialog.getByRole('tabpanel');
+      await expect(panel).toHaveAttribute('id', await first.getAttribute('aria-controls'));
+
+      await page.keyboard.press('ArrowRight');
+      const second = tabs.nth(1);
+      await expect(second).toBeFocused();
+      await expect(second).toHaveAttribute('aria-selected', 'true');
+      await expect(dialog.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+      await expect(dialog.getByRole('tabpanel')).toHaveAttribute(
+        'aria-labelledby',
+        await second.getAttribute('id')
+      );
+
+      await page.keyboard.press('End');
+      await expect(tabs.last()).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(first).toBeFocused();
+      await page.keyboard.press('ArrowLeft');
+      await expect(tabs.last()).toBeFocused();
+
+      // Tab leaves the tab list for the panel, not for the next tab.
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Tab');
+      const focusedInPanel = await dialog
+        .getByRole('tabpanel')
+        .evaluate(node => node.contains(document.activeElement));
+      expect(focusedInPanel).toBe(true);
+
+      // The dialog keeps its size: no wide sheet for the existing tabs.
+      await expect(dialog).toHaveClass(/max-w-3xl/);
+      await expect(dialog).not.toHaveClass(/max-w-6xl/);
+
+      await expectNoBlockingViolations(page, 'User project page — add dialog');
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    });
+  });
+
+  // Was defect D1 of S6b PR 1: the Modal's focus trap counted the first tab
+  // (tabindex="-1") as its first stop, so Shift+Tab from another selected tab
+  // was not wrapped and focus left the modal for the page behind it. The trap
+  // now skips elements with a negative tabIndex (useFocusTrap.js).
+  test('the add dialog: Shift+Tab from a tab other than the first stays inside the dialog', async ({
+    page
+  }) => {
+    test.setTimeout(150_000);
+    await withAddDialog(page, async dialog => {
+      await expect(dialog.getByRole('tab').first()).toBeFocused();
+      await page.keyboard.press('ArrowRight');
+      await expect(dialog.getByRole('tab').nth(1)).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      const inside = await dialog.evaluate(node => node.contains(document.activeElement));
+      expect(inside, 'focus left the modal dialog').toBe(true);
+    });
+  });
 });
+
+// The iFinder browser in the add dialog of a user project (plan 5.2 S6c):
+// iFinder and the batch add are mocked from the shared fixtures
+// (helpers/ifinderBrowserProject.js), the project is real. Each state the
+// browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
+// a filter, the preview, the review, the search review (S7), a partial failure,
+// "iFinder unavailable", the filter sheet on a phone, the folder tree
+// expanded with a folder chosen (S8), the results on a phone (one scroll box,
+// three selected) and "Edit search" (S7, browse only: a single-select listbox
+// whose options carry no aria-selected).
+test.describe('Accessibility — the iFinder browser', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  /**
+   * Open the browser of a new project, search, run `body(dialog)` and clean up.
+   *
+   * @param {import('@playwright/test').Page} page
+   * @param {Object} options - For `openProjectWithIFinder`, plus `viewport`.
+   * @param {(dialog: import('@playwright/test').Locator) => Promise<void>} body
+   */
+  async function withIFinderResults(page, { viewport, ...options }, body) {
+    test.setTimeout(150_000);
+    await page.setViewportSize(viewport ?? { width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page, options);
+    try {
+      const dialog = await project.openBrowser();
+      await dialog
+        .getByRole('searchbox', { name: 'Search documents in iFinder' })
+        .fill('rahmenvertrag');
+      await page.keyboard.press('Enter');
+      await body(dialog);
+    } finally {
+      await project.dispose();
+    }
+  }
+
+  /** The result rows of the browser. */
+  const resultOptions = dialog =>
+    dialog.locator('[role="listbox"][aria-multiselectable="true"]').getByRole('option');
+
+  test('results with a filter', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await filters.getByRole('checkbox').first().check();
+      await filtered;
+      // Scanned once the filtered results are in: while they load, the list and
+      // the counts are dimmed on purpose.
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(filters.getByRole('checkbox').first()).toBeChecked();
+      await expectNoBlockingViolations(page, 'iFinder browser — results with a filter');
+    });
+  });
+
+  test('the preview', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await resultOptions(dialog).nth(1).focus();
+      await page.keyboard.press('Enter');
+      await expect(dialog.getByRole('button', { name: 'Open in iFinder' })).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — preview');
+    });
+  });
+
+  test('the review', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      for (const row of [1, 2]) await resultOptions(dialog).nth(row).click();
+      await dialog.getByRole('button', { name: 'Review and add (2)' }).click();
+      await expect(dialog.getByRole('heading', { name: '2 documents selected' })).toBeFocused();
+      await expectNoBlockingViolations(page, 'iFinder browser — review');
+    });
+  });
+
+  test('the search review (S7)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      await dialog.getByRole('button', { name: 'Keep this search' }).click();
+      await expect(
+        dialog.getByRole('heading', { name: 'This search, kept up to date' })
+      ).toBeFocused();
+      // Scanned once the count and the top 5 are in.
+      await expect(dialog.getByText(/documents? match(es)? now\./)).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — search review');
+    });
+  });
+
+  test('a partial failure', async ({ page }) => {
+    const failing = { [IFINDER_PAGE1.items[2].documentId]: 'NOT_FOUND' };
+    await withIFinderResults(page, { failing }, async dialog => {
+      for (const row of [1, 2]) await resultOptions(dialog).nth(row).click();
+      await dialog.getByRole('button', { name: 'Review and add (2)' }).click();
+      await dialog.getByRole('button', { name: 'Add 2 documents' }).click();
+      await expect(
+        dialog.getByRole('heading', { name: '1 of 2 added. 1 could not be added.' })
+      ).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — partial failure');
+    });
+  });
+
+  test('"iFinder unavailable"', async ({ page }) => {
+    await withIFinderResults(page, { errors: { search: 'service-unavailable' } }, async dialog => {
+      await expect(dialog.getByText("iFinder can't be reached right now")).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — iFinder unavailable');
+    });
+  });
+
+  test('the folder tree expanded, a folder chosen (S8)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Ordner' }).click();
+      const tree = filters.getByRole('tree', { name: 'Ordner' });
+      await tree.getByRole('treeitem', { name: 'SharePoint, 99 documents' }).focus();
+      await page.keyboard.press('ArrowRight');
+      const contracts = tree.getByRole('treeitem', { name: 'Verträge, 37 documents' });
+      await expect(contracts).toBeFocused();
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await page.keyboard.press('Enter');
+      await filtered;
+      await expect(contracts).toHaveAttribute('aria-selected', 'true');
+      // Scanned once the filtered results are in (the list is dimmed while they load).
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expectNoBlockingViolations(page, 'iFinder browser — folder tree expanded');
+    });
+  });
+
+  test('the results on a phone, three selected', async ({ page }) => {
+    await withIFinderResults(page, { viewport: { width: 390, height: 844 } }, async dialog => {
+      for (const row of [1, 2, 3]) await resultOptions(dialog).nth(row).click();
+      await expect(dialog.getByRole('button', { name: 'Review and add (3)' })).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — phone results');
+    });
+  });
+
+  test('"Edit search": browse only (S7)', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const project = await openProjectWithIFinder(page);
+    try {
+      // A kept search in the project, as the page lists it (the mocked GET adds it).
+      project.added.push({
+        id: 'itm_search_a11y',
+        kind: 'ifinder-query',
+        name: 'PDF in Verträge (SharePoint)',
+        ref: {
+          query: 'rahmenvertrag',
+          searchProfile: 'contracts',
+          maxResults: 20,
+          filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+        },
+        storage: 'link',
+        pinned: false,
+        status: 'ready',
+        error: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
+      await page.goto(project.path);
+      await page.getByRole('button', { name: 'Edit search' }).click();
+      const dialog = page.getByRole('dialog', { name: /^Edit search/ });
+      const rows = dialog.getByRole('listbox').getByRole('option');
+      await expect(rows.first()).toBeVisible();
+      await expect(dialog.getByTestId('ifinder-result-checkbox')).toHaveCount(0);
+      // Scanned once the results are in (the list is dimmed while they load).
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await rows.nth(1).focus();
+      await expectNoBlockingViolations(page, 'iFinder browser — edit search');
+    } finally {
+      await project.dispose();
+    }
+  });
+
+  test('the filter sheet on a phone', async ({ page }) => {
+    await withIFinderResults(page, { viewport: { width: 390, height: 844 } }, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      await dialog.getByRole('button', { name: /^Filters/ }).click();
+      const sheet = dialog.getByTestId('ifinder-filter-sheet');
+      await expect(sheet.getByRole('heading', { name: 'Filters' })).toBeFocused();
+      await expectNoBlockingViolations(page, 'iFinder browser — phone filter sheet');
+    });
+  });
+});
+
+// The iFinder search page (/search): only offered with an iFinder installation
+// whose search page is on, so a plain load of the route would scan the 404.
+// The installation points at the iFinder stand-in, and the page is scanned once
+// iFinder's web UI has loaded into it.
+//
+// The installation (id `ifinder`) and the stand-in's port are one per server, so
+// the browser projects, which run in parallel workers outside CI, take turns.
+// The stand-in's port is the lock: only one worker can listen on it, the others
+// wait until it is free, and the system frees it when a worker dies. Nothing
+// has to decide whether a lock is stale.
+async function startIFinderStubWhenFree(options) {
+  const deadline = Date.now() + 240_000;
+  for (;;) {
+    try {
+      return await startIFinderStub(options);
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE') throw error;
+      if (Date.now() > deadline) throw new Error('Another browser holds the iFinder stand-in');
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+}
+
+test.describe('Accessibility — the iFinder search page', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAsAdmin(page);
+  });
+
+  test('/search should not have critical or serious accessibility violations', async ({ page }) => {
+    test.setTimeout(360_000);
+    await scanIFinderSearchPage(page);
+  });
+});
+
+async function scanIFinderSearchPage(page) {
+  const serverPort = Number(process.env.E2E_SERVER_PORT) || 3000;
+  const stub = await startIFinderStubWhenFree({
+    port: Number(process.env.E2E_IFINDER_PORT) || 8989,
+    ihubUrl: `http://localhost:${serverPort}`
+  });
+  let installed = false;
+  try {
+    // Holding the port, this worker owns the installation: remove what a worker
+    // that died during its scan left behind.
+    await page.request.delete('/api/admin/integrations/installed/ifinder');
+    const response = await page.request.post('/api/admin/integrations/installed', {
+      data: {
+        id: 'ifinder',
+        definition: 'com.intrafind/ifinder',
+        enabled: true,
+        values: {
+          baseUrl: stub.url,
+          authMode: 'ihubSigned',
+          useOidcKeyPair: true,
+          jwtSubjectField: 'email',
+          defaultSearchProfile: 'searchprofile-standard',
+          searchUiEnabled: true
+        }
+      }
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+    installed = true;
+    await gotoSettled(page, '/search');
+    expect(new URL(page.url()).pathname).toBe('/search');
+    await expect(page.getByTestId('ifinder-search-host').getByRole('searchbox')).toBeVisible();
+    await expectNoBlockingViolations(page, 'iFinder search page');
+  } finally {
+    if (installed) await page.request.delete('/api/admin/integrations/installed/ifinder');
+    await stub.close();
+  }
+}
 
 // The action detail of an installed integration (#2974): the drawer over the
 // installation page, opened by its `?action=` link on a built-in installation
@@ -1096,6 +1469,50 @@ test.describe('Accessibility — personal apps', () => {
       if (companyAppId) await page.request.delete(`/api/admin/apps/${companyAppId}`);
       await setPublish(settingsBefore?.sharing?.allowPublish === true);
     }
+  });
+});
+
+// The answer patterns (#4224, #4225): an answer with its header and toolbar,
+// the thumbs-down popover open, and the command menu open from "/" and from "+".
+// The model is the stack's stub, so a turn runs without a key.
+test.describe('Accessibility — the answer patterns', () => {
+  test('has no critical or serious violations: answer, thumbs popover, command menu', async ({
+    page
+  }) => {
+    test.setTimeout(120_000);
+    await signInAsAdmin(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem('ihub-disclaimer-acknowledged', 'true');
+    });
+    await gotoSettled(page, '/apps/chat');
+    await page.waitForFunction(() => {
+      const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
+      return Boolean(saved && JSON.parse(saved).selectedModel);
+    });
+    const input = page.getByRole('textbox', { name: 'Type your message' }).first();
+    await input.fill('Accessibility check');
+    await input.press('Enter');
+    const toolbar = page
+      .getByRole('toolbar', { name: 'Answer actions' })
+      .filter({ visible: true })
+      .last();
+    await expect(toolbar).toBeVisible({ timeout: 30_000 });
+    await expectNoBlockingViolations(page, 'Answer patterns — answer and toolbar');
+
+    await toolbar.getByRole('button', { name: 'Not helpful', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'What went wrong?' })).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — thumbs-down popover');
+    await page.keyboard.press('Escape');
+
+    await input.click();
+    await page.keyboard.press('/');
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "/"');
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Commands' }).click();
+    await expect(page.getByTestId('command-menu')).toBeVisible();
+    await expectNoBlockingViolations(page, 'Answer patterns — command menu from "+"');
   });
 });
 

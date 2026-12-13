@@ -8,6 +8,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { responseEtag } from '../../utils/etag.js';
 import { isValidLanguageCode } from '../../utils/pathSecurity.js';
 import { resolveFeatures } from '../../featureRegistry.js';
+import { resolveLook } from '../../../shared/looks.js';
 import { resolveVoiceModeSettings } from '../../../shared/voiceMode.js';
 import {
   chatRetentionSettings,
@@ -26,8 +27,8 @@ import { projectsClientConfig } from '../../services/projects/projectSettings.js
 import { getProjectRepository } from '../../services/projects/ProjectRepository.js';
 import { uploadsClientConfig } from '../../services/chatFiles/chatFilePolicy.js';
 import { getChatFileRepository } from '../../services/chatFiles/ChatFileRepository.js';
-import crypto from 'node:crypto';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
@@ -428,12 +429,12 @@ export default function registerDataRoutes(app) {
    */
   app.get(buildServerPath('/api/translations/:lang'), async (req, res) => {
     const originalLang = req.params.lang;
-    let requestId = `${Date.now()}-${crypto.randomUUID().replaceAll('-', '').substring(0, 9)}`;
+    // No id of its own on the log lines: the logger adds the request's
+    // `requestId` (the `X-Request-Id` a user quotes) to every line.
 
     try {
       logger.debug('Translation request', {
         component: 'DataRoutes',
-        requestId,
         language: originalLang
       });
 
@@ -444,7 +445,6 @@ export default function registerDataRoutes(app) {
       if (!isValidLanguageCode(lang)) {
         logger.warn('Suspicious language parameter received', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
         lang = defaultLang;
@@ -457,7 +457,6 @@ export default function registerDataRoutes(app) {
       if (!supportedLanguages.includes(lang) && supportedLanguages.includes(baseLanguage)) {
         logger.info('Language not directly supported, falling back to base language', {
           component: 'DataRoutes',
-          requestId,
           requestedLang: lang,
           fallbackLang: baseLanguage
         });
@@ -467,7 +466,6 @@ export default function registerDataRoutes(app) {
       if (!supportedLanguages.includes(lang)) {
         logger.info('Language not supported, falling back to default language', {
           component: 'DataRoutes',
-          requestId,
           requestedLang: lang,
           defaultLang
         });
@@ -481,7 +479,6 @@ export default function registerDataRoutes(app) {
       if (!translations) {
         logger.warn('Translations not in cache, attempting to load', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
 
@@ -492,7 +489,6 @@ export default function registerDataRoutes(app) {
         } catch (loadError) {
           logger.error('Failed to load locale', {
             component: 'DataRoutes',
-            requestId,
             lang,
             error: loadError.message,
             stack: loadError.stack
@@ -503,14 +499,12 @@ export default function registerDataRoutes(app) {
       if (!translations) {
         logger.error('Failed to load translations for language', {
           component: 'DataRoutes',
-          requestId,
           lang
         });
 
         if (lang !== defaultLang) {
           logger.info('Attempting fallback to default language', {
             component: 'DataRoutes',
-            requestId,
             defaultLang
           });
           // Try to get default translations from cache first
@@ -524,7 +518,6 @@ export default function registerDataRoutes(app) {
             } catch (fallbackLoadError) {
               logger.error('Failed to load fallback locale', {
                 component: 'DataRoutes',
-                requestId,
                 defaultLang,
                 error: fallbackLoadError.message,
                 stack: fallbackLoadError.stack
@@ -535,7 +528,6 @@ export default function registerDataRoutes(app) {
           if (enTranslations) {
             logger.info('Returning fallback translations', {
               component: 'DataRoutes',
-              requestId,
               defaultLang
             });
             return res.json(enTranslations);
@@ -550,14 +542,12 @@ export default function registerDataRoutes(app) {
 
       logger.debug('Successfully returning translations', {
         component: 'DataRoutes',
-        requestId,
         lang
       });
       res.json(translations);
     } catch (error) {
       logger.error('Error fetching translations', {
         component: 'DataRoutes',
-        requestId,
         language: originalLang,
         error: error.message,
         stack: error.stack
@@ -576,7 +566,6 @@ export default function registerDataRoutes(app) {
           } catch (fallbackLoadError) {
             logger.error('Failed to load fallback locale', {
               component: 'DataRoutes',
-              requestId,
               error: fallbackLoadError.message,
               stack: fallbackLoadError.stack
             });
@@ -585,15 +574,13 @@ export default function registerDataRoutes(app) {
 
         if (enTranslations) {
           logger.info('Returning emergency fallback translations', {
-            component: 'DataRoutes',
-            requestId
+            component: 'DataRoutes'
           });
           return res.json(enTranslations);
         }
       } catch (fallbackError) {
         logger.error('Failed to load fallback translations', {
           component: 'DataRoutes',
-          requestId,
           error: fallbackError.message,
           stack: fallbackError.stack
         });
@@ -611,6 +598,9 @@ export default function registerDataRoutes(app) {
    *     description: |
    *       Retrieves the UI configuration including branding, theme, layout preferences,
    *       and feature flags that control the appearance and behavior of the user interface.
+   *
+   *       The response adds `look` (`intrafind` or `classic`): the look every client
+   *       surface shows, resolved from `theme.look`. A missing look means `intrafind`.
    *
    *       **ETag Support:**
    *       - Response includes ETag header for efficient caching
@@ -701,14 +691,21 @@ export default function registerDataRoutes(app) {
       : {};
 
     // Enhance UI config with additional platform fields needed by frontend
+    // The look every client surface shows: IntraFind or Classic, from
+    // `theme.look` (shared/looks.js). Resolved here so the Outlook add-in, the
+    // extension and Nextcloud resolve it the same way.
+    const look = resolveLook(uiConfig.theme);
+
     const enhancedUiConfig = {
       ...uiConfig,
       version: appVersion,
       computedRefreshSalt: computedSalt,
       defaultLanguage: platform.defaultLanguage,
-      admin: sanitizedAdmin
+      admin: sanitizedAdmin,
+      look
     };
 
+    // The look follows ui.json alone, so the ui.json ETag covers it.
     res.setHeader('ETag', responseEtag(uiConfigEtag));
     res.json(enhancedUiConfig);
   });
@@ -941,6 +938,11 @@ export default function registerDataRoutes(app) {
         enabled: getAcknowledgementSettings(platform).enabled,
         enforce: platform.aiAcknowledgement?.enforce !== false
       },
+      // The host theme bridge (iHub inside iFinder takes iFinder's colours): whether to follow a
+      // host's colours, the origins a host may send them from, and extra font names. Not secret:
+      // the origins are in the `frame-ancestors` policy of every app page too. Empty origins mean
+      // no list is in force; the browser then accepts only iHub's own origin.
+      hostTheme: hostThemeClientConfig(platform),
       // App drafts with AI: the model an administrator chose, so the create
       // page names the model a description is sent to. Only the ID; the
       // caller's /api/models list says whether they may use it (if not, the

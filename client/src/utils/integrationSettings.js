@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Utility functions for managing integration settings (header/footer/sidebar visibility and the
- * UI language) throughout the iHub application.
+ * Utility functions for managing integration settings (header/footer/sidebar visibility, the
+ * hosted mode and the UI language) throughout the iHub application.
  *
- * The settings come from the `header`, `footer`, `sidebar` and `language` URL parameters. A normal
+ * The settings come from the `header`, `footer`, `sidebar`, `mode` and `language` URL parameters.
+ * `mode=family` in embed mode is the hosted mode (`hostedMode`): iHub inside a product of the same
+ * family, such as iFinder, which brings its own app bar. iHub then hides its header, brand and
+ * account controls but keeps its chat panel (`Layout.jsx`, `AppSidebar.jsx`). Outside embed mode
+ * there is no hosted mode. A normal
  * browser session remembers them in `localStorage`. In embed mode (`?embed=true`, or an embed
  * entry such as `client/nextcloud/full-app-entry.jsx`; see `embedMode.js`) they are kept in the
  * tab's `sessionStorage` instead and `localStorage` is never read or written: direct-visit users
@@ -16,11 +20,18 @@
 
 import { getSessionValue, isEmbedMode, setSessionValue } from './embedMode';
 import { parseLanguageParam } from './supportedLanguages';
+import { isHostedModeParam } from './themePreference';
 
 const STORAGE_KEY = 'ihubIntegrationSettings';
 
 // An embed starts without iHub's own chrome; the host opts in with header/footer/sidebar=true.
-const EMBED_DEFAULTS = { showHeader: false, showFooter: false, showSidebar: false, language: null };
+const EMBED_DEFAULTS = {
+  showHeader: false,
+  showFooter: false,
+  showSidebar: false,
+  hostedMode: false,
+  language: null
+};
 
 /**
  * Read the session-scoped settings of an embed, on top of the embed defaults. Anything in the
@@ -32,7 +43,7 @@ function getEmbedSettings() {
   try {
     const saved = JSON.parse(getSessionValue(STORAGE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
-      for (const key of ['showHeader', 'showFooter', 'showSidebar']) {
+      for (const key of ['showHeader', 'showFooter', 'showSidebar', 'hostedMode']) {
         if (typeof saved[key] === 'boolean') settings[key] = saved[key];
       }
       settings.language = parseLanguageParam(saved.language);
@@ -114,6 +125,13 @@ export const updateSettingsFromUrl = searchParams => {
     const sidebarParam = searchParams.get('sidebar');
     if (sidebarParam !== null) {
       settings.showSidebar = sidebarParam !== 'false';
+      updated = true;
+    }
+
+    // The hosted mode (`mode=family`), embeds only. Another `mode` value (a colour scheme) ends it.
+    const modeParam = searchParams.get('mode');
+    if (modeParam !== null && isEmbedMode()) {
+      settings.hostedMode = isHostedModeParam(modeParam);
       updated = true;
     }
 

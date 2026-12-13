@@ -120,6 +120,22 @@ describe('TransferOwnerDialog', () => {
     expect(transfer).not.toHaveBeenCalled();
   });
 
+  test('a picked row keeps fixed text on its fixed tint; the others follow the theme', async () => {
+    const { fetchTargets } = renderShared();
+    await search(fetchTargets, 'be');
+    await click(screen.getByRole('button', { name: /Ben Baker/ }));
+    const picked = screen.getByRole('button', { name: /Ben Baker/ });
+    expect(picked).toHaveClass('bg-primary-subtle');
+    expect(within(picked).getByText('Ben Baker')).toHaveClass(
+      'text-gray-900',
+      'dark:text-gray-100'
+    );
+    expect(within(picked).getByText('ben@example.org')).toHaveClass('text-gray-500');
+    const other = screen.getByRole('button', { name: /Carla Diaz/ });
+    expect(within(other).getByText('Carla Diaz')).toHaveClass('text-fg');
+    expect(within(other).getByText('Carla Diaz')).not.toHaveClass('text-gray-900');
+  });
+
   test('second step: the texts of the caller, with the picked person', async () => {
     const { fetchTargets, transfer } = renderShared();
     await search(fetchTargets, ' be ');

@@ -31,7 +31,8 @@ import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { logAudit } from '../services/AuditLogService.js';
-import { auditPublished } from '../services/projects/projectAudit.js';
+import { auditItemName, auditPublished } from '../services/projects/projectAudit.js';
+import { countedAdd } from '../services/projects/itemLinkTelemetry.js';
 import { getChatRepository } from '../services/chat/ChatRepository.js';
 import { resolvePrincipal } from '../services/loop/runIdentity.js';
 import runLog from '../services/loop/RunLog.js';
@@ -88,6 +89,7 @@ import {
   removeIFinderDocument,
   renameIFinderProject
 } from './projectIFinderHandlers.js';
+import { batchRequestGuard, isBatchRequest, sendBatchAdd } from './projectBatchAdd.js';
 import { enabledItemKinds } from '../services/projects/kinds/registry.js';
 import { ACCEPTED_TYPES } from '../services/projects/extractText.js';
 import { estimateProject } from '../services/projects/projectEstimate.js';
@@ -230,11 +232,13 @@ async function withCollectionStates(user, serialized) {
       const collectionId = stub.source.collectionId;
       const summary = listed.get(collectionId);
       if (summary) {
+        const documents = summary.usage?.items ?? 0;
         states.set(stub.id, {
           collection: { id: collectionId, state: 'ok', name: summary.name },
           name: summary.name || stub.name,
           description: summary.description || '',
-          usage: { items: summary.usage?.items ?? 0, bytes: 0 }
+          // Documents of a smart collection weigh one each: the weight is the count.
+          usage: { items: documents, weight: documents, bytes: 0 }
         });
         return;
       }
@@ -250,7 +254,11 @@ async function withCollectionStates(user, serialized) {
           collection: { id: collectionId, state: 'ok', name: loaded.project.name },
           name: loaded.project.name || stub.name,
           description: loaded.project.description || '',
-          usage: { items: loaded.project.items.length, bytes: 0 }
+          usage: {
+            items: loaded.project.items.length,
+            weight: loaded.project.items.length,
+            bytes: 0
+          }
         });
       } else {
         states.set(stub.id, {
@@ -752,10 +760,64 @@ export default function registerProjectRoutes(app) {
     }
   );
 
+  /**
+   * @swagger
+   * /api/projects/{projectId}/items:
+   *   post:
+   *     summary: Add an item, or up to 200 iFinder documents at once
+   *     description: >-
+   *       One item: JSON `{ kind, ref, name?, pinned? }`, or a file as multipart
+   *       (`file`). Several iFinder documents (E5): JSON
+   *       `{ "items": [{ "kind": "ifinder-document", "ref": { "documentId", "searchProfile"? } }] }`
+   *       with 1 to 200 entries. A batch is validated as a whole (one invalid entry
+   *       refuses it, nothing is written), each document is looked up in iFinder
+   *       with the caller's rights and named by its iFinder title (a sent `name` is
+   *       ignored), documents the project holds already are `alreadyMember`, and the
+   *       project takes what fits its item limit (a saved iFinder search counts as
+   *       its hits). A batch needs the iFinder grant, a JSON body and a request from
+   *       iHub's own origin or one the CORS allow-list names. Needs the edit role.
+   *     tags:
+   *       - Projects
+   *     parameters:
+   *       - in: path
+   *         name: projectId
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: A batch with nothing new (every document already linked, or skipped)
+   *       201:
+   *         description: >-
+   *           The item (single add), or for a batch `{ items, added, alreadyMember, skipped }`:
+   *           `added` and `alreadyMember` hold document ids, `items` the items of both,
+   *           `skipped` `[{ documentId, code }]` with `code` `NOT_FOUND` (iFinder does not
+   *           return it for the caller), `QUOTA_FILES` (no room left) or
+   *           `INTEGRATION_SCOPE_NOT_ALLOWED` (a search profile the caller may not use).
+   *           `Location` is the item (single) or the project's items (batch).
+   *       202:
+   *         description: The item is being processed (an upload or a fetched document)
+   *       400:
+   *         description: >-
+   *           The body is not valid (`VALIDATION_FAILED`; for a batch `errors[]` with a
+   *           pointer per entry, e.g. `/items/3/ref/documentId`, or `/items` for more than 200)
+   *       403:
+   *         description: >-
+   *           No edit role, the groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or a
+   *           batch from an origin that is not allowed (`FORBIDDEN`)
+   *       404:
+   *         description: No such project (`PROJECT_NOT_FOUND`)
+   *       413:
+   *         description: >-
+   *           The project has no room (`QUOTA_FILES`, `details: { limit, used }`); for a batch,
+   *           when not one document fits, and nothing is written
+   *       415:
+   *         description: A batch that is not a JSON body (`JSON_REQUIRED`)
+   */
   app.post(
     route('/:projectId/items'),
     ...gate,
     authenticatedOnly,
+    batchRequestGuard,
     projectAccessRequired('edit'),
     forIFinderProject(addIFinderDocuments),
     (req, res, next) => (isMultipart(req) ? receiveUpload(req, res, next) : next()),
@@ -766,18 +828,30 @@ export default function registerProjectRoutes(app) {
           authorize: req.projectContext.authorize('edit')
         });
       }
+      if (isBatchRequest(req)) {
+        return sendBatchAdd(req, res, {
+          project: req.project,
+          authorize: req.projectContext.authorize('edit'),
+          origin: 'batch',
+          location: `/api/projects/${segment(req.project.id)}/items`
+        });
+      }
       const body = parseBody(addItemSchema, req);
       const service = getProjectService();
-      const { item, project: stored } = await service.addItem(req.project.id, body, {
-        user: req.user,
-        authorize: req.projectContext.authorize('edit')
-      });
+      const { item, project: stored } = await countedAdd(
+        { kind: body.kind, origin: 'single' },
+        () =>
+          service.addItem(req.project.id, body, {
+            user: req.user,
+            authorize: req.projectContext.authorize('edit')
+          })
+      );
       logAudit({
         req,
         action: 'create',
         resource: 'projectItem',
         resourceId: req.project.id,
-        summary: `Added ${item.kind} item "${item.name}" (${item.provenance.origin}) to project "${projectName(req.project)}"`
+        summary: `Added ${item.kind} item "${auditItemName(item)}" (${item.provenance.origin}) to project "${projectName(req.project)}"`
       });
       sendWithLocation(
         res,
@@ -883,7 +957,7 @@ export default function registerProjectRoutes(app) {
         action: 'update',
         resource: 'projectItem',
         resourceId: req.project.id,
-        summary: `Changed ${result.item.kind} "${result.item.name || itemId}" (${Object.keys(body).join(', ')}) in project "${projectName(req.project)}"`
+        summary: `Changed ${result.item.kind} "${auditItemName(result.item, itemId)}" (${Object.keys(body).join(', ')}) in project "${projectName(req.project)}"`
       });
       res.json(serializeItem(result.item, result.project));
     }
@@ -1004,7 +1078,7 @@ export default function registerProjectRoutes(app) {
         action: 'delete',
         resource: 'projectItem',
         resourceId: project.id,
-        summary: `Removed ${before?.kind || 'item'} "${before?.name || itemId}" from project "${projectName(project)}"`
+        summary: `Removed ${before?.kind || 'item'} "${auditItemName(before, itemId)}" from project "${projectName(project)}"`
       });
       res.status(204).end();
     }

@@ -6,6 +6,7 @@ import { OfficeConfigContext } from '../src/features/office/contexts/OfficeConfi
 import { EmbeddedHostProvider } from '../src/features/office/contexts/EmbeddedHostContext';
 import OfficeApp from '../src/features/office/components/OfficeApp';
 import { initOfficeTheme } from '../src/features/office/utilities/officeTheme';
+import { loadEmbeddedTheme, markSurface } from '../src/shared/theme/loadThemeStylesheet';
 import { installExtensionAuth } from '../src/features/extension/installExtensionAuth';
 import {
   runChromeIdentityAuth,
@@ -83,6 +84,9 @@ function renderError(rootEl, message) {
 // bootstrap below.
 initOfficeTheme();
 
+// `<html data-surface="extension">` lets admins scope custom CSS to the side panel.
+markSurface('extension');
+
 (async () => {
   const rootEl = document.getElementById('extension-root');
   if (!rootEl) return;
@@ -111,6 +115,11 @@ initOfficeTheme();
   // baseURL is already pointing at the iHub server when that fetch
   // fires.
   const { i18nService } = await import('../src/i18n/i18n');
+
+  // Customer theme colours and custom CSS, from the iHub server now that the
+  // API origin is set (loaded like i18n, after installExtensionAuth).
+  const { fetchUIConfig } = await import('../src/api');
+  void loadEmbeddedTheme(fetchUIConfig);
 
   const extensionHost = {
     kind: 'extension',

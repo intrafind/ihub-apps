@@ -141,7 +141,7 @@ const BADGE_TONES = {
 function Badge({ tone, children }) {
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-px text-[11px] font-medium leading-4 ${BADGE_TONES[tone]}`}
+      className={`inline-flex shrink-0 items-center rounded-full px-1.5 py-px text-xs font-medium leading-4 ${BADGE_TONES[tone]}`}
     >
       {children}
     </span>
@@ -282,7 +282,7 @@ function ReleaseSwitcher({ tree, selected, expanded, onToggleGroup, shortLabel, 
                 onClick={() => onToggleGroup(major.key)}
                 aria-expanded={open}
                 aria-controls={listId}
-                className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm py-1.5 pr-1 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
+                className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-sm py-1.5 pr-1 text-left text-xs font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
               >
                 <span className="normal-case">
                   {t('admin.changelog.series', '{{series}}.x', { series: major.major })}
@@ -361,7 +361,7 @@ function TableOfContents({ id, release, sectionLabel, t }) {
       aria-label={t('admin.changelog.contents', 'In this release')}
       className="mb-10 scroll-mt-20 rounded-lg border border-gray-200 p-4 focus:outline-hidden dark:border-gray-800"
     >
-      <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
         {t('admin.changelog.contents', 'In this release')}
       </p>
       <ul className="mb-4 flex flex-wrap gap-2">

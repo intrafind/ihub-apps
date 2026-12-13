@@ -598,7 +598,7 @@ function ExportDialog({
           <button
             onClick={handleExport}
             disabled={isExporting || !selectedFormat}
-            className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+            className="w-full sm:w-auto px-4 py-2 text-sm font-medium text-white bg-action hover:bg-action-hover rounded-lg disabled:bg-gray-400 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
             {isExporting ? (
               <>

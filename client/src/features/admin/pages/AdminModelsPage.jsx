@@ -106,7 +106,7 @@ function StatusCell({ model, name, onToggle, t }) {
           : t('admin.models.disabled', 'Disabled')}
       </span>
       {model.default && (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-chip text-chip-fg">
           {t('admin.models.default', 'Default')}
         </span>
       )}

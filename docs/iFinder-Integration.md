@@ -1,5 +1,5 @@
 ---
-description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iHub inside iFinder, troubleshooting and a query cheat sheet."
+description: "Connect iFinder and iAssistant: setup, app binding, the search tools, the chat UI, iFinder inside iHub, iHub inside iFinder, troubleshooting and a query cheat sheet."
 audience: admin
 type: how-to
 adminPage: /admin/integrations
@@ -105,11 +105,14 @@ Advanced fields are folded away in the wizard.
 | User identity sent to iFinder | `jwtSubjectField` | `email` | Which user attribute becomes the token's `sub`: `email`, `username`, `id`, `name` or `domain\username`, or a template with `${user.field}` placeholders such as `CONTOSO\${user.username}` (see [`jwtSubjectField` supported values](platform.md#jwtsubjectfield-supported-values)) |
 | Signing algorithm, JWT issuer, JWT audience, Token lifetime (seconds), Token scope | `algorithm`, `issuer`, `audience`, `tokenExpirationSeconds`, `defaultScope` | `RS256`, `ihub-apps`, `ifinder-api`, `3600`, `fa_index_read` | Advanced token settings for `ihubSigned`. The lifetime accepts 60 to 86400 seconds |
 | OIDC provider for token exchange, grant, audience, scopes | `tokenExchangeProvider`, `tokenExchangeGrant`, `tokenExchangeAudience`, `tokenExchangeScopeIndexRead`, `tokenExchangeScopeAssistant`, `tokenExchangeScopeSmartCollections`, `tokenExchangeExtraScopes` | - | The `oidcTokenExchange` settings, see [Configure iHub](ifinder-oidc-jwt.md#configure-ihub) |
-| Default search profile | `defaultSearchProfile` | `searchprofile-standard` | Searched when neither the chat nor the model names a profile. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
+| Default search profile | `defaultSearchProfile` | `searchprofile-standard` | The default when the app sets none and the user chose none in iFinder (or one iHub does not offer); see [Which profile is the default](#which-profile-is-the-default). With **Users may change the search profile** off, it is enforced. `IFINDER_SEARCH_PROFILE` applies only while this is empty |
 | Offered search profiles | `allowedSearchProfiles` | `[]` (all of the user's) | Which of the user's profiles the chat picker offers and the tools may search. The default profile is always allowed |
 | Users may change the search profile | `allowUserSearchProfileChange` | `true` | `false` pins every chat to the default profile |
+| Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
+| Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
+| iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
-| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder tool call (advanced) |
+| Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
 | Search, Document, Fields, Facets endpoint path | `searchEndpoint`, `documentEndpoint`, `fieldsEndpoint`, `facetsEndpoint` | the iFinder public API paths | Advanced; change only for a non-standard deployment |
 
@@ -276,7 +279,9 @@ without the `iFinder_` prefix), or none for all of them:
 - **Admin → Apps → Edit → Installed integrations** writes the object.
 - Which groups may use iFinder is the grant of the `ifinder` installation
   (`permissions.integrations` in `groups.json`).
-- `pinnedScope` fixes the app to one search profile.
+- `pinnedScope` fixes the app to one search profile; `defaultScope` is the profile its chats start
+  in for a user who chose no default of their own in iFinder (see
+  [Which profile is the default](#which-profile-is-the-default)).
 
 See [Apps → Integrations](apps.md#integrations-binding-an-installed-integration) and
 [Apps → Integration scopes](apps.md#integration-scopes-where-to-search-and-whom-to-ask).
@@ -498,9 +503,9 @@ operator. The `ifinder-search` skill documents the full grammar with worked exam
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A value that cannot be an id (one with
-  whitespace, or a URL) is rejected before any request; a 404 carries the same hint: search for the
-  document and pass the `id` of the matching hit.
+- `documentId` (required): the `id` of a search hit. A value that cannot be an id (a URL, or one
+  that breaks the [document id rule](#document-ids)) is rejected before any request; a 404 carries
+  the same hint: search for the document and pass the `id` of the matching hit.
 - `maxLength`: maximum characters returned (default 50000). Longer text is cut and `truncated` is
   `true`.
 - `searchProfile`: search profile id.
@@ -525,10 +530,11 @@ Parameters:
 
 Parameters:
 
-- `documentId` (required): the `id` of a search hit. A title, file name or link is rejected with a
-  hint on how to get the id (search, for example `title:"…"`, and take the hit's `id`); the same hint
-  comes back when no document has that id. A hit whose `id` differs from the one asked for is
-  reported as not found rather than returned as the wrong document.
+- `documentId` (required): the `id` of a search hit. A link is rejected with a hint on how to get
+  the id (search, for example `title:"…"`, and take the hit's `id`). A title or file name is looked
+  up as an id (ids may hold spaces) and comes back as not found, with the same hint. A hit whose `id`
+  differs from the one asked for is reported as not found rather than returned as the wrong
+  document.
 - `searchProfile`: search profile id.
 - `returnFields`: fields to return. Defaults to `id`, `title`, `creators`, `owners`, `language`,
   `accessInfo.*`, `mediaType`, `sourceType`, `file.*`, `sourceLocations.*`, `navigationTree`,
@@ -618,9 +624,11 @@ from iFinder's internal search API (`GET /internal-api/v2/search?action=getconfi
 iFinder searchbar gets its profiles. iFinder assigns profiles per application; the list is read for
 the installation's `searchProfileApplication`. It is cached per user for five minutes.
 
-- `isDefault` marks the installation's `defaultSearchProfile`. It is always listed;
-  `available: false` means the user does not have it.
-- `isUserDefault` marks the user's own default profile in iFinder.
+- `isDefault` and `defaultSearchProfile` name the profile a call without a profile searches, in the
+  order of [Which profile is the default](#which-profile-is-the-default). The installation's
+  `defaultSearchProfile` is always listed; `available: false` means the user does not have it.
+- `isUserDefault` marks iFinder's own default for the user: their choice in iFinder, else iFinder's
+  administrator default.
 - When iFinder cannot be asked (`source: 'configured-default'`), only the configured default is
   reported. iFinder 6.9 answers 403 to a user without the feature `fi_ifinder_allow`.
 - `allowedSearchProfiles` narrows the list; the default stays.
@@ -707,8 +715,40 @@ question goes. The iAssistant is picked the same way. The list is the user's own
   allow-list, refuses the turn (`403 INTEGRATION_SCOPE_NOT_ALLOWED`).
 - When iFinder cannot be asked for the list (403 for a user without `fi_ifinder_allow`, or iFinder is
   down), the picker offers the configured default and the allow-list with a short hint.
+  A document's preview, download or details then open only in the configured default profile, as
+  iHub cannot confirm any other. The profile an app pins or starts in opens too when the request
+  names an app the user may use (`?appId=`); iHub's own previews and downloads do not send it yet.
 - With **Users may change the search profile** off, or an app's `integrations.ifinder.pinnedScope`,
   the profile is fixed and the picker only shows it.
+
+#### Which profile is the default
+
+The chat picker, the project browser and every tool call that names no profile take the first of:
+
+1. the profile the app pins (`integrations.ifinder.pinnedScope`), or the installation's **Default
+   search profile** when **Users may change the search profile** is off. Enforced: the user cannot
+   change it. An app whose picker is hidden (`scopePicker: "hidden"`, "No, always use the start
+   profile") without a pin starts in its start profile, else the installation's default, never in the
+   user's own choice; the model may still name another profile the user may use;
+2. the profile the user chose as their default in iFinder, when iFinder lists it and **Offered search
+   profiles** offers it. The user's own choice beats every default an admin set; only a pin enforces;
+3. the app's own default (`integrations.ifinder.defaultScope`);
+4. the installation's **Default search profile**, when the user is offered it;
+5. iFinder's administrator default (the first profile marked default in iFinder);
+6. the first profile offered.
+
+A profile that is not offered to the user is skipped. The project browser lists without an app, so
+step 1 there is the installation's setting only and step 3 does not apply. A tool call, a project lookup, a scheduled
+task or a workflow step that names no profile takes the user's choice from the same profile list the
+picker reads: when iHub has not cached it for the user (five minutes), it reads it once, and calls
+that start at the same time share that one read. So the profile does not depend on whether the user
+opened the picker before. Only when the list cannot be read (iFinder down, a user without
+`fi_ifinder_allow`, no iFinder token) does the call search the installation's default (or the app's
+default, when offered); the search still runs, after at most the list read's **Request timeout**.
+A failed read is remembered per user: a 403 for 60 seconds, a 5xx, timeout or network failure for
+30 seconds. Meanwhile calls that name no profile search that default without asking again; the
+picker and the project browser still ask. A caller that goes away during the read (a closed
+download, a stopped run) ends the call without a search.
 
 Runs outside a chat keep a profile too. A [scheduled task](scheduled-tasks.md#where-a-task-searches)
 stores the profile (and iAssistant) of the chat it was scheduled from, or the one picked on its form.
@@ -765,6 +805,103 @@ user's groups, otherwise the list says so. See
 [Auto-Send and URL Parameters](auto-send-feature.md#document-attachment-from-an-integration) and
 [Chat and Scheduled-Task Files](chat-files.md#in-the-ui).
 
+## iFinder inside iHub
+
+iHub can show iFinder's own search page: the search field, the results, the filters and the
+iAssistant. Users open it from **Document search** in the iHub sidebar. It opens at `/search`
+next to the sidebar, so users never leave iHub. iHub signs them in to iFinder: there is no second
+sign-in.
+
+| Where | What | Needed |
+| --- | --- | --- |
+| **Admin → Integrations** → iFinder | Turn on **Search page in iHub** (`searchUiEnabled`) | Always |
+| iFinder `searchbar.api.cors.whitelist` | iHub's address, for example `https://ihub.example.com`, see [Set up iFinder](#set-up-ifinder) | Always |
+| iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
+| **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
+| **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
+
+How it works:
+
+- The page loads the web UI from iFinder (`/js/entrypoint.js` and `/configs/config.json`). It
+  always matches the iFinder version you run, and iFinder's own configuration and roles apply.
+- The page asks iHub for a token for the signed-in user
+  (`POST /api/integrations/ifinder/search-ui/_token`). iHub signs it like the tokens of the
+  iFinder tools, but it lives five minutes at most. The page asks for a new one before it expires. With
+  the [OIDC token exchange](ifinder-oidc-jwt.md#shared-oidc-provider-token-exchange), the provider
+  sets the lifetime.
+- The browser calls iFinder directly with that token. iFinder answers only if iHub's address is
+  in its CORS whitelist.
+- The search is kept in the address (`/search?app=app-search&searchTerm=…`), so a reload or a
+  shared link opens the same search.
+
+Only signed-in users whose groups grant the iFinder installation see the page. Anonymous users
+never see it: iFinder needs a real user.
+
+### Set up iFinder
+
+iFinder needs no code change for the search page. You set two things in iFinder's configuration.
+Both are needed because the browser calls iFinder directly from iHub's page.
+
+1. **Allow iHub's address.** Add iHub's origin to `searchbar.api.cors.whitelist`. Write scheme,
+   host and port only, without a path: `https://ihub.example.com`, also when iHub runs under
+   `/ihub`. `*.example.com` allows every host of that domain. Without the entry, iFinder still
+   answers, but the browser drops the answer: the configuration, the searches and the icons fail.
+2. **Accept tokens from the browser.** Turn on iFinder's OAuth2 resource server and point it at the
+   issuer of iHub's tokens, as in [Configure iFinder](ifinder-oidc-jwt.md#step-2-configure-ifinder):
+   `intrafind.security.auth.enable-oauth2-resource-server: true` and
+   `spring.security.oauth2.resourceserver.jwt.issuer-uri`. iFinder with the authentication method
+   `jwt` accepts them already. If the iFinder tools in iHub work with *JWT signed by iHub* or the
+   token exchange, this part is done.
+
+The second point matters twice. Without it, iFinder ignores the token and treats every call as
+not signed in. Calls that send data also fail iFinder's CSRF check: it needs a cookie that iHub's
+page cannot read, and iFinder skips the check only for calls with a token.
+
+What you do not need:
+
+- **No frame settings.** The page does not use a frame, so iFinder's `X-Frame-Options` and
+  `frame-ancestors` do not matter, and browsers that block third-party cookies do not break it.
+- **No sign-in for the web UI files.** iFinder serves `/js/entrypoint.js`, `/js/entrypoint.css`,
+  `/js/fonts/` and `/assets/` without a sign-in. Everything else carries the user's token.
+
+Check these if they apply to you:
+
+- **A sign-in gateway in front of iFinder.** It must let the files above through without a
+  sign-in. It must also pass calls that carry an `Authorization: Bearer` header to iFinder.
+- **Links that open iFinder in a new tab.** The new tab has no token from iHub. It needs
+  iFinder's own sign-in, as before.
+
+### Colours of the search page
+
+By default the search page shows iHub's colours, font and corners, so it looks like the rest of
+iHub. You customize it in iHub: change the theme under **Admin → UI Customization → Theme &
+styles**, and the search page follows at once. To keep iFinder's own theme, set **Colours of the
+search page** to *iFinder's colours* on the iFinder installation (`searchUiColors: "ifinder"`).
+
+With iHub's colours, iHub sets iFinder's theme variables (`--ifs-primary-color` and 27 more) to
+its own theme. This is the mapping of [Import your iFinder theme](ui.md#import-your-ifinder-theme),
+used the other way round. It changes nothing in iFinder and only applies while the page is open.
+
+Limits:
+
+- **Light mode only.** In dark mode the page keeps iFinder's colours: iFinder has no dark colours.
+- **Not every colour.** iHub sets the main colours: primary, text, background, borders, focus,
+  links, highlight and the status colours. Some shades, shadows, the date picker and the loading
+  placeholders keep iFinder's colours.
+- **iFinder themes that force their colours** with `!important` keep them.
+
+### Troubleshooting the search page
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| No **Document search** in the sidebar | The page is off, or the user's groups do not grant iFinder | Turn on **Search page in iHub**; grant the installation to the user's group |
+| "The iFinder search could not be loaded" | iHub cannot load `/js/entrypoint.js` from iFinder | Check **iFinder web UI address** (a plain `https://` address, without `?` or `#`); open the script's address in the browser |
+| The page loads, but every search fails | iFinder refuses the cross-origin call | Add iHub's address to `searchbar.api.cors.whitelist` |
+| iFinder answers `401` although the resource server is on | iFinder does not trust iHub's token | Check [Authentication](#authentication); the same setup serves the iFinder tools |
+| Every search fails with `401` or `403` | iFinder's OAuth2 resource server is off, so it ignores the token | Turn it on, see [Set up iFinder](#set-up-ifinder) |
+| Icons are missing | The icon font is blocked: iHub's address is not in the CORS whitelist | Add it to `searchbar.api.cors.whitelist` |
+| A content security policy blocks the script | A proxy in front of iHub sets one | Allow scripts and connections to the iFinder address |
+
 ## iHub inside iFinder
 
 From iFinder 6.9.1, iFinder shows iHub in its own search interface: an **iHub** entry in the app
@@ -809,6 +946,11 @@ While the list is set, iHub sends `Content-Security-Policy: frame-ancestors 'sel
 **every other site that shows iHub in a frame must be on the list too** (an intranet portal, a
 Teams tab). People need pop-ups allowed for the iHub address. Details:
 [Signing in inside a frame](embed-mode.md#signing-in-inside-a-frame).
+
+From iFinder 6.10, iHub inside iFinder keeps its chat panel and shows iFinder's colours, including
+every change an iFinder admin makes. iHub needs no setting for it; you can switch it off under
+**Admin → Integrations → iHub in another site**. Details:
+[iHub inside iFinder: hosted mode and colours](embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours).
 
 ### On the iFinder side
 
@@ -925,6 +1067,40 @@ runtime. Re-run discovery when the index changes significantly.
 - Limit who can edit the installation (admins) and who may use it (`permissions.integrations`).
 - Long documents are cut at `maxLength`.
 
+### Document ids
+
+iHub accepts every document id iFinder can index, also ids with spaces, quotes, brackets, `:`, `*`
+or `\`. Such ids come from the iFinder Indexing API (custom ids) and from sources such as Confluence
+Data Center. An id is refused with `400` (*Invalid document id: …*) only when it
+
+- is empty, only spaces, or longer than 1,024 characters,
+- holds a control character (a line break, a tab, U+0000-U+001F, U+007F-U+009F), a line or paragraph
+  separator (U+2028, U+2029), an invisible format character (bidi controls such as U+202E or U+2066,
+  zero-width characters such as U+200B, the byte order mark U+FEFF) or broken Unicode (a lone
+  surrogate), or
+- is `.` or `..`.
+
+Spaces around an id are part of it: iHub never trims an id, so the picker looks up and stores the
+same id.
+
+An id is never put into a query as it is. iHub looks a document up with `_id:"<id>"`, the id quoted
+and every query character in it escaped with `\`, exactly as iFinder's own server looks a document
+up by id. So an id such as `a" OR *:*` finds the document with that id and no other. Where an id
+goes into a URL it is URL-encoded. Every lookup also checks that the hit iFinder returns is the
+document asked for.
+
+The text of a document (`getContent`, a project's iFinder items) comes from iFinder's document API.
+Up to iFinder 6.9 that API puts the id into its own query without escaping it, so it may not find a
+document whose id holds spaces or query characters, or may find another one. iHub takes the answer
+only when it names the id asked for; otherwise it answers *Document not found* (`404`) and never
+shows another document's text. A server in front of iFinder (Tomcat, Spring Security) can also refuse
+an id with `/`, `\` or `%` in the URL path, which iHub then reports as not found. Details, metadata
+and the download use iHub's own escaped search and work with every release.
+
+Whether a failure is a `404`, a `403` or a `500` is decided where it happens, never from the text of
+the message, so an id such as `report not found` or `q3 timeout memo` does not change it. Log lines
+name the status and the kind of a failure, never the document id.
+
 ## Troubleshooting
 
 Start with **Test** on the installation (see [Testing the connection](#testing-the-connection)). The
@@ -948,16 +1124,43 @@ two classic failures:
 | *iFinder authentication failed. Please check JWT configuration.* | Token generation or validation failed | Run **Test**; check the key matches the public key in iFinder, the algorithm matches the key type (RS\* for RSA, ES\* for EC), and the issuer, audience and scope |
 | *iFinder request timed out. Please try again.* | Network or slow iFinder | Raise **Request timeout (ms)**; check connectivity |
 | *Document not found: …* | Wrong id, or the user lacks access | Search for the document and use the hit's `id`; check permissions in iFinder |
-| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list | Check **Offered search profiles** and the user's profiles in iFinder |
+| `400` *Invalid document id: …* | The id is empty, only spaces, over 1,024 characters, holds a control, line-separator or invisible format character or broken Unicode, or is `.` or `..` (see [Document ids](#document-ids)) | Pass the hit's `id` as iFinder returns it, without line breaks or invisible characters added |
+| `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
+| `403 INTEGRATION_NOT_GRANTED` from a project's iFinder browser (when iFinder is configured; otherwise it returns `404 INTEGRATION_NOT_CONFIGURED` to everyone) or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
+| `400 VALIDATION_FAILED` with `errors[0].pointer: "/q"` in the project browser's search (`errors[0].code: QUERY_SYNTAX`; `"/filters"` when the browser searched without a query) | iFinder cannot parse the search query | Fix the query syntax (unbalanced quotes or parentheses, a bad field name) |
+| `400 VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET` in the project browser's search | A filter names a facet the search profile does not have (any more) | Reload the browser: it reads the profile's facets again |
+| `400 INVALID_CURSOR` in the project browser's search | The "more hits" position belongs to another search or another user, or the search changed in between | Search again from the first page |
+| `400 VALIDATION_FAILED` with `errors[].code: NOT_WITH_DOCUMENT_IDS` in the project browser's search | The request restores a stored selection (`documentIds`) and also sends search terms, filters, a sort order or a page position; a restore takes none of them | Send the restore with `documentIds` alone (`profileId`, `projectId` and `lang` may come with it) |
+| `400 VALIDATION_FAILED` with `errors[].pointer: "/documentIds/<n>"` in the project browser's search | A stored document id breaks the id rule (whitespace, quotes, backslashes, parentheses, `\|`, control characters, more than 1024 characters) or is listed twice; `"/documentIds"` for none or more than 200 | Discard the stored selection and select the documents again |
+| `404 NOT_FOUND` in the project browser's search | The project the browser marks hits for does not exist, or the user may not use it | Open the browser from a project the user may use |
+| `429 RATE_LIMITED` / `503 SERVICE_UNAVAILABLE` with `Retry-After` | iFinder is busy or not available; iHub passes on iFinder's `Retry-After` (5 seconds when iFinder sends none) | Try again after that time; check iFinder's load |
+| `502 UPSTREAM_ERROR` (`details.reason`: `upstream`, `unreachable`, `tls`, `unreadable`) / `504 TIMEOUT` | iFinder failed with another status, could not be reached, refused the certificate, sent an unreadable answer, or did not answer in time. A project's iFinder browser waits at most 10 seconds, also for the user's profile list: a list cut off then is a `504`, not the configured default | Run **Test**; for `tls` check the SSL whitelist; for `504` check iFinder's load. Raising **Request timeout (ms)** helps a chat, but not the browser beyond 10 seconds |
+| A project's iFinder item is unavailable: `SOURCE_GONE`, `SOURCE_FORBIDDEN`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `SOURCE_TIMEOUT` or `SOURCE_FAILED` | iFinder answered 404, refused (401/403), the item's stored search profile is not available to the reader, iFinder did not answer in time, or failed otherwise. A saved search without matches is not an error: it reads as empty | Check the document and the profile in iFinder; `ihub.projects.items.unreadable` counts these by reason |
+| A project's saved iFinder search is unavailable with *The filters of this iFinder search no longer fit its search profile* (`INVALID_REF`, counted as `failed` in `ihub.projects.items.unreadable`); adding one is refused with `400 INVALID_REF` | A stored filter names a facet the search profile does not have (any more), or has the wrong shape for it | Open the item with **Edit search**, remove the filter, and save; see [Projects → Saved iFinder searches](projects.md#saved-ifinder-searches) |
+| A user's profile list reads as refused for a minute after a fix in iFinder | iHub remembers iFinder's 403 on the profile list for 60 seconds | Wait a minute, or restart to clear it |
 | Search returns nothing for a filter | Filter on a field without `.keyword`, or wrong casing of a value | Use `getFields` and `getFacetValues` |
 | *iFinder requires sign-in via …* and other token-exchange messages | Token exchange mode | See [Token exchange errors](ifinder-oidc-jwt.md#token-exchange-errors) |
 | *Tool 'iassistant__ask' not found* | iAssistant installation missing, disabled or not bound | Check the installation is enabled, the app binds it with `ask`, and the user's group may use it |
 | iAssistant model not found | `iassistant-conversation` missing or disabled | Make sure `contents/models/iassistant-conversation.json` exists with `"enabled": true` |
 
-To follow a request in the server log, look for entries of component `IFinderService` ("Searching
-for query in profile", "Fetching content for document") and `iFinderJwt` ("Generating iFinder JWT
-for user …", which names the subject, scope and issuer). Raise `logging.level` to `debug` to see
-the token payload and sign options.
+To follow a request in the server log, raise `logging.level` to `debug` and look for entries of
+component `IFinderService` ("Searching in profile", with the length of the search terms; "Fetching content for document", with `operation: content`) and
+`iFinderJwt` ("Generating iFinder JWT", with the user id, scope and issuer; "iFinder JWT payload and
+sign options"). A failed search is logged as an error ("Error fetching search results") with the
+HTTP status iFinder answered; a failed document read ("Content fetch error") with
+the status or the network error code.
+
+Every response carries an `X-Request-Id` header, and every error body the same id as `requestId`.
+Ask a user for it, then search the server log for that `requestId`.
+
+The log never holds the search terms, the body of an iFinder error answer, the JWT subject (the
+user's e-mail or login name) or a document id: match a log entry to a user by the user id, and to a
+document by its time. Outgoing requests are logged by component `HttpConfig` with the host only,
+never the path or query string, and a request that fails before an answer reads
+`request to <host> failed, reason: <code>`. To see what a user searched for, reproduce the search
+in iFinder with the same profile. The connection diagnostics (**Test**) still print the claims sent,
+`sub` included, because an administrator runs them on purpose. See
+[Logging](logging.md#what-the-server-logs-about-outgoing-requests-and-ifinder) for the full list.
 
 ## Quick reference
 
@@ -1000,3 +1203,6 @@ sorting. `title`, `content`, `url` and `subject` have no `.keyword`.
 3. Installation granted to the right groups.
 4. Apps bind `ifinder` (and `iassistant`), or use the shipped **iFinder Search** app.
 5. iAssistant installed on `ifinder`, `iassistant-conversation` model enabled, **Test** green.
+6. Optional, the search page in iHub: **Search page in iHub** on, iHub's address in iFinder's
+   `searchbar.api.cors.whitelist`, and iFinder's OAuth2 resource server on
+   ([Set up iFinder](#set-up-ifinder)).

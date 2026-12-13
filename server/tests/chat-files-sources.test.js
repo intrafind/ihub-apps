@@ -15,7 +15,7 @@
 import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, before, beforeEach, describe, it } from 'node:test';
+import { after, afterEach, before, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 
@@ -42,6 +42,8 @@ const {
 } = await import('../services/chatFiles/fileSources.js');
 const { chatFilePolicy } = await import('../services/chatFiles/chatFilePolicy.js');
 const { openaiText } = await import('./loop/helpers/llmFixtures.js');
+const { default: logger } = await import('../utils/logger.js');
+const { serializeLogRecords } = await import('./helpers/serializeLogRecords.js');
 
 const {
   principal,
@@ -291,8 +293,8 @@ describe('iFinder documents', () => {
     restoreKind = () => registerItemKind(originalKind);
     registerItemKind({ ...originalKind, enabled: () => true });
     setIfinderProviderForTests({
-      async content({ ref, user, format }) {
-        calls.push({ ref, userId: user?.id, format });
+      async content({ ref, user, format, appId }) {
+        calls.push({ ref, userId: user?.id, format, ...(appId ? { appId } : {}) });
         const answer = responses[format];
         if (answer instanceof Error) throw answer;
         return answer;
@@ -397,7 +399,7 @@ describe('iFinder documents', () => {
   });
 
   it('maps what iFinder says when the text fallback fails too', async () => {
-    responses.original = new Error('no link');
+    responses.original = Object.assign(new Error('no link'), { status: 500, noOriginal: true });
     responses.text = new ProjectError('SOURCE_FORBIDDEN', 'No access to this document');
     await assert.rejects(fetchSourceFile({ source: IFINDER, user: granted() }), {
       status: 403,
@@ -419,6 +421,159 @@ describe('iFinder documents', () => {
       assert.equal(error.code, 'SOURCE_FAILED');
       assert.match(error.message, /ifinder-document/);
       return true;
+    });
+  });
+
+  /** What the provider's profile check (`checkedRef`) throws for a profile the user may not read in. */
+  const scopeRefused = () =>
+    Object.assign(new Error('This search profile is not one you may search'), {
+      status: 403,
+      code: 'INTEGRATION_SCOPE_NOT_ALLOWED',
+      details: { available: ['standard'] }
+    });
+
+  describe('Given an app that pins a search profile the user may not pick, when a hit found in it is fetched for that app, then the app is named to iFinder', () => {
+    /** The provider as `checkedRef` answers: profile `sp` only for the app `legal`, which pins it. */
+    function pinnedForLegal() {
+      setIfinderProviderForTests({
+        async content({ ref, user, format, appId }) {
+          calls.push({ ref, userId: user?.id, format, ...(appId ? { appId } : {}) });
+          if (ref.scope === 'sp' && appId !== 'legal') throw scopeRefused();
+          return { body: Buffer.from('Text of the pinned document'), contentType: 'text/plain' };
+        }
+      });
+    }
+    afterEach(() =>
+      setIfinderProviderForTests({
+        async content({ ref, user, format, appId }) {
+          calls.push({ ref, userId: user?.id, format, ...(appId ? { appId } : {}) });
+          const answer = responses[format];
+          if (answer instanceof Error) throw answer;
+          return answer;
+        }
+      })
+    );
+
+    it('attaching it to a chat of the app (`ingestFromSource` with the app config) reads it', async () => {
+      pinnedForLegal();
+      const stored = await ingestFromSource({
+        source: IFINDER,
+        user: granted(),
+        scope: { type: 'chat', id: 'chat-ifinder-pinned' },
+        ownerId: 'user-ada',
+        appConfig: { id: 'legal' },
+        policy: chatFilePolicy(),
+        store: getChatFileRepository()
+      });
+      assert.equal(stored.mimeType, 'text/plain');
+      assert.deepEqual(calls, [
+        {
+          ref: { id: 'doc-1', scope: 'sp' },
+          userId: 'user-ada',
+          format: 'original',
+          appId: 'legal'
+        }
+      ]);
+    });
+
+    it('a task file kept fresh (`refreshTaskFiles` with the app config) is fetched for the app too', async () => {
+      pinnedForLegal();
+      const scope = { type: 'task', id: 'task-ifinder-pinned' };
+      await ingestFromSource({
+        source: { ...IFINDER, refreshOnRun: true },
+        user: granted(),
+        scope,
+        ownerId: 'user-ada',
+        appConfig: { id: 'legal' },
+        policy: chatFilePolicy(),
+        store: getChatFileRepository()
+      });
+      calls.length = 0;
+      const results = await refreshTaskFiles(scope.id, granted(), {
+        ownerId: 'user-ada',
+        appConfig: { id: 'legal' }
+      });
+      assert.equal(results.length, 1);
+      assert.notEqual(results[0].status, 'failed', JSON.stringify(results[0]));
+      assert.deepEqual(
+        calls.map(call => call.appId),
+        ['legal']
+      );
+    });
+
+    it('without the app it is refused with 403 SOURCE_FORBIDDEN, not retried as text', async () => {
+      pinnedForLegal();
+      await assert.rejects(fetchSourceFile({ source: IFINDER, user: granted() }), {
+        status: 403,
+        code: 'SOURCE_FORBIDDEN'
+      });
+      assert.deepEqual(
+        calls.map(call => call.format),
+        ['original']
+      );
+    });
+  });
+
+  it('a refusal of the original (scope, grant, or iFinder saying no) answers 403 SOURCE_FORBIDDEN and is not retried as text', async () => {
+    const refusals = [
+      scopeRefused(),
+      Object.assign(new Error('Not granted'), { status: 403, code: 'INTEGRATION_NOT_GRANTED' }),
+      Object.assign(new Error('iFinder returned 403'), { status: 403 })
+    ];
+    for (const refusal of refusals) {
+      calls.length = 0;
+      responses.original = refusal;
+      responses.text = { body: 'must not be read', contentType: 'text/plain' };
+      await assert.rejects(
+        fetchSourceFile({ source: IFINDER, user: granted() }),
+        { status: 403, code: 'SOURCE_FORBIDDEN' },
+        refusal.message
+      );
+      assert.deepEqual(
+        calls.map(call => call.format),
+        ['original'],
+        refusal.message
+      );
+    }
+  });
+
+  it('an iFinder that fails (5xx, timeout) is not retried as text either', async () => {
+    responses.original = Object.assign(new Error('iFinder returned 503'), { status: 503 });
+    responses.text = { body: 'must not be read', contentType: 'text/plain' };
+    await assert.rejects(fetchSourceFile({ source: IFINDER, user: granted() }), {
+      status: 502,
+      code: 'SOURCE_FAILED'
+    });
+    assert.deepEqual(
+      calls.map(call => call.format),
+      ['original']
+    );
+  });
+
+  it('an original iFinder answers 404 for, or offers no link to, falls back to the text', async () => {
+    for (const missing of [
+      Object.assign(new Error('iFinder returned 404'), { status: 404 }),
+      Object.assign(new Error('No download link found'), { status: 500, noOriginal: true })
+    ]) {
+      calls.length = 0;
+      responses.original = missing;
+      responses.text = { body: 'Extracted text', contentType: 'text/plain' };
+      const fetched = await fetchSourceFile({ source: IFINDER, user: granted() });
+      assert.deepEqual(
+        calls.map(call => call.format),
+        ['original', 'text'],
+        missing.message
+      );
+      assert.equal(fetched.bytes.toString('utf8'), 'Extracted text');
+    }
+  });
+
+  it('a document iFinder no longer finds answers 404 SOURCE_GONE', async () => {
+    responses.original = Object.assign(new Error('Document not found'), { status: 404 });
+    responses.text = Object.assign(new Error('Document not found'), { status: 404 });
+    await assert.rejects(fetchSourceFile({ source: IFINDER, user: granted() }), {
+      status: 404,
+      code: 'SOURCE_GONE'
     });
   });
 
@@ -491,6 +646,39 @@ describe('task files from a connected system', () => {
     const gone = await attach(user, task.id, { source: SOURCE });
     assert.equal(gone.statusCode, 404);
     assert.equal(gone.body.code, 'SOURCE_GONE');
+    await cleanup(user);
+  });
+
+  it('Given a kept-fresh file whose source refuses with a message naming the document, when the refresh fails, then the log line holds the code but not the message', async () => {
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    const taskScope = { type: 'task', id: task.id };
+    await ingestFromSource({
+      source: { ...SOURCE, refreshOnRun: true },
+      user,
+      scope: taskScope,
+      ownerId: task.ownerId
+    });
+    const SENTINEL = 'doc-sentinel-4116';
+    remote.fail = new ProjectError(
+      'SOURCE_FORBIDDEN',
+      `Access denied to document content: ${SENTINEL}`
+    );
+    const records = [];
+    const warn = mock.method(logger, 'warn', (...args) => {
+      records.push({ level: 'warn', args });
+    });
+    try {
+      const results = await refreshTaskFiles(task.id, user, { ownerId: task.ownerId });
+      assert.equal(results[0].status, 'failed');
+      assert.equal(results[0].code, 'SOURCE_FORBIDDEN');
+    } finally {
+      warn.mock.restore();
+      remote.fail = null;
+    }
+    const logged = serializeLogRecords(records);
+    assert.ok(logged.includes('SOURCE_FORBIDDEN'), logged);
+    assert.ok(!logged.includes(SENTINEL), logged);
     await cleanup(user);
   });
 

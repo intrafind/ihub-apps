@@ -36,7 +36,6 @@ jest.mock('../../../client/src/features/upload/components', () => ({
   CloudStoragePicker: () => null,
   AttachedFilesList: () => null
 }));
-jest.mock('../../../client/src/features/prompts/components/PromptSearch', () => () => null);
 jest.mock('../../../client/src/features/prompts/hooks/usePromptLauncher', () => () => ({
   launch: async () => null,
   dialog: null
@@ -48,7 +47,8 @@ jest.mock('../../../client/src/features/projects/components/ChatProjectPicker', 
   default: () => null,
   useOfferedProjects: () => []
 }));
-jest.mock('../../../client/src/features/chat/components/ChatInputActionsMenu', () => () => (
+// The command menu ("+" and "/") is tested in chat-input-command-menu.test.jsx.
+jest.mock('../../../client/src/features/chat/components/command-menu/CommandMenu', () => () => (
   <button type="button">+</button>
 ));
 jest.mock('../../../client/src/features/chat/components/ModelHintBanner', () => () => null);

@@ -3,9 +3,10 @@
 
 /**
  * The URL and iFinder pickers of the project "Add item" dialog (#1036): a
- * slow URL check never reports on an earlier URL, Enter cannot start a
- * second iFinder search while one runs, and the item name follows the picked
- * iFinder document until the user types a name of their own.
+ * slow URL check never reports on an earlier URL. The iFinder document picker
+ * is gone (S6c: the iFinder browser adds documents); the saved-search picker
+ * stays for the edit dialog until F5 and reads its profiles from E1
+ * (`{ items, defaultProfile, fixed }`).
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
@@ -38,7 +39,7 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 }));
 
 const {
-  IFinderDocumentPicker,
+  LinkKindPicker,
   UrlPicker
 } = require('../../../client/src/features/projects/components/item-dialog/ItemPickers');
 const { comparableUrl } = require('../../../client/src/features/projects/utils/projectItems');
@@ -384,184 +385,51 @@ describe('UrlPicker — preview and site crawl', () => {
     openCrawl();
     expect(screen.getByRole('button', { name: 'Find pages' })).toBeDisabled();
   });
+  // S6b PR 1: CheckableList shows a text badge instead of opacity-60.
+  test('a page the project has already says "Already added" in its name, and a file keeps its "File" mark', async () => {
+    const { container } = render(
+      <WithDraft
+        picker={UrlPicker}
+        initial={{ url: 'https://x.com/docs/', selectedUrls: [] }}
+        checkUrl={jest.fn()}
+        crawlUrl={jest.fn().mockResolvedValue(CRAWL)}
+        existingUrls={new Set([comparableUrl('https://x.com/docs/old')])}
+        errorMessage={errorMessage}
+      />
+    );
+    openCrawl();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Find pages' }));
+    });
+    const old = screen.getByRole('checkbox', { name: /Old page/ });
+    expect(old).toBeDisabled();
+    expect(old).toBeChecked();
+    expect(old.getAttribute('aria-label')).toBeNull();
+    expect(old).toHaveAccessibleName(expect.stringMatching(/Old page.*Already added$/));
+    const file = screen.getByRole('checkbox', { name: /b\.pdf/ });
+    expect(file).toBeEnabled();
+    expect(file).toHaveAccessibleName(expect.stringMatching(/File$/));
+    expect(file).not.toHaveAccessibleName(expect.stringMatching(/Already added/));
+    // One status badge, on the page that is there already; nothing dimmed.
+    expect(screen.getAllByTestId('checkable-row-status')).toHaveLength(1);
+    expect(container.querySelector('.opacity-60')).toBeNull();
+  });
 });
 
-describe('IFinderDocumentPicker', () => {
-  const RESULTS = [
-    { documentId: 'd1', title: 'Lease agreement' },
-    { documentId: 'd2', title: 'Notice letter' }
-  ];
-
-  test('Enter does not start a second search while one runs', async () => {
-    const pending = deferred();
-    const searchIFinder = jest.fn(() => pending.promise);
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={searchIFinder}
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    expect(searchIFinder).toHaveBeenCalledTimes(1);
-
-    await act(async () => {
-      pending.resolve(RESULTS);
-    });
-    expect(screen.getByText('Lease agreement')).toBeInTheDocument();
-  });
-
-  async function searchAndShow() {
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={() => Promise.resolve(RESULTS)}
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-  }
-
-  test('the name follows the picked document until the user types their own', async () => {
-    await searchAndShow();
-    fireEvent.click(screen.getByText('Lease agreement'));
-    expect(draftOf()).toMatchObject({ documentId: 'd1', name: 'Lease agreement' });
-
-    // Another pick: the name was taken from the first document, so it follows.
-    fireEvent.click(screen.getByText('Notice letter'));
-    expect(draftOf()).toMatchObject({ documentId: 'd2', name: 'Notice letter' });
-
-    // A name of the user's own stays through the next pick.
-    fireEvent.change(screen.getByLabelText('Item name'), { target: { value: 'Our lease' } });
-    fireEvent.click(screen.getByText('Lease agreement'));
-    expect(draftOf()).toMatchObject({ documentId: 'd1', name: 'Our lease' });
-  });
-
-  test('a title with several values names the item after its first one', async () => {
-    // #3532: iFinder keeps a multi-valued title as a list; the draft got the
-    // list and adding the document threw on `.trim()`.
-    render(
-      <WithDraft
-        picker={IFinderDocumentPicker}
-        initial={{ documentId: '', documentTitle: '', name: '' }}
-        searchIFinder={() =>
-          Promise.resolve([
-            {
-              documentId: 'd3',
-              title: ['Rental contract', 'Contract'],
-              mimeType: ['application/pdf'],
-              url: ['https://dms.example/d3', 'https://mirror.example/d3']
-            }
-          ])
-        }
-        errorMessage={errorMessage}
-      />
-    );
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'rental' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(screen.getByText('application/pdf · https://dms.example/d3')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Rental contract'));
-    expect(draftOf()).toMatchObject({
-      documentId: 'd3',
-      documentTitle: 'Rental contract',
-      name: 'Rental contract'
-    });
-  });
-
-  test('searches in the search profile shown, and in the one the user picks', async () => {
-    const searchIFinder = jest.fn(() => Promise.resolve(RESULTS));
-    const fetchProfiles = () =>
-      Promise.resolve({
-        profiles: [
-          { id: 'standard', name: 'Everything', isDefault: true },
-          { id: 'legal', name: 'Legal' }
-        ],
-        defaultProfile: 'standard',
-        fixed: false
-      });
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-          searchIFinder={searchIFinder}
-          fetchProfiles={fetchProfiles}
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    const select = screen.getByLabelText('Search in');
-    expect(select).toHaveValue('standard');
-    expect(draftOf()).toMatchObject({ searchProfile: 'standard' });
-    fireEvent.change(select, { target: { value: 'legal' } });
-    expect(draftOf()).toMatchObject({ searchProfile: 'legal' });
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', { profile: 'legal' });
-    fireEvent.change(select, { target: { value: 'standard' } });
-    expect(draftOf()).toMatchObject({ searchProfile: 'standard', documentId: '' });
-  });
-
-  test('uses the user’s default profile, not the configured one, when that is not theirs', async () => {
-    const searchIFinder = jest.fn(() => Promise.resolve([]));
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '', searchProfile: '' }}
-          searchIFinder={searchIFinder}
-          fetchProfiles={() =>
-            Promise.resolve({
-              profiles: [
-                { id: 'b', name: 'B', isDefault: true },
-                { id: 'c', name: 'C' }
-              ],
-              defaultProfile: 'b',
-              fixed: false
-            })
-          }
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    const field = screen.getByLabelText('Search iFinder');
-    fireEvent.change(field, { target: { value: 'lease' } });
-    await act(async () => {
-      fireEvent.keyDown(field, { key: 'Enter' });
-    });
-    expect(searchIFinder).toHaveBeenCalledWith('lease', { profile: 'b' });
-    expect(draftOf()).toMatchObject({ searchProfile: 'b' });
-  });
-
-  test('offers no choice with one profile, or without a profile loader', async () => {
-    await act(async () => {
-      render(
-        <WithDraft
-          picker={IFinderDocumentPicker}
-          initial={{ documentId: '', documentTitle: '', name: '' }}
-          searchIFinder={() => Promise.resolve([])}
-          fetchProfiles={() =>
-            Promise.resolve({ profiles: [{ id: 'standard', name: 'All' }], fixed: false })
-          }
-          errorMessage={errorMessage}
-        />
-      );
-    });
-    expect(screen.queryByLabelText('Search in')).not.toBeInTheDocument();
+describe('LinkKindPicker: no iFinder pickers (S6c, S7)', () => {
+  test('Given an iFinder document or a saved iFinder search, then no picker is shown and nothing is loaded', () => {
+    // Documents are added and saved searches kept and edited in the iFinder
+    // browser ("Edit search"); the edit dialog keeps their name and For the AI.
+    const api = { fetchPages: jest.fn(), checkUrl: jest.fn() };
+    for (const [kind, draft] of [
+      ['ifinder-document', { documentId: 'd1' }],
+      ['ifinder-query', { query: 'lease', searchProfile: 'standard' }]
+    ]) {
+      const view = render(<LinkKindPicker kind={kind} draft={draft} update={() => {}} api={api} />);
+      expect(view.container).toBeEmptyDOMElement();
+      view.unmount();
+    }
+    expect(api.fetchPages).not.toHaveBeenCalled();
+    expect(api.checkUrl).not.toHaveBeenCalled();
   });
 });

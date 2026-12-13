@@ -226,7 +226,7 @@ export default function TaskFilesSection({ taskId, staged = [], onStagedChange, 
         <ul className="divide-y divide-gray-200 dark:divide-gray-700 rounded-md border border-gray-200 dark:border-gray-700">
           {rows.map(row => (
             <li key={row.key} className="flex items-center gap-3 px-3 py-2">
-              <span className="rounded bg-gray-200 dark:bg-gray-600 px-1 text-[10px] font-semibold text-gray-700 dark:text-gray-100">
+              <span className="rounded bg-gray-200 dark:bg-gray-600 px-1 text-xs font-semibold text-gray-700 dark:text-gray-100">
                 {row.badge}
               </span>
               <span className="min-w-0 flex-1">

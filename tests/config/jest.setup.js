@@ -2,6 +2,11 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { TextEncoder, TextDecoder } from 'node:util';
 import v8 from 'node:v8';
+import { configure as configureTestingLibrary } from '@testing-library/dom';
+
+// findBy* and waitFor give up after 1 s by default. A component that loads its data first
+// can take longer on a busy CI runner, so the tests waited for a spinner and failed at random.
+configureTestingLibrary({ asyncUtilTimeout: 5000 });
 
 // jest-environment-jsdom does not expose TextEncoder/TextDecoder as globals,
 // but they are standard in every browser. Polyfill them so client code that

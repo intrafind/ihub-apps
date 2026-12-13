@@ -12,6 +12,7 @@ import { assertUserChangeKeepsAdmin } from '../../utils/adminGuards.js';
 import { withAdminInvariantLock } from '../../utils/adminInvariantLock.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 
 const GROUPS_FILE = 'config/groups.json';
 const USERS_FILE = 'config/users.json';
@@ -305,7 +306,11 @@ export default function registerAdminGroupMemberRoutes(app) {
       );
 
       await configCache.refreshCacheEntry(USERS_FILE);
-      logger.info('Removed user from group', { component: 'AdminGroups', groupId, userId });
+      logger.info('Removed user from group', {
+        component: 'AdminGroups',
+        groupId,
+        ...userLogFields(userId, 'target')
+      });
       await logAudit({
         req,
         action: 'update',

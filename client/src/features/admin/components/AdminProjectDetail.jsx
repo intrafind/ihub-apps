@@ -115,7 +115,7 @@ export function AdminProjectHeaderActions({
         type="button"
         onClick={checks.runTest}
         disabled={checks.testing}
-        className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded-lg border border-transparent text-sm font-medium flex items-center"
+        className="bg-action hover:bg-action-hover disabled:opacity-50 text-white px-4 py-2 rounded-lg border border-transparent text-sm font-medium flex items-center"
       >
         <Icon
           name={checks.testing ? 'arrow-path' : 'beaker'}

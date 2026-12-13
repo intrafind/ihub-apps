@@ -488,7 +488,7 @@ export default function SharedChatPage() {
                 <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100 truncate">
                   {title}
                 </h1>
-                <span className="inline-flex items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wide rounded-full px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300">
                   <Icon name="eye" size="xs" />
                   {t('chatSharing.viewer.readOnly', 'Read-only')}
                 </span>
@@ -547,7 +547,7 @@ export default function SharedChatPage() {
                 <div className="flex items-center justify-between gap-2 mb-2.5 px-1">
                   <h2
                     id="shared-artifacts-heading"
-                    className="text-[0.6875rem] font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400"
+                    className="text-xs font-bold tracking-widest uppercase text-gray-500 dark:text-gray-400"
                   >
                     {t('chatSharing.viewer.artifacts', 'Files in this chat')}
                   </h2>

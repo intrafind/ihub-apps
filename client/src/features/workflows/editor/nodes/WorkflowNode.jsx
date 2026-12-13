@@ -168,10 +168,10 @@ export const WorkflowNode = memo(function WorkflowNode({ data, selected }) {
             style={{ top: '72%' }}
             className="bg-rose-400!"
           />
-          <span className="absolute right-1.5 top-[35%] -translate-y-1/2 text-[0.5625rem] font-semibold text-emerald-700 dark:text-emerald-400 pointer-events-none">
+          <span className="absolute right-1.5 top-[35%] -translate-y-1/2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 pointer-events-none">
             yes
           </span>
-          <span className="absolute right-1.5 top-[72%] -translate-y-1/2 text-[0.5625rem] font-semibold text-rose-700 dark:text-rose-400 pointer-events-none">
+          <span className="absolute right-1.5 top-[72%] -translate-y-1/2 text-xs font-semibold text-rose-700 dark:text-rose-400 pointer-events-none">
             no
           </span>
         </>

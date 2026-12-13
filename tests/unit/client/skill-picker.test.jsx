@@ -1,12 +1,12 @@
 /**
- * Which skills the `/` picker offers, and where. Global skills stay narrowed
+ * Which skills the `/` picker (the command menu) offers, and where. Global skills stay narrowed
  * to the app's `skills` list; personal skills (the user's own and those shared
  * with them) are offered in every app unless it sets
  * `skillSettings.allowPersonal: false`, in their own groups after the global
  * skills. Selecting one hands the entry to the chat input, which inserts
  * `/<name> ` (see chat-input-slash-picker.test.jsx).
  */
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -29,30 +29,9 @@ jest.mock('../../../client/src/features/prompts/hooks/usePromptPreferences', () 
   recordUsage: jest.fn()
 }));
 
-jest.mock('../../../client/src/shared/components/Icon', () => ({
-  __esModule: true,
-  default: () => null
-}));
-
-// The list as the modal would show it before a query: grouped, in order.
-jest.mock('../../../client/src/shared/components/SearchModal', () => ({
-  __esModule: true,
-  default: ({ items, getGroupLabel, onSelect }) => (
-    <ul>
-      {items.map(item => (
-        <li key={`${item._type}:${item.id}`} data-group={getGroupLabel(item)}>
-          <button type="button" onClick={() => onSelect(item)}>
-            {item.name}
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-}));
-
 import { fetchPrompts } from '../../../client/src/api';
 import { fetchSkills } from '../../../client/src/api/endpoints/skills';
-import PromptSearch from '../../../client/src/features/prompts/components/PromptSearch';
+import usePromptSearchItems from '../../../client/src/features/prompts/hooks/usePromptSearchItems';
 import {
   PICKER_SKILL_GROUPS,
   pickerSkillToken,
@@ -146,63 +125,50 @@ describe('selectPickerSkills', () => {
   });
 });
 
-describe('PromptSearch skill groups', () => {
+describe('the skill groups of the picker (usePromptSearchItems)', () => {
   beforeEach(() => {
     fetchSkills.mockReset();
     fetchSkills.mockResolvedValue(PICKER_LIST);
     fetchPrompts.mockClear();
   });
 
-  const groupsShown = () =>
-    screen.getAllByRole('listitem').map(item => [item.textContent, item.dataset.group]);
+  /** The skills the picker offers, in order, with their group. */
+  async function skillsShown(options) {
+    const { result } = renderHook(() => usePromptSearchItems({ isOpen: true, ...options }));
+    await waitFor(() => expect(fetchPrompts).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.searchItems.length).toBeGreaterThan(0));
+    return result.current.searchItems.map(item => [item.name, item.group]);
+  }
 
   test('global skills of the app first, then my skills, then shared skills', async () => {
-    render(
-      <PromptSearch isOpen onClose={() => {}} onSelect={() => {}} appSkills={['brand-voice']} />
-    );
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(3));
-    expect(groupsShown()).toEqual([
-      ['brand-voice', 'Skills'],
-      ['weekly-report', 'My skills'],
-      ['team-notes', 'Shared skills']
+    expect(await skillsShown({ appSkills: ['brand-voice'] })).toEqual([
+      ['brand-voice', PICKER_SKILL_GROUPS.global],
+      ['weekly-report', PICKER_SKILL_GROUPS.mine],
+      ['team-notes', PICKER_SKILL_GROUPS.shared]
     ]);
   });
 
   test('an app that turns personal skills off shows only its own skills', async () => {
-    render(
-      <PromptSearch
-        isOpen
-        onClose={() => {}}
-        onSelect={() => {}}
-        appSkills={['brand-voice']}
-        allowPersonalSkills={false}
-      />
-    );
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
-    expect(groupsShown()).toEqual([['brand-voice', 'Skills']]);
+    expect(await skillsShown({ appSkills: ['brand-voice'], allowPersonalSkills: false })).toEqual([
+      ['brand-voice', PICKER_SKILL_GROUPS.global]
+    ]);
   });
 
   test('without skills enabled nothing is fetched and no skill is offered', async () => {
-    render(
-      <PromptSearch
-        isOpen
-        onClose={() => {}}
-        onSelect={() => {}}
-        appSkills={['brand-voice']}
-        skillsEnabled={false}
-      />
+    const { result } = renderHook(() =>
+      usePromptSearchItems({ isOpen: true, appSkills: ['brand-voice'], skillsEnabled: false })
     );
     await waitFor(() => expect(fetchPrompts).toHaveBeenCalled());
     expect(fetchSkills).not.toHaveBeenCalled();
-    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(result.current.searchItems).toHaveLength(0);
   });
 
-  test('selecting a personal skill hands over the entry with its name and id', async () => {
-    const onSelect = jest.fn(() => true);
-    render(<PromptSearch isOpen onClose={() => {}} onSelect={onSelect} appSkills={[]} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'weekly-report' }));
-    expect(onSelect).toHaveBeenCalledWith(
-      expect.objectContaining({ _type: 'skill', id: 'usk_mine1', name: 'weekly-report' })
+  test('a personal skill keeps its name and id for the chat input', async () => {
+    const { result } = renderHook(() => usePromptSearchItems({ isOpen: true, appSkills: [] }));
+    await waitFor(() =>
+      expect(result.current.searchItems).toContainEqual(
+        expect.objectContaining({ _type: 'skill', id: 'usk_mine1', name: 'weekly-report' })
+      )
     );
   });
 });
@@ -239,11 +205,11 @@ describe('skills of connected MCP servers in the picker', () => {
   test('come from the list of the open app, under the server group', async () => {
     fetchSkills.mockReset();
     fetchSkills.mockResolvedValue([SERVER_SKILL]);
-    render(
-      <PromptSearch isOpen onClose={() => {}} onSelect={() => {}} appId="ops" appSkills={[]} />
+    const { result } = renderHook(() =>
+      usePromptSearchItems({ isOpen: true, appId: 'ops', appSkills: [] })
     );
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await waitFor(() => expect(result.current.searchItems).toHaveLength(1));
     expect(fetchSkills).toHaveBeenCalledWith(undefined, { skipCache: true, appId: 'ops' });
-    expect(screen.getByRole('listitem').dataset.group).toBe('Skills of connected servers');
+    expect(result.current.searchItems[0].group).toBe(PICKER_SKILL_GROUPS.server);
   });
 });

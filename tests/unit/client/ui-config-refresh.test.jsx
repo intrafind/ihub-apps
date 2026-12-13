@@ -8,7 +8,8 @@ jest.mock('../../../client/src/api', () => ({
 // runtimeBasePath uses `import.meta`, which the Jest transform cannot parse.
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildPath: path => path,
-  buildAssetUrl: path => path
+  buildAssetUrl: path => path,
+  buildApiUrl: endpoint => `/api/${endpoint}`
 }));
 
 import { fetchUIConfig, invalidateUIConfigCache } from '../../../client/src/api';

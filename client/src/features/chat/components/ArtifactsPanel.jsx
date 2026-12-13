@@ -386,7 +386,7 @@ export default function ArtifactsPanel({
                         {item.name}
                       </span>
                       <span
-                        className="flex-none rounded bg-gray-200 px-1 text-[10px] font-semibold text-gray-700 dark:bg-gray-600 dark:text-gray-100"
+                        className="flex-none rounded bg-gray-200 px-1 text-xs font-semibold text-gray-700 dark:bg-gray-600 dark:text-gray-100"
                         data-testid="uploaded-badge"
                       >
                         {uploadedFileBadge(item)}

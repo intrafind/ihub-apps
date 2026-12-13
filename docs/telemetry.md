@@ -170,6 +170,20 @@ get traces as well.
 | `off` | No user attribute |
 | `clear` | `user.id` with the login in clear text. A per-employee activity profile in the trace backend; agree it with the works council first |
 
+The same setting decides how the application log names the user. Every log line written while
+iHub handles a request carries the user of that request:
+
+| Value | On the log line |
+| --- | --- |
+| `pseudonymised` (default) | `user.hash`, the same value the user's spans carry, so a log line leads to the user's traces and back. No `userId` |
+| `off` | No user field |
+| `clear` | `userId` with the login in clear text, as before this setting covered log lines |
+
+This applies whether telemetry is enabled or not, and a change applies to the next log line
+without a restart. Log lines that name a user themselves (a background job, a sign-in, the account
+an admin changed) follow the same mode: `user.hash`, or `target.user.hash` and the like for a second
+person; see [Logging](logging.md#logging-a-user-yourself-userlogfields).
+
 `gen_ai.conversation.id` is hashed with the same key unless the mode is `clear`. Groups are never
 exported. Rotating the encryption key (`TOKEN_ENCRYPTION_KEY` or `contents/.encryption-key`)
 changes every pseudonym, which unlinks older traces. Per-user reports belong in
@@ -220,7 +234,10 @@ less:
 - the message (already redacted by the logger) and the severity,
 - the `component` and a short list of fields that carry no content or identity (codes, statuses,
   model and app ids, counts, durations), and `error.type` for an error,
-- the user only pseudonymised (`user.hash`, following `spans.userIdMode`), never the IP address,
+- the user as `spans.userIdMode` says: `user.hash` with `pseudonymised` (the default), no user
+  attribute with `off`, the clear-text login as `user.id` with `clear`; never the IP address. These
+  are the exported attributes. The local log line has `user.hash` with `pseudonymised`, no user
+  with `off`, and `userId` with `clear` (see [Logging](logging.md)),
 - the trace and span id of the active span.
 
 ### Health and readiness
@@ -286,7 +303,8 @@ POST /api/apps/{appId}/chat/{chatId}         SERVER  (autoInstrumentation, http.
 | `workflow.run` | one segment of a workflow execution. A run that resumes (after a human decision, a checkpoint, a restart) starts a **new trace with a span link** to the segment before | `ihub.workflow.id`, `ihub.workflow.execution_id`, `ihub.workflow.resumed`, `ihub.workflow.status` |
 | `workflow.node {node.type}` | one node attempt | `ihub.workflow.node.type`, `ihub.workflow.node.id`, `ihub.retry.attempt` |
 | `scheduled_task.run` | a scheduled task run, always a new trace | `app.id`, `ihub.trigger.type` |
-| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant` | `source.provider`, `ihub.result.count` |
+| `retrieval {provider}` (CLIENT) | `project` (knowledge search), `ifinder`, `iassistant`. A call that does not search names what it asks for in `ihub.retrieval.operation`: `profile_config` (iFinder's searchbar configuration: the user's profiles and their facets), `fields` (iFinder's field catalog), `facet_values` (the values of one terms facet of the iFinder browser), `facet_entries` (the children of one folder of a folder facet, read from iFinder's internal searchbar API `getfacetentries`); `access_probe` is reserved for a later browser call; any other value is `other` | `source.provider`, `ihub.result.count`, `ihub.retrieval.operation` |
+| `projects.items.add_batch` | a batch add of iFinder documents to a project (`POST …/items` with `{ items }`, user or admin route). Its existence checks are `retrieval ifinder` children; a refused batch sets `error.type` (for example `http_413`) | `ihub.item.origin` (`batch`, `admin`), `ihub.item.count` (entries sent), `ihub.item.added`, `ihub.item.already_member`, `ihub.item.skipped` |
 | `extraction {format}` | text extraction from a file; the extraction thread's work is timed from the calling thread | `ihub.extraction.format`, `ihub.input.bytes` |
 
 A failure sets `error.type` and status `ERROR`; a user stop sets `ihub.aborted=true` and leaves
@@ -433,13 +451,26 @@ Security:
 
 - `ihub.auth.events` - now also for OIDC, NTLM, Teams (`login_success`, `login_failure`) and
   proxy authentication (`token_validated`; `token_invalid` for a JWT no provider accepts,
-  `login_failure` for a user the platform refuses). `auth.provider` and `auth.event`
-  are closed sets; anything else is `other`
+  `login_failure` for a user the platform refuses), and the tokens the iFinder search page
+  gets (`auth.provider` `ifinder`, `token_issued` / `token_issue_failed`, and `token_denied` when the user's groups do not
+  grant iFinder). `auth.provider`
+  and `auth.event` are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`. Derived from the audit log entries (and the tool approval answer); who and
-  what is in the audit log, never on the metric
+  `share_created`, `integration_not_granted`, `cross_origin_refused`,
+  `jira_attachment_address_refused`. Derived from the audit log entries (and the tool approval
+  answer); `integration_not_granted` counts a request of a user whose groups do not grant iFinder
+  (the iFinder browser routes, adding or changing an iFinder project item, writing to a smart
+  collection); `cross_origin_refused` counts a request to the iFinder browser routes
+  (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items` with
+  `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the CORS
+  allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted:
+  such a reader sees the items as unavailable on every turn.
+  `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
+  user's Jira site: iHub did not send the user's token there (the attachment proxy and the
+  `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
+  names the host only). Who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 
@@ -459,6 +490,74 @@ iHub product counters & gauges:
   working set needs, which is what the knowledge index cache has to hold. In cluster
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
+- `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
+  (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
+  user route, `admin` for the admin route and its batch, `batch` for the batch add of the user
+  route; `empty_state` and `edit_search` come with the iFinder browser), `ihub.item.outcome` (`added`, `already_member`, `skipped_quota`,
+  `skipped_scope`, `skipped_not_found`, `invalid`) and `ihub.item.count_bucket` (`1`, `2-5`,
+  `6-20`, `21+`, the size of the request). A batch adds the number of its entries with each
+  outcome, so the counter counts documents, not requests. A refusal that says nothing about the item (a lock timeout, a refused grant) is
+  not counted. File uploads are counted by `ihub.upload.requests`
+- `ihub.projects.items.unreadable` - counter of reads of project items that could not be
+  served, by `ihub.item.kind` (`ifinder-document`, `ifinder-query`, `page`, `other` for a link)
+  and `ihub.item.unreadable_reason`: `not_granted` (the reader's groups do not grant iFinder),
+  `forbidden` (iFinder or the page refused, or no signed-in reader), `gone` (iFinder answered 404,
+  the page or a link's original no longer exists), `scope` (a stored search profile the reader
+  may not use), `timeout`, `failed` (any other failure). It counts the reads of a chat, of the
+  project page and of an admin; a link whose original is gone or closed to the reader is counted
+  too. It does not count the reads of a size estimate (each estimate reads every item again), an
+  item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
+  unknown kind. A saved search that finds nothing is not unreadable
+- `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
+  (seconds) of the interactive iFinder requests of the iFinder browser
+  (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
+  `/api/integrations/ifinder/facets/{facetId}/_search`), by
+  `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
+  and sort orders, `search` for a search of the browser, `facet_values` for the values of one facet
+  of the browser, `folder_children` for the children of one folder of a folder facet; a request to
+  the facet route counts as `facet_values` until the facet is known to be a folder facet, so the
+  refusals of the gate, the limiter, the profile check and an unknown facet stay `facet_values`) and
+  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
+  read, the configured default is offered; or a profile's own facets could not be used, the
+  fallback facets are answered), `invalid_query` (iFinder cannot parse the
+  query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
+  browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
+  user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
+  its internal API answered 404 or "Invalid action", or the profile has no facet configuration of
+  its own, 502 `IFINDER_FACET_UNAVAILABLE` with `reason: unsupported`; and a folder call answered
+  with a redirect, a page that is no JSON or another 400, 502 `UPSTREAM_ERROR`), `unreadable`
+  (iFinder's answer could not be read; for a folder facet 502 `IFINDER_FACET_UNAVAILABLE` with
+  `reason: unreadable`; a 403 of the folder call is `forbidden`, with `reason: forbidden`), `aborted` (the client closed the connection; the iFinder
+  request is cancelled too) and `other` (a failure inside iHub that is not iFinder's, answered
+  500). The browser's search also carries `ihub.ifinder.search_kind`: `search` for a query or a
+  browse, `restore` when it looks up a stored selection again (`documentIds`); the refusals of the browser's gate, limiter and JSON
+  check (`forbidden`, `not_configured`, `not_granted`, `rate_limited`, and `invalid_request` for
+  a body that is not JSON) carry none: they come before the body is read. The duration carries the operation, the search kind
+  and, for a failure, `error.type` (the outcome); an aborted request records no duration. The
+  iFinder calls themselves are `ihub.outbound.request.duration` with kind `ifinder`; the search
+  call runs in a `retrieval ifinder` span without `ihub.retrieval.operation`, and a restore makes
+  one such span per lookup of at most 50 ids, each with `ihub.result.count`; the values of a facet
+  are one `retrieval ifinder` span with `ihub.retrieval.operation` `facet_values` and
+  `ihub.result.count` (the values iFinder answered, before the prefix); for a folder facet a
+  `retrieval ifinder` span with `ihub.retrieval.operation` `facet_entries`, counting the
+  children iFinder answered, holds the outbound CLIENT span of the `getfacetentries` call, whose `url.full` keeps no query string (no path, facet or filter).
+  Only an answer that tells about the installation (iFinder's 400 "Invalid action", or a JSON
+  answer whose envelope iHub does not know) hides the folder view of that installation for 10
+  minutes (`capabilities.tree: false`); a 403, a 404, a redirect, a page that is no JSON or a
+  facet iFinder does not answer as a folder facet fails that request only. Nothing is counted
+  for that beyond the request's own outcome. No label, span
+  attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
+  profile, document or project id, a title, or how many ids a restore named
+- `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
+  browser (`GET /api/integrations/ifinder/profiles/{profileId}`) answered with the fallback facets
+  instead of the profile's own, by `ihub.ifinder.fallback_reason`: `forbidden` (iFinder refused
+  the configuration, a user without `fi_ifinder_allow`), `unavailable` (iFinder could not be asked,
+  or did not describe the profile's facets), `unreadable` (it described them in a form iHub cannot
+  read), `legacy_facets` (the profile uses the pre-6 `_facet.*` names, which the public API cannot
+  filter on); anything else is `other`. Never the profile, the user or the language. A rising
+  `legacy_facets` or `unreadable` count means profiles whose facet configuration an administrator
+  should look at
 - `ihub.knowledge.index.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process knowledge search-index cache. A miss is an index build; an eviction is
   an index dropped to stay within the cache's entry or character limit (not one
@@ -478,7 +577,7 @@ iHub product counters & gauges:
 - `ihub.ratelimit.hits` - throttler / rate-limit hits, labelled by `ratelimit.scope`
   (`http`, `llm`) and `ratelimit.route`
 - `ihub.auth.events` - login / logout / token-validated / token-invalid /
-  token-expired counters labelled by `auth.provider`
+  token-expired / token-issued counters labelled by `auth.provider`
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
   histogram, labelled by `upload.kind` and `upload.outcome`
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
@@ -545,6 +644,20 @@ Process / runtime gauges (registered automatically when telemetry is enabled):
 - `ihub.build.info` - always 1, labelled by `service.version`, `telemetry.provider` and
   `telemetry.enabled`. `absent(ihub_build_info)` means nothing arrives at all
 
+### UI theme
+
+- `ihub.ui.theme` - gauge, always 1, labelled by `ui.look` (`intrafind`, `classic`: the look the
+  UI shows, from `ui.json` `theme.look`) and `ui.theme_source`
+  (`default`: the shipped colours; `custom`: an admin changed a colour or set CSS variables;
+  `imported`: `ui.json` `theme.imported` holds tokens of an imported iFinder theme, even when an
+  admin also changed a colour; `synced`: an iFinder theme is kept in sync; `host` is reserved, the
+  server cannot see a host page's theme). Read from the configuration at every export, so an admin
+  save shows up without a restart. No colour value or CSS is exported. Same on every worker: `max`.
+  Every worker exports its own series, so collapse the workers before you count. With Prometheus,
+  `count by (ui_look) (max without (cluster_worker_id) (ihub_ui_theme))` counts the pods that
+  run each look. Over OTLP, aggregate away the label your backend makes from
+  `service.instance.id` instead (see [Cluster mode](#cluster-mode))
+
 ### Cluster mode
 
 With more than one worker (`WORKERS`, sized automatically by default) every worker is its own
@@ -575,6 +688,7 @@ How to aggregate across workers:
 | `ihub.llm.requests.inflight` / `.queued` | `sum` |
 | `ihub.dependency.up` | `min` |
 | `ihub.storage.filesystem.usage` / `.limit` | `max` (per mount) |
+| `ihub.ui.theme` | `max` |
 
 No metrics backend? **Admin → System Resources** shows the same process numbers, plus disk space
 and host memory, without enabling telemetry. See the
@@ -747,6 +861,14 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   query string and fragment, `url.query` is dropped, inbound (SERVER) spans lose the caller's IP
   address, and exception events lose message and stack trace. The OIDC callback `code` and
   `state`, signed URLs and `token` / `key` parameters therefore never reach the trace backend.
+- The same redaction replaces document, search profile and facet ids in `url.full`, `http.url`,
+  `http.target`, `url.path` and the span name: on inbound spans of the files routes
+  (`/api/integrations/<x>/files/{id}`, `/files/{id}/content/{name}`) and of the iFinder browser
+  (`/api/integrations/ifinder/profiles/{profile}`, `/api/integrations/ifinder/facets/{facet}/_search`),
+  and on outbound iFinder calls (`…/search-profiles/{profile}/docs/{id}`,
+  `…/search-profiles/{profile}/facets/{facet}/_search`, `…/search-profiles/{profile}/_search`), in any
+  letter case (the routes match `/API/Integrations/IFINDER/…` too). The route family stays readable;
+  which document, profile or field it was does not reach the trace backend.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:

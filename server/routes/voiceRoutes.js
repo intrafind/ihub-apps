@@ -256,7 +256,6 @@ export default function registerVoiceRoutes(app) {
         logger.info('Read aloud stopped by the client', {
           component: 'VoiceRoutes',
           modelId: model.id,
-          userId: req.user?.id,
           durationMs: Date.now() - startedAt
         });
         return undefined;
@@ -264,7 +263,6 @@ export default function registerVoiceRoutes(app) {
       logger.error('Read aloud failed', {
         component: 'VoiceRoutes',
         modelId: model.id,
-        userId: req.user?.id,
         error: error.message,
         status: error.status
       });

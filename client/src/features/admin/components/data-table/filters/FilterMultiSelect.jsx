@@ -177,7 +177,7 @@ function FilterMultiSelect({
           // alone describes it correctly.
           aria-expanded={open}
           aria-labelledby={`${baseId}-label ${baseId}-trigger`}
-          className={`w-full inline-flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-blue-500 disabled:opacity-50 ${
+          className={`w-full inline-flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:outline-hidden focus:ring-2 focus:ring-action-ring disabled:opacity-50 ${
             filtered
               ? 'border-indigo-400 dark:border-indigo-500'
               : 'border-gray-300 dark:border-gray-600'

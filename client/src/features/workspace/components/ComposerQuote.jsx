@@ -36,7 +36,7 @@ export default function ComposerQuote({ quote, onRemove }) {
           {quoteExcerpt(quote.text)}
         </p>
         {quote.mode === 'edit' && (
-          <p className="mt-0.5 text-[0.6875rem] text-gray-600 dark:text-gray-300">
+          <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-300">
             {t(
               'workspace.quote.editNote',
               'The assistant writes a new file with the change. The original stays as it is.'

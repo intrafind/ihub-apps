@@ -297,17 +297,45 @@ test('the search profiles are read as the user from the internal API and cached'
   }
 });
 
-test('a refused profile read is an error, not an empty list', async () => {
+test('a refused profile read is an error, not an empty list, and is remembered for a minute', async () => {
   const originalFetch = iFinderSearchProfiles.fetch;
   iFinderSearchProfiles.reset();
-  iFinderSearchProfiles.fetch = async () => new Response('Forbidden', { status: 403 });
+  let reads = 0;
+  iFinderSearchProfiles.fetch = async () => {
+    reads += 1;
+    return new Response('Forbidden', { status: 403 });
+  };
 
   try {
     await assert.rejects(
       iFinderSearchProfiles.getUserSearchProfiles({ user, baseUrl: BASE_URL }),
       /403/
     );
-    // A failure is not cached: the next turn asks again.
+    // A 403 is cached for 60 s (C12): the next turn gets the same refusal
+    // without asking iFinder again.
+    iFinderSearchProfiles.fetch = async () => configurationResponse(['searchprofile-hr']);
+    await assert.rejects(
+      iFinderSearchProfiles.getUserSearchProfiles({ user, baseUrl: BASE_URL }),
+      /403/
+    );
+    assert.equal(reads, 1);
+  } finally {
+    iFinderSearchProfiles.fetch = originalFetch;
+    iFinderSearchProfiles.reset();
+  }
+});
+
+test('a failed profile read is an error and is not cached', async () => {
+  const originalFetch = iFinderSearchProfiles.fetch;
+  iFinderSearchProfiles.reset();
+  iFinderSearchProfiles.fetch = async () => new Response('Broken', { status: 500 });
+
+  try {
+    await assert.rejects(
+      iFinderSearchProfiles.getUserSearchProfiles({ user, baseUrl: BASE_URL }),
+      /500/
+    );
+    // A failure other than a refusal is not cached: the next turn asks again.
     iFinderSearchProfiles.fetch = async () => configurationResponse(['searchprofile-hr']);
     const profiles = await iFinderSearchProfiles.getUserSearchProfiles({ user, baseUrl: BASE_URL });
     assert.equal(profiles[0].id, 'searchprofile-hr');

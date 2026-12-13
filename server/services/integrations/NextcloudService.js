@@ -4,6 +4,7 @@
 import 'dotenv/config';
 import { httpFetch } from '../../utils/httpConfig.js';
 import logger from '../../utils/logger.js';
+import { userLogFields } from '../../telemetry/identity.js';
 import { readBoundedBody, MAX_DOWNLOAD_BYTES } from '../../utils/boundedBodyReader.js';
 import OAuthIntegrationBase from './OAuthIntegrationBase.js';
 import { isUnavailableError } from './oauthRefreshError.js';
@@ -208,7 +209,7 @@ class NextcloudService extends OAuthIntegrationBase {
       if (!response.ok) {
         logger.info('Nextcloud auth check returned non-OK status', {
           component: 'NextcloudService',
-          userId,
+          ...userLogFields(userId),
           status: response.status
         });
         return false;
@@ -220,7 +221,7 @@ class NextcloudService extends OAuthIntegrationBase {
       if (isUnavailableError(error)) throw error;
       logger.info('User Nextcloud authentication check failed', {
         component: 'NextcloudService',
-        userId,
+        ...userLogFields(userId),
         error: error.message
       });
       return false;

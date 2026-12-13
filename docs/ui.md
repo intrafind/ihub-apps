@@ -153,7 +153,7 @@ On regular pages the top header is replaced by a collapsible left sidebar (284 p
 - with [chat history](chat-persistence.md) on, **Recents**: the user's most recent chats
   (`startPage.sidebarChatsCount`, default 5) and the **All chats** link,
 - the account menu, the language selector (`header.languageSelector.enabled`) and the dark-mode
-  toggle.
+  toggle. The account menu has **Help** for every user while [Help](#help) is on.
 
 On small screens the sidebar becomes a drawer opened from a slim top bar.
 
@@ -172,6 +172,18 @@ A page that embeds iHub in an iframe should add `embed=true`: the parameters the
 only and are not remembered, so people who open iHub directly are not affected. `embed=true` also
 accepts `mode=light|dark|auto` and `language=en|de`. See
 [Embedding iHub in Another Product](embed-mode.md).
+
+
+## Help
+
+**Help** in the account menu opens the user guide and the FAQ that ship with this version, at
+`/help`. Every user who may use iHub can open it, including anonymous visitors when anonymous
+access is on. Help shows only the documentation pages written for users (front-matter
+`audience: user`), with a search over those pages. Administrators find every page, including
+configuration, under **Admin → Documentation**.
+
+Help is on by default. To remove it, turn off **Admin → Features → Help** (`help`). The menu item
+then disappears and `/help` shows the not-found page. You do not need to restart the server.
 
 ## Footer Configuration
 
@@ -348,6 +360,11 @@ The `appsListLogo` can also be configured from the admin panel under **UI Custom
 ## Apps List Configuration
 
 The `appsList` section controls the behavior and appearance of the apps browser at `/apps` — the full list with search, categories and sorting. The home page `/` is the [start page](#start-page-configuration), which links to the apps browser.
+
+The apps browser shows each app as a card: the app's colour only on its icon tile, the name, up
+to two lines of description, and the info and favourite buttons on the right. The cards sit in
+three columns on wide screens, two from 640 px and one on phones. The Outlook add-in's app list
+uses the same card as a compact row.
 
 ```json
 "appsList": {
@@ -672,7 +689,7 @@ The main user-facing routes are:
 
 ## Theme Configuration
 
-The `theme` section controls the color palette used throughout the UI. All color values are CSS color strings (hex, rgb, etc.).
+The `theme` section sets the colours of the whole interface: buttons, links, selected items, page and text. You edit it under **Admin → UI Customization → Theme & styles**. Changes apply on the next page load, in the web app, the Outlook add-in, the browser extension and the Nextcloud embed.
 
 ```json
 "theme": {
@@ -693,18 +710,119 @@ The `theme` section controls the color palette used throughout the UI. All color
 }
 ```
 
-| Property | Type | Description |
-| -------- | ---- | ----------- |
-| `primaryColor` | String | Main brand color used for buttons, active states, and links. |
-| `primaryDark` | String | Darker variant of the primary color used for hover states. |
-| `accentColor` | String | Secondary accent color used for highlights and badges. |
-| `backgroundColor` | String | Page background color in light mode. |
-| `surfaceColor` | String | Card and panel background color in light mode. |
-| `textColor` | String | Primary text color in light mode. |
-| `textMutedColor` | String | Secondary / muted text color in light mode. |
-| `darkMode` | Object | Color overrides applied when the user has dark mode active. Supports `primaryColor`, `backgroundColor`, `surfaceColor`, `textColor`, and `textMutedColor`. |
+The values above are the values iHub ships with. **A shipped value means "not customised"**: iHub then shows its standard look, which is not exactly these values (the standard page is white, for example). Only a value you change takes effect. To go back to the standard look, set the value back to the shipped one or remove the key.
 
-Theme colors are injected as CSS custom properties at runtime, so they affect the entire application without a page reload when changed through the admin panel.
+| Property | Changes |
+| -------- | ------- |
+| `primaryColor` | Buttons, links, selected items, focus rings and every lighter or darker shade of them. iHub derives the shades from this one colour. |
+| `primaryDark` | The hover colour of buttons. Without it, iHub darkens `primaryColor`. |
+| `accentColor` | The secondary colour (`--if-secondary`). Few screens use it today. |
+| `backgroundColor` | The page background. |
+| `surfaceColor` | Menus, dialogs, search and notifications. iHub derives the fills, input fields and borders on them from this colour and `textColor`. |
+| `textColor` | Body text on the page and on the surfaces. Set it together with `backgroundColor` and `surfaceColor`, so text stays readable. |
+| `textMutedColor` | Secondary text, such as descriptions and hints. |
+| `darkMode` | The same keys for dark mode. |
+
+In dark mode, a key you do not set in `darkMode` works like this:
+
+- `primaryColor`, `primaryDark` and `accentColor` use the light value.
+- `backgroundColor`, `surfaceColor`, `textColor` and `textMutedColor` use the standard dark look, so a light page colour never appears in dark mode.
+
+Enter CSS colours, such as `#e30613`, `rgb(227 6 19)` or `oklch(58% 0.23 28)`. iHub refuses to save a value that is not a colour, such as `e30613` without `#`.
+
+### Look
+
+At the top of **Theme & styles**, **Look** chooses how iHub looks:
+
+- **IntraFind**: the colours, font (Lato) and shapes of iFinder.
+- **Classic**: the colours and font of earlier versions.
+
+The chat page is the same in both looks: answers have a header and a toolbar, `+` and `/` open one menu, and the chat has the same header.
+
+Each choice shows a light and a dark strip with its colours. Your own colours (`primaryColor` and the others) apply to both looks. Save the page to apply the choice.
+
+```json
+"theme": {
+  "look": "intrafind"
+}
+```
+
+`theme.look` is `intrafind` or `classic`. Without the key, iHub uses IntraFind; the shipped `ui.json` has no key.
+
+Since iHub 6, IntraFind is the standard look. An install that had custom CSS (`customStyles.css`) and no chosen look before the upgrade starts on **Classic**, because its CSS was written for it (`theme.lookSetBy: "migration"`). CSS that holds only comments does not count. **Look** then shows a note with **Show custom CSS**, until you pick a look. Check your CSS in both looks, because the chat page changed in Classic too. Then choose **IntraFind** and save, or keep **Classic**.
+
+What to check in your custom CSS, best on a test installation:
+
+- In both looks: rules for the chat header, the `+` and `/` menu and the star rating.
+- In the IntraFind look, also:
+  - colours on `header`, `.bg-indigo-*` or `.text-indigo-*`
+  - `font-family` on `body` or `*`
+  - `border-radius` or `box-shadow` on cards, buttons and inputs
+  - global rules for `input` and `select`
+
+The upgrade reads custom CSS only from `ui.json`. If you set it only in the environment variable `IHUB_UI__CUSTOM_STYLES__CSS`, your install starts on IntraFind. To keep the earlier look, choose **Look → Classic** and save. The same applies if you used `IHUB_FEATURES__INTRAFIND_LOOK=false` to stay on Classic: that variable has no effect any more, and iHub logs a warning at startup while it is set.
+
+In the IntraFind look, a colour field you have not changed shows the look's own colour, marked **From the IntraFind look**. A dark Primary, Primary dark or Accent without its own value shows your light colour, marked **From the light mode colour**. The shipped Classic values (such as `#4f46e5`) count as "not changed": installs before iHub 6 stored them, so the IntraFind look shows its own colour for them. If you type one of them, the field says so. To use that colour in the IntraFind look, pick a slightly different value, or choose the Classic look.
+
+### Import your iFinder theme
+
+If you changed iFinder's colours, you can take them into iHub, so both products look the same. You need your iFinder theme file: `custom-overrides.scss` from the theme project, or the compiled `custom.css`.
+
+1. Open **Admin → UI Customization → Theme & styles** and select **Import iFinder theme**.
+2. Paste the content of the file, or select **Upload file** (`.scss` or `.css`, at most 512 KB). Select **Check values**.
+3. Check the result:
+   - **Values iHub takes** lists each colour with a swatch, the iHub token it sets and the iFinder token it comes from.
+   - **Skipped values** lists the iFinder values iHub refuses, with the reason. iHub refuses `url()`, braces, semicolons and anything that is not a colour, a length or an allowed font.
+   - A warning lists colours that would make text, links, status messages, the focus ring or field borders hard to read. iHub keeps its own value for them, and the list marks them as not imported.
+   - The **Preview** shows the result in light mode.
+4. Select **Apply**, then **Save** the page.
+
+iHub reads only the `--ifs-*` values in the `:root` block of the file and ignores everything else. A value such as `var(--ifs-grey-700)` is resolved from the file. iFinder has no dark mode, so dark mode keeps iHub's dark colours, derived from your primary colour.
+
+Fonts: iHub accepts Lato, Inter, Arial, Helvetica and the generic families (`sans-serif`, …). iFinder's `LatoLatinWeb` counts as Lato.
+
+To undo the import, select **Remove import** and save. To import a newer file, select **Import another iFinder theme**; it replaces the earlier import.
+
+iHub stores the import as `theme.imported`:
+
+```json
+"theme": {
+  "imported": {
+    "source": "ifinder-file",
+    "importedAt": "2026-12-11T10:00:00.000Z",
+    "tokens": { "--if-primary": "hsla(205, 100%, 30%, 1)", "--if-fg": "hsla(214, 10%, 27%, 1)" }
+  }
+}
+```
+
+The server checks every token and its contrast again when you save. A refused token makes the save fail with an error that names it. The import applies in both looks. The iFinder tokens iHub reads, and the iHub tokens they set, are listed in [Design tokens](design-tokens.md#imported-ifinder-theme).
+
+### Check the contrast
+
+Under the colours, **Theme & styles** shows the text contrast in light and dark mode: white text on the primary colour, primary-coloured text on the page, and your text colour on your surface colour. In dark mode, iHub uses a lighter shade of the primary colour for text. A pair below 4.5:1 gets a warning, because people cannot read it well (WCAG 2.2 AA). If the dark-mode text is too dark, set a lighter `darkMode.primaryColor`. If you set a dark `surfaceColor`, set a light `textColor` too. A pair with a `color()` value, such as `color(display-p3 1 0 0)`, is listed as **Not checked**. The check uses your `cssVariables` overrides of the theme colours, such as `ih-primary`. An override that points to another variable, such as `var(--brand)`, is listed as **Not checked**, because only the browser knows its value.
+
+### CSS variables and custom CSS
+
+**Theme & styles → CSS Variables** (`theme.cssVariables`, `theme.darkMode.cssVariables`) sets any design token directly, for example `if-focus` for the focus ring or `if-link` for links. These values always win over `theme.*` colours. `theme.cssVariables` applies in light mode only and `theme.darkMode.cssVariables` in dark mode only, so set a variable in both when it should apply in both. The token names are listed in [Design tokens](design-tokens.md). To change the primary colour, use **Primary Color**: it moves every shade, in both modes.
+
+Custom CSS that reads `var(--ih-primary)` or another `--ih-*` variable gets nothing while the colour has its shipped value. Read the `--if-*` tokens instead, such as `var(--if-primary)`: they always exist.
+
+**Theme & styles → Custom CSS** (`customStyles.css`) is added as the last stylesheet of every page, including the Outlook add-in, the browser extension and the Nextcloud embed. To limit a rule to one of them, start the selector with `[data-surface='office']`, `[data-surface='extension']` or `[data-surface='nextcloud']`.
+
+Which value wins, from weakest to strongest:
+
+1. iHub's standard look.
+2. An imported iFinder theme (`theme.imported`).
+3. The `theme.*` colours you changed. If you set your own primary colour, the imported primary colour and its hover and pressed colours do not apply.
+4. `theme.cssVariables` and `theme.darkMode.cssVariables`.
+
+### After upgrading from a version where the colours had no effect
+
+Older versions saved the theme colours but did not apply them. If you set colours or CSS variables there, check these points once after the upgrade:
+
+- **Custom CSS that reads `--ih-*` variables.** Change `var(--ih-primary)` and the other `--ih-*` variables to the matching `--if-*` token, such as `var(--if-primary)`. iHub now sends an `--ih-*` variable only for a colour you changed.
+- **Invalid colours.** iHub does not save the UI settings while a colour is invalid, such as `e30613` without `#`, even when you change something else. **Theme & styles** marks such a colour. Dark-mode CSS variables and the dark-mode `primaryDark` and `accentColor` have no field there: the save message names them, and you correct or remove them in `ui.json`.
+- **CSS variables in dark mode.** A CSS variable now applies only in the mode you set it for. If custom CSS uses one of your variables in dark mode, add it to `theme.darkMode.cssVariables` as well. Keep the dark values you already have.
 
 ## Diagram Colors
 

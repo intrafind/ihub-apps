@@ -66,7 +66,7 @@ export function localizePwaConfig(resolvedConfig, language = 'en') {
 export function computePwaETag(resolvedConfig) {
   const basePath = getBasePath();
   const payload = JSON.stringify({ basePath, pwa: resolvedConfig });
-  return createHash('sha1').update(payload).digest('hex').substring(0, 16);
+  return createHash('sha256').update(payload).digest('hex').substring(0, 16);
 }
 
 /**
@@ -266,13 +266,16 @@ const indexHtmlCache = new Map();
  * @param {Object} [options]
  * @param {string} [options.basePath] - Authoritative deployment base path ('' for root)
  * @param {Object|null} [options.pwaConfig] - RESOLVED pwa config, or null to skip PWA tags
+ * @param {'intrafind'|'classic'|null} [options.look] - The resolved look (shared/looks.js),
+ *   written as `<html data-look>` so the first paint of a first visit already shows it
  */
-export function buildIndexHtml(indexPath, { basePath = '', pwaConfig = null } = {}) {
+export function buildIndexHtml(indexPath, { basePath = '', pwaConfig = null, look = null } = {}) {
   try {
     const stat = statSync(indexPath);
     const mtime = stat.mtimeMs;
     const pwaTag = pwaConfig ? computePwaETag(pwaConfig) : 'nopwa';
-    const cacheKey = `${indexPath}:${basePath}:${pwaTag}`;
+    const lookTag = look === 'intrafind' || look === 'classic' ? look : 'nolook';
+    const cacheKey = `${indexPath}:${basePath}:${pwaTag}:${lookTag}`;
     const cached = indexHtmlCache.get(cacheKey);
 
     if (cached && cached.mtime === mtime) {
@@ -287,6 +290,12 @@ export function buildIndexHtml(indexPath, { basePath = '', pwaConfig = null } = 
     let modified = html.includes('<head>')
       ? html.replace('<head>', `<head>\n${basePathScript}`)
       : `${basePathScript}\n${html}`;
+
+    // The look on <html>, before any script or stylesheet runs. Only the two
+    // known values are written, so nothing from the config reaches the markup.
+    if (lookTag !== 'nolook') {
+      modified = modified.replace(/<html(\s|>)/, `<html data-look="${lookTag}"$1`);
+    }
 
     // Inject PWA tags before </head> when enabled.
     if (pwaConfig) {

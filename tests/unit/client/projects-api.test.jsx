@@ -31,10 +31,10 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 import { apiClient } from '../../../client/src/api/client.js';
 import {
   addProjectItem,
+  addProjectItems,
   fetchProjectChats,
   fetchProjectItemText,
   fetchProjects,
-  searchPickerIFinder,
   updateProjectMembers,
   uploadProjectItem
 } from '../../../client/src/api/endpoints/projects.js';
@@ -46,6 +46,7 @@ function captureRequests(response = { data: { id: 'i1' }, status: 202, headers: 
       url: config.url,
       method: config.method,
       params: config.params,
+      signal: config.signal,
       data: config.data,
       contentType: config.headers.getContentType()
     });
@@ -113,12 +114,48 @@ describe('user projects API', () => {
     });
   });
 
-  test('searches iFinder with q', async () => {
-    const requests = captureRequests({ data: { results: [] }, status: 200, headers: {} });
-    await searchPickerIFinder('contract', { limit: 5 });
-    expect(requests[0]).toMatchObject({
-      url: '/projects/pickers/ifinder/search',
-      params: { q: 'contract', limit: 5 }
+  // S6c: the old document picker's search and profile routes are gone from the
+  // client; documents are linked in one batch (E5), which the add dialog's
+  // iFinder browser cancels when it closes.
+  test('links iFinder documents in one batch with { items }', async () => {
+    const requests = captureRequests({
+      data: { items: [], added: [], alreadyMember: [], skipped: [] },
+      status: 201,
+      headers: {}
     });
+    const items = [{ kind: 'ifinder-document', ref: { documentId: 'd1', searchProfile: 'legal' } }];
+    await addProjectItems('p1', items);
+    expect(requests[0]).toMatchObject({
+      url: '/projects/p1/items',
+      method: 'post',
+      data: JSON.stringify({ items })
+    });
+  });
+
+  test('passes the caller’s AbortSignal to the batch add', async () => {
+    const requests = captureRequests({
+      data: { items: [], added: [], alreadyMember: [], skipped: [] },
+      status: 201,
+      headers: {}
+    });
+    const controller = new AbortController();
+    await addProjectItems('p1', [{ kind: 'ifinder-document', ref: { documentId: 'd1' } }], {
+      signal: controller.signal
+    });
+    expect(requests[0].signal).toBe(controller.signal);
+  });
+
+  test('a cancelled batch add rejects as cancelled and is not logged as an API error', async () => {
+    captureRequests({ data: { items: [] }, status: 201, headers: {} });
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      addProjectItems('p1', [{ kind: 'ifinder-document', ref: { documentId: 'd1' } }], {
+        signal: controller.signal
+      })
+    ).rejects.toMatchObject({ isCancelled: true });
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });

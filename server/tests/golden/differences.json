@@ -193,6 +193,28 @@
       "pr": "tool-side-effects-parallel-calls",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "ifinder-search-progress-without-terms",
+      "title": "The progress event of an iFinder search no longer carries the search terms",
+      "state": "proposed",
+      "decision": "Proposed: accept as a removed field. The tool/progress event of an iFinder search (phase ifinder_search) carried the search terms twice, as data.query and as message, to every listener of the run event bus. Search terms are content (control C4, finding K1 of the iFinder project browser, slice S1a), so the event now carries only the phase and data.searchProfile. In the golden six progress events lose data.query and message; no event is added, removed or moved, and nothing the model is sent changes. No client view renders the terms of this event. No option to keep them: a progress event must not be a copy of what the user searched for.",
+      "goldens": ["legacy-workflow/law-consultation-ifinder.json"],
+      "parts": ["envelopes"],
+      "pr": "ifinder-browser-s1a",
+      "signedBy": null,
+      "signedOn": null
+    },
+    {
+      "id": "ifinder-content-progress-without-document-id",
+      "title": "The progress event of an iFinder document fetch no longer carries the document id",
+      "state": "proposed",
+      "decision": "Proposed: accept as a removed field. The tool/progress event of an iFinder document fetch (getContent) carried data.documentId to every listener of the run event bus. A document id names what a user looked at (iFinder project browser, slice S1b, carry-over of the S1a review), so the event now carries only the phase and data.searchProfile, as the search event does since slice S1a. In the golden six progress events lose data.documentId; no event is added, removed or moved, and nothing the model is sent changes. No client view renders the id of this event. No option to keep it: a progress event must not be a list of the documents a user opened.",
+      "goldens": ["legacy-workflow/law-consultation-ifinder.json"],
+      "parts": ["envelopes"],
+      "pr": "ifinder-browser-s1b",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

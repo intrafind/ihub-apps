@@ -5,6 +5,8 @@ import { readFileSync } from 'fs';
 import path from 'path';
 
 import { getStoredPreference, resolveIsDark } from '../../../client/src/utils/themePreference';
+import { getStoredLook } from '../../../client/src/utils/look';
+import { FALLBACK_LOOK } from '../../../shared/looks.js';
 
 /**
  * The light/dark decision exists twice: `resolveIsDark(getStoredPreference())` in
@@ -34,22 +36,32 @@ function prepaintSource() {
  * @param {string} [options.search] - The page's query string.
  * @param {boolean} [options.framed] - Whether the page runs in an iframe.
  * @param {boolean} [options.osDark] - What `prefers-color-scheme: dark` answers.
- * @returns {{ theme: string|null, darkClass: boolean }}
+ * @param {boolean} [options.withLook] - Also report `data-look`.
+ * @returns {{ theme: string|null, darkClass: boolean, look?: string|null }}
  */
-function runPrepaint({ search = '', framed = false, osDark = false } = {}) {
-  const attributes = {};
+function runPrepaint({
+  search = '',
+  framed = false,
+  osDark = false,
+  withLook = false,
+  servedLook = null
+} = {}) {
+  const attributes = servedLook ? { 'data-look': servedLook } : {};
   const classes = new Set();
   const fakeDocument = {
     documentElement: {
       setAttribute: (name, value) => {
         attributes[name] = value;
       },
+      getAttribute: name => (name in attributes ? attributes[name] : null),
       classList: { add: name => classes.add(name) }
     }
   };
   const fakeWindow = {
     location: { search },
-    matchMedia: query => ({ matches: query === '(prefers-color-scheme: dark)' && osDark })
+    matchMedia: query => ({
+      matches: query === '(prefers-color-scheme: dark)' && osDark
+    })
   };
   fakeWindow.self = fakeWindow;
   fakeWindow.top = framed ? {} : fakeWindow;
@@ -63,10 +75,12 @@ function runPrepaint({ search = '', framed = false, osDark = false } = {}) {
     prepaintSource()
   );
   run(fakeWindow, fakeDocument, localStorage, sessionStorage, URLSearchParams);
-  return { theme: attributes['data-theme'] ?? null, darkClass: classes.has('dark') };
+  const result = { theme: attributes['data-theme'] ?? null, darkClass: classes.has('dark') };
+  if (withLook) result.look = attributes['data-look'] ?? null;
+  return result;
 }
 
-/** Make the module's `prefers-color-scheme` check answer `osDark`. */
+/** Make the module's `prefers-color-scheme` check answer. */
 function setOsTheme(osDark) {
   window.matchMedia = query => ({
     matches: query === '(prefers-color-scheme: dark)' && osDark,
@@ -123,5 +137,60 @@ describe('pre-paint theme script in client/index.html', () => {
   test('a framed page that is not an embed still gets the saved theme', () => {
     localStorage.setItem('ih-dark-mode', 'dark');
     expect(runPrepaint({ framed: true })).toEqual({ theme: 'dark', darkClass: true });
+  });
+});
+
+describe('pre-paint look in client/index.html', () => {
+  test.each([null, 'intrafind', 'classic', 'iFinder'])(
+    'cached look %p matches getStoredLook, or the default look without one',
+    stored => {
+      if (stored !== null) localStorage.setItem('ih-look', stored);
+      setOsTheme(false);
+      expect(runPrepaint({ withLook: true }).look).toBe(getStoredLook() ?? FALLBACK_LOOK);
+    }
+  );
+
+  test('a look the server wrote into <html> wins over the cached one', () => {
+    localStorage.setItem('ih-look', 'classic');
+    setOsTheme(false);
+    expect(runPrepaint({ withLook: true, servedLook: 'intrafind' }).look).toBe('intrafind');
+  });
+
+  test('leaves an embed to embedBootstrap', () => {
+    localStorage.setItem('ih-look', 'intrafind');
+    expect(runPrepaint({ search: '?embed=true', withLook: true })).toMatchObject({ look: null });
+  });
+});
+
+describe('applySavedTheme (client/src/utils/embedBootstrap.js), before React mounts', () => {
+  const { applySavedTheme } = require('../../../client/src/utils/embedBootstrap');
+  const root = document.documentElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    root.removeAttribute('data-look');
+    setOsTheme(false);
+  });
+
+  afterEach(() => {
+    root.removeAttribute('data-look');
+  });
+
+  test('keeps the look the server wrote into <html>, as the pre-paint script does', () => {
+    localStorage.setItem('ih-look', 'intrafind');
+    root.setAttribute('data-look', 'classic');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('classic');
+
+    localStorage.setItem('ih-look', 'classic');
+    root.setAttribute('data-look', 'intrafind');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('intrafind');
+  });
+
+  test('applies the cached look when the server wrote none', () => {
+    localStorage.setItem('ih-look', 'intrafind');
+    applySavedTheme();
+    expect(root.getAttribute('data-look')).toBe('intrafind');
   });
 });

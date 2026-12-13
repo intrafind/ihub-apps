@@ -1,7 +1,7 @@
 # iFinder browser for projects
 
 **Date:** 2026-12-01
-**Status:** Proposed. All decisions are taken (sections 8, 9 and 11, product owner answers of 2026-12-01 and 2026-12-02); only Q2 is open, and it does not block release 1.
+**Status:** Proposed. All decisions of this concept are taken (sections 8, 9 and 11, product owner answers of 2026-12-01, 2026-12-02 and 2026-12-10); the implementation plan's O5 is still open and is confirmed by the product owner and the data protection officer before S1a ships. Q2 was answered on 2026-12-10: "like in the app" means iFinder inside an iHub chat (plan O3).
 **Implementation plan:** [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) (2026-12-02): slices, contracts, tests, ship plan and security review, with per-role notes in [implementation/](implementation/).
 **Supersedes:** `concepts/ifinder-document-browser/` (2025-08-06, a standalone page that predates projects, scopes and the API guidelines; its ideas are kept, its routes are not).
 **Related:** `concepts/projects/2026-10-26 iFinder tier - upload into smart collections (design).md`, `concepts/2026-05-11 Cloud Storage Browser Shell Extraction.md`.
@@ -19,6 +19,18 @@ Six roles worked on it independently, from the same brief and the same code:
 | [05 Administration](2026-12-01%2005%20Administration%20(iHub%20Admin).md) | iHub admin at a 3,000-user customer with a works council: settings, governance, monitoring, rollout |
 | [06 End user](2026-12-01%2006%20End%20user%20(Bid%20Manager).md) | Bid manager who builds tender projects from about 40 iFinder documents |
 | [07 Implementation plan](2026-12-02%2007%20Implementation%20plan.md) | Added after the merge: backend, frontend, QA, product and security merged into slices, contracts, tests, ship plan and security review |
+| [08 S1a test traceability](2026-12-03%2008%20S1a%20test%20traceability.md) | QA for slice S1a: which test proves which criterion and control, the open defects as `test.failing`, how the tests are built |
+| [09 S1b test traceability](2026-12-03%2009%20S1b%20test%20traceability.md) | QA for slice S1b: typed iFinder errors, abort, read classification, request id and baseline metrics; which test proves which criterion, the decisions taken, how the tests are built |
+| [09 Wide document id rule](2026-12-04%2009%20Wide%20document%20id%20rule.md) | The product owner's decision to accept ids with spaces, quotes and query syntax: the rule, the one escaping function, the iFinder source it copies, call sites, tests and open risks |
+| [10 S2 test traceability](2026-12-03%2010%20S2%20test%20traceability.md) | Slice S2: the profile routes E1 and E2, facets from `getconfiguration`, the gate and limiter; which test proves which acceptance line, what the iFinder source says, the decisions taken, how to continue |
+| [11 S3b test traceability](2026-12-03%2011%20S3b%20test%20traceability.md) | Slice S3b: the document search E3 (cursor, facets on page 1, hit view, `inProject`, timeout, abort, metrics); which test proves which acceptance line, what the iFinder source says, the decisions taken, open points |
+| [11 S5 test traceability](2026-12-03%2011%20S5%20test%20traceability.md) | Slice S5: batch add (E5, E6), the shared `Origin` check, D-4 quota weight at every site; which test proves which acceptance line, what the iFinder source says, the decisions taken, how to continue |
+| [12 S6c test traceability](2026-12-03%2012%20S6c%20test%20traceability.md) | Slice S6c (client): the review step, the add with outcome and Retry failed, Undo and "New", the one iFinder tab, the removal of the old pickers; which test proves which acceptance line, the decisions taken, what is left open |
+| [13 S6c real-server e2e](2026-12-10%2013%20S6c%20real-server%20e2e.md) | The real-server tier of S6c: the browser against the real server and an iFinder stand-in over HTTP (`npm run test:e2e:ifinder`); the stack, scenario → test, the decisions taken, how to continue |
+| [14 S7 test traceability](2026-12-10%2014%20S7%20test%20traceability.md) | Slice S7: a saved search with filters and sort (read path, cache key, soft check), the search review, "Keep this search" and "Edit search" in the browser, the removal of the old saved-search picker; which test proves which acceptance line and control, the decisions taken, what is left open |
+| [15 S8 test traceability](2026-12-12%2015%20S8%20test%20traceability.md) | Slice S8 (client): the folder facet as an ARIA tree (→ loads a folder once, Enter filters with or without a query, the "In: A › … › C" chip, hidden when iFinder cannot list folders); which test proves which acceptance line, the decisions taken, what the real-server suite still needs |
+| [16 Search screen polish](2026-12-12%2016%20Search%20screen%20polish.md) | UI/UX brief after the walkthrough review: one usage meter "Project limits" that fills to the binding quota and says near / full / over in words, and the result list as cards on a sunken list |
+| [17 Search screen polish test traceability](2026-12-12%2017%20Search%20screen%20polish%20test%20traceability.md) | The brief 16 implementation: which test proves which line, the decisions taken where the brief left a choice, how to run |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
@@ -70,7 +82,8 @@ project: *these N documents* or *this search, kept up to date*.
 ### 3.2 Principles every role agreed on
 
 1. **Same search as iFinder.** Same profile, same query, same hits in the same order and the same count as
-   the searchbar. This is an acceptance test, not an aspiration. If iHub shows other hits, users go back to
+   the searchbar. Since Q2 was answered (2026-12-10: iFinder inside an iHub chat), this is measured at the pilots
+   (plan 6.4), not an acceptance test. If iHub shows other hits, users go back to
    downloading (user pre-mortem #1).
 2. **The profile is the scope and is always visible.** "Search in: *Verträge (SharePoint)*"; a fixed
    profile shows as text with a lock, never hidden. The profile decides the facets.
@@ -170,7 +183,7 @@ owner: section 9, D-5.
 | Empty project: "Search iFinder" tile next to Upload and Web page | MVP |
 | Edit a saved search: opens the browser with query, profile and filters restored | MVP |
 | Smart-collection project → Add documents (same browser, collection mode) | MVP |
-| Chat answer source card → "Add to project…" (side panel, project chooser) | v1.1, the most valuable follow-up |
+| Chat answer source card → "Add to project…" (side panel, project chooser) | v1.1, the most valuable follow-up; planned as slice S12 after S7 (plan 5.2, 2026-12-10) |
 | iFinder searchbar hit menu → "Add to iHub project" | Later, needs the iFinder Apps team |
 
 ### 3.8 Expanding the folder tree
@@ -328,7 +341,7 @@ Merged from all six documents; the owner is who should answer.
 | # | Question | Owner |
 | --- | --- | --- |
 | Q1 | What does "a real browser" mean to you: a folder tree like a file explorer, or a full search with facets and multi-select? **Answered: both, and the folder tree is just one more facet.** | Product owner |
-| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? **Open: the product owner asked for more information (see below).** | Product owner |
+| Q2 | "Like in the app": the iFinder searchbar, or iFinder search inside an iHub chat app? **Answered by the product owner (2026-12-10): iFinder inside an iHub chat (reading b below).** Parity with the searchbar is no longer a GA criterion; the plan keeps the parity run as a measurement (plan O3, 6.4), and the main search stays on the public API (plan O4). | Product owner |
 | Q3 | Can iFinder offer a public profile configuration and a public tree facet? **Answered: rely on what exists today: `getconfiguration` and the calls behind the iFinder tools (`search` with `filter`, `returnFacets`, `sort`, `from`; `getFacetValues`; `discover`; `getMetadata`; `getContent`). The product owner will provide the call that expands the folder tree.** | iFinder Search / Apps team |
 | Q4 | Are document ids stable across moves, renames and re-indexing? **Answered: yes. When iFinder cannot keep an id, the document is deleted and comes back with a new one, so the old item shows "removed in iFinder".** | iFinder Core team |
 | Q5 | May iHub tell an adder that "4 of 6 members cannot open this"? **Answered: no impersonation for now; the fixed notice stays.** | Security, data protection officer |
@@ -383,8 +396,8 @@ iFinder's access control, so it needs a security review.
 | D-8 | Smart-collection projects get the normal profile picker (Q4 answered: ids are stable). | Each document is read in the profile it was added with. |
 | D-10 | **Yes:** the browser's iFinder routes go under `/api/integrations/ifinder/*` in release 1, answering `{ items }`. | No later breaking move; the chat and the search app use the same routes. |
 
-All decisions of this concept are now taken. Q2 ("like in the app") is the one question left open, and it does
-not block release 1: the concept already does both readings.
+All decisions of this concept are now taken (the implementation plan's O5 is still open, see its section 2.1). Q2 ("like in the app") was the last one; the product owner answered
+it on 2026-12-10 with reading (b), iFinder inside an iHub chat.
 
 ## 10. Conflicts between the roles and how they were resolved
 

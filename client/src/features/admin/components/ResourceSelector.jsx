@@ -147,7 +147,7 @@ function ResourceSelector({
                 className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
                   resource.isWildcard
                     ? 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300'
-                    : 'bg-blue-100 dark:bg-blue-900/50 text-blue-800 dark:text-blue-300'
+                    : 'bg-chip text-chip-fg'
                 }`}
               >
                 {resource.name}

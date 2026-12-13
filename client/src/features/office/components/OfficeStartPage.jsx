@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ChatHeader from './chat/ChatHeader';
+import AppCard from '../../../shared/components/AppCard';
 import ChatInput from '../../chat/components/ChatInput';
 import OfficeContextStrip from './chat/OfficeContextStrip';
 import OfficeChatRow from './chat-history/OfficeChatRow';
@@ -40,10 +41,6 @@ const LINK_CLASS = 'office-start-link text-indigo-600 hover:underline dark:text-
 /** Same look as the chat panel's starter prompts (OfficeChatPanel.jsx). */
 const STARTER_PROMPT_CLASS =
   'office-starter-prompt w-full text-left rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 transition-colors text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:hover:border-slate-600 dark:text-slate-200';
-
-/** An app shortcut row; colours match the compact AppCard the apps list uses. */
-const SHORTCUT_CLASS =
-  'office-start-shortcut border border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs transition-colors dark:border-slate-700 dark:bg-slate-800 dark:hover:border-slate-600';
 
 /**
  * The task pane's landing view — the Outlook counterpart of the web app's
@@ -368,44 +365,16 @@ function OfficeStartPage({
                 </div>
                 {shortcuts.length > 0 && (
                   <ul className="office-start-shortcuts">
-                    {shortcuts.map(app => {
-                      const name = getLocalizedContent(app.name, officeLocale) || app.id;
-                      const description = getLocalizedContent(app.description, officeLocale) || '';
-                      return (
-                        <li key={app.id}>
-                          <button
-                            type="button"
-                            onClick={() => onSelectApp(app)}
-                            className={SHORTCUT_CLASS}
-                            title={description || name}
-                          >
-                            <span
-                              className="office-start-shortcut-icon"
-                              style={{ backgroundColor: app.color || '#4f46e5' }}
-                              aria-hidden
-                            >
-                              <Icon name={app.icon} size="sm" />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="office-start-shortcut-name truncate text-slate-900 dark:text-slate-100">
-                                {name}
-                              </span>
-                              {description && (
-                                <span className="office-start-shortcut-desc truncate text-slate-500 dark:text-slate-400">
-                                  {description}
-                                </span>
-                              )}
-                            </span>
-                            <Icon
-                              name="chevron-right"
-                              size="sm"
-                              className="shrink-0 text-slate-400 dark:text-slate-500"
-                              aria-hidden
-                            />
-                          </button>
-                        </li>
-                      );
-                    })}
+                    {shortcuts.map(app => (
+                      <li key={app.id}>
+                        <AppCard
+                          app={app}
+                          variant="row"
+                          language={officeLocale}
+                          onSelect={onSelectApp}
+                        />
+                      </li>
+                    ))}
                   </ul>
                 )}
               </section>

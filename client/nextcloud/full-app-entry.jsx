@@ -11,6 +11,8 @@ import {
   useOfficeConfig
 } from '../src/features/office/contexts/OfficeConfigContext';
 import { EmbeddedHostProvider } from '../src/features/office/contexts/EmbeddedHostContext';
+import { fetchUIConfig } from '../src/api';
+import { loadEmbeddedTheme, markSurface } from '../src/shared/theme/loadThemeStylesheet';
 import OfficeLogin from '../src/features/office/components/OfficeLogin';
 import { installOfficeAuthInterceptor } from '../src/features/office/api/officeAuthBridge';
 import {
@@ -165,6 +167,11 @@ function EmbedRoot({ initialError }) {
   // the user's OAuth-issued access token, so the App sees an authenticated
   // user without going through cookie-based /login.
   installOfficeAuthInterceptor(config);
+
+  // Theme the login gate too: <App /> (with UIConfigProvider) mounts only
+  // after sign-in and then keeps these elements up to date.
+  markSurface('nextcloud');
+  void loadEmbeddedTheme(fetchUIConfig);
 
   // When the OAuth refresh flow fails, the interceptor calls the
   // session-expired callback. We use it to unmount the App and re-show

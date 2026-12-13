@@ -164,7 +164,7 @@ function LlmTimeoutsCard() {
             aria-expanded={open}
             aria-controls="llm-timeouts-body"
             onClick={() => setOpen(prev => !prev)}
-            className="ml-auto rounded-md px-3 py-1 text-sm font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+            className="ml-auto rounded-md px-3 py-1 text-sm font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/30 focus:outline-hidden focus:ring-2 focus:ring-action-ring"
           >
             {open
               ? t('admin.providers.timeouts.hide', 'Hide')

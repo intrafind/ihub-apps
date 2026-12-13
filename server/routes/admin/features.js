@@ -6,9 +6,27 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
-import { resolveFeatures, featureCategories, featureRegistry } from '../../featureRegistry.js';
+import { featureCategories, featureRegistry, resolveFeatures } from '../../featureRegistry.js';
+import { featureEnvOverrides } from '../../utils/configOverrides.js';
 import logger from '../../utils/logger.js';
 import { logAudit } from '../../services/AuditLogService.js';
+
+/**
+ * The admin's view of the features: the effective state (features.json with
+ * IHUB_FEATURES__* overrides), with `envForced` on a
+ * feature the server environment sets, which a save cannot change.
+ *
+ * @returns {{items: Object[], categories: Object}}
+ */
+function adminFeatureList() {
+  const forced = featureEnvOverrides();
+  return {
+    items: resolveFeatures(configCache.getFeatures()).map(feature =>
+      feature.id in forced ? { ...feature, envForced: true } : feature
+    ),
+    categories: featureCategories
+  };
+}
 
 export default function registerAdminFeaturesRoutes(app) {
   /**
@@ -16,7 +34,10 @@ export default function registerAdminFeaturesRoutes(app) {
    * /api/admin/features:
    *   get:
    *     summary: Get feature flags with metadata
-   *     description: Returns the resolved feature list with registry metadata and categories
+   *     description: |
+   *       Returns the effective feature list (features.json with IHUB_FEATURES__<ID>
+   *       environment overrides) with registry metadata and categories. A feature
+   *       the environment sets has `envForced: true`.
    *     tags:
    *       - Admin - Features
    *     security:
@@ -29,11 +50,7 @@ export default function registerAdminFeaturesRoutes(app) {
    *         description: Admin authentication required
    */
   app.get(buildServerPath('/api/admin/features'), adminAuth, (req, res) => {
-    const featureConfig = configCache.getFeatures();
-    res.json({
-      items: resolveFeatures(featureConfig),
-      categories: featureCategories
-    });
+    res.json(adminFeatureList());
   });
 
   /**
@@ -86,7 +103,7 @@ export default function registerAdminFeaturesRoutes(app) {
     // features.json is a sparse override map: no file means every flag is at
     // its registry default, so an absent one starts fresh. One that exists but
     // cannot be read makes `updateJson` throw rather than lose every override.
-    const { data: merged } = await configStore.updateJson('config/features.json', current => ({
+    await configStore.updateJson('config/features.json', current => ({
       ...(current && typeof current === 'object' && !Array.isArray(current) ? current : {}),
       ...updates
     }));
@@ -106,9 +123,7 @@ export default function registerAdminFeaturesRoutes(app) {
       resourceId: Object.keys(updates).join(','),
       summary: `Updated features: ${Object.keys(updates).join(', ')}`
     });
-    res.json({
-      items: resolveFeatures(merged),
-      categories: featureCategories
-    });
+    // The effective state, so a feature the environment forces shows as it is.
+    res.json(adminFeatureList());
   });
 }

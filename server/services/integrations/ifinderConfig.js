@@ -33,6 +33,31 @@ export const IFINDER_DEFAULT_ENDPOINTS = Object.freeze({
   facets: '/public-api/retrieval/api/v1/search-profiles/{profileId}/facets/{facetId}/_search'
 });
 
+/**
+ * The longest an interactive iFinder call may take (the project picker, the
+ * browser; plan 4.5): someone is waiting for the answer, and the client gives
+ * up after 30 seconds. A code constant, not a setting (D-9); tool and item
+ * reads keep the installation's `timeout`.
+ */
+export const IFINDER_INTERACTIVE_TIMEOUT_MS = 10000;
+
+/**
+ * The deadline of an interactive iFinder call: the installation's timeout,
+ * but at most {@link IFINDER_INTERACTIVE_TIMEOUT_MS}.
+ *
+ * @param {{timeout?: number}} [cfg] - The iFinder configuration; the installed one by default.
+ * @returns {number} milliseconds
+ *
+ * @example
+ * interactiveTimeoutMs({ timeout: 30000 }); // 10000
+ */
+export function interactiveTimeoutMs(cfg = getIFinderConfig()) {
+  const configured = Number(cfg?.timeout);
+  return Number.isFinite(configured) && configured > 0
+    ? Math.min(configured, IFINDER_INTERACTIVE_TIMEOUT_MS)
+    : IFINDER_INTERACTIVE_TIMEOUT_MS;
+}
+
 /** An installation of `integrations.json` by id, or null. */
 export function installedInstance(id, definitionId) {
   const installed = configCache.getIntegrations?.()?.data?.installed;
@@ -118,6 +143,14 @@ export function iFinderConfigFromInstance(instance) {
       audience: v.tokenExchangeAudience || '',
       scopeMap,
       extraScopes: stringList(v.tokenExchangeExtraScopes)
+    },
+    // The iFinder search page inside iHub: off unless an admin turns it on.
+    // `url` is where iFinder serves its web UI; empty means `baseUrl`.
+    searchUi: {
+      enabled: v.searchUiEnabled === true,
+      // Whose colours the search page shows: iHub's theme unless the admin keeps iFinder's.
+      colors: v.searchUiColors === 'ifinder' ? 'ifinder' : 'ihub',
+      url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : ''
     }
   };
 }
@@ -129,6 +162,28 @@ export function iFinderConfigFromInstance(instance) {
  */
 export function isIFinderConfigured(cfg = getIFinderConfig()) {
   return cfg?.enabled === true && typeof cfg.baseUrl === 'string' && cfg.baseUrl.trim() !== '';
+}
+
+/**
+ * Whether iHub shows iFinder's own search page: iFinder is usable and the
+ * admin turned the page on.
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {boolean}
+ */
+export function isIFinderSearchUiEnabled(cfg = getIFinderConfig()) {
+  return isIFinderConfigured(cfg) && cfg.searchUi?.enabled === true;
+}
+
+/**
+ * Where iFinder serves its web UI, without a trailing slash: the configured
+ * web UI address, else the iFinder base URL.
+ * @param {Object} [cfg] - `getIFinderConfig()`
+ * @returns {string}
+ */
+export function getIFinderSearchUiUrl(cfg = getIFinderConfig()) {
+  let url = (cfg.searchUi?.url || cfg.baseUrl || '').trim();
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  return url;
 }
 
 /**

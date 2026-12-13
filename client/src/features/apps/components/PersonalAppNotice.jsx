@@ -215,7 +215,7 @@ function PersonalAppNotice({ app }) {
           aria-expanded="false"
           aria-controls={detailsId}
           onClick={() => setCollapsed(false)}
-          className="flex w-full items-center gap-2 rounded-sm text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="flex w-full items-center gap-2 rounded-sm text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
         >
           <Icon name="information-circle" size="sm" className="flex-none" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">
@@ -250,7 +250,7 @@ function PersonalAppNotice({ app }) {
               <Link
                 to={`/apps/${encodeURIComponent(app.id)}/edit`}
                 data-testid="personal-app-view-offer"
-                className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+                className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring dark:text-blue-300"
               >
                 {t('userApps.notice.viewOffer')}
               </Link>
@@ -261,7 +261,7 @@ function PersonalAppNotice({ app }) {
               <button
                 type="button"
                 onClick={() => setShowInstructions(true)}
-                className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+                className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring dark:text-blue-300"
               >
                 {t('userApps.notice.showInstructions')}
               </button>
@@ -272,7 +272,7 @@ function PersonalAppNotice({ app }) {
               aria-expanded="true"
               aria-controls={detailsId}
               onClick={() => setCollapsed(true)}
-              className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300"
+              className="rounded-sm text-blue-800 underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring dark:text-blue-300"
             >
               {t('userApps.notice.collapse')}
             </button>

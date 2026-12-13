@@ -1,5 +1,168 @@
 # Features — Unreleased
 
+## Projects: search, filter and add many iFinder documents at once
+
+**For:** users · **Available:** on by default
+
+**Add documents → iFinder** is now a document browser. Search one of your iFinder search profiles
+or browse its folder tree, narrow the results with filters, preview a document, and tick as many as
+the project has room for, across pages and profiles. **Review and add** shows how many fit and, in a shared project, that
+each member's iFinder rights apply; one click links them all.
+
+- A document that could not be added is listed with the reason; **Retry failed** tries again.
+- After adding, a message offers **Undo** until you close it, and the new rows say **New**.
+- An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
+- Smart collections use the same browser, with all your search profiles.
+
+**Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
+
+## API: every response names its request
+
+**For:** developers · admins · **Available:** on by default
+
+Every response now carries an `X-Request-Id` header, and every error body carries the same id as
+`requestId`. Quote it when you report a problem: the server log and the audit log hold the same id
+for the request, so an admin finds what happened.
+
+- iHub creates the id itself. An `X-Request-Id` header sent by a client is not taken over.
+
+**Learn more:** [Error Responses](../../error-responses.md)
+
+## Telemetry: see how projects and the iFinder browser are used and where they fail
+
+**For:** admins · **Available:** when metrics export is on
+
+Projects count the items added and the reads that failed, with the reason
+(`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder browser counts its
+requests by outcome (`ihub.ifinder.browser.requests`) and their duration
+(`ihub.ifinder.browser.duration`). An admin sees whether
+users add iFinder content to projects, and whether a failed read comes from a missing grant, from
+iFinder, or from a timeout.
+
+**Learn more:** [Telemetry → Metrics](../../telemetry.md#metrics)
+
+## Projects: add up to 200 iFinder documents in one request
+
+**For:** developers · **Available:** on by default
+
+`POST /api/projects/{projectId}/items` and `POST /api/admin/projects/{id}/items` take
+`{ "items": [...] }` with up to 200 iFinder documents. iHub checks with iFinder, with the caller's
+rights, that each document exists, names it after its iFinder title, and adds what fits in one
+write.
+
+- The response lists the documents `added`, the ones the project held already (`alreadyMember`) and
+  the ones `skipped`, each with its reason: not found, a search profile the caller may not use, or
+  no room left.
+- One invalid entry refuses the whole batch with `400`, and nothing is written.
+
+**Learn more:** [Projects → API](../../projects.md#adding-ifinder-documents-in-one-request)
+
+## Projects: keep an iFinder search with its filters, and edit it in the browser
+
+**For:** users · admins · **Available:** on by default, where projects take saved iFinder searches
+
+In the iFinder browser, **Keep this search** keeps the search on screen, with its filters and its
+order, as one item that the project reads again each time it is asked. The review shows how many
+documents match now and the top 5, lets you choose how many of the best documents the project uses
+(20 by default, up to 100), and says how many items of the project the search counts as.
+
+- **Keep this search instead** in the review of selected documents keeps the search rather than the
+  documents.
+- The search is named after its filters and search profile, never after its query, because
+  everyone who can open the project sees item names. You can change the name before keeping it.
+- **Edit search** on the row of a saved search opens the browser with its search profile, query,
+  filters and order, and **Save search** changes the same item. Saving without a change changes
+  nothing. The **Edit** dialog of a saved search changes its name and **For the AI**.
+- Each time the project is used, the filters are checked against the search profile with the rights
+  of the person asking. A search whose filters no longer fit its profile is shown as unreadable
+  with that reason; it reads nothing until it is edited.
+- A date filter is kept as the dates it covered when the search was kept: "Last 30 days" does not
+  move along.
+- A saved search with filters needs this release to be read: after a downgrade to an older
+  release, such an item can no longer be read.
+
+**Learn more:** [Projects → Saved iFinder searches](../../projects.md#saved-ifinder-searches)
+
+## Projects: iFinder documents with unusual ids can be added
+
+**For:** users · **Available:** on by default
+
+Some iFinder sources give documents ids with spaces, quotes or brackets, such as Confluence Data
+Center or custom ids of the iFinder Indexing API. You can now add these documents to a project, read
+them in a chat and download them. Before, iHub refused many of them.
+
+- iHub sends each id to iFinder as one exact value, as iFinder does itself. It never matches other
+  documents.
+- Ids with `/` or over 100 characters also fit a smart collection.
+- Ids with a line break, another control character or an invisible character (such as a
+  zero-width space or a text-direction mark), ids of spaces only and ids over 1,024 characters are
+  still refused.
+- With iFinder 6.9 or older, the text of such a document may not be found. Details and the download
+  work.
+
+**Learn more:** [iFinder → Document ids](../../iFinder-Integration.md#document-ids)
+
+## Apps: new app cards, and Help in the account menu
+
+**For:** users · **Available:** on by default
+
+The apps page shows your apps as clearer cards. Each card shows the app's icon, its name and up to
+two lines of description, with the favourite star on the right. The cards sit in up to three
+columns. The Outlook add-in's app list uses the same card.
+
+- Click a card to start a chat in the app. The star still makes it a favourite.
+- **Help** in the account menu opens the user guide and the FAQ. You can search them and read
+  them without leaving iHub.
+
+**Learn more:** [User guide](../../user-guide.md#getting-help)
+
+## Projects: one meter shows the item and storage limits
+
+**For:** users · admins · **Available:** on by default
+
+A project's documents now show one meter, **Project limits**, instead of two bars. It reads, for
+example, **3 of 6 items · 212 B of 500 MB**. The bar fills up to whichever limit is closer.
+
+![The Project limits meter at 5 of 6 items and 152 B of 500 MB, with the warning "Nearly full: 1 item left"](../../assets/screenshots/releases/projects-limits-meter.png)
+
+- From 80 % a line under the meter says what this means. Examples are **Nearly full: 1 item
+  left** and **2 items over the limit**.
+- The add dialog shows the same meter. It counts the iFinder documents you pick, for example
+  **3 + 3 of 6 items**.
+- Screen readers hear the amounts and the state as one sentence.
+
+**Learn more:** [Projects → The Projects page](../../projects.md#the-projects-page)
+
+## Help for everyone who uses iHub, and a switch to turn it off
+
+**For:** admins · **Available:** on by default
+
+Everyone who uses iHub now finds **Help** in the account menu, not only administrators. Help shows
+the user guide and the FAQ of this version. Pages written for administrators stay in
+**Admin → Documentation**.
+
+If you do not want Help, turn it off under **Admin → Features → Help** (`help`). The menu item
+then disappears, and the Help page shows "not found".
+
+**Learn more:** [UI configuration](../../ui.md#help)
+
+## Embed: iHub inside iFinder follows iFinder's colours and keeps its chat panel
+
+**For:** admins · **Available:** on by default, with iFinder 6.10 or later
+
+iHub inside iFinder now looks like part of iFinder. It shows iFinder's colours and font, and
+follows every change of iFinder's styling without a reload. People also
+keep iHub's chat panel there, so they reach New chat, their apps and their recent chats again.
+
+- iHub takes colours only from the sites under **Admin → Integrations → iHub in another site**,
+  and only while **Allow sign-in when iHub is shown in another site** is on there.
+- If a colour would make text hard to read, iHub keeps its own colour for that part.
+- To keep iHub's own colours, switch off **Take the colours of the site that shows iHub**
+  (`embedAuth.hostTheme`). An iHub that is already open in iFinder picks this up when it loads
+  next.
+
+**Learn more:** [iHub inside iFinder](../../embed-mode.md#ihub-inside-ifinder-hosted-mode-and-colours)
+
 ## Outlook add-in: the bundled Office.js copy now gets updates
 
 **For:** admins · **Available:** on by default
@@ -14,3 +177,52 @@ frozen at an old version and never received fixes.
 - The other Office.js sources work as before.
 
 **Learn more:** [Outlook add-in](../../outlook-add-in.md#networks-that-block-microsofts-cdn)
+
+## Integrations: iFinder's search page inside iHub
+
+**For:** admins · **Available:** off by default
+
+Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
+iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
+groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search
+page, with the results and the iAssistant, next to the iHub sidebar.
+
+- iHub signs users in to iFinder. There is no second sign-in.
+- The page comes from your iFinder server, so it always matches your iFinder version.
+- The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
+  iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.
+- iFinder must allow iHub's address: add it to `searchbar.api.cors.whitelist` in iFinder.
+- iFinder must accept iHub's tokens from the browser: turn on its OAuth2 resource server. If the
+  iFinder tools work with *JWT signed by iHub*, it is on already.
+
+**Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
+
+## Deployment: switch features on or off with environment variables
+
+**For:** operators · **Available:** on by default
+
+You can now switch a feature on or off for a deployment with an environment variable, for example
+`IHUB_FEATURES__TOOLS=false`. The variable wins over **Admin → Features**, so a Docker or
+Kubernetes setup keeps the same features after every restart.
+
+- Write the feature id in upper case with underscores. Use `true` or `false` (also `1`/`0`,
+  `on`/`off`, `yes`/`no`); iHub ignores any other value and logs a warning.
+- **Admin → Features** shows such a feature with the label **Set by the server**, and its switch
+  cannot be changed there.
+
+**Learn more:** [Environment variables](../../environment-variables.md#features)
+
+## Telemetry: a new metric shows which look and theme the UI uses
+
+**For:** operators · **Available:** on by default
+
+When telemetry is on, iHub now exports the gauge `ihub.ui.theme`. It tells you which look your
+users see and whether an admin changed the theme colours. Its value is always 1.
+
+- The label `ui.look` is `intrafind` or `classic`. The label `ui.theme_source` is `default`,
+  `custom`, `imported`, `synced` or `host`.
+- Every worker exports the same value. Take the `max` across workers, for example
+  `max without (cluster_worker_id) (ihub_ui_theme)` in Prometheus.
+- No colour value or CSS is exported.
+
+**Learn more:** [Telemetry](../../telemetry.md#ui-theme)

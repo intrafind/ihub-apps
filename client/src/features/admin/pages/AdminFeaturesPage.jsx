@@ -241,6 +241,11 @@ function AdminFeaturesPage() {
                                 {t('admin.features.preview', 'Preview')}
                               </Badge>
                             )}
+                            {feature.envForced && (
+                              <Badge tone="neutral" shape="rounded">
+                                {t('admin.features.envForced', 'Set by the server')}
+                              </Badge>
+                            )}
                           </div>
                           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                             {getLocalizedContent(feature.description, lang)}
@@ -250,6 +255,7 @@ function AdminFeaturesPage() {
                           checked={feature.enabled}
                           onChange={() => handleToggle(feature.id, feature.enabled)}
                           aria-labelledby={`feature-name-${feature.id}`}
+                          disabled={feature.envForced === true}
                         />
                       </div>
                       {feature.id === APP_GENERATOR_FEATURE && draftModel && (

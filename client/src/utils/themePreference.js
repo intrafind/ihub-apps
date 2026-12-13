@@ -21,9 +21,18 @@ export const DARK_MODE_STORAGE_KEY = 'ih-dark-mode';
 export const VALID_MODES = new Set(['auto', 'light', 'dark']);
 
 /**
+ * The `mode` value of the hosted mode: iHub inside a product of the same family (iFinder), which
+ * brings its own app bar. In embed mode it hides iHub's header, brand and account controls and
+ * keeps the chat panel (`integrationSettings.js`, `Layout.jsx`); as a colour scheme it means light,
+ * unless the host's theme message asks for another one (`features/embed/hostThemeBridge.js`).
+ */
+export const HOSTED_MODE = 'family';
+
+/**
  * Validate a `mode` URL parameter.
  * @param {string|null|undefined} value - The raw parameter value.
- * @returns {'auto'|'light'|'dark'|null} The mode, or null when the value is not one.
+ * @returns {'auto'|'light'|'dark'|null} The colour scheme, or null when the value is not one.
+ *   `family` (the hosted mode, {@link HOSTED_MODE}) is the light scheme.
  */
 export function parseModeParam(value) {
   if (typeof value !== 'string') return null;
@@ -36,9 +45,20 @@ export function parseModeParam(value) {
       return 'light';
     case 'dark':
       return 'dark';
+    case HOSTED_MODE:
+      return 'light';
     default:
       return null;
   }
+}
+
+/**
+ * Whether a `mode` URL parameter asks for the hosted mode (`family`).
+ * @param {string|null|undefined} value - The raw parameter value.
+ * @returns {boolean}
+ */
+export function isHostedModeParam(value) {
+  return typeof value === 'string' && value.trim().toLowerCase() === HOSTED_MODE;
 }
 
 /**

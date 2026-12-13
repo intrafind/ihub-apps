@@ -537,7 +537,7 @@ function AdminArtifactsPage() {
                 type="button"
                 onClick={addHost}
                 disabled={!newHost.trim()}
-                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-action hover:bg-action-hover disabled:bg-gray-400 disabled:cursor-not-allowed"
               >
                 <Icon name="PlusIcon" className="w-4 h-4 mr-1" />
                 {t('admin.artifacts.hosts.addButton', 'Add')}

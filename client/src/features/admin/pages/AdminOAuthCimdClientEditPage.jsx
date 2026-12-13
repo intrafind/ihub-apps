@@ -161,7 +161,7 @@ function AdminOAuthCimdClientEditPage() {
             type="checkbox"
             checked={form[field] === null}
             onChange={e => toggleInherit(field, e.target.checked)}
-            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+            className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
           />
           {t('admin.auth.oauth.cimd.inherit', 'Inherit the global default')}
         </label>
@@ -200,7 +200,7 @@ function AdminOAuthCimdClientEditPage() {
             type="checkbox"
             checked={form[field] === null}
             onChange={e => toggleInherit(field, e.target.checked)}
-            className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+            className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
           />
           {t('admin.auth.oauth.cimd.inherit', 'Inherit the global default')}
         </label>
@@ -398,7 +398,7 @@ function AdminOAuthCimdClientEditPage() {
                       e.target.checked ? null : client?.effective?.tokenExpirationMinutes || 60
                     )
                   }
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded-sm"
+                  className="h-4 w-4 text-blue-600 focus:ring-action-ring border-gray-300 rounded-sm"
                 />
                 {t('admin.auth.oauth.cimd.inherit', 'Inherit the global default')}
               </label>

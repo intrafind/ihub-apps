@@ -85,6 +85,16 @@ Full rules: `docs/observability-guidelines.md` (use the `observability-design` s
 - Privacy: no prompts, completions, queries, tool arguments, titles, file names, URL queries, clear-text identities, secrets or raw provider error messages on any span, metric or log line. Content only through the opt-in content events.
 - Tests assert the labels/attributes and the privacy default; new signals go into the reference in `docs/telemetry.md`.
 
+### Show the Change in the PR ⚠️
+
+Full how-to: `docs/walkthroughs.md`; the PR body section: `pr-handling-guidelines` skill. Short form:
+
+- Every PR that changes what a user or admin sees adds or updates a walkthrough journey under `tests/walkthrough/` (`*.walkthrough.js`, built on `tests/walkthrough/kit.js`). A PR with nothing visible says so in one line instead.
+- CI (`.github/workflows/walkthrough.yml`) plays it and publishes the screens and, for a flow of more than one step, a captioned video as the PR's workflow artifact `walkthrough-pr-<number>`. Nothing is committed.
+- Looks: light desktop always; phone (390×844) when the layout changes; dark and German when colours or texts change.
+- The PR body gets a "Screens and video" section: the run link and artifact name, one line per screen, the video's chapters.
+- Look at your own screens (`npm run test:walkthrough -- <file>`, then open the PNGs) before asking for review, and fix what you see: cut-off text, overlaps, untranslated strings, a wrong state.
+
 ### Breaking Changes
 
 **Always ask the user before implementing backward compatibility shims.** Describe what breaks (endpoints, fields, data shapes), let them choose compat vs clean break. Never silently add compat wrappers or deprecated re-exports.

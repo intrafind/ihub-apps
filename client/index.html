@@ -52,6 +52,8 @@
           'chats',
           'tasks',
           'projects',
+          'search',
+          'help',
           'share',
           'artifacts',
           'settings',
@@ -102,8 +104,9 @@
       })();
     </script>
     <script data-theme-prepaint>
-      // Apply the saved light/dark theme before the first paint, so a dark-mode user never sees
-      // a white flash (or a light "Checking authentication..." screen) on a cold load.
+      // Apply the saved light/dark theme and look before the first paint, so a dark-mode user
+      // never sees a white flash (or a light "Checking authentication..." screen) on a cold load,
+      // and an IntraFind page never paints indigo first.
       // Mirrors resolveIsDark(getStoredPreference()) in client/src/utils/themePreference.js;
       // tests/unit/client/theme-prepaint-sync.test.jsx keeps the two in step.
       // Embeds (`embed` or `mode` in the URL, or a framed tab flagged as an embed) are left to
@@ -133,6 +136,24 @@
             document.documentElement.setAttribute('data-theme', 'dark');
             document.documentElement.classList.add('dark');
           }
+          // The look of the last visit (utils/look.js getStoredLook), so an IntraFind page never
+          // paints Classic first.
+          var look = null;
+          try {
+            look = localStorage.getItem('ih-look');
+          } catch (e) {
+            // localStorage may be unavailable; the app applies the look once its config loads.
+          }
+          // The server writes the look into <html data-look> (production); the cache is for
+          // the dev server, which serves this file as it is.
+          // Without a valid cached look, the default look (shared/looks.js FALLBACK_LOOK).
+          var served = document.documentElement.getAttribute('data-look');
+          if (!served) {
+            document.documentElement.setAttribute(
+              'data-look',
+              look === 'intrafind' || look === 'classic' ? look : 'intrafind'
+            );
+          }
         } catch (e) {
           // Never block the page: the app applies the theme again before its first render.
         }
@@ -144,27 +165,40 @@
     <title>iHub Apps</title>
     <!-- Import local font -->
     <link rel="stylesheet" href="./fonts/Inter Web/inter.css" />
+    <!-- Lato for the IntraFind look; a browser fetches a face only when a page uses it. -->
+    <link rel="stylesheet" href="./fonts/Lato/lato.css" />
+    <script data-theme-stylesheet>
+      // Customer theme variables (/api/theme.css), loaded at once so customer colours never
+      // flash. The app moves this link behind its own CSS (shared/theme/loadThemeStylesheet.js).
+      // Added by a script, not as a <link> in the markup: the browser's preload scanner fetches
+      // a markup link before the <base> above exists, so under a path prefix a cold load of
+      // /ihub/admin/apps/new asked /ihub/admin/apps/api/theme.css (a 404). Created here, the
+      // relative URL resolves against the <base>; `blocking=render` keeps it render-blocking.
+      (function () {
+        var link = document.createElement('link');
+        link.id = 'ih-theme-css';
+        link.rel = 'stylesheet';
+        link.setAttribute('blocking', 'render');
+        link.setAttribute('href', 'api/theme.css');
+        document.head.appendChild(link);
+      })();
+    </script>
     <style>
-      /* Fallback font settings */
+      /* Body font from the design token (client/src/styles/tokens.css,
+         styles/looks/intrafind.css), so a look or a customer theme can change
+         it; the fallback covers the moment before the app CSS has loaded. */
       body {
-        font-family:
+        font-family: var(
+          --if-font-sans,
+          'Inter var',
           'Inter',
           -apple-system,
           BlinkMacSystemFont,
           'Segoe UI',
           Roboto,
-          Oxygen,
-          Ubuntu,
-          Cantarell,
-          'Open Sans',
           'Helvetica Neue',
-          sans-serif;
-      }
-      /* Support for variable fonts if available */
-      @supports (font-variation-settings: normal) {
-        body {
-          font-family: 'Inter var', sans-serif;
-        }
+          sans-serif
+        );
       }
     </style>
   </head>

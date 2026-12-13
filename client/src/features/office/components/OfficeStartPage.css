@@ -93,7 +93,7 @@
 }
 
 .office-start-heading {
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -134,7 +134,7 @@
 
 .office-start-shortcut-desc {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 .office-start-status {
@@ -159,6 +159,16 @@
   .office-start-shortcut-icon {
     width: 1.75rem;
     height: 1.75rem;
+  }
+
+  /* The shared app card's row (AppCard variant="row") in the shortcuts. */
+  .office-start-shortcuts .app-card-desc {
+    display: none;
+  }
+
+  .office-start-shortcuts .app-card {
+    gap: 0.5rem;
+    padding: 0.375rem 0.5rem;
   }
 }
 

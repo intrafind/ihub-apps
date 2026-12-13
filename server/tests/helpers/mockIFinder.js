@@ -24,6 +24,9 @@
  *  - failures can be injected: a status for every write (`writeStatus`), a write
  *    that is applied for the first N documents and then fails (`failAfter`), and
  *    one that is applied but whose answer is lost (`dropAnswer`).
+ *  - the configuration action (`/internal-api/v2/search?action=getconfiguration`)
+ *    lists the search profiles set with `setSearchProfiles(ids)`; without them it
+ *    answers 404, so the user's profile list cannot be read (the default).
  *
  * Every request is recorded in `requests`, so a test can say what was asked,
  * with which principal and scope, and that nothing was asked at all.
@@ -36,9 +39,11 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
+import { idsOfQuery } from './ifinderIdQuery.js';
 
 const COLLECTIONS = '/public-api/smart-collections/api/v1/smart-collections';
 const RETRIEVAL = '/public-api/retrieval/api/v1/search-profiles/';
+const CONFIGURATION = '/internal-api/v2/search';
 
 /** A self-signed certificate for `127.0.0.1` and `localhost`, or null without openssl. */
 export function selfSignedCertificate() {
@@ -137,6 +142,11 @@ export async function startMockIFinder({ tls } = {}) {
     afterWrite: null,
     /** Ids handed out by create, in order; random UUIDs when empty. */
     nextIds: [],
+    /**
+     * The search profile ids the configuration action lists for every user, or
+     * null to answer it with 404, so the user's list cannot be read.
+     */
+    searchProfiles: null,
     requests: []
   };
 
@@ -307,25 +317,48 @@ export async function startMockIFinder({ tls } = {}) {
           : send(res, 200, collection);
       }
 
+      // The configuration action of the internal search API: the user's search profiles.
+      if (url.pathname === CONFIGURATION && url.searchParams.get('action') === 'getconfiguration') {
+        if (!state.searchProfiles) return send(res, 404);
+        return send(res, 200, {
+          results: [
+            {
+              sources: state.searchProfiles.map(id => ({
+                value: Buffer.from(id, 'utf8').toString('base64'),
+                name: id
+              }))
+            }
+          ]
+        });
+      }
+
       if (url.pathname.startsWith(RETRIEVAL)) {
         const rest = url.pathname.slice(RETRIEVAL.length).split('/');
         if (rest[1] === '_search' && req.method === 'POST') {
           const query = String(entry.body?.query?.query || '');
           // A free-text query (the document picker) matches titles and content; an
-          // id query (`_id:"a" OR _id:"b"`) names the documents asked for.
-          const ids = query.includes('_id:')
-            ? [...query.matchAll(/_id:"([^"]+)"/g)].map(match => match[1])
-            : [...state.documents.entries()]
-                .filter(([, document]) =>
-                  query
-                    .toLowerCase()
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .every(term =>
-                      `${document.title} ${document.content}`.toLowerCase().includes(term)
-                    )
+          // id query (`_id:"a" OR _id:"b\-c"`) names the documents asked for, read
+          // as iFinder's parser reads it (`ifinderIdQuery.js`). An id query that
+          // does not parse is what an id breaking out of its phrase looks like:
+          // it is answered as iFinder answers an injected `*:*`, with every
+          // document, so a test sees the widening (`entry.widened`).
+          const asked = query.includes('_id:') ? idsOfQuery(query) : null;
+          if (query.includes('_id:') && !asked) entry.widened = true;
+          let ids;
+          if (asked) {
+            ids = asked;
+          } else if (entry.widened) {
+            ids = [...state.documents.keys()];
+          } else {
+            const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+            ids = [...state.documents.entries()]
+              .filter(([, document]) =>
+                terms.every(term =>
+                  `${document.title} ${document.content}`.toLowerCase().includes(term)
                 )
-                .map(([id]) => id);
+              )
+              .map(([id]) => id);
+          }
           entry.ids = ids;
           const size = Number(url.searchParams.get('size') ?? 10);
           const hits = ids
@@ -343,10 +376,11 @@ export async function startMockIFinder({ tls } = {}) {
           return send(res, 200, { results: hits, metadata: { total_hits: hits.length, took: 1 } });
         }
         if (rest[1] === 'docs' && req.method === 'GET') {
-          const document = visibleTo(decodeURIComponent(rest[2]), sub);
+          const id = decodeURIComponent(rest[2]);
+          const document = visibleTo(id, sub);
           if (!document) return send(res, 404);
           return send(res, 200, {
-            document: { id: rest[2], title: document.title, content: document.content },
+            document: { id, title: document.title, content: document.content },
             metadata: { took: 1 }
           });
         }
@@ -386,6 +420,11 @@ export async function startMockIFinder({ tls } = {}) {
       state.listLag = false;
       state.listSnapshot = null;
       state.nextIds.length = 0;
+      state.searchProfiles = null;
+    },
+    /** List these search profile ids for every user; null makes the list unreadable (404). */
+    setSearchProfiles(ids) {
+      state.searchProfiles = ids ? [...ids] : null;
     },
     /** Make the list show what is stored now (the index refresh). */
     refreshIndex() {
