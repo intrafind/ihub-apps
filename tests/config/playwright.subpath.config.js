@@ -7,7 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
  * The route crawl, the short-link checks (admin-subpath-links.spec.js), the
  * "New app" page and the app editor (app-builder-subpath.spec.js), the pages
  * of personal apps (user-apps-subpath.spec.js), the Activity page
- * (activity-subpath.spec.js) and the
+ * (activity-subpath.spec.js), the iFinder browser's keyboard flow on a
+ * project page (ifinder-browser.spec.js) and the
  * opt-in connect flow (`CONNECT_E2E=1`, #3752), against a
  * deployment on a path prefix (`/ihub`): the production
  * build behind a proxy that adds `X-Forwarded-Prefix`, see subpath-server.mjs.
@@ -29,6 +30,7 @@ export default defineConfig({
     'app-builder-subpath.spec.js',
     'user-apps-subpath.spec.js',
     'activity-subpath.spec.js',
+    'ifinder-browser.spec.js',
     'integration-connect.spec.js'
   ],
   forbidOnly: !!process.env.CI,

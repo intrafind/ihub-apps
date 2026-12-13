@@ -219,6 +219,51 @@ describe('configuration store: preserved read and write semantics', () => {
     });
   });
 
+  describe('a missing file is reported without the id a caller asked for', () => {
+    /** The meta of the debug lines that report a missing file while `fn` runs. */
+    async function missLines(fn) {
+      const lines = [];
+      const original = logger.debug;
+      logger.debug = (message, meta) => {
+        if (message === 'Configuration file not available') lines.push(meta);
+      };
+      try {
+        await fn();
+      } finally {
+        logger.debug = original;
+      }
+      return lines;
+    }
+
+    it("names the directory of a per-entity file, never the file: the id may be a caller's (an E3 projectId)", async () => {
+      const sentinel = 'zq-sentinel-project-5d2e';
+      const lines = await missLines(async () => {
+        assert.equal(await configStore.readJson(`projects/${sentinel}.json`), null);
+        assert.equal(await configStore.readJson(`apps/${sentinel}.json`), null);
+        assert.equal(await configStore.readJson(`agents/profiles/${sentinel}.json`), null);
+        // An id the store would not take as a key is no exception.
+        assert.equal(await configStore.readJson(`projects/${sentinel}..x.json`), null);
+      });
+      assert.ok(lines.length >= 4, 'every miss is still reported');
+      assert.equal(JSON.stringify(lines).includes(sentinel), false);
+      assert.deepEqual([...new Set(lines.map(meta => meta.path))].sort(), [
+        'agents/profiles/',
+        'apps/',
+        'projects/'
+      ]);
+    });
+
+    it('names a missing global configuration file by its path, which no caller chooses', async () => {
+      const lines = await missLines(async () => {
+        assert.equal(await configStore.readJson('config/never-written-either.json'), null);
+      });
+      assert.deepEqual(
+        lines.map(meta => meta.path),
+        ['config/never-written-either.json']
+      );
+    });
+  });
+
   describe('a corrupt file is distinguishable from an absent one', () => {
     // `readJson` folds missing, unreadable and malformed into one null, which
     // is right for the boot path and destructive on a read-modify-write: a

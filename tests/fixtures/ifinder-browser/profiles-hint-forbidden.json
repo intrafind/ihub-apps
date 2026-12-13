@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "id": "contracts",
+      "name": "contracts",
+      "isDefault": true
+    },
+    {
+      "id": "offers",
+      "name": "offers",
+      "isDefault": false
+    },
+    {
+      "id": "intranet",
+      "name": "intranet",
+      "isDefault": false
+    }
+  ],
+  "defaultProfile": "contracts",
+  "fixed": false,
+  "hint": "forbidden",
+  "capabilities": {
+    "tree": true
+  },
+  "source": "configured-default"
+}

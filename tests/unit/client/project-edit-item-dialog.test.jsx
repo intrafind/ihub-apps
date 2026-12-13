@@ -43,6 +43,21 @@ describe('EditItemDialog', () => {
     expect(screen.queryByTestId('link-picker')).not.toBeInTheDocument();
   });
 
+  it('edits a saved iFinder search for its name and For the AI only: its search is edited in the browser (S7)', async () => {
+    const search = {
+      id: 'i3',
+      name: 'Contracts in PDF',
+      kind: 'ifinder-query',
+      ref: { query: '*', searchProfile: 'contracts', filters: [{ facet: 'a', values: ['x'] }] }
+    };
+    const onSave = jest.fn().mockResolvedValue(undefined);
+    render(<EditItemDialog item={search} api={api} onClose={jest.fn()} onSave={onSave} />);
+    expect(screen.queryByTestId('link-picker')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'PDF contracts' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ name: 'PDF contracts' }));
+  });
+
   it('shows the link pickers for a link item', () => {
     const link = { id: 'i2', name: 'Site', kind: 'url', ref: { url: 'https://a.example' } };
     render(<EditItemDialog item={link} api={api} onClose={jest.fn()} onSave={jest.fn()} />);
@@ -85,6 +100,21 @@ describe('ProjectItemsTable', () => {
     render(<ProjectItemsTable items={[upload]} kinds={[]} onEdit={jest.fn()} />);
     expect(screen.queryByText('For the AI')).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('offers "Edit search" for a saved iFinder search only, and not on a read-only list (S7)', () => {
+    const search = { id: 's1', name: 'Contracts', kind: 'ifinder-query', status: 'ready', ref: {} };
+    const onEditSearch = jest.fn();
+    const { unmount } = render(
+      <ProjectItemsTable items={[upload, search]} kinds={[]} onEditSearch={onEditSearch} />
+    );
+    const buttons = screen.getAllByRole('button', { name: 'Edit search' });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onEditSearch).toHaveBeenCalledWith(search);
+    unmount();
+    render(<ProjectItemsTable items={[search]} kinds={[]} onEditSearch={onEditSearch} readOnly />);
+    expect(screen.queryByRole('button', { name: 'Edit search' })).not.toBeInTheDocument();
   });
 
   it('marks a pinned or Not for AI item in its name cell', () => {

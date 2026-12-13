@@ -54,6 +54,12 @@ const { getProjectRepository } = await import('../services/projects/ProjectRepos
 const { auditItemName } = await import('../services/projects/projectAudit.js');
 const { resolveToolSearchProfile } =
   await import('../services/integrations/scopes/iFinderScopes.js');
+const { default: browserRouter } = await import('../routes/integrations/ifinderBrowser.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+const { startBrowserApp, post } = await import('./helpers/ifinderBrowserApp.js');
+const browser = await startBrowserApp({ router: browserRouter, errorHandler, users: { ada: ADA } });
+/** A search of the iFinder browser (E3) as Ada; it replaced the project picker (S6c). */
+const browserSearch = q => post(browser.url, '/documents/_search', { q }, { 'x-test-user': 'ada' });
 
 // --- the stand-in iFinder -----------------------------------------------------
 
@@ -132,7 +138,6 @@ function leaks() {
 }
 
 const route = {
-  search: h.handlersFor('get', '/api/projects/pickers/ifinder/search'),
   create: h.handlersFor('post', '/api/projects'),
   addItem: h.handlersFor('post', '/api/projects/:projectId/items')
 };
@@ -147,6 +152,7 @@ beforeAll(() => {
 
 afterAll(async () => {
   stopObserving?.();
+  await browser.close();
   for (const level of LEVELS) logger[level] = originalLogger[level];
   server.closeAllConnections?.();
   await new Promise(resolve => server.close(resolve));
@@ -189,9 +195,9 @@ async function projectWithSavedSearch() {
 }
 
 describe('Given a sentinel query, when a search succeeds, fails with 400 and fails with 500, and a saved search misses, then no log record at any level, no progress event and no error `detail` contains the sentinel', () => {
-  test('a search that succeeds, through the picker and the iFinder service', async () => {
-    const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
-    expect(picked.statusCode).toBe(200);
+  test('a search that succeeds, through the iFinder browser and the iFinder service', async () => {
+    const picked = await browserSearch(QUERY_SENTINEL);
+    expect(picked.status).toBe(200);
     expect(picked.body.items).toHaveLength(1);
 
     const found = await iFinderService.search({
@@ -210,8 +216,8 @@ describe('Given a sentinel query, when a search succeeds, fails with 400 and fai
     'a search iFinder answers with %i and a body echoing the terms',
     async status => {
       searchMode = status;
-      const picked = await h.drive(route.search, { user: ADA, query: { q: QUERY_SENTINEL } });
-      expect(picked.statusCode).toBeGreaterThanOrEqual(400);
+      const picked = await browserSearch(QUERY_SENTINEL);
+      expect(picked.status).toBeGreaterThanOrEqual(400);
       expect(sentinelsIn(picked.body)).toEqual([]);
       expect(sentinelsIn(picked.body.detail)).toEqual([]);
 
