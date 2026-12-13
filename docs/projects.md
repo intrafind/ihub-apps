@@ -602,17 +602,22 @@ affected.
   of its text). It also names the context window a model needs to load the project in full. The
   numbers are an estimate; the real decision of a request is made against the model in use.
   User projects have the same button on their page (`POST /api/projects/:projectId/estimate`).
-  - **The budget** is what a request with the platform's **default model** (the enabled model
-    marked as default) may load in full: 40 % of that model's context window, but never more than
-    the platform limit `loadAllMaxTokens` (50,000 tokens by default). The panel says which of the
-    two set it: "21 % of the 51.2K tokens GPT-5 (the default model) loads in full", or "21 % of the
-    50.0K tokens a prompt may load in full (platform limit)". Without a default model, or when the
-    default model states no context window, the platform limit is the budget. An app that uses
-    another model gets that model's budget in a chat.
+  - **The budget** is what a request with the **default model** may load in full: 40 % of that
+    model's context window, and never more than the platform limit `loadAllMaxTokens` when an
+    admin set one (there is none by default). The admin estimate takes the platform's default
+    model (the enabled model marked as default). The user estimate takes a model the user may use:
+    the permitted model marked as default, else the first permitted model, as a chat without a
+    model of its own does; never a model the user's groups exclude. The panel says what set the
+    budget: "21 % of the 51.2K tokens GPT-5 (the default model) loads in full", "21 % of the 50.0K
+    tokens a prompt may load in full (platform limit)", or, without a model with a known context
+    window and without a platform limit, "21 % of the 50.0K tokens assumed for a prompt (no model
+    with a known context window)". An app that uses another model gets that model's budget in a
+    chat.
   - The response carries the budget as `budgetTokens`, the model it was computed with as
     `budgetModel` (`{ id, name, contextWindow }`, `null` without one; `name` is the model's name
-    object, as the model list serves it) and the bound that won as `budgetLimitedBy` (`model` or
-    `platform`).
+    object, as the model list serves it) and the bound that won as `budgetLimitedBy`: `model` (40 %
+    of the window), `platform` (the admin's limit, below 40 % of the window or without a known
+    window) or `fallback` (no model or no context window, and no limit: 50,000 tokens assumed).
 - The name of a project on **Admin → Projects** (or **Edit project** in the list) opens its page
   (`/admin/projects/:id`). There is no separate read-only view and edit mode: on the same page you
   add, preview, refresh, move and remove items, and set each document's **For the AI** mode
@@ -707,8 +712,11 @@ reported with `mode: "pinned"`.
 For every request the server plans each project in scope, in this order: the chat's own project,
 the app's links, projects attached to the chat, the workflow's links.
 
-- The **budget** is `min(platform.projects.loadAllMaxTokens, 40 % of the model's context window)`,
-  50,000 tokens by default. Projects spend it in that order.
+- The **budget** is 40 % of the model's context window: 80,000 tokens for a 200,000-token
+  window, 400,000 for a 1,000,000-token window. When an admin sets
+  `platform.projects.loadAllMaxTokens`, the budget is never more than that (`min(loadAllMaxTokens,
+  40 % of the window)`); there is no such limit by default. A model that states no context window
+  gets the limit when one is set, else 50,000 tokens. Projects spend the budget in that order.
 - `context`: every usable document goes into the prompt.
 - `tools`: only pinned documents go into the prompt; the model searches the rest.
 - `relevant`: the pinned documents plus the sections of the other documents that best match the
@@ -762,8 +770,9 @@ that `knowledge_search` uses, the text kept **verbatim**, and no model call.
 
 Excerpts depend on the question, so the system prompt of a project that does not fit changes from
 turn to turn. A model provider's prompt cache then misses on those turns, and the first call of a
-turn can carry up to half of the budget in excerpts. Lower `projects.loadAllMaxTokens` to spend
-less per turn. There is no setting to switch excerpts off.
+turn can carry up to half of the budget in excerpts. Set `projects.loadAllMaxTokens` (Admin →
+Projects → Project settings, **Most tokens loaded in full per request**) to spend less per turn.
+There is no setting to switch excerpts off.
 
 ### The knowledge tools
 
@@ -975,6 +984,13 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    reads, for example, **37 documents in Hosting**. Counts include subfolders. The chosen folder is
    a chip such as **In: SharePoint › … › Hosting**; remove the chip to leave the folder. When iFinder
    cannot list the folders, the group is not shown and the other filters work as before.
+   A filter group with a ticked value, such as **File type**, shows **Include · Exclude** beside
+   its name. **Exclude** leaves the ticked values out instead: the results drop every PDF, and the
+   chip reads **File type: not PDF**. The switch is for the whole group (one group either keeps
+   or leaves out its ticked values), it is one stop for Tab and the arrow keys choose, and screen
+   readers hear the change. Unticking the last value removes the filter and the group includes
+   again. A saved search keeps the choice, its offered name says **without PDF**, and **Edit
+   search** shows the group on Exclude. Folder and date groups have no Exclude.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has
@@ -1557,7 +1573,6 @@ would go past it.
       "allowCatalog": false
     },
     "retentionDays": 0,
-    "loadAllMaxTokens": 50000,
     "refreshTtl": 604800,
     "kinds": {},
     "encryption": { "keyProvider": "local-file" },
@@ -1582,7 +1597,7 @@ would go past it.
 | `sharing.allowEveryone`     | `false`             | Users may share with everyone signed in.                                                                 |
 | `sharing.allowCatalog`      | `false`             | Owners and editors may publish projects to the catalog. Off hides published projects again.              |
 | `retentionDays`             | `0`                 | Days without activity after which a user project is deleted; 0 keeps them.                               |
-| `loadAllMaxTokens`          | `50000`             | Upper bound of the load-all budget (also capped at 40 % of the model's context window).                  |
+| `loadAllMaxTokens`          | none                | Upper bound of the load-all budget, in tokens. Absent or empty: no limit, the budget is 40 % of the model's context window (50,000 tokens for a model without a known window). Set it, for example to `50000`, to cap the tokens a request loads in full with every model. **Admin → Projects → Project settings** (empty removes it). |
 | `knowledgeModes`            | all five            | The [knowledge modes](#knowledge-modes) users may choose for a project: a list of `auto`, `context`, `relevant`, `tools`, `pinned`; `auto` is always offered. **Admin → Projects → Project settings**. |
 | `refreshTtl`                | `604800` (7 days)   | How long a file from a website is kept before it is downloaded again, and how long a web page's read is cached: seconds (900 to 31536000) or `"never"`. Projects and items may set their own (see [Refresh](#refresh)). **Admin → Projects → Project settings**. |
 | `refreshMode`               | `auto`              | When an outdated file or page is refreshed: `always`, `auto` or `onDemand` (see [Refresh](#refresh)). Projects and items may set their own. **Admin → Projects → Project settings**. |
@@ -1855,10 +1870,10 @@ Content admins, behind the `projects` flag. User projects are reachable by full 
 | `GET`    | `/api/admin/projects`                       | Admin projects, disabled ones included. `?ownership=user` lists user projects (full admins). |
 | `GET`    | `/api/admin/projects/_stats`                | Counts of admin and user projects, items by kind, the limits.                               |
 | `GET`    | `/api/admin/projects/_kinds`                | Every item kind with whether it is enabled.                                                 |
-| `GET`    | `/api/admin/projects/_config`               | Upload availability and accepted types, scan provider, limits, `loadAllMaxTokens`.          |
+| `GET`    | `/api/admin/projects/_config`               | Upload availability and accepted types, scan provider, limits, `loadAllMaxTokens` (`null`: no limit). |
 | `GET`    | `/api/admin/projects/_settings`             | The sharing audiences of user projects (full admins).                                       |
-| `PUT`    | `/api/admin/projects/_settings`             | Change them: `{ sharing: { allowUsers?, allowGroups?, allowEveryone?, allowCatalog? } }`, also `tierPolicy`, `defaultAppId`, `limits` and `refreshTtl` (full admins). |
-| `GET`    | `/api/admin/projects/_tokens`               | Size of each admin project and the budgets, for the app editor.                             |
+| `PUT`    | `/api/admin/projects/_settings`             | Change them: `{ sharing: { allowUsers?, allowGroups?, allowEveryone?, allowCatalog? } }`, also `tierPolicy`, `defaultAppId`, `limits`, `refreshTtl` and `loadAllMaxTokens` (`null` removes the limit) (full admins). |
+| `GET`    | `/api/admin/projects/_tokens`               | Size of each admin project and the budgets, for the app editor. `loadAllBudgetTokens` is the load-all budget of the platform's default model. |
 | `GET`    | `/api/admin/projects/_dependencies/:id`     | Apps, workflows and agents that link the project.                                           |
 | `POST`   | `/api/admin/projects/:id/estimate`          | Tokens of every item and the recommendation (prompt or search) per item and for the project. |
 | `POST`   | `/api/admin/projects/_toggle`               | Enable or disable projects `{ ids, enabled }`.                                              |
