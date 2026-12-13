@@ -24,9 +24,11 @@
  * Documents marked "Not for AI" never reach the planner (`resolveProjectScope`
  * leaves them out).
  *
- * The budget is `min(platform.projects.loadAllMaxTokens, 0.4 × the model's
- * context window)`, spent in scope order (container, app links,
- * attachments). Pinned items are always injected ahead of everything else;
+ * The budget is 40 % of the model's context window, capped by
+ * `platform.projects.loadAllMaxTokens` when an admin set it (no cap by
+ * default), or {@link FALLBACK_LOAD_ALL_TOKENS} when the model states no
+ * context window ({@link loadAllBudget}). It is spent in scope order
+ * (container, app links, attachments). Pinned items are always injected ahead of everything else;
  * when pinned text alone exceeds the budget the plan still injects it and
  * says so (`overBudget`), but never past the hard limit of 75 % of the
  * model's context window, shared by every project of the scope: beyond it
@@ -70,6 +72,12 @@ import { renderExcerptSection } from './corpusSearch.js';
 import { DEFAULT_KNOWLEDGE_MODE, KNOWLEDGE_MODES } from '../../../shared/knowledgeModes.js';
 
 export const CONTEXT_SHARE = 0.4;
+
+/**
+ * The budget when the model states no context window (and no admin cap is
+ * set): 50,000 tokens, the old platform default of `loadAllMaxTokens`.
+ */
+export const FALLBACK_LOAD_ALL_TOKENS = 50000;
 
 /** The share of the context window no injection may exceed, pinned or not. */
 const HARD_CONTEXT_SHARE = 0.75;
@@ -116,25 +124,50 @@ const SCOPE_NOTE_TOOLS =
   'knowledge_read; knowledge_search returns only the passages that match a query.';
 
 /**
- * The load-all budget of a request.
+ * The admin's upper bound of the load-all budget, `platform.projects.loadAllMaxTokens`.
  *
- * @param {{contextWindow?: number}|null} model
- * @param {{loadAllMaxTokens?: number}} settings
- * @returns {number}
+ * @param {{loadAllMaxTokens?: number|null}|null|undefined} settings - `projectSettings(...)`.
+ * @returns {number|null} The cap in tokens, or null when none is set (absent, empty, not a
+ *   positive number): then the model's context window alone bounds the budget.
  */
-export function loadAllBudget(model, settings) {
-  const cap = Number(settings?.loadAllMaxTokens) > 0 ? Number(settings.loadAllMaxTokens) : 50000;
-  const window = Number(model?.contextWindow);
-  if (Number.isFinite(window) && window > 0)
-    return Math.min(cap, Math.floor(window * CONTEXT_SHARE));
-  return cap;
+export function loadAllCap(settings) {
+  const cap = Number(settings?.loadAllMaxTokens);
+  return Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : null;
 }
 
 /**
- * The hard limit of injected text: what the prompt may never exceed.
+ * The load-all budget of a request: what a prompt may load in full.
+ *
+ * - With a known context window: 40 % of it ({@link CONTEXT_SHARE}), and never more than
+ *   the admin's cap `loadAllMaxTokens` when one is set.
+ * - Without one: the admin's cap when set, else {@link FALLBACK_LOAD_ALL_TOKENS}.
  *
  * @param {{contextWindow?: number}|null} model
- * @param {{loadAllMaxTokens?: number}} settings
+ * @param {{loadAllMaxTokens?: number|null}} settings - `projectSettings(...)`.
+ * @returns {number} Always a positive number of tokens.
+ *
+ * @example
+ * loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: null }); // 80000
+ * loadAllBudget({ contextWindow: 200000 }, { loadAllMaxTokens: 50000 }); // 50000
+ * loadAllBudget(null, { loadAllMaxTokens: null }); // 50000 (the fallback)
+ */
+export function loadAllBudget(model, settings) {
+  const cap = loadAllCap(settings);
+  const window = Number(model?.contextWindow);
+  if (Number.isFinite(window) && window > 0) {
+    const share = Math.floor(window * CONTEXT_SHARE);
+    return cap === null ? share : Math.min(cap, share);
+  }
+  return cap ?? FALLBACK_LOAD_ALL_TOKENS;
+}
+
+/**
+ * The hard limit of injected text: what the prompt may never exceed:
+ * 75 % of the model's context window; without one, four times the load-all
+ * budget ({@link loadAllBudget}, so the cap or the fallback).
+ *
+ * @param {{contextWindow?: number}|null} model
+ * @param {{loadAllMaxTokens?: number|null}} settings
  * @returns {number}
  */
 export function hardLimit(model, settings) {
