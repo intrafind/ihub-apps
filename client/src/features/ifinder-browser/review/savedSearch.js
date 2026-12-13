@@ -241,7 +241,7 @@ export function startOfSavedSearch(ref = {}) {
  * since 2025-01-01") and the profile, never the query (K4): a shared
  * project's members read item names, and a query can say more than its
  * author wants to share. A search without filters is "iFinder search in
- * Contracts".
+ * Contracts". An excluding filter (plan S13) is one part, "without PDF, DOCX".
  *
  * @param {(key: string, options?: Object) => string} t
  * @param {SearchDefinition} definition
@@ -254,8 +254,13 @@ export function startOfSavedSearch(ref = {}) {
  * // 'PDF · Word in Contracts'
  */
 export function defaultSearchNameOf(t, definition, { profileName, valueOf }) {
-  const filters = chipsOf(definition.filters)
-    .map(chip => valueOf(chip))
+  const filters = definition.filters
+    .flatMap(filter => {
+      const chips = chipsOf([filter]);
+      if (!filter.exclude) return chips.map(chip => valueOf(chip));
+      const values = chips.map(chip => chip.label).join(', ');
+      return [t('ifinderBrowser.review.searchNameWithout', { value: values })];
+    })
     .filter(Boolean)
     .join(' · ');
   const profile = profileName || '';

@@ -599,8 +599,9 @@ export const urlCrawlSchema = z
 
 /**
  * What `PUT /api/admin/projects/_settings` accepts: the sharing audiences, the
- * tier policy, the default app and the limits of the local tier. Each limit
- * is optional; `maxProjectsPerUser` of 0 means no cap.
+ * tier policy, the default app, the limits of the local tier and the load-all
+ * cap. Each limit is optional; `maxProjectsPerUser` of 0 means no cap;
+ * `loadAllMaxTokens: null` removes the load-all cap.
  */
 export const projectSharingSettingsSchema = z
   .object({
@@ -645,6 +646,15 @@ export const projectSharingSettingsSchema = z
       .optional(),
     // The knowledge modes users may choose (#3538); `auto` is always offered.
     knowledgeModes: z.array(knowledgeModeSchema).min(1).max(KNOWLEDGE_MODES.length).optional(),
+    // The most tokens of project text a request loads in full; null removes the cap
+    // (then 40 % of the model's context window bounds it).
+    loadAllMaxTokens: z
+      .number()
+      .int()
+      .positive()
+      .max(Number.MAX_SAFE_INTEGER)
+      .nullable()
+      .optional(),
     // Per-process caches (#3650). `maxHeapShare: null` goes back to the built-in budget.
     indexCache: z
       .object({
@@ -676,9 +686,10 @@ export const projectSharingSettingsSchema = z
       body.ingest !== undefined ||
       body.indexCache !== undefined ||
       body.textCache !== undefined ||
-      body.knowledgeModes !== undefined,
+      body.knowledgeModes !== undefined ||
+      body.loadAllMaxTokens !== undefined,
     {
       message:
-        'Send sharing, tierPolicy, defaultAppId, limits, refreshTtl, refreshMode, refreshIdleDays, refreshWaitSeconds, ingest, indexCache, textCache or knowledgeModes'
+        'Send sharing, tierPolicy, defaultAppId, limits, refreshTtl, refreshMode, refreshIdleDays, refreshWaitSeconds, ingest, indexCache, textCache, knowledgeModes or loadAllMaxTokens'
     }
   );
