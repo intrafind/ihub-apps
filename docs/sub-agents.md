@@ -111,7 +111,8 @@ a read tool whose approval mode is **Always**. Its card shows in the chat, under
   theirs. There is no button to approve all.
 - **Approve & allow for this chat** is not offered on a sub-agent's card, and tools you allowed for the
   chat still ask when a sub-agent calls them.
-- A sub-agent cannot ask for a password or another secret.
+- A sub-agent is told never to ask for a password or another secret, and its card has no hidden
+  input. Do not type a secret into a sub-agent's question.
 - While a sub-agent waits for you, its time and the answer's time stand still, and it does not count
   as working against `maxConcurrentPerUser`.
 - You have 15 minutes to answer. After that, or when you stop the answer, the sub-agent goes on without

@@ -27,9 +27,10 @@
  *
  * - "Allow for this chat" is not offered on its card, and the parent chat's
  *   grants do not apply to it: each call is asked for.
- * - It asks only the question types of `ask_user` that take no secret
+ * - It asks only the question types of `ask_user` that have no hidden input
  *   ({@link CHILD_QUESTION_INPUT_TYPES}); any other is refused with a result
- *   its model reads.
+ *   its model reads. Nothing checks what a text question asks for: the
+ *   system prompt tells the sub-agent never to ask for a secret.
  *
  * Children hold read-only tools only (`assemble/fromBrief.js`), so an
  * approval card of a sub-agent never approves a write.
@@ -59,7 +60,7 @@ const COMPONENT = 'SubAgentInteractions';
 /** How long the person has to answer a sub-agent's card. */
 export const SUB_AGENT_ANSWER_TIMEOUT_MS = 15 * 60 * 1000;
 
-/** The `ask_user` input types a sub-agent may use: none of them takes a secret. */
+/** The `ask_user` input types a sub-agent may use: none of them hides what is typed. */
 export const CHILD_QUESTION_INPUT_TYPES = Object.freeze([
   'text',
   'select',

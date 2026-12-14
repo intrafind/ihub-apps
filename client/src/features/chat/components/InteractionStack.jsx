@@ -253,8 +253,10 @@ export function SubAgentWaitingChip({ cards }) {
     text = t('chat.subAgent.waitingMixed', '{{count}} requests waiting', { count: list.length });
   }
   const show = () => {
+    // The chat renders a phone and a desktop message list at once and hides
+    // one of them: take the last stack that is laid out.
     const stacks = document.querySelectorAll(`[data-testid="${INTERACTION_STACK_TESTID}"]`);
-    const stack = stacks[stacks.length - 1];
+    const stack = [...stacks].filter(element => element.getClientRects().length > 0).at(-1);
     if (!stack) return;
     stack.scrollIntoView?.({ block: 'nearest' });
     stack.focus?.();

@@ -1813,10 +1813,12 @@ function useAppChat({
         // which wholesale-replaced the message. Any chunks that arrived
         // between the read and the write were lost, and if the read happened
         // before the first chunk landed the entire streamed body was erased.
+        // The sub-agent cards go with the answer: no frame clears them once
+        // the stream stops, and the server cancels them with the run.
         appendToAssistantMessage(
           lastMessageIdRef.current,
           t('message.generationCancelled', ' [Generation cancelled]'),
-          { loading: false, cancelled: true }
+          { loading: false, cancelled: true, subAgentInteractions: undefined }
         );
       }
 
