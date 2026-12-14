@@ -206,6 +206,9 @@
   /* The backdrop behind a modal dialog (Modal.jsx): Classic gray-600 at 50 %. */
   --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);
   --if-focus-width: 2px;
+  /* The chat input's frame while the cursor is in it (ChatInput.jsx): the
+     focus colour in Classic; a look may give it its own colour. */
+  --if-focus-composer: var(--if-focus);
 
   /* Elevation: no token in Classic. Tailwind's shadow utilities fall back to
      their own values (client/tailwind.css); a look sets --if-shadow-<size>.

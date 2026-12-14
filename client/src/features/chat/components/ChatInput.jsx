@@ -1156,7 +1156,7 @@ function ChatInput({
           className={`flex flex-col border rounded-composer bg-white dark:bg-gray-800 shadow-xs focus-within:ring-2 mb-1 ${
             ephemeral
               ? 'border-violet-400 dark:border-violet-500 focus-within:ring-violet-500 focus-within:border-violet-500'
-              : 'border-line-control focus-within:ring-focus focus-within:border-focus'
+              : 'border-line-control focus-within:ring-focus-composer focus-within:border-focus-composer'
           }`}
         >
           {pendingWork}
