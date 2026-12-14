@@ -31,12 +31,9 @@ defineWalkthrough({
     if (response.status() === 401) return;
     if (!response.ok()) throw new Error(`Listing the chats failed: HTTP ${response.status()}`);
     const { items } = await response.json();
-    for (const chat of items) {
-      const deleted = await request.delete(`/api/chats/${chat.id}`);
-      if (!deleted.ok() && deleted.status() !== 404) {
-        throw new Error(`Deleting a chat failed: HTTP ${deleted.status()}`);
-      }
-    }
+    const deletions = await Promise.all(items.map(chat => request.delete(`/api/chats/${chat.id}`)));
+    const failed = deletions.find(deleted => !deleted.ok() && deleted.status() !== 404);
+    if (failed) throw new Error(`Deleting a chat failed: HTTP ${failed.status()}`);
   },
   journey: async ({ page, d, look, t }) => {
     const question = QUESTIONS[look.language];
