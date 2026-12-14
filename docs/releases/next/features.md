@@ -283,6 +283,8 @@ page, with the results and the iAssistant, next to the iHub sidebar.
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
   iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.
+- To change iFinder's web UI for iHub, set **iFinder web UI configuration** (another config.json)
+  or **iFinder web UI settings** (single settings, one `key=value` per line).
 - iFinder must allow iHub's address: add it to `searchbar.api.cors.whitelist` in iFinder.
 - iFinder must accept iHub's tokens from the browser: turn on its OAuth2 resource server. If the
   iFinder tools work with *JWT signed by iHub*, it is on already.
