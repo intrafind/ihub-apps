@@ -7,8 +7,9 @@ import { defineWalkthrough } from './kit.js';
 /**
  * An admin turns on the iFinder search page in iHub: Admin → Integrations →
  * iFinder → Settings → "iFinder inside iHub" → Search page in iHub. The
- * colours and the web UI address appear once it is on; after Save, the
- * sidebar lists "Document search".
+ * colours, the web UI address, its configuration and its settings appear
+ * once it is on; the admin overrides one setting of iFinder's web UI; after
+ * Save, the sidebar lists "Document search".
  *
  * The play installs iFinder with the search page off (through the admin API,
  * against an address nothing answers on: saving does not call iFinder); the
@@ -89,11 +90,24 @@ defineWalkthrough({
       slug: '02-on',
       title: 'Search page on, with its colours and address',
       description:
-        "Once on, the section offers the colours of the search page (iHub's by default) and the iFinder web UI address, needed only if iFinder serves its web UI elsewhere than at the base URL."
+        "Once on, the section offers the colours of the search page (iHub's by default), the iFinder web UI address, needed only if iFinder serves its web UI elsewhere than at the base URL, and the web UI's configuration and settings."
     });
 
-    // 3 · Saved: the sidebar lists Document search.
-    await d.step(3, 'Save: Document search appears in the sidebar');
+    // 3 · One setting of iFinder's web UI, overridden for iHub.
+    await d.step(3, "Override a setting of iFinder's web UI");
+    // The label is the definition's own title, in English or German.
+    const overrides = section.locator('textarea[id^="cf-searchUiConfigOverrides-"]');
+    await overrides.scrollIntoViewIfNeeded();
+    await d.type(overrides, 'ajax.timeout=60000');
+    await d.shot({
+      slug: '03-settings',
+      title: "A setting of iFinder's web UI",
+      description:
+        "iFinder web UI settings override single settings of iFinder's config.json for iHub, one key=value per line. iHub already points iFinder's API and translations at the web UI address."
+    });
+
+    // 4 · Saved: the sidebar lists Document search.
+    await d.step(4, 'Save: Document search appears in the sidebar');
     await d.click(page.getByRole('button', { name: t('admin.ui.save'), exact: true }));
     await expect
       .poll(async () => {
@@ -105,7 +119,7 @@ defineWalkthrough({
     await expect(sidebarLink.first()).toBeVisible({ timeout: 20_000 });
     await d.point(sidebarLink.first());
     await d.shot({
-      slug: '03-sidebar',
+      slug: '04-sidebar',
       title: 'Document search in the sidebar',
       description:
         'After Save, signed-in users whose groups may use iFinder find "Document search" in the sidebar. It opens the iFinder search page at /search.'
