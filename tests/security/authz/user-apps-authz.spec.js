@@ -110,7 +110,7 @@ function requestFor(entry, appId, revision) {
   return {
     method,
     url: fillPath(template, { appId, chatId: randomUUID() }),
-    data: entry.data,
+    data: typeof entry.data === 'function' ? entry.data(appId) : entry.data,
     headers: { ...entry.headers, ...(entry.ifMatch ? { 'if-match': `"${revision}"` } : {}) }
   };
 }

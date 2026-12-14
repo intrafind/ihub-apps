@@ -417,7 +417,18 @@ export const USER_CLEANUP_STEPS = [
           component: COMPONENT
         });
       }
-      return { removed };
+      // The run claims of the user's chats went with each chat; a claim whose
+      // chat was never stored (a post that stopped before its question) goes here.
+      const { CHAT_RUN_CLAIMS_NAMESPACE } = await import('./chat/chatRunClaim.js');
+      const documents = getStorage()?.documents;
+      const claimsRemoved = documents
+        ? await forEachSettled(
+            await keysFiledUnder(CHAT_RUN_CLAIMS_NAMESPACE, await ownerIdsOf(userId)),
+            key => documents.delete(CHAT_RUN_CLAIMS_NAMESPACE, key),
+            'chat run claim deletions'
+          )
+        : 0;
+      return { removed, claimsRemoved };
     }
   },
   {

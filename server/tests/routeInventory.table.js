@@ -428,6 +428,29 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/chats/:chatId/messages',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        // 202 at once (JSON); a chat with a run answers 409 CHAT_BUSY.
+        expect: statuses(202, 404, 404, 202, 404),
+        declared:
+          'the owner, another user, an admin and a guest (server/tests/chat-messages-route.test.js); the anonymous id holder is refused by the same turn preparation as on the app chat POST (' +
+          CHAT_SUITES +
+          ')'
+      },
+      {
+        check: 'authorizeInteraction',
+        intent: 'answer',
+        when: 'the message answers or supersedes a question or a tool approval of the chat',
+        expect: statuses(202, 404, 404, 202, 404),
+        declared:
+          'an approval answer from another user and from an admin (server/tests/chat-messages-route.test.js); the route prepares the turn as the app chat POST does, whose three call sites with the real check are tested in server/tests/chatAnswerIntent.test.js'
+      }
+    ]
+  },
+  {
     route: 'GET /api/chats/:chatId/artifacts',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },

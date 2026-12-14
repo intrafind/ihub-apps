@@ -116,6 +116,12 @@
       "removal": null
     },
     {
+      "path": "services/chat/chatTurnJob.js",
+      "rules": ["role user"],
+      "reason": "The chat's own message, read back: a chat turn that runs from the store is rebuilt from the question the person sent (origin person) as the chat POST stored it, with the same text and files.",
+      "removal": null
+    },
+    {
       "path": "services/inference/conversations.js",
       "rules": ["role user"],
       "reason": "The /v1 inference API's assembly of the conversation its authenticated caller sent (origin person); it hydrates the files of the caller's own message.",

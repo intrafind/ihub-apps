@@ -367,7 +367,9 @@ export const CHAT_SESSION_ERROR_CODES = Object.freeze({
   INVALID_CONNECT_RESUME: 400,
   CONNECT_RESUME_NOT_PENDING: 409,
   CONNECT_RESUME_NOT_CONNECTED: 409,
-  CONNECT_RESUME_EXPIRED: 410
+  CONNECT_RESUME_EXPIRED: 410,
+  // A chat has one run at a time (#3777): a message while its answer is written.
+  CHAT_BUSY: 409
 });
 
 /** Codes of the cloud storage connection routes (`server/routes/integrations`). */

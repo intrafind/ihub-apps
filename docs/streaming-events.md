@@ -70,7 +70,7 @@ above, and each call row source that `message.sources` already holds sent as
 
 | Type                   | Payload                                                                                                                       | Meaning                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established; on a chat turn's own POST also `durable` (see below) |
+| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established; on a chat turn's own POST also `durable`, and `turnRunId` on `POST /api/chats/:chatId/messages` (see below) |
 | `stream/error`         | `{ code, message, details?, retryable, isContextWindowError?, failureCause?, upstreamStatus?, host?, errorCode? }`            | The run failed; always followed by `run/ended { status: 'error' }` (see [Failure cause](#failure-cause)) |
 | `run/started`          | `{ kind, model?, parentRunId?, refs }`                                                                                        | A run began (`kind`: chat, workflow, agent, subagent, inference, utility)     |
 | `run/ended`            | `{ status, finishReason, limitReachedIn?, usage?, context?, knowledgeSources?, answerBasis?, toolName?, output?, cause?, error? }`                       | Terminal frame of a run. `limitReachedIn` (`reasoning` \| `answer`) can be set when `finishReason` is `length`: the thinking used the whole output limit, or the answer was cut off. Absent when the cause is unknown (no answer and no reasoning token count from the provider) |
@@ -479,6 +479,20 @@ turn has ended, frames on the GET).
   `run/ended { status: 'error' }` of the turn's run, then the end.
 - An `@workflow` mention is still answered with JSON; its frames come over the
   GET, which backfills what it missed when it connects.
+- `POST /api/chats/:chatId/messages` (see
+  [Chat Persistence → Sending a message](chat-persistence.md#sending-a-message))
+  streams the same way with `Accept: text/event-stream`; its `stream/connected`
+  also names the turn's run as `turnRunId`. With JSON it answers `202 { runId }`
+  at once and the frames come over the GET. A stored run (`platform.runs.chatJobs`
+  on) that the server process could not take at once (it waits for a place, or
+  another process runs it) is answered with that `202` JSON even to
+  `Accept: text/event-stream`, and the app chat POST answers
+  `{ status: 'streaming', chatId }`; the frames come over the GET. A message
+  while an answer is written is `409 CHAT_BUSY` on this route. On the app chat
+  POST with `platform.runs.chatJobs` on the newer message stops the older turn
+  and starts only after it has ended, so a newer POST never shares the chat
+  with an older turn still running; with the switch off (the default) the
+  newer turn starts at once, as described next.
 - Closing the response stops a temporary chat's turn (cause
   `client_disconnected`, via `POST stream closed`); a kept chat's turn keeps
   running and is stored, like a closed GET.
@@ -494,8 +508,8 @@ turn has ended, frames on the GET).
 - The POST carries the frames of its own turn only: the turn's run, frames of
   the chat itself, and runs started while it is the chat's current POST (a
   child of an older turn's run excepted). An older turn still running on the
-  chat after a newer POST took over (superseded) is not written to the newer
-  one.
+  chat after a newer POST took over (superseded, the app chat POST with
+  `platform.runs.chatJobs` off) is not written to the newer one.
 - A GET opened on the same chat meanwhile (a second tab, or a client that
   re-attached while its old POST socket is half-open) gets every frame too, in
   this worker or relayed to the worker holding it. Only then does a POST

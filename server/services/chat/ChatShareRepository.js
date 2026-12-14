@@ -103,8 +103,12 @@ const LOCK_OPTIONS = { ttlMs: 15000, waitMs: 5000 };
  * answers are still in stored chats, and a viewer must not see what iFinder
  * may not let them see, including viewers of a public link. `sources` is
  * carried, but only its public part (see {@link snapshotMessage}).
+ *
+ * `turn` is the turn snapshot of a stored run (`chatTurnJob.js`): the owner's
+ * time zone, model, the integrations, documents and files the turn named. Only
+ * the server rebuilds a turn from it; nobody else reads it.
  */
-const MESSAGE_FIELDS_DROPPED = new Set(['clientMessageId', 'citations']);
+const MESSAGE_FIELDS_DROPPED = new Set(['clientMessageId', 'citations', 'turn']);
 
 /**
  * Mint a share id.

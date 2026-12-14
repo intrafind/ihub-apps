@@ -240,6 +240,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   runPools: 'run-pools',
   /**
+   * Which run a chat has: one small document per claim, keyed
+   * `<chatId>__<seq>` (zero-padded) and filed under the chat's owner,
+   * created create-only (claim by create). Whoever created the highest one
+   * may start a turn in the chat; it holds ids only, never a message. See
+   * `services/chat/chatRunClaim.js`.
+   */
+  chatRunClaims: 'chat-run-claims',
+  /**
    * When a principal was deleted, one document per principal (keyed by a hash
    * of its id): a job created before that time is refused at its claim, a
    * job created after it (a user who returned under the same id) runs.

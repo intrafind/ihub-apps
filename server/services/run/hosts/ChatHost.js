@@ -707,7 +707,8 @@ export class ChatHost {
       priorContext = null,
       promptResent = false,
       startsLeftover = false,
-      claimed = false
+      claimed = false,
+      abortSignal = null
     } = params;
     const headless = params.headless ?? !streaming;
     const canApproveTools = params.canApproveTools ?? !headless;
@@ -768,6 +769,7 @@ export class ChatHost {
       promptResent,
       startsLeftover,
       claimed,
+      abortSignal,
       app,
       model,
       llmMessages,
@@ -830,7 +832,10 @@ export class ChatHost {
     const { chatId, runId } = turn;
     turn.controller = new AbortController();
     turn.trackRequest = !!chatId && (turn.streaming || !!turn.persist);
-    if (!turn.trackRequest) return;
+    if (!turn.trackRequest) {
+      this._follow(turn);
+      return;
+    }
     // The turn in flight may be on another worker: the follow-up no longer
     // stops it from the browser, so the server has to.
     if (hasActiveChatRequest(chatId)) {
@@ -848,6 +853,24 @@ export class ChatHost {
     }
     turn.controller.startedAt = Date.now();
     activeRequests.set(chatId, turn.controller);
+    this._follow(turn);
+  }
+
+  /**
+   * A stop from outside the turn (the job the turn runs as was cancelled,
+   * `abortSignal`) stops the turn, also when it came before the turn
+   * registered: such a stop found no controller to abort.
+   *
+   * @private
+   */
+  _follow(turn) {
+    const outside = turn.abortSignal;
+    if (!outside || typeof outside.addEventListener !== 'function') return;
+    const stop = () => {
+      if (!turn.controller.signal.aborted) turn.controller.abort(outside.reason);
+    };
+    if (outside.aborted) stop();
+    else outside.addEventListener('abort', stop, { once: true });
   }
 
   /**
@@ -921,6 +944,7 @@ export class ChatHost {
     }
     const settled = await settleUserTurn({
       silent: persist.silent === true,
+      questionStored: persist.questionStored === true,
       repository: persist.repository,
       chatId,
       ownerId: persist.ownerId,

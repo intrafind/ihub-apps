@@ -426,6 +426,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `run-jobs`, `run-claims`, `run-admission` | Runs of the user that wait to start or to continue (ids only: what to run, whom it runs as, its limits; never a message or a key), each claim of them, and the user's place in the run queue. A run that is still running is stopped first: it stops at its next step and writes nothing more | Until the user is deleted (ended runs are not removed yet) |
 | `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
 | `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |
+| `chat-run-claims` | Which run each chat of the user has (ids only: the chat, the run, the server process, the time; never a message). Deleted with each chat, and by owner for a chat that was never stored | Two per chat, until the chat is deleted |
 | `chat-share-recipients`, and `chat-shares` of other users | That a chat of someone else was shared with the user; the user is taken off that share (id, name, email, views), and a share that names nobody else any more ends | While shared |
 | `runs` | The record of each run of the user (chat, workflow, task, API), with its journal | Until run retention |
 | `integration-conversations`, `a2a-client-contexts` | Where a conversation with iFinder or a remote agent stands | 1 to 30 days |

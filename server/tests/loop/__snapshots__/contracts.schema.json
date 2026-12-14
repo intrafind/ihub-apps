@@ -4620,6 +4620,9 @@
               },
               "durable": {
                 "type": "boolean"
+              },
+              "turnRunId": {
+                "type": "string"
               }
             },
             "required": ["lastSeq", "protocol"],
