@@ -71,7 +71,7 @@ import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
 const COMPONENT = 'FollowUpFire';
 
 /** The id of the source on the scheduler. */
-export const FOLLOWUP_SOURCE_ID = 'followUps';
+export const FOLLOWUP_SOURCE_ID = 'follow-ups';
 
 /** The source of a woken turn's recipe (`run/jobs/recipes.js`). */
 export { EVENT_TURN_SOURCE };

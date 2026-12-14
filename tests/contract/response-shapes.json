@@ -3151,6 +3151,7 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "follow-ups": "array",
           "scheduled-tasks": "object",
           "workflow-triggers": []
         }
