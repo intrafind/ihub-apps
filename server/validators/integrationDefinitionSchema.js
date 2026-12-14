@@ -1458,7 +1458,7 @@ export function checkInstallValues(definition, values = {}, options = {}) {
       default:
         if (typeof value !== 'string') {
           errors.push({ key: field.key, kind: 'NOT_A_STRING', message: 'must be a string' });
-        } else if (field.json === 'object' && !isJsonObjectText(value)) {
+        } else if (field.json === 'object' && value.trim() !== '' && !isJsonObjectText(value)) {
           errors.push({
             key: field.key,
             kind: 'NOT_A_JSON_OBJECT',

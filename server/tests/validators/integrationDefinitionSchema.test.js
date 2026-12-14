@@ -304,6 +304,8 @@ describe('checkInstallValues', () => {
         .map(e => e.kind);
     expect(kindsFor('{"a":{"b":1}}')).toEqual([]);
     expect(kindsFor('')).toEqual([]);
+    // Blank text is no value, as in the editor.
+    expect(kindsFor('  \n ')).toEqual([]);
     expect(kindsFor('{ broken')).toEqual(['NOT_A_JSON_OBJECT']);
     expect(kindsFor('[1]')).toEqual(['NOT_A_JSON_OBJECT']);
     expect(kindsFor('null')).toEqual(['NOT_A_JSON_OBJECT']);
