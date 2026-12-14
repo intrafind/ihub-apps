@@ -3275,6 +3275,7 @@
           "category": "object",
           "color": "object",
           "customResponseRenderer": "object",
+          "delegation": "object",
           "description": "object",
           "disallowModelSelection": "object",
           "documentTemplate": "object",
