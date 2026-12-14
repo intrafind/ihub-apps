@@ -84,6 +84,7 @@ Answers stored before the release, or while the switch was off, have no record. 
     "sentAt": "…", "readAt": "…", "content": "sha256:…" } ],
   "resumes": [ { "attempt": 2, "reason": "pickup", "at": "…" } ],  // continued after a restart
   "reruns": [ { "callId": "rerun_…", "toolId": "…", "of": { "runId": "…", "callId": "…" }, "at": "…" } ],  // "Run again"
+  "late": [ { "seq": 41, "type": "tool/result", "epoch": 1 } ],  // written after a takeover, ignored
   "errors": [ { "step": 2, "code": "…", "message": "…" } ],
   "knowledge": [ { "projectId": "…", "mode": "loaded", "documents": 3 } ],
   "truncated": [ { "sha256": "…", "bytes": 20000000, "truncated": true } ],
@@ -122,10 +123,14 @@ Answers stored before the release, or while the switch was off, have no record. 
   answer and is not listed; one sent as the next turn is the question of the next answer.
 - `resumes` lists every time the run continued after a server restart, from the journal's
   `run/resumed` events that carry an attempt: the attempt it continued as, why (`pickup`: its
-  process had stopped, or put it back at a shutdown) and when. The calls of the attempt before
+  process had stopped, or put it back at a shutdown; `takeover`: another process continued it
+  after its process stopped responding) and when. The calls of the attempt before
   are in `calls` and `toolCalls` too; a model call that was streaming when the process stopped
   appears once more after the resume (see
   [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart)).
+- `late` is there when a process that stopped responding came back after another one continued
+  the run and wrote on before it stopped: each record it wrote then (`seq`, `type`, `epoch`). They
+  are not part of the run and are left out of everything else in the record.
 - `reruns` is there when the answer was started by **Run again** on a run that stopped at a call
   whose outcome is unknown ([Background Runs](background-runs.md)): the call's new id (`callId`,
   also in `toolCalls`), its tool, the run and the call id it repeats (`of`), and when. The record

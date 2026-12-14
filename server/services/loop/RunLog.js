@@ -47,6 +47,7 @@ import {
 } from '../../clusterBus.js';
 import { RunLedgerStore, JOURNAL_SWEPT_KINDS, journalSweepable } from './runLedgerStore.js';
 import { isValidId } from '../../utils/pathSecurity.js';
+import { currentEpoch, currentHold, dropLateRecords } from '../run/jobs/fencing.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_RETENTION_DAYS = 90;
@@ -488,11 +489,16 @@ export class RunLog {
    *
    * Returns null — and changes nothing — when the ledger is off, the journal
    * has no `run/start`, or another worker of this server still holds the run.
+   * A takeover (`reason: 'takeover'`) continues a run whose holder may still
+   * be alive and present on the bus: it is fenced (`run/jobs/fencing.js`), so
+   * its presence does not refuse the takeover. The `run/resumed` of a holder
+   * names its epoch (every record does); records of a lower epoch written
+   * after it are late and left out of what is returned.
    *
    * @param {string} runId
    * @param {Object} params
    * @param {number} params.attempt - The attempt the job continues as
-   * @param {'pickup'} [params.reason='pickup']
+   * @param {'pickup'|'takeover'} [params.reason='pickup']
    * @returns {Promise<{start: Object, events: Object[], ended?: boolean}|null>} `ended`: the
    *   journal ended already; nothing was appended
    */
@@ -500,10 +506,15 @@ export class RunLog {
     if (!isValidRunId(runId) || !this.isEnabled()) return null;
     const local = this._runs.get(runId);
     if (local && !local.ended && local.owned) return null;
-    if (!local?.owned && this._bus.hasRemote(RUN_PRESENCE_KIND, runId)) return null;
+    if (reason !== 'takeover' && !local?.owned && this._bus.hasRemote(RUN_PRESENCE_KIND, runId)) {
+      return null;
+    }
     return this._store.withRunLock(runId, async () => {
       await this.flush();
-      const events = await this._store.readEvents(runId);
+      const all = await this._store.readEvents(runId);
+      // The abort of a holder this one took over is late even when it landed
+      // before this holder's marker (`fencing.dropLateRecords`).
+      const events = dropLateRecords(all, { epoch: currentEpoch() }).events;
       const start = events[0]?.type === RUN_LOG_EVENTS.RUN_START ? events[0] : null;
       if (!start) return null;
       // Ended before the process stopped (its end was not recorded by the
@@ -517,7 +528,8 @@ export class RunLog {
       const principal = start.data?.principal || {};
       const entry = this._runs.get(runId) || this._newEntry();
       Object.assign(entry, {
-        seq: Math.max(entry.seq || 0, events.at(-1)?.seq || 0),
+        // Above every record on disk, late ones included.
+        seq: all.reduce((max, event) => Math.max(max, event.seq || 0), entry.seq || 0),
         kind: start.data?.kind || 'chat',
         anonymous: principal.anonymous === true,
         principalId: principal.id ?? null,
@@ -812,7 +824,29 @@ export class RunLog {
       entry = this._register(runId, this._newEntry({ owned: true }));
     }
     entry.seq += 1;
-    const event = { seq: entry.seq, ts: new Date().toISOString(), runId, type, data: parsed };
+    // Written for a job: the record names the epoch of its holder, so a record
+    // a holder writes after it was taken over is known as late (`fencing.js`).
+    const epoch = currentEpoch();
+    // The end of a holder that was taken over (`fencing.js`): it stays in the
+    // journal as a late record, which resume and the evidence leave out, but
+    // it does not touch the run's summary or tell the run-end hooks. The run
+    // is the new holder's; its end (an answer, `needs attention`) stands.
+    // Only the end of the held run itself: a child run (a utility call, a
+    // workflow) that ends in the same async context is nobody else's, and its
+    // end sets its summary. The record says so (`holdLost`): whatever its
+    // status, the holder wrote it knowing that it no longer held the run, so
+    // it is late even when it lands before the new holder's marker.
+    const hold = currentHold();
+    const lateEnd = type === RUN_LOG_EVENTS.RUN_END && hold?.runId === runId && Boolean(hold.lost);
+    const event = {
+      seq: entry.seq,
+      ts: new Date().toISOString(),
+      runId,
+      type,
+      data: parsed,
+      ...(Number.isInteger(epoch) ? { epoch } : {}),
+      ...(lateEnd ? { holdLost: true } : {})
+    };
     if (type === RUN_LOG_EVENTS.RUN_END) entry.ended = true;
 
     for (const fn of entry.listeners) {
@@ -829,7 +863,7 @@ export class RunLog {
         logger.warn('RunLog global listener threw', { component: 'RunLog', error: err.message });
       }
     }
-    if (type === RUN_LOG_EVENTS.RUN_END) {
+    if (type === RUN_LOG_EVENTS.RUN_END && !lateEnd) {
       for (const fn of this._runEndHooks) {
         try {
           fn({ runId, kind: entry.kind, status: parsed.status, refs: entry.refs || {} });
@@ -844,7 +878,7 @@ export class RunLog {
       // accepts the event before it does any I/O, so this stays synchronous
       // and the queue order still matches the sequence order.
       this._store.appendEvent(runId, event);
-      if (type === RUN_LOG_EVENTS.RUN_END) {
+      if (type === RUN_LOG_EVENTS.RUN_END && !lateEnd) {
         this._store.recordRunEnd({
           runId,
           kind: entry.kind,
@@ -889,7 +923,8 @@ export class RunLog {
       limitReachedIn,
       cause,
       provenance,
-      attention
+      attention,
+      answer
     } = {}
   ) {
     return this.append(runId, RUN_LOG_EVENTS.RUN_END, {
@@ -906,7 +941,10 @@ export class RunLog {
       ...(cause ? { cause } : {}),
       // What the run needs from its owner: a call whose outcome is unknown
       // (`services/run/needsAttention.js`). Ids only.
-      ...(attention ? { attention } : {})
+      ...(attention ? { attention } : {}),
+      // The answer as the chat stores it, of a run that runs as a job: the
+      // record an answer claim names (`services/chat/chatAnswerClaim.js`).
+      ...(typeof answer?.content === 'string' ? { answer } : {})
     });
   }
 
@@ -1103,13 +1141,26 @@ export class RunLog {
   /**
    * Read a run's persisted events. Returns [] when persistence is off or the
    * run has none.
+   *
+   * `dropLate` leaves out the late records of a holder that was taken over
+   * (`fencing.dropLateRecords`): what the run did, for a replay to a client
+   * (chat resume, `GET /api/runs/{runId}/events`, the rebuilt activity). The
+   * markers that make a record late can lie before `afterSeq`, so the whole
+   * journal is read and filtered before the page is cut; the filesystem
+   * provider parses the whole stream for every page anyway. A late record can
+   * share its `seq` with a kept one; dropping it first keeps every page free
+   * of such repeats. The raw journal (without `dropLate`) is the evidence's.
+   *
    * @param {string} runId
-   * @param {{afterSeq?:number, limit?:number}} [opts]
+   * @param {{afterSeq?:number, limit?:number, dropLate?:boolean}} [opts]
    */
-  async readEvents(runId, { afterSeq = 0, limit = Infinity } = {}) {
+  async readEvents(runId, { afterSeq = 0, limit = Infinity, dropLate = false } = {}) {
     if (!this.isEnabled()) return [];
     assertRunId(runId);
-    return this._store.readEvents(runId, { afterSeq, limit });
+    if (!dropLate) return this._store.readEvents(runId, { afterSeq, limit });
+    const { events } = dropLateRecords(await this._store.readEvents(runId));
+    const page = events.filter(event => (event.seq || 0) > afterSeq);
+    return Number.isFinite(limit) ? page.slice(0, Math.max(0, limit)) : page;
   }
 
   /**

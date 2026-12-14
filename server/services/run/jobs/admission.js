@@ -10,7 +10,8 @@
  * - **The quota record** of a principal (`run-admission`, filed under the
  *   principal): the runs it has reserved, queued, running and waiting, one
  *   entry per run `{ runId, state, kind, origin, model, pool, parentRunId?,
- *   claimEpoch?, claimBy?, queuedAt, sightings }`. Queued plus running is
+ *   claimEpoch?, claimBy?, queuedAt, waitSince?, sightings }` (`waitSince`: when a
+ *   woken or put-back run began to wait again). Queued plus running is
  *   limited by `maxQueuedPerUser` (over it: `RUN_QUEUE_FULL`), running runs of
  *   one pool by the pool's per-user cap, waiting runs by `maxWaitingPerUser`.
  *   A waiting run holds no slot.
@@ -476,6 +477,41 @@ export class Admission {
   }
 
   /**
+   * A takeover names its epoch: the entry, `running` under the silent
+   * holder's epoch `from`, is moved to the taker's epoch `to` (and the taker),
+   * before the slot is moved and the epoch created. Refused when the entry no
+   * longer names `from` (another taker moved it first, or the holder ended).
+   * The same taker moving it twice moves it once.
+   *
+   * @returns {Promise<{ok: true, entry: Object} | {ok: false, code: string}>}
+   */
+  async moveClaim(principalId, runId, { from, to, claimBy }) {
+    const done = await this._quota(
+      principalId,
+      record => {
+        const entry = record.entries.find(item => item.runId === runId);
+        if (!entry) return { result: { ok: false, code: CLAIM_REFUSALS.NOT_ADMITTED } };
+        if (entry.state === 'running' && entry.claimEpoch === to && entry.claimBy === claimBy) {
+          return { result: { ok: true, entry } };
+        }
+        if (entry.state !== 'running' || entry.claimEpoch !== from) {
+          return { result: { ok: false, code: CLAIM_REFUSALS.BUSY } };
+        }
+        const next = { ...entry, claimEpoch: to, claimBy, sightings: 0 };
+        return {
+          data: {
+            ...record,
+            entries: record.entries.map(item => (item.runId === runId ? next : item))
+          },
+          result: { ok: true, entry: next }
+        };
+      },
+      { runId, step: 'moveClaim', epoch: to }
+    );
+    return done.ok ? done.result : { ok: false, code: done.code };
+  }
+
+  /**
    * The entry goes back to `queued`, when it still names `epoch` (a claim that
    * lost its create, a pool without a free slot, the sweep after its fence).
    *
@@ -494,7 +530,18 @@ export class Admission {
           data: {
             ...record,
             entries: record.entries.map(item =>
-              item.runId === runId ? { ...rest, state: 'queued', sightings: 0 } : item
+              item.runId === runId
+                ? // Claimed before: the submitter's grace is over for it. It
+                  // keeps its place in the order (`queuedAt`); its wait for a
+                  // place starts now (`waitSince`, the queue-time metric).
+                  {
+                    ...rest,
+                    state: 'queued',
+                    sightings: 0,
+                    requeued: true,
+                    waitSince: new Date(this._now()).toISOString()
+                  }
+                : item
             )
           },
           result: true
@@ -508,16 +555,32 @@ export class Admission {
   /**
    * A run starts to wait: its entry becomes `waiting` (it holds no slot any
    * more), refused when the principal has `maxWaiting` waiting runs already.
+   * With `epoch` (a holder that ends its own claim), an entry that runs under
+   * another epoch is left alone: a takeover moved it to its own epoch, and the
+   * new holder decides (`moved`).
    *
-   * @returns {Promise<{ok: boolean, code?: string}>}
+   * @param {string} principalId
+   * @param {string} runId
+   * @param {Object} [options]
+   * @param {number} [options.maxWaiting]
+   * @param {number} [options.epoch] - Only while the entry runs under this epoch
+   * @returns {Promise<{ok: boolean, code?: string, moved?: boolean}>}
    */
-  async toWaiting(principalId, runId, { maxWaiting = Infinity } = {}) {
+  async toWaiting(principalId, runId, { maxWaiting = Infinity, epoch } = {}) {
     const done = await this._quota(
       principalId,
       record => {
         const entry = record.entries.find(item => item.runId === runId);
         if (!entry) return { result: { ok: false, code: CLAIM_REFUSALS.NOT_ADMITTED } };
         if (entry.state === 'waiting') return { result: { ok: true } };
+        if (
+          Number.isInteger(epoch) &&
+          entry.state === 'running' &&
+          Number.isInteger(entry.claimEpoch) &&
+          entry.claimEpoch !== epoch
+        ) {
+          return { result: { ok: false, code: CLAIM_REFUSALS.BUSY, moved: true } };
+        }
         const waiting = record.entries.filter(item => item.state === 'waiting').length;
         if (waiting >= capOf(maxWaiting)) return { result: { ok: false, code: RUN_QUEUE_FULL } };
         const { claimEpoch: _epoch, claimBy: _by, ...rest } = entry;
@@ -560,6 +623,7 @@ export class Admission {
                     ...item,
                     state: 'queued',
                     queuedAt: new Date(this._now()).toISOString(),
+                    waitSince: new Date(this._now()).toISOString(),
                     sightings: 0
                   }
                 : item
@@ -603,6 +667,53 @@ export class Admission {
         };
       },
       { runId, step: 'takeSlot', epoch }
+    );
+    return done.ok ? done.result : { ok: false, code: done.code };
+  }
+
+  /**
+   * Move the slot of the claim `{ runId, from }` to the epoch `to` in one
+   * transition: the pool never counts the run twice and never loses its
+   * place in between (a takeover). A run whose slot was freed meanwhile takes
+   * a free one when the pool has it; a slot already moved stays.
+   *
+   * @returns {Promise<{ok: true} | {ok: false, code: string}>}
+   */
+  async moveSlot(pool, { runId, from, to, model }, { maxConcurrent, maxPerModel } = {}) {
+    const done = await this._pool(
+      pool,
+      record => {
+        if (record.slots.some(slot => slot.runId === runId && slot.epoch === to)) {
+          return { result: { ok: true } };
+        }
+        const index = record.slots.findIndex(slot => slot.runId === runId && slot.epoch === from);
+        if (index !== -1) {
+          return {
+            data: {
+              ...record,
+              slots: record.slots.map((slot, at) =>
+                at === index ? { ...slot, epoch: to, sightings: 0 } : slot
+              )
+            },
+            result: { ok: true }
+          };
+        }
+        if (record.slots.length >= capOf(maxConcurrent)) {
+          return { result: { ok: false, code: CLAIM_REFUSALS.POOL_FULL } };
+        }
+        const forModel = record.slots.filter(slot => slot.model === (model || null)).length;
+        if (forModel >= capOf(maxPerModel)) {
+          return { result: { ok: false, code: CLAIM_REFUSALS.POOL_FULL } };
+        }
+        return {
+          data: {
+            ...record,
+            slots: [...record.slots, { runId, epoch: to, model: model || null, sightings: 0 }]
+          },
+          result: { ok: true }
+        };
+      },
+      { runId, step: 'moveSlot', epoch: to }
     );
     return done.ok ? done.result : { ok: false, code: done.code };
   }

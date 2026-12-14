@@ -982,6 +982,8 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 | `parentRunId` | The run that started this one, or `null` |
 | `needs` | What the stored run waits for before it can go on (empty otherwise) |
 | `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, `UNKNOWN_OUTCOME`, …), or `null` while it has not |
+| `stalled` | Present (`true`) only for a running stored run whose process missed two signs of life (`2 × platform.runs.heartbeatMs`); another process continues it after `takeoverMs` ([Background Runs](background-runs.md#a-server-process-that-stops-responding)) |
+| `cancelRequested` | Present (`true`) only when a stop was requested for a stored run that has not ended yet |
 | `attention` | Only for a run that stopped at a call whose outcome is unknown: one card per call, worded by the server (`code`, `labelKey`, `params`, `text`, `inFlight { toolTitle, target, at, args }`, `expectedAction`, `actions[]`, `resolution`). `args` as recorded for the owner, redacted for anyone else; `actions` for the owner only ([Background Runs](background-runs.md)) |
 
 A stored chat run that waits for its place has no ledger yet: it is read
@@ -1271,10 +1273,12 @@ Temporary chats keep expiring either way.
   host stores the answer with the reason. Any other turn lives in the worker
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
-  `activeRunId` no process holds. Listing or opening such a
-  chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
-  the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
-  it did — the tool calls and what they found; the live-only frames such as
+  `activeRunId` no process holds. Listing or opening such a chat settles it
+  (`services/chat/chatRecovery.js`): when the run's journal ended with a
+  completed answer (the process recorded it, then could not store it), that
+  answer is stored; otherwise it stores an answer with the error
+  `RUN_INTERRUPTED`, in both cases with whatever the run's ledger still knows
+  of what it did — the tool calls and what they found; the live-only frames such as
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
   execution says: one paused at a human checkpoint is still continued from its

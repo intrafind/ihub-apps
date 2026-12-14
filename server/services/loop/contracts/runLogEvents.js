@@ -188,6 +188,19 @@ export const runEndData = z.object({
   cause: abortCauseSchema.optional(),
   /** What the run needs from its owner: a call whose outcome is unknown. */
   attention: attentionData.optional(),
+  /**
+   * The answer of a completed run that runs as a job, as the chat stores it:
+   * every step's text (with its citation markers), the stored sources and the
+   * structured output. The record an answer claim names
+   * (`services/chat/chatAnswerClaim.js`).
+   */
+  answer: z
+    .object({
+      content: z.string(),
+      sources: z.unknown().optional(),
+      output: z.unknown().optional()
+    })
+    .optional(),
   error: z
     .object({
       code: z.string(),
@@ -225,7 +238,8 @@ export const runResumedData = z.object({
    * step it was in is discarded; the step is made again.
    */
   attempt: z.number().int().positive().optional(),
-  reason: z.enum(['pickup']).optional()
+  /** `pickup` after a restart; `takeover` from a holder that showed no sign of life. */
+  reason: z.enum(['pickup', 'takeover']).optional()
 });
 
 /**
@@ -610,7 +624,9 @@ export const errorData = z.object({
 const base = {
   seq: z.number().int().nonnegative(),
   ts,
-  runId: z.string().min(1)
+  runId: z.string().min(1),
+  /** The epoch of the job's holder that wrote it (`run/jobs/fencing.js`); absent outside a job. */
+  epoch: z.number().int().positive().optional()
 };
 
 export const runLogEventSchema = z.discriminatedUnion('type', [

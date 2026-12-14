@@ -49,6 +49,11 @@
  * A run whose journal ended already (`run/end`, a pause among them) is not
  * continued: the job only records its end.
  *
+ * A run taken over from a holder that showed no sign of life (`takeover`)
+ * resumes the same way. The old holder may have gone on writing after the
+ * takeover; its records name a lower epoch than the `run/resumed` of the new
+ * holder and are left out (`fencing.dropLateRecords`).
+ *
  * 3. **Run again** ({@link planRunAgain}): the owner of a run that stopped at a
  *    call whose outcome is unknown may repeat it (`services/run/runAgain.js`).
  *    A new run continues the same rebuilt transcript with that call under a
@@ -67,6 +72,7 @@ import { repairToolArguments } from '../../loop/toolArgs.js';
 import { hashPayload } from '../../loop/RunLog.js';
 import { JOB_FORMAT_VERSION } from './JobStore.js';
 import { releasedByHolder } from './lease.js';
+import { dropLateRecords } from './fencing.js';
 
 /** The kind of the need a run records when a call's outcome is unknown. */
 export const UNKNOWN_OUTCOME_NEED = 'unknown_outcome';
@@ -177,7 +183,8 @@ const LIFECYCLE = new Set([
  *   assistant: Object|null, calls: Map<string, Object>, results: Map<string, Object>}}
  */
 export function readJournal(events) {
-  const list = Array.isArray(events) ? events : [];
+  // What a holder wrote after it was taken over is not part of the run.
+  const list = dropLateRecords(events).events;
   let started = false;
   let lastLifecycle = null;
   let messages = null;
@@ -217,6 +224,80 @@ export function readJournal(events) {
     }
   }
   return { started, ended, header, messages: headerMessages, assistant, calls, results };
+}
+
+/**
+ * The answer a journal record holds, as `{ seq, epoch, content, finishReason,
+ * knowledgeSources?, answerBasis?, provenance?, sources?, output? }`: the
+ * `run/end` of a completed run that carries its `answer` (every step's text,
+ * the sources and the structured output as the chat stores them, with the
+ * basis and provenance of the end), or, in a journal written before
+ * the end carried it, the last model answer (`message/assistant`) with the
+ * sources of the `run/end` after it. Null for any other record.
+ *
+ * @param {Object} record - The record an answer claim names
+ * @param {Object|null} [end] - The `run/end` of the run (for a `message/assistant`)
+ * @returns {Object|null}
+ */
+export function answerOfRecord(record, end = null) {
+  if (!record || !Number.isInteger(record.seq)) return null;
+  let content;
+  let endData;
+  let stored = {};
+  if (record.type === RUN_LOG_EVENTS.RUN_END) {
+    if (typeof record.data?.answer?.content !== 'string') return null;
+    content = record.data.answer.content;
+    endData = record.data;
+    stored = record.data.answer;
+  } else if (record.type === RUN_LOG_EVENTS.MESSAGE_ASSISTANT) {
+    content = typeof record.data?.content === 'string' ? record.data.content : '';
+    endData = end?.type === RUN_LOG_EVENTS.RUN_END ? end.data || {} : {};
+  } else {
+    return null;
+  }
+  return {
+    seq: record.seq,
+    epoch: Number.isInteger(record.epoch) ? record.epoch : null,
+    content,
+    finishReason: endData.finishReason ?? record.data?.finishReason ?? null,
+    ...(Array.isArray(endData.knowledgeSources)
+      ? { knowledgeSources: endData.knowledgeSources }
+      : {}),
+    ...(Array.isArray(endData.answerBasis) ? { answerBasis: endData.answerBasis } : {}),
+    ...(endData.provenance ? { provenance: endData.provenance } : {}),
+    ...(stored.sources ? { sources: stored.sources } : {}),
+    ...(stored.output === undefined ? {} : { output: stored.output })
+  };
+}
+
+/**
+ * The answer of a run whose journal ended with a completed run, or null when
+ * the journal did not end, or ended otherwise (see {@link answerOfRecord}).
+ * Late records of a holder that was taken over are left out. This is the
+ * record an answer claim names (`JobStore.claimAnswer`).
+ *
+ * @param {Object[]} events - The journal, oldest first
+ * @returns {Object|null}
+ */
+export function finalAnswerRecord(events) {
+  const list = dropLateRecords(events).events;
+  let end = -1;
+  for (let index = list.length - 1; index >= 0; index -= 1) {
+    if (LIFECYCLE.has(list[index]?.type)) {
+      end = list[index].type === RUN_LOG_EVENTS.RUN_END ? index : -1;
+      break;
+    }
+  }
+  if (end === -1 || list[end].data?.status !== 'completed') return null;
+  const own = answerOfRecord(list[end]);
+  if (own) return own;
+  for (let index = end - 1; index >= 0; index -= 1) {
+    const event = list[index];
+    if (LIFECYCLE.has(event?.type)) return null;
+    if (event?.type !== RUN_LOG_EVENTS.MESSAGE_ASSISTANT) continue;
+    return answerOfRecord(event, list[end]);
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

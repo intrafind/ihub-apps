@@ -25,6 +25,8 @@ import { boundStoredActivity, takeRunActivity } from './runActivity.js';
 import { insertSupportMarkers } from '../../../shared/sources/index.js';
 import { recordChatEvidence } from './evidenceRecord.js';
 import { inBackground } from './ChatEvidenceRepository.js';
+import { answerMessageIdOf, fenceAnswer } from './chatAnswerClaim.js';
+import { currentHold, isLeaseLost } from '../run/jobs/fencing.js';
 
 /** Connect cards kept per stored answer. */
 const MAX_STORED_AUTH_PROMPTS = 10;
@@ -363,6 +365,18 @@ export async function settleUserTurn({
   // holds, checked under the chat lock (`ChatService.runTurn`, `claimed`).
   const claim = onlyWhileClaimed ? { expectedActiveRunId: runId } : {};
   if (!repository) return none;
+  // A turn that runs as a job writes only while its process still holds the
+  // job: one that another server process took over writes nothing
+  // (`run/jobs/fencing.js`).
+  const hold = currentHold();
+  if (hold) {
+    try {
+      await hold.check('settleUserTurn');
+    } catch (error) {
+      if (isLeaseLost(error)) return { ...none, leaseLost: true };
+      throw error;
+    }
+  }
   let chatStored = false;
   const text = typeof content === 'string' ? content : '';
   const title = deriveChatTitle(
@@ -628,24 +642,45 @@ function resumeMarkerOf(summary) {
  * this run" from "the answer could not be written" (`chatRecovery.js`).
  *
  * @param {Object} params - see {@link materializeAssistantTurn}
- * @returns {Promise<{message: Object|null, skipped: boolean, released: boolean}>}
+ * A turn that runs as a job is fenced (`chatAnswerClaim.js`): a process that
+ * no longer holds the job stores nothing, and the answer of the run is the
+ * one its answer claim names, stored under an id derived from the run id and
+ * only while the run has none.
+ *
+ * @returns {Promise<{message: Object|null, skipped: boolean, released: boolean,
+ *   leaseLost?: boolean}>}
  *   `skipped` when `onlyIfUnanswered` found the run answered or the message to
- *   supersede is gone; `released` when this call released the chat from the run
+ *   supersede is gone; `released` when this call released the chat from the run;
+ *   `leaseLost` when another server process continues the run (nothing stored)
  */
 export async function settleAssistantTurn({
   repository,
   chatId,
   runId,
-  summary,
+  summary: given,
   clientConnected,
-  message = null,
-  onlyIfUnanswered = false,
+  message: givenMessage = null,
+  onlyIfUnanswered: unlessAnswered = false,
   supersedeMessageId = null,
   runLog = null,
   takeLeftover = null
 }) {
   const outcome = { message: null, skipped: false, released: false };
   if (!repository) return outcome;
+  const fence = await fenceAnswer({ runId, summary: given, runLog });
+  if (!fence.write) {
+    // The recording of the turn ends here too; the chat is the new holder's.
+    takeRunActivity(runId);
+    return { ...outcome, skipped: true, ...(fence.leaseLost ? { leaseLost: true } : {}) };
+  }
+  const summary = fence.summary;
+  const message = fence.claimed
+    ? {
+        ...(givenMessage && typeof givenMessage === 'object' ? givenMessage : {}),
+        id: answerMessageIdOf(runId)
+      }
+    : givenMessage;
+  const onlyIfUnanswered = unlessAnswered || fence.claimed === true;
   const status = summary?.status;
   const content = typeof summary?.content === 'string' ? summary.content : '';
   const error = messageError(summary);

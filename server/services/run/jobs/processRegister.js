@@ -62,6 +62,12 @@ export const BUS_WORKER_EXITED = 'run-jobs:worker-exited';
 export const BUS_ENDED_WORKERS = 'run-jobs:ended-workers';
 /** The hint to the holder of a run that a stop was requested (the marker is the authority). */
 export const BUS_STOP = 'run-jobs:stop';
+/**
+ * A run was put back in the queue (a shutdown released it): the other workers
+ * look at the queue now instead of at their next sweep. Only the hint; the
+ * queue is the admission records.
+ */
+export const BUS_QUEUED = 'run-jobs:queued';
 
 /** How long a booting process watches a record it cannot probe. */
 export const OBSERVE_MS = 30_000;

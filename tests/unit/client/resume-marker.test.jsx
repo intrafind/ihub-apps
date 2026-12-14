@@ -33,4 +33,19 @@ describe('the resume marker of a stored answer', () => {
     expect(en.pages.appChat.resumedAfterRestart).toMatch(/^Continued at \{\{time\}\} after/);
     expect(de.pages.appChat.resumedAfterRestart).toMatch(/^Um \{\{time\}\} fortgesetzt, nachdem/);
   });
+
+  it('says another server process continued it after a takeover, in en and de', () => {
+    expect(en.pages.appChat.resumedAfterTakeover).toMatch(
+      /^Continued at \{\{time\}\} by another server process/
+    );
+    expect(de.pages.appChat.resumedAfterTakeover).toMatch(
+      /^Um \{\{time\}\} von einem anderen Serverprozess fortgesetzt/
+    );
+    for (const text of [
+      en.pages.appChat.resumedAfterTakeover,
+      de.pages.appChat.resumedAfterTakeover
+    ]) {
+      expect(text).not.toMatch(/\b(worker|lease|job)\b/i);
+    }
+  });
 });

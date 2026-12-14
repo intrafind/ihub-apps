@@ -22,6 +22,9 @@ import {
   recordUserCleanup,
   recordRunJobEvent,
   recordRunJobSweep,
+  recordRunQueued,
+  runsStuckForTests,
+  setRunsStuck,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -161,6 +164,43 @@ describe('closed label sets', () => {
         for (const key of Object.keys(labels)) expect(allowed).toContain(key);
       }
     }
+  });
+
+  test('takeover signals: lease_lost, taken_over and stale_call events, the queue wait, the stuck gauge', () => {
+    recordRunJobEvent('taken_over', 'chat');
+    recordRunJobEvent('lease_lost', 'chat');
+    recordRunJobEvent('stale_call', 'scheduled');
+    recordRunQueued('chat', 1.5);
+    recordRunQueued('st-1.r2', 2);
+    recordRunQueued('chat', -1);
+    recordRunQueued('chat', Number.NaN);
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'taken_over', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'lease_lost', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'stale_call', 'run.kind': 'scheduled' }
+    ]);
+    // Seconds, by the kind of run only; a negative or missing wait is not recorded.
+    expect(fake.recorded['ihub.run_job.queued.duration']).toEqual([
+      [1.5, { 'run.kind': 'chat' }],
+      [2, { 'run.kind': 'other' }]
+    ]);
+    for (const labels of labelsOf('ihub.run_job.queued.duration')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+    const observed = [];
+    setRunsStuck(3);
+    fake.gauges['ihub.run_job.stuck']({
+      observe: (value, labels) => observed.push([value, labels])
+    });
+    setRunsStuck(-2);
+    fake.gauges['ihub.run_job.stuck']({
+      observe: (value, labels) => observed.push([value, labels])
+    });
+    expect(observed).toEqual([
+      [3, undefined],
+      [0, undefined]
+    ]);
+    expect(runsStuckForTests()).toBe(0);
   });
 
   test('every label key any of these instruments uses is in the allow-list', () => {

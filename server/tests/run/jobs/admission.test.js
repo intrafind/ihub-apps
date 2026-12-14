@@ -33,6 +33,7 @@ import {
   quotaScope,
   versionKey
 } from '../../../services/run/jobs/admission.js';
+import { waitStartOf } from '../../../services/run/jobs/RunExecutor.js';
 
 const WORKER = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -206,6 +207,58 @@ describe('the quota of a principal', () => {
     // Back to queued only while the entry still names that epoch.
     assert.equal(await admission.backToQueued('ada', 'c1', 2), false);
     assert.equal(await admission.backToQueued('ada', 'c1', 3), true);
+  });
+
+  it('a run put back or woken waits from then on (waitSince); its place in the order stays', async () => {
+    let now = Date.parse('2026-11-01T10:00:00.000Z');
+    const clock = () => now;
+    const admission = new Admission({
+      store: new AdmissionStore({ documents: scratch.documents, now: clock }),
+      now: clock
+    });
+    await admission.reserve('ada', run('q1'));
+    await admission.markQueued('ada', 'q1');
+    const entryOf = async () =>
+      (await admission.quotaOf('ada')).entries.find(item => item.runId === 'q1');
+    const submitted = await entryOf();
+    assert.equal(
+      waitStartOf(submitted),
+      Date.parse(submitted.queuedAt),
+      'a new run waits from its submit'
+    );
+    await admission.startClaim('ada', 'q1', { epoch: 1, claimBy: 'b:0:1' });
+    // It ran for 20 minutes, and was put back (a shutdown).
+    now += 20 * 60_000;
+    assert.equal(await admission.backToQueued('ada', 'q1', 1), true);
+    const back = await entryOf();
+    assert.equal(back.queuedAt, submitted.queuedAt, 'the order is kept');
+    assert.equal(waitStartOf(back), now, 'its wait starts now, not at its submit');
+    // Waiting for an approval, then woken.
+    await admission.startClaim('ada', 'q1', { epoch: 2, claimBy: 'b:0:1' });
+    await admission.toWaiting('ada', 'q1');
+    now += 60_000;
+    assert.equal(await admission.wake('ada', 'q1'), true);
+    assert.equal(waitStartOf(await entryOf()), now);
+  });
+
+  it('a holder that starts to wait leaves an entry a takeover moved to its own epoch', async () => {
+    const admission = admissionOf();
+    await admission.reserve('ada', run('m1'));
+    await admission.markQueued('ada', 'm1');
+    await admission.startClaim('ada', 'm1', { epoch: 1, claimBy: 'b:0:1' });
+    assert.equal(
+      (await admission.moveClaim('ada', 'm1', { from: 1, to: 2, claimBy: 'b:1:2' })).ok,
+      true
+    );
+    assert.deepEqual(await admission.toWaiting('ada', 'm1', { epoch: 1 }), {
+      ok: false,
+      code: CLAIM_REFUSALS.BUSY,
+      moved: true
+    });
+    const entry = (await admission.quotaOf('ada')).entries.find(item => item.runId === 'm1');
+    assert.deepEqual([entry.state, entry.claimEpoch], ['running', 2]);
+    // The new holder's own epoch moves it.
+    assert.deepEqual(await admission.toWaiting('ada', 'm1', { epoch: 2 }), { ok: true });
   });
 
   it('the per-user cap counts running runs of the same pool only', async () => {

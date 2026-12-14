@@ -364,6 +364,12 @@ the server of the previous record still runs, on this host or on another one:
 For a restart, stop the old server before the new one starts on the same
 directory, or expect the new one to wait up to 30 seconds or refuse.
 
+**Supported: several workers on one host.** Within one server, a run whose
+worker stopped responding is continued by another worker of that server after
+`platform.runs.takeoverMs` (see [Scaling](scaling.md#a-worker-that-stops-responding)).
+This rests on the workers sharing one host and one file system: continuing a
+run across hosts, or on network or object storage, is not supported.
+
 ## Operations
 
 ### Deploy / rolling restart

@@ -26,9 +26,11 @@
  *
  * A ground is named by the caller and checked by the caller: this module only
  * knows which grounds count. `exited` (the holder's process is gone, seen by
- * the primary or by a boot record) counts; `silent` (a heartbeat that stood
- * still) does not count before the takeover pull request adds what makes it
- * safe, so {@link canTakeOver} has no caller yet.
+ * the primary or by a boot record) counts, and so does `silent` (a heartbeat
+ * that stood still for `takeoverMs` on the observer's clock,
+ * {@link canTakeOver}). A silent holder may be alive: acting on it is safe
+ * only through the fencing of `fencing.js`, which stops that holder at its
+ * next chokepoint.
  *
  * @module services/run/jobs/lease
  */
@@ -61,7 +63,8 @@ export const FINAL_STATES = Object.freeze(['done', 'failed', 'cancelled']);
  * - `start`: the first run of a queued job, or a run after a recovered epoch;
  * - `wake`: a waiting job continues (a wake is an epoch, not an attempt);
  * - `pickup`: a job is run again after its holder ended (a new attempt);
- * - `takeover`: a running job is taken from a holder that ended (a new attempt);
+ * - `takeover`: a running job is taken from a holder whose heartbeat stood
+ *   still (the ground `silent`; a new attempt);
  * - `settle`: a worker that does not hold the job ends it;
  * - `recovered`: the sweep fences a key a claimer planned and did not create.
  */
@@ -84,8 +87,11 @@ export const HOLDER_EVENTS = Object.freeze(['heartbeat', 'wait', 'release', 'fin
 export const GROUNDS = Object.freeze({
   /** The holder's process ended: the primary saw its exit, or a boot record shows it gone. */
   exited: true,
-  /** The holder's heartbeat stood still for `takeoverMs`; counts once fencing is in place. */
-  silent: false
+  /**
+   * The holder's heartbeat stood still for `takeoverMs` on the observer's clock.
+   * The holder may be alive; fencing (`fencing.js`) stops it at its next chokepoint.
+   */
+  silent: true
 });
 
 /** Why a claim or a holder write is refused. */
@@ -110,6 +116,12 @@ export const REFUSALS = Object.freeze({
   SUPERSEDED: 'JOB_SUPERSEDED',
   /** The epoch the claim was planned over became final in between. */
   ENDED_MEANWHILE: 'JOB_ENDED_MEANWHILE',
+  /**
+   * The running epoch a takeover was planned over started to wait in between
+   * (its holder was only stalled, and wrote its wait before it learnt of the
+   * takeover): the new epoch copies the wait and runs nothing.
+   */
+  WAITING_MEANWHILE: 'JOB_WAITING_MEANWHILE',
   /** There is no job under this id. */
   NOT_FOUND: 'JOB_NOT_FOUND'
 });
@@ -242,6 +254,14 @@ export function epochKey(runId, epoch) {
 /** The key of a job's stop marker. */
 export function stopKey(runId) {
   return `${runId}__stop`;
+}
+
+/**
+ * The key of a job's answer claim: which flushed ledger record is the answer
+ * of the run, decided by a create (not an epoch; `JobStore.claimAnswer`).
+ */
+export function answerKey(runId) {
+  return `${runId}__answer`;
 }
 
 const EPOCH_SUFFIX = new RegExp(`^\\d{${EPOCH_DIGITS}}$`);
@@ -414,9 +434,9 @@ export function observeHeartbeat(previous, epochDoc, now) {
 
 /**
  * Whether a running epoch's heartbeat stood still for `takeoverMs` on the
- * observer's clock: the ground `silent`. No caller before fencing is in place
- * (the takeover pull request); until then the heartbeat of another holder is
- * only shown and logged.
+ * observer's clock: the ground `silent`. The sweep takes such a job over
+ * (`RunExecutor`); the holder, if it continues, fails `assertHolder` at its
+ * next chokepoint (`fencing.js`).
  *
  * @param {Object|null} observation - From {@link observeHeartbeat}
  * @param {Object|null} epochDoc - The epoch as read now

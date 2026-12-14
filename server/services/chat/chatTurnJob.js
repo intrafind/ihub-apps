@@ -67,6 +67,7 @@ import { chatJobs } from '../run/RunService.js';
 import { principalTypeOf } from '../run/principalTypes.js';
 import { findUserRecord } from '../scheduler/tasks/ownerPrincipal.js';
 import { APP_TURN_SOURCE } from '../run/jobs/recipes.js';
+import { LEASE_LOST, currentHold } from '../run/jobs/fencing.js';
 
 const COMPONENT = 'chatTurnJob';
 
@@ -1015,6 +1016,11 @@ function causeOfAbort(reason, runId) {
   if (reason?.code === 'STOP_REQUESTED') {
     return abortCause('run_stop', { via: 'run executor', related });
   }
+  // Taken over by another server process while this one stood still
+  // (`run/jobs/fencing.js`): that process continues the answer.
+  if (reason?.code === LEASE_LOST) {
+    return abortCause('lease_lost', { via: 'run executor', related });
+  }
   if (reason?.code === 'SHUTDOWN') {
     return abortCause('unknown', {
       via: 'run executor',
@@ -1075,9 +1081,14 @@ export async function executeChatTurnJob({ head, principal, signal, resume = nul
   let released = false;
   // Put back for the next process when the executor stops it for a shutdown.
   const releaseOnAbort = () => head.resumable === true && signal.reason?.code === 'SHUTDOWN';
-  // A job put back keeps the chat's claim: the job is not over.
+  // A job put back keeps the chat's claim: the job is not over. Nor is a job
+  // another server process took over: the claim is the run's, and the new
+  // holder ends it (`run/jobs/fencing.js`).
+  const hold = currentHold();
   const endClaim = endOnce(() =>
-    released || releaseOnAbort() ? null : claims.end(chatId, runId, { reason: 'settled' })
+    released || releaseOnAbort() || hold?.lost
+      ? null
+      : claims.end(chatId, runId, { reason: 'settled' })
   );
   const releaseJob = async () => {
     released = true;

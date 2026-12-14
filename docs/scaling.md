@@ -342,6 +342,39 @@ mid-stream tokens are dropped. Note that the reconnect can now land on any
 worker; the pending-workflow backfill is mirrored cluster-wide so a finished
 workflow still fills in the chat bubble wherever the browser comes back.
 
+### A worker that stops responding
+
+Runs that outlive their request (scheduled runs, and chat answers with
+`platform.runs.chatJobs` on) show a sign of life every
+`platform.runs.heartbeatMs` (45 s). A worker that sees no sign of life of a
+run for `platform.runs.takeoverMs` (3 minutes, on its own clock, never by
+comparing clocks) continues it from its journal, as after a restart; a run
+that cannot be continued (`resumeMaxAgeMinutes`, `maxAttempts`: a takeover
+counts as an attempt) ends as failed with the reason. `takeoverMs` is never
+less than three heartbeats: a lower setting is raised at runtime, with a
+warning in the log. The sweep that looks for such
+runs runs every 30 seconds, or six times per `takeoverMs` when that is set
+lower.
+
+The worker that stopped responding may continue later (a `SIGSTOP`, a long
+garbage collection, a blocked event loop). It is fenced: before every model
+call, before every action that may change something, before it stores the
+question or the answer, and before it gives back its place, it checks that
+the run is still its own, and stops when it is not, or when that cannot be
+read (a storage error). A run therefore ends once,
+as the worker that continued it says. What the check cannot exclude is
+described in [Background Runs](background-runs.md#a-server-process-that-stops-responding).
+
+Keep `takeoverMs` at least ten times the longest pause a healthy worker can
+have: a run whose worker pauses longer is continued elsewhere and stopped
+where it was. Stop requests reach the worker that runs the answer over the
+cluster bus, whichever worker received them.
+
+A worker that ends (crash, `SIGKILL`) is noticed sooner: the primary reports
+its exit, and its runs are continued at the next sweep without waiting for
+`takeoverMs`. A worker that is stopped with `SIGTERM` puts its runs back
+before it exits, and another worker continues them within seconds.
+
 ### Shutdown
 
 `SIGTERM` / `SIGINT` on the primary forwards the signal to all workers and

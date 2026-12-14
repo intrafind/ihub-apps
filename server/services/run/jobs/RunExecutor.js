@@ -32,12 +32,21 @@
  *   resumed (`resume.js`: resumable, younger than `resumeMaxAgeMinutes`, of
  *   this record format, picked up fewer than `maxAttempts` times), and
  *   otherwise settled as failed with the code that says why.
+ * - **Takeover.** A job whose heartbeat sequence the sweep has seen unchanged
+ *   for `takeoverMs` on its own clock (the ground `silent`) is taken over: the
+ *   sweep claims the next epoch with the reason `takeover`, one transition
+ *   moves the entry and one moves the pool slot to that epoch, and a job that
+ *   can be resumed continues from its journal; any other is settled. The old
+ *   holder may be alive: it is stopped at its next chokepoint by the fencing
+ *   of `fencing.js` (`assertHolder`), aborts with `lease_lost`, and writes
+ *   nothing more into the job's records, its own epoch included (the higher
+ *   epoch supersedes it; a final state there would end the takeover).
  *
  * A process ended when the cluster primary saw its exit (it announces the
  * worker id, and answers with the list), or when its worker id carries the
- * boot id of an earlier start whose process is gone (`processRegister.js`). A
- * heartbeat that stands still proves nothing: a holder that is alive and
- * silent keeps its job, its entry and its slot, and is only logged.
+ * boot id of an earlier start whose process is gone (`processRegister.js`).
+ * A heartbeat that stands still does not prove that a holder ended; it is the
+ * ground of a takeover only because a holder that continues is fenced.
  *
  * At shutdown the process stops claiming, aborts the runs it holds, waits
  * until each has returned, and writes their end as its last act: a run that
@@ -54,10 +63,23 @@ import configCache from '../../../configCache.js';
 import logger from '../../../utils/logger.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { publish, request, subscribe } from '../../../clusterBus.js';
-import { recordRunJobEvent, recordRunJobSweep } from '../../../telemetry/metrics.js';
+import {
+  recordRunJobEvent,
+  recordRunJobSweep,
+  recordRunQueued,
+  setRunsStuck
+} from '../../../telemetry/metrics.js';
 import { resolve as resolveLimits, runLimitSettings } from '../limits.js';
 import { JobGoneError, JobRecordError, getJobStore, workerIdOf } from './JobStore.js';
-import { epochKey, isFinalState, REFUSALS, releasedByHolder } from './lease.js';
+import {
+  canTakeOver,
+  epochKey,
+  isFinalState,
+  observeHeartbeat,
+  REFUSALS,
+  releasedByHolder
+} from './lease.js';
+import { Hold, LEASE_LOST, isLeaseLost, runWithHold } from './fencing.js';
 import { RUN_CLAIMS_NAMESPACE } from './JobStore.js';
 import { claimJob, describeEndState } from './claim.js';
 import { JobIntegrityError } from './jobSeal.js';
@@ -72,6 +94,7 @@ import { recipeFor } from './recipes.js';
 import { PICKUP_REASON, pickupVerdict } from './resume.js';
 import {
   BUS_ENDED_WORKERS,
+  BUS_QUEUED,
   BUS_STOP,
   BUS_WORKER_EXITED,
   bootDirectory,
@@ -85,6 +108,21 @@ const COMPONENT = 'RunExecutor';
 
 /** How often the sweep runs. */
 export const SWEEP_MS = 30_000;
+
+/** The default `takeoverMs` (`platform.runs.takeoverMs`). */
+export const TAKEOVER_MS = 180_000;
+
+/** The default `heartbeatMs` (`platform.runs.heartbeatMs`). */
+export const HEARTBEAT_MS = 45_000;
+
+/**
+ * The takeover time is at least this many heartbeats: a holder whose
+ * heartbeat is merely slow is never taken for one that stopped.
+ */
+export const HEARTBEATS_PER_TAKEOVER = 3;
+
+/** The sweep runs at least this often per `takeoverMs`, so a takeover is not late by a sweep. */
+export const SWEEPS_PER_TAKEOVER = 6;
 
 /** How long a shutdown waits for the runs it aborted. */
 export const SHUTDOWN_GRACE_MS = 3_000;
@@ -196,6 +234,8 @@ export class RunExecutor {
     this.bus = bus;
     this._groundOf = groundOf || (workerIdArg => this._defaultGround(workerIdArg));
     this._pause = typeof pause === 'function' ? pause : null;
+    /** The takeover time last raised to three heartbeats (warned once per value). */
+    this._takeoverRaisedFrom = null;
     this.sweepMs = sweepMs;
     this.shutdownGraceMs = shutdownGraceMs;
     this.submitterGraceMs = submitterGraceMs;
@@ -208,7 +248,7 @@ export class RunExecutor {
     this._endedWorkers = new Set();
     /** runId → a run whose end could not be written yet (the sweep writes it again). */
     this._unended = new Map();
-    /** epoch key → heartbeat observation, for the warning about a silent holder. */
+    /** runId → heartbeat observation of another holder, on this process's clock (`lease.js`). */
     this._observed = new Map();
     this._stopping = false;
     /** Set once a shutdown gave up waiting: a claim that ends after that starts nothing. */
@@ -250,6 +290,47 @@ export class RunExecutor {
     return runLimitSettings(this.platform());
   }
 
+  _heartbeatMs() {
+    return this._settings().heartbeatMs || HEARTBEAT_MS;
+  }
+
+  /**
+   * The takeover time in effect: `takeoverMs`, but never less than
+   * {@link HEARTBEATS_PER_TAKEOVER} heartbeats. A configuration whose
+   * heartbeat comes as rarely as the takeover time (both are admin settings,
+   * validated one by one) would otherwise take over every healthy run that
+   * lasts longer than that; it is raised here, with a warning once.
+   */
+  _takeoverMs() {
+    const configured = this._settings().takeoverMs || TAKEOVER_MS;
+    const floor = HEARTBEATS_PER_TAKEOVER * this._heartbeatMs();
+    if (configured >= floor) return configured;
+    if (this._takeoverRaisedFrom !== configured) {
+      this._takeoverRaisedFrom = configured;
+      logger.warn('The takeover time is shorter than three heartbeats; it is raised', {
+        component: COMPONENT,
+        takeoverMs: configured,
+        heartbeatMs: this._heartbeatMs(),
+        effectiveTakeoverMs: floor
+      });
+    }
+    return floor;
+  }
+
+  /**
+   * Whether the heartbeat of a job's running epoch stood still for
+   * `takeoverMs` on this process's clock (the ground `silent`), from what the
+   * sweeps of this process observed.
+   */
+  _silent(job) {
+    if (!job?.latest || job.state !== 'running') return false;
+    const epochDoc = { ...job.latest, epoch: job.latestEpoch };
+    return canTakeOver(this._observed.get(job.runId) || null, epochDoc, {
+      now: this.now(),
+      takeoverMs: this._takeoverMs()
+    });
+  }
+
   /** Start the sweep and listen on the bus. */
   start() {
     this._unsubscribe.push(
@@ -262,9 +343,20 @@ export class RunExecutor {
       this.bus.subscribe(BUS_STOP, payload => {
         const held = this._held.get(payload?.runId);
         if (held) this._abortHeld(held, new RunAbort('STOP_REQUESTED', 'A stop was requested'));
+      }),
+      // Another process put a run back (its shutdown): it is claimed now.
+      this.bus.subscribe(BUS_QUEUED, () => {
+        if (!this._stopping) this._pumpSoon().catch(() => {});
       })
     );
-    this._timer = setInterval(() => void this.sweepSoon(), this.sweepMs);
+    // Often enough that a silent holder is taken over within a sweep of its
+    // takeover time: every 30 s at the default of 3 minutes.
+    const takeoverMs = this._takeoverMs();
+    const interval = Math.min(
+      this.sweepMs,
+      Math.max(1_000, Math.floor(takeoverMs / SWEEPS_PER_TAKEOVER))
+    );
+    this._timer = setInterval(() => this.sweepSoon()?.catch(() => {}), interval);
     this._timer.unref?.();
     // The boot scan: what an earlier start left is settled now.
     void this.sweepSoon();
@@ -376,6 +468,7 @@ export class RunExecutor {
    * @param {string} runId
    * @param {Object} [options]
    * @param {Object} [options.principalRefresh] - Groups the user brought at a sign-in
+   * @param {boolean} [options.takeover] - Take the job over when its holder is silent (the sweep)
    * @returns {Promise<Object|null>} The claim's result, or null when nothing was tried
    */
   poke(runId, options = {}) {
@@ -396,7 +489,7 @@ export class RunExecutor {
     return attempt;
   }
 
-  async _tryClaim(runId, { principalRefresh } = {}) {
+  async _tryClaim(runId, { principalRefresh, takeover = false } = {}) {
     let job;
     try {
       job = await this.store.read(runId);
@@ -412,15 +505,23 @@ export class RunExecutor {
       // by this one: not claimed.
       const holder = job.latest?.workerId;
       ground = holder && holder !== this.workerId ? await this.groundOf(holder) : null;
-      if (ground !== 'exited') return { ok: false, code: REFUSALS.HELD, retry: true };
-      reason = 'pickup';
+      if (ground === 'exited') {
+        reason = 'pickup';
+      } else if (takeover && holder && holder !== this.workerId && this._silent(job)) {
+        // Alive or not, its heartbeat stood still for the takeover time: the
+        // job is taken over, and the holder is fenced (`fencing.js`).
+        ground = 'silent';
+        reason = 'takeover';
+      } else {
+        return { ok: false, code: REFUSALS.HELD, retry: true };
+      }
     } else if (job?.state === 'queued' && releasedByHolder(job.latest)) {
       // It ran before and its holder put it back at a shutdown: a pickup. A
       // job behind the sweep's fence (`recovered`: a claim that never created
       // its epoch) is started again, as before.
       if (Number.isInteger(job.latest.attempt) && job.latest.attempt >= 1) reason = 'pickup';
     }
-    if (reason === 'pickup' && job.head) {
+    if ((reason === 'pickup' || reason === 'takeover') && job.head) {
       const verdict = pickupVerdict({
         head: job.head,
         latest: job.latest,
@@ -439,13 +540,18 @@ export class RunExecutor {
             (await this.admission.quotaOf(principalId)).entries.find(
               item => item.runId === runId
             ) || {};
-          if (entry.state === 'running') return { ok: false, code: verdict.code, retry: true };
+          // Taken over (the ground `silent`): it is settled here, with the slot
+          // its entry names; the holder, if it continues, is fenced.
+          if (entry.state === 'running' && ground === 'exited') {
+            return { ok: false, code: verdict.code, retry: true };
+          }
         }
         const ended = await this._settleInterrupted(runId, {
           principalId,
           entry,
           head: job.head,
-          code: verdict.code
+          code: verdict.code,
+          ground
         });
         return { ok: false, code: verdict.code, ended };
       }
@@ -468,6 +574,14 @@ export class RunExecutor {
         const principalId = String(plan.ownerId ?? head.principalRef.id);
         const pool = poolOfHead(head);
         const caps = this.caps(pool, principal, head.recipe?.modelId || null);
+        if (reason === 'takeover') {
+          return this._admitTakeover({ runId, plan, head, principalId, pool, caps }).then(
+            result => {
+              if (result.admitted) admitted = result.admitted;
+              return result.verdict;
+            }
+          );
+        }
         const entry = await this.admission.startClaim(principalId, runId, {
           epoch: plan.epoch,
           claimBy: this.workerId,
@@ -492,16 +606,62 @@ export class RunExecutor {
           return { ok: false, code: slot.code };
         }
         admitted = { principalId, pool, epoch: plan.epoch, model };
+        // How long the run waited for its place: since it was queued, woken,
+        // or put back (a shutdown, the sweep), not since its first submit.
+        const waitedFrom = waitStartOf(entry.entry);
+        if (waitedFrom !== null) {
+          recordRunQueued(head.kind, Math.max(0, this.now() - waitedFrom) / 1000);
+        }
         await this._stall('claim.afterSlot', { runId, epoch: plan.epoch });
         return { ok: true };
       }
     });
     if (result.ok) {
+      if (reason === 'takeover') {
+        recordRunJobEvent('taken_over', job.head?.kind);
+        logger.warn('A run whose holder showed no sign of life was taken over', {
+          component: COMPONENT,
+          runId,
+          epoch: result.handle.epoch,
+          from: job.latest?.workerId
+        });
+      }
       this._run(result, admitted);
       return result;
     }
     await this._afterRefusal(runId, result, admitted, job);
     return result;
+  }
+
+  /**
+   * The admission steps of a takeover: the entry, running under the silent
+   * holder's epoch, is moved to the planned epoch, then its pool slot is
+   * moved to it in one transition. The pool never counts the run twice.
+   */
+  async _admitTakeover({ runId, plan, head, principalId, pool, caps }) {
+    const from = plan.previous?.epoch;
+    const moved = await this.admission.moveClaim(principalId, runId, {
+      from,
+      to: plan.epoch,
+      claimBy: this.workerId
+    });
+    if (!moved.ok) {
+      const end = moved.code === CLAIM_REFUSALS.NOT_ADMITTED;
+      return { verdict: { ok: false, code: end ? RUN_QUEUE_FULL : moved.code, end } };
+    }
+    const model = moved.entry.model ?? head.recipe?.modelId ?? null;
+    await this._stall('claim.afterEntry', { runId, epoch: plan.epoch });
+    const slot = await this.admission.moveSlot(
+      pool,
+      { runId, from, to: plan.epoch, model },
+      { maxConcurrent: caps.poolMax, maxPerModel: caps.perModel }
+    );
+    // The entry names the planned epoch either way: without a slot, the sweep
+    // fences that epoch at its second sighting and the run is queued again.
+    if (!slot.ok) return { verdict: { ok: false, code: slot.code } };
+    const admitted = { principalId, pool, epoch: plan.epoch, model };
+    await this._stall('claim.afterSlot', { runId, epoch: plan.epoch });
+    return { admitted, verdict: { ok: true } };
   }
 
   /**
@@ -543,6 +703,12 @@ export class RunExecutor {
           await this.admission.backToQueued(admitted.principalId, runId, admitted.epoch);
         }
       }
+    }
+    if (result.code === REFUSALS.WAITING_MEANWHILE && admitted) {
+      // A takeover whose holder wrote its wait in between: the new epoch
+      // copied the wait, the slot was given back above, and the entry waits.
+      // The holder's host recorded the pause before it wrote it.
+      await this.admission.toWaiting(admitted.principalId, runId, { epoch: admitted.epoch });
     }
     if (result.ended || result.paused) {
       const job = await this._readQuietly(runId);
@@ -607,6 +773,7 @@ export class RunExecutor {
       principal,
       admitted,
       controller,
+      hold: null,
       // After the shutdown gave up waiting nothing is run or written for it:
       // its epoch stays `running` and is settled on the ground `exited`.
       abandoned: this._shutDown,
@@ -615,15 +782,32 @@ export class RunExecutor {
       beating: null,
       ended: null
     };
+    // The fence of this execution: every chokepoint of the run checks that
+    // its epoch is still the highest one (`fencing.js`).
+    held.hold = new Hold({
+      runId,
+      epoch: handle.epoch,
+      store: this.store,
+      kind: head.kind,
+      ownerId: handle.ownerId ?? null,
+      pause: this._pause,
+      onLost: () =>
+        this._abortHeld(held, new RunAbort(LEASE_LOST, 'Another server process continued this run'))
+    });
     this._held.set(runId, held);
     recordRunJobEvent('claimed', head.kind);
-    // A pickup continues the run where its journal says it stands (`resume.js`).
+    // A pickup or a takeover continues the run where its journal says it
+    // stands (`resume.js`).
+    const claimReason = handle.record?.reason;
     const resume =
-      handle.record?.reason === 'pickup'
-        ? { attempt: handle.record.attempt, reason: PICKUP_REASON }
+      claimReason === 'pickup' || claimReason === 'takeover'
+        ? {
+            attempt: handle.record.attempt,
+            reason: claimReason === 'takeover' ? 'takeover' : PICKUP_REASON
+          }
         : null;
-    if (resume) recordRunJobEvent('picked_up', head.kind);
-    const heartbeatMs = this._settings().heartbeatMs || 45_000;
+    if (claimReason === 'pickup') recordRunJobEvent('picked_up', head.kind);
+    const heartbeatMs = this._heartbeatMs();
     // One heartbeat at a time, and the end waits for the one in flight: its
     // write (`running`) must not land after the end's write.
     const beat = setInterval(() => {
@@ -646,14 +830,16 @@ export class RunExecutor {
             runId
           });
         } else {
-          outcome = await host.execute({
-            head,
-            handle,
-            principal,
-            signal: controller.signal,
-            executor: this,
-            ...(resume ? { resume } : {})
-          });
+          outcome = await runWithHold(held.hold, () =>
+            host.execute({
+              head,
+              handle,
+              principal,
+              signal: controller.signal,
+              executor: this,
+              ...(resume ? { resume } : {})
+            })
+          );
         }
       } catch (error) {
         logger.error('A run crashed', { component: COMPONENT, runId, error: error.message });
@@ -676,6 +862,7 @@ export class RunExecutor {
           error: error.code || error.message
         });
       } finally {
+        held.hold.ended = true;
         this._held.delete(runId);
         if (!this._stopping) void this._pumpSoon();
       }
@@ -701,6 +888,35 @@ export class RunExecutor {
     if (await this.store.isStopRequested(held.runId).catch(() => false)) {
       this._abortHeld(held, new RunAbort('STOP_REQUESTED', 'A stop was requested'));
     }
+    // Taken over while this process did not run (it stalled): the run stops now.
+    if (!held.returned) await held.hold.check('heartbeat').catch(() => {});
+  }
+
+  /**
+   * Whether this process still holds a run it is about to end (`transition`).
+   * A holder that was taken over writes nothing at all, not even into its own
+   * epoch: the epoch stays `running` and the higher one supersedes it. A
+   * final state there would be read by the claim of the new holder while it
+   * is still under way (`JobStore.claim` copies an end of the epoch it
+   * claimed over), and would end the run it took over. The entry and the
+   * slot belong to the new holder. A check that could not be read
+   * (`HolderUnknownError`) is thrown: the end is not written on an unknown
+   * hold, and the run is taken over once its heartbeat stood still.
+   */
+  async _stillHolds(held, outcome) {
+    try {
+      await held.hold.check('transition');
+      return true;
+    } catch (error) {
+      if (!isLeaseLost(error)) throw error;
+    }
+    logger.warn('A run taken over by another server process ended here without effect', {
+      component: COMPONENT,
+      runId: held.runId,
+      epoch: held.handle.epoch,
+      outcome: outcome?.state || (outcome?.release ? 'released' : outcome?.wait ? 'waiting' : null)
+    });
+    return false;
   }
 
   /**
@@ -720,6 +936,7 @@ export class RunExecutor {
   async _end(held, outcome) {
     const { handle, admitted, runId } = held;
     const principalId = admitted?.principalId ?? String(handle.ownerId ?? '');
+    if (!(await this._stillHolds(held, outcome))) return;
     if (outcome.release) {
       // The host stopped the run for the shutdown and kept nothing of it as
       // an end: it is put back, and the next process picks it up.
@@ -810,8 +1027,14 @@ export class RunExecutor {
         admitted?.model
       );
       const waiting = await this.admission.toWaiting(principalId, runId, {
-        maxWaiting: caps.maxWaiting
+        maxWaiting: caps.maxWaiting,
+        epoch: handle.epoch
       });
+      if (waiting.moved) {
+        // Taken over after the check: the new holder copies this wait into
+        // its epoch and moves the entry (`JobStore.claim`, `WAITING_MEANWHILE`).
+        return;
+      }
       if (!waiting.ok) {
         // Too many runs wait for this user: this one ends instead.
         const settled = await this.store.settle(runId, {
@@ -879,6 +1102,8 @@ export class RunExecutor {
     try {
       await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
       await this.admission.backToQueued(admitted.principalId, runId, admitted.epoch);
+      // The other processes continue it at once, not at their next sweep.
+      this.bus.publish?.(BUS_QUEUED, { runId });
     } catch (error) {
       // The sweep of the next process recovers a released epoch whose entry
       // still runs.
@@ -895,10 +1120,23 @@ export class RunExecutor {
    * Free a held run's slot and remove its entry. A storage failure is logged
    * and not thrown: the sweep frees what a lost settle left (its job is final).
    */
-  async _giveBack({ admitted, runId }, principalId, { slot = true } = {}) {
+  async _giveBack({ admitted, runId, handle }, principalId, { slot = true } = {}) {
+    const epoch = handle?.epoch;
     try {
       if (slot && admitted) await this.admission.releaseSlot(admitted.pool, runId, admitted.epoch);
-      if (principalId) await this.admission.remove(principalId, runId);
+      // An entry a takeover moved to its own epoch after this holder's check
+      // is the new holder's: it is not removed here.
+      if (principalId) {
+        await this.admission.remove(principalId, runId, {
+          onlyIf: item =>
+            !(
+              item.state === 'running' &&
+              Number.isInteger(item.claimEpoch) &&
+              Number.isInteger(epoch) &&
+              item.claimEpoch !== epoch
+            )
+        });
+      }
     } catch (error) {
       logger.error('The place of an ended run could not be given back; the sweep frees it', {
         component: COMPONENT,
@@ -998,9 +1236,12 @@ export class RunExecutor {
         // A run a person waits for is the submitter's for a moment (it pokes
         // it at once); the queue takes it after that, or at once when the
         // submitter here gave it up.
+        // A run that was claimed before and put back (`requeued`) is nobody's
+        // to wait for.
         const graced =
           entry.pool === 'interactive' &&
           !entry.claimEpoch &&
+          entry.requeued !== true &&
           !this._released.has(entry.runId) &&
           withinGrace(entry, now, this.submitterGraceMs);
         if (graced) {
@@ -1133,17 +1374,18 @@ export class RunExecutor {
   }
 
   /**
-   * Settle a run whose holder ended and that is not picked up: failed, with
-   * `code` (`INTERRUPTED`, or why it could not be resumed, `resume.js`), by a
-   * `settle` epoch (on the ground `exited` when its epoch still runs); then
-   * tell the host and give back its place.
+   * Settle a run whose holder ended (or stood silent past the takeover time)
+   * and that is not picked up: failed, with `code` (`INTERRUPTED`, or why it
+   * could not be resumed, `resume.js`), by a `settle` epoch (on the ground
+   * `exited`, or `silent`, when its epoch still runs); then tell the host and
+   * give back its place. A silent holder that continues is fenced.
    */
-  async _settleInterrupted(runId, { principalId, entry, head, code = INTERRUPTED }) {
+  async _settleInterrupted(runId, { principalId, entry, head, code = INTERRUPTED, ground }) {
     const settled = await this.store.settle(runId, {
       workerId: this.workerId,
       state: 'failed',
       endState: { code },
-      ...(entry ? { ground: 'exited' } : {})
+      ...(entry ? { ground: ground || 'exited' } : {})
     });
     const job = await this._readQuietly(runId);
     if (!settled.ok && job && !isFinalState(job.state)) return false;
@@ -1192,7 +1434,8 @@ export class RunExecutor {
       slotsFreed: [],
       interrupted: [],
       pickedUp: [],
-      silent: []
+      silent: [],
+      takenOver: []
     };
     if (this._stopping) return report;
     try {
@@ -1223,10 +1466,12 @@ export class RunExecutor {
           );
         }
       }
-      // Observations of runs that no longer run under another holder go.
-      for (const [key, seen] of this._observed) {
-        if (byRun.get(seen.runId)?.entry.state !== 'running') this._observed.delete(key);
+      // Observations of runs this sweep no longer saw running are dropped.
+      for (const runId of this._observed.keys()) {
+        const entry = byRun.get(runId)?.entry;
+        if (!entry || entry.state !== 'running') this._observed.delete(runId);
       }
+      setRunsStuck(report.silent.length);
     } finally {
       await this._pump();
     }
@@ -1385,23 +1630,25 @@ export class RunExecutor {
       }
       return;
     }
-    // Alive, or not known to have ended: left alone. A heartbeat that stood
-    // still is logged, never acted on.
-    const key = epochKey(runId, job.latestEpoch);
-    const before = this._observed.get(key);
-    const same = before && before.heartbeatSeq === job.latest.heartbeatSeq;
-    const seenAt = same ? before.seenAt : this.now();
-    this._observed.set(key, { runId, heartbeatSeq: job.latest.heartbeatSeq, seenAt });
-    const takeoverMs = this._settings().takeoverMs || 180_000;
-    if (same && this.now() - seenAt >= takeoverMs && !before.warned) {
-      this._observed.set(key, { ...this._observed.get(key), warned: true });
-      logger.warn('A run has not shown a sign of life for longer than the takeover time', {
-        component: COMPONENT,
-        runId,
-        workerId: holder
-      });
-      report.silent.push(runId);
-    }
+    // Alive, or not known to have ended: its heartbeat sequence is observed
+    // on this process's clock. Unchanged for the takeover time, the job is
+    // taken over (the ground `silent`); the holder, if it continues, is
+    // fenced at its next chokepoint.
+    const observation = observeHeartbeat(
+      this._observed.get(runId) || null,
+      { epoch: job.latestEpoch, heartbeatSeq: job.latest.heartbeatSeq },
+      this.now()
+    );
+    this._observed.set(runId, observation);
+    if (!this._silent(job)) return;
+    report.silent.push(runId);
+    logger.warn('A run has not shown a sign of life for longer than the takeover time', {
+      component: COMPONENT,
+      runId,
+      workerId: holder
+    });
+    report.takenOver.push(runId);
+    this.poke(runId, { takeover: true })?.catch(() => {});
   }
 
   // -------------------------------------------------------------------------
@@ -1470,6 +1717,18 @@ export class RunExecutor {
       claiming: [...this._claiming.keys()]
     };
   }
+}
+
+/**
+ * When the current wait of a queued entry began (ms), or null: `waitSince`
+ * (set when it was woken or put back), else `queuedAt` (its submit).
+ */
+export function waitStartOf(entry) {
+  for (const value of [entry?.waitSince, entry?.queuedAt]) {
+    const at = Date.parse(value || '');
+    if (Number.isFinite(at)) return at;
+  }
+  return null;
 }
 
 /** Whether a queued entry is still within the submitter's grace. */

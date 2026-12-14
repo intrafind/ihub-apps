@@ -385,6 +385,29 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
   assert.ok(claims[0].data.ended);
 });
 
+test('a job turn ends its journal with the answer as the chat stores it, and the answer claim names that end', async t => {
+  script(t, [
+    turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { content: 'Let me look. ' }),
+    turn.text('Here it is.')
+  ]);
+  setPlatform({ chatJobs: true });
+  const request = turnRequest({ integrationScopes: { lookup: 'contracts' } });
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.stored, true);
+  await executor.idle();
+  await env.settle();
+  const { messages } = await getChatRepository().getMessages(request.chatId);
+  const stored = messages.find(message => message.role === 'assistant');
+  assert.equal(stored.content, 'Let me look. Here it is.', 'every step of the answer');
+  await env.runLog.flushRun(started.runId);
+  const events = await env.runLog.readEvents(started.runId);
+  const end = events.findLast(event => event.type === 'run/end');
+  assert.equal(end.data.status, 'completed');
+  assert.equal(end.data.answer.content, stored.content);
+  const claim = await executor.store.readAnswerClaim(started.runId);
+  assert.deepEqual([claim.recordSeq, claim.recordEpoch], [end.seq, end.epoch]);
+});
+
 test('the turn request of a stored question names the stored files and leaves the rest to the chat', () => {
   const request = turnRequestOfStored({
     recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
