@@ -65,9 +65,8 @@ const ENTRYPOINT = `
       this.replaceChildren();
       var nav = el('nav', 'ifs-stub-apps');
       nav.setAttribute('aria-label', 'iFinder apps');
-      var home = el('a', 'ifs-stub-app', 'iF');
+      var home = el('a', 'ifs-stub-app', 'Home');
       home.href = window.location.pathname;
-      home.setAttribute('aria-label', 'iFinder home');
       home.setAttribute('data-testid', 'ifinder-app-bar-home');
       nav.append(home);
       this.append(nav);
@@ -161,7 +160,7 @@ ifs-app-bar { position: fixed; left: 0; bottom: 0; z-index: 5; width: 100vw; hei
   ifs-app-bar { top: 0; height: 100vh; width: var(--ifs-app-bar-width); border-top: 0; border-right: 1px solid var(--ifs-border-color); }
 }
 .ifs-stub-apps { display: flex; justify-content: center; padding: 8px; }
-.ifs-stub-app { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--ifs-primary-color); color: #fff; font: 700 14px var(--ifs-font__standard); text-decoration: none; }
+.ifs-stub-app { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--ifs-primary-color); color: #fff; font: 700 11px var(--ifs-font__standard); text-decoration: none; }
 .ifs-stub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--ifs-border-color); font-family: var(--ifs-font__standard); background: var(--ifs-page-color-background); }
 .ifs-stub-brand { font-weight: 700; color: var(--ifs-primary-color); font-size: 18px; }
 .ifs-stub-input { flex: 1; min-width: 0; max-width: 640px; padding: 8px 12px; border: 1px solid var(--ifs-control-border-color); border-radius: var(--ifs-border-radius); font-size: 15px; }
