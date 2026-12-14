@@ -23,6 +23,8 @@
  * @module features/admin/components/integrations/editors/iFinderEditorModel
  */
 
+import { parseSearchUiConfigOverrides } from '../../../../../../../shared/ifinderSearchUiConfig.js';
+
 /** The definition id of the iFinder integration. */
 export const IFINDER_DEFINITION_ID = 'com.intrafind/ifinder';
 
@@ -50,7 +52,9 @@ export const IFINDER_DEFAULTS = Object.freeze({
   allowUserSearchProfileChange: true,
   searchUiEnabled: false,
   searchUiColors: 'ihub',
-  searchUiUrl: ''
+  searchUiUrl: '',
+  searchUiConfigUrl: '',
+  searchUiConfigOverrides: []
 });
 
 /** The signing algorithms iHub can sign the iFinder JWT with. */
@@ -167,7 +171,7 @@ export function effectiveIssuer(configuredIssuer, detectedIssuer) {
  *
  * @param {Object} values
  * @param {{ issuer: string }} context - the effective OAuth issuer
- * @returns {{ key: string, messageKey: string, messageDefault: string }|null}
+ * @returns {{ key: string, messageKey: string, messageDefault: string, params?: Object }|null}
  */
 export function validateIFinderValues(values, { issuer }) {
   if (!String(values.baseUrl || '').trim()) {
@@ -176,6 +180,18 @@ export function validateIFinderValues(values, { issuer }) {
       messageKey: 'admin.integrations.editors.ifinder.baseUrlRequired',
       messageDefault: 'Enter the iFinder base URL.'
     };
+  }
+  if (values.searchUiEnabled === true) {
+    const [line] = parseSearchUiConfigOverrides(values.searchUiConfigOverrides).invalid;
+    if (line !== undefined) {
+      return {
+        key: 'searchUiConfigOverrides',
+        messageKey: 'admin.integrations.editors.ifinder.searchUiConfigOverridesInvalid',
+        messageDefault:
+          'Write each iFinder web UI setting as key=value, for example defaultI18nPath=https://ifinder.example.com/i18n/. Not valid: {{line}}',
+        params: { line }
+      };
+    }
   }
   if (values.authMode === 'oidcTokenExchange') {
     if (!String(values.tokenExchangeProvider || '').trim()) {

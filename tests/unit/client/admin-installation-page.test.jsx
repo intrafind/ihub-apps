@@ -438,7 +438,9 @@ describe('installation page: settings', () => {
     expect(searchPageFields.map(field => field.key)).toEqual([
       'searchUiEnabled',
       'searchUiColors',
-      'searchUiUrl'
+      'searchUiUrl',
+      'searchUiConfigUrl',
+      'searchUiConfigOverrides'
     ]);
     mockApi.fetchInstalledIntegration.mockResolvedValue({
       ...IFINDER_DETAIL,
@@ -459,8 +461,21 @@ describe('installation page: settings', () => {
     fireEvent.change(within(editor).getByLabelText('iFinder web UI address'), {
       target: { value: 'https://search-ui.example.com' }
     });
+    const overrides = within(editor).getByLabelText('iFinder web UI settings');
+    fireEvent.change(overrides, { target: { value: 'defaultI18nPath https://x/' } });
     expectNoMissingKeys();
 
+    // A line that is not key=value is named and nothing is saved.
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    // The page's message and the field's own: both name the line.
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.length).toBeGreaterThan(0);
+    for (const alert of alerts) expect(alert).toHaveTextContent('Not valid: defaultI18nPath');
+    expect(mockApi.updateInstalledIntegration).not.toHaveBeenCalled();
+
+    fireEvent.change(overrides, {
+      target: { value: 'defaultI18nPath=https://search-ui.example.com/i18n/' }
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockApi.updateInstalledIntegration).toHaveBeenCalledTimes(1));
     const [, body] = mockApi.updateInstalledIntegration.mock.calls[0];
@@ -468,6 +483,7 @@ describe('installation page: settings', () => {
       searchUiEnabled: true,
       searchUiColors: 'ihub',
       searchUiUrl: 'https://search-ui.example.com',
+      searchUiConfigOverrides: ['defaultI18nPath=https://search-ui.example.com/i18n/'],
       baseUrl: 'https://ifinder.example.com'
     });
   });
