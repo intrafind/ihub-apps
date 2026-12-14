@@ -274,6 +274,32 @@ describe('the sub-agent cards of an answer', () => {
     rerender(<SubAgentWaitingChip cards={[]} />);
     expect(screen.queryByTestId('subagent-waiting-chip')).not.toBeInTheDocument();
   });
+
+  test('Show goes to the stack that is laid out, not the hidden copy of the other layout', () => {
+    const extras = project([rootStarted, ...cardFrames(3, approvalA)]);
+    const shown = document.createElement('div');
+    const hidden = document.createElement('div');
+    for (const [element, rects] of [
+      [shown, [{ width: 1, height: 1 }]],
+      [hidden, []]
+    ]) {
+      element.setAttribute('data-testid', 'subagent-interaction-stack');
+      element.tabIndex = -1;
+      element.getClientRects = () => rects;
+      element.scrollIntoView = jest.fn();
+      document.body.appendChild(element);
+    }
+    try {
+      render(<SubAgentWaitingChip cards={extras.subAgentInteractions} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+      expect(shown.scrollIntoView).toHaveBeenCalled();
+      expect(hidden.scrollIntoView).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(shown);
+    } finally {
+      shown.remove();
+      hidden.remove();
+    }
+  });
 });
 
 describe('answer bodies', () => {
