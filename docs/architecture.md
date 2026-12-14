@@ -314,6 +314,12 @@ graph TB
         CT[chatTelemetry]
     end
 
+    subgraph "Run service (server/services/run)"
+        CH[ChatHost]
+        RS[RunService]
+        TR[ToolRunner]
+    end
+
     subgraph "Shared Loop (server/services/loop)"
         AL[AgentLoop]
         LC[LLMClient]
@@ -327,14 +333,18 @@ graph TB
     end
 
     CS --> RB
-    CS --> AL
+    CS --> CH
+    CH --> RS
+    RS --> AL
+    CH -.->|kill switch runs.chatOnRunService=false| AL
     CS --> CC
     CS --> CSM
     CS --> CE
     CSM --> CT
     AL --> LC
     AL --> BS
-    AL --> TL
+    AL --> TR
+    TR --> TL
     LC --> Adapters
     CC --> AT
     CSM --> AT
@@ -344,8 +354,8 @@ graph TB
 #### Component Responsibilities
 
 - **`chatTurnStart.js`**: The start of a chat turn from plain data: `prepareTurn()` checks and assembles a turn, `runPreparedTurn()` runs it (see [Chat Request Flow](#chat-request-flow))
-- **`ChatService.js`**: One chat turn. `prepareChatRequest()` delegates to `RequestBuilder`; `runTurn()` runs the turn as one run on the chat's SSE v2 stream (`run/started` … `run/ended`, see [Streaming Events](streaming-events.md)) on `AgentLoop` with the chat seams and channel
-- **`RunService.js`** (`server/services/run/`): Runs an app without a client (MCP `tools/call`, A2A) from a run spec with a frozen run context; see [Headless App Invocation](#headless-app-invocation)
+- **`ChatService.js`**: One chat turn. `prepareChatRequest()` delegates to `RequestBuilder`; `runTurn()` hands the turn to the chat host (`run/hosts/ChatHost.js`): one run on the chat's SSE v2 stream (`run/started` … `run/ended`, see [Streaming Events](streaming-events.md)) whose model part runs on the run service with the chat seams and channel (directly on `AgentLoop` only with the kill switch `platform.runs.chatOnRunService: false`)
+- **`RunService.js`** (`server/services/run/`): Runs every piece of model work from a run spec with a frozen run context: the model part of a chat turn, a scheduled run and an app turn of the OpenAI-compatible API (for the chat host, `hosts/ChatHost.js`), and an app without a client (MCP `tools/call`, A2A); see [Headless App Invocation](#headless-app-invocation) and [The run service](agent-loop.md#the-run-service)
 - **`RequestBuilder.js`**: Resolves app, model, messages, tools and model options for the turn (templates, variables, uploads, skills, sources)
 - **`chatChannel.js`**: Projects the loop's streamed chunks onto SSE v2 frames — `step/delta` (text, thinking, image), `tool/progress` (grounding, citations, search status) and `meta` (conversation title / ids)
 - **`chatSeams.js`**: Everything the chat surface adds to the loop, as seams: `tool/started` / `tool/completed` frames and interaction logs, the `ask_user` clarification (`interaction/raised`), the passthrough (workflow tool) projection, upload/email knowledge sources and per-call usage telemetry
@@ -365,9 +375,12 @@ sequenceDiagram
     participant Client
     participant Routes as sessionRoutes / chatTurnStart
     participant ChatService
+    participant ChatHost
+    participant RunService
     participant RequestBuilder
-    participant Loop as AgentLoop
+    participant AL as AgentLoop
     participant LLMClient
+    participant ToolRunner
     participant Tools as runTool
     participant Proj as chatChannel / chatSeams
     participant SSE as RunStream / sse.js
@@ -378,30 +391,37 @@ sequenceDiagram
     RequestBuilder->>ChatService: prep
     ChatService->>Routes: prep
     Routes->>ChatService: runTurn({ prep, streaming })
-    ChatService->>Loop: run({ kind: 'chat', seams, channel, executeTool })
+    ChatService->>ChatHost: runTurn()
+    ChatHost->>RunService: run(spec, host) - frozen run context, grant
+    RunService->>AL: run({ kind: 'chat', seams, channel })
+    Note over ChatHost,AL: with platform.runs.chatOnRunService: false (restart), ChatHost calls AgentLoop directly
 
     loop Tool rounds (max 10, one tool at a time)
-        Loop->>LLMClient: execute() - one model call
+        AL->>LLMClient: execute() - one model call
         LLMClient-->>Proj: streamed chunks
         Proj->>SSE: step/delta, tool/progress, meta
         alt Tool call
             Proj->>SSE: tool/started
-            Loop->>Tools: runTool(toolId, args)
-            Tools->>Loop: result
+            AL->>ToolRunner: execute() - grant re-checked
+            ToolRunner->>Tools: runTool(toolId, args)
+            Tools->>ToolRunner: result
+            ToolRunner->>AL: result
             Proj->>SSE: tool/completed
         else ask_user (interactive)
             Proj->>SSE: interaction/raised
-            Note over Loop: run pauses (run/paused)
+            Note over AL: run pauses (run/paused)
         else Passthrough tool (workflow)
-            Loop->>Tools: runTool(toolId, args + passthrough)
+            AL->>ToolRunner: execute() - grant re-checked
+            ToolRunner->>Tools: runTool(toolId, args + passthrough)
             Tools-->>Proj: streamed answer
             Proj->>SSE: step/delta, tool/completed
-            Note over Loop: turn ends (tool_passthrough_complete)
+            Note over AL: turn ends (tool_passthrough_complete)
         end
     end
 
-    Loop->>ChatService: LoopResult
-    ChatService->>SSE: stream/error?, run/ended
+    AL->>RunService: LoopResult
+    RunService->>ChatHost: LoopResult
+    ChatHost->>SSE: stream/error?, run/ended
     SSE->>Client: SSE v2 envelopes
 ```
 

@@ -26,7 +26,7 @@
  *
  * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
  * frozen and still call `runTool` themselves; they are the entries of
- * `server/tests/run/runToolAllowList.json`.
+ * `server/tests/architecture/runCallersAllowList.json`.
  *
  * @module services/run/ToolRunner
  */
@@ -261,7 +261,8 @@ export class ToolRunner {
    * @param {AbortSignal} [request.signal] - The caller's abort signal; reaches integration
    *   tools
    * @param {Object} request.toolContext - What the caller vouches for:
-   * @param {string} request.toolContext.origin - `chat`, `subagent`, `mcp`, `a2a` (logged)
+   * @param {string} request.toolContext.origin - `chat`, `schedule`, `inference`, `subagent`, `mcp`,
+   *   `a2a` (logged, and the audit source of a refused call)
    * @param {'seam'|'refuse'|'caller'} request.toolContext.approval - who decides approval,
    *   see {@link APPROVAL_DECIDERS}
    * @param {Object} [request.toolContext.principal] - the identity the tool runs as
@@ -428,11 +429,13 @@ export class ToolRunner {
       }
     }
     if (!reason) return;
+    // `principalId`, not `userId`: the logger writes it by
+    // `spans.userIdMode` (pseudonymised by default), never in clear text.
     logger.warn('Refused a tool call outside the grant of its run', {
       component: COMPONENT,
       toolId,
       origin: origin || null,
-      ...userLogFields(principal?.id),
+      principalId: principal?.id || null,
       reason
     });
     const { auditRefusal } = await import('./runAudit.js');

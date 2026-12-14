@@ -155,6 +155,27 @@ describe('the grant re-check of a run (run-service-headless)', () => {
     assert.equal(calls.length, 2);
   });
 
+  it('tool-grant: the warning of a refusal carries no clear-text user id', async t => {
+    const logger = (await import('../../utils/logger.js')).default;
+    const seen = [];
+    const original = logger.warn;
+    logger.warn = (message, meta) => {
+      if (message === 'Refused a tool call outside the grant of its run') seen.push(meta);
+    };
+    t.after(() => {
+      logger.warn = original;
+    });
+    await assert.rejects(
+      execute(integrationTool('lookup'), context(users, { toolGrant: ['secret'] })),
+      refused(TOOL_REFUSAL_CODES.NOT_GRANTED)
+    );
+    assert.equal(seen.length, 1);
+    assert.equal('userId' in seen[0], false);
+    // Handed to the logger as `principalId`, which it writes by `spans.userIdMode`.
+    assert.equal(seen[0].principalId, 'u-users');
+    assert.equal(seen[0].toolId, 'lookup');
+  });
+
   it("integration-grant: the installation is enabled and the principal's groups grant it", async () => {
     // `no-secret` does not grant the integration `secret`; it is in the grant all the same.
     await assert.rejects(

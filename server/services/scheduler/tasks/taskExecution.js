@@ -5,13 +5,18 @@
  * One scheduled run: a new durable chat, one headless turn of the task's app
  * as the task's owner, and the record of how it went.
  *
- * The turn is an ordinary `ChatService.runTurn` — the same request builder,
+ * The turn is an ordinary `ChatService.runTurn` — the same request builder
+ * (through `assemble/fromApp.js`, `assembleTurn`),
  * agent loop, tool execution, usage tracking, telemetry, run ledger and chat
  * persistence as a turn typed in the chat UI. What a scheduled run adds:
  *
  *   - the principal is the owner, rebuilt and re-authorized on every run
  *     (`ownerPrincipal.js`), and the app, model and tools are checked against
  *     it explicitly — `prepareChatRequest` does not check the app;
+ *   - the turn runs on the run service in a context of its own (origin
+ *     `schedule`, `principalResolver.scheduledRunContext`): the owner without
+ *     admin rights, since nobody is there, and every tool call checked
+ *     against the run's grant;
  *   - the instructions get their run-context variables (`{{run_time}}` …);
  *   - the system prompt says that nobody is there to answer questions;
  *   - `ask_user` is refused (`headless`), and tools that need approval pause
@@ -48,7 +53,8 @@ import {
 } from '../../../sse.js';
 import config from '../../../config.js';
 import { abortCause, causeOfSignal } from '../../chat/abortCause.js';
-import ChatService, { withAppPrompt } from '../../chat/ChatService.js';
+import ChatService from '../../chat/ChatService.js';
+import { withAppPrompt } from '../../chat/appPrompt.js';
 import llmClient from '../../loop/LLMClient.js';
 import { getChatRepository, normalizeChatSettings } from '../../chat/ChatRepository.js';
 import { isChatHistoryConfigured } from '../../chat/chatPersistence.js';
@@ -72,15 +78,18 @@ import { scheduledRunSeams } from './runSeams.js';
 import { approvalDisplayData } from '../../loop/seams/approvalSeam.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { WITHHELD_IN_SCHEDULED_RUNS } from './toolGate.js';
-import { webSearchToolIds } from './taskTools.js';
+import { offeredToolsOf, webSearchToolIds } from './taskTools.js';
 import { isMemoryOn } from './taskMemory.js';
 import { prepareRunMemory, settleMemoryMarker } from './runMemory.js';
 import { composeTaskMemory, ownerMessagesAfterPreviousRun, sumUsage } from './memoryComposer.js';
 import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
-import { currentPolicy, deleteRunChat, pruneTaskRuns, toolsOfferedByApp } from './taskService.js';
+import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
 import { resolveRunScopes } from './taskScopes.js';
+import { assembleTurn } from '../../run/assemble/fromApp.js';
+import { scheduledRunContext } from '../../run/principalResolver.js';
+import { chatOnRunService, turnRunSpec } from '../../run/RunService.js';
 import { withScheduledTaskSpan } from '../../../telemetry/traces.js';
 
 const COMPONENT = 'ScheduledTaskExecution';
@@ -111,6 +120,30 @@ class RunFailure extends Error {
     this.hold = hold;
     this.extra = extra;
   }
+}
+
+/**
+ * The principal a scheduled run acts as. On the run service: the owner
+ * without admin rights (nobody is there), carrying the task and the run
+ * (`scheduledRun`), with the run context it was built in
+ * (`principalResolver.scheduledRunContext`). With the kill switch
+ * `platform.runs.chatOnRunService` off: the owner as resolved, marked with
+ * `scheduledRun`, as before.
+ *
+ * @param {Object} owner - the owner's resolved principal
+ * @param {{taskId: string, runId: string}} schedule
+ * @returns {{user: Object, context: Readonly<Object>|null}}
+ * @throws {RunFailure} when no context can be built for the owner
+ */
+function runPrincipalOf(owner, { taskId, runId }) {
+  if (!chatOnRunService()) {
+    // Only this run's own task may be changed from inside it; see the tools.
+    owner.scheduledRun = { taskId, runId };
+    return { user: owner, context: null };
+  }
+  const scheduled = scheduledRunContext(owner, { taskId, runId });
+  if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
+  return { user: scheduled.context.principal, context: scheduled.context };
 }
 
 function appendSystemNote(llmMessages, note) {
@@ -169,13 +202,21 @@ async function authorizeRun(task, user, language) {
   let websearchEnabled =
     typeof task.websearchEnabled === 'boolean' ? task.websearchEnabled : undefined;
   if (Array.isArray(task.enabledTools) && task.enabledTools.length > 0) {
-    const offered = new Set((await toolsOfferedByApp(app, user, language)).map(tool => tool.id));
+    // `user` is the principal the run acts as: checked as it is, so a change
+    // of the kill switch since `runPrincipalOf` cannot drop or add rights.
+    const asRun = { asRunPrincipal: true };
+    const offered = new Set(
+      (await offeredToolsOf(app, user, language, asRun)).map(tool => tool.id)
+    );
     // A task saved before web search was a setting of its own may list the
     // engine's search or the page reader; `websearchEnabled` decides those.
-    const webIds = await webSearchToolIds(app, user, language);
+    const webIds = await webSearchToolIds(app, user, language, asRun);
     const missing = task.enabledTools.filter(id => !offered.has(id) && !webIds.has(id));
     if (missing.length > 0) {
-      throw pause('TOOL_NOT_AVAILABLE', `The app no longer offers: ${missing.join(', ')}`);
+      throw pause(
+        'TOOL_NOT_AVAILABLE',
+        `The app does not offer these tools to a scheduled run: ${missing.join(', ')}`
+      );
     }
     if (websearchEnabled === undefined && task.enabledTools.some(id => webIds.has(id))) {
       websearchEnabled = true;
@@ -423,8 +464,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         }
       );
     }
-    const user = owner.user;
-    const principalCheck = checkTaskPrincipal(user);
+    const principalCheck = checkTaskPrincipal(owner.user);
     if (!principalCheck.ok) {
       throw new RunFailure(
         'skipped',
@@ -439,8 +479,8 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         }
       );
     }
-    // Only this run's own task may be changed from inside it; see the tools.
-    user.scheduledRun = { taskId, runId };
+    // The principal the run acts as, and on the run service its context.
+    const { user, context } = runPrincipalOf(owner.user, { taskId, runId });
 
     if (!isChatHistoryConfigured(features, platform) || !getChatRepository().isAvailable()) {
       throw new RunFailure(
@@ -483,16 +523,19 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     const staleTaskFiles = refreshed.filter(result => result.status === 'failed');
     messages = withTaskFiles(messages, await loadTaskPromptFiles(task.id));
 
-    const prep = await service.prepareChatRequest({
-      appId: app.id,
-      modelId: task.modelId || undefined,
-      messages,
-      language,
-      user,
-      chatId: run.chatId,
-      ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
-      ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
-      ...(integrationScopes ? { integrationScopes } : {})
+    const prep = await assembleTurn({
+      chatService: service,
+      principal: user,
+      request: {
+        appId: app.id,
+        modelId: task.modelId || undefined,
+        messages,
+        language,
+        chatId: run.chatId,
+        ...(Array.isArray(task.enabledTools) ? { enabledTools: task.enabledTools } : {}),
+        ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {}),
+        ...(integrationScopes ? { integrationScopes } : {})
+      }
     });
     if (!prep.success) {
       const code = String(prep.error?.code || 'REQUEST_PREPARATION_FAILED');
@@ -504,7 +547,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     }
     const prepared = prep.data;
     // Belt and braces: the tool gate already withholds these for a principal
-    // carrying `scheduledRun`.
+    // carrying `scheduledRun` (on the run service, the run context sets it).
     prepared.tools = (prepared.tools || []).filter(
       tool => !WITHHELD_IN_SCHEDULED_RUNS.has(tool?.id)
     );
@@ -627,6 +670,9 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     let outcome;
     try {
       outcome = await service.runTurn({
+        ...(context ? { spec: turnRunSpec({ context, prep: prepared, caller: 'schedule' }) } : {}),
+        // The switch as `runPrincipalOf` read it: a context exactly when on.
+        onRunService: Boolean(context),
         prep: prepared,
         chatId: run.chatId,
         messageId,

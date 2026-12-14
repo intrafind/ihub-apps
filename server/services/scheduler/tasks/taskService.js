@@ -433,7 +433,7 @@ export async function validateTaskFields(
           fieldError(
             'enabledTools',
             'TOOL_NOT_AVAILABLE',
-            `The app does not offer: ${resolved.unknown.join(', ')}`
+            `The app does not offer these tools to a scheduled run: ${resolved.unknown.join(', ')}`
           )
         );
       }

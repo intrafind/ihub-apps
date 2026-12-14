@@ -260,6 +260,10 @@ export class AgentLoop {
    * @param {Array} [request.tools] - tool specs offered to the model
    * @param {Object} [request.toolSearch] - `createToolSearch()`: the tools left out of `tools`.
    *   What `search_tools` finds joins `tools` for the model's next step
+   * @param {Array} [request.nativeWebSearchFallbackTools] - the search tools to offer
+   *   when the provider turns native web search down, resolved by the caller (the run
+   *   service resolves them once, for the run's tool grant too). Without it the loop
+   *   resolves them itself when it needs them
    * @param {'server'|'caller'} [request.toolExecution='server']
    * @param {Object} [request.policies] - partial loop policies (see contracts/loop.js)
    * @param {Object} [request.options] - LLMClient options (maxTokens, responseSchema, thinking*, …)
@@ -510,14 +514,18 @@ export class AgentLoop {
       nativeWebSearch = null;
       let fallbackTools = [];
       try {
-        fallbackTools = await this.resolveNativeWebSearchFallbackTools(directive, {
-          app: options.appConfig,
-          language: request.language,
-          // The engine's group grant holds for the fallback tool too: a chat
-          // carries the user in the provider options, a workflow node on the
-          // request itself.
-          user: request.user ?? options.user
-        });
+        // The caller's resolution when it made one: the run's tool grant holds
+        // exactly those tools, and a second resolution could pick another engine.
+        fallbackTools = Array.isArray(request.nativeWebSearchFallbackTools)
+          ? request.nativeWebSearchFallbackTools
+          : await this.resolveNativeWebSearchFallbackTools(directive, {
+              app: options.appConfig,
+              language: request.language,
+              // The engine's group grant holds for the fallback tool too: a chat
+              // carries the user in the provider options, a workflow node on the
+              // request itself.
+              user: request.user ?? options.user
+            });
       } catch (err) {
         this.logger.warn('Could not resolve the native web search fallback tool', {
           component: COMPONENT,
