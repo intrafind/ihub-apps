@@ -253,7 +253,7 @@ call) and admin tools such as building agent memory from a tool.
 
 ## Runs nobody started
 
-A run can be woken by something no person typed: a follow-up the assistant scheduled, a sub-agent's report, a handoff or a webhook call. When such a run has read content from outside iHub (a search, a web page, a document, a remote tool), it is **tainted**, and nobody is there to notice an instruction planted in that content. In such a run iHub forces an approval for the calls in the right column below, whatever the mode says. A run woken by a report, a handoff or a webhook call is tainted from the start, and so is a run nobody watches in a chat that a tainted run wrote an answer into.
+A run can be woken by something no person typed: a follow-up the assistant scheduled, a sub-agent's report, a handoff or a webhook call. Such a run can read content from outside iHub: a search, a web page, a document or a remote tool. Then it is **tainted**. Nobody is there to notice an instruction planted in that content. In such a run iHub forces an approval for the calls in the right column below, whatever the mode says. A run woken by a report, a handoff or a webhook call is tainted from the start. So is a run nobody watches in a chat that a tainted run wrote an answer into.
 
 | Mode | Read, internal | Read, external | Write, internal | External write or unknown effect; any destructive call |
 | --- | --- | --- | --- | --- |
@@ -261,9 +261,9 @@ A run can be woken by something no person typed: a follow-up the assistant sched
 | `writes` | runs | runs | asks, as configured | **forced approval** |
 | `always` | asks, as configured | asks, as configured | asks, as configured | **forced approval** |
 
-A forced approval ignores **Allow for this chat** and a task's **Always allow for this task**: those were given for a run somebody watched. The run waits for its owner and is listed under **Needs you** with the reason "This run read content from outside and nobody was present". If nobody answers, the approval expires (`APPROVAL_EXPIRED`) as any other. Where nobody can be asked, the call is refused (`TOOL_PARKED`) and the run goes on without it. A legacy workflow offered as a tool counts as an external call of unknown effect.
+A forced approval ignores **Allow for this chat** and a task's **Always allow for this task**: those were given for a run somebody watched. The run waits for its owner. It is listed under **Needs you** with the reason "This run read content from outside and nobody was present". If nobody answers, the approval expires (`APPROVAL_EXPIRED`) as any other. Where nobody can be asked, the call is refused (`TOOL_PARKED`) and the run goes on without it. A legacy workflow offered as a tool counts as an external call of unknown effect. A read that only the remote tool's own hint claims counts as unknown effect too.
 
-When the owner approves, the call runs once with exactly the arguments shown. iHub checks the owner's rights again at that moment: if access to the tool or integration was removed while the call waited, it is refused and nothing is sent.
+When the owner approves, the call runs once with exactly the arguments shown. iHub checks the owner's rights again at that moment. If access to the tool or integration was removed while the call waited, the call is refused and nothing is sent.
 
 A follow-up (`schedule_followup`) asks first in every run that has read content from outside, also in a chat the person watches: the follow-up runs later without them. The card says "This chat read content from outside, and a follow-up runs later without you" and offers no **Allow for this chat**.
 

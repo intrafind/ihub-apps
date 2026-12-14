@@ -860,7 +860,10 @@ export async function settleAssistantTurn({
             ...(supersedeMessageId
               ? { supersedeMessageId }
               : { insertAfterRunId: runId, unlessAnswered: onlyIfUnanswered }),
-            release: { runId, patch: releasePatch }
+            release: { runId, patch: releasePatch },
+            // The first taint is written with the answer, whether or not the
+            // run still holds the chat: the answer is in it either way.
+            ...(tainted ? { chatPatch: stored => taintPatchOf(stored, true) } : {})
           }
         );
         // The chat is gone: whatever evidence a racing write left goes too.
