@@ -384,7 +384,11 @@ describe('where a sub-agent stands, for the chat and the Activity page', () => {
 
   /** The `tool/completed` frame the chat's tool seam sends for a `delegate` call. */
   async function completedFrame(runId, callId, rawResult) {
-    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
     const toolDef = tools.find(entry => entry.id === 'delegate');
     const frames = [];
     const seam = chatToolSeam({
