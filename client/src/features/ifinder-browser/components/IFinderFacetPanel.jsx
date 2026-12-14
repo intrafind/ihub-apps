@@ -402,6 +402,7 @@ function DateFacet({ facet, filter, onPreset }) {
       ? [
           {
             id: CUSTOM_RANGE,
+            custom: true,
             label: t('ifinderBrowser.facets.date.custom', {
               range: preset ? datePresetLabel(t, preset) : rangeLabelOf(t, filter.range)
             })
@@ -424,7 +425,8 @@ function DateFacet({ facet, filter, onPreset }) {
                 name={radioNameId}
                 checked={checkedId === option.id}
                 onChange={() => {
-                  if (option.id !== CUSTOM_RANGE) onPreset(option.id);
+                  // The custom range is shown, never chosen: it has no preset to set.
+                  if (!option.custom) onPreset(option.id);
                 }}
                 className="h-4 w-4 border-line-control text-primary focus:ring-focus dark:bg-control"
               />
