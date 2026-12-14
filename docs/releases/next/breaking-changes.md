@@ -708,3 +708,24 @@ request** in **Admin → Projects → Project settings**, or set it in `platform
 **If you do nothing:** requests with large-window models put more project text into the prompt,
 which uses more tokens.
 **Learn more:** [Projects → Load in full or search](../../projects.md#load-in-full-or-search)
+
+## Apps: the iFinder Search app has a single-line input
+
+**For:** admins · **Action:** none — behaviour changes
+
+**Affects you if:** your users use the **iFinder Search** app, and its input in **Admin → Apps**
+is still the shipped **Multi Line** field with 5 rows.
+
+The **iFinder Search** app now has a single-line input instead of five rows, because a search is
+one line. Enter sends the search; before, it started a new line. The upgrade switches the app only
+where its input is still the shipped five-row field.
+
+**What to do:** to get the five-row field back:
+
+1. Open **Admin → Apps** and choose **Edit** on **iFinder Search**.
+2. Under **Input and voice**, set **Input Type** to **Multi Line** and **Rows in a new chat** to 5.
+3. Save the app. No restart is needed.
+
+**If you do nothing:** the app shows a single-line field. An input type or row count an admin
+changed stays as it is.
+**Learn more:** [Apps → Input Mode](../../apps.md#input-mode)

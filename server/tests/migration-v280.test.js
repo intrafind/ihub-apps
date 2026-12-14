@@ -1,73 +1,72 @@
+#!/usr/bin/env node
+
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V280 specs — `answers.unverifiedLinks` defaults to `confirm` and
- * keeps a value the admin set.
+ * Migration V280 specs — the iFinder search app gets a single-line input,
+ * unless an admin changed the shipped five-row field.
  */
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+
+import test from 'node:test';
 import assert from 'node:assert/strict';
+import { up, precondition, version } from '../migrations/V280__ifinder_search_singleline_input.js';
 
-import { up, precondition, version } from '../migrations/V280__answers_unverified_links.js';
-import { setDefault } from '../migrations/utils.js';
+const APP_FILE = 'apps/ifinder-search.json';
 
-let baseDir;
+const SHIPPED_INPUT = {
+  type: 'multiline',
+  rows: 5,
+  microphone: { enabled: true, mode: 'manual', showTranscript: true }
+};
 
-function makeCtx(dir) {
+function fakeCtx(files) {
+  const logs = [];
   return {
-    fileExists: async rel =>
-      fs
-        .stat(path.join(dir, rel))
-        .then(() => true)
-        .catch(() => false),
-    readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
-    writeJson: async (rel, data) => {
-      await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
+    files,
+    logs,
+    fileExists: async p => p in files,
+    readJson: async p => JSON.parse(JSON.stringify(files[p])),
+    writeJson: async (p, d) => {
+      files[p] = d;
     },
-    setDefault,
-    log: () => {},
-    warn: () => {}
+    log: m => logs.push(m),
+    warn: m => logs.push(m)
   };
 }
 
-async function runWith(platform) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
-  await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
-  const ctx = makeCtx(dir);
+test('version is 280', () => {
+  assert.equal(version, '280');
+});
+
+test('precondition is false when the app does not exist', async () => {
+  assert.equal(await precondition(fakeCtx({})), false);
+  assert.equal(await precondition(fakeCtx({ [APP_FILE]: { id: 'ifinder-search' } })), true);
+});
+
+test('the shipped five-row input becomes a single line, nothing else changes', async () => {
+  const ctx = fakeCtx({ [APP_FILE]: { id: 'ifinder-search', inputMode: SHIPPED_INPUT } });
+
   await up(ctx);
-  const first = JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
-  await up(ctx); // idempotent
-  const second = JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
-  assert.deepEqual(second, first);
-  return first;
-}
 
-describe('migration V280 — links in answers that no source backs', () => {
-  before(async () => {
-    baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v280-'));
+  assert.deepEqual(ctx.files[APP_FILE], {
+    id: 'ifinder-search',
+    inputMode: { ...SHIPPED_INPUT, type: 'singleline' }
   });
-  after(async () => {
-    await fs.rm(baseDir, { recursive: true, force: true });
-  });
+});
 
-  it('has version 280', () => assert.equal(version, '280'));
+test('an input an admin changed, or none at all, is left alone', async () => {
+  for (const app of [
+    { id: 'ifinder-search', inputMode: { ...SHIPPED_INPUT, rows: 8 } },
+    { id: 'ifinder-search', inputMode: { ...SHIPPED_INPUT, type: 'singleline' } },
+    { id: 'ifinder-search', inputMode: { microphone: { enabled: false } } },
+    { id: 'ifinder-search' }
+  ]) {
+    const ctx = fakeCtx({ [APP_FILE]: app });
 
-  it('skips an installation without platform.json', async () => {
-    const dir = await fs.mkdtemp(path.join(baseDir, 'empty-'));
-    assert.equal(await precondition(makeCtx(dir)), false);
-  });
+    await up(ctx);
 
-  it('adds confirm and keeps the other settings', async () => {
-    const result = await runWith({ defaultLanguage: 'de' });
-    assert.deepEqual(result, { defaultLanguage: 'de', answers: { unverifiedLinks: 'confirm' } });
-  });
-
-  it('keeps a value the admin set', async () => {
-    const result = await runWith({ answers: { unverifiedLinks: 'allow', other: 1 } });
-    assert.deepEqual(result.answers, { unverifiedLinks: 'allow', other: 1 });
-  });
+    assert.deepEqual(ctx.files[APP_FILE], app);
+    assert.equal(ctx.logs.length, 0);
+  }
 });
