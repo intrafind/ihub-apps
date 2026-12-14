@@ -536,7 +536,7 @@ describe('E4 the facet must be one of the profile', () => {
     }
   );
 
-  test('Given a facet of another profile, when the user lists its values, then it is a field "+ Add filter" offers and is answered (S14); without the field list it is 404 NOT_FOUND', async () => {
+  test('Given a facet of another profile, when the user lists its values, then it is a field "+ Add filter" offers and is answered (S14); without the field list it is 503 SERVICE_UNAVAILABLE', async () => {
     const res = await facetValues(FILE_TYPE, { profileId: 'intranet', q: CONTRACT_QUERY });
     expect(res.status).toBe(200);
     expect(facetCalls()[0].path).toContain('/search-profiles/intranet/facets/application.keyword/');
@@ -546,8 +546,10 @@ describe('E4 the facet must be one of the profile', () => {
     resetFieldCatalog();
     iFinderSearchProfiles.reset();
     const refused = await facetValues(FILE_TYPE, { profileId: 'intranet', q: CONTRACT_QUERY });
-    expect(refused.status).toBe(404);
-    expect(problemOf(refused.body)).toEqual(problemOf(fixture('errors/not-found.json')));
+    // Whether the field may be listed cannot be told: iFinder's outage, not "no such facet".
+    expect(refused.status).toBe(503);
+    expect(refused.body.code).toBe('SERVICE_UNAVAILABLE');
+    expect(refused.headers.get('retry-after')).toBe('5');
     expect(facetCalls()).toEqual([]);
   });
 

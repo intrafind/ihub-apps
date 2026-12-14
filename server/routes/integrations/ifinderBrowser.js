@@ -873,7 +873,7 @@ function queryPointerOf(body) {
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), also when a filter names a field that is not a profile facet and iFinder's field list cannot be read; or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */
@@ -1073,7 +1073,7 @@ function facetQueryPointerOf(body) {
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`), or iFinder cannot list the folder (`IFINDER_FACET_UNAVAILABLE`, `details.reason` `unsupported`, `forbidden` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), also when the facet or a filter names a field that is not a profile facet and iFinder's field list cannot be read
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */

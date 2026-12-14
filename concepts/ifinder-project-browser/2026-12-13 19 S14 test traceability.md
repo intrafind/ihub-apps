@@ -76,6 +76,7 @@ that is installed. Do not run `playwright install`.
 | Edit search shows the added group with its value ticked | `ifinder-browser-added-filters.test.jsx` "Edit search re-creates the added groups" |
 | Six added fields: 400 | `ifinderBrowser.addedFilters.test.js` "Given five added fields … given six …"; `ifinderAddedFields.unit.test.js` "the sixth is TOO_MANY_ADDED_FIELDS" |
 | Catalog unreadable: E8 empty, no button, profile filters work | `ifinderBrowserRoutes.fields.test.js` "E8 when iFinder cannot tell"; `ifinderBrowser.addedFilters.test.js` "Given the field catalog cannot be read …"; `ifinder-browser-added-filters.test.jsx` "Given the field list cannot be read …" |
+| Catalog unreadable: E3/E4 with an added field answer 503 `SERVICE_UNAVAILABLE` (not 400/404); other body issues first; profile-only requests work | `ifinderBrowser.addedFilters.test.js` "Given the field catalog cannot be read …" (E3 and E4 blocks), "… and the body has another issue …"; `ifinderBrowserRoutes.facets.test.js` "Given a facet of another profile …" |
 | Combobox keyboard, add and remove a group | `ifinder-browser-added-filters.test.jsx` "+ Add filter is a combobox", "an added group"; `tests/e2e/ifinder-browser.spec.js` "add a filter on any field (S14)" |
 | S13's Exclude on an added group | `tests/e2e/ifinder-browser.spec.js` S14 desktop test |
 | Gates of E8 (401, 403, 404, scope) | `ifinderBrowserRoutes.fields.test.js` "E8 has the gates of E2" |
@@ -104,6 +105,10 @@ the fix.
   item code, `TOO_MANY_ADDED_FIELDS`, points at the first filter beyond it.
 - E8 answers with an ETag and `private, max-age=300`; an empty list because the catalog was
   unreadable is `no-cache`, so the next read asks again.
+- E3 and E4 with an unreadable catalog answer a field that is not a profile facet as iFinder's
+  outage, `503 SERVICE_UNAVAILABLE` with `Retry-After` (`judgeableIssues`,
+  `catalogUnavailableError` in `addedFields.js`), counted as outcome `upstream_error`. This also
+  holds when iFinder refused the user its configuration (the catalog is then not asked).
 - A saved-search read with an unreadable catalog fails the read; it does not report the search as
   invalid (`INVALID_REF`), because the field may still exist. At add time the check is soft.
 - The catalog cache stays at 10 minutes (`FIELD_CATALOG_TTL_MS`); the plan says 5. The value came

@@ -211,17 +211,45 @@ describe('E3 with an added filter', () => {
     expect(fieldReads().length).toBeLessThanOrEqual(1);
   });
 
-  test('Given the field catalog cannot be read, then an added filter is UNKNOWN_FACET and the profile filters still work', async () => {
+  test('Given the field catalog cannot be read, then an added filter is 503 SERVICE_UNAVAILABLE (retryable), nothing is searched, and the profile filters still work', async () => {
     standIn.useResultSet({ ...corpus, fieldCatalog: undefined });
     const added = await search({ profileId: 'contracts', filters: [LANGUAGE_DE] });
-    expect(added.status).toBe(400);
-    expect(added.body.errors[0].code).toBe('UNKNOWN_FACET');
+    expect(added.status).toBe(503);
+    expect(added.body.code).toBe('SERVICE_UNAVAILABLE');
+    expect(added.headers.get('retry-after')).toBe('5');
+    expect(added.body.errors).toBeUndefined();
+    expect(searches()).toEqual([]);
+    // Counted as an iFinder outage, like an iFinder 503; never as an invalid request.
+    expect(recorded['ihub.ifinder.browser.requests'].map(([, labels]) => labels)).toEqual([
+      expect.objectContaining({ 'ihub.ifinder.outcome': 'upstream_error' })
+    ]);
     const own = await search({
       profileId: 'contracts',
       filters: [{ facet: 'application.keyword', values: ['PDF'] }],
       facets: false
     });
     expect(own.status).toBe(200);
+  });
+
+  test('Given the field catalog cannot be read and the body has another issue, then that issue is answered (400) without UNKNOWN_FACET', async () => {
+    standIn.useResultSet({ ...corpus, fieldCatalog: undefined });
+    const res = await search({
+      profileId: 'contracts',
+      filters: [LANGUAGE_DE, { facet: 'application.keyword', range: { from: '2025-01-01' } }]
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.errors).toEqual([
+      expect.objectContaining({ pointer: '/filters/1/range', code: 'FACET_KIND_MISMATCH' })
+    ]);
+  });
+
+  test('Given a readable field catalog, then a field it does not offer stays 400 UNKNOWN_FACET', async () => {
+    const res = await search({
+      profileId: 'contracts',
+      filters: [{ facet: 'nowhere.keyword', values: ['x'] }]
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.errors[0].code).toBe('UNKNOWN_FACET');
   });
 });
 
@@ -296,6 +324,33 @@ describe('E4 on an added field', () => {
       expect(res.status).toBe(404);
       expect(res.body.code).toBe('NOT_FOUND');
     }
+  });
+
+  test('Given the field catalog cannot be read, then the values of an added field are 503 SERVICE_UNAVAILABLE and nothing is asked', async () => {
+    standIn.useResultSet({ ...corpus, fieldCatalog: undefined });
+    const res = await facetValues('language.keyword', { profileId: 'contracts' });
+    expect(res.status).toBe(503);
+    expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+    expect(res.headers.get('retry-after')).toBe('5');
+    expect(standIn.requests.filter(request => request.path.includes('/facets/'))).toEqual([]);
+  });
+
+  test('Given the field catalog cannot be read, then a profile facet with an added filter is 503, and a profile facet with profile filters is answered as before', async () => {
+    standIn.useResultSet({ ...corpus, fieldCatalog: undefined });
+    const added = await facetValues('application.keyword', {
+      profileId: 'contracts',
+      filters: [LANGUAGE_DE]
+    });
+    expect(added.status).toBe(503);
+    expect(added.body.code).toBe('SERVICE_UNAVAILABLE');
+
+    const own = await facetValues('application.keyword', {
+      profileId: 'contracts',
+      q: CONTRACT_QUERY,
+      filters: [{ facet: 'application.keyword', values: ['PDF'] }]
+    });
+    expect(own.status).toBe(200);
+    expect(own.body.items.length).toBeGreaterThan(0);
   });
 
   test('Given an added date field, then E4 has no values to list (FACET_KIND_MISMATCH at /facetId)', async () => {

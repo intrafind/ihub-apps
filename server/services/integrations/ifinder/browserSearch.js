@@ -52,7 +52,7 @@
  */
 import iFinderService from '../iFinderService.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
-import { addedFacetsFor, facetIdsOf } from './addedFields.js';
+import { addedFacetsFor, facetIdsOf, judgeableIssues } from './addedFields.js';
 import {
   compileSearchFilters,
   compileSort,
@@ -188,7 +188,9 @@ export function bodyIssues(error) {
  *   addedFacets: Array<Object>, resolved: Array<Object>}>} `addedFacets` are the fields of
  *   the profile's "+ Add filter" list the filters name (`addedFields.js`).
  * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per issue,
- *   the members a restore does not take (`restoreConflicts`) among them.
+ *   the members a restore does not take (`restoreConflicts`) among them;
+ *   `SERVICE_UNAVAILABLE` (503) when a filter names a field that is not a profile
+ *   facet and iFinder's field catalog cannot be read (`judgeableIssues`).
  */
 async function checkRequest({ user, body, signal }) {
   const parsed = ifinderSearchBodySchema.safeParse(body);
@@ -215,9 +217,10 @@ async function checkRequest({ user, body, signal }) {
   // A restore takes no filters (`restoreConflicts`): none to judge against the profile.
   let filters = { issues: [], resolved: [] };
   let addedFacets = [];
+  let catalogKnown = true;
   if (context && !restore) {
     // A filter may also name a field of the profile's "+ Add filter" list (S14).
-    ({ addedFacets } = await addedFacetsFor({
+    ({ addedFacets, catalogKnown } = await addedFacetsFor({
       user,
       config: context.config,
       listing: context.listing,
@@ -227,8 +230,11 @@ async function checkRequest({ user, body, signal }) {
     filters = resolveSearchFilters(raw.filters, { facets: context.config.facets, addedFacets });
   }
   issues.push(...filters.issues);
-  if (issues.length > 0) {
-    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
+  // An unreadable field catalog cannot tell an added field from an unknown
+  // one: such a filter is answered as iFinder's outage (503), not as invalid.
+  const answered = judgeableIssues(issues, catalogKnown);
+  if (answered.length > 0) {
+    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: answered });
   }
   return { data: parsed.data, ...context, addedFacets, resolved: filters.resolved };
 }

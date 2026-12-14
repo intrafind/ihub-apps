@@ -43,6 +43,9 @@
 import iFinderService from '../iFinderService.js';
 import { getFieldCatalog, facetLabel, readProfileConfig } from './profileConfig.js';
 import { isCompilableField } from './filterCompiler.js';
+import { DEFAULT_RETRY_AFTER_MS } from './IFinderError.js';
+import { IFINDER_FILTER_ISSUE_CODES } from '../../../validators/ifinderBrowserSchema.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
 
 /** Most fields E8 lists (plan S14). */
 export const MAX_ADDABLE_FIELDS = 300;
@@ -196,8 +199,9 @@ export async function getAddableFields({ user, profile, listing, lang, signal, t
  *
  * `catalogKnown` is `false` when an id is not a profile facet and the catalog
  * could not be read: a saved search then fails its read instead of being
- * called invalid (`IFinderHandler.resolveQueryScope`), and the soft check of
- * an add lets it pass (`linkKinds.js`).
+ * called invalid (`IFinderHandler.resolveQueryScope`), the soft check of an
+ * add lets it pass (`linkKinds.js`), and E3 and E4 answer that iFinder is not
+ * available ({@link judgeableIssues}, {@link catalogUnavailableError}).
  *
  * @param {Object} params
  * @param {Object} params.user
@@ -222,6 +226,52 @@ export async function addedFacetsFor({ user, config, listing, ids, signal }) {
       : await getFieldCatalog({ user, baseUrl: iFinderService.getConfig().baseUrl, signal });
   const addedFacets = addableFieldsOf(catalog, config.facets).filter(entry => wanted.has(entry.id));
   return { addedFacets, catalogKnown: catalog !== null };
+}
+
+/**
+ * The answer of E3 and E4 when a request names a field that is not a profile
+ * facet and iFinder's field catalog could not be read (`catalogKnown: false`):
+ * whether the field may be filtered on cannot be told, so the request is not
+ * called invalid but answered like an iFinder outage, `503
+ * SERVICE_UNAVAILABLE` with `Retry-After` (`toServiceError`'s iFinder 503).
+ * The browser shows its retryable "iFinder is not available" notice; the
+ * route counts the outcome `upstream_error`, as for any iFinder 503.
+ *
+ * @returns {ServiceError}
+ *
+ * @example
+ * if (!facet) throw catalogKnown ? notFound : catalogUnavailableError();
+ */
+export function catalogUnavailableError() {
+  return new ServiceError('SERVICE_UNAVAILABLE', 'iFinder is not available right now', {
+    details: { retryAfterMs: DEFAULT_RETRY_AFTER_MS }
+  });
+}
+
+/**
+ * The issues of an E3 or E4 body that can be answered as invalid. With a
+ * readable catalog, all of them. Without one (`catalogKnown: false`), an
+ * `UNKNOWN_FACET` names a field that is not a profile facet and may well be
+ * on the "+ Add filter" list, so it is left out; when nothing else is wrong
+ * with the body, that is iFinder's outage ({@link catalogUnavailableError}).
+ * Other issues of the body are answered first, as when the profile cannot be
+ * read (`resolveBrowserContext`).
+ *
+ * @param {Array<{code: string}>} issues - Every issue of the body.
+ * @param {boolean} catalogKnown - From {@link addedFacetsFor}.
+ * @returns {Array<{code: string}>} The issues to answer as `VALIDATION_FAILED`.
+ * @throws {ServiceError} `SERVICE_UNAVAILABLE` (503) when only `UNKNOWN_FACET`
+ *   issues are left and the catalog is unknown.
+ *
+ * @example
+ * const answered = judgeableIssues(issues, catalogKnown);
+ * if (answered.length > 0) throw new ServiceError('VALIDATION_FAILED', message, { details: answered });
+ */
+export function judgeableIssues(issues, catalogKnown) {
+  if (catalogKnown) return issues;
+  const judgeable = issues.filter(issue => issue.code !== IFINDER_FILTER_ISSUE_CODES.UNKNOWN_FACET);
+  if (judgeable.length === 0 && issues.length > 0) throw catalogUnavailableError();
+  return judgeable;
 }
 
 /**

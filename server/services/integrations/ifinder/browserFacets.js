@@ -101,7 +101,12 @@ import iFinderService from '../iFinderService.js';
 import { facetEntriesFailure, getFacetEntries, isLevelComplete } from '../iFinderFacetEntries.js';
 import { resolveLanguage } from './profileConfig.js';
 import { resolveBrowserContext, withAvailableProfiles } from './browserProfile.js';
-import { addedFacetsFor, facetIdsOf } from './addedFields.js';
+import {
+  addedFacetsFor,
+  catalogUnavailableError,
+  facetIdsOf,
+  judgeableIssues
+} from './addedFields.js';
 import { compileSearchFilters, resolveSearchFilters } from './filterCompiler.js';
 import { toFacetValueView } from './hitView.js';
 import { BROWSE_QUERY, BROWSER_CHAT_ID, bodyIssues } from './browserSearch.js';
@@ -359,7 +364,9 @@ function kindIssues(facet, raw, earlier) {
  *   addedFacets: Array<Object>, facet: Object, resolved: Array<Object>}>}
  * @throws {ServiceError} `NOT_FOUND` (404) for a facet that is neither the
  *   profile's nor on its "+ Add filter" list; `VALIDATION_FAILED` (400) with one
- *   `errors[]` entry per issue.
+ *   `errors[]` entry per issue; `SERVICE_UNAVAILABLE` (503) when the facet or a
+ *   filter names a field that is not a profile facet and iFinder's field catalog
+ *   cannot be read (`catalogUnavailableError`, `judgeableIssues`).
  */
 async function checkRequest({ user, facetId, body, signal, onFacet }) {
   const parsed = ifinderFacetValuesBodySchema.safeParse(body);
@@ -377,7 +384,7 @@ async function checkRequest({ user, facetId, body, signal, onFacet }) {
     throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
   }
   // The facet and the filters may name a field of the profile's "+ Add filter" list (S14).
-  const { addedFacets } = await addedFacetsFor({
+  const { addedFacets, catalogKnown } = await addedFacetsFor({
     user,
     config: context.config,
     listing: context.listing,
@@ -386,11 +393,16 @@ async function checkRequest({ user, facetId, body, signal, onFacet }) {
   });
   // Only a facet of the profile's own list or of its added fields: the same
   // answer whether or not iFinder knows the field, and before any of its
-  // values are asked for.
+  // values are asked for. Without a readable field catalog an added field
+  // cannot be told from an unknown one: iFinder's outage (503), not a 404.
   const facet =
     context.config.facets.find(candidate => candidate.id === facetId) ??
     addedFacets.find(candidate => candidate.id === facetId);
-  if (!facet) throw new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE);
+  if (!facet) {
+    throw catalogKnown
+      ? new ServiceError('NOT_FOUND', FACET_NOT_FOUND_MESSAGE)
+      : catalogUnavailableError();
+  }
   onFacet?.(facet);
 
   issues.push(...kindIssues(facet, raw, issues));
@@ -399,8 +411,9 @@ async function checkRequest({ user, facetId, body, signal, onFacet }) {
     addedFacets
   });
   issues.push(...filters.issues);
-  if (issues.length > 0) {
-    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: issues });
+  const answered = judgeableIssues(issues, catalogKnown);
+  if (answered.length > 0) {
+    throw new ServiceError('VALIDATION_FAILED', INVALID_BODY_MESSAGE, { details: answered });
   }
   return { data: parsed.data, ...context, addedFacets, facet, resolved: filters.resolved };
 }
