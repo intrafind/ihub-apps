@@ -71,9 +71,7 @@ export function isLegacyWorkflowTool(toolDef) {
  * @returns {boolean}
  */
 export function isGatedRun(run) {
-  return Boolean(
-    run && run.unattended === true && run.taint === true && GATED_ORIGINS.includes(run.origin)
-  );
+  return run?.unattended === true && run.taint === true && GATED_ORIGINS.includes(run.origin);
 }
 
 /**

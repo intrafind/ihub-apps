@@ -103,7 +103,8 @@ function taintGateFor(interactions, bindings) {
     ...approval
   });
   const asksInChat = interactions === 'person' && approval.headless !== true;
-  const raise = asksInChat ? options.raise : typeof taintRaise === 'function' ? taintRaise : null;
+  let raise = typeof taintRaise === 'function' ? taintRaise : null;
+  if (asksInChat) raise = options.raise;
   return taintGate({
     run,
     raise,
