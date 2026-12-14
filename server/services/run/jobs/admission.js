@@ -15,6 +15,9 @@
  *   limited by `maxQueuedPerUser` (over it: `RUN_QUEUE_FULL`), running runs of
  *   one pool by the pool's per-user cap, waiting runs by `maxWaitingPerUser`.
  *   A waiting run holds no slot.
+ * - **The pause record** (`run-pools`, scope {@link PAUSE_SCOPE}): whether
+ *   unattended runs are paused and until when the running ones may finish
+ *   (`services/run/unattendedPause.js`). No person's id is in it.
  * - **The slot record** of a pool (`run-pools`, filed under nobody): the
  *   slots held, each `{ runId, epoch, model, sightings }`, so a slot belongs
  *   to one claim and freeing it cannot free the slot of a later claim. The
@@ -94,6 +97,13 @@ export function quotaScope(principalId) {
   }
   return `q_${createHash('sha256').update(principalId).digest('hex').slice(0, 40)}`;
 }
+
+/**
+ * The scope of the record that says whether unattended runs are paused
+ * (`services/run/unattendedPause.js`). It lives beside the slot records, filed
+ * under nobody, and names no person: who paused is in the audit log.
+ */
+export const PAUSE_SCOPE = 'u_pause';
 
 /** The scope of a pool's slot record. */
 export function poolScope(pool) {
@@ -801,6 +811,38 @@ export class Admission {
       { runId, step: 'sightSlot', epoch }
     );
     return done.ok ? done.result : null;
+  }
+
+  /**
+   * The record that says whether unattended runs are paused, as stored
+   * (`services/run/unattendedPause.js` reads it).
+   *
+   * @returns {Promise<Object|null>} Null when it was never written
+   */
+  async pauseRecord() {
+    const { data } = await this.store.read(POOL_NAMESPACE, PAUSE_SCOPE);
+    return data;
+  }
+
+  /**
+   * Change the pause record: `fn` gets the record as it stands (or null) and
+   * returns the next one, or undefined to leave it. A conflict reads again,
+   * like every other change of a record.
+   *
+   * @param {(record: Object|null) => (Object|undefined)} fn
+   * @returns {Promise<{ok: true, record: Object|null} | {ok: false, code: string}>}
+   */
+  async changePause(fn) {
+    const done = await this.store.transition(
+      POOL_NAMESPACE,
+      PAUSE_SCOPE,
+      data => {
+        const next = fn(data ? clone(data) : null);
+        return next === undefined ? { result: data } : { data: next, result: next };
+      },
+      { info: { record: 'pause' } }
+    );
+    return done.ok ? { ok: true, record: done.result ?? null } : done;
   }
 
   /**

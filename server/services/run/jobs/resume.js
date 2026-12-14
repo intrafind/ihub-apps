@@ -145,9 +145,11 @@ export function pickupAttemptOf(latest) {
  * @param {Object|null} params.latest - The highest epoch (data)
  * @param {number} params.now - ms
  * @param {{maxAttempts: number, resumeMaxAgeMinutes: number}} params.settings - `runLimitSettings`
+ * @param {number|null} [params.ageFloor] - ms: the age is counted from no earlier than this
+ *   (the resume of a pause of unattended runs, `unattendedPause.pauseAgeFloor`)
  * @returns {{pickup: true, attempt: number} | {pickup: false, code: string}}
  */
-export function pickupVerdict({ head, latest, now, settings }) {
+export function pickupVerdict({ head, latest, now, settings, ageFloor = null }) {
   if (head?.resumable !== true) return { pickup: false, code: RESUME_CODES.INTERRUPTED };
   if (head.formatVersion !== JOB_FORMAT_VERSION)
     return { pickup: false, code: RESUME_CODES.FORMAT };
@@ -156,7 +158,9 @@ export function pickupVerdict({ head, latest, now, settings }) {
   const maxAttempts = Number.isFinite(settings?.maxAttempts) ? settings.maxAttempts : 2;
   if (attempt - 1 > maxAttempts) return { pickup: false, code: RESUME_CODES.PICKUP_LIMIT };
   const maxAgeMs = (Number(settings?.resumeMaxAgeMinutes) || 0) * 60_000;
-  const lastSign = Date.parse(latest?.heartbeatAt || head.createdAt || '');
+  const seen = Date.parse(latest?.heartbeatAt || head.createdAt || '');
+  const lastSign =
+    Number.isFinite(seen) && Number.isFinite(ageFloor) ? Math.max(seen, ageFloor) : seen;
   if (!(maxAgeMs > 0) || !Number.isFinite(lastSign) || now - lastSign > maxAgeMs) {
     return { pickup: false, code: RESUME_CODES.EXPIRED };
   }

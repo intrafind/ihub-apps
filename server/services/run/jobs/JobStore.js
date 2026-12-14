@@ -562,6 +562,27 @@ export class JobStore {
     return out.sort((a, b) => a.epoch - b.epoch);
   }
 
+  /**
+   * One page of the run ids that have a job (their heads), in the order the
+   * storage lists keys. The admin's run list walks it (`routes/admin/runs.js`).
+   *
+   * @param {Object} [options]
+   * @param {string|null} [options.cursor] - The storage's cursor of the page
+   * @param {number} [options.limit=100]
+   * @returns {Promise<{runIds: string[], nextCursor: string|null}>}
+   */
+  async listRunIds({ cursor = null, limit = 100 } = {}) {
+    const page = await this.documents.list(RUN_JOBS_NAMESPACE, {
+      limit,
+      includeData: false,
+      ...(cursor ? { cursor } : {})
+    });
+    return {
+      runIds: page.items.map(doc => doc.key).filter(isJobRunId),
+      nextCursor: page.nextCursor ?? null
+    };
+  }
+
   /** The highest epoch number of a job, 0 when there is none. */
   async highestEpoch(runId) {
     assertRunId(runId);
