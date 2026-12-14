@@ -546,3 +546,33 @@ describe('projectRunToMessage — context window counted by the server', () => {
     expect(projectRunToMessage(run).extras.context).toBeUndefined();
   });
 });
+
+describe('projectRunToMessage — why the server stopped the answer', () => {
+  test('an aborted run carries the cause the server named, as a stored answer does', () => {
+    const cause = {
+      kind: 'time_limit',
+      message: 'Reached the time limit for an answer',
+      at: ts(4),
+      actor: { type: 'system' },
+      origin: { via: 'ChatHost.ceiling' },
+      limit: { key: 'runs.interactive.maxWallClockMinutes', value: 60, unit: 'minutes' }
+    };
+    const run = runFrom([
+      started,
+      env(2, 'step/delta', { step: 0, kind: 'text', content: 'Partial' }),
+      env(3, 'run/ended', { status: 'aborted', finishReason: 'connection_closed', cause })
+    ]);
+    const { content, extras } = projectRunToMessage(run);
+    expect(content).toBe('Partial');
+    expect(extras.abortCause).toEqual(cause);
+  });
+
+  test('a run that ended normally carries none', () => {
+    const run = runFrom([
+      started,
+      env(2, 'step/delta', { step: 0, kind: 'text', content: 'Done' }),
+      env(3, 'run/ended', { status: 'completed', finishReason: 'stop' })
+    ]);
+    expect(projectRunToMessage(run).extras.abortCause).toBeUndefined();
+  });
+});

@@ -42,6 +42,7 @@ import { executionHandoff } from '../workflow/executionChat.js';
 import { settleAssistantTurn } from './chatMaterializer.js';
 import { answerOfRun } from './ChatRepository.js';
 import { rebuildRunActivity } from './runActivity.js';
+import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import logger from '../../utils/logger.js';
 
 const COMPONENT = 'chatRecovery';
@@ -52,7 +53,7 @@ export const INTERRUPTED_RUN_GRACE_MS = 2 * 60 * 1000;
 /** Error code of the answer stored for an interrupted turn. */
 export const RUN_INTERRUPTED = 'RUN_INTERRUPTED';
 
-const INTERRUPTED_MESSAGE =
+export const INTERRUPTED_MESSAGE =
   'This answer was interrupted: the server stopped while it was being produced.';
 
 /** Settles in progress in this process, so concurrent reads settle a chat once. */
@@ -89,6 +90,31 @@ export function isChatRunAlive(chat, { runLog = defaultRunLog, now = Date.now() 
   if (hasActiveChatRequest(chat.id) || isChatDurable(chat.id)) return true;
   if (activeWorkflowExecutions.has(chat.id) || hasRemote('workflow', chat.id)) return true;
   return false;
+}
+
+/**
+ * Whether the chat's run claim holds (`chatRunClaim.js`): its highest claim
+ * has not ended, so a run of it is queued, running, or held by a process that
+ * has not been seen to end. Read when {@link isChatRunAlive} says no: a stored
+ * job that waits for its place has no ledger entry and no request yet.
+ *
+ * @param {Object} chat - Chat document.
+ * @param {Object} [deps]
+ * @param {Object} [deps.claims] - `ChatRunClaims` (default the process-wide one)
+ * @returns {Promise<boolean>} false as well when the claims cannot be read
+ */
+export async function isChatRunClaimed(chat, { claims } = {}) {
+  if (!chat?.id || !isClaimableChatId(chat.id)) return false;
+  try {
+    return (await (claims || getChatRunClaims()).state(chat.id)).busy;
+  } catch (error) {
+    logger.warn('The run claim of a chat could not be read', {
+      component: COMPONENT,
+      chatId: chat.id,
+      error: error.code || error.message
+    });
+    return false;
+  }
 }
 
 /**
@@ -347,6 +373,8 @@ export async function settleInterruptedChat(
 ) {
   if (!chat || chat.status !== 'running' || !chat.activeRunId || !repository) return chat;
   if (isChatRunAlive(chat, { runLog, now })) return chat;
+  // A run the chat's claim still holds (a stored job that waits or runs).
+  if (await isChatRunClaimed(chat)) return chat;
   const key = `${chat.id}:${chat.activeRunId}`;
   if (!settling.has(key)) {
     settling.set(

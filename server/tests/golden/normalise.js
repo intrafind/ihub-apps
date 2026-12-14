@@ -44,7 +44,10 @@ export const DEFAULT_ID_PATTERNS = Object.freeze([
   // Short random suffixes of ids the server mints: `seg-1a2b3c4d`, `agent:<run>:1a2b3c4d`.
   /\bseg-([0-9a-f]{8})\b/g,
   // The parent id in the middle may already hold an `<id:N>` from the rule above.
-  /\bagent:(?:<id:\d+>|[^:\s"'])+:([0-9a-f]{8})\b/g
+  /\bagent:(?:<id:\d+>|[^:\s"'])+:([0-9a-f]{8})\b/g,
+  // Fingerprints of a scheduled task or an agent in usage records: peppered per
+  // install, so they differ from run to run like any minted id.
+  /\b(?:task|agt)_([0-9a-f]{16})\b/g
 ]);
 
 /** Keys whose value is a point in time, whatever its type. */

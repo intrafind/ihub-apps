@@ -751,3 +751,41 @@ describe('runReducer — tool calls that run side by side (#2485)', () => {
     expect(rows(half)).toEqual(['c2', 'c1']);
   });
 });
+
+describe('runReducer — a run that waits for a place (run/queued)', () => {
+  const queued = env(1, 'run-q', 'run/queued', {
+    kind: 'chat',
+    refs: { chatId: 'chat-1', messageId: 'msg-1' }
+  });
+
+  test('names the run as queued; run/started starts it as any run', () => {
+    const waiting = fold([queued]);
+    expect(getRun(waiting, 'run-q')).toMatchObject({
+      status: 'queued',
+      kind: 'chat',
+      refs: { chatId: 'chat-1', messageId: 'msg-1' },
+      startedAt: null
+    });
+    expect(waiting.order).toEqual(['run-q']);
+    expect(isRunFinished(getRun(waiting, 'run-q'))).toBe(false);
+
+    const started = fold(
+      [
+        env(2, 'run-q', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+        env(3, 'run-q', 'step/delta', { step: 0, kind: 'text', content: 'Hi' })
+      ],
+      waiting
+    );
+    expect(getRun(started, 'run-q')).toMatchObject({ status: 'running', text: 'Hi' });
+    expect(started.order).toEqual(['run-q']);
+    expect(started.activeRunId).toBe('run-q');
+  });
+
+  test('a late run/queued of a run that started changes nothing', () => {
+    const running = fold([
+      env(1, 'run-q', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } })
+    ]);
+    const after = reduceRunEvent(running, { ...queued, seq: 2 });
+    expect(getRun(after, 'run-q').status).toBe('running');
+  });
+});

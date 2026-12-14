@@ -384,19 +384,22 @@ they were never enforced; profiles that set `maxTokensPerRun` or
 `ChatService` (`server/services/chat/ChatService.js`) is the chat adapter:
 `prepareChatRequest()` resolves app, model, messages and tools through
 `RequestBuilder`; `runTurn()` runs one `kind: 'chat'` segment and projects it
-onto the chat SSE dialect; `invokeAppInternal()` runs an app headlessly for
-MCP `tools/call` and A2A. There is no chat-specific model loop:
-budgets, tool execution, argument repair, compaction and abort handling are the
-loop's.
+onto the chat SSE dialect. The turn itself is the chat host
+(`server/services/run/hosts/ChatHost.js`), which hands its model part to the
+[run service](#the-run-service). A person's chat, a scheduled run and the app turns of the
+OpenAI-compatible API all run this way; so does an app that runs without a client (through
+MCP `tools/call` or by an A2A agent). There is no chat-specific model
+loop: budgets, tool execution, argument repair, compaction and abort handling are the
+loop's. The chat turn's policies live in `server/services/chat/chatTurnPolicies.js`.
 
 Chat policies:
 
 | Policy                   | Value                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------- |
-| `budgets.maxToolRounds`  | 50 (`CHAT_MAX_TOOL_ROUNDS`); the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
+| `budgets.maxToolRounds`  | a turn a person waits for: `platform.runs.interactive.maxToolRounds` (50, `CHAT_MAX_TOOL_ROUNDS`); a scheduled run: 50; the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
 | `tools.parallel`         | **false**: one call at a time. With the feature `parallelToolCalls` on and a model that does not opt out (`parallelToolCalls: false` in the model file): **true** with `parallelMode: 'readOnly'` and `maxParallel: 4` (`chatToolPolicies`), for a chat turn and for an app that a client runs over MCP or A2A. See [Read-only tool calls side by side](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
 | `tools.choice`           | the app's `toolChoice` (default `auto`) |
-| `budgets.maxWallClockMs` | headless invocations only (`invokeAppInternal`, default 180 s)                        |
+| `budgets.maxWallClockMs` | a turn a person waits for: none — it ends at `platform.runs.interactive.maxWallClockMinutes` (60 min) through the stop path, with the abort cause `time_limit`, and keeps what it wrote; a scheduled run: the lower of the task's `maxRunMinutes` and `runs.unattended.maxWallClockMinutes` (30 min); an app without a client: 180 s |
 | `timeoutMs`              | hard timeout per model call (the chat route's `DEFAULT_TIMEOUT`)                      |
 | `context`                | `chatContextPolicies(model)`: threshold at 50 % of the model's `contextWindow` (at least 16,000), `strategy: 'digest'` |
 
@@ -406,7 +409,8 @@ any other key of iHub's context. Before the tools are offered, `markInteractiveT
 `ask_user` (and any tool with `requiresUserInput: true`) as `interactive: true`,
 so the built-in `questionSeam` takes clarifications over.
 
-Seams a chat turn registers (`server/services/chat/chatSeams.js`), in order:
+Seams a chat turn registers (`server/services/chat/chatSeams.js`), in order, after the
+approval seam (the first seam of every run, see [The run service](#the-run-service)):
 
 | Seam                                      | Hooks                 | Adds                                                                                                                                                                              |
 | ----------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -425,18 +429,180 @@ emits the run frames itself: `run/started`, `run/paused`, `stream/error`
 (payload from `chatErrors.describeChatError()`) and `run/ended`.
 
 **Headless mode.** `runTurn({ streaming: false })` — a POST without an open SSE
-connection — and `invokeAppInternal()` (MCP `tools/call`, A2A)
-register the question seam with `headless: true`: tools still execute, but
-nobody can answer a question, so `ask_user` gets a `NO_USER_AVAILABLE` error
-result instead of pausing the segment. The non-SSE POST answers with
-`{ messageId, model, content, finishReason, usage }`; `invokeAppInternal()`
-runs a `kind: 'subagent'` segment and returns
-`{ status, finalMessage, toolCalls, sources, usage, finishReason, model }`.
+connection — registers the question seam with `headless: true`: tools still
+execute, but nobody can answer a question, so `ask_user` gets a
+`NO_USER_AVAILABLE` error result instead of pausing the segment. The non-SSE
+POST answers with `{ messageId, model, content, finishReason, usage }`.
+
+### The run service
+
+`RunService.run(spec, host)` (`server/services/run/RunService.js`) runs one piece of model
+work. The caller describes the run (the spec) and hands the host that watches it and receives
+what it produces. The legacy workflow engine (`PromptNodeExecutor`, `ToolNodeExecutor`) is
+outside the run service and frozen until it is replaced (#3784).
+
+**Request.** Two kinds of spec:
+
+| Spec | Built by | What the service does |
+| --- | --- | --- |
+| `app` (`appRunSpec`) | the MCP and A2A app invoker | assembles the app's run (`assemble/fromApp.js`, `assembleFromApp`), opens and closes the ledger run (`kind: 'subagent'`) and runs the loop for a `HeadlessHost` |
+| `turn` (`turnRunSpec`, completed by the chat host with `turnLoopSpec`) | the chat route, the scheduler, the OpenAI-compatible API, through `assemble/fromApp.js` `assembleTurn` | runs the model part of a chat turn; the chat host opens the turn (ledger, stored question, `run/started`) and closes it (answer, terminal frames, title) |
+
+Each spec carries a frozen run context (`RunContext.js`):
+
+- **Context.** `createRunContext` freezes the context all the way down (the
+  principal, its groups and permission sets, the grant): a seam that tries to
+  change `ctx.meta.run` throws a `TypeError`. A context cannot be built for a
+  principal without resolved permissions; `principalResolver.resolvePrincipal`
+  refuses one (`PRINCIPAL_UNRESOLVED`) and takes the admin flags away for every
+  origin other than `person`. `unattended` is true for every origin other than
+  `person` and for every principal that is not a person's account (an OAuth
+  client, a personal API key, a service account); `isUnattendedCaller` in
+  `utils/toolApproval.js` reads it.
+- **Flags of the principal.** What the code of a run reads on its principal is derived from
+  the context and never set by a caller: `scheduledRun` (`{ taskId, runId }`) from the
+  context's `schedule`. A value a principal brings along is replaced.
+- **Taint.** `ctx.taint` says whether the run read content from outside iHub's control. It
+  is the one field of the context that is not frozen data: a getter over the run's own state,
+  which only the [tool runner](#tool-runner) sets (`markRunTainted`) once a call reached a tool
+  that `resolveUntrustedInput` (`utils/toolApproval.js`) flags: a search, a page, document or
+  file read, a tool whose data flow is external, every tool of a remote MCP server or A2A agent,
+  and a tool or action an admin flagged `untrustedInput`. The run is tainted from the next step
+  on and never clean again; writing `taint` throws like writing any other field. Contexts of the
+  same run (`withToolGrant`) read the same state. A run started from a run
+  (`childRunContext`, one level deeper) starts with the taint the run has then. Nothing acts on
+  the taint yet: the parking hook (`parkingDecision` in `ToolRunner.js`, an external write or a
+  destructive call of a tainted run nobody watches) exists and is off.
+
+**Events and their origin (#3785).** What wakes or feeds a run is an event with an envelope
+(`server/services/run/events/envelope.js`):
+`{ id, chatId, type, origin, by, causedBy, generation, payload, taint, createdAt }`. `origin` is
+one of `person`, `child_report`, `webhook`, `schedule`, `handoff`, `followup` and is set by
+the server code that receives the event, never by a request body or a model. Today a steer is
+the only event built as an envelope of origin `person`: `POST /api/runs/{runId}/human-events`
+makes one to set the steer's origin, and `loop/steering.js` makes one for each queued steer it
+renders. The chat POST builds no envelope: it sets origin `person` on the turn's parameters only,
+and the chat's own message is assembled by the chat (`chat/chatTurnStart.js`) without an
+`_origin` mark. Both routes' request schemas drop an `origin`, `taint` or `unattended` a caller
+sends; `server/tests/architecture/trustRules.test.js` holds where a person envelope is made. An
+event of origin `child_report`, `webhook` or `handoff` always carries `taint: true`, a person's
+never; `generation` is 0 for a person's event and one more than its cause for any other.
+
+What becomes of an event in the transcript is decided in one place,
+`server/services/run/assemble/dataFrame.js`:
+
+| Origin | Enters the transcript as |
+| --- | --- |
+| `person` (today: a steer) | a `role: 'user'` message, marked `_origin: 'person'`, with the steer marker (`loop/steering.js`). The chat's own message is a `role: 'user'` message too, built by the chat without this module and without `_origin` |
+| every other origin | the result of the call that brought it in (`role: 'tool'`), in a data frame: fixed text in code before and after, a delimiter that is random per run, the server-set fields (origin, type, event id, taint) as attributes; inside, the steer marker is neutralised and the run's delimiter is removed. Without that call it cannot enter: it never becomes a user message |
+
+So text stored elsewhere — a report, a page, a file — that forges a frame or a steer line stays
+inside the data. Producers of the other origins (sub-agent reports, follow-ups, webhook
+triggers, handoffs) come with their features. A steer is queued only when its origin is
+`person`: one of any other origin, or one without an origin, is refused, the queue keeps the
+origin when a message moves to the next turn or is relayed to the worker that owns the run, and
+`steerMessage` renders nothing else.
+
+**Assembly order.** For every run, in this order: the spec and the host are checked (a spec
+without a context the service built is refused, `RUN_CONTEXT_INVALID`; an app spec whose
+principal may not open the app is refused, `APP_NOT_PERMITTED`; a turn's app was checked by
+its caller before the question was stored); the request is assembled (an app spec here, a
+turn by its caller); the run is granted exactly the tools it offers its model, the tools tool
+search can load and the web search fallback (`withToolGrant`, with the run's id); the seams
+are built from the profile of who can answer; the loop runs inside the run's scope; the host
+gets the result. A refusal is written to the audit log and handed to the host as a failed run:
+a refused turn ends like any failed turn (`stream/error`, `run/ended`).
+
+**Seams.** `seamProfiles.build({ interactions, structuredOutput, host, bindings })` returns
+the seams in order: `approval`, the host's projection seams, `question`, `passthrough`,
+`image-lift`, the output contract (if any), the host's other seams. The approval seam is
+always first, so a gated call is decided before any seam announces, runs or records it.
+
+| `interactions` | Who answers | Approval | Question | Runs |
+| --- | --- | --- | --- | --- |
+| `person` | the person in the chat | the approval card; refused (`APPROVAL_REQUIRED_NO_USER`) when the client cannot draw it or the turn is not stored | pauses the run | a person's chat |
+| `owner` | the owner of a scheduled task, later | the scheduled run's own seam: the run waits for the owner | refused | a scheduled run |
+| `none` | nobody | refused (`APPROVAL_REQUIRED_NO_USER`), never pending | refused | an app turn of the OpenAI-compatible API, MCP, A2A |
+
+**Tool runner guarantees.** Every tool call of a run goes through the
+[tool runner](#tool-runner) with the run context (`toolContext.run`): the tool is one the run
+was granted, an integration's installation is still there and enabled and the principal's
+groups still grant it, a people directory is one the principal may use. A refused call never reaches the tool, the model gets the refusal as the
+tool result, and the audit log gets an entry (resource `tool`, `details.runId`, and the
+turn's caller as `details.origin` and `source`: `chat` / `web`, `schedule` / `schedule`,
+`inference` / `api`).
+
+**Callers.**
+
+| Caller | Spec | Origin | Approval route | Host | Ledger kind |
+| --- | --- | --- | --- | --- | --- |
+| Chat (`chat/chatTurnStart.js`) | `turn` | `person` | `person` | chat host | `chat` |
+| Scheduled run (`scheduler/tasks/taskExecution.js`) | `turn` | `schedule` (no admin rights, `scheduledRun`) | `owner` | chat host, headless | `chat` (trigger `schedule`) |
+| `/v1/chat/completions`, `/v1/responses` with `model: "app:<id>"` (`inference/appTurn.js`) | `turn` | `person` | `deny` | chat host, headless, the API's emitter | `chat` |
+| MCP `tools/call` and A2A of an app (`mcp/appInvoker.js`) | `app` | `person` | nobody answers (`HeadlessHost`) | `HeadlessHost` | `subagent` |
+
+**Limits.** The limits of a turn are read from `platform.runs` when it starts and lowered by
+the groups of its principal (`services/run/limits.js`, `resolve(origin, principal, model)`; see
+[Run limits](usage-limits.md#run-limits)).
+
+| Limit | Chat turn | Scheduled run | `/v1` app turn | App without a client |
+| --- | --- | --- | --- | --- |
+| Tool rounds | `runs.interactive.maxToolRounds` (50) | 50 | `runs.interactive.maxToolRounds` (50) | 50, or the context's `budget.maxToolRounds` |
+| Wall clock | `runs.interactive.maxWallClockMinutes` (60 min), stored or not; ends as a stopped answer | the task's `maxRunMinutes`, at most `runs.unattended.maxWallClockMinutes` (30 min) | as the chat turn | 180 s, or `budget.maxWallClockMs` |
+| Per model call | the route's timeout | `REQUEST_TIMEOUT` | the API's timeout | 120 s, or `budget.timeoutMs` (MCP: 60 s) |
+
+**Result.** An app spec: a `kind: 'subagent'` segment; the host returns
+`{ status, finalMessage, toolCalls, sources, usage, finishReason, model, generatedFiles, images }`.
+A turn spec: the loop's result, which the chat host projects onto the terminal frames and
+stores.
+
+**Logs, spans, gauge.** Every run runs in the scope of its ids (`server/utils/runScope.js`):
+each log line written for it carries `runId`, `parentRunId`, `kind`, `principalId`,
+`agentId`, `chatId` and `modelId` (a field the line sets itself wins; `principalId` follows
+`telemetry.spans.userIdMode` like the spans), each model-call span
+carries them as attributes, and the gauge `ihub.runs.active` counts the runs in progress by
+kind and model. See [Telemetry](telemetry.md).
+
+**Usage records.** Every model call of a run is recorded with where its work came from
+(`server/services/usage/usageAttribution.js`, read by `LLMClient` when it writes the call
+record): the run service runs the loop in a scope that says `interactive` for a run of origin
+`person`, `scheduled` for a run of origin `schedule` and `sub-agent` for a run nested in
+another, with the context's agent and scheduled task; the chat host says the same for the
+whole turn in both positions of the kill switch, and the scheduler adds what started the run
+(`schedule`, `manual`, `catch-up`) around the turn and the notes it writes. A scope inside
+another adds to it. See [Usage Reporting](usage-reporting.md#where-a-call-came-from).
+
+**Kill switch.** `platform.runs.chatOnRunService: false` (not in Admin → Features; server
+restart) runs chat turns, scheduled runs and `/v1` app turns on the agent loop directly, with
+the seams they had before, and the callers keep their principals as they were (a scheduled
+run of an admin keeps the admin rights). Each turn reads the switch once, when its caller
+starts it, and keeps that answer to its end. It is removed one release after it shipped. It also
+turns `platform.runs.chatJobs` off (chat turns as stored runs, see
+[Platform → Run Limits and Switches](platform.md#run-limits-and-switches)), so the app chat POST
+takes no chat run claim and supersedes as in v5.7.2; `POST /api/chats/{chatId}/messages` keeps its
+claim and its `409 CHAT_BUSY`.
+
+**Architecture guards** (`server/tests/architecture/`): no `agentLoop.run(`,
+`new AgentLoop(` or `runTool(` outside `server/services/run/` except
+`runCallersAllowList.json` (the frozen legacy executors, #3784); no bare `fetch(`,
+`http(s).request(` / `.get(` or `new WebSocket(` in `server/tools` and
+`server/services/run` (only through the helpers that apply `ssl.domainWhitelist`); no
+`node:vm`, `eval(` or `new Function(` on the server except `dynamicCodeAllowList.json`;
+anywhere on the server a `role: 'user'` message is built only in `services/run/assemble/` and
+`loop/steering.js`, except the files of `userMessageAllowList.json`, each with its reason (the
+provider adapters, the chat's and the inference API's assembly of the caller's own message, the
+scheduled task's instructions, separate model calls with their own prompt, the loop's wrap-up
+nudges); a later producer of a report, a follow-up, a webhook trigger or a handoff that builds
+one by hand fails, wherever its file lives; `personEnvelope(` is called only by
+`loop/steerMessage.js` (the steer of the human-events route and of a busy chat's message) and
+`loop/steering.js`; and `markRunTainted(` is called by the tool runner
+alone (`trustRules.test.js`).
 
 ### Tool runner
 
-Every tool call of a chat turn, of an app MCP or A2A runs
-(`invokeAppInternal`), of the passthrough seam, of the MCP gateway (`tools/call` of an integration tool and
+Every tool call of a chat turn, of a scheduled run, of an app turn of the OpenAI-compatible
+API, of an app that MCP or A2A runs (all on the
+[run service](#the-run-service)), of the passthrough seam, of the MCP gateway (`tools/call` of an integration tool and
 of a workflow) and of an inbound A2A task that starts a workflow goes through
 `ToolRunner.execute(call, { toolId, toolDef, args, signal, toolContext })`
 (`server/services/run/ToolRunner.js`). The runner applies the checks below,
@@ -453,8 +619,8 @@ alone; the runner logs every call with them.
 
 The frozen legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`)
 still call `runTool` themselves and get none of these guarantees.
-`server/tests/run/runToolAllowList.json` lists them with their reason and the
-issue that removes them (#3784); `server/tests/run/runToolCallers.test.js`
+`server/tests/architecture/runCallersAllowList.json` lists them with their reason and the
+issue that removes them (#3784); `server/tests/architecture/runCallers.test.js`
 fails for any other `runTool(` call outside `server/services/run/`.
 The runner trusts the `approval` its caller states, so
 `server/tests/run/approvalDeciders.test.js` fails for a `toolRunner.execute(`
@@ -478,10 +644,35 @@ lists it with its reason.
 | `display`: the display fields come from `toolDisplayOf` | Loop events of chat and of an app MCP or A2A runs | The same events; every call through the runner is logged with them, MCP and A2A included |
 | `tool-exists`, `workflow-access`, `system-skill-permission`, `skill-usable` | `runTool` and the workflow runner, on every path | Unchanged, reached through the runner on every path |
 
-Two checks stay with the MCP gateway: the token scope (`mcp:tools:call`,
-`mcp:workflows:run`) and the call-time re-check of the grant (the
-installation is enabled, the caller's groups grant it, it is reachable from
-the exposed apps, the people directory).
+A call of a run on the run service carries its run context
+(`toolContext.run`); the runner then uses the context's principal as the
+identity and re-checks the grant on every call. A refusal throws
+`TOOL_NOT_GRANTED` and is written to the audit log (action `execute`, resource
+`tool`, result `failure`; `details.runId` is the run that made the call,
+`details.parentRunId` the run that started it). The context carries the
+principal's permissions as they were when the run started: a grant withdrawn
+from a group applies to the next run (or MCP session), while a disabled or
+removed installation is refused on the next call. The rows below are tested in
+`server/tests/run/toolRunner.grant.test.js`. Callers with a run context: a chat turn, a scheduled run and an app turn of the
+OpenAI-compatible API (and their passthrough calls), an app that MCP or A2A runs
+(and its passthrough calls), the MCP gateway (`tools/call` of an integration and
+of a workflow) and an A2A task that starts a workflow.
+
+| Check (test in `server/tests/run/toolRunner.grant.test.js`) | Before | With a run context |
+| --- | --- | --- |
+| `run-context-valid`: the run context is one the run service built | - | A copy or a look-alike is refused (`RUN_CONTEXT_INVALID`) |
+| `tool-grant`: the tool is one the run was granted | The MCP gateway (the tool was registered for the session) | Every call; no grant grants nothing |
+| `integration-grant`: the installation still exists and is enabled, the principal's groups grant it, the run may reach it | The MCP gateway at call time; `runIntegrationTool` | The runner, before the tool and before the approval check; it reads the installation as the tool listing does (`installedIntegrationService.get`), so an always-installed built-in such as `ihub` counts as installed and enabled |
+| `directory-grant`: a people directory is one the principal may use | The MCP gateway; the directory runner | The runner, on the frozen run principal (fails closed for an unknown directory) |
+
+One check stays with the MCP gateway: the token scope (`mcp:tools:call`,
+`mcp:workflows:run`).
+
+**Taint.** A call of a run that reached a tool flagged by `resolveUntrustedInput` marks the run
+tainted when the tool returns, and also when it fails (its error can carry the outside content),
+so `ctx.taint` reads true from the next step (`server/tests/run/taint.test.js`). A call the runner
+refused, a page read past the cap and a tool that is not flagged leave the run as it was; a call
+without a run context (raw MCP `tools/call`) has no run to mark.
 
 ### Degenerate runs
 

@@ -16,9 +16,30 @@
  * (`utils/toolDisplay.js`) and nothing else; the runner logs every call with
  * those fields.
  *
+ * A call of a run on the run service carries its frozen run context
+ * (`toolContext.run`, `RunContext.js`). The runner then re-checks the grant on
+ * every call, whatever was checked when the tools were listed: the tool is one
+ * the run was granted, an integration's installation is still enabled and the
+ * principal's groups still grant it (and the run may reach it), a people
+ * directory is one the principal may use.
+ * A refused call never reaches a tool and is written to the audit log.
+ *
+ * Taint (#3785): once a call of a run reached a tool that returns content
+ * from outside iHub's control (`resolveUntrustedInput` of
+ * `utils/toolApproval.js`: a search, a page or document read, an external or
+ * remote tool, a tool or action an admin flagged `untrustedInput`), the run is
+ * marked tainted (`RunContext.markRunTainted`): its `taint` reads true from
+ * then on, so from the next step. Also when the tool failed: its error can
+ * carry the outside content. The runner is the only code that marks a run.
+ *
+ * Parking: {@link parkingDecision} says whether a call of a tainted run that
+ * nobody watches would be held for a person (an external write, any
+ * destructive call). The hook is off ({@link TAINT_PARKING_ENABLED}): no call
+ * is held. The taint gate (#3785, slice D) switches it on.
+ *
  * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
  * frozen and still call `runTool` themselves; they are the entries of
- * `server/tests/run/runToolAllowList.json`.
+ * `server/tests/architecture/runCallersAllowList.json`.
  *
  * @module services/run/ToolRunner
  */
@@ -32,6 +53,7 @@ import { RESERVED_TOOL_CONTEXT_KEYS } from '../../utils/toolCallContext.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
+import { isRunContext, markRunTainted } from './RunContext.js';
 
 const COMPONENT = 'ToolRunner';
 
@@ -50,14 +72,47 @@ export const TOOL_REFUSAL_CODES = Object.freeze({
   /** The caller did not say who decides the approval of the call. */
   APPROVAL_UNDECIDED: 'TOOL_APPROVAL_UNDECIDED',
   /** The tool needs a person's approval and nobody here can give it. */
-  APPROVAL_REQUIRED_NO_USER: APPROVAL_ERROR_CODES.APPROVAL_REQUIRED_NO_USER
+  APPROVAL_REQUIRED_NO_USER: APPROVAL_ERROR_CODES.APPROVAL_REQUIRED_NO_USER,
+  /** The call names a run context that `createRunContext` did not build. */
+  RUN_CONTEXT_INVALID: 'RUN_CONTEXT_INVALID',
+  /** The tool is outside the grant of the run, or the principal may no longer use it. */
+  NOT_GRANTED: 'TOOL_NOT_GRANTED',
+  /** The call was held for a person: a tainted run nobody watches (the hook is off). */
+  PARKED: 'TOOL_PARKED'
 });
+
+/** Whether calls of tainted unattended runs are held. Off: the taint gate of slice D turns it on. */
+export const TAINT_PARKING_ENABLED = false;
+
+/** The side effects that are held in a tainted unattended run when they reach outside. */
+const PARKED_EXTERNAL_EFFECTS = new Set(['write', 'destructive', 'unknown']);
+
+/**
+ * Whether a call would be held for a person: in a run that is tainted and
+ * unattended, an external write (side effect `write`, `destructive` or
+ * `unknown` with data flow `external`) and any destructive call. Every other
+ * call runs; with the hook off every call runs.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>|null} params.run - the run context
+ * @param {{sideEffect: string, dataFlow: string}} params.tool - the call's resolved side
+ *   effect and data flow (`resolveSideEffect`, `resolveDataFlow`)
+ * @param {boolean} [params.enabled=TAINT_PARKING_ENABLED]
+ * @returns {'park'|'run'}
+ */
+export function parkingDecision({ run, tool, enabled = TAINT_PARKING_ENABLED }) {
+  if (!enabled || !run || run.taint !== true || run.unattended !== true) return 'run';
+  const sideEffect = tool?.sideEffect || 'unknown';
+  if (sideEffect === 'destructive') return 'park';
+  if (tool?.dataFlow === 'external' && PARKED_EXTERNAL_EFFECTS.has(sideEffect)) return 'park';
+  return 'run';
+}
 
 /**
  * Who decides whether a call needs a person's approval.
  *
  * - `seam`: the run's approval seam did, before the call reached the runner
- *   (chat turns and apps run as a tool; the seam is the first of the run).
+ *   (chat turns and apps run without a client; the seam is the first of the run).
  * - `refuse`: nobody can approve here; a call the approval policy gates is
  *   refused with `APPROVAL_REQUIRED_NO_USER` (the MCP gateway).
  * - `caller`: the call is the caller's own act, not a tool a model picked: a
@@ -228,10 +283,12 @@ export class ToolRunner {
    * @param {Object} [options]
    * @param {Function} [options.runTool] - `runTool(toolId, params, options)`; tests inject a stub
    * @param {Function} [options.getPlatform] - the platform configuration (approval defaults)
+   * @param {{enabled?: boolean}} [options.parking] - the parking hook (default: off)
    */
-  constructor({ runTool, getPlatform } = {}) {
+  constructor({ runTool, getPlatform, parking } = {}) {
     this.runTool = runTool || defaultRunTool;
     this.getPlatform = getPlatform || (() => configCache.getPlatform?.() || null);
+    this.parking = { enabled: parking?.enabled === true || TAINT_PARKING_ENABLED };
   }
 
   /**
@@ -247,8 +304,12 @@ export class ToolRunner {
    * @param {Object} [request.args] - The call's arguments; repaired from `call` when left out
    * @param {AbortSignal} [request.signal] - The caller's abort signal; reaches integration
    *   tools
+   * @param {string} [request.idempotencyKey] - `<runId>:<callId>`, the same for every attempt
+   *   of one call (`AgentLoop`); reaches integration tools (`options.idempotencyKey`, a
+   *   native connector's `ctx.idempotencyKey`)
    * @param {Object} request.toolContext - What the caller vouches for:
-   * @param {string} request.toolContext.origin - `chat`, `subagent`, `mcp`, `a2a` (logged)
+   * @param {string} request.toolContext.origin - `chat`, `schedule`, `inference`, `subagent`, `mcp`,
+   *   `a2a` (logged, and the audit source of a refused call)
    * @param {'seam'|'refuse'|'caller'} request.toolContext.approval - who decides approval,
    *   see {@link APPROVAL_DECIDERS}
    * @param {Object} [request.toolContext.principal] - the identity the tool runs as
@@ -270,10 +331,13 @@ export class ToolRunner {
    * @param {Function} [request.toolContext.onMcpAppResult] - receives an MCP App's raw result
    * @param {Object} [request.toolContext.platform] - platform configuration for the approval
    *   policy (defaults to the cached one)
+   * @param {Readonly<Object>} [request.toolContext.run] - the run context of a run on the run
+   *   service (`RunContext.js`): its grant is re-checked for its principal, which a
+   *   `principal` of the caller must be (by id); without one the tool runs as the run's
    * @returns {Promise<unknown>} The tool's result
    * @throws {ToolCallRefusedError} When a check refuses the call
    */
-  async execute(call, { toolId, toolDef, args, signal, toolContext } = {}) {
+  async execute(call, { toolId, toolDef, args, signal, toolContext, idempotencyKey } = {}) {
     const context = toolContext || {};
     if (!isValidId(toolId)) {
       throw new ToolCallRefusedError(TOOL_REFUSAL_CODES.INVALID_TOOL_ID, 'Invalid tool id');
@@ -295,6 +359,39 @@ export class ToolRunner {
         `Tool '${toolId}' was called without saying who decides its approval.`
       );
     }
+    // A call of a run on the run service: the grant is checked again on every
+    // call, for the run's principal.
+    const run = context.run ?? null;
+    if (run !== null) {
+      if (!isRunContext(run)) {
+        throw new ToolCallRefusedError(
+          TOOL_REFUSAL_CODES.RUN_CONTEXT_INVALID,
+          `Tool '${toolId}' was called with a run context the run service did not build.`
+        );
+      }
+      // The caller's principal, when it names one, is the run's: never another identity.
+      if (context.principal && String(context.principal.id) !== String(run.principal.id)) {
+        throw new ToolCallRefusedError(
+          TOOL_REFUSAL_CODES.RUN_CONTEXT_INVALID,
+          `Tool '${toolId}' was called for another principal than its run's.`
+        );
+      }
+      await this._checkGrant(toolId, toolDef, run, context.origin);
+    }
+    // What the tool returns from outside taints the run; resolved before the
+    // call, marked when it settles.
+    const trust = run !== null ? await this._trustOf(toolDef) : null;
+    if (trust && parkingDecision({ run, tool: trust, enabled: this.parking.enabled }) === 'park') {
+      logger.warn('Held a call of a tainted run nobody watches', {
+        component: COMPONENT,
+        toolId,
+        origin: context.origin || null
+      });
+      throw new ToolCallRefusedError(
+        TOOL_REFUSAL_CODES.PARKED,
+        `Tool '${toolId}' was held for a person: the run read content from outside and nobody is present.`
+      );
+    }
 
     // Page reads are capped per turn (`websearch.maxPageReads`): past the cap
     // the gate answers the call itself instead of fetching the page.
@@ -312,7 +409,7 @@ export class ToolRunner {
       toolId,
       toolDef,
       args: resolveArguments(call, args, toolId),
-      toolContext: context
+      toolContext: run && !context.principal ? { ...context, principal: run.principal } : context
     });
 
     // Only the closed-set display fields: a title or an integration label is
@@ -330,10 +427,52 @@ export class ToolRunner {
 
     const options = {};
     if (signal) options.signal = signal;
+    // `<runId>:<callId>`: the same for every attempt of one call (`AgentLoop`).
+    if (typeof idempotencyKey === 'string' && idempotencyKey) {
+      options.idempotencyKey = idempotencyKey;
+    }
     if (typeof context.onMcpAppResult === 'function') {
       options.onMcpAppResult = context.onMcpAppResult;
     }
-    return this.runTool(toolId, params, options);
+    if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
+    try {
+      return await this.runTool(toolId, params, options);
+    } finally {
+      // The result (or the error) is in the run's hands: from the next step
+      // the run is tainted.
+      if (markRunTainted(run)) {
+        logger.info('Run read content from outside', {
+          component: COMPONENT,
+          toolId,
+          origin: context.origin || null
+        });
+      }
+    }
+  }
+
+  /**
+   * How far the run may trust what a tool returns, and what the tool does:
+   * whether its result is untrusted input, its side effect and data flow,
+   * with the admin's overrides of its installation. Loaded on demand like
+   * the approval policy.
+   *
+   * @private
+   * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
+   */
+  async _trustOf(toolDef) {
+    const [
+      { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+      { installedIntegrationById }
+    ] = await Promise.all([
+      import('../../utils/toolApproval.js'),
+      import('../integrations/installedRefs.js')
+    ]);
+    const installation = installedIntegrationById(toolDef?._integration?.instanceId);
+    return {
+      untrustedInput: resolveUntrustedInput(toolDef, installation),
+      sideEffect: resolveSideEffect(toolDef, installation).sideEffect,
+      dataFlow: resolveDataFlow(toolDef, installation)
+    };
   }
 
   /**
@@ -352,6 +491,97 @@ export class ToolRunner {
     return directCallNeedsApproval(toolDef, context.platform ?? this.getPlatform(), {
       getInstallation: installedIntegrationById
     });
+  }
+
+  /**
+   * The grant check of a call, before anything else asks about it (the MCP
+   * gateway runs it before it asks a person for approval). Resolves when the
+   * call may run; throws (and audits) like `execute` does when it may not.
+   *
+   * @param {string} toolId
+   * @param {Object} toolDef
+   * @param {Object} run - the run context (`principal`, `toolGrant`, ...)
+   * @param {string} [origin] - the caller
+   * @returns {Promise<void>}
+   * @throws {ToolCallRefusedError} `TOOL_NOT_GRANTED`
+   */
+  checkGrant(toolId, toolDef, run, origin) {
+    return this._checkGrant(toolId, toolDef, run, origin);
+  }
+
+  /**
+   * Whether the call may run in its run: refused with `TOOL_NOT_GRANTED` (and
+   * audited) when the tool is outside the run's grant, or when the principal
+   * may no longer use what the tool reaches. Loaded on demand: a call of an
+   * integration or a people directory needs their services.
+   *
+   * @private
+   */
+  async _checkGrant(toolId, toolDef, run, origin) {
+    const principal = run.principal;
+    let reason = null;
+    if (!Array.isArray(run.toolGrant) || !run.toolGrant.includes(toolId)) {
+      reason = 'the tool is not granted to this run';
+    } else if (toolDef._integration) {
+      reason = await this._integrationRefusal(toolDef, run);
+    }
+    if (!reason && toolDef._peopleDirectory) {
+      const { mayUseDirectoryTool } = await import('../peopleDirectory/PeopleDirectoryService.js');
+      if (!mayUseDirectoryTool(principal, toolDef._peopleDirectory)) {
+        reason = 'the principal may not use this people directory';
+      }
+    }
+    if (!reason) return;
+    // `principalId`, not `userId`: the logger writes it by
+    // `spans.userIdMode` (pseudonymised by default), never in clear text.
+    logger.warn('Refused a tool call outside the grant of its run', {
+      component: COMPONENT,
+      toolId,
+      origin: origin || null,
+      principalId: principal?.id || null,
+      reason
+    });
+    const { auditRefusal } = await import('./runAudit.js');
+    auditRefusal({
+      principal,
+      resource: 'tool',
+      resourceId: toolId,
+      code: TOOL_REFUSAL_CODES.NOT_GRANTED,
+      origin,
+      // The run that made the call; the run that started it beside it.
+      runId: run.runId,
+      parentRunId: run.parentRunId,
+      summary: `Refused tool ${toolId}: ${reason}`
+    });
+    throw new ToolCallRefusedError(
+      TOOL_REFUSAL_CODES.NOT_GRANTED,
+      `Tool '${toolId}' is not permitted for this caller.`
+    );
+  }
+
+  /**
+   * Why an integration's call may not run: its installation is gone or
+   * disabled, the principal's groups no longer grant it, or the run may not
+   * reach it. Null when it may.
+   *
+   * @private
+   */
+  async _integrationRefusal(toolDef, run) {
+    // The installation as the tool listing and the integration runner see it:
+    // through the service, with the always-installed built-ins (`ihub`) that
+    // the file may lack or hold switched off.
+    const [{ default: installedIntegrationService }, { userMayUse }] = await Promise.all([
+      import('../integrations/InstalledIntegrationService.js'),
+      import('../integrations/integrationTools.js')
+    ]);
+    const instanceId = toolDef._integration.instanceId;
+    const instance = installedIntegrationService.get(instanceId);
+    if (!instance || instance.enabled === false) return 'the installation is gone or disabled';
+    if (!userMayUse(instance, run.principal)) return "the principal's groups do not grant it";
+    if (Array.isArray(run.integrationGrant) && !run.integrationGrant.includes(instanceId)) {
+      return 'the run may not reach this installation';
+    }
+    return null;
   }
 }
 

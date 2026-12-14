@@ -19,6 +19,9 @@ import {
   recordSecurityEvent,
   recordToolDuration,
   recordTurn,
+  recordUserCleanup,
+  recordRunJobEvent,
+  recordRunJobSweep,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -117,6 +120,47 @@ describe('closed label sets', () => {
       { 'ihub.dependency.kind': 'other', 'error.type': 'tls' }
     ]);
     expect(labelsOf('ihub.clusterbus.timeouts')).toEqual([{ 'clusterbus.operation': 'gather' }]);
+  });
+
+  test('a user cleanup is recorded by outcome and trigger only, never by user or step', () => {
+    recordUserCleanup({ outcome: 'completed', trigger: 'delete', seconds: 3 });
+    recordUserCleanup({ outcome: 'failed', trigger: 'retry', seconds: 1 });
+    recordUserCleanup({ outcome: 'skipped', trigger: 'retry' });
+    recordUserCleanup({ outcome: 'alice', trigger: 'chats' });
+    expect(labelsOf('ihub.user_cleanup.runs')).toEqual([
+      { 'ihub.user_cleanup.outcome': 'completed', 'ihub.user_cleanup.trigger': 'delete' },
+      { 'ihub.user_cleanup.outcome': 'failed', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'skipped', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'other', 'ihub.user_cleanup.trigger': 'other' }
+    ]);
+    expect(fake.recorded['ihub.user_cleanup.duration'].map(([value]) => value)).toEqual([3, 1]);
+    for (const labels of labelsOf('ihub.user_cleanup.runs')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('the run executor records events by a closed set and the kind of run, never a run or user', () => {
+    recordRunJobEvent('admitted', 'scheduled');
+    recordRunJobEvent('interrupted', 'scheduled');
+    recordRunJobEvent('done', 'chat');
+    recordRunJobEvent('st-1.r2', 'ada');
+    recordRunJobSweep('ok', 0.2);
+    recordRunJobSweep('alice', 0.1);
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'admitted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'interrupted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'done', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'other', 'run.kind': 'other' }
+    ]);
+    expect(labelsOf('ihub.run_job.sweep.duration')).toEqual([
+      { 'ihub.run_job.sweep.outcome': 'ok' },
+      { 'ihub.run_job.sweep.outcome': 'other' }
+    ]);
+    for (const name of ['ihub.run_job.events', 'ihub.run_job.sweep.duration']) {
+      for (const labels of labelsOf(name)) {
+        for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+      }
+    }
   });
 
   test('every label key any of these instruments uses is in the allow-list', () => {
@@ -238,6 +282,7 @@ describe('security events from audit entries', () => {
     [{ action: 'delete', resource: 'oauthConnection' }, 'oauth_revoke'],
     [{ action: 'export', resource: 'chat' }, 'bulk_export'],
     [{ action: 'create', resource: 'chatShare' }, 'share_created'],
+    [{ action: 'verify', resource: 'runJob', result: 'failure' }, 'job_integrity'],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]
   ])('%j → %s', (entry, event) => {

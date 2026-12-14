@@ -978,6 +978,32 @@ export class RunLog {
   }
 
   /**
+   * Write the events of one run to disk now and wait until they are there.
+   *
+   * `append()` hands an event to a buffer that is written every
+   * `flushIntervalMs` (2 s). That is fine for what can be produced again, and
+   * not for a tool call that changes something: a process that dies after the
+   * call started and before the buffer was written leaves no trace of it, and
+   * a continuation would run it again. The loop calls this before such a call
+   * (and before the call an approval allowed), and again once its result is
+   * recorded (`AgentLoop`, the flush rule in docs/run-ledger.md).
+   *
+   * Only this run's stream is written; the events of other runs keep their
+   * batching. Run summaries are not waited for.
+   *
+   * @param {string} runId
+   * @returns {Promise<boolean>} false when nothing is persisted (ledger off, or
+   *   a run id the ledger does not address), true once the events are on disk
+   * @throws {Error} When the events could not be written; they stay buffered
+   *   and the caller must not act as if they were stored
+   */
+  async flushRun(runId) {
+    if (!isValidRunId(runId) || !this.isEnabled()) return false;
+    await this._store.flushRun(runId);
+    return true;
+  }
+
+  /**
    * Spill a large payload beside the run and return a reference.
    *
    * The reference keeps its `path` string on every backend: it is validated by
@@ -1071,6 +1097,37 @@ export class RunLog {
     const { removed } = await this._store.deleteRun(runId);
     cascaded.push(...removed);
     return { runId, deleted: true, cascaded };
+  }
+
+  /**
+   * Delete several runs as {@link RunLog#deleteRun} does, with the cascade run
+   * once for all of them: a batched hook (the interactions cascade pages its
+   * whole namespace) is called once instead of once per run. Deleting a user
+   * removes all of their runs this way.
+   *
+   * A run whose events could not be deleted is reported in `failed`; the
+   * others are deleted regardless.
+   *
+   * @param {string[]} runIds
+   * @returns {Promise<{deleted: string[], failed: Array<{runId: string, error: Error}>, cascaded: string[]}>}
+   */
+  async deleteRuns(runIds) {
+    const ids = [...new Set(runIds)];
+    ids.forEach(assertRunId);
+    const cascaded = await this._cascadeDeleteMany(ids);
+    const deleted = [];
+    const failed = [];
+    if (!this.isEnabled()) return { deleted, failed, cascaded };
+    for (const runId of ids) {
+      try {
+        const { removed } = await this._store.deleteRun(runId);
+        cascaded.push(...removed);
+        deleted.push(runId);
+      } catch (error) {
+        failed.push({ runId, error });
+      }
+    }
+    return { deleted, failed, cascaded };
   }
 
   /**

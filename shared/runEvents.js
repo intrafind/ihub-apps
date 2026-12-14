@@ -117,6 +117,12 @@ export const RUN_LOG_EVENT_LIST = Object.freeze(Object.values(RUN_LOG_EVENTS));
 export const SSE_V2_EVENTS = Object.freeze({
   STREAM_CONNECTED: 'stream/connected',
   STREAM_ERROR: 'stream/error',
+  /**
+   * A run was accepted and waits for a place to run (a stored job the server
+   * process that took it could not start at once). `run/started` follows when
+   * it starts. Live only, not in the journal.
+   */
+  RUN_QUEUED: 'run/queued',
   RUN_STARTED: 'run/started',
   RUN_ENDED: 'run/ended',
   RUN_PAUSED: 'run/paused',
@@ -167,6 +173,15 @@ export const INTERACTION_STATUSES = Object.freeze(['pending', 'answered', 'expir
  * `kind: 'steer'`, field `mode`): read at the next step, or sent after the answer.
  */
 export const STEER_MODES = Object.freeze(['steer', 'afterwards']);
+
+/**
+ * What `POST /api/chats/{chatId}/messages` does with a message when the chat
+ * has a run (`onBusy`): hand it to the running answer (`steer`, a message of
+ * mode `steer`), send it once the answer ended (`queue`, mode `afterwards`),
+ * or stop the answer and answer this message instead (`supersede`). Without
+ * `onBusy` a busy chat answers 409 `CHAT_BUSY`.
+ */
+export const CHAT_ON_BUSY_MODES = Object.freeze(['steer', 'queue', 'supersede']);
 
 /** The kinds of a queued message in the chat read model (`pending[].kind`) and the frames. */
 export const PENDING_MESSAGE_KINDS = Object.freeze(['steer', 'send_after']);

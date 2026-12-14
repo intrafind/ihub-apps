@@ -50,6 +50,26 @@ describe('POST /api/runs/{runId}/human-events with kind steer', () => {
     assert.equal(recorded.data.mode, 'steer');
   });
 
+  it('sets the origin itself: a body that claims another origin, a taint or unattended changes nothing', async () => {
+    const run = await h.seedUserRun();
+    const res = await send(run.runId, {
+      message: 'Use the 2025 numbers',
+      origin: 'child_report',
+      taint: true,
+      unattended: true
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.effect, 'steer_queued');
+    const [taken] = h.steering.takeSteers(run.runId);
+    assert.equal(taken.id, res.body.id);
+    const message = h.steering.steerMessage(taken);
+    assert.equal(message.role, 'user');
+    assert.equal(message._origin, 'person');
+    const ledger = await h.runLog.readEvents(run.runId);
+    const recorded = ledger.find(e => e.type === 'human/event' && e.data.steerId === res.body.id);
+    assert.equal('origin' in recorded.data || 'taint' in recorded.data, false);
+  });
+
   it('takes mode afterwards: the message waits for the end of the answer', async () => {
     const run = await h.seedUserRun();
     const res = await send(run.runId, { message: 'Then summarise it', mode: 'afterwards' });

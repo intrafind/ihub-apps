@@ -19,6 +19,7 @@
  */
 import logger from '../../utils/logger.js';
 import { getChatShareRepository } from './ChatShareRepository.js';
+import { getChatRunClaims } from './chatRunClaim.js';
 
 /**
  * Run one cascade step without letting it strand the rest.
@@ -64,6 +65,8 @@ async function attempt(step, what, where) {
  *   cascade: the links that hand out a frozen copy of this chat, with their
  *   snapshots. A share outliving its chat would keep serving a transcript the
  *   owner was told is gone. Injectable for tests.
+ * @param {(chatId: string) => Promise<unknown>} [deps.deleteClaims] - The chat's run claims
+ *   (`chatRunClaim.js`), after the chat document.
  * @param {string} deps.component - Log component of the caller.
  * @param {(chat: Object|null) => boolean} [deps.onlyIf] - Passed to
  *   `deleteChat`: judged under the chat's lock, and when it refuses nothing is
@@ -77,6 +80,7 @@ export async function deleteChatWithCascade(
     deleteRun,
     removeWorkflowState,
     deleteShares = id => getChatShareRepository().deleteSharesForChat(id),
+    deleteClaims = id => getChatRunClaims().deleteAll(id),
     component,
     onlyIf
   }
@@ -97,6 +101,9 @@ export async function deleteChatWithCascade(
   // chat document and can go after it — and must, so a delete that fails
   // before this point leaves a re-deletable chat rather than orphaned links.
   await attempt(() => deleteShares(chatId), 'its shares', { component, chatId, runId: null });
+  // The chat's run claims, after the chat document: a post that claimed in
+  // between reads the chat again and removes its claim (`chatTurnJob.js`).
+  await attempt(() => deleteClaims(chatId), 'its run claims', { component, chatId, runId: null });
   return { deleted, runIds };
 }
 
