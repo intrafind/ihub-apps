@@ -733,6 +733,21 @@ export function reduceRunEvent(state, envelope) {
   if (STEER_FRAMES.has(type)) {
     return state.runs[runId] ? withRun(next, foldSteerFrame(state.runs[runId], type, data)) : next;
   }
+  // A run that waits for a place (`run/queued`) has not started: its first
+  // frame names it, and `run/started` starts it as any run.
+  if (type === SSE_V2_EVENTS.RUN_QUEUED) {
+    if (state.runs[runId]) return next;
+    const queued = {
+      ...createRunState(runId, { kind: data.kind, refs: data.refs }),
+      status: 'queued',
+      queuedAt: ts,
+      lastLifecycleAt: ts
+    };
+    return {
+      ...withRun(next, queued),
+      order: [...next.order, runId]
+    };
+  }
   const init =
     type === SSE_V2_EVENTS.RUN_STARTED
       ? {

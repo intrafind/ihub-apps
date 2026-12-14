@@ -1626,6 +1626,18 @@ async function runModelTurn(run) {
     // The failed run's frames, when ChatService emitted them, were the answer on a
     // stream of the caller; a refusal before the run started has none and is told now.
     if (run.stream) tellLate(run, refusalError(outcome.refusal));
+    // Without a stream of the caller (a 202 that went out before the turn ran),
+    // the chat's stream is where the person learns of it, as of any refusal
+    // that comes after the commit point.
+    else if (!result.refusalTold) {
+      emitFailedRun(turn.chatId, {
+        // Not the paused run's id: the run another answer continues must not end.
+        runId: run.continuesRun ? null : run.runId,
+        messageId: turn.messageId,
+        code: outcome.refusal.code,
+        message: outcome.refusal.message
+      });
+    }
     return outcome;
   }
   return { status: 'ran', told: Boolean(run.stream), result };
