@@ -10,7 +10,8 @@
  *
  * A filter never carries query syntax from the request. Every value and every
  * folder path becomes exactly one quoted phrase, and every field name is taken
- * from the search profile's facet list, never from the request; a value that
+ * from the search profile's facet list or from iFinder's own field list (an
+ * added filter, plan S14, `addedFields.js`), never from the request; a value that
  * cannot become a literal phrase is refused with `400 VALIDATION_FAILED` and a
  * pointer to it. No message repeats the value.
  *
@@ -39,14 +40,16 @@
  *   `search/service/.../queryinterpretation/UserFilter.java:25-44`):
  *   values `(field:"a" OR field:"b")`, excluded values
  *   `(-field:"a" AND -field:"b")` (`tools/SelectedFilterNode.java:32-42`,
- *   `tools/ParameterHelper.java:160-175, 1069-1080`), a date range
+ *   `tools/ParameterHelper.java:160-175, 1069-1080`), a folder
+ *   `(field:"A\u001FB")` and an excluded folder `(-field:"A\u001FB")` (the
+ *   excluded value form with the path as its one value), a date range
  *   `(field:[2025-01-01 TO 2025-12-31])` with `*` for an open end
  *   (`timeline/DateTimes.java:65-104`).
  * - A filter string that starts with `#structured-filter:v1#` is read as a
  *   serialized structured filter (`core/common/.../filter/StructuredFilter.java:27,43-47`).
  *   A compiled filter always starts with `(`.
  * - Field names are not escaped by iFinder. They come only from the profile's
- *   facet list, match {@link IFINDER_FIELD_PATTERN}, are never one of the
+ *   facet list or iFinder's field list, match {@link IFINDER_FIELD_PATTERN}, are never one of the
  *   parser's operator words (`IntraFindQueryParser.jj:168-170`), and never
  *   start with `_`: OpenSearch's meta fields (`_id`, `_index`, `_source`) and
  *   the query-string keyword `_exists_` (which reads the value as a field
@@ -63,6 +66,7 @@ import { zodIssueCode } from '../../../utils/errorResponse.js';
 import {
   FILTERS_TOO_LONG_MESSAGE,
   IFINDER_FIELD_PATTERN,
+  IFINDER_MAX_ADDED_FIELDS,
   IFINDER_FILTER_ISSUE_CODES,
   filtersFitInBytes,
   ifinderFilterListSchema,
@@ -106,6 +110,8 @@ import {
  * @property {IFinderFacetKind} kind - The profile facet's kind.
  * @property {'values'|'node'|'range'} shape - The member that makes the filter.
  * @property {Object} filter - The filter as the schema parsed it (never the request's object).
+ * @property {true} [added] - Set only when the facet is an added field ("+ Add filter", plan
+ *   S14), not one of the profile's own facets.
  */
 
 /** iFinder joins the levels of a folder path with U+001F (plan 4.7). */
@@ -125,6 +131,7 @@ const ISSUE_MESSAGES = Object.freeze({
   UNKNOWN_FACET: 'This search profile has no such facet.',
   FACET_NOT_TREE: 'A folder filter needs a folder facet',
   FACET_KIND_MISMATCH: 'The filter does not fit the kind of its facet.',
+  TOO_MANY_ADDED_FIELDS: `The filters name more than ${IFINDER_MAX_ADDED_FIELDS} fields that are not filters of the search profile.`,
   INVALID: 'The filters are not valid',
   INVALID_SORT: 'Not a sort order of the browser.'
 });
@@ -239,10 +246,14 @@ function schemaIssues(error, path) {
  *    dates, unsupported characters such as control, format and
  *    default-ignorable characters and lone surrogates);
  * 3. each entry the schema accepts against the profile: its facet must be one
- *    of `facets` (`UNKNOWN_FACET`), a folder filter needs a tree facet
- *    (`FACET_NOT_TREE`), values need a terms facet and a range a date facet
- *    (`FACET_KIND_MISMATCH`);
- * 4. the list's size, at most 8 KiB as UTF-8 (`too_big` at the list).
+ *    of `facets`, or else one of `addedFacets` (`UNKNOWN_FACET`), a folder
+ *    filter needs a tree facet (`FACET_NOT_TREE`), values need a terms facet
+ *    and a range a date facet (`FACET_KIND_MISMATCH`);
+ * 4. the added fields: the filters may name at most
+ *    `IFINDER_MAX_ADDED_FIELDS` (5) distinct facets of `addedFacets`; each
+ *    filter on a field beyond the fifth is `TOO_MANY_ADDED_FIELDS` at its
+ *    `facet`;
+ * 5. the list's size, at most 8 KiB as UTF-8 (`too_big` at the list).
  *
  * Everything after step 1 reads the schema's parsed data, never the request's
  * objects.
@@ -252,6 +263,9 @@ function schemaIssues(error, path) {
  * @param {Object} [options]
  * @param {IFinderProfileFacet[]} [options.facets] - The search profile's
  *   facets (E2 `facets[]`). Needed as soon as there is a filter.
+ * @param {IFinderProfileFacet[]} [options.addedFacets=[]] - The fields of
+ *   iFinder's field list a filter may also name ("+ Add filter", E8,
+ *   `addedFields.js`); a profile facet of the same id wins.
  * @param {Array<string|number>} [options.path=['filters']] - Where the filters
  *   are in the body; a stored ref passes `['ref', 'filters']`.
  * @returns {{ issues: FilterIssue[], resolved: ResolvedFilter[] }} `resolved`
@@ -267,13 +281,19 @@ function schemaIssues(error, path) {
  * // → { issues: [], resolved: [{ index: 0, field: 'navigationTree', kind: 'tree',
  * //     shape: 'node', filter: { facet: 'navigationTree', node: ['SharePoint'] } }] }
  */
-export function resolveSearchFilters(filters, { facets, path = ['filters'] } = {}) {
+export function resolveSearchFilters(
+  filters,
+  { facets, addedFacets = [], path = ['filters'] } = {}
+) {
   if (filters === undefined || filters === null) return { issues: [], resolved: [] };
   const list = ifinderFilterListSchema.safeParse(filters);
   if (!list.success) return { issues: schemaIssues(list.error, path), resolved: [] };
   if (list.data.length === 0) return { issues: [], resolved: [] };
 
   const byId = facetsById(facets);
+  const addedById = facetsById(addedFacets);
+  /** The added fields named so far, in the order of the list. */
+  const namedAdded = new Set();
   const issues = [];
   const resolved = [];
   // What the byte limit measures: the parsed filter, or the entry as sent
@@ -287,7 +307,8 @@ export function resolveSearchFilters(filters, { facets, path = ['filters'] } = {
       return;
     }
     const filter = parsed.data;
-    const facet = byId.get(filter.facet);
+    const added = !byId.has(filter.facet) && addedById.has(filter.facet);
+    const facet = byId.get(filter.facet) ?? addedById.get(filter.facet);
     if (!facet) {
       issues.push({
         path: [...path, index, 'facet'],
@@ -308,7 +329,26 @@ export function resolveSearchFilters(filters, { facets, path = ['filters'] } = {
       });
       return;
     }
-    resolved.push({ index, field: facet.id, kind: facet.kind, shape, filter });
+    if (added && !namedAdded.has(facet.id)) {
+      // The first five added fields are taken; a filter on any other is refused.
+      if (namedAdded.size < IFINDER_MAX_ADDED_FIELDS) namedAdded.add(facet.id);
+      else {
+        issues.push({
+          path: [...path, index, 'facet'],
+          code: IFINDER_FILTER_ISSUE_CODES.TOO_MANY_ADDED_FIELDS,
+          message: ISSUE_MESSAGES.TOO_MANY_ADDED_FIELDS
+        });
+        return;
+      }
+    }
+    resolved.push({
+      index,
+      field: facet.id,
+      kind: facet.kind,
+      shape,
+      filter,
+      ...(added ? { added: true } : {})
+    });
   });
   if (!filtersFitInBytes(measured)) {
     issues.push({ path: [...path], code: 'too_big', message: FILTERS_TOO_LONG_MESSAGE });
@@ -325,6 +365,7 @@ export function resolveSearchFilters(filters, { facets, path = ['filters'] } = {
  * @param {unknown} filters - The request's `filters` (or a stored ref's). `undefined` and `null` are no filters.
  * @param {Object} [options]
  * @param {IFinderProfileFacet[]} [options.facets] - The search profile's facets (E2 `facets[]`).
+ * @param {IFinderProfileFacet[]} [options.addedFacets] - The added fields a filter may name.
  * @param {Array<string|number>} [options.path=['filters']] - Where the filters are in the body.
  * @returns {FilterIssue[]} Empty when every filter can be compiled.
  *
@@ -350,7 +391,10 @@ function compileOne({ filter, field, shape }) {
     return `(${clauses.join(operator)})`;
   }
   if (shape === 'node') {
-    return `(${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;
+    // An excluded folder is the excluded value form with the path as its one
+    // value: everything outside the folder and its subfolders.
+    const sign = filter.exclude ? '-' : '';
+    return `(${sign}${field}:${quotePhrase(filter.node.join(FOLDER_LEVEL_SEPARATOR))})`;
   }
   // A date range: both ends are `YYYY-MM-DD` (schema), so they carry no
   // syntax; `*` is an open end. Inclusive on both sides: the upper day counts
@@ -362,7 +406,8 @@ function compileOne({ filter, field, shape }) {
  * Compiles filters into the `filter` list `iFinderService.search` sends as
  * the public API's `filters[]` (one `QueryStringQuery` each, ANDed by
  * iFinder). Values within one filter combine with OR (or, excluded, none of
- * them); a folder path is one phrase of its levels joined by U+001F; a date
+ * them); a folder path is one phrase of its levels joined by U+001F (excluded:
+ * the same phrase negated, so nothing in that folder or below); a date
  * range is inclusive, with `*` for an open end. Two folder filters are two
  * filters and so ANDed: "any of these folders" is not expressible yet.
  *
@@ -373,6 +418,8 @@ function compileOne({ filter, field, shape }) {
  * @param {Object} [options]
  * @param {IFinderProfileFacet[]} [options.facets] - The search profile's facets
  *   (E2 `facets[]`); needed as soon as there is a filter.
+ * @param {IFinderProfileFacet[]} [options.addedFacets] - The added fields a filter may name
+ *   ("+ Add filter", plan S14).
  * @param {Array<string|number>} [options.path=['filters']] - Where the filters are in the body.
  * @returns {string[]} One filter query per filter, in the order of `filters`.
  * @throws {ServiceError} `VALIDATION_FAILED` (400) with one `errors[]` entry per
@@ -510,9 +557,10 @@ function sFilterValueOf({ field, shape, filter }) {
  *   into the engine query, `FacetsConfiguration.java:292-301`).
  * - A filter the internal API cannot carry as the same filter is left out,
  *   and `filtered` is `false`: the counts then ignore it. These are a date
- *   range (plan 4.7), a folder filter (a level ending in `]` followed by one
- *   starting with `[` would be split in two, `ParameterHelper.java:262-272`,
- *   threat P4), a value iFinder would not read literally
+ *   range (plan 4.7), a folder filter, including or excluding (a level ending
+ *   in `]` followed by one starting with `[` would be split in two,
+ *   `ParameterHelper.java:262-272`, threat P4; an excluded folder carries the same
+ *   path, so `--` cannot carry it either), a value iFinder would not read literally
  *   ({@link isLiteralSFilterValue}) and a field iFinder reads as a geo filter.
  *
  * @param {ResolvedFilter[]|undefined} resolved - The filters to send.

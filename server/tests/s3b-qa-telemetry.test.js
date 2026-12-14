@@ -128,13 +128,15 @@ describe('S3b QA: ihub.ifinder.search_kind', () => {
 });
 
 describe('S3b QA: the iFinder labels of ALLOWED_METRIC_LABELS', () => {
-  test('Given the allowed label keys, then the iFinder ones are exactly the closed set of plan 4.8 plus search_kind', () => {
+  test('Given the allowed label keys, then the iFinder ones are exactly the closed set of plan 4.8 plus search_kind and field_kind', () => {
     expect(METRIC_LABEL_KEYS.filter(key => key.startsWith('ihub.ifinder.')).sort()).toEqual(
       [
         'ihub.ifinder.fallback_reason',
         'ihub.ifinder.operation',
         'ihub.ifinder.outcome',
-        'ihub.ifinder.search_kind'
+        'ihub.ifinder.search_kind',
+        // S14: the kind of a field added through "+ Add filter" (terms | date).
+        'ihub.ifinder.field_kind'
       ].sort()
     );
   });

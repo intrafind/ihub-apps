@@ -36,6 +36,11 @@
  *   pointer as it is), before the profile is checked; `limit` and `facets` are
  *   ignored. Otherwise the answer is the known hits of those ids in the order
  *   asked, unknown ids left out.
+ * - E8 answers `fields.json` for every listed profile and 403 scope otherwise.
+ *   E3 and E4 take a facet of `fields.json` as the server takes a field added
+ *   through "+ Add filter" (plan S14): like a facet of the profile config, with
+ *   its kind; E4 answers `facet-values-document-type.json` for
+ *   `cust.documentType.keyword` and an empty list for the other added terms fields.
  * - E4 answers 404 `NOT_FOUND` for a facet the profile config does not list and
  *   400 `VALIDATION_FAILED` (`validation-node-not-tree`: `/node`, `FACET_NOT_TREE`)
  *   for a `node` on a facet that is no tree.
@@ -97,6 +102,9 @@ const MAX_SEARCH_LIMIT = 50;
 /** The facet whose full value list `facet-values.json` holds. */
 const FACET_VALUES_FACET_ID = 'application.keyword';
 
+/** The added field whose values `facet-values-document-type.json` holds (plan S14). */
+const ADDED_VALUES_FACET_ID = 'cust.documentType.keyword';
+
 const listOf = value => (Array.isArray(value) ? value : []);
 
 /**
@@ -126,10 +134,11 @@ const KIND_OF_SHAPE = Object.freeze({ values: 'terms', range: 'date' });
  *
  * @param {Object} body - The E3 body (not a restore).
  * @param {Object} config - The E2 config of the profile that runs.
+ * @param {Object[]} [added=[]] - The fields E8 offers for it (`fields.json` `items`).
  * @returns {string|null} The file name of a problem fixture, or `null`.
  */
-function searchProblemOf(body, config) {
-  const kinds = new Map(listOf(config.facets).map(facet => [facet.id, facet.kind]));
+function searchProblemOf(body, config, added = []) {
+  const kinds = new Map([...listOf(config.facets), ...added].map(facet => [facet.id, facet.kind]));
   const filters = listOf(body.filters).filter(Boolean);
   if (filters.some(filter => !kinds.has(filter.facet))) return 'validation-failed';
   const mismatch = filters.some(filter => {
@@ -214,6 +223,7 @@ function withSelection(facets, filters) {
  * @returns {{
  *   profiles: () => Object,
  *   profileConfig: (profileId: string) => Object,
+ *   fields: (profileId: string) => Object,
  *   search: (body: Object) => Object,
  *   facetValues: (facetId: string, body: Object) => Object,
  *   batch: (body: Object) => Object
@@ -265,6 +275,13 @@ export function createIFinderBrowserAnswers(loadFixture) {
         : { problem: 'integration-scope-not-allowed' };
     },
 
+    /** E8 `GET …/profiles/{profileId}/fields` (plan S14). */
+    fields(profileId) {
+      return profileConfigOf(profileId)
+        ? { json: loadFixture('fields'), headers: { 'Cache-Control': 'private, max-age=300' } }
+        : { problem: 'integration-scope-not-allowed' };
+    },
+
     /** E3 `POST …/documents/_search`. */
     search(body = {}) {
       const restore = Array.isArray(body.documentIds);
@@ -275,7 +292,11 @@ export function createIFinderBrowserAnswers(loadFixture) {
       if (!listed(profileId)) return { problem: 'integration-scope-not-allowed' };
 
       if (!restore) {
-        const problem = searchProblemOf(body, profileConfigOf(profileId));
+        const problem = searchProblemOf(
+          body,
+          profileConfigOf(profileId),
+          loadFixture('fields').items
+        );
         if (problem) return { problem };
       }
 
@@ -302,7 +323,9 @@ export function createIFinderBrowserAnswers(loadFixture) {
     facetValues(facetId, body = {}) {
       const config = profileConfigOf(profileIdOf(body));
       if (!config) return { problem: 'integration-scope-not-allowed' };
-      const facet = config.facets.find(entry => entry.id === facetId);
+      const facet = [...config.facets, ...loadFixture('fields').items].find(
+        entry => entry.id === facetId
+      );
       if (!facet) return { problem: 'not-found' };
       const hasNode = body.node !== undefined && body.node !== null;
       if (facet.kind !== 'tree' && hasNode) return { problem: 'validation-node-not-tree' };
@@ -315,6 +338,8 @@ export function createIFinderBrowserAnswers(loadFixture) {
       let page;
       if (facetId === FACET_VALUES_FACET_ID) {
         page = loadFixture('facet-values');
+      } else if (facetId === ADDED_VALUES_FACET_ID) {
+        page = loadFixture('facet-values-document-type');
       } else {
         const block = loadFixture('search-page1').facets.find(entry => entry.id === facetId);
         page = {

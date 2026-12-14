@@ -10,8 +10,8 @@
  *  - SERVER spans of the files routes: `/api/integrations/<x>/files/<id>`
  *    and `/files/<id>/content/<name>` → `/files/{id}` and
  *    `/files/{id}/content/{name}`;
- *  - SERVER spans of the browser's E2 and E4 (slice S4a):
- *    `/api/integrations/ifinder/profiles/<profile>` and
+ *  - SERVER spans of the browser's E2 and E4 (slice S4a), and E8 (S14):
+ *    `/api/integrations/ifinder/profiles/<profile>[/fields]` and
  *    `/api/integrations/ifinder/facets/<facet>/_search` → `{profile}`, `{facet}`;
  *  - CLIENT spans of the iFinder calls: `…/search-profiles/<profile>/docs/<id>`,
  *    `…/search-profiles/<profile>/facets/<facet>/_search` and
@@ -107,6 +107,22 @@ describe('Given a SERVER span of the iFinder browser profile routes', () => {
     );
     expect(span.name).toBe('GET /ihub/api/integrations/ifinder/profiles/{profile}');
     expect(span.attributes['http.route']).toBe('/api/integrations/ifinder/profiles/:profileId');
+    expect(sentinelsIn(span)).toEqual([]);
+  });
+
+  test('when E8 lists the fields of "+ Add filter" (S14), then the profile id is {profile} and the route family stays readable', () => {
+    const path = `/api/integrations/ifinder/profiles/${PROFILE}/fields`;
+    const span = exported(SpanKind.SERVER, `GET ${path}`, {
+      'http.target': `${path}?lang=de`,
+      'url.path': path,
+      'url.full': `https://ihub.example.com${path}?lang=de`,
+      'http.route': '/api/integrations/ifinder/profiles/:profileId/fields'
+    });
+    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/profiles/{profile}/fields');
+    expect(span.attributes['http.target']).toBe(
+      '/api/integrations/ifinder/profiles/{profile}/fields'
+    );
+    expect(span.name).toBe('GET /api/integrations/ifinder/profiles/{profile}/fields');
     expect(sentinelsIn(span)).toEqual([]);
   });
 

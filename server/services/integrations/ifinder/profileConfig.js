@@ -152,19 +152,31 @@ function baseField(fieldId) {
  * @param {string} context.language - base subtag, `de`
  * @param {Map<string, Map<string, string>>} [context.translations] - iFinder's labels
  * @param {Object} [context.locale] - iHub's texts in the language
+ * @param {Object} [options]
+ * @param {boolean} [options.bareFallback=false] - The last resort is the field without
+ *   `.keyword` instead of the field id: an added filter (plan decision 2.4-17) reads
+ *   "cust.classification", not "cust.classification.keyword".
  * @returns {string} plain text, never empty
  *
  * @example
  * facetLabel('creators.keyword', { language: 'de', translations }); // 'Autor'
+ * facetLabel('cust.region.keyword', { language: 'en' }, { bareFallback: true }); // 'cust.region'
  */
-export function facetLabel(fieldId, { language, translations, locale = localeTable(language) }) {
+export function facetLabel(
+  fieldId,
+  { language, translations, locale = localeTable(language) },
+  { bareFallback = false } = {}
+) {
   const labelKey = `label_${language}_${language.toUpperCase()}`;
   for (const key of [fieldId, baseField(fieldId)]) {
     const text = translations?.get(`${FACET_TRANSLATION_PREFIX}${key}`)?.get(labelKey);
     if (typeof text === 'string' && text.trim()) return text.trim();
   }
   // Nested, never by a dotted key: an override file cannot add a key the base file lacks.
-  return lookup(locale, ['ifinder', 'facets', baseField(fieldId)]) || fieldId;
+  return (
+    lookup(locale, ['ifinder', 'facets', baseField(fieldId)]) ||
+    (bareFallback ? baseField(fieldId) : fieldId)
+  );
 }
 
 /**
@@ -227,7 +239,7 @@ function facet(id, kind, expanded, labels) {
  * The fallback facets, cut to the fields the index aggregates on when the
  * field catalog is known.
  *
- * @param {{aggregatable: Set<string>}|null} catalog
+ * @param {FieldCatalog|null} catalog
  * @param {Object} labels - see {@link facetLabel}
  * @returns {Array<Object>}
  */
@@ -241,7 +253,7 @@ export function fallbackFacets(catalog, labels) {
  * The sort orders a profile offers: relevance always; newest and oldest first
  * unless the field catalog says the index cannot sort on the date.
  *
- * @param {{sortable: Set<string>}|null} catalog
+ * @param {FieldCatalog|null} catalog
  * @param {Object} locale - iHub's texts in the language
  * @returns {Array<{id: string, label: string}>}
  */
@@ -257,7 +269,27 @@ export function sortOptions(catalog, locale) {
   return options;
 }
 
-/** @type {Map<string, {value: {aggregatable: Set<string>, sortable: Set<string>}, expiresAt: number}>} */
+/**
+ * One field of iFinder's field catalog, as iHub keeps it: the field and the
+ * names iFinder gives for its purposes (`schema-types/document/fields`).
+ *
+ * @typedef {Object} CatalogField
+ * @property {string} name - The field, `creators`.
+ * @property {string|null} type - The index type, `text`, `keyword`, `date`, `tree_keyword`, …
+ * @property {string|null} filter - The exact-match name, `creators.keyword`.
+ * @property {string|null} aggregation - The name a facet takes, `creators.keyword`.
+ */
+
+/**
+ * The field catalog of an installation, as {@link getFieldCatalog} answers it.
+ *
+ * @typedef {Object} FieldCatalog
+ * @property {Set<string>} aggregatable - The names a facet can take.
+ * @property {Set<string>} sortable - The names a sort can take.
+ * @property {CatalogField[]} fields - Every field, in the catalog's order (E8 builds on it).
+ */
+
+/** @type {Map<string, {value: FieldCatalog, expiresAt: number}>} */
 const fieldCatalogs = new Map();
 
 /**
@@ -288,6 +320,25 @@ export function resetFieldCatalog() {
 }
 
 iFinderSearchProfiles.onReset(resetFieldCatalog);
+
+/**
+ * The fields of a catalog answer (`iFinderService.getFields(...).fields`, a
+ * map of field → purposes) as {@link CatalogField}s. A name or purpose that is
+ * not a string is `null`; nothing else is kept.
+ *
+ * @param {unknown} fields
+ * @returns {CatalogField[]}
+ */
+function catalogFieldsOf(fields) {
+  if (!fields || typeof fields !== 'object') return [];
+  const text = value => (typeof value === 'string' && value ? value : null);
+  return Object.entries(fields).map(([name, descriptor]) => ({
+    name,
+    type: text(descriptor?.type),
+    filter: text(descriptor?.filter),
+    aggregation: text(descriptor?.aggregation)
+  }));
+}
 
 /**
  * Start the one shared read of a base URL's catalog, inside a retrieval span
@@ -330,7 +381,8 @@ function startCatalogRead({ user, baseUrl }) {
       }
       const value = {
         aggregatable: new Set(fields?.aggregatable || []),
-        sortable: new Set(fields?.sortable || [])
+        sortable: new Set(fields?.sortable || []),
+        fields: catalogFieldsOf(fields?.fields)
       };
       if (generation === catalogGeneration) {
         fieldCatalogs.set(baseUrl, { value, expiresAt: Date.now() + FIELD_CATALOG_TTL_MS });
@@ -372,8 +424,8 @@ function startCatalogRead({ user, baseUrl }) {
  * @param {Object} params.user - the catalog is read as the user (the iFinder JWT)
  * @param {string} params.baseUrl
  * @param {AbortSignal} [params.signal] - this caller's signal; it ends this caller's wait
- * @returns {Promise<{aggregatable: Set<string>, sortable: Set<string>}|null>} null when
- *   iFinder could not tell, or named no field (the caller then assumes nothing is missing)
+ * @returns {Promise<FieldCatalog|null>} null when iFinder could not tell, or named no
+ *   field (the caller then assumes nothing is missing)
  * @throws {IFinderError} only when `signal` fired: a caller that went away gets no answer
  */
 export async function getFieldCatalog({ user, baseUrl, signal }) {
@@ -465,7 +517,23 @@ async function readFacetConfig({ user, cfg, listing, profileId, signal, timeout 
  * const body = await getProfileConfig({ user, profile, listing, lang: 'de', signal });
  * body.facets[0]; // { id: 'sourceName.keyword', label: 'Quelle', kind: 'terms', expanded: true }
  */
-export async function getProfileConfig({
+export async function getProfileConfig(params) {
+  return (await readProfileConfig(params)).config;
+}
+
+/**
+ * The browser configuration of one profile, as {@link getProfileConfig}
+ * answers it, with what it was built from: the labels' context (for the
+ * labels of the added filters, `addedFields.js`) and the field catalog it read
+ * (`null` when iFinder could not tell, or was not asked because it refused
+ * this user the configuration).
+ *
+ * @param {Object} params - As {@link getProfileConfig}.
+ * @returns {Promise<{config: Object, labels: {language: string, locale: Object,
+ *   translations?: Map<string, Map<string, string>>}, catalog: FieldCatalog|null}>}
+ * @throws {IFinderError} only when `signal` fired
+ */
+export async function readProfileConfig({
   user,
   profile,
   listing,
@@ -496,7 +564,7 @@ export async function getProfileConfig({
       ? null
       : await getFieldCatalog({ user, baseUrl: cfg.baseUrl, signal });
   if (built.reason && countFallback) recordIFinderProfileConfigFallback(built.reason);
-  return {
+  const config = {
     id: profile.id,
     name: profile.name,
     source: built.reason ? 'fallback' : 'ifinder',
@@ -504,4 +572,5 @@ export async function getProfileConfig({
     facets: built.reason ? fallbackFacets(catalog, labels) : built.facets,
     sortOptions: sortOptions(catalog, locale)
   };
+  return { config, labels, catalog };
 }

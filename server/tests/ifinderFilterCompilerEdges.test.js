@@ -461,9 +461,24 @@ describe('Given a date range, when it is compiled, then a calendar day range is 
 
   test.each([
     ['a range', { facet: 'modificationDate', range: { from: '2025-01-01' }, exclude: true }],
-    ['a folder', { facet: 'navigationTree', node: ['A'], exclude: true }]
+    ['a folder, as a string', { facet: 'navigationTree', node: ['A'], exclude: 'true' }],
+    ['a folder, as a number', { facet: 'navigationTree', node: ['A'], exclude: 1 }],
+    ['values, as a string', { facet: 'creators.keyword', values: ['a'], exclude: 'yes' }]
   ])('exclude on %s is refused, never silently dropped', (_label, filter) => {
-    expect(refusalOf([filter])).not.toBeNull();
+    const answer = refusalOf([filter]);
+    expect(answer).not.toBeNull();
+    expect(answer.body.code).toBe('VALIDATION_FAILED');
+  });
+
+  test('exclude: true on a folder is the negated folder phrase, never a dropped member', () => {
+    const [compiled] = compileSearchFilters(
+      [{ facet: 'navigationTree', node: ['A', 'B'], exclude: true }],
+      { facets: FACETS }
+    );
+    expect(compiled).toBe('(-navigationTree:"A\u001FB")');
+    expect(readFilter(compiled).clauses).toEqual([
+      { negated: true, field: 'navigationTree', phrase: `A${FOLDER_LEVEL_SEPARATOR}B` }
+    ]);
   });
 });
 

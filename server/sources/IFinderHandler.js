@@ -5,6 +5,7 @@ import SourceHandler from './SourceHandler.js';
 import iFinder from '../tools/iFinder.js';
 import { resolveBrowserProfile } from '../services/integrations/ifinder/browserProfile.js';
 import { getProfileConfig } from '../services/integrations/ifinder/profileConfig.js';
+import { addedFacetsFor, facetIdsOf } from '../services/integrations/ifinder/addedFields.js';
 import {
   compileSearchFilters,
   compileSort,
@@ -105,11 +106,12 @@ class IFinderHandler extends SourceHandler {
    *   (`resolveBrowserProfile`, as the browser's search E3), else
    *   `INTEGRATION_SCOPE_NOT_ALLOWED` and no search. The filters are then
    *   compiled against that profile's facets (`getProfileConfig`, the same
-   *   facets E3 judges a request by, fallback set included) by the same
+   *   facets E3 judges a request by, fallback set included) and the fields of
+   *   its "+ Add filter" list (`addedFields.js`, plan S14) by the same
    *   compiler as E3, never taken as stored strings. A filter that no longer
    *   fits throws `INVALID_REF`; while iFinder cannot tell the profile's
-   *   facets (`fallbackReason: 'unavailable'`) such a filter is a failed read
-   *   instead, since the profile may still take it.
+   *   facets (`fallbackReason: 'unavailable'`) or its field list, such a
+   *   filter is a failed read instead, since the profile may still take it.
    * - **Without filters** the read is what it always was: the tool's profile
    *   rule (`resolveToolSearchProfile`) runs inside the search itself.
    * - **The sort** is compiled as E3 compiles it; none is iFinder's relevance.
@@ -153,10 +155,18 @@ class IFinderHandler extends SourceHandler {
       // browser shows it (E2), not once per read.
       countFallback: false
     });
-    const options = { facets: config.facets, path: STORED_FILTERS_PATH };
+    // A filter may name a field of the profile's "+ Add filter" list (S14), as in E3.
+    const { addedFacets, catalogKnown } = await addedFacetsFor({
+      user,
+      config,
+      listing,
+      ids: facetIdsOf(filters),
+      signal
+    });
+    const options = { facets: config.facets, addedFacets, path: STORED_FILTERS_PATH };
     const { issues } = resolveSearchFilters(filters, options);
     if (issues.length > 0) {
-      if (config.fallbackReason === 'unavailable') {
+      if (config.fallbackReason === 'unavailable' || !catalogKnown) {
         throw new Error('iFinder could not tell the facets of the search profile');
       }
       throw storedFiltersError(issues);

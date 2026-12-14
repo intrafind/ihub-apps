@@ -758,6 +758,34 @@ A [workflow step](workflows.md#integration-scopes-in-a-node) sets one with `inte
 are checked as the user running them: a profile they no longer have fails the run with an error
 naming it.
 
+### Filters of the project browser
+
+The project browser's filters come from two places:
+
+- **The search profile.** iFinder's search profile names its facets (at most 10), in iFinder's
+  search profile settings. iHub has no setting for them. When iHub cannot read them, it shows a
+  standard set: source, file type, author, language, folder and modified date.
+- **+ Add filter.** Users can add a filter on any field of iFinder's index that the profile does not
+  show. The list comes from iFinder's field list (the **Fields** endpoint), read once per iFinder
+  address and kept for 10 minutes. It holds fields that iFinder can count values of, and date
+  fields, up to 300, by label. A label comes from iFinder's translations (`ifs.filter.<field>`),
+  else it is the field name.
+
+The list leaves out the profile's own facets and every field a user should not filter on: fields
+that start with `_`, access control fields (`acl…`, `…permission…`, `security…`, `accessInfo`),
+iFinder's hints (`…_hint`) and its system fields (`id`, `idHash`, `contentHash`, `schemaVersion`,
+`context`, `agentType`, `agentTags`, `agentVersion`). It shows field names, never values, and only to users who may search the
+profile. A filter on an added field only narrows the results; iFinder's rights apply as before.
+
+One search takes filters on up to five added fields. iHub checks every field against iFinder's
+current list, in the browser's search, in its value lists and in a saved search. When iFinder's
+field list cannot be read, **+ Add filter** is not shown and the profile's own filters work as
+before. A search or a value list with a filter on a field that is not a profile facet is then
+answered `503 SERVICE_UNAVAILABLE` with `Retry-After` (the browser shows that iFinder is not
+available, with **Try again**), not as an unknown facet: iHub cannot tell whether iFinder still
+offers the field. A saved search with a filter on an added field cannot be read until the list is
+back.
+
 ### Sources panel
 
 The documents a turn's `iFinder_search`, `iFinder_getMetadata` and `iFinder_getContent` calls found
@@ -1243,12 +1271,13 @@ two classic failures:
 | `403 INTEGRATION_SCOPE_NOT_ALLOWED` | Search profile not available to the user or not on the allow-list; on a document's preview, download or details also a profile other than the pinned one, or any profile but the default when iHub cannot read the user's profiles (`details.available` lists the ones the user may ask for) | Check **Offered search profiles** and the user's profiles in iFinder; give users `fi_ifinder_allow` so iHub can read their profiles |
 | `403 INTEGRATION_NOT_GRANTED` from a project's iFinder browser (when iFinder is configured; otherwise it returns `404 INTEGRATION_NOT_CONFIGURED` to everyone) or when adding an iFinder item; iFinder items of a project listed as unavailable (`SOURCE_FORBIDDEN`) | The user's groups do not grant the iFinder integration | Add `*`, `ifinder` or `com.intrafind/ifinder` to the group's **Integrations** permission |
 | `400 VALIDATION_FAILED` with `errors[0].pointer: "/q"` in the project browser's search (`errors[0].code: QUERY_SYNTAX`; `"/filters"` when the browser searched without a query) | iFinder cannot parse the search query | Fix the query syntax (unbalanced quotes or parentheses, a bad field name) |
-| `400 VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET` in the project browser's search | A filter names a facet the search profile does not have (any more) | Reload the browser: it reads the profile's facets again |
+| `400 VALIDATION_FAILED` with `errors[].code: UNKNOWN_FACET` in the project browser's search | A filter names a facet the search profile does not have (any more), and iFinder's field list does not offer the field for **+ Add filter** either | Reload the browser: it reads the profile's facets and the field list again |
+| `400 VALIDATION_FAILED` with `errors[].code: TOO_MANY_ADDED_FIELDS` in the project browser's search | The filters name more than five fields that are not facets of the search profile | Remove an added filter group; the browser itself adds no more than five |
 | `400 INVALID_CURSOR` in the project browser's search | The "more hits" position belongs to another search or another user, or the search changed in between | Search again from the first page |
 | `400 VALIDATION_FAILED` with `errors[].code: NOT_WITH_DOCUMENT_IDS` in the project browser's search | The request restores a stored selection (`documentIds`) and also sends search terms, filters, a sort order or a page position; a restore takes none of them | Send the restore with `documentIds` alone (`profileId`, `projectId` and `lang` may come with it) |
 | `400 VALIDATION_FAILED` with `errors[].pointer: "/documentIds/<n>"` in the project browser's search | A stored document id breaks the id rule (whitespace, quotes, backslashes, parentheses, `\|`, control characters, more than 1024 characters) or is listed twice; `"/documentIds"` for none or more than 200 | Discard the stored selection and select the documents again |
 | `404 NOT_FOUND` in the project browser's search | The project the browser marks hits for does not exist, or the user may not use it | Open the browser from a project the user may use |
-| `429 RATE_LIMITED` / `503 SERVICE_UNAVAILABLE` with `Retry-After` | iFinder is busy or not available; iHub passes on iFinder's `Retry-After` (5 seconds when iFinder sends none) | Try again after that time; check iFinder's load |
+| `429 RATE_LIMITED` / `503 SERVICE_UNAVAILABLE` with `Retry-After` | iFinder is busy or not available; iHub passes on iFinder's `Retry-After` (5 seconds when iFinder sends none). In the project browser also a filter (or value list) on a field added with **+ Add filter** while iFinder's field list cannot be read | Try again after that time; check iFinder's load and its **Fields** endpoint |
 | `502 UPSTREAM_ERROR` (`details.reason`: `upstream`, `unreachable`, `tls`, `unreadable`) / `504 TIMEOUT` | iFinder failed with another status, could not be reached, refused the certificate, sent an unreadable answer, or did not answer in time. A project's iFinder browser waits at most 10 seconds, also for the user's profile list: a list cut off then is a `504`, not the configured default | Run **Test**; for `tls` check the SSL whitelist; for `504` check iFinder's load. Raising **Request timeout (ms)** helps a chat, but not the browser beyond 10 seconds |
 | A project's iFinder item is unavailable: `SOURCE_GONE`, `SOURCE_FORBIDDEN`, `INTEGRATION_SCOPE_NOT_ALLOWED`, `SOURCE_TIMEOUT` or `SOURCE_FAILED` | iFinder answered 404, refused (401/403), the item's stored search profile is not available to the reader, iFinder did not answer in time, or failed otherwise. A saved search without matches is not an error: it reads as empty | Check the document and the profile in iFinder; `ihub.projects.items.unreadable` counts these by reason |
 | A project's saved iFinder search is unavailable with *The filters of this iFinder search no longer fit its search profile* (`INVALID_REF`, counted as `failed` in `ihub.projects.items.unreadable`); adding one is refused with `400 INVALID_REF` | A stored filter names a facet the search profile does not have (any more), or has the wrong shape for it | Open the item with **Edit search**, remove the filter, and save; see [Projects → Saved iFinder searches](projects.md#saved-ifinder-searches) |

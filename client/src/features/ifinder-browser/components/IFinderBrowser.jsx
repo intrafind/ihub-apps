@@ -21,12 +21,13 @@ import SearchReview from './review/SearchReview';
 import { CONTROL_HEIGHT_CLASS, LINK_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { useIFinderProfiles, initialProfileOf } from '../hooks/useIFinderProfiles';
 import { useIFinderProfileConfig } from '../hooks/useIFinderProfileConfig';
+import { useIFinderAddableFields } from '../hooks/useIFinderAddableFields';
 import { useIFinderSearch } from '../hooks/useIFinderSearch';
 import { useIFinderFolderTree } from '../hooks/useIFinderFolderTree';
 import { canSelectHit, useSelection } from '../hooks/useSelection';
 import { useDestinationAdd } from '../hooks/useDestinationAdd';
 import { canAddWithoutReview } from '../review/checks';
-import { FAST_PATH_MAX } from '../config';
+import { ADDED_FILTERS_MAX, FAST_PATH_MAX } from '../config';
 import {
   isQuerySyntaxError,
   listingNoticeKindOf,
@@ -34,8 +35,17 @@ import {
   noticeKindOf,
   noticeTitleOf
 } from '../errorStates';
-import { chipsOf, folderNodeOf } from '../filters';
+import {
+  addedFacetIdsOf,
+  chipsOf,
+  folderExcludedOf,
+  folderNodeOf,
+  reconcileAddedIds
+} from '../filters';
 import { effectiveSortOf, keepsOpenQuery, usageOptionsOf } from '../review/savedSearch';
+
+/** No group added through "+ Add filter" (a stable empty list for the memos). */
+const NO_ADDED_IDS = Object.freeze([]);
 
 /** Delay before the preview follows the focused row (frontend.md 1.8). */
 const PREVIEW_FOLLOW_MS = 250;
@@ -384,9 +394,71 @@ function IFinderBrowserForUser({
   });
   const { initProfile } = search;
   const config = useIFinderProfileConfig(search.profileId, { lang });
+  // "+ Add filter" (plan S14): the fields E8 offers beyond the profile's facets.
+  const addable = useIFinderAddableFields(search.profileId, { lang });
+  /**
+   * The groups added through "+ Add filter", for the profile they were added in:
+   * they live for the dialog's session and go with a profile switch (as its filters do).
+   */
+  const [addedState, setAddedState] = useState({ profileId: null, ids: [] });
+  const addedIds = useMemo(
+    () => (addedState.profileId === search.profileId ? addedState.ids : NO_ADDED_IDS),
+    [addedState, search.profileId]
+  );
+  const { removeGroup } = search;
+  // A filter on an added field also has its group: a saved search opened with "Edit search",
+  // or the filters "Switch back" or Cancel restore. Its group is kept once its last value is
+  // unticked. Groups that hold a filter come first: past the limit, empty groups make room
+  // (`reconcileAddedIds`), so no group with a filter is hidden while its filter is sent.
+  const activeAddedIds = addedFacetIdsOf(
+    search.filters,
+    (config.config?.facets ?? []).map(facet => facet.id),
+    addable.items
+  );
+  // A profile switch drops the groups of the profile left, also the empty ones: coming back
+  // shows only the groups the restored filters hold, never stale ids of an earlier visit.
+  const profileChanged = addedState.profileId !== search.profileId;
+  if (profileChanged || activeAddedIds.some(id => !addedIds.includes(id))) {
+    const ids = reconcileAddedIds(addedIds, activeAddedIds, ADDED_FILTERS_MAX);
+    // An empty group that made room takes its pending Exclude mode with it.
+    for (const id of addedIds) if (!ids.includes(id)) removeGroup(id);
+    setAddedState({ profileId: search.profileId, ids });
+  }
+  const addedFacets = useMemo(
+    () => addedIds.map(id => addable.items.find(field => field.id === id)).filter(Boolean),
+    [addedIds, addable.items]
+  );
+  const addableFields = useMemo(
+    () => addable.items.filter(field => !addedIds.includes(field.id)),
+    [addable.items, addedIds]
+  );
   const facetLabelOf = useCallback(
-    facetId => config.config?.facets.find(facet => facet.id === facetId)?.label ?? facetId,
-    [config.config]
+    facetId =>
+      config.config?.facets.find(facet => facet.id === facetId)?.label ??
+      addable.items.find(field => field.id === facetId)?.label ??
+      facetId,
+    [config.config, addable.items]
+  );
+  /** "+ Add filter" chose a field: its group comes last. */
+  const addFacet = useCallback(
+    field =>
+      setAddedState(current => {
+        const ids = current.profileId === search.profileId ? current.ids : [];
+        if (ids.includes(field.id)) return current;
+        return { profileId: search.profileId, ids: [...ids, field.id] };
+      }),
+    [search.profileId]
+  );
+  /** An added group's remove button: the group, its filters and its exclude mode go. */
+  const removeFacet = useCallback(
+    facetId => {
+      setAddedState(current => ({
+        profileId: current.profileId,
+        ids: current.ids.filter(id => id !== facetId)
+      }));
+      removeGroup(facetId);
+    },
+    [removeGroup]
   );
   // The folder facet (S8): the profile's first tree facet, unless E1 says the
   // installation cannot list folders (`capabilities.tree: false`). Its tree
@@ -444,7 +516,8 @@ function IFinderBrowserForUser({
           q: '',
           total: settled.total,
           profileName,
-          folder: folderNodeOf(settled.filters)
+          folder: folderNodeOf(settled.filters),
+          folderExcluded: folderExcludedOf(settled.filters)
         })}.`;
     const filterLabels = chipsOf(settled.filters).map(chip => chipLabelOf(t, chip, facetLabelOf));
     announce(
@@ -1052,6 +1125,7 @@ function IFinderBrowserForUser({
   const restoreOffer = listing && !listingKind && selectable ? selection.restoreOffer : null;
   const profileName = nameOf(search.ran?.profileId ?? search.profileId);
   const shownFolder = folderNodeOf(search.shown?.filters ?? []);
+  const shownFolderExcluded = folderExcludedOf(search.shown?.filters ?? []);
   const countText = useMemo(
     () =>
       search.ran
@@ -1059,10 +1133,11 @@ function IFinderBrowserForUser({
             q: search.ran.q,
             total: search.total,
             profileName,
-            folder: shownFolder
+            folder: shownFolder,
+            folderExcluded: shownFolderExcluded
           })
         : '',
-    [search.ran, search.total, profileName, shownFolder, t]
+    [search.ran, search.total, profileName, shownFolder, shownFolderExcluded, t]
   );
 
   // One facet panel, mounted once: in the rail, behind "Filters (n)", or in the
@@ -1082,6 +1157,7 @@ function IFinderBrowserForUser({
       facets={config.config?.facets ?? []}
       blocks={search.facetBlocks}
       filters={search.filters}
+      excludeModes={search.excludeModes}
       onToggle={search.toggleFilter}
       onExcludeChange={search.setFilterExclude}
       onDatePreset={search.setDatePreset}
@@ -1103,6 +1179,10 @@ function IFinderBrowserForUser({
             }
           : null
       }
+      addedFacets={addedFacets}
+      addableFields={addableFields}
+      onAddFacet={addFacet}
+      onRemoveFacet={removeFacet}
     />
   );
   const facetPanel = hasSearched && (railShown || filtersOpen) && renderFacetPanel();

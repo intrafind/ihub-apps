@@ -278,7 +278,8 @@ describe('closed label sets', () => {
 
   test('the operation and outcome sets are the ones plan 4.8 lists', () => {
     expect([...IFINDER_BROWSER_OPERATIONS].sort()).toEqual(
-      ['facet_values', 'folder_children', 'profile_config', 'profiles', 'search'].sort()
+      // `fields`: the list of "+ Add filter" (E8, plan S14).
+      ['facet_values', 'fields', 'folder_children', 'profile_config', 'profiles', 'search'].sort()
     );
     expect(IFINDER_BROWSER_OUTCOMES).toContain('aborted');
     expect(IFINDER_BROWSER_OUTCOMES).toContain('not_granted');

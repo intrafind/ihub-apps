@@ -9,15 +9,17 @@ import { CONTROL_HEIGHT_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
  * The count line of a result, as text: "143 results for "rahmenvertrag" in
  * Verträge (SharePoint)", or "143 documents in …" for a browse without a
  * query; a browse in a folder names the folder: "37 documents in Hosting"
- * (S8, mockup s3). One key per variant, so each language orders the parts
+ * (S8, mockup s3), or "37 documents outside Hosting" when the folder is
+ * excluded (S13). One key per variant, so each language orders the parts
  * itself.
  *
  * @param {(key: string, options?: Object) => string} t
- * @param {{q: string, total: number, profileName: string|null, folder?: string[]|null}} result -
- *   `folder`: the path of the folder the shown list is filtered by.
+ * @param {{q: string, total: number, profileName: string|null, folder?: string[]|null,
+ *   folderExcluded?: boolean}} result - `folder`: the path of the folder the shown
+ *   list is filtered by; `folderExcluded`: the list leaves that folder out.
  * @returns {string}
  */
-export function countTextOf(t, { q, total, profileName, folder = null }) {
+export function countTextOf(t, { q, total, profileName, folder = null, folderExcluded = false }) {
   if (q) {
     return profileName
       ? t('ifinderBrowser.results.forQueryInProfile', {
@@ -28,10 +30,13 @@ export function countTextOf(t, { q, total, profileName, folder = null }) {
       : t('ifinderBrowser.results.forQuery', { count: total, query: q });
   }
   if (Array.isArray(folder) && folder.length > 0) {
-    return t('ifinderBrowser.results.inFolder', {
-      count: total,
-      folder: folder.at(-1)
-    });
+    return t(
+      folderExcluded ? 'ifinderBrowser.results.outsideFolder' : 'ifinderBrowser.results.inFolder',
+      {
+        count: total,
+        folder: folder.at(-1)
+      }
+    );
   }
   return profileName
     ? t('ifinderBrowser.results.allInProfile', { count: total, profile: profileName })

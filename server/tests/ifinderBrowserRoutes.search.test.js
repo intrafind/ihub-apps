@@ -331,6 +331,25 @@ describe('E3 browse, filters and order', () => {
     ]);
   });
 
+  test('Given an excluded folder, when the user browses, then no hit is in that folder or below it and iFinder gets the negated folder phrase', async () => {
+    const all = await search({ q: '', limit: 50, facets: false });
+    const res = await search({
+      q: '',
+      filters: [{ facet: 'navigationTree', node: ['SharePoint', 'Einkauf'], exclude: true }],
+      limit: 50,
+      facets: false
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBeGreaterThan(0);
+    expect(res.body.total).toBeLessThan(all.body.total);
+    for (const item of res.body.items) {
+      expect(item.path.slice(0, 2)).not.toEqual(['SharePoint', 'Einkauf']);
+    }
+    expect(searches()[1].body.filters.map(filter => filter.query)).toEqual([
+      '(-navigationTree:"SharePoint\u001FEinkauf")'
+    ]);
+  });
+
   test('Given no profileId, when the user searches, then the default profile runs', async () => {
     const res = await search({ q: CONTRACT_QUERY, facets: false });
     expect(res.body.profileId).toBe('contracts');
