@@ -4,6 +4,10 @@
 import { useTranslation } from 'react-i18next';
 import { ApprovalModeSelect } from '../ToolApprovalFields';
 import { INPUT_CLASS } from '../formStyles';
+import {
+  DEFAULT_DELEGATION_LEVEL,
+  delegationLevelOf
+} from '../../../../../../shared/delegationLevels.js';
 
 /** Whether the model decides to use the app's tools or must call one first. */
 function ToolChoiceSelect({ toolChoice, onChange }) {
@@ -69,6 +73,48 @@ function ToolApprovalOverride({ toolApproval, onChange }) {
           'Makes the approval stricter for this app. It can never relax the platform, tool or integration settings: a looser value is ignored.'
         )}
       />
+    </div>
+  );
+}
+
+/**
+ * How much a chat of the app may hand to sub-agents (the `subAgents` feature,
+ * #3196). `normal` is the default and is stored by leaving the field out.
+ */
+function DelegationSelect({ delegation, onChange }) {
+  const { t } = useTranslation();
+  const level = delegationLevelOf({ delegation });
+  return (
+    <div className="mt-6">
+      <label
+        htmlFor="app-delegation"
+        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+      >
+        {t('admin.apps.edit.delegation', 'Delegation to sub-agents')}
+      </label>
+      <select
+        id="app-delegation"
+        value={level}
+        onChange={e =>
+          onChange(e.target.value === DEFAULT_DELEGATION_LEVEL ? undefined : e.target.value)
+        }
+        className={`${INPUT_CLASS} mt-1`}
+        aria-describedby="app-delegation-help"
+      >
+        <option value="off">{t('admin.apps.edit.delegationOff', 'Off')}</option>
+        <option value="normal">
+          {t('admin.apps.edit.delegationNormal', 'Normal: up to 3 sub-agents (default)')}
+        </option>
+        <option value="extensive">
+          {t('admin.apps.edit.delegationExtensive', 'Extensive: up to the sub-agent limits')}
+        </option>
+      </select>
+      <p id="app-delegation-help" className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+        {t(
+          'admin.apps.edit.delegationHelp',
+          'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent limits under Usage Reports → Limits & quotas → Run limits. Never more than those limits.'
+        )}
+      </p>
     </div>
   );
 }
@@ -164,7 +210,9 @@ function ToolsConfigSection({
   toolApproval,
   onToolApprovalChange,
   toolSearch,
-  onToolSearchChange
+  onToolSearchChange,
+  delegation,
+  onDelegationChange
 }) {
   const { t } = useTranslation();
 
@@ -189,6 +237,9 @@ function ToolsConfigSection({
           )}
           {onToolSearchChange && (
             <ToolSearchSettings toolSearch={toolSearch} onChange={onToolSearchChange} />
+          )}
+          {onDelegationChange && (
+            <DelegationSelect delegation={delegation} onChange={onDelegationChange} />
           )}
         </div>
       </div>

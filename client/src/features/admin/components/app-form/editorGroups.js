@@ -65,7 +65,7 @@ const FIELD_GROUPS = new Map(
       'system prompt messagePlaceholder variables startForm variablesPanel starterPrompts',
     model: 'preferredModel allowedModels preferredOutputFormat',
     knowledge:
-      'websearch iassistant integrations toolChoice toolApproval toolSearch workflows apps ' +
+      'websearch iassistant integrations toolChoice toolApproval toolSearch delegation workflows apps ' +
       'skills skillSettings projects features.projects features.userProjects',
     chat: 'upload features documentTemplate aiDisclosure usageGuide autoStart ephemeral',
     input: 'inputMode settings.speechRecognition',

@@ -644,6 +644,7 @@
           "activeLast7d": "number",
           "available": "boolean",
           "byStatus": "object",
+          "delegateChats": "number",
           "newestActivityAt": "string",
           "oldestActivityAt": "string",
           "retention": "object",

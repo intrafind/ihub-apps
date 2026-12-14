@@ -326,6 +326,20 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'subAgents',
+    name: {
+      en: 'Sub-agents',
+      de: 'Sub-Agenten'
+    },
+    description: {
+      en: 'A chat can hand parts of a task to sub-agents: each works on its own with read-only tools and reports back to the chat. Each app sets how much it may delegate (Delegation in the app editor). A sub-agent works in a hidden chat that is not listed and is deleted with the chat it worked for',
+      de: 'Ein Chat kann Teile einer Aufgabe an Sub-Agenten übergeben: Jeder arbeitet selbstständig mit lesenden Tools und berichtet dem Chat. Jede App legt fest, wie viel sie übergeben darf (Delegation im App-Editor). Ein Sub-Agent arbeitet in einem verborgenen Chat, der nicht aufgelistet und mit dem Chat gelöscht wird, für den er gearbeitet hat'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'activity',
     name: {
       en: 'Activity',

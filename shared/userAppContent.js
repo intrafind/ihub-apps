@@ -239,6 +239,7 @@ export const USER_APP_FIELD_POLICY = Object.freeze({
   iassistant: 'never',
   toolChoice: 'never',
   toolSearch: 'never',
+  delegation: 'never',
   thinking: 'never',
   imageGeneration: 'never',
   aiDisclosure: 'never',
