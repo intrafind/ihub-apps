@@ -225,3 +225,74 @@ describe('finding 2: the exclude toggle does not merge a group beyond 50 values'
     }
   });
 });
+
+describe('review of PR #4270: the "too many values" notice goes when its group\'s filters change', () => {
+  const values = (prefix, count) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
+  const ADDED = { id: 'cust.region.keyword', label: 'Region', kind: 'terms' };
+  const mixedOn = facet => [
+    { facet, values: values('in', 26) },
+    { facet, values: values('out', 25), exclude: true }
+  ];
+  const message = label =>
+    `${label} cannot switch: its filters hold more than 50 values together. Untick some values first.`;
+
+  /**
+   * The panel over filters the test sets from outside (Reset, a chip removed), with an
+   * exclude toggle that refuses, as the search hook does for a merge beyond 50 values.
+   */
+  function renderRefusing(initialFilters) {
+    let setOutside;
+    function Harness() {
+      const [filters, setFilters] = useState(initialFilters);
+      setOutside = setFilters;
+      return (
+        <IFinderFacetPanel
+          facets={FACETS}
+          blocks={[blockOf(['PDF', 'Word'])]}
+          filters={filters}
+          onToggle={() => {}}
+          onExcludeChange={() => false}
+          onDatePreset={() => {}}
+          onReset={() => setFilters([])}
+          source="ifinder"
+          busy={false}
+          valuesContext={{ profileId: 'contracts', q: '' }}
+          addedFacets={[ADDED]}
+          onAddFacet={() => {}}
+          onRemoveFacet={() => {}}
+        />
+      );
+    }
+    render(<Harness />);
+    return { setFilters: next => act(() => setOutside(next)) };
+  }
+  const pressExclude = description =>
+    fireEvent.click(screen.getByRole('button', { name: 'Exclude ticked values', description }));
+
+  test('Given a profile group refused, when the panel is Reset, then the still visible group no longer says it', () => {
+    renderRefusing(mixedOn(FILE_TYPE));
+    pressExclude('Dateityp');
+    expect(screen.getByText(message('Dateityp'))).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(screen.getByRole('checkbox', { name: /^PDF/ })).toBeTruthy();
+    expect(screen.queryByText(message('Dateityp'))).toBeNull();
+  });
+
+  test("Given an added terms group refused, when a chip of it is removed outside the panel, then the notice goes; another group's change keeps it", () => {
+    const { setFilters } = renderRefusing(mixedOn(ADDED.id));
+    pressExclude('Region');
+    expect(screen.getByText(message('Region'))).toBeTruthy();
+
+    // A filter of another group changes: the refused filters are unchanged, the notice stays.
+    setFilters([...mixedOn(ADDED.id), { facet: FILE_TYPE, values: ['PDF'] }]);
+    expect(screen.getByText(message('Region'))).toBeTruthy();
+
+    // The excluding filter of the refused group goes (its chip removed): the notice goes.
+    setFilters([mixedOn(ADDED.id)[0], { facet: FILE_TYPE, values: ['PDF'] }]);
+    expect(screen.queryByText(message('Region'))).toBeNull();
+
+    // The same filters coming back do not bring an old notice back.
+    setFilters(mixedOn(ADDED.id));
+    expect(screen.queryByText(message('Region'))).toBeNull();
+  });
+});

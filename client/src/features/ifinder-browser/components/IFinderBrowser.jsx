@@ -405,6 +405,7 @@ function IFinderBrowserForUser({
     () => (addedState.profileId === search.profileId ? addedState.ids : NO_ADDED_IDS),
     [addedState, search.profileId]
   );
+  const { removeGroup } = search;
   // A filter on an added field also has its group: a saved search opened with "Edit search",
   // or the filters "Switch back" or Cancel restore. Its group is kept once its last value is
   // unticked. Groups that hold a filter come first: past the limit, empty groups make room
@@ -414,11 +415,14 @@ function IFinderBrowserForUser({
     (config.config?.facets ?? []).map(facet => facet.id),
     addable.items
   );
-  if (activeAddedIds.some(id => !addedIds.includes(id))) {
-    setAddedState({
-      profileId: search.profileId,
-      ids: reconcileAddedIds(addedIds, activeAddedIds, ADDED_FILTERS_MAX)
-    });
+  // A profile switch drops the groups of the profile left, also the empty ones: coming back
+  // shows only the groups the restored filters hold, never stale ids of an earlier visit.
+  const profileChanged = addedState.profileId !== search.profileId;
+  if (profileChanged || activeAddedIds.some(id => !addedIds.includes(id))) {
+    const ids = reconcileAddedIds(addedIds, activeAddedIds, ADDED_FILTERS_MAX);
+    // An empty group that made room takes its pending Exclude mode with it.
+    for (const id of addedIds) if (!ids.includes(id)) removeGroup(id);
+    setAddedState({ profileId: search.profileId, ids });
   }
   const addedFacets = useMemo(
     () => addedIds.map(id => addable.items.find(field => field.id === id)).filter(Boolean),
@@ -445,7 +449,6 @@ function IFinderBrowserForUser({
       }),
     [search.profileId]
   );
-  const { removeGroup } = search;
   /** An added group's remove button: the group, its filters and its exclude mode go. */
   const removeFacet = useCallback(
     facetId => {

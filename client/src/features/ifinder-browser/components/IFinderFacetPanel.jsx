@@ -547,8 +547,19 @@ export default function IFinderFacetPanel({
    *   {to: 'heading', facetId: string}|{to: 'add'}|{to: 'row', facetId: string, index: number}|null>}
    */
   const pendingFocusRef = useRef(null);
-  /** The group whose exclude toggle could not merge its filters (too many values). */
-  const [refusedFacetId, setRefusedFacetId] = useState(null);
+  /**
+   * The group whose exclude toggle could not merge its filters (too many values), with
+   * those filters as they were then (`key`): the notice stands only while they are
+   * unchanged, so Reset, a removed chip or an untick elsewhere takes it away.
+   */
+  const [refused, setRefused] = useState(null);
+  const groupFiltersKeyOf = facetId =>
+    JSON.stringify(filters.filter(filter => filter.facet === facetId));
+  if (refused && refused.key !== groupFiltersKeyOf(refused.facetId)) setRefused(null);
+  const refusedFacetId =
+    refused && refused.key === groupFiltersKeyOf(refused.facetId) ? refused.facetId : null;
+  const setRefusedFacetId = facetId =>
+    setRefused(facetId ? { facetId, key: groupFiltersKeyOf(facetId) } : null);
   const nodeRef = (nodes, facetId) => node => {
     if (node) nodes.current.set(facetId, node);
     else nodes.current.delete(facetId);

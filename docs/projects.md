@@ -1003,10 +1003,14 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    **+ Add filter**, below the last group, filters on a field the profile does not show, such as
    **Region** or **Created**. It lists the fields of iFinder's index by name; type to narrow the
    list, choose one with Enter or a click. The field becomes an open group at the end, with its
-   values (or date presets for a date field). Its header holds the **Exclude** button of any group
-   and, after it, a **×** button ("Remove filter Region") that removes the group and its filter. A search takes up to five added fields. The
+   values (or date presets for a date field). The header of an added field with values holds the
+   **Exclude** button of any group; an added date field has none. Every added group's header ends
+   with a **×** button ("Remove filter Region") that removes the group and its filter. A search
+   takes up to five added fields. The
    groups stay while the dialog is open; a saved search keeps their filters, and **Edit search**
-   shows the groups again. Without iFinder's field list there is no **+ Add filter**.
+   shows the groups again. Without iFinder's field list there is no **+ Add filter**, and a search
+   or a value list with a filter on an added field shows that iFinder is not available, with
+   **Try again**; the profile's own filters work as before.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has

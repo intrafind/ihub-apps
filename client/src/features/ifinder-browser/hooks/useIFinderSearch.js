@@ -622,7 +622,8 @@ export function useIFinderSearch({
    *   shown list's filters belong to the other profile. The query comes back.
    *
    * The hits stay, and "Load more" goes on with them. The selection is not
-   * this hook's and is not touched.
+   * this hook's and is not touched. When the profile changes back, the group
+   * modes go: they belong to the groups of the profile left.
    *
    * @param {Object} [options]
    * @param {(profileId: string) => boolean} [options.isUsableProfile] - Whether
@@ -674,10 +675,13 @@ export function useIFinderSearch({
       setQuery(inputs.query);
       setFilters(inputs.filters);
       setSortOrder(inputs.sort);
+      // Back in another profile: the modes are the other profile's groups'; the restored
+      // filters say each group's mode, as on "Switch back".
+      if (inputs.profileId !== current.profileId) changeModes(NO_GROUP_MODES);
       setProfileId(inputs.profileId);
       return changed ? { inputs, from: shown ? 'shown' : 'opened' } : null;
     },
-    [invalidate]
+    [invalidate, changeModes]
   );
 
   // Unmount: abort, and make every answer still on its way stale, so a closed

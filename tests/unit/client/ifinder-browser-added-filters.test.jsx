@@ -361,13 +361,43 @@ describe('an added group', () => {
     expect(groupHeading('Dokumentart')).toBeTruthy();
   });
 
-  test('Given an added group, when the profile is switched, then the group goes with it', async () => {
+  /** Switch the profile through the scope menu. */
+  async function switchProfile(name) {
+    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
+    fireEvent.click(screen.getByRole('option', { name }));
+    await flush();
+  }
+
+  test('Given an added group, when the profile is switched, then the group goes with it, and it does not come back on the return trip', async () => {
     await renderBrowser();
     await search('rahmenvertrag');
     await addField('Region');
-    fireEvent.click(screen.getByRole('button', { name: /Search in/ }));
-    fireEvent.click(screen.getByRole('option', { name: 'Angebote & Ausschreibungen' }));
-    await flush();
+    await switchProfile('Angebote & Ausschreibungen');
+    expect(within(rail()).queryByRole('button', { name: 'Region' })).toBeNull();
+
+    // Back to contracts without adding a group in offers: the empty Region group of the
+    // first visit is not shown again, and "+ Add filter" offers it again.
+    await switchProfile(/^Verträge/);
+    expect(within(rail()).queryByRole('button', { name: 'Region' })).toBeNull();
+    fireEvent.click(addButton());
+    expect(fieldOptions().map(option => option.textContent)).toContain('Regioncust.region.keyword');
+  });
+
+  test('Given an added group with a ticked value, when the profile is switched and switched back with "Switch back", then that group comes back with its filter, an empty one does not', async () => {
+    await renderBrowser();
+    await search('rahmenvertrag');
+    await addField('Dokumentart');
+    fireEvent.click(within(rail()).getByRole('checkbox', { name: /^Vertrag/ }));
+    await settle();
+    await addField('Region');
+    await switchProfile('Angebote & Ausschreibungen');
+    fireEvent.click(screen.getByRole('button', { name: 'Switch back' }));
+    await settle();
+    expect(searchCalls().at(-1)).toMatchObject({
+      profileId: 'contracts',
+      filters: [{ facet: DOCUMENT_TYPE, values: ['Vertrag'] }]
+    });
+    expect(groupHeading('Dokumentart')).toBeTruthy();
     expect(within(rail()).queryByRole('button', { name: 'Region' })).toBeNull();
   });
 });
@@ -617,5 +647,51 @@ describe('review findings of PR #4270', () => {
         ([request]) => request.profileId === 'contracts'
       )
     ).toHaveLength(2);
+  });
+});
+
+describe('review of PR #4270: an empty group that makes room takes its Exclude mode with it', () => {
+  const SIX = [1, 2, 3, 4, 5, 6].map(n => ({
+    id: `cust.f${n}.keyword`,
+    label: `F${n}`,
+    kind: 'terms'
+  }));
+  const excludeOf = label =>
+    within(rail()).getByRole('button', { name: 'Exclude ticked values', description: label });
+
+  test('Given five empty added groups, the last set to Exclude, when Cancel brings back a filter on a sixth field, then that group goes and is not excluding when added again', async () => {
+    api.__control.resolveNext('fetchIFinderAddableFields', { items: SIX });
+    // The mock's search knows only the fixture's fields: the first page is answered as is.
+    api.__control.resolveNext('searchIFinderDocuments', loadFixture('search-page1'));
+    await renderBrowser({
+      start: {
+        profile: 'contracts',
+        query: 'rahmenvertrag',
+        filters: [{ facet: SIX[5].id, values: ['Vertrag'], labels: { Vertrag: 'Vertrag' } }],
+        autoRun: true
+      }
+    });
+    await flush();
+    expect(groupHeading('F6')).toBeTruthy();
+
+    // F6 goes with its filter (that search hangs), five empty groups come, F5 set to Exclude.
+    api.__control.hangNext('searchIFinderDocuments');
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Remove filter F6' }));
+    await flush();
+    for (const field of SIX.slice(0, 5)) await addField(field.label);
+    fireEvent.click(excludeOf('F5'));
+    expect(excludeOf('F5').getAttribute('aria-pressed')).toBe('true');
+
+    act(() => jest.advanceTimersByTime(5300));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await flush();
+    // The shown list's filter on F6 is back with its group; F5, empty and added last, made room.
+    expect(groupHeading('F6')).toBeTruthy();
+    expect(within(rail()).queryByRole('button', { name: 'F5' })).toBeNull();
+
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Remove filter F6' }));
+    await settle();
+    await addField('F5');
+    expect(excludeOf('F5').getAttribute('aria-pressed')).toBe('false');
   });
 });
