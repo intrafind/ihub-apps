@@ -18,14 +18,17 @@ import { logAudit } from '../AuditLogService.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
 
 /**
- * The audit source of a call, by the caller that made it: a person's chat is
- * `web`, a scheduled run is `schedule`.
+ * The audit source of a call, by the caller that made it: a person's chat,
+ * and a report or handoff that wakes it, is `web`; a scheduled run and a
+ * follow-up the chat scheduled are `schedule`; a webhook call is `api`.
  */
 const SOURCE_BY_ORIGIN = Object.freeze({
   mcp: 'mcp',
   a2a: 'api',
   inference: 'api',
-  schedule: 'schedule'
+  webhook: 'api',
+  schedule: 'schedule',
+  followup: 'schedule'
 });
 
 /**
@@ -116,7 +119,7 @@ export function auditParkedCall({ principal, toolId, asked, runId, parentRunId, 
       ? `Held tool ${toolId} for approval: the run read content from outside and nobody was present`
       : `Refused tool ${toolId}: the run read content from outside and nobody could approve`,
     result: 'failure',
-    source: 'schedule',
+    source: SOURCE_BY_ORIGIN[runOrigin] || 'web',
     actor,
     details: {
       code: 'TOOL_PARKED',

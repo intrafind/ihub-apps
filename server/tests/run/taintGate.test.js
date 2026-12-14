@@ -22,6 +22,8 @@
  */
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+// First: the audit log of the parked calls writes below a scratch contents directory.
+import '../helpers/scratchContents.js';
 import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
 import {
   GATED_ORIGINS,
@@ -31,8 +33,10 @@ import {
   forcedApproval,
   isGatedRun,
   isLegacyWorkflowTool,
-  taintGate
+  taintGate,
+  trustOfTool
 } from '../../services/run/seams/taintGate.js';
+import { auditParkedCall } from '../../services/run/runAudit.js';
 import { createRunContext, markRunTainted, withToolGrant } from '../../services/run/RunContext.js';
 import { TOOL_REFUSAL_CODES, ToolRunner } from '../../services/run/ToolRunner.js';
 import { build } from '../../services/run/seamProfiles.js';
@@ -258,6 +262,45 @@ describe('a legacy workflow tool', () => {
   });
 });
 
+describe('what a tool is taken for', () => {
+  it('takes a legacy workflow tool as untrusted input of unknown external effect', async () => {
+    assert.deepEqual(await trustOfTool({ id: 'workflow_onboarding', isWorkflowTool: true }), {
+      untrustedInput: true,
+      sideEffect: 'unknown',
+      dataFlow: 'external'
+    });
+  });
+
+  it('takes a read only an MCP hint claims as an unknown effect, and parks it', async () => {
+    const toolDef = {
+      id: 'mcp_lookup',
+      _mcp: { serverId: 's1', annotations: { readOnlyHint: true } }
+    };
+    const trust = await trustOfTool(toolDef);
+    assert.equal(trust.sideEffect, 'unknown');
+    assert.equal(trust.dataFlow, 'external');
+    assert.equal(forcedApproval(trust), true);
+  });
+
+  it('keeps a destructive or write hint as it is', async () => {
+    const destructive = await trustOfTool({
+      id: 'mcp_drop',
+      _mcp: { serverId: 's1', annotations: { destructiveHint: true } }
+    });
+    assert.equal(destructive.sideEffect, 'destructive');
+    const write = await trustOfTool({
+      id: 'mcp_put',
+      _mcp: { serverId: 's1', annotations: { readOnlyHint: false } }
+    });
+    assert.equal(write.sideEffect, 'write');
+  });
+
+  it("keeps a read iHub's own tool declares", async () => {
+    const trust = await trustOfTool({ id: 'lookup', sideEffect: 'read' });
+    assert.equal(trust.sideEffect, 'read');
+  });
+});
+
 describe('the approved call', () => {
   const kind = 'write, external';
   const mail = { id: 'tool', sideEffect: 'write', dataFlow: 'external' };
@@ -463,6 +506,15 @@ describe('a parked call is recorded', () => {
         ['tool', false, true]
       ]
     );
+  });
+
+  it('audits the call with the source of what woke the run', () => {
+    const sourceOf = runOrigin =>
+      auditParkedCall({ principal, toolId: 'tool', asked: true, runId: 'r1', runOrigin })?.source;
+    assert.equal(sourceOf('webhook'), 'api');
+    assert.equal(sourceOf('followup'), 'schedule');
+    assert.equal(sourceOf('child_report'), 'web');
+    assert.equal(sourceOf('handoff'), 'web');
   });
 
   it('counts tool_parked as a security event', async () => {

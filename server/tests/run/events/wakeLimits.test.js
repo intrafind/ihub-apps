@@ -114,4 +114,19 @@ describe('the rate', () => {
     assert.equal(counter.admit('c1', 9, LIMITS).code, WAKE_REFUSAL_CODES.GENERATION);
     assert.equal(counter.recent('c1'), 0);
   });
+
+  it('when full, forgets chats an hour quiet, and refuses a new chat rather than drop live history', () => {
+    const clock = fakeClock();
+    const counter = new WakeCounter({ now: clock.now, maxChats: 2 });
+    const once = { ...LIMITS, maxWakesPerChatPerHour: 1 };
+    assert.equal(counter.admit('a', 1, once).ok, true);
+    assert.equal(counter.admit('b', 1, once).ok, true);
+    // Full of live history: a third chat waits, and 'a' keeps its count.
+    assert.equal(counter.admit('c', 1, once).code, WAKE_REFUSAL_CODES.RATE);
+    assert.equal(counter.admit('a', 1, once).code, WAKE_REFUSAL_CODES.RATE);
+    // An hour later both are quiet: they are forgotten and 'c' is tracked.
+    clock.advance(60 * 60_000 + 1);
+    assert.equal(counter.admit('c', 1, once).ok, true);
+    assert.equal(counter.wakes.size, 1);
+  });
 });

@@ -1706,7 +1706,11 @@ export class ChatHost {
       status: outcome.status,
       finishReason: outcome.finishReason,
       ...(hold && outcome.status === 'completed' && typeof outcome.content === 'string'
-        ? { answer: answerRecordOf(outcome) }
+        ? {
+            answer: answerRecordOf(
+              result?.tainted === true ? { ...outcome, tainted: true } : outcome
+            )
+          }
         : {}),
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,

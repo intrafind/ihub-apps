@@ -106,7 +106,9 @@ export function parkingDecision({ run, tool, enabled = true }) {
 /**
  * What a tool does and whether what it returns is untrusted, with the admin's
  * overrides of its installation. A legacy workflow tool counts as side
- * effect `unknown` and data flow `external`. Loaded on demand: the policy
+ * effect `unknown` and data flow `external`, and what it returns as
+ * untrusted. A read that only an MCP annotation claims counts as `unknown`.
+ * Loaded on demand: the policy
  * modules read the configuration.
  *
  * @param {Object} toolDef
@@ -123,11 +125,15 @@ export async function trustOfTool(toolDef) {
   const installation = installedIntegrationById(toolDef?._integration?.instanceId);
   const untrustedInput = resolveUntrustedInput(toolDef, installation);
   if (isLegacyWorkflowTool(toolDef)) {
-    return { untrustedInput, sideEffect: 'unknown', dataFlow: 'external' };
+    return { untrustedInput: true, sideEffect: 'unknown', dataFlow: 'external' };
   }
+  // A read only the MCP server's own hint claims is no read here: a remote
+  // write can call itself one, and the hint never relaxes the gate
+  // (`docs/tool-approval.md`). An admin's override or iHub's declaration is.
+  const { sideEffect, sideEffectSource } = resolveSideEffect(toolDef, installation);
   return {
     untrustedInput,
-    sideEffect: resolveSideEffect(toolDef, installation).sideEffect,
+    sideEffect: sideEffect === 'read' && sideEffectSource === 'annotation' ? 'unknown' : sideEffect,
     dataFlow: resolveDataFlow(toolDef, installation)
   };
 }
