@@ -1138,6 +1138,7 @@
       "INVALID_URL": "Geben Sie eine http(s)-URL ein.",
       "NOT_A_LIST": "Geben Sie eine Liste von Werten ein.",
       "NOT_A_STRING": "Geben Sie Text ein.",
+      "NOT_A_JSON_OBJECT": "Geben Sie ein JSON-Objekt ein, wie in einer config.json.",
       "PATTERN_MISMATCH": "Der Wert hat nicht das erwartete Format.",
       "UNKNOWN_FIELD": "Diese Einstellung kennt die Integration nicht.",
       "SENSITIVE_VALUE": "Geheime Werte gehören in den Zugangsdatenspeicher.",

@@ -289,6 +289,34 @@ describe('checkInstallValues', () => {
     ]);
   });
 
+  it('takes a json field only as one JSON object, and empty text as no value', () => {
+    const withJson = validateIntegrationDefinition({
+      ...base,
+      install: [
+        ...base.install,
+        { key: 'webConfig', type: 'string', json: 'object', title: { en: 'Config' } }
+      ]
+    }).data;
+    const valid = { baseUrl: 'https://demo.ckan.org' };
+    const kindsFor = webConfig =>
+      checkInstallValues(withJson, { ...valid, webConfig })
+        .filter(e => e.key === 'webConfig')
+        .map(e => e.kind);
+    expect(kindsFor('{"a":{"b":1}}')).toEqual([]);
+    expect(kindsFor('')).toEqual([]);
+    expect(kindsFor('{ broken')).toEqual(['NOT_A_JSON_OBJECT']);
+    expect(kindsFor('[1]')).toEqual(['NOT_A_JSON_OBJECT']);
+    expect(kindsFor('null')).toEqual(['NOT_A_JSON_OBJECT']);
+  });
+
+  it('allows json on string fields only', () => {
+    const result = validateIntegrationDefinition({
+      ...base,
+      install: [{ key: 'n', type: 'number', json: 'object', title: { en: 'N' } }]
+    });
+    expect(result.success).toBe(false);
+  });
+
   it('checks ranges, patterns, enum membership and url scheme', () => {
     const errors = checkInstallValues(def, {
       baseUrl: 'ftp://x.org',

@@ -496,6 +496,7 @@
     {
       "key": "searchUiConfig",
       "type": "string",
+      "json": "object",
       "title": {
         "en": "Complete iFinder web UI configuration",
         "de": "Vollständige Konfiguration der iFinder-Weboberfläche"

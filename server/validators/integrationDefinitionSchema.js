@@ -545,6 +545,8 @@ export const configFieldSchema = z
     choices: z.array(configFieldChoiceSchema).optional(),
     /** Free-text fields may offer common values without restricting the input. */
     suggestions: z.array(z.string()).optional(),
+    /** `string` fields: the text must be one JSON object (a config file kept as text). */
+    json: z.literal('object').optional(),
     min: z.number().optional(),
     max: z.number().optional(),
     multiple: z.boolean().prefault(false),
@@ -572,6 +574,9 @@ export const configFieldSchema = z
   })
   .refine(field => field.keepTrailingSlash === undefined || field.type === 'url', {
     message: 'keepTrailingSlash applies to url fields only'
+  })
+  .refine(field => field.json === undefined || field.type === 'string', {
+    message: 'json applies to string fields only'
   })
   .refine(field => !(field.sensitive && field.default !== undefined), {
     message: 'a sensitive field cannot have a default value'
@@ -1363,6 +1368,16 @@ export function secretFieldForMode(definition, mode) {
  *
  * @returns {Array<{ key: string, kind: string, message: string }>} empty when valid
  */
+/** Whether text is one JSON object (not an array, a string or null). */
+function isJsonObjectText(text) {
+  try {
+    const parsed = JSON.parse(text);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
 export function checkInstallValues(definition, values = {}, options = {}) {
   const errors = [];
   const fields = new Map(definition.install.map(f => [f.key, f]));
@@ -1443,6 +1458,12 @@ export function checkInstallValues(definition, values = {}, options = {}) {
       default:
         if (typeof value !== 'string') {
           errors.push({ key: field.key, kind: 'NOT_A_STRING', message: 'must be a string' });
+        } else if (field.json === 'object' && !isJsonObjectText(value)) {
+          errors.push({
+            key: field.key,
+            kind: 'NOT_A_JSON_OBJECT',
+            message: 'must be one JSON object'
+          });
         } else if (field.pattern) {
           let re;
           try {
