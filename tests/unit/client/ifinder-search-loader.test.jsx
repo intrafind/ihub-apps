@@ -272,4 +272,17 @@ describe('setSearchbarStylesActive', () => {
 
     expect(entrypointCss.disabled).toBe(true);
   });
+
+  test('turns the stylesheet off after a failed start too', async () => {
+    setSearchbarStylesActive(true);
+    serveScript(jest.fn().mockRejectedValue(new Error('iFinder is down')));
+    const entrypointCss = addStylesheet(`${SETTINGS.url}/js/entrypoint.css`);
+    await expect(startSearchbar(SETTINGS, jest.fn(), 'auth:user-1')).rejects.toThrow(
+      'iFinder is down'
+    );
+
+    setSearchbarStylesActive(false);
+
+    expect(entrypointCss.disabled).toBe(true);
+  });
 });
