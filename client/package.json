@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@babel/standalone": "^8.1.4",
+    "@babel/standalone": "^8.1.5",
     "@dagrejs/dagre": "^3.1.4",
     "@heroicons/react": "2.2.0",
     "@kenjiuno/decompressrtf": "^0.1.4",
@@ -31,10 +31,10 @@
     "fuse.js": "^7.4.2",
     "gpt-tokenizer": "^4.1.2",
     "highlight.js": "^11.12.0",
-    "i18next": "^27.2.10",
+    "i18next": "^27.2.11",
     "i18next-browser-languagedetector": "^8.3.1",
     "jszip": "^3.10.2",
-    "mammoth": "^1.12.3",
+    "mammoth": "^1.13.1",
     "marked": "^18.3.0",
     "mermaid": "^12.4.0",
     "microsoft-cognitiveservices-speech-sdk": "^1.53.0",
@@ -53,7 +53,7 @@
     "turndown": "^7.2.5",
     "utif2": "^4.1.0",
     "uuid": "^14.0.3",
-    "write-excel-file": "^4.1.1",
+    "write-excel-file": "^4.1.7",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
@@ -70,7 +70,7 @@
   },
   "devDependencies": {
     "@microsoft/office-js": "^2.0.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "postcss": "^8.5.34",
     "vite": "^8.4.0"
   },
