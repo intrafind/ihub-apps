@@ -715,7 +715,12 @@ describe('ChatRepository: delete', () => {
       await seedChat(repository);
       await repository.deleteChat(CHAT_ID);
 
-      assert.deepEqual(await repository.deleteChat(CHAT_ID), { deleted: false, runIds: [] });
+      assert.deepEqual(await repository.deleteChat(CHAT_ID), {
+        deleted: false,
+        runIds: [],
+        delegateChatIds: [],
+        ownerId: null
+      });
     });
   });
 });

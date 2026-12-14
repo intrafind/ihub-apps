@@ -15,6 +15,11 @@
  *   - **count** — an owner keeps only their `maxChatsPerUser` most recent
  *     kept chats; the rest go, oldest first.
  *
+ * A sub-agent chat (`kind: 'delegate'`, `chatKinds.js`) is not one of its
+ * owner's chats: it counts against no quota and goes with its parent chat.
+ * The age rule still applies to it, so one whose parent no longer records it
+ * expires like any other chat.
+ *
  * The last two are the history rules: switched off by a value of zero or less,
  * applied at most once a day, and only while the installation keeps a history.
  *
@@ -54,6 +59,7 @@ import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.
 import { deleteChatWithCascade } from './chatDeletion.js';
 import { isChatRunAlive, isChatRunHeld } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
+import { isListableChat } from './chatKinds.js';
 
 const COMPONENT = 'ChatRetention';
 
@@ -218,6 +224,8 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize, held = {}
         expired.push(doc.key);
         continue;
       }
+      // A sub-agent chat counts against no quota (`isListableChat`).
+      if (!isListableChat(doc.data)) continue;
       // Only survivors count towards a quota, and only an owned chat counts at
       // all — an unowned one cannot be attributed to anybody's.
       const ownerId = doc.data?.ownerId ?? doc.ownerId ?? null;
@@ -253,7 +261,8 @@ async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize
     });
     for (const doc of page.items) {
       // Temporary chats are outside every quota; their own rule removes them.
-      if (doc.data?.temporary === true) continue;
+      // A sub-agent chat is outside it too: it goes with its parent.
+      if (!isListableChat(doc.data)) continue;
       // A scheduled task's run chats have their own cap (the task keeps its
       // newest `scheduledTasks.maxRunChatsPerTask`), so a task that runs every
       // quarter hour cannot push its owner's own conversations out of here.

@@ -1054,6 +1054,8 @@ Issues: #3777. Size: S. Stacks on: PR 31.
 
 > 2026-11-29: chat app-as-tool and `appAsTool` were removed on main (V269, decision of Intradmin). The `appAsTool` rename, the carry-over to `subAgents` and the V261 removal of `appAsTool` below no longer apply.
 
+> 2026-12-14, as built: no migration. `agentFactory` was removed by V278 (PR 13) and `appAsTool` by V269, so V261 has nothing left to do. The levels of `delegation`, an open question of #3196, are decided in `server/services/delegation/delegationLevel.js`: `off` offers no sub-agent; `normal` (the default) up to 3 per run, each with half of `subAgents.maxTokens`; `extensive` up to `subAgents.maxPerRun` (10 when unset), each with the full `maxTokens`. No level ever exceeds the sub-agent limits. A parent chat records its sub-agent chats in `delegateChatIds` for the delete cascade; `isListableChat` lives in `server/services/chat/chatKinds.js`, and a deleted user's hidden chats (sub-agent and temporary) are removed after the listed ones.
+
 **feat(config): subAgents flag, delegation setting and hidden sub-agent chats**
 
 Issues: #3780, #3787, #3196. Size: M. Stacks on: PR 32.

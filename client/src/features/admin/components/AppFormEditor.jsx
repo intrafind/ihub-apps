@@ -353,6 +353,13 @@ function AppForm({
                           handleInputChange('toolSearch', toolSearch)
                       }
                     : {})}
+                  {...(featureFlags.isEnabled('subAgents', false)
+                    ? {
+                        delegation: app.delegation,
+                        onDelegationChange: delegation =>
+                          handleInputChange('delegation', delegation)
+                      }
+                    : {})}
                 />
 
                 {featureFlags.isEnabled('workflows', true) && (

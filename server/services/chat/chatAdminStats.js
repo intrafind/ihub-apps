@@ -18,6 +18,7 @@
  * @module services/chat/chatAdminStats
  */
 import { CHATS_NAMESPACE } from './ChatRepository.js';
+import { isDelegateChat, isListableChat } from './chatKinds.js';
 
 /** One day in milliseconds — the unit `retentionDays` is expressed in. */
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -108,6 +109,7 @@ function emptyStats() {
     available: false,
     totalChats: 0,
     temporaryChats: 0,
+    delegateChats: 0,
     totalMessages: 0,
     totalUsers: 0,
     scanned: 0,
@@ -178,8 +180,11 @@ export async function collectChatStats({
     const chat = doc?.data || {};
     // A temporary chat is not history: counted on its own, and kept out of
     // every figure the history page reasons about (owners, apps, retention).
-    if (chat.temporary === true) {
-      stats.temporaryChats += 1;
+    if (!isListableChat(chat)) {
+      // A sub-agent chat (`kind: 'delegate'`) is part of its parent chat, not
+      // a conversation of its own: counted on its own, like a temporary chat.
+      if (isDelegateChat(chat) && chat.temporary !== true) stats.delegateChats += 1;
+      else stats.temporaryChats += 1;
       continue;
     }
     const messages = Number.isFinite(chat.messageCount) ? chat.messageCount : 0;
