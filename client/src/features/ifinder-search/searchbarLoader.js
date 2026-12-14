@@ -92,8 +92,8 @@ function loadScript(scriptUrl, cssUrl) {
 /**
  * Load the bundle from iFinder and start it, once per page load.
  *
- * @param {{url: string, scriptUrl: string, configUrl: string}} settings - From
- *   `GET /api/integrations/ifinder/search-ui`
+ * @param {{url: string, scriptUrl: string, configUrl: string, customConfig?: Object}} settings -
+ *   From `GET /api/integrations/ifinder/search-ui`
  * @param {() => Promise<string>} jwtTokenProvider - From `createTokenProvider`
  * @param {string} viewerKey - Who is signed in; the bundle keeps that user's
  *   roles and settings, so it serves one viewer per page load
@@ -127,7 +127,12 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
         configurl: settings.configUrl,
         customConfig: {
           // Every API call goes to iFinder, not to the iHub page's host.
-          'ajax.baseUrl': `${settings.url}/`
+          'ajax.baseUrl': `${settings.url}/`,
+          // The translations too: the web UI fetches this path as given, so
+          // its default `/i18n/` would ask the iHub page's host.
+          defaultI18nPath: `${settings.url}/i18n/`,
+          // The admin's overrides (`searchUiConfigOverrides`) win.
+          ...settings.customConfig
         },
         // Cross-origin calls, signed in by the token alone: iFinder's own
         // session cookie must not decide who the user is.
