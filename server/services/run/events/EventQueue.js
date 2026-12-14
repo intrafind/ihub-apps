@@ -35,6 +35,7 @@
  *
  * @module services/run/events/EventQueue
  */
+import { compareCodeUnits } from '../../../../shared/toolApproval.js';
 import crypto from 'node:crypto';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
 import { EtagMismatchError } from '../../../storage/errors.js';
@@ -224,11 +225,9 @@ export class EventQueue {
     const key = eventKey(chatId, id, nowMs);
     if (!isValidId(key)) throw new EventQueueError('The event id is not a valid key part');
     const person = origin === 'person';
-    const generation = person
-      ? 0
-      : Number.isInteger(fields.generation) && fields.generation > 0
-        ? fields.generation
-        : 1;
+    const given = Number.isInteger(fields.generation) && fields.generation > 0;
+    let generation = given ? fields.generation : 1;
+    if (person) generation = 0;
     const record = {
       v: EVENT_RECORD_VERSION,
       id,
@@ -309,7 +308,7 @@ export class EventQueue {
       this._all(CHAT_EVENT_CLAIMS_NAMESPACE, chatId)
     ]);
     const out = [];
-    for (const key of [...events.keys()].sort()) {
+    for (const key of [...events.keys()].sort(compareCodeUnits)) {
       if (eventIdOfKey(chatId, key) === null) continue;
       const event = this._verifiedEvent(events.get(key));
       if (!event) continue;
@@ -341,7 +340,7 @@ export class EventQueue {
     const after = typeof cursor === 'string' && cursor ? cursor : null;
     const rest = after ? all.filter(entry => entry.event.key > after) : all;
     const items = rest.slice(0, size);
-    const nextCursor = rest.length > size ? items[items.length - 1].event.key : null;
+    const nextCursor = rest.length > size ? items.at(-1).event.key : null;
     return { items, nextCursor };
   }
 

@@ -100,7 +100,7 @@ export async function claimSteerEvent(chatId, id, decision, { queue, accept } = 
   const store = queueOf(queue);
   if (!store || !isQueueableChatId(chatId)) return null;
   const found = await store.find(chatId, id);
-  if (!found || found.event.type !== 'steer') return null;
+  if (found?.event.type !== 'steer') return null;
   if (accept && !accept(found.event)) {
     return { won: false, claim: null, event: found.event, refused: true };
   }

@@ -1167,6 +1167,7 @@ export const FIXED_IDS = {
   fakeArtifactId: FAKE_ARTIFACT_ID,
   fakeSha256: FAKE_SHA256,
   fakeSteerId: 'c'.repeat(32),
+  fakeEventId: 'd'.repeat(32),
   revision: '1',
   toolId: 'ask_user',
   secretAppId: SECRET_APP_ID,
