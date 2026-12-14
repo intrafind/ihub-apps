@@ -1231,6 +1231,44 @@ describe('a chat whose run died with its process', () => {
     }
   });
 
+  it('is left while a job continues its run after a restart; one answer, never "interrupted" first', async () => {
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const runLog = fakeRunLog();
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(isChatRunAlive(chat, { runLog }), false, 'no process holds it');
+      // Its job waits to be picked up (put back at a shutdown, or its process ended).
+      let job = { runId: RUN_ID, state: 'queued', latest: { state: 'released', attempt: 1 } };
+      const readJob = async runId => (runId === RUN_ID ? job : null);
+      const kept = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(kept.status, 'running');
+      assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 1);
+      assert.deepEqual(runLog.appended, [], 'its journal is not ended either');
+
+      // The job ran out of attempts and its process stopped before its host
+      // stored the answer: the answer says why, with the job's reason.
+      job = {
+        runId: RUN_ID,
+        state: 'failed',
+        latest: { state: 'failed', endState: { code: 'PICKUP_LIMIT' } }
+      };
+      const settled = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(settled.status, 'error');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[1].error.code, 'PICKUP_LIMIT');
+    });
+  });
+
   it('does not take the text a paused turn stored for the answer of its continuation', async () => {
     await withRepository(async repository => {
       // An approval pause stored text under the run; the continuation (same

@@ -102,6 +102,32 @@ import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
 
+/**
+ * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
+ * codes with a text of their own under `error.runResume`.
+ */
+const RESUME_END_CODES = new Set([
+  'PICKUP_LIMIT',
+  'RESUME_EXPIRED',
+  'RESUME_FORMAT_OUTDATED',
+  'RESUME_TRANSCRIPT_CHANGED',
+  'RESUME_FILE_MISSING',
+  'UNKNOWN_OUTCOME'
+]);
+
+/**
+ * When a run was continued after a server restart, in the reader's locale: the
+ * time, with the date when it was not today.
+ */
+function formatResumeTime(at) {
+  const date = new Date(at);
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = { hour: '2-digit', minute: '2-digit' };
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], time)
+    : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
 /** How an answer ends when it stopped before it was complete. */
 /** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
 const COPY_OPTIONS_BUTTON_CLASS = TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-6');
@@ -727,11 +753,13 @@ function ChatMessage({
         message.errorCode === 'RUN_INTERRUPTED'
           ? t(
               'error.runInterrupted',
-              'This answer was interrupted: the server stopped while it was being produced.'
+              'The server stopped while this answer was being written, and it could not be continued.'
             )
-          : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
-            message.errorMessage ||
-            t('error.streamingError', 'An error occurred during streaming');
+          : RESUME_END_CODES.has(message.errorCode)
+            ? t(`error.runResume.${message.errorCode}`, message.errorMessage || '')
+            : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
+              message.errorMessage ||
+              t('error.streamingError', 'An error occurred during streaming');
     }
 
     if (isEditing) {
@@ -1422,6 +1450,26 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.resumedAfterRestart && (
+        <div
+          className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
+          data-testid="answer-resumed"
+        >
+          <Icon
+            name="refresh"
+            size="sm"
+            className="mt-0.5 shrink-0 text-fg-muted"
+            aria-hidden="true"
+          />
+          <span>
+            {t('pages.appChat.resumedAfterRestart', {
+              time: formatResumeTime(message.resumedAfterRestart.at),
+              defaultValue:
+                'Continued at {{time}} after the server restarted while this answer was being written.'
+            })}
+          </span>
+        </div>
+      )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div
           className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-fg-muted-strong"

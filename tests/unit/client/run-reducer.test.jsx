@@ -789,3 +789,52 @@ describe('runReducer — a run that waits for a place (run/queued)', () => {
     expect(getRun(after, 'run-q').status).toBe('running');
   });
 });
+
+describe('runReducer — a run continued after a restart', () => {
+  test('run/resumed with an attempt drops the text that streamed and keeps the calls', () => {
+    let state = fold([
+      env(1, 'chat-1', 'stream/connected', { runId: 'chat-1', lastSeq: 0, protocol: 2 }),
+      env(2, 'run-r', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+      env(3, 'run-r', 'tool/started', { step: 1, callId: 'c1', toolId: 'lookup', name: 'lookup' }),
+      env(4, 'run-r', 'tool/completed', {
+        step: 1,
+        callId: 'c1',
+        toolId: 'lookup',
+        name: 'lookup'
+      }),
+      env(5, 'run-r', 'step/delta', { step: 2, kind: 'text', content: 'Half an ans' })
+    ]);
+    expect(getRun(state, 'run-r').text).toBe('Half an ans');
+
+    // The server restarted; the next process continues the run (a new connection).
+    state = fold(
+      [
+        env(1, 'chat-1', 'stream/connected', { runId: 'chat-1', lastSeq: 0, protocol: 2 }),
+        env(2, 'run-r', 'run/started', { kind: 'chat', refs: { chatId: 'chat-1' } }),
+        env(3, 'run-r', 'run/resumed', { attempt: 2, reason: 'pickup' }),
+        env(4, 'run-r', 'step/delta', { step: 1, kind: 'text', content: 'The whole answer.' }),
+        env(5, 'run-r', 'run/ended', { status: 'completed', finishReason: 'stop' })
+      ],
+      state
+    );
+    const run = getRun(state, 'run-r');
+    expect(run.text).toBe('The whole answer.');
+    expect(run.text).not.toContain('Half');
+    expect(run.tools.map(tool => tool.callId)).toEqual(['c1']);
+    expect(run.resumedAfterRestart).toEqual({ attempt: 2, reason: 'pickup', at: ts(3) });
+    expect(run.status).toBe('completed');
+  });
+
+  test('run/resumed without an attempt (an answered question) keeps the text', () => {
+    const state = fold([
+      env(1, 'run-q', 'run/started', { kind: 'chat' }),
+      env(2, 'run-q', 'step/delta', { step: 0, kind: 'text', content: 'Before the pause.' }),
+      env(3, 'run-q', 'run/paused', { reason: 'interaction', interactionId: 'q-1' }),
+      env(4, 'run-q', 'run/resumed', { interactionId: 'q-1' })
+    ]);
+    const run = getRun(state, 'run-q');
+    expect(run.text).toBe('Before the pause.');
+    expect(run.resumedAfterRestart).toBeUndefined();
+    expect(run.status).toBe('running');
+  });
+});

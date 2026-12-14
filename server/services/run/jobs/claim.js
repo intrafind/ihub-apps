@@ -78,7 +78,19 @@ export const END_REASONS = Object.freeze({
   INTEGRATION_ACCESS_DENIED:
     'The user this run acts for may no longer use one of its integrations.',
   RUN_QUEUE_FULL: 'The run was not in the queue of the user it acts for, so it was not started.',
-  INTERRUPTED: 'The server stopped while the run was in progress.'
+  INTERRUPTED: 'The server stopped while the run was in progress.',
+  PICKUP_LIMIT:
+    'The server stopped while the run was in progress more often than this server allows, so the run was ended.',
+  RESUME_EXPIRED:
+    'The server stopped while the run was in progress and was not back in time for the run to continue.',
+  RESUME_FORMAT_OUTDATED:
+    'The server stopped while the run was in progress, and the run was recorded by an earlier version that cannot continue it.',
+  RESUME_TRANSCRIPT_CHANGED:
+    'The run could not continue after the server restarted: what it had done so far could not be read back unchanged.',
+  RESUME_FILE_MISSING:
+    'The run could not continue after the server restarted: a file it used was deleted or changed.',
+  UNKNOWN_OUTCOME:
+    'The server stopped while an action of the run was in progress. Whether the action took effect is not known, so it was not repeated. Check the target before you run it again.'
 });
 
 /** The text of an end code, or a general one for a code this module does not know. */

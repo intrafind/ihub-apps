@@ -2,7 +2,19 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Chats whose turn died with its process.
+ * Chats whose turn died with its process, and no job continues.
+ *
+ * Exactly one module settles a run. A turn that runs as a stored job (a chat
+ * turn with `platform.runs.chatJobs` on, a scheduled run) belongs to the run
+ * executor: after a restart its job is picked up and continues from its
+ * journal, or it ends and its host stores the answer that says why
+ * (`services/run/jobs/resume.js`). While such a job is not final, nothing
+ * here touches its chat, and the retention sweep does not delete it
+ * ({@link isChatRunHeld}, `chatRetention.js`). What is left to this module are
+ * the runs no job continues: a turn that ran in memory (a temporary or
+ * guest chat, the switch off, a run the ledger does not record) and a job
+ * that ended without its answer being stored (its attempts ran out, or its
+ * process stopped right after the end).
  *
  * A turn's answer is written by the process running it, when the run ends
  * (`chatMaterializer.materializeAssistantTurn`). A restart, a crash or a
@@ -43,6 +55,8 @@ import { settleAssistantTurn } from './chatMaterializer.js';
 import { answerOfRun } from './ChatRepository.js';
 import { rebuildRunActivity } from './runActivity.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
+import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
+import { jobRunIdOf } from '../scheduler/tasks/taskModel.js';
 import logger from '../../utils/logger.js';
 
 const COMPONENT = 'chatRecovery';
@@ -54,7 +68,7 @@ export const INTERRUPTED_RUN_GRACE_MS = 2 * 60 * 1000;
 export const RUN_INTERRUPTED = 'RUN_INTERRUPTED';
 
 export const INTERRUPTED_MESSAGE =
-  'This answer was interrupted: the server stopped while it was being produced.';
+  'The server stopped while this answer was being written, and it could not be continued.';
 
 /** Settles in progress in this process, so concurrent reads settle a chat once. */
 const settling = new Map();
@@ -114,6 +128,93 @@ export async function isChatRunClaimed(chat, { claims } = {}) {
       error: error.code || error.message
     });
     return false;
+  }
+}
+
+/**
+ * The ids of the jobs that may run a chat's turn: a chat turn's job has the
+ * run's id, a scheduled run's job is named after the task and its run.
+ *
+ * @param {Object} chat
+ * @returns {string[]}
+ */
+function jobIdsOf(chat) {
+  const ids = [];
+  if (typeof chat?.activeRunId === 'string') ids.push(chat.activeRunId);
+  const origin = chat?.origin;
+  if (origin?.createdVia === SCHEDULED_TASK_ORIGIN && origin.taskId && origin.runId) {
+    ids.push(jobRunIdOf(String(origin.taskId), String(origin.runId)));
+  }
+  return ids;
+}
+
+/** The job store's read (`JobStore.read`), or null for an id that names no job. */
+async function readJobOf(runId) {
+  const { getJobStore, isJobRunId } = await import('../run/jobs/JobStore.js');
+  if (!isJobRunId(runId)) return null;
+  return getJobStore().read(runId);
+}
+
+/**
+ * The job that runs or continues the chat's turn, while it is not final: a
+ * stored job that is queued (also one put back at a shutdown or waiting to be
+ * picked up after a restart), running or waiting. Such a chat belongs to the
+ * run executor.
+ *
+ * @param {Object} chat - Chat document.
+ * @param {Object} [deps]
+ * @param {(runId: string) => Promise<Object|null>} [deps.readJob] - `JobStore.read`
+ * @returns {Promise<Object|null>} The job, or null (also when it cannot be read)
+ */
+export async function pendingJobOf(chat, { readJob = readJobOf } = {}) {
+  for (const runId of jobIdsOf(chat)) {
+    try {
+      const job = await readJob(runId);
+      if (job && !job.headMissing && job.state && !FINAL_JOB_STATES.has(job.state)) return job;
+    } catch (error) {
+      logger.warn('The job of a chat could not be read', {
+        component: COMPONENT,
+        chatId: chat?.id,
+        error: error.code || error.message
+      });
+    }
+  }
+  return null;
+}
+
+const FINAL_JOB_STATES = new Set(['done', 'failed', 'cancelled']);
+
+/**
+ * Whether anything holds the chat's run: a process (`isChatRunAlive`), the
+ * chat's run claim (`isChatRunClaimed`), or a job that is not final
+ * ({@link pendingJobOf}). The one question both this module and the retention
+ * sweep ask before they touch a chat.
+ *
+ * @param {Object} chat - Chat document.
+ * @param {Object} [deps] - `{ runLog, now, claims, readJob }`
+ * @returns {Promise<boolean>}
+ */
+export async function isChatRunHeld(chat, deps = {}) {
+  if (chat?.activeRunId && isChatRunAlive(chat, deps)) return true;
+  if (await isChatRunClaimed(chat, deps)) return true;
+  return Boolean(await pendingJobOf(chat, deps));
+}
+
+/**
+ * How the job of a run ended, when it ended without the executor's host
+ * storing the answer (its process stopped right after): the answer says so
+ * with the job's own reason. Null for a run without a final job.
+ */
+async function jobEndOf(runId, readJob = readJobOf) {
+  try {
+    const job = await readJob(runId);
+    if (!job || !FINAL_JOB_STATES.has(job.state) || job.state === 'done') return null;
+    const code = job.latest?.endState?.code;
+    if (typeof code !== 'string' || code === 'INTERRUPTED') return null;
+    const { describeEndState } = await import('../run/jobs/claim.js');
+    return { code, message: describeEndState(code) };
+  } catch {
+    return null;
   }
 }
 
@@ -221,12 +322,14 @@ async function workflowTurn(runId, execution, activity) {
  *
  * @returns {Promise<{summary: Object, endRun: Object|null}>}
  */
-async function closingTurn(runId, runLog) {
+async function closingTurn(runId, runLog, readJob) {
   const activity = (await rebuildRunActivity(runLog, runId)) || {};
+  // A job that ended for a reason of its own (its attempts ran out) says that.
+  const jobEnd = await jobEndOf(runId, readJob);
   const interrupted = {
     status: 'error',
     finishReason: 'error',
-    error: { code: RUN_INTERRUPTED, message: INTERRUPTED_MESSAGE }
+    error: jobEnd || { code: RUN_INTERRUPTED, message: INTERRUPTED_MESSAGE }
   };
   const interruptedTurn = extra => ({
     summary: {
@@ -296,7 +399,7 @@ function endRunOf(answer) {
     : { status: 'completed', finishReason: answer.finishReason ?? 'stop' };
 }
 
-async function settle(chat, { repository, runLog }) {
+async function settle(chat, { repository, runLog, readJob }) {
   const runId = chat.activeRunId;
   const chatId = chat.id;
 
@@ -309,7 +412,7 @@ async function settle(chat, { repository, runLog }) {
 
   let endRun;
   if (!answer) {
-    const closing = await closingTurn(runId, runLog);
+    const closing = await closingTurn(runId, runLog, readJob);
     endRun = closing.endRun;
     const settled = await settleAssistantTurn({
       repository,
@@ -365,21 +468,22 @@ async function settle(chat, { repository, runLog }) {
  * @param {import('./ChatRepository.js').default} deps.repository
  * @param {Object} [deps.runLog] - RunLog.
  * @param {number} [deps.now] - Current time (ms).
+ * @param {(runId: string) => Promise<Object|null>} [deps.readJob] - `JobStore.read` (tests)
  * @returns {Promise<Object>} the chat
  */
 export async function settleInterruptedChat(
   chat,
-  { repository, runLog = defaultRunLog, now } = {}
+  { repository, runLog = defaultRunLog, now, readJob } = {}
 ) {
   if (!chat || chat.status !== 'running' || !chat.activeRunId || !repository) return chat;
-  if (isChatRunAlive(chat, { runLog, now })) return chat;
-  // A run the chat's claim still holds (a stored job that waits or runs).
-  if (await isChatRunClaimed(chat)) return chat;
+  // A run a process, the chat's claim or a job that is not final holds: the
+  // run executor continues or ends it, never this module.
+  if (await isChatRunHeld(chat, { runLog, now, ...(readJob ? { readJob } : {}) })) return chat;
   const key = `${chat.id}:${chat.activeRunId}`;
   if (!settling.has(key)) {
     settling.set(
       key,
-      settle(chat, { repository, runLog })
+      settle(chat, { repository, runLog, readJob })
         .catch(error => {
           logger.error('Interrupted chat not settled', {
             component: COMPONENT,

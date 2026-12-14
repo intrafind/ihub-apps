@@ -289,6 +289,9 @@ export function projectRunToMessage(run, options = {}) {
   addMcpElicitation(extras, run, interactions, finished);
   addToolSideChannels(extras, run);
   addCompletionMetadata(extras, run, finished);
+  // Continued after a server restart (`run/resumed` with an attempt): one
+  // marker with the time, under the answer.
+  if (run.resumedAfterRestart) extras.resumedAfterRestart = run.resumedAfterRestart;
 
   // ── loading ──────────────────────────────────────────────────────────
   // Streaming while the run is running; a workflow checkpoint pause keeps the

@@ -479,6 +479,67 @@ export class RunLog {
   }
 
   /**
+   * Continue a run after a restart (`services/run/jobs/resume.js`): the
+   * process that wrote it ended while it ran, and the job it runs as was
+   * picked up here. This worker becomes the owner of its sequence (from the
+   * persisted journal, under the per-run lock), and `run/resumed` with the
+   * attempt and the reason is appended. The journal before that event is
+   * returned: the resume rebuilds the transcript from it.
+   *
+   * Returns null — and changes nothing — when the ledger is off, the journal
+   * has no `run/start`, or another worker of this server still holds the run.
+   *
+   * @param {string} runId
+   * @param {Object} params
+   * @param {number} params.attempt - The attempt the job continues as
+   * @param {'pickup'} [params.reason='pickup']
+   * @returns {Promise<{start: Object, events: Object[], ended?: boolean}|null>} `ended`: the
+   *   journal ended already; nothing was appended
+   */
+  async resumeAfterRestart(runId, { attempt, reason = 'pickup' } = {}) {
+    if (!isValidRunId(runId) || !this.isEnabled()) return null;
+    const local = this._runs.get(runId);
+    if (local && !local.ended && local.owned) return null;
+    if (!local?.owned && this._bus.hasRemote(RUN_PRESENCE_KIND, runId)) return null;
+    return this._store.withRunLock(runId, async () => {
+      await this.flush();
+      const events = await this._store.readEvents(runId);
+      const start = events[0]?.type === RUN_LOG_EVENTS.RUN_START ? events[0] : null;
+      if (!start) return null;
+      // Ended before the process stopped (its end was not recorded by the
+      // job): nothing continues, and the journal is left as it is.
+      const last = events.findLast(event =>
+        [RUN_LOG_EVENTS.RUN_START, RUN_LOG_EVENTS.RUN_END, RUN_LOG_EVENTS.RUN_RESUMED].includes(
+          event.type
+        )
+      );
+      if (last?.type === RUN_LOG_EVENTS.RUN_END) return { start, events, ended: true };
+      const principal = start.data?.principal || {};
+      const entry = this._runs.get(runId) || this._newEntry();
+      Object.assign(entry, {
+        seq: Math.max(entry.seq || 0, events.at(-1)?.seq || 0),
+        kind: start.data?.kind || 'chat',
+        anonymous: principal.anonymous === true,
+        principalId: principal.id ?? null,
+        identityMode: principal.mode || null,
+        startedAt: start.ts,
+        refs: start.data?.refs || {},
+        trigger: start.data?.trigger || null,
+        ended: false,
+        owned: true
+      });
+      this._register(runId, entry);
+      const resumed = this.append(runId, RUN_LOG_EVENTS.RUN_RESUMED, {
+        ...(Number.isInteger(attempt) && attempt > 0 ? { attempt } : {}),
+        reason
+      });
+      this._store.recordRunResumed({ runId, at: resumed.ts });
+      await this.flush();
+      return { start, events };
+    });
+  }
+
+  /**
    * Mark a run as still being written by a turn on this worker — from before
    * its loop runs until its wrap-up (answer stored, chat released, stream
    * unbound) is done. A continuation of the run (`continueRun`, here or asked

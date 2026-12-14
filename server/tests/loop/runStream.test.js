@@ -41,6 +41,7 @@ import { sseV2EventSchema, parseSseV2EventData } from '../../services/loop/contr
 import { interactionSchema } from '../../services/loop/contracts/interaction.js';
 import { SSE_V2_EVENTS, RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { routeEnvelope } from '../../sse.js';
+import { createStreamState, getRun, reduceRunEvent } from '../../../shared/run/runReducer.js';
 import logger from '../../utils/logger.js';
 
 const {
@@ -121,6 +122,58 @@ function translated(eventData, streamId = 'wf-stream') {
   }
   return triples;
 }
+
+// ── run/resumed after a restart ─────────────────────────────────────────────
+
+test('run/resumed after a restart keeps attempt and reason, live and on a re-sync; the client clears the text', t => {
+  const s = freshStream(t, 'resumed');
+  const runId = 'chat-run-resumed';
+  const live = new RunStreamEmitter({ streamId: s, runId, deliver: () => {} }).emit(RUN_RESUMED, {
+    attempt: 2,
+    reason: 'pickup'
+  });
+  assert.deepEqual(live.data, { attempt: 2, reason: 'pickup' });
+  const [resynced] = projectLedgerEvent({
+    seq: 9,
+    runId,
+    ts: '2026-01-01T00:00:00.000Z',
+    type: RUN_LOG_EVENTS.RUN_RESUMED,
+    data: { attempt: 2, reason: 'pickup' }
+  });
+  assert.equal(resynced.type, RUN_RESUMED);
+  assert.deepEqual(resynced.data, { attempt: 2, reason: 'pickup' });
+  // An answer to a question keeps its interaction and adds nothing.
+  const [answered] = projectLedgerEvent({
+    seq: 10,
+    runId,
+    type: RUN_LOG_EVENTS.RUN_RESUMED,
+    data: { interactionId: 'int-1', step: 2, pausedMs: 5 }
+  });
+  assert.deepEqual(answered.data, { interactionId: 'int-1' });
+
+  for (const resumed of [live, resynced]) {
+    let state = createStreamState(s);
+    state = reduceRunEvent(
+      state,
+      buildEnvelope({ streamId: s, runId, type: RUN_STARTED, data: { kind: 'chat' } })
+    );
+    state = reduceRunEvent(
+      state,
+      buildEnvelope({
+        streamId: s,
+        runId,
+        type: STEP_DELTA,
+        data: { step: 1, kind: 'text', content: 'Before the restart' }
+      })
+    );
+    assert.equal(getRun(state, runId).text, 'Before the restart');
+    state = reduceRunEvent(state, resumed);
+    const run = getRun(state, runId);
+    assert.equal(run.text, '', 'the text of the attempt before is cleared');
+    assert.equal(run.resumedAfterRestart?.attempt, 2);
+    assert.equal(run.resumedAfterRestart?.reason, 'pickup');
+  }
+});
 
 // ── seq bookkeeping ─────────────────────────────────────────────────────────
 

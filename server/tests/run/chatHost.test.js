@@ -19,8 +19,22 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ChatHost } from '../../services/run/hosts/ChatHost.js';
+import { ChatHost, loopStartOf } from '../../services/run/hosts/ChatHost.js';
+import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
+import { CONTEXT_WRAP_UP_NUDGE } from '../../services/loop/nudges.js';
 import ChatService from '../../services/chat/ChatService.js';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { FilesystemStorageProvider } from '../../storage/providers/filesystem/index.js';
+import { ChatRepository } from '../../services/chat/ChatRepository.js';
+import {
+  materializeAssistantTurn,
+  materializeUserTurn
+} from '../../services/chat/chatMaterializer.js';
+import { observeEnvelope } from '../../services/chat/runActivity.js';
+import { hashPayload } from '../../services/loop/RunLog.js';
+import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 
 const run = promisify(execFile);
 const HOST = fileURLToPath(new URL('../../services/run/hosts/ChatHost.js', import.meta.url));
@@ -104,5 +118,230 @@ describe('ChatHost', () => {
     assert.equal(host._turnParts(turn(false)).approval.chatGrants, false);
     assert.equal(host._turnParts(turn(true)).approval.chatGrants, true);
     assert.deepEqual(host._turnParts(turn(false)).approval.grants, ['t1']);
+  });
+});
+
+describe('a turn continued after a restart (resumePlan)', () => {
+  const call = (id, name) => ({ id, type: 'function', function: { name, arguments: '{}' } });
+  const question = { role: 'user', content: 'Look up both tickets, then close one.' };
+  const steps = [
+    { role: 'system', content: 'You are helpful.' },
+    { role: 'user', content: 'An earlier question.' },
+    { role: 'assistant', content: 'An earlier answer.' },
+    question,
+    { role: 'assistant', content: null, tool_calls: [call('c1', 'lookup')] },
+    { role: 'tool', tool_call_id: 'c1', content: 'ticket 1' },
+    { role: 'assistant', content: null, tool_calls: [call('c2', 'lookup')] },
+    { role: 'tool', tool_call_id: 'c2', content: 'ticket 2' },
+    { role: 'user', content: CONTEXT_WRAP_UP_NUDGE },
+    { role: 'assistant', content: null, tool_calls: [call('c3', 'close')] }
+  ];
+
+  it('starts at the turn’s question, so a later pause keeps the steps before the restart', () => {
+    const plan = {
+      kind: 'continue',
+      messages: steps,
+      pendingCalls: [{ call: call('c3', 'close'), disposition: 'run' }]
+    };
+    const start = loopStartOf({ llmMessages: [], stream: null, resumePlan: plan });
+    assert.equal(start.messages, steps);
+    assert.deepEqual(start.resume, { messages: steps, pendingCalls: plan.pendingCalls });
+    assert.equal(start.startMessage, question, 'the question, not the step before the last answer');
+    // The resumed step pauses on an approval: what is kept for its continuation.
+    const paused = [...steps, { role: 'tool', tool_call_id: 'c3', content: 'awaiting_approval' }];
+    const transcript = pausedTurnTranscript(paused, {
+      startMessage: start.startMessage,
+      toolCallId: 'c3'
+    });
+    assert.deepEqual(
+      transcript.filter(m => m.role === 'tool').map(m => m.tool_call_id),
+      ['c1', 'c2', 'c3'],
+      'the results of steps 1 and 2 stay'
+    );
+  });
+
+  it('a plan without a call of the last answer starts at the question as well', () => {
+    const messages = steps.slice(0, 8);
+    const start = loopStartOf({
+      llmMessages: [],
+      stream: null,
+      resumePlan: { kind: 'continue', messages, pendingCalls: [] }
+    });
+    assert.equal(start.startMessage, question);
+  });
+});
+
+describe('the stored activity of a turn picked up after a restart', () => {
+  const RUN_ID = 'chat-00000000-0000-4000-8000-0000000000a7';
+  const CHAT_ID = 'chat-restart-activity';
+  const OWNER = 'user-1';
+  const writeTool = {
+    id: 'close_ticket',
+    name: 'close_ticket',
+    description: 'Close a ticket',
+    parameters: { type: 'object', properties: {} },
+    sideEffect: 'write'
+  };
+  const question = [{ role: 'user', content: 'Close ACME-1.' }];
+  let seq = 0;
+  const event = (type, data) => {
+    seq += 1;
+    return {
+      seq,
+      ts: new Date(Date.UTC(2026, 0, 1, 0, 0, seq)).toISOString(),
+      runId: RUN_ID,
+      type,
+      data
+    };
+  };
+  /** A journal: one write call, started; `withResult` adds its result. */
+  const journal = ({ callId = 'c1', withResult = false } = {}) => [
+    event(RUN_LOG_EVENTS.RUN_START, { kind: 'chat' }),
+    event(RUN_LOG_EVENTS.REQUEST_HEADER, {
+      step: 1,
+      purpose: 'agent-step',
+      reason: 'initial',
+      messages: question,
+      messageCount: question.length,
+      messagesHash: hashPayload(question)
+    }),
+    event(RUN_LOG_EVENTS.MESSAGE_ASSISTANT, {
+      step: 1,
+      content: '',
+      toolCalls: [{ id: callId, index: 0, type: 'function', name: 'close_ticket', arguments: '{}' }]
+    }),
+    event(RUN_LOG_EVENTS.TOOL_CALL, {
+      step: 1,
+      callId,
+      toolId: 'close_ticket',
+      name: 'close_ticket',
+      title: 'Close ticket',
+      args: {}
+    }),
+    ...(withResult
+      ? [
+          event(RUN_LOG_EVENTS.TOOL_RESULT, {
+            step: 1,
+            callId,
+            toolId: 'close_ticket',
+            name: 'close_ticket',
+            resultPreview: 'Closed.',
+            durationMs: 3
+          })
+        ]
+      : [])
+  ];
+
+  async function withRepository(fn) {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-chathost-restart-'));
+    const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+    await provider.initialize();
+    const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+    const repository = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      logger: quiet
+    });
+    try {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: OWNER,
+        identityMode: 'default',
+        appId: 'chat',
+        modelId: 'gpt-4o',
+        runId: RUN_ID,
+        content: 'Close ACME-1.'
+      });
+      await fn(repository);
+    } finally {
+      await provider.shutdown();
+      await fs.rm(baseDir, { recursive: true, force: true });
+    }
+  }
+
+  const callIdsOf = activity => (activity?.toolActivity?.items || []).map(item => item.id);
+
+  it('a run that cannot go on (UNKNOWN_OUTCOME) stores the call it could not continue', async () => {
+    await withRepository(async repository => {
+      const events = journal();
+      const host = new ChatHost({
+        runLog: {
+          resumeAfterRestart: async () => ({ start: events[0], events }),
+          readSpill: async () => {
+            throw new Error('none');
+          }
+        },
+        _endLedgerRun: () => {}
+      });
+      const turn = {
+        runId: RUN_ID,
+        chatId: CHAT_ID,
+        restartResume: { attempt: 2, reason: 'pickup' },
+        loopTools: [writeTool],
+        toolSearch: null,
+        persist: { repository },
+        startedAt: Date.now()
+      };
+      const stopped = await host._planRestart(turn);
+      assert.ok(stopped, 'the turn ends here');
+      assert.equal(turn.resumePlan.code, 'UNKNOWN_OUTCOME');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      const answer = messages.at(-1);
+      assert.equal(answer.role, 'assistant');
+      assert.deepEqual(callIdsOf(answer.activity), ['c1'], 'the call that was in flight');
+    });
+  });
+
+  it('a continued run stores the calls made before the restart and its own', async () => {
+    await withRepository(async repository => {
+      const turn = {
+        runId: RUN_ID,
+        chatId: CHAT_ID,
+        resumeJournaled: true,
+        resumeEvents: journal({ withResult: true }),
+        persist: {
+          repository,
+          silent: true,
+          questionStored: true,
+          ownerId: OWNER,
+          identityMode: 'default'
+        },
+        app: { id: 'chat' },
+        model: { id: 'gpt-4o' },
+        stream: { emit: () => null, runId: null }
+      };
+      const host = new ChatHost({ _appendUserMessageEvent: () => {} });
+      assert.equal(await host._storeQuestion(turn), null);
+      // The continued run's own frames, as its stream emits them.
+      const live = (type, data) =>
+        observeEnvelope({ v: 2, seq: 0, runId: RUN_ID, ts: new Date().toISOString(), type, data });
+      live(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+      live(SSE_V2_EVENTS.RUN_RESUMED, { attempt: 2, reason: 'pickup' });
+      live(SSE_V2_EVENTS.TOOL_STARTED, {
+        step: 1,
+        callId: 'c2',
+        toolId: 'close_ticket',
+        name: 'close_ticket',
+        args: {},
+        execution: 'server'
+      });
+      live(SSE_V2_EVENTS.TOOL_COMPLETED, {
+        step: 1,
+        callId: 'c2',
+        toolId: 'close_ticket',
+        name: 'close_ticket',
+        resultPreview: 'Closed.'
+      });
+      await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: RUN_ID,
+        summary: { status: 'completed', content: 'Both closed.' },
+        clientConnected: false
+      });
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.deepEqual(callIdsOf(messages.at(-1).activity), ['c1', 'c2']);
+    });
   });
 });

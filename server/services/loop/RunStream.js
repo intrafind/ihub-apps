@@ -701,7 +701,14 @@ export function projectLedgerEvent(ev) {
         })
       ];
     case RUN_LOG_EVENTS.RUN_RESUMED:
-      return [wrap(SSE_V2_EVENTS.RUN_RESUMED, { interactionId: d.interactionId })];
+      // A continuation after a restart says so on a re-sync too.
+      return [
+        wrap(SSE_V2_EVENTS.RUN_RESUMED, {
+          ...(d.interactionId !== undefined ? { interactionId: d.interactionId } : {}),
+          ...(Number.isInteger(d.attempt) ? { attempt: d.attempt } : {}),
+          ...(d.reason !== undefined ? { reason: d.reason } : {})
+        })
+      ];
     case RUN_LOG_EVENTS.MESSAGE_USER:
       // A message the person sent into the running answer, read at this step:
       // a re-sync says what the live stream said. A workflow answer and the

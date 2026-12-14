@@ -50,7 +50,7 @@ import { abortCause, abortReason } from './abortCause.js';
 import { authorizeChat } from './chatAccess.js';
 import { resolveChatOwner } from './chatOwner.js';
 import { resolveChatStorage } from './chatPersistence.js';
-import { getChatRepository, normalizeChatVariables } from './ChatRepository.js';
+import { answerOfRun, getChatRepository, normalizeChatVariables } from './ChatRepository.js';
 import { settleAssistantTurn, settleUserTurn } from './chatMaterializer.js';
 import { emitFailedRun } from './failedRun.js';
 import { INTERRUPTED_MESSAGE, RUN_INTERRUPTED } from './chatRecovery.js';
@@ -1038,22 +1038,58 @@ export function jobOutcomeOf(outcome) {
   if (outcome.status === 'superseded') return { state: 'cancelled', code: 'SUPERSEDED' };
   if (outcome.status === 'abandoned') return { state: 'cancelled', code: 'ABANDONED' };
   const code = outcome.refusal?.code || outcome.error?.code;
-  return { state: 'failed', code: typeof code === 'string' ? code : 'RUN_FAILED' };
+  return {
+    state: 'failed',
+    code: typeof code === 'string' ? code : 'RUN_FAILED',
+    // What the run needs to go on (a call whose outcome is unknown): ids only.
+    ...(Array.isArray(outcome.needs) && outcome.needs.length > 0 ? { needs: outcome.needs } : {})
+  };
 }
 
 /**
  * Run a chat turn's job: rebuild the turn from its stored question and run it.
  *
+ * A job picked up after a restart (`resume`) continues from its journal
+ * (`services/run/jobs/resume.js`, through `ChatHost`): the transcript up to
+ * the last model call, the calls of that call's answer reused, run again or,
+ * for a call that may have changed something and has no result, not repeated
+ * (the run ends and says so). An answer that was stored already only needs
+ * the job's end.
+ *
+ * Stopped for a shutdown, a job that can be resumed is put back for the next
+ * process (`{ release: true }`): the turn stores no answer, its journal stays
+ * open and is on disk, and the chat stays claimed for it.
+ *
  * @param {Object} params - What the executor hands a host (`recipes.js`)
+ * @param {{attempt: number, reason: string}} [params.resume] - Picked up after a restart
  * @returns {Promise<Object>} The job outcome
  */
-export async function executeChatTurnJob({ head, principal, signal }) {
+export async function executeChatTurnJob({ head, principal, signal, resume = null }) {
   const { recipe, runId } = head;
   const chatId = recipe.chatId;
   const local = localTurns.get(runId) || null;
   localTurns.delete(runId);
   const claims = getChatRunClaims();
-  const endClaim = endOnce(() => claims.end(chatId, runId, { reason: 'settled' }));
+  let released = false;
+  // Put back for the next process when the executor stops it for a shutdown.
+  const releaseOnAbort = () => head.resumable === true && signal.reason?.code === 'SHUTDOWN';
+  // A job put back keeps the chat's claim: the job is not over.
+  const endClaim = endOnce(() =>
+    released || releaseOnAbort() ? null : claims.end(chatId, runId, { reason: 'settled' })
+  );
+  const releaseJob = async () => {
+    released = true;
+    // What the turn recorded is on disk before the job says it can go on.
+    await runLog.flushRun(runId).catch(error =>
+      logger.warn('The journal of a chat turn put back was not written', {
+        component: COMPONENT,
+        chatId,
+        runId,
+        error: error.message
+      })
+    );
+    return { release: true };
+  };
   const user = local?.user ?? principal;
   const getLocalizedError =
     local?.getLocalizedError ?? defaults.getLocalizedError ?? (async key => key);
@@ -1073,6 +1109,11 @@ export async function executeChatTurnJob({ head, principal, signal }) {
   try {
     const repository = getChatRepository();
     const chat = await repository.getChat(chatId);
+    // Picked up after a restart, and its answer was stored before the process
+    // stopped: only the job's end was missing.
+    if (resume && chat && answerOfRun((await repository.getMessages(chatId)).messages, runId)) {
+      return { state: 'done', code: 'DONE' };
+    }
     const question = chat ? await findQuestion(repository, chatId, runId) : null;
     if (!question) {
       outcome = { status: 'failed', told: false, error: { code: 'QUESTION_MISSING' } };
@@ -1093,7 +1134,10 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       client: local?.client,
       app
     });
-    if (stopped.signal.aborted) return await stoppedBeforeRun(chatId, runId, signal, local);
+    if (stopped.signal.aborted) {
+      if (releaseOnAbort()) return releaseJob();
+      return await stoppedBeforeRun(chatId, runId, signal, local);
+    }
     const prepared = await prepareTurn(request, {
       user,
       getLocalizedError,
@@ -1109,7 +1153,10 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       if (local) local.reject(refusalError(refusal));
       return { state: 'failed', code: refusal.code || 'RUN_FAILED' };
     }
-    if (stopped.signal.aborted) return await stoppedBeforeRun(chatId, runId, signal, local);
+    if (stopped.signal.aborted) {
+      if (releaseOnAbort()) return releaseJob();
+      return await stoppedBeforeRun(chatId, runId, signal, local);
+    }
     outcome = await runPreparedTurn(prepared.turn, {
       sink: local?.sink ?? null,
       chatService: local?.chatService ?? defaults.chatService ?? (await defaultChatService()),
@@ -1118,11 +1165,17 @@ export async function executeChatTurnJob({ head, principal, signal }) {
       jobRunId: runId,
       endClaim,
       abortSignal: stopped.signal,
+      releaseOnAbort,
+      ...(resume ? { restartResume: { attempt: resume.attempt, reason: resume.reason } } : {}),
       leftover: {
         settleClarifications:
           local?.settleClarifications ?? defaults.settleClarifications ?? (async () => null)
       }
     });
+    if (outcome.status === 'ran' && outcome.result?.released) {
+      local?.resolve(outcome);
+      return await releaseJob();
+    }
     if (outcome.status !== 'ran') {
       // The turn ended before its run stored an answer: the question gets one.
       await answerFailed(chatId, runId, {
@@ -1133,6 +1186,7 @@ export async function executeChatTurnJob({ head, principal, signal }) {
     local?.resolve(outcome);
     return jobOutcomeOf(outcome);
   } catch (error) {
+    if (released) throw error;
     logger.error('A chat turn job failed', { component: COMPONENT, chatId, runId, error });
     await answerFailed(chatId, runId, { code: 'RUN_FAILED', message: 'The answer failed.' });
     if (local) local.reject(error);

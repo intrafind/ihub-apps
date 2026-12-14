@@ -82,6 +82,7 @@ Answers stored before the release, or while the switch was off, have no record. 
   "steers": [ {                                // messages the person sent while the answer was written
     "id": "…", "step": 2, "by": "…",             // read at this step; by: the sender as the ledger records them
     "sentAt": "…", "readAt": "…", "content": "sha256:…" } ],
+  "resumes": [ { "attempt": 2, "reason": "pickup", "at": "…" } ],  // continued after a restart
   "errors": [ { "step": 2, "code": "…", "message": "…" } ],
   "knowledge": [ { "projectId": "…", "mode": "loaded", "documents": 3 } ],
   "truncated": [ { "sha256": "…", "bytes": 20000000, "truncated": true } ],
@@ -97,7 +98,7 @@ Answers stored before the release, or while the switch was off, have no record. 
   The full list of call *n* is the list of call `from` followed by `append`. The first call of
   every answer lists the whole history again. Messages are as the ledger records them: a document
   stored as a chat file appears as its `<content … id text_sha256 chars/>` reference, a picture as
-  `{ fileId, sha256, bytes }` (see `services/loop/ledgerMessages.js`), and `files` lists those
+  `{ fileId, sha256, bytes, base64At }` (see `services/loop/ledgerMessages.js`), and `files` lists those
   references. System messages are the leading `role: "system"` entries. `messagesHash` is the hash
   `LLMClient` computed over the real messages when the call was made; it is copied, not recomputed.
 - A tool call is identified by its step and call id (providers reuse ids across steps). Its result
@@ -118,6 +119,12 @@ Answers stored before the release, or while the switch was off, have no record. 
   it. The message is in the calls' messages too, as the model read it (behind the `[steer]`
   marker). A message that was removed, dropped or sent as the next turn is not read in this
   answer and is not listed; one sent as the next turn is the question of the next answer.
+- `resumes` lists every time the run continued after a server restart, from the journal's
+  `run/resumed` events that carry an attempt: the attempt it continued as, why (`pickup`: its
+  process had stopped, or put it back at a shutdown) and when. The calls of the attempt before
+  are in `calls` and `toolCalls` too; a model call that was streaming when the process stopped
+  appears once more after the resume (see
+  [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart)).
 - `knowledge` is phase 1: which projects the turn reached and how. The passages themselves are in
   the system prompt.
 - `content` maps every `sha256:` item the record names to the answer whose pack holds it (for a

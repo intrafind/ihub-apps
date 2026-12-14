@@ -582,6 +582,25 @@ export async function materializeAssistantTurn(params) {
 }
 
 /**
+ * The marker of an answer continued after a server restart, as the stored
+ * message keeps it (`{ attempt, reason, at }`), or nothing.
+ *
+ * @param {Object} [summary]
+ * @returns {{resumedAfterRestart?: {attempt: number, reason: string|null, at: string}}}
+ */
+function resumeMarkerOf(summary) {
+  const marker = summary?.resumedAfterRestart;
+  if (!marker || !Number.isInteger(marker.attempt) || typeof marker.at !== 'string') return {};
+  return {
+    resumedAfterRestart: {
+      attempt: marker.attempt,
+      reason: typeof marker.reason === 'string' ? marker.reason : null,
+      at: marker.at
+    }
+  };
+}
+
+/**
  * {@link materializeAssistantTurn}, reporting what happened rather than only
  * the stored message — for a caller that has to tell "somebody else answered
  * this run" from "the answer could not be written" (`chatRecovery.js`).
@@ -765,7 +784,8 @@ export async function settleAssistantTurn({
             ...(activity ? { activity } : {}),
             ...(sources ? { sources } : {}),
             ...(summary?.provenance ? { provenance: summary.provenance } : {}),
-            ...(answerBasis ? { answerBasis } : {})
+            ...(answerBasis ? { answerBasis } : {}),
+            ...resumeMarkerOf(summary)
           },
           // The end of the transcript for an ordinary turn, and the position
           // right after this run's own question for a superseded one.
