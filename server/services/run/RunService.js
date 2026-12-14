@@ -44,7 +44,10 @@
  * Every run runs inside the scope of its ids (`utils/runScope.js`): the log
  * lines and model-call spans written for it carry `runId`, `parentRunId`,
  * `kind`, `principalId`, `agentId`, `chatId` and `modelId`, and the gauge
- * `ihub.runs.active` counts it by kind and model while it runs.
+ * `ihub.runs.active` counts it by kind and model while it runs. Its model
+ * calls are recorded with where they came from (`usage/usageAttribution.js`):
+ * `interactive` for a person's run, `scheduled` for a scheduled run,
+ * `sub-agent` for a run nested in another; the agent and the scheduled task.
  *
  * @module services/run/RunService
  */
@@ -62,6 +65,7 @@ import {
 } from '../chat/chatTurnPolicies.js';
 import { registerRunObservers } from '../../telemetry/metrics.js';
 import { withRunScope } from '../../utils/runScope.js';
+import { usageAttributionOfRun, withUsageAttribution } from '../usage/usageAttribution.js';
 import { markInteractiveTools } from '../loop/seams/index.js';
 import { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { createPageReadGate, resolveMaxPageReads } from '../chat/pageReadLimit.js';
@@ -176,6 +180,22 @@ function runScopeOf({ runId, kind, context, chatId, model }) {
     chatId,
     modelId: model?.id
   };
+}
+
+/**
+ * Run `fn` inside the scopes of a run: its ids for the log lines and spans
+ * (`utils/runScope.js`), and where its model calls came from for the usage
+ * records (`usage/usageAttribution.js`: the origin, the agent and the
+ * scheduled task of the run context).
+ *
+ * @template T
+ * @param {Object} ids - {@link runScopeOf}
+ * @param {Readonly<Object>} run - the run context
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function withRunScopes(ids, run, fn) {
+  return withUsageAttribution(usageAttributionOfRun(run), () => withRunScope(ids, fn));
 }
 
 /**
@@ -543,8 +563,9 @@ export class RunService {
     // The gauge names the model as the inference metrics do: the id sent to
     // the provider, or the config id for a model without one.
     const release = trackActiveRun('subagent', model?.modelId || model?.id);
-    const result = await withRunScope(
+    const result = await withRunScopes(
       runScopeOf({ runId, kind: 'subagent', context, chatId, model }),
+      run,
       () =>
         svc.agentLoop.run({
           runId,
@@ -719,8 +740,9 @@ export class RunService {
     });
     const release = trackActiveRun('chat', model.modelId || model.id);
     try {
-      const result = await withRunScope(
+      const result = await withRunScopes(
         runScopeOf({ runId, kind: 'chat', context, chatId: turn.chatId, model }),
+        run,
         () =>
           svc.agentLoop.run({
             runId,

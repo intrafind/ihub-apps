@@ -26,7 +26,9 @@ jest.unstable_mockModule('../../services/mcp/appInvoker.js', () => ({
 jest.unstable_mockModule('../../featureRegistry.js', () => ({
   requireFeature: () => (_req, _res, next) => next(),
   // The projects settings behind the MCP permissions ask for it.
-  isFeatureEnabled: () => true
+  isFeatureEnabled: () => true,
+  // Config modules loaded on the run path validate feature ids against it.
+  FEATURE_IDS: []
 }));
 jest.unstable_mockModule('../../configCache.js', () => ({
   default: {

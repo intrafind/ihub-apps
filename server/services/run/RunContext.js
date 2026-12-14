@@ -24,7 +24,14 @@
  * | `integrationGrant` | the installation ids the run may reach, or `null` for what the principal's groups grant |
  * | `approvalRoute` | who answers an approval: `person` (the person in the chat), `owner` (the owner of a scheduled task, later: the run waits), or `deny` where nobody can |
  * | `budget` | limits of the run (`maxToolRounds`, `maxWallClockMs`, `timeoutMs`) |
- * | `taint` | whether untrusted content woke the run; always `false` until the trust rules land |
+ * | `taint` | whether the run read untrusted content: true from the step after a tool flagged `untrustedInput` returned (`utils/toolApproval.js` `resolveUntrustedInput`), or from the start for a run started from a tainted one; never false again |
+ *
+ * `taint` is the one field that is not frozen data: it is a getter over the
+ * run's own state, which only the tool runner sets ({@link markRunTainted})
+ * and which never goes back to false. A context derived from it
+ * ({@link withToolGrant}) is the same run and reads the same state; a run
+ * started from it ({@link childRunContext}) starts with the value it has
+ * then. Writing `taint` throws like writing any other field.
  *
  * What the principal carries for the code a run reaches (the request builder,
  * the tools) is derived from these fields here and nowhere else: a scheduled
@@ -69,6 +76,17 @@ export class RunContextError extends Error {
 
 /** The contexts this module built: only these pass {@link isRunContext}. */
 const built = new WeakSet();
+
+/**
+ * The mutable state of each run, by context: `{ taint, frameDelimiter }`.
+ * Contexts of the same run share one state object.
+ *
+ * @type {WeakMap<Object, {taint: boolean, frameDelimiter: string|null}>}
+ */
+const runStates = new WeakMap();
+
+/** A fresh run state. */
+const newRunState = taint => ({ taint: taint === true, frameDelimiter: null });
 
 /** Sets that are sealed: their `add`, `delete` and `clear` throw. */
 const sealedSets = new WeakSet();
@@ -197,23 +215,34 @@ const idList = (value, field) => {
  * @returns {Readonly<Object>} the context
  * @throws {RunContextError} a principal without resolved permissions, or an unknown value
  */
-export function createRunContext({
-  principal,
-  principalType,
-  origin = 'person',
-  schedule = null,
-  actor,
-  agentId = null,
-  agentVersion = null,
-  runId = null,
-  parentRunId = null,
-  depth = 0,
-  toolGrant = null,
-  integrationGrant = null,
-  approvalRoute,
-  budget = {},
-  taint = false
-} = {}) {
+export function createRunContext(params = {}) {
+  return buildContext(params, newRunState(params?.taint));
+}
+
+/**
+ * {@link createRunContext} with the run state it reads `taint` from.
+ *
+ * @private
+ */
+function buildContext(
+  {
+    principal,
+    principalType,
+    origin = 'person',
+    schedule = null,
+    actor,
+    agentId = null,
+    agentVersion = null,
+    runId = null,
+    parentRunId = null,
+    depth = 0,
+    toolGrant = null,
+    integrationGrant = null,
+    approvalRoute,
+    budget = {}
+  } = {},
+  state
+) {
   if (!principal?.permissions || typeof principal.permissions !== 'object') {
     throw new RunContextError(
       RUN_CONTEXT_ERROR_CODES.PRINCIPAL_UNRESOLVED,
@@ -239,7 +268,7 @@ export function createRunContext({
   if (!APPROVAL_ROUTES.includes(route)) {
     throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, `Unknown approval route: ${route}`);
   }
-  const context = frozenCopy({
+  const data = {
     principal: principalWithRunFlags(principal, { schedule: scheduled }),
     principalType: type,
     actor: actor ?? { kind: origin === 'person' ? type : origin, id: String(principal.id ?? '') },
@@ -254,9 +283,16 @@ export function createRunContext({
     toolGrant: idList(toolGrant, 'toolGrant'),
     integrationGrant: idList(integrationGrant, 'integrationGrant'),
     approvalRoute: route,
-    budget: budget && typeof budget === 'object' ? budget : {},
-    taint: taint === true
+    budget: budget && typeof budget === 'object' ? budget : {}
+  };
+  const context = {};
+  for (const [key, value] of Object.entries(data)) context[key] = frozenCopy(value);
+  Object.defineProperty(context, 'taint', {
+    enumerable: true,
+    get: () => state.taint
   });
+  Object.freeze(context);
+  runStates.set(context, state);
   built.add(context);
   return context;
 }
@@ -272,14 +308,84 @@ export function isRunContext(value) {
   return Boolean(value && typeof value === 'object' && built.has(value));
 }
 
-/** The fields {@link createRunContext} takes, read from a context. */
+/** The fields {@link createRunContext} takes, read from a context (`taint` is its state's). */
 function fieldsOf(context) {
-  const { unattended: _unattended, ...fields } = context;
+  const { unattended: _unattended, taint: _taint, ...fields } = context;
   return fields;
+}
+
+const assertContext = context => {
+  if (!isRunContext(context)) {
+    throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, 'Not a run context');
+  }
+};
+
+/**
+ * Mark the run tainted: it read content from outside iHub's control. From
+ * now on `taint` reads true on every context of the run, and it never goes
+ * back. Only the tool runner calls this (`ToolRunner.js`, once a tool flagged
+ * `untrustedInput` returned); `server/tests/architecture/trustRules.test.js`
+ * fails for any other caller.
+ *
+ * @param {Readonly<Object>} context - a run context
+ * @returns {boolean} whether the run was clean before
+ */
+export function markRunTainted(context) {
+  assertContext(context);
+  const state = runStates.get(context);
+  const wasClean = state.taint !== true;
+  state.taint = true;
+  return wasClean;
+}
+
+/**
+ * The delimiter of the data frames of a run (`assemble/dataFrame.js`):
+ * random, made the first time it is asked for and the same for the whole
+ * run, so text stored elsewhere cannot know it.
+ *
+ * @param {Readonly<Object>} context - a run context
+ * @param {() => string} mint - makes a new delimiter
+ * @returns {string}
+ */
+export function frameDelimiterOf(context, mint) {
+  assertContext(context);
+  const state = runStates.get(context);
+  state.frameDelimiter ??= mint();
+  return state.frameDelimiter;
+}
+
+/**
+ * The context of a run that a run starts (a sub-agent): the same principal,
+ * origin and approval route, nested one deeper under the run, and tainted if
+ * the run is tainted now. A later taint of either run does not reach the
+ * other: each has its own state.
+ *
+ * @param {Readonly<Object>} parent - a run context with its `runId`
+ * @param {Object} [fields]
+ * @param {Iterable<string>|null} [fields.toolGrant]
+ * @param {Iterable<string>|null} [fields.integrationGrant]
+ * @param {Object} [fields.budget]
+ * @returns {Readonly<Object>}
+ * @throws {RunContextError} deeper than {@link MAX_RUN_DEPTH}
+ */
+export function childRunContext(parent, { toolGrant = null, integrationGrant, budget } = {}) {
+  assertContext(parent);
+  const fields = fieldsOf(parent);
+  return createRunContext({
+    ...fields,
+    runId: null,
+    parentRunId: parent.runId,
+    depth: parent.depth + 1,
+    toolGrant,
+    integrationGrant: integrationGrant === undefined ? fields.integrationGrant : integrationGrant,
+    budget: budget === undefined ? fields.budget : budget,
+    taint: parent.taint
+  });
 }
 
 /**
  * The same context with another tool grant and, when given, the run's own id.
+ * It is the same run: a taint of one reads on the other.
  *
  * @param {Object} context - a run context
  * @param {Iterable<string>} toolIds
@@ -288,14 +394,12 @@ function fieldsOf(context) {
  * @returns {Readonly<Object>}
  */
 export function withToolGrant(context, toolIds, { runId } = {}) {
-  if (!isRunContext(context)) {
-    throw new RunContextError(RUN_CONTEXT_ERROR_CODES.INVALID, 'Not a run context');
-  }
-  return createRunContext({
-    ...fieldsOf(context),
-    toolGrant: toolIds,
-    runId: runId ?? context.runId
-  });
+  assertContext(context);
+  // The same run: the new context reads the run's state, its taint included.
+  return buildContext(
+    { ...fieldsOf(context), toolGrant: toolIds, runId: runId ?? context.runId },
+    runStates.get(context)
+  );
 }
 
 export default createRunContext;

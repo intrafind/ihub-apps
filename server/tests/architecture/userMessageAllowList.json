@@ -1,0 +1,257 @@
+{
+  "description": "Every file of the server that builds a role 'user' message outside server/services/run/assemble/ and server/services/loop/steering.js, with the reason. The whole server is scanned (not only the run and the loop), so a later producer of an event that is not a person's (a sub-agent's report, a follow-up, a webhook trigger, a handoff, wherever its code lives) that builds a user message by hand fails the guard: such an event enters a run through assemble/dataFrame.js (#3785). server/tests/architecture/trustRules.test.js fails for a file that is not listed and for a listed file that no longer does it.",
+  "entries": [
+    {
+      "path": "adapters/anthropic.js",
+      "rules": ["role user"],
+      "reason": "A provider adapter: it translates messages a caller already assembled into the provider's wire format, where tool results travel in a user-role message; it adds no text of its own and decides no one's voice.",
+      "removal": null
+    },
+    {
+      "path": "adapters/bedrock.js",
+      "rules": ["role user"],
+      "reason": "A provider adapter: it translates messages a caller already assembled into the provider's wire format, where tool results travel in a user-role message; it adds no text of its own and decides no one's voice. It also puts an empty user turn first where the provider requires one.",
+      "removal": null
+    },
+    {
+      "path": "adapters/google.js",
+      "rules": ["role user"],
+      "reason": "A provider adapter: it translates messages a caller already assembled into the provider's wire format, where tool results travel in a user-role message; it adds no text of its own and decides no one's voice.",
+      "removal": null
+    },
+    {
+      "path": "adapters/toolCalling/AnthropicConverter.js",
+      "rules": ["role user"],
+      "reason": "A provider adapter: it translates messages a caller already assembled into the provider's wire format, where tool results travel in a user-role message; it adds no text of its own and decides no one's voice.",
+      "removal": null
+    },
+    {
+      "path": "adapters/toolCalling/GoogleConverter.js",
+      "rules": ["role user"],
+      "reason": "A provider adapter: it translates messages a caller already assembled into the provider's wire format, where tool results travel in a user-role message; it adds no text of its own and decides no one's voice.",
+      "removal": null
+    },
+    {
+      "path": "agents/runtime/titleGenerator.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the run's request is quoted as the source of a title.",
+      "removal": null
+    },
+    {
+      "path": "routes/admin/models.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the admin's model test sends a fixed test message.",
+      "removal": null
+    },
+    {
+      "path": "routes/admin/translate.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the admin's translation request, with the text the admin sent to translate.",
+      "removal": null
+    },
+    {
+      "path": "routes/chat/sessionRoutes.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the model test of the chat routes sends a fixed greeting.",
+      "removal": null
+    },
+    {
+      "path": "routes/magicPromptRoutes.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the prompt the person typed and asked to improve.",
+      "removal": null
+    },
+    {
+      "path": "services/PromptService.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); it renders the app's prompt template around the person's message.",
+      "removal": null
+    },
+    {
+      "path": "services/a2a/A2aAgentConnection.js",
+      "rules": ["role user"],
+      "reason": "The outbound A2A protocol message to a remote agent (role is the A2A protocol field); it is not a message of a run's transcript.",
+      "removal": null
+    },
+    {
+      "path": "services/appGeneratorBrief.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the app builder's brief from the description the person typed.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatConnectResume.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); a resume after a connect puts the paused turn's stored question back when the messages lack it.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatMaterializer.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); it stores the person's message of the turn.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatSteering.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); it stores a steer the person sent, as it was applied.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatTitles.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the chat title is asked for with the first exchange quoted between fixed delimiters.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatToolApproval.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); a continuation after an approval puts the paused turn's stored question back; the context wrap-up nudge is fixed text marked _nudge.",
+      "removal": null
+    },
+    {
+      "path": "services/chat/chatTurnStart.js",
+      "rules": ["role user"],
+      "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); it builds the turn's prompt message, the stored question of a connect resume, and the next turn from a person's leftover messages.",
+      "removal": null
+    },
+    {
+      "path": "services/inference/conversations.js",
+      "rules": ["role user"],
+      "reason": "The /v1 inference API's assembly of the conversation its authenticated caller sent (origin person); it hydrates the files of the caller's own message.",
+      "removal": null
+    },
+    {
+      "path": "services/inference/inputContent.js",
+      "rules": ["role user"],
+      "reason": "The /v1 inference API's rendering of the input its authenticated caller sent (origin person) into model messages.",
+      "removal": null
+    },
+    {
+      "path": "services/inference/plainTurn.js",
+      "rules": ["role user"],
+      "reason": "The structured-output retry of the /v1 inference API: fixed text of the platform naming the schema errors of the previous attempt.",
+      "removal": null
+    },
+    {
+      "path": "services/loop/findingsDigest.js",
+      "rules": ["role user"],
+      "reason": "The findings digest is a separate model call of the loop with its own fixed prompt; it is not a message of the run's transcript, and the findings it digests enter that prompt as quoted tool results.",
+      "removal": null
+    },
+    {
+      "path": "services/loop/nudges.js",
+      "rules": ["role user"],
+      "reason": "The wrap-up nudges are fixed text of the loop itself (budget and step limits), marked _nudge; no outside content and no person's text reaches them.",
+      "removal": null
+    },
+    {
+      "path": "services/mcp/McpServerService.js",
+      "rules": ["role user"],
+      "reason": "The MCP tools/call of an app: the input its authenticated caller sent (origin person, docs/agent-loop.md), handed to the file intake with the files of that call.",
+      "removal": null
+    },
+    {
+      "path": "services/mcp/a2aHandler.js",
+      "rules": ["role user"],
+      "reason": "Inbound A2A: the message its authenticated caller sent (origin person, docs/agent-loop.md), as the app's turn and as the A2A task's stored message.",
+      "removal": null
+    },
+    {
+      "path": "services/mcp/appInvoker.js",
+      "rules": ["role user"],
+      "reason": "The MCP tools/call of an app: the message its authenticated caller sent (origin person, docs/agent-loop.md) is the app turn's question.",
+      "removal": null
+    },
+    {
+      "path": "services/ocr/pageRecognition.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; OCR of a page image with the configured recognition prompt.",
+      "removal": null
+    },
+    {
+      "path": "services/provenance/watermark/selfTest.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the watermark self-test sends a fixed prompt.",
+      "removal": null
+    },
+    {
+      "path": "services/scheduler/tasks/memoryComposer.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the task memory composer, after the scheduled run, with the task's own fields.",
+      "removal": null
+    },
+    {
+      "path": "services/scheduler/tasks/taskExecution.js",
+      "rules": ["role user"],
+      "reason": "A scheduled run's first message is the task's instructions, which its owner wrote (the run's origin is schedule); a continuation adds fixed text naming who approved the paused tool.",
+      "removal": null
+    },
+    {
+      "path": "services/userApps/UserAppRepository.js",
+      "rules": ["role user"],
+      "reason": "Not a message: the role of a member of a shared app ('user' after an editor is demoted).",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/ContextSummarizer.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the summary of earlier workflow node results.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/executors/PlannerNodeExecutor.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's prompt from the workflow's configuration and its variables.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/executors/PromptNodeExecutor.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's prompt from the workflow's configuration, its variables and its files.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/executors/QueryPlanNodeExecutor.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's query plan from the workflow's configuration and its input.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/executors/QuoteValidatorNodeExecutor.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's quote check from the workflow's configuration and its input.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/executors/VerifierNodeExecutor.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; a workflow node's verification of an output against the configured criteria.",
+      "removal": null
+    },
+    {
+      "path": "services/workflow/questionPause.js",
+      "rules": ["role user"],
+      "reason": "The answer a person gave to a workflow's question, behind fixed text and marked _steer (never _steerId).",
+      "removal": null
+    },
+    {
+      "path": "telemetry/contentCapture.js",
+      "rules": ["role user"],
+      "reason": "Not a message to a model: the opt-in OpenTelemetry content event names a plain string input with the semantic-convention role.",
+      "removal": null
+    },
+    {
+      "path": "tts/googleTtsProvider.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; text-to-speech of an answer's text; the provider's request shape requires a user role.",
+      "removal": null
+    },
+    {
+      "path": "utils/appUsageGuide.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the usage guide of an app from its configuration.",
+      "removal": null
+    }
+  ]
+}

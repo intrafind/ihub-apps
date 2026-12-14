@@ -68,6 +68,7 @@ import {
 import { normalizeUsage, mergeUsage, addUsage } from './llmUsage.js';
 import { mergeToolCallDeltas } from './toolCallMerge.js';
 import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
+import { currentUsageAttribution } from '../usage/usageAttribution.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
 import { raceAbort, abortError } from './abortRace.js';
 import { ledgerMessages } from './ledgerMessages.js';
@@ -778,7 +779,10 @@ export class LLMClient {
           errorCode: errorCodeOf(err),
           latencyMs: Date.now() - callStartedAt,
           ttftMs: firstChunkAt ? firstChunkAt - callStartedAt : null,
-          toolCalls
+          toolCalls,
+          // Where the work came from: the scope the call was made in
+          // (`usage/usageAttribution.js`), set by the run service and the scheduler.
+          ...currentUsageAttribution()
         });
       } catch {
         /* reporting must never break a call */

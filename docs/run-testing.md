@@ -140,6 +140,7 @@ Some values differ between two runs and say nothing about behaviour. `normalise.
 | Rule | Example |
 |---|---|
 | Ids are numbered by first appearance, so the same id in two places stays the same id | `chat-<id:1>` |
+| The run fields of a usage record (`agt`, `task`) are numbered after `result`, `storedMessage`, `evidence` and `httpResponse`, so an id they name first does not renumber those parts | `st-<id:10>` |
 | Timestamps and durations are replaced, also the time a paused run waited | `<ts>`, `<ms>` |
 | The date in the date sentence of the system prompt is replaced | `The current date is <date>.` |
 | `seq` and `rseq` are dropped, after a check that they increase: `seq` within one stream, `rseq` within one run | |

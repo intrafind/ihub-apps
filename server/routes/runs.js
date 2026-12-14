@@ -58,6 +58,7 @@ import { userAbortCause } from '../services/chat/abortCause.js';
 import { cancelChatWorkflow } from '../tools/workflowRunner.js';
 import logger from '../utils/logger.js';
 import { getChatEvidenceRepository } from '../services/chat/ChatEvidenceRepository.js';
+import { personEnvelope } from '../services/run/events/envelope.js';
 import {
   readEvidenceContent,
   readEvidenceRecord,
@@ -692,12 +693,22 @@ export default function registerRunRoutes(app) {
     // active loop it is recorded only, and the answer has no id.
     let id = null;
     if (steer) {
+      // A person's event: this route sets its origin, whatever the body held
+      // (the schema drops an `origin`, `taint` or `unattended` it is sent).
+      const envelope = personEnvelope({
+        type: 'steer',
+        chatId,
+        by: typeof by === 'string' ? by : null,
+        text: message,
+        createdAt: at
+      });
       const routed = await steerRun(runId, {
         ...steer,
         message,
         by,
         at,
-        chatId
+        chatId,
+        origin: envelope.origin
       });
       effect = routed ? `steer_${routed}` : null;
       id = routed ? steer.id : null;
