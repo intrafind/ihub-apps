@@ -7,17 +7,20 @@
     "retry": "Erneut versuchen",
     "sections": {
       "needsYou": "Wartet auf Sie",
-      "running": "Läuft"
+      "running": "Läuft",
+      "scheduled": "Geplant"
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
       "running": "Im Moment läuft nichts.",
-      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen."
+      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen.",
+      "scheduled": "Für die nächsten 24 Stunden ist nichts geplant."
     },
     "kinds": {
       "chat": "Chat-Antwort",
       "scheduled": "Geplante Aufgabe",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "followUp": "Wiedervorlage"
     },
     "untitled": {
       "chat": "Chat ohne Titel",
@@ -76,7 +79,8 @@
       "running_other": "{{count}} laufen"
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
-    "subAgents_other": "{{count}} Sub-Agenten arbeiten"
+    "subAgents_other": "{{count}} Sub-Agenten arbeiten",
+    "allScheduled": "Alle geplanten Aufgaben"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -504,6 +508,21 @@
       "stopWith_other": "Antwort und {{count}} Sub-Agenten stoppen",
       "stopped_one": "Die Antwort und {{count}} Sub-Agent werden gestoppt.",
       "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt."
+    },
+    "followUp": {
+      "chip": "Wiedervorlage {{when}}",
+      "today": "heute {{time}}",
+      "tomorrow": "morgen {{time}}",
+      "cancelNamed": "Wiedervorlage {{when}} abbrechen",
+      "writtenBy": "Von $t(product.nameShort) geschrieben",
+      "cancelsOnMessage": "Entfällt, wenn Sie vorher schreiben",
+      "listLabel": "Wiedervorlagen in diesem Chat",
+      "showAll": "{{count}} Wiedervorlagen · Alle anzeigen",
+      "showLess": "Weniger anzeigen"
+    },
+    "wake": {
+      "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
+      "other": "Von selbst gestartet, ohne neue Nachricht"
     }
   },
   "websearch": {

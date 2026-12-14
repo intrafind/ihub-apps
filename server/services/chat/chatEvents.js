@@ -35,9 +35,11 @@ function followUpReasonOf(claim, state) {
  * else an event carries is shown.
  *
  * @param {{event: Object, claim: Object|null, state: string}} entry
+ * @param {Object} [options]
+ * @param {boolean} [options.owner] - the reader owns the chat: a waiting follow-up offers `cancel`
  * @returns {Object}
  */
-export function eventView({ event, claim = null, state }) {
+export function eventView({ event, claim = null, state }, { owner = false } = {}) {
   const steer = event.type === 'steer';
   const followUp = event.type === 'followup';
   const notice = event.type === 'notice';
@@ -63,7 +65,9 @@ export function eventView({ event, claim = null, state }) {
           text: typeof event.payload?.text === 'string' ? event.payload.text : '',
           cancelOn: event.cancelOn ? [event.cancelOn] : [],
           ...(followUpRunIdOf(claim) ? { firedRunId: followUpRunIdOf(claim) } : {}),
-          ...(followUpReasonOf(claim, state) ? { reason: followUpReasonOf(claim, state) } : {})
+          ...(followUpReasonOf(claim, state) ? { reason: followUpReasonOf(claim, state) } : {}),
+          // What the reader may do with it: only the owner cancels, only while it waits.
+          actions: owner === true && state === 'pending' ? ['cancel'] : []
         }
       : {}),
     // A notice (`notify_user`) shows its text; `consumed`/`cancelled` once seen.
@@ -79,19 +83,27 @@ export function eventView({ event, claim = null, state }) {
  * @param {string} [params.state] - one of `EVENT_STATES`
  * @param {number} params.limit
  * @param {string} [params.cursor]
+ * @param {boolean} [params.owner] - the reader owns the chat
  * @param {Object} [deps]
  * @param {Object} [deps.queue]
  * @returns {Promise<{items: Object[], nextCursor: string|null}>}
  * @throws {ServiceError} `BAD_REQUEST` for an unknown state
  */
-export async function eventsOfChat(chatId, { state, limit, cursor }, { queue } = {}) {
+export async function eventsOfChat(
+  chatId,
+  { state, limit, cursor, owner = false },
+  { queue } = {}
+) {
   if (state !== undefined && !EVENT_STATES.includes(state)) {
     throw new ServiceError('BAD_REQUEST', `state must be one of: ${EVENT_STATES.join(', ')}`);
   }
   const store = queue || getEventQueue();
   if (!store.available) return { items: [], nextCursor: null };
   const page = await store.page(chatId, { state, limit, cursor });
-  return { items: page.items.map(eventView), nextCursor: page.nextCursor };
+  return {
+    items: page.items.map(entry => eventView(entry, { owner })),
+    nextCursor: page.nextCursor
+  };
 }
 
 /**

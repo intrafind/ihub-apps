@@ -7,10 +7,14 @@
 Ask a chat to check something again later, and it does: "look again tomorrow at 9 whether the
 ticket was closed" gets an answer in the same chat at 9, without you.
 
-- iHub answers with the whole conversation, as if you had asked at that time.
+- A chip above the message field shows the follow-up. Open it to see the time and what iHub will
+  do; **×** cancels it.
+- iHub answers with the whole conversation. A line above the answer says which follow-up started it.
 - When you write in the chat first, a follow-up that waits for your reply is cancelled.
 - The later answer can send you a short notice, with a link to the chat.
-- Only users whose groups allow **Unattended work** get it, and only in a saved chat.
+- **Activity** lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
+- **Unattended work** now also covers follow-ups: only users whose groups allow it get them, and
+  only in a saved chat.
 - Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
   `GET /api/admin/follow-ups`.
 

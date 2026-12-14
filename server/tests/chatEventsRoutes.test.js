@@ -217,7 +217,7 @@ describe('a follow-up of a chat', () => {
     return { chatId, event };
   }
 
-  it('is listed with its stored prompt, due time and what cancels it', async () => {
+  it("is listed with its stored prompt, due time, what cancels it and the owner's cancel", async () => {
     const { chatId, event } = await chatWithFollowUp();
     const res = await drive(listHandlers, { params: { chatId }, query: {}, user: ADA });
     assert.deepEqual(res.body.items, [
@@ -229,7 +229,8 @@ describe('a follow-up of a chat', () => {
         createdAt: event.createdAt,
         dueAt: '2026-12-15T08:00:00.000Z',
         text: 'Check the ticket again.',
-        cancelOn: ['user_message']
+        cancelOn: ['user_message'],
+        actions: ['cancel']
       }
     ]);
   });

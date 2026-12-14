@@ -13,6 +13,7 @@ import { scratchDocuments } from '../helpers/testStorage.js';
 import { createRecordSeal } from '../../services/run/jobs/jobSeal.js';
 import { EVENT_SEAL_INFO, EventQueue } from '../../services/run/events/EventQueue.js';
 import { createRunContext } from '../../services/run/RunContext.js';
+import { eventView } from '../../services/chat/chatEvents.js';
 import {
   cancelFollowUp,
   cancelOnUserMessage,
@@ -108,6 +109,10 @@ describe('scheduling a follow-up', () => {
     assert.equal(entry.event.cancelOn, 'user_message');
     assert.equal(entry.event.payload.text, 'Check whether ticket IT-4711 was closed.');
     assert.equal(entry.event.payload.fields.scheduledByRun, 'chat-run-1');
+    // Only the chat's owner is offered the cancel, and only while it waits.
+    assert.deepEqual(eventView(entry, { owner: true }).actions, ['cancel']);
+    assert.deepEqual(eventView(entry).actions, []);
+    assert.deepEqual(eventView({ ...entry, state: 'cancelled' }, { owner: true }).actions, []);
   });
 
   it('stores a follow-up of a tainted run tainted', async () => {

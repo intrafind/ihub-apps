@@ -5,8 +5,9 @@ import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { useNow } from '../../tasks/hooks/useScheduledTasks';
+import { useCanCreateScheduledTasks, useNow } from '../../tasks/hooks/useScheduledTasks';
 import ActivityRow from '../components/ActivityRow';
+import ScheduledSection from '../components/ScheduledSection';
 import { markStopping, PAGE_POLL_MS, useMyActivity } from '../hooks/useMyActivity';
 import { rowTitle, rowsOf } from '../activityFormat';
 
@@ -64,6 +65,7 @@ export default function ActivityPage() {
   const announce = useAnnounce();
   const now = useNow(30_000);
   const { items, loaded, error, refresh } = useMyActivity({ pollMs: PAGE_POLL_MS });
+  const canUseTasks = useCanCreateScheduledTasks();
   const needsYou = rowsOf(items, 'needs_you');
   const running = rowsOf(items, 'running');
 
@@ -181,6 +183,8 @@ export default function ActivityPage() {
               testId="activity-running"
               rowProps={rowProps}
             />
+            {/* Work that has not started: follow-ups and the next task runs. */}
+            <ScheduledSection showTasksLink={canUseTasks} />
           </>
         )}
       </div>
