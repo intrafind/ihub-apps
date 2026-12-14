@@ -265,11 +265,13 @@ describe('extraction in worker threads', () => {
   });
 
   it('replaces a thread that crashed', async () => {
-    // A heap limit too small for the extractors makes the thread die with an
-    // out-of-memory error, as a pathological file would.
-    configureExtractionPool({ ...SETTINGS, threads: 1, memoryMb: 8 });
+    // A heap limit too small for the workbook makes the thread die with an
+    // out-of-memory error, as a pathological file would. 32 MB keeps the
+    // young generation (a quarter) in proportion, as every real cap does; at
+    // 8 MB V8 once aborted the whole test process instead (#3879).
+    configureExtractionPool({ ...SETTINGS, threads: 1, memoryMb: 32 });
     await shutdownExtractionPool();
-    configureExtractionPool({ ...SETTINGS, threads: 1, memoryMb: 8 });
+    configureExtractionPool({ ...SETTINGS, threads: 1, memoryMb: 32 });
     const error = await extractText({ bytes: bigXlsx(2000), name: 'big.xlsx' }).catch(e => e);
     assert.ok(error instanceof ExtractionError, String(error));
     assert.equal(error.code, 'EXTRACTION_FAILED');
