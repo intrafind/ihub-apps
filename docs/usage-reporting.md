@@ -81,13 +81,13 @@ who a record names. It applies to records written from then on.
 
 | Mode | User | Conversation | Scheduled task, agent |
 | --- | --- | --- | --- |
-| `pseudonymous` (default) | The conversation (each conversation counts as a user) | As is | As is |
+| `pseudonymous` (default) | The conversation (each conversation counts as a user) | As is | `task_…` / `agt_…` fingerprint |
 | `anonymous` | `usr_…` fingerprint of the user id — one person is one user | `conv_…` fingerprint | `task_…` / `agt_…` fingerprint |
 | `identified` | The user id | As is | As is |
 
-Every run of a scheduled task has its own conversation, so in `pseudonymous` mode the plain task id
-links the runs of one task (and so of its owner) across conversations, and the scheduled task's
-admin page names its owner. Fingerprints are one-way SHA-256 hashes with a server-side pepper
+A scheduled task's admin page names its owner, so a plain task id would name the person behind its
+runs. That is why only `identified` mode keeps task and agent ids as they are. A fingerprint still
+groups the runs of one task in the reports, without naming the task. Fingerprints are one-way SHA-256 hashes with a server-side pepper
 (`contents/.usage-pepper`); a task or agent fingerprint has its own prefix, so it is never read as a
 user.
 "Active users" and the user breakdown count people in `anonymous` and `identified` mode, and
