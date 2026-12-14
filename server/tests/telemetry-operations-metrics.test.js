@@ -20,6 +20,8 @@ import {
   recordToolDuration,
   recordTurn,
   recordUserCleanup,
+  recordRunJobEvent,
+  recordRunJobSweep,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -134,6 +136,28 @@ describe('closed label sets', () => {
     expect(fake.recorded['ihub.user_cleanup.duration'].map(([value]) => value)).toEqual([3, 1]);
     for (const labels of labelsOf('ihub.user_cleanup.runs')) {
       for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('the run executor records events by a closed set and the kind of run, never a run or user', () => {
+    recordRunJobEvent('admitted', 'scheduled');
+    recordRunJobEvent('interrupted', 'scheduled');
+    recordRunJobEvent('st-1.r2', 'ada');
+    recordRunJobSweep('ok', 0.2);
+    recordRunJobSweep('alice', 0.1);
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'admitted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'interrupted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'other', 'run.kind': 'other' }
+    ]);
+    expect(labelsOf('ihub.run_job.sweep.duration')).toEqual([
+      { 'ihub.run_job.sweep.outcome': 'ok' },
+      { 'ihub.run_job.sweep.outcome': 'other' }
+    ]);
+    for (const name of ['ihub.run_job.events', 'ihub.run_job.sweep.duration']) {
+      for (const labels of labelsOf(name)) {
+        for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+      }
     }
   });
 

@@ -105,3 +105,26 @@ describe('docs/usage-limits.md: All run limits', () => {
     }
   });
 });
+
+describe('docs/releases/next: a run limit to change', () => {
+  const RELEASES = path.resolve(path.dirname(DOC), 'releases/next');
+  const UI_PATH = 'Admin → Usage Reports → Limits & quotas → Run limits';
+  const names = new Set(RUN_LIMIT_FIELDS.map(field => field.key.split('.').pop()));
+
+  it('is named after the UI path where it is edited', () => {
+    for (const file of fs.readdirSync(RELEASES).filter(name => name.endsWith('.md'))) {
+      const text = fs.readFileSync(path.join(RELEASES, file), 'utf8');
+      for (const paragraph of text.split(/\n\s*\n/)) {
+        if (!paragraph.startsWith('**What to do:**')) continue;
+        const keys = [...paragraph.matchAll(/`([\w.]+)`/g)]
+          .map(match => match[1].split('.').pop())
+          .filter(name => names.has(name));
+        if (keys.length === 0) continue;
+        assert.ok(
+          paragraph.replace(/\s+/g, ' ').includes(UI_PATH),
+          `${file}: "What to do" names ${keys.join(', ')} without "${UI_PATH}"`
+        );
+      }
+    }
+  });
+});

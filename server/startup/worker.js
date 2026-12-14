@@ -558,6 +558,44 @@ async function recoverWorkflowsAndStartScheduler() {
     });
   }
 
+  // The run executor: admits, claims and runs jobs (scheduled runs today) in
+  // this process, and settles what a process that ended left. Before the
+  // scheduler, which hands it the runs that are due.
+  try {
+    const { initRunExecutor } = await import('../services/run/jobs/RunExecutor.js');
+    initRunExecutor();
+  } catch (error) {
+    logger.error({
+      component: 'Server',
+      message: `Run executor failed to start: ${error.message}`
+    });
+  }
+  // A start that overrode the check of the boot record (IHUB_FORCE_BOOT=1)
+  // is audited once, by the first worker.
+  if (
+    process.env.IHUB_BOOT_FORCED === '1' &&
+    (!cluster.isWorker || process.env.WORKER_INDEX === '0')
+  ) {
+    try {
+      const { logAudit } = await import('../services/AuditLogService.js');
+      logAudit({
+        action: 'force_boot',
+        resource: 'server',
+        resourceId: process.env.BOOT_ID || 'unknown',
+        summary: 'The server started with IHUB_FORCE_BOOT=1 over the record of another start',
+        result: 'success',
+        source: 'system',
+        actor: { id: 'system', name: 'server start', groups: [], authenticated: false },
+        details: { bootId: process.env.BOOT_ID || null }
+      });
+    } catch (error) {
+      logger.warn({
+        component: 'Server',
+        message: `Could not audit a forced start: ${error.message}`
+      });
+    }
+  }
+
   // The scheduler: one ticker per worker, acting only on the scheduler-lock
   // owner. It fires workflow schedule triggers (read from the workflow config
   // on every tick, so edits apply without a restart) and users' scheduled

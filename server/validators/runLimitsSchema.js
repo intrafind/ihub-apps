@@ -29,6 +29,8 @@ import { z } from 'zod';
  * @property {'installation'|'user'|'run'|'chat'} scope - What the limit is counted over
  * @property {boolean} group - A group may lower it for its members (`runLimits`)
  * @property {boolean} enforced - Read by this version
+ * @property {boolean} [editable] - Edited in Admin → Usage Reports → Limits & quotas → Run limits;
+ *   the other enforced limits are set in `platform.json`
  */
 
 /** @type {ReadonlyArray<RunLimitField>} */
@@ -56,7 +58,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 1000],
       scope: 'user',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'maxWaitingPerUser',
@@ -65,7 +67,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 1000],
       scope: 'user',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'maxAttempts',
@@ -83,7 +85,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [5000, 600000],
       scope: 'installation',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'takeoverMs',
@@ -92,7 +94,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [30000, 3600000],
       scope: 'installation',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'resumeMaxAgeMinutes',
@@ -110,7 +112,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 365],
       scope: 'user',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'maxGenerations',
@@ -137,7 +139,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 120],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'interactive.maxToolRounds',
@@ -146,7 +149,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 200],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'unattended.maxConcurrent',
@@ -155,7 +159,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 100],
       scope: 'installation',
       group: false,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'unattended.maxConcurrentPerUser',
@@ -164,7 +169,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 100],
       scope: 'user',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'unattended.maxConcurrentPerModel',
@@ -172,7 +178,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 100],
       scope: 'installation',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'unattended.maxWallClockMinutes',
@@ -181,7 +187,8 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 30],
       scope: 'run',
       group: true,
-      enforced: true
+      enforced: true,
+      editable: true
     },
     {
       key: 'subAgents.maxPerRun',

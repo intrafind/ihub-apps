@@ -101,6 +101,8 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   TASK_LIMIT_REACHED: 409,
   TASK_DISABLED: 409,
   RUN_IN_PROGRESS: 409,
+  /** The principal has as many runs queued and running as `platform.runs.maxQueuedPerUser` allows. */
+  RUN_QUEUE_FULL: 429,
   RUN_NOT_ACTIVE: 409,
   NO_PENDING_APPROVAL: 409,
   APPROVAL_FAILED: 409,

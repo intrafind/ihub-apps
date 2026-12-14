@@ -479,7 +479,9 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   /** `<scope(runId)>__<scope(runId)>`: the evidence pack of one run. */
   'run-evidence-content': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
-  'run-claims': 1
+  'run-claims': 1,
+  /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */
+  'run-admission': 1
 });
 
 /**

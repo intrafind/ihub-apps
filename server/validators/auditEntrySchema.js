@@ -35,13 +35,16 @@ export const auditActions = [
   'request',
   'requestDecision',
   // A stored record that failed its integrity check (a run job, `runJob`).
-  'verify'
+  'verify',
+  // A server start that overrode the check of the boot record (`IHUB_FORCE_BOOT=1`).
+  'force_boot'
 ];
 
 export const auditResults = ['success', 'failure'];
 
 // `schedule`: what a scheduled run did with nobody there (a tool call it was refused).
-export const auditSources = ['web', 'mcp', 'api', 'admin', 'schedule'];
+// `system`: what the server did by itself (a forced start).
+export const auditSources = ['web', 'mcp', 'api', 'admin', 'schedule', 'system'];
 
 export const auditActorSchema = z.object({
   id: z.string().min(1),
