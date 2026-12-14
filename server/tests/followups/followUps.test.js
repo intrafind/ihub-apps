@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { scratchDocuments } from '../helpers/testStorage.js';
 import { createRecordSeal } from '../../services/run/jobs/jobSeal.js';
 import { EVENT_SEAL_INFO, EventQueue } from '../../services/run/events/EventQueue.js';
+import { createRunContext } from '../../services/run/RunContext.js';
 import {
   cancelFollowUp,
   cancelOnUserMessage,
@@ -26,7 +27,17 @@ const seal = createRecordSeal({
 
 const NOW = Date.parse('2026-12-14T10:00:00.000Z');
 const ADA = Object.freeze({ id: 'ada', permissions: { scheduledTasks: true } });
-const PERSON_RUN = Object.freeze({ runId: 'chat-run-1', origin: 'person', depth: 0, taint: false });
+/** A run context as the run service builds it; `taint` starts it tainted. */
+function runOf({ origin = 'person', ...fields } = {}) {
+  return createRunContext({
+    principal: ADA,
+    origin,
+    runId: 'chat-run-1',
+    ...(origin === 'schedule' ? { schedule: { taskId: 't', runId: 'r' } } : {}),
+    ...fields
+  });
+}
+const PERSON_RUN = runOf();
 
 let scratch;
 let queue;
@@ -100,25 +111,25 @@ describe('scheduling a follow-up', () => {
   });
 
   it('stores a follow-up of a tainted run tainted', async () => {
-    const result = await schedule({ run: { ...PERSON_RUN, taint: true } });
+    const result = await schedule({ run: runOf({ taint: true }) });
     assert.equal(result.tainted, true);
   });
 
   it('counts the generation up from the run that schedules it', async () => {
-    const result = await schedule({ run: { ...PERSON_RUN, origin: 'followup', generation: 2 } });
+    const result = await schedule({ run: runOf({ origin: 'followup', generation: 2 }) });
     assert.equal(result.error, undefined);
     const [entry] = await queue.entries(chats.get([...chats.keys()].at(-1)).id);
     assert.equal(entry.event.generation, 3);
   });
 
   it('refuses a chain longer than maxChainLength', async () => {
-    const result = await schedule({ run: { ...PERSON_RUN, origin: 'followup', generation: 3 } });
+    const result = await schedule({ run: runOf({ origin: 'followup', generation: 3 }) });
     assert.equal(result.code, 'FOLLOWUP_LIMIT_REACHED');
   });
 
   it('refuses a chain longer than maxChainLength when it is set lower', async () => {
     const result = await schedule(
-      { run: { ...PERSON_RUN, origin: 'followup', generation: 1 } },
+      { run: runOf({ origin: 'followup', generation: 1 }) },
       { platform: { followUps: { maxChainLength: 1 } } }
     );
     assert.equal(result.code, 'FOLLOWUP_LIMIT_REACHED');
@@ -153,13 +164,11 @@ describe('scheduling a follow-up', () => {
       ],
       ['an OAuth client', { user: { ...ADA, isOAuthClient: true } }, {}, 'PERMISSION_DENIED'],
       ['a scheduled run', { user: { ...ADA, scheduledRun: { taskId: 't' } } }, {}, 'NOT_AVAILABLE'],
-      ['a sub-agent', { run: { ...PERSON_RUN, depth: 1 } }, {}, 'NOT_AVAILABLE'],
-      [
-        'a run of a scheduled task',
-        { run: { ...PERSON_RUN, origin: 'schedule' } },
-        {},
-        'NOT_AVAILABLE'
-      ]
+      ['a sub-agent', { run: runOf({ depth: 1 }) }, {}, 'NOT_AVAILABLE'],
+      // Runs switched off (`chatOnRunService: false`): no context, no taint rules.
+      ['a call without a run context', { run: null }, {}, 'NOT_AVAILABLE'],
+      ['a plain object as the run', { run: { origin: 'person', depth: 0 } }, {}, 'NOT_AVAILABLE'],
+      ['a run of a scheduled task', { run: runOf({ origin: 'schedule' }) }, {}, 'NOT_AVAILABLE']
     ];
     for (const [name, params, overrides, code] of refusals) {
       it(`refuses ${name}`, async () => {
@@ -195,10 +204,13 @@ describe('the pending follow-ups of a user', () => {
     assert.equal(second.code, 'FOLLOWUP_LIMIT_REACHED');
 
     const firstChat = [...chats.values()].find(c => c.ownerId === 'cleo').id;
-    assert.deepEqual(await cancelFollowUp({ user, chatId: firstChat, id: first.id }, deps()), {
-      id: first.id,
-      cancelled: true
-    });
+    assert.deepEqual(
+      await cancelFollowUp({ run: PERSON_RUN, user, chatId: firstChat, id: first.id }, deps()),
+      {
+        id: first.id,
+        cancelled: true
+      }
+    );
     const third = await schedule({ user, chatId: otherChat }, { platform });
     assert.equal(third.error, undefined, 'a cancelled follow-up no longer counts');
   });
@@ -208,12 +220,12 @@ describe('cancelling a follow-up', () => {
   it('cancels a pending one once', async () => {
     const { id: chatId } = chat();
     const { id } = await schedule({ chatId });
-    assert.deepEqual(await cancelFollowUp({ user: ADA, chatId, id }, deps()), {
+    assert.deepEqual(await cancelFollowUp({ run: PERSON_RUN, user: ADA, chatId, id }, deps()), {
       id,
       cancelled: true
     });
     assert.equal((await queue.find(chatId, id)).state, 'cancelled');
-    const again = await cancelFollowUp({ user: ADA, chatId, id }, deps());
+    const again = await cancelFollowUp({ run: PERSON_RUN, user: ADA, chatId, id }, deps());
     assert.equal(again.code, 'FOLLOWUP_NOT_PENDING');
   });
 
@@ -222,7 +234,7 @@ describe('cancelling a follow-up', () => {
     const { id } = await schedule({ chatId });
     const { event } = await queue.find(chatId, id);
     assert.equal((await queue.claim(event, { outcome: 'fire', runId: 'r-fire' })).won, true);
-    const result = await cancelFollowUp({ user: ADA, chatId, id }, deps());
+    const result = await cancelFollowUp({ run: PERSON_RUN, user: ADA, chatId, id }, deps());
     assert.equal(result.code, 'FOLLOWUP_NOT_PENDING');
     assert.equal((await queue.find(chatId, id)).claim.outcome, 'fire');
   });
@@ -232,11 +244,11 @@ describe('cancelling a follow-up', () => {
     const { id } = await schedule({ chatId });
     const elsewhere = chat().id;
     assert.equal(
-      (await cancelFollowUp({ user: ADA, chatId: elsewhere, id }, deps())).code,
+      (await cancelFollowUp({ run: PERSON_RUN, user: ADA, chatId: elsewhere, id }, deps())).code,
       'FOLLOWUP_NOT_FOUND'
     );
     assert.equal(
-      (await cancelFollowUp({ user: ADA, chatId, id: 'nope' }, deps())).code,
+      (await cancelFollowUp({ run: PERSON_RUN, user: ADA, chatId, id: 'nope' }, deps())).code,
       'FOLLOWUP_NOT_FOUND'
     );
   });
@@ -250,7 +262,10 @@ describe('cancelling a follow-up', () => {
       origin: 'person',
       payload: { text: 'hi' }
     });
-    const result = await cancelFollowUp({ user: ADA, chatId, id: steer.id }, deps());
+    const result = await cancelFollowUp(
+      { run: PERSON_RUN, user: ADA, chatId, id: steer.id },
+      deps()
+    );
     assert.equal(result.code, 'FOLLOWUP_NOT_FOUND');
   });
 });

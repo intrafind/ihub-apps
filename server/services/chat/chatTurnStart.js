@@ -1440,7 +1440,8 @@ async function buildModelRequest(run) {
       // or scheduled run of the app gets a chat id too, but no chat to report to.
       offersDelegation: true,
       // Follow-ups wake the chat later: only a saved chat can be woken.
-      offersFollowUps: turn.persistence?.temporary !== true,
+      // and only a run on the run service, whose taint the follow-up carries.
+      offersFollowUps: run.onRunService === true && turn.persistence?.temporary !== true,
       onKnowledgeRefresh: ({ total, done }) =>
         refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
           phase: KNOWLEDGE_REFRESH_PHASE,
