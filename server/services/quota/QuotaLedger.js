@@ -47,7 +47,8 @@ const ADMIN_TIMEOUT_MS = 5000;
 const CHANNELS = Object.freeze({
   delta: 'quota:delta',
   list: 'quota:list',
-  reset: 'quota:reset'
+  reset: 'quota:reset',
+  forget: 'quota:forget'
 });
 /** Users not seen for this long are dropped from the file. */
 const PRUNE_AFTER_MS = 400 * 24 * 60 * 60 * 1000;
@@ -364,7 +365,26 @@ export function createQuotaLedger({
     });
   }
 
-  return { record, absorb, readEntry, getUser, listUsers, reset, flush };
+  /**
+   * Remove a user's entry (name, groups and counts): what deleting the user does.
+   *
+   * @param {string} userKey
+   * @returns {Promise<boolean>} Whether there was an entry
+   */
+  async function forget(userKey) {
+    if (!safeKey(userKey)) return false;
+    await flush();
+    let removed = false;
+    await file.update(data => {
+      if (data.users && Object.hasOwn(data.users, userKey)) {
+        delete data.users[userKey];
+        removed = true;
+      }
+    });
+    return removed;
+  }
+
+  return { record, absorb, readEntry, getUser, listUsers, reset, forget, flush };
 }
 
 /**
@@ -469,13 +489,22 @@ export function createRemoteQuotaLedger({
     if (!reply?.ok) await local.reset(userKey, windows, scope);
   }
 
+  async function forget(userKey) {
+    await send();
+    const reply = reachable()
+      ? await ask(CHANNELS.forget, { userKey }, { timeoutMs: ADMIN_TIMEOUT_MS, primaryOnly: true })
+      : null;
+    if (reply?.ok) return reply.removed === true;
+    return local.forget(userKey);
+  }
+
   /** Shutdown: the last batch, and whatever went to the file path before it. */
   async function flush() {
     await send({ final: true });
     await local.flush();
   }
 
-  return { record, getUser, listUsers, reset, flush };
+  return { record, getUser, listUsers, reset, forget, flush };
 }
 
 let defaultLedger = null;
@@ -504,6 +533,10 @@ if (cluster.isPrimary) {
     await getQuotaLedger().reset(userKey, windows, scope);
     return { ok: true };
   });
+  respondInPrimary(CHANNELS.forget, async ({ userKey } = {}) => ({
+    ok: true,
+    removed: await getQuotaLedger().forget(userKey)
+  }));
 }
 
 /** For tests: replace the process ledger. */

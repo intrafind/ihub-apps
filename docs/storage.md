@@ -37,6 +37,7 @@ startup. Durable chats were the first consumer; the runtime stores followed.
 | `workflow-state`            | an execution's checkpoint, and what a resume reads           | the principal that started it | [Workflows](workflows.md)              |
 | `workflow-active`           | the executions whose last checkpoint is unfinished (running, pending, paused), so the resume and the orphan sweep at startup read only those; kept on every checkpoint write, built once from `workflow-state` on the first start | – | [Workflows](workflows.md) |
 | `integration-conversations` | the iAssistant conversation a chat maps to                   | –                           | –                                        |
+| `user-cleanups`             | the cleanups of deleted users that have not finished: the steps still to run, which the next start runs again; removed once every step ran | – | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
 | `runtime-imports`           | markers saying a one-time job (migration V219, the connection re-index, the `workflow-active` build, the execution-record backfill) has already run | –            | [Run Ledger](run-ledger.md)              |
 | `provenance-records`        | one document per content hash with its newest provenance records (never the text), removed after `provenance.retentionDays` | – | [Provenance Records](provenance.md) |
 | `provenance-meta`           | the installation ID, minted once                              | –                           | [Provenance Records](provenance.md) |
