@@ -461,7 +461,7 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 
 - `ihub.chat_events` - counter of the events that wait for a chat (a message sent into a running
   answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`, `trigger`,
-  `handoff`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
+  `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
   (sent as the next turn), `cancel` (removed by its owner or by chat retention), `drop` (expired,
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means

@@ -76,6 +76,7 @@ export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
     'chat_files',
     'chat_sources',
     'delegate',
+    'notify_user',
     'schedule_followup'
   ].map(id => `tools/${id}.json`)
 );

@@ -36,8 +36,10 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 }));
 
 const mockNotifications = { items: [] };
+const mockDismiss = jest.fn();
 jest.mock('../../../client/src/features/tasks/hooks/useScheduledTasks', () => ({
-  useScheduledTaskNotifications: () => mockNotifications
+  useScheduledTaskNotifications: () => mockNotifications,
+  dismissScheduledTaskNotifications: ids => mockDismiss(ids)
 }));
 
 beforeAll(async () => {
@@ -304,6 +306,33 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
     expect(
       screen.getByText('"Task r2" needs your approval', { selector: 'p' })
     ).toBeInTheDocument();
+  });
+
+  test('a notice of a follow-up shows its text and a link to its chat, and is seen', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [
+      {
+        kind: 'notice',
+        id: 'n1',
+        chatId: 'chat-n1',
+        appId: 'chat',
+        text: 'The ticket was closed.',
+        finishedAt: '2026-12-14T10:00:00.000Z'
+      }
+    ];
+    render(
+      <Page>
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    const [toast] = screen.getAllByTestId('toast');
+    expect(toast).toHaveTextContent('The ticket was closed.');
+    expect(within(toast).getByRole('link', { name: 'Open chat' })).toHaveAttribute(
+      'href',
+      '/apps/chat/c/chat-n1'
+    );
+    expect(within(toast).queryByRole('link', { name: 'Open task' })).toBeNull();
+    expect(mockDismiss).toHaveBeenCalledWith(['n1']);
   });
 
   /** Exposes the router's navigate to the test. */

@@ -1503,6 +1503,9 @@ async function buildModelRequest(run) {
       // Follow-ups wake the chat later: only a saved chat can be woken.
       // and only a run on the run service, whose taint the follow-up carries.
       offersFollowUps: run.onRunService === true && turn.persistence?.temporary !== true,
+      // A run a follow-up woke may tell the person something (`notify_user`):
+      // nobody watches its answer.
+      offersNotify: Boolean(turn.wake),
       onKnowledgeRefresh: ({ total, done }) =>
         refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
           phase: KNOWLEDGE_REFRESH_PHASE,

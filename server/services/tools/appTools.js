@@ -294,7 +294,8 @@ async function offeredTools(app, language, context, nodeTools) {
         available: areFollowUpsConfigured(configCache.getFeatures(), configCache.getPlatform()),
         user: context.user,
         chatId: context.chatId,
-        language
+        language,
+        woken: context.offersNotify === true
       });
       appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {

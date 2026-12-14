@@ -29,13 +29,21 @@ describe('the follow-up tools offered to a turn', () => {
   const offered = params =>
     followUpToolsFor({ available: true, user: ADA, chatId: 'chat-1', ...params }).map(t => t.id);
 
-  it('are both tools for a user with unattended work in a saved chat', () => {
-    assert.deepEqual(offered(), [...FOLLOWUP_TOOL_IDS]);
+  it('are schedule and cancel for a user with unattended work in a saved chat', () => {
+    assert.deepEqual(offered(), ['schedule_followup', 'cancel_followup']);
     const [schedule, cancel] = followUpToolsFor({ available: true, user: ADA, chatId: 'chat-1' });
     assert.equal(isFollowUpTool(schedule), true);
     assert.equal(wakesChatLater(schedule), true);
     assert.equal(wakesChatLater(cancel), false);
     assert.equal(typeof schedule.description, 'string', 'localized');
+  });
+
+  it('add notify_user only in a turn a follow-up woke', () => {
+    assert.deepEqual(offered({ woken: true }), [...FOLLOWUP_TOOL_IDS]);
+    const notify = followUpToolsFor({ available: true, user: ADA, chatId: 'c', woken: true })[2];
+    assert.equal(notify.id, 'notify_user');
+    assert.equal(isFollowUpTool(notify), true);
+    assert.equal(wakesChatLater(notify), false, 'a notice wakes nothing');
   });
 
   for (const [name, params] of [

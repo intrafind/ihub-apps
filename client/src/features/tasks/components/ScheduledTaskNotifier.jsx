@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToasts } from '../../../shared/components/ToastHost';
-import { useScheduledTaskNotifications } from '../hooks/useScheduledTasks';
+import {
+  dismissScheduledTaskNotifications,
+  useScheduledTaskNotifications
+} from '../hooks/useScheduledTasks';
 import { runChatLink } from '../utils/taskFormat';
 
 const STORAGE_KEY = 'ihub.scheduledTasks.toastedRuns';
@@ -41,6 +44,9 @@ function rememberToasted(ids) {
  * Each run is toasted once per page: a navigation or a language switch does
  * not bring back a toast the person closed.
  *
+ * A notice a follow-up sent (`kind: 'notice'`, `notify_user`) is toasted the
+ * same way, with a link to its chat, and is marked seen when it is shown.
+ *
  * @returns {null}
  */
 export default function ScheduledTaskNotifier() {
@@ -67,7 +73,24 @@ export default function ScheduledTaskNotifier() {
     rememberToasted(unhandled.map(item => item.id));
     // Not on the page that already lists them.
     if (location.pathname.startsWith('/tasks')) return;
+    const notices = unhandled.filter(item => item.kind === 'notice');
+    // A notice of a follow-up is shown once: it is seen when it is toasted.
+    if (notices.length > 0) dismissScheduledTaskNotifications(notices.map(item => item.id));
     for (const item of unhandled.slice(0, MAX_TOASTED)) {
+      if (item.kind === 'notice') {
+        const chatLink = runChatLink(item.appId, item.chatId);
+        show({
+          id: `chat-notice:${item.id}`,
+          text: item.text,
+          tone: 'info',
+          icon: 'chat-bubble-left',
+          links: chatLink
+            ? [{ label: t('scheduledTasks.openChat', 'Open chat'), to: chatLink }]
+            : [],
+          needsYou: false
+        });
+        continue;
+      }
       const waiting = item.status === 'awaiting_approval';
       const failed = item.status === 'failed';
       let status = t('scheduledTasks.toast.finished', 'finished');

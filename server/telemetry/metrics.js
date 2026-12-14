@@ -1709,7 +1709,8 @@ export const CHAT_EVENT_TYPES = Object.freeze([
   'followup',
   'delegate.report',
   'trigger',
-  'handoff'
+  'handoff',
+  'notice'
 ]);
 const CHAT_EVENT_TYPE_SET = new Set(CHAT_EVENT_TYPES);
 /**

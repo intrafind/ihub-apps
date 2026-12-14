@@ -40,6 +40,7 @@ function followUpReasonOf(claim, state) {
 export function eventView({ event, claim = null, state }) {
   const steer = event.type === 'steer';
   const followUp = event.type === 'followup';
+  const notice = event.type === 'notice';
   return {
     id: event.id,
     type: event.type,
@@ -64,7 +65,9 @@ export function eventView({ event, claim = null, state }) {
           ...(followUpRunIdOf(claim) ? { firedRunId: followUpRunIdOf(claim) } : {}),
           ...(followUpReasonOf(claim, state) ? { reason: followUpReasonOf(claim, state) } : {})
         }
-      : {})
+      : {}),
+    // A notice (`notify_user`) shows its text; `consumed`/`cancelled` once seen.
+    ...(notice ? { text: typeof event.payload?.text === 'string' ? event.payload.text : '' } : {})
   };
 }
 
