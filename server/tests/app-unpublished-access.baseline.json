@@ -46,15 +46,15 @@
       "why": "The workflow chat route. Not converted on purpose (plan 5.4): it answers for an unpublished app as for an unknown id.",
       "personal": "Answers as for an unknown ID (design 7.5; user-apps-run-paths.test.js)."
     },
-    "server/services/chat/ChatService.js": {
-      "calls": 1,
-      "why": "invokeAppInternal: the prompt template of an app that runs as a tool or headless. Published apps only, on purpose (plan 5.4).",
-      "personal": "invokeAppInternal answers APP_NOT_FOUND: a personal app runs neither as a tool nor headless (user-apps-run-paths.test.js)."
-    },
     "server/services/chat/RequestBuilder.js": {
       "calls": 1,
       "why": "prepareChatRequest without resolvedApp: scheduled tasks, apps called over MCP or A2A and the inference API keep getting 'not found' for an unpublished app (plan 5.4).",
       "personal": "Without the app the chat route resolved it answers APP_NOT_FOUND (user-apps-run-paths.test.js)."
+    },
+    "server/services/run/assemble/fromApp.js": {
+      "calls": 1,
+      "why": "assembleFromApp: the prompt template of an app the run service runs headless (an app called through MCP or by an A2A agent). Published apps only, on purpose (plan 5.4); it moved here from ChatService.invokeAppInternal.",
+      "personal": "The run service answers APP_NOT_FOUND: a personal app does not run headless (user-apps-run-paths.test.js)."
     }
   }
 }

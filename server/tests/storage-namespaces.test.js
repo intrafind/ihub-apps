@@ -53,6 +53,8 @@ import {
 } from '../services/userApps/UserAppRepository.js';
 import { MCP_TOOL_CATALOG_NAMESPACE } from '../services/mcp/mcpToolCatalogStore.js';
 import { CHAT_FILES_NAMESPACE } from '../services/chatFiles/ChatFileRepository.js';
+import { RUN_JOBS_NAMESPACE, RUN_CLAIMS_NAMESPACE } from '../services/run/jobs/JobStore.js';
+import { DELETED_PRINCIPALS_NAMESPACE } from '../services/run/jobs/deletedPrincipals.js';
 
 describe('storage namespaces', () => {
   it('declares no runtime namespace that is also a raw one', () => {
@@ -98,7 +100,10 @@ describe('storage namespaces', () => {
       ['UserAppRepository.USER_APPS_NAMESPACE', USER_APPS_NAMESPACE],
       ['UserAppRepository.USER_APP_SHARES_NAMESPACE', USER_APP_SHARES_NAMESPACE],
       ['UserAppRepository.USER_APP_REVISIONS_NAMESPACE', USER_APP_REVISIONS_NAMESPACE],
-      ['ChatFileRepository.CHAT_FILES_NAMESPACE', CHAT_FILES_NAMESPACE]
+      ['ChatFileRepository.CHAT_FILES_NAMESPACE', CHAT_FILES_NAMESPACE],
+      ['JobStore.RUN_JOBS_NAMESPACE', RUN_JOBS_NAMESPACE],
+      ['JobStore.RUN_CLAIMS_NAMESPACE', RUN_CLAIMS_NAMESPACE],
+      ['deletedPrincipals.DELETED_PRINCIPALS_NAMESPACE', DELETED_PRINCIPALS_NAMESPACE]
     ]) {
       assert.ok(declared.has(ns), `${label} is '${ns}', which RUNTIME_NAMESPACES does not declare`);
     }

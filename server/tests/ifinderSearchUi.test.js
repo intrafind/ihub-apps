@@ -128,8 +128,49 @@ describe('search page settings', () => {
       url: 'https://if.example.com',
       scriptUrl: 'https://if.example.com/js/entrypoint.js',
       configUrl: 'https://if.example.com/configs/config.json',
+      customConfig: {},
       colors: 'ihub'
     });
+  });
+
+  test("load the admin's config.json when one is set", () => {
+    const configUrl = values =>
+      getSearchUiSettings(configWith({ searchUiEnabled: true, ...values }))?.configUrl;
+    expect(configUrl({ searchUiConfigUrl: ' https://cdn.example.com/ihub/config.json ' })).toBe(
+      'https://cdn.example.com/ihub/config.json'
+    );
+    // Not an http(s) address: the one under the web UI address.
+    expect(configUrl({ searchUiConfigUrl: 'javascript:alert(1)' })).toBe(
+      'https://ifinder.example.com/configs/config.json'
+    );
+    expect(configUrl({ searchUiConfigUrl: '' })).toBe(
+      'https://ifinder.example.com/configs/config.json'
+    );
+  });
+
+  test("pass the admin's configuration overrides, typed, and skip what is not key=value", () => {
+    const settings = getSearchUiSettings(
+      configWith({
+        searchUiEnabled: true,
+        searchUiConfigOverrides: [
+          'defaultI18nPath = https://ifinder.example.com/i18n/',
+          'ajax.timeout=30000',
+          'feature.enabled=true',
+          'label="42"',
+          'no equals sign',
+          '=value',
+          '__proto__.polluted=true',
+          'a.constructor.b=1'
+        ]
+      })
+    );
+    expect(settings.customConfig).toEqual({
+      defaultI18nPath: 'https://ifinder.example.com/i18n/',
+      'ajax.timeout': 30000,
+      'feature.enabled': true,
+      label: '42'
+    });
+    expect({}.polluted).toBeUndefined();
   });
 
   test("show iHub's colours unless the admin keeps iFinder's", () => {
@@ -259,6 +300,7 @@ describe('GET /api/integrations/ifinder/search-ui', () => {
       url: 'https://ifinder.example.com',
       scriptUrl: 'https://ifinder.example.com/js/entrypoint.js',
       configUrl: 'https://ifinder.example.com/configs/config.json',
+      customConfig: {},
       colors: 'ihub'
     });
   });

@@ -112,12 +112,19 @@ function clientToolItem(item) {
  * uncut argument values answers stored before they were dropped, the
  * compaction notes reduced to what a person reads, and each row source the
  * answer's sources already hold sent as a reference (the client fills it back
- * in, `shared/run/activitySourceRefs.js`).
+ * in, `shared/run/activitySourceRefs.js`). The turn snapshot of a stored run
+ * (`turn`, `chatTurnJob.js`) stays on the server: only a rebuild of the turn
+ * reads it.
  *
  * @param {Object} message - a stored message
  * @returns {Object}
  */
 export function clientMessage(message) {
+  if (message && typeof message === 'object' && 'turn' in message) {
+    // eslint-disable-next-line no-unused-vars
+    const { turn, ...rest } = message;
+    return clientMessage(rest);
+  }
   const activity = message?.activity;
   const items = activity?.toolActivity?.items;
   if (!Array.isArray(items) || items.length === 0) return message;

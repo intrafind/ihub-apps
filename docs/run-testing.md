@@ -110,6 +110,32 @@ The clock only helps code that takes its time source as a parameter. Write new c
 
 No test of these tools waits on real time. `server/tests/no-real-time-waits.test.js` searches `server/tests/golden/`, the directories of the test tools and the test files that came with them for sleeps and for timers with a literal delay of one second or more, and fails on a hit. When you add a test file for runs at the top level of `server/tests/`, add it to the list `SEARCHED` in that test.
 
+## A writer that stalls
+
+Where two processes must not both win (who runs a run, whose claim counts), the winner is decided by
+one create-only write. Every such claim has a test in which one writer stalls between its read and
+its write, longer than the lease it could lose, while the other one acts. `server/tests/helpers/stalledWriter.js`
+holds the first call of a named point until the test releases it, and moves a fake clock by the pause
+(20 seconds by default, longer than the 15 seconds after which a file lease is taken over):
+
+```js
+import { stalledWriter } from './helpers/stalledWriter.js';
+
+const stall = stalledWriter({ at: 'claim.beforeCreate', clock });
+const stalled = new JobStore({ documents, seal, now: clock.now, pause: stall.pause });
+const claim = stalled.claimNext(runId, { reason: 'start', workerId: 'boot:0:1' });
+await stall.reached;              // it listed and planned, and stands still
+await other.claimNext(runId, { reason: 'start', workerId: 'boot:1:2' });
+stall.release();                  // the clock moves 20 s, the stalled writer goes on
+assert.equal((await claim).ok, false);
+```
+
+The job store calls its `pause` option at `claim.beforeCreate`, `claim.afterCreate` and
+`holder.beforeWrite`. The fault tier stalls a whole process with `SIGSTOP` instead.
+`server/tests/run/jobs/conditionalPuts.test.js` fails on a `put` with an etag string under
+`server/services/run/jobs/` (and the event and workflow engine directories once they exist): such a
+put is compared under a lease a stalled writer can outlive.
+
 ## The golden harness
 
 A golden test answers one question: does a run still do what it did when the golden was recorded? The harness in `server/tests/golden/` runs an input through the server on a scripted model, writes down what the server did, and compares that record with a JSON file.
@@ -140,6 +166,7 @@ Some values differ between two runs and say nothing about behaviour. `normalise.
 | Rule | Example |
 |---|---|
 | Ids are numbered by first appearance, so the same id in two places stays the same id | `chat-<id:1>` |
+| The run fields of a usage record (`agt`, `task`) are numbered after `result`, `storedMessage`, `evidence` and `httpResponse`, so an id they name first does not renumber those parts | `st-<id:10>` |
 | Timestamps and durations are replaced, also the time a paused run waited | `<ts>`, `<ms>` |
 | The date in the date sentence of the system prompt is replaced | `The current date is <date>.` |
 | `seq` and `rseq` are dropped, after a check that they increase: `seq` within one stream, `rseq` within one run | |
@@ -556,3 +583,7 @@ The whole fault tier is too slow for every pull request. A fault test whose file
 ### A load smoke with tool rounds
 
 The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the fake LLM of the load harness and a server of its own, runs the profiles `smoke` and `agentic`, and fails when a scenario made no turn or a turn failed. The profile `agentic` makes every turn a turn with one to three tool rounds. It measures nothing at three users; it keeps the load harness working. See [`tests/load/README.md`](../tests/load/README.md).
+
+## Apps without a client
+
+`server/tests/helpers/appRunEnv.js` starts the environment the tests of apps without a client share (`mcp/appInvoker.test.js`, `mcp/mcpServerFiles.test.js` and the tests under `server/tests/run/`): the golden harness with a few apps, groups and integration tools, the real run service, MCP gateway and tool runner, and a scripted model. Use it instead of replacing a part of the run service with a mock.

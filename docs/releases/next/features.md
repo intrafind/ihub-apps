@@ -1,5 +1,23 @@
 # Features — Unreleased
 
+## Usage Reports Show Where a Call Came From
+
+**Admin → Usage Reports** now records for every model call what started its work, next to the
+surface it ran on, so the calls of scheduled tasks can be told apart from what people ask.
+
+- **Requests** shows an **Origin** column (**Interactive** or **Scheduled task**) and filters by
+  it. The details of a call name its scheduled task and what started the run: its schedule,
+  **Run now** or a catch-up after downtime.
+- **Raw events CSV** gains the columns `origin`, `agentId`, `taskId` and `trigger` at the end;
+  the JSON export carries the same fields. Records written before the upgrade export as before,
+  with these cells empty.
+- Interactive covers chat turns, app turns of the Inference API and apps that MCP clients or A2A
+  agents call. A workflow carries the origin of the chat turn or the scheduled run that started
+  it; only a workflow started on its own, the magic prompt and plain model calls of the API carry
+  no origin.
+- In `anonymous` tracking mode the scheduled task is a one-way fingerprint (`task_…`), never read
+  as a user's `usr_…`. In the default `pseudonymous` mode it is kept as it is.
+
 ## Projects: search, filter and add many iFinder documents at once
 
 **For:** users · **Available:** on by default
@@ -198,6 +216,8 @@ page, with the results and the iAssistant, next to the iHub sidebar.
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
   iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.
+- To change iFinder's web UI for iHub, set **iFinder web UI configuration** (another config.json)
+  or **iFinder web UI settings** (single settings, one `key=value` per line).
 - iFinder must allow iHub's address: add it to `searchbar.api.cors.whitelist` in iFinder.
 - iFinder must accept iHub's tokens from the browser: turn on its OAuth2 resource server. If the
   iFinder tools work with *JWT signed by iHub*, it is on already.

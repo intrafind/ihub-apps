@@ -24,7 +24,8 @@ import {
   buildRequestAttributes,
   buildResponseAttributes,
   buildServerAttributes,
-  buildUsageAttributes
+  buildUsageAttributes,
+  runSpanAttributes
 } from './attributes.js';
 import { inputMessagesAttributes, outputMessagesAttributes } from './contentCapture.js';
 import { conversationSpanAttributes, userSpanAttributes } from './identity.js';
@@ -54,6 +55,8 @@ export class LLMCallTelemetry {
    * @param {boolean} [call.isFollowUp]
    * @param {string} [call.surface] - `chat`, `agent`, `workflow`, `task`, `api`, `magic`, `system`
    * @param {number} [call.startedAt] - ms timestamp; defaults to now
+   * @param {Object} [call.run] - The run scope (`utils/runScope.js`) when the call runs
+   *   on the run service: span attributes only, never metric labels
    */
   constructor(config, call) {
     this.config = config || {};
@@ -86,7 +89,8 @@ export class LLMCallTelemetry {
           : {}),
         ...(typeof call.isFollowUp === 'boolean'
           ? { 'conversation.is_follow_up': call.isFollowUp }
-          : {})
+          : {}),
+        ...runSpanAttributes(call.run)
       }
     });
   }

@@ -1443,7 +1443,11 @@ test('a turn paused after it wrapped up resumes wrapped up from its stored appro
 
   // A person's mid-run steer after the wrap-up does not start a new turn.
   const steered = turnOf([]);
-  steered.splice(steered.length - 2, 0, steerMessage({ message: 'use EUR as well' }));
+  steered.splice(
+    steered.length - 2,
+    0,
+    steerMessage({ origin: 'person', message: 'use EUR as well' })
+  );
   const stored = pausedTurnTranscript(steered, {
     startMessage: baseMessages[1],
     toolCallId: 'cx'

@@ -1063,6 +1063,7 @@
       ],
       "lat": "<ms>",
       "model": "golden-model",
+      "orig": "interactive",
       "prov": "openai",
       "pt": 40,
       "rid": "req-<id:6>",

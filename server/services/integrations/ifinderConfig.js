@@ -150,7 +150,11 @@ export function iFinderConfigFromInstance(instance) {
       enabled: v.searchUiEnabled === true,
       // Whose colours the search page shows: iHub's theme unless the admin keeps iFinder's.
       colors: v.searchUiColors === 'ifinder' ? 'ifinder' : 'ihub',
-      url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : ''
+      url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : '',
+      // The web UI's config.json; empty means `<url>/configs/config.json`.
+      configUrl: typeof v.searchUiConfigUrl === 'string' ? v.searchUiConfigUrl.trim() : '',
+      // The admin's `key=value` overrides of that configuration, in order.
+      configOverrides: stringList(v.searchUiConfigOverrides)
     }
   };
 }

@@ -32,9 +32,11 @@ import {
   sseResponse,
   textResponse,
   openaiText,
-  captureRunLog
+  captureRunLog,
+  fakeResponse
 } from './helpers/llmFixtures.js';
-import { abortChatRequest } from '../../sse.js';
+import { abortChatRequest, activeRequests } from '../../sse.js';
+import { abortCause } from '../../services/chat/abortCause.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import {
   FIXTURE_OPEN_GROUPS,
@@ -1292,4 +1294,148 @@ test('ledger closes the run of a model response its conversation refused', async
   const end = events.find(e => e.runId === started[0] && e.type === RUN_LOG_EVENTS.RUN_END);
   assert.ok(end, 'and closed it');
   assert.equal(end.data.status, 'error');
+});
+
+// ── The time limit of an answer ─────────────────────────────────────────────
+
+/**
+ * A provider call that writes "Half an" and is then stopped with `cause`
+ * (the time limit, or a press of Stop) before it says more.
+ */
+function halfThenStopped(cause) {
+  return () => {
+    const wire = `data: ${JSON.stringify({
+      choices: [{ index: 0, delta: { role: 'assistant', content: 'Half an' }, finish_reason: null }]
+    })}\n\n`;
+    let sent = false;
+    // Pulled only when the reader asks, so the first words are handled first.
+    const body = new ReadableStream(
+      {
+        pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(new TextEncoder().encode(wire));
+            return;
+          }
+          const chatId = [...activeRequests.keys()].find(key => key.startsWith('inference-api:'));
+          abortChatRequest(chatId, cause());
+          controller.error(new DOMException('The operation was aborted.', 'AbortError'));
+        }
+      },
+      { highWaterMark: 0 }
+    );
+    return fakeResponse({
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+      body,
+      text: wire
+    });
+  };
+}
+
+const timeLimit = () =>
+  abortCause('time_limit', {
+    via: 'ChatHost.ceiling',
+    limit: { key: 'runs.interactive.maxWallClockMinutes', value: 60, unit: 'minutes' }
+  });
+const userStop = () => abortCause('user_stop', { via: 'test' });
+
+describe('an app answer at the time limit', () => {
+  it('chat completions: keeps the text, cut short with finish_reason "length"', async () => {
+    const { app } = setup([halfThenStopped(timeLimit)]);
+    const res = await request(app)
+      .post(CHAT)
+      .send({ model: 'app:summarizer', messages: [{ role: 'user', content: 'long job' }] });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.choices[0].message.content, 'Half an');
+    assert.equal(res.body.choices[0].finish_reason, 'length');
+    assert.equal(res.body.ihub_stop_reason, 'time_limit');
+  });
+
+  it('chat completions, streamed: the kept text, then finish_reason "length" and [DONE]', async () => {
+    const { app } = setup([halfThenStopped(timeLimit)]);
+    const res = await request(app)
+      .post(CHAT)
+      .send({
+        model: 'app:summarizer',
+        stream: true,
+        messages: [{ role: 'user', content: 'long job' }]
+      });
+    assert.equal(res.status, 200);
+    const frames = dataFrames(res.text);
+    assert.equal(frames.at(-1), '[DONE]');
+    const chunks = frames.slice(0, -1);
+    assert.ok(
+      chunks.every(c => !c.error),
+      'no in-band error'
+    );
+    const text = chunks.map(c => c.choices?.[0]?.delta?.content || '').join('');
+    assert.equal(text, 'Half an');
+    const last = chunks.at(-1);
+    assert.equal(last.choices[0].finish_reason, 'length');
+    assert.equal(last.ihub_stop_reason, 'time_limit');
+  });
+
+  it('responses: an incomplete response with the kept text', async () => {
+    const { app } = setup([halfThenStopped(timeLimit)]);
+    const res = await request(app)
+      .post(RESPONSES)
+      .send({ model: 'app:summarizer', input: 'long job' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.status, 'incomplete');
+    assert.deepEqual(res.body.incomplete_details, { reason: 'max_output_tokens' });
+    assert.equal(res.body.ihub_stop_reason, 'time_limit');
+    assert.equal(res.body.error, null);
+    const message = res.body.output.find(item => item.type === 'message');
+    assert.equal(message.status, 'incomplete');
+    assert.equal(message.content[0].text, 'Half an');
+  });
+
+  it('responses, streamed: response.incomplete closes the stream', async () => {
+    const { app } = setup([halfThenStopped(timeLimit)]);
+    const res = await request(app)
+      .post(RESPONSES)
+      .send({ model: 'app:summarizer', input: 'long job', stream: true });
+    assert.equal(res.status, 200);
+    const events = responseEvents(res.text);
+    const types = events.map(e => e.type);
+    assert.equal(types.at(-1), 'response.incomplete');
+    assert.ok(!types.includes('response.failed'));
+    const final = events.at(-1).response;
+    assert.equal(final.status, 'incomplete');
+    assert.deepEqual(final.incomplete_details, { reason: 'max_output_tokens' });
+    assert.equal(final.ihub_stop_reason, 'time_limit');
+    assert.equal(final.output.find(item => item.type === 'message').content[0].text, 'Half an');
+  });
+
+  it('a press of Stop is still 409 turn_aborted, which the SDKs must not retry', async () => {
+    const chat = setup([halfThenStopped(userStop)]);
+    const completions = await request(chat.app)
+      .post(CHAT)
+      .send({ model: 'app:summarizer', messages: [{ role: 'user', content: 'long job' }] });
+    assert.equal(completions.status, 409, JSON.stringify(completions.body));
+    assert.equal(completions.body.code, 'turn_aborted');
+    assert.equal(completions.headers['x-should-retry'], 'false');
+
+    const streamed = setup([halfThenStopped(userStop)]);
+    const frames = dataFrames(
+      (
+        await request(streamed.app)
+          .post(CHAT)
+          .send({
+            model: 'app:summarizer',
+            stream: true,
+            messages: [{ role: 'user', content: 'long job' }]
+          })
+      ).text
+    );
+    assert.equal(frames.at(-2).error.code, 'turn_aborted');
+
+    const responses = setup([halfThenStopped(userStop)]);
+    const res = await request(responses.app)
+      .post(RESPONSES)
+      .send({ model: 'app:summarizer', input: 'long job' });
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.error.code, 'turn_aborted');
+  });
 });

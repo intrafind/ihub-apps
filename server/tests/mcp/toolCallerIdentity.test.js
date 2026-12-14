@@ -26,7 +26,9 @@ jest.unstable_mockModule('../../services/mcp/appInvoker.js', () => ({
 jest.unstable_mockModule('../../featureRegistry.js', () => ({
   requireFeature: () => (_req, _res, next) => next(),
   // The projects settings behind the MCP permissions ask for it.
-  isFeatureEnabled: () => true
+  isFeatureEnabled: () => true,
+  // Config modules loaded on the run path validate feature ids against it.
+  FEATURE_IDS: []
 }));
 jest.unstable_mockModule('../../configCache.js', () => ({
   default: {
@@ -38,7 +40,7 @@ jest.unstable_mockModule('../../configCache.js', () => ({
   }
 }));
 
-const { stripReservedToolContext, withTrustedToolContext, RESERVED_TOOL_CONTEXT_KEYS } =
+const { stripReservedToolContext, RESERVED_TOOL_CONTEXT_KEYS } =
   await import('../../utils/toolCallContext.js');
 const { dispatchA2A } = await import('../../services/mcp/a2aHandler.js');
 const { A2aTaskStore } = await import('../../services/mcp/a2aTaskStore.js');
@@ -58,18 +60,12 @@ beforeEach(async () => {
   runTool.mockClear();
 });
 
-describe('withTrustedToolContext', () => {
-  it('drops every reserved key from the caller input and sets the trusted ones last', () => {
+describe('stripReservedToolContext', () => {
+  it('drops every reserved key from the caller input', () => {
     expect(stripReservedToolContext({ ...SPOOFED, q: 'x' })).toEqual({ q: 'x' });
-    const trusted = { id: 'bob' };
-    expect(withTrustedToolContext({ ...SPOOFED, q: 'x' }, { user: trusted, chatId: 'c' })).toEqual({
-      q: 'x',
-      user: trusted,
-      chatId: 'c'
-    });
     expect(RESERVED_TOOL_CONTEXT_KEYS).toEqual(expect.arrayContaining(Object.keys(SPOOFED)));
-    expect(withTrustedToolContext(null, { user: trusted })).toEqual({ user: trusted });
-    expect(withTrustedToolContext(['a'], {})).toEqual({});
+    expect(stripReservedToolContext(null)).toEqual({});
+    expect(stripReservedToolContext(['a'])).toEqual({});
   });
 });
 

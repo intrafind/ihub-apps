@@ -6,14 +6,14 @@ import { randomUUID } from 'node:crypto';
 import configCache from '../../configCache.js';
 import { MCP_SCOPES } from './scopes.js';
 import { invokeApp } from './appInvoker.js';
-import { runTool } from '../tools/runTool.js';
-import { withTrustedToolContext } from '../../utils/toolCallContext.js';
+import { toolRunner, workflowToolDef } from '../run/ToolRunner.js';
+import { requestRunContext } from '../run/principalResolver.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
-import { getA2aTaskStore, taskStatus } from './a2aTaskStore.js';
+import { getA2aTaskStore, isFinalTaskState, taskStatus } from './a2aTaskStore.js';
 import { workflowAnswerParts } from '../workflow/answerParts.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
 import { ACCEPTED_TYPES } from '../projects/extractText.js';
@@ -697,6 +697,8 @@ async function runTaskTraced({
         user,
         language,
         runId: `a2a-${task.id}`,
+        // The caller of the run and the origin of its audited refusals.
+        origin: 'a2a',
         ...(inbound?.chatId ? { chatId: inbound.chatId } : {}),
         timeoutMs: A2A_MODEL_TIMEOUT_MS,
         maxWallClockMs: A2A_TASK_WALL_CLOCK_MS,
@@ -719,18 +721,28 @@ async function runTaskTraced({
       provenance = run?.provenance || null;
       outputs = { generatedFiles: run?.generatedFiles || [], images: run?.images || [] };
     } else {
-      const output = await runTool(
-        `workflow_${skill._id}`,
-        withTrustedToolContext(
-          { input: text, ...data },
-          {
-            user,
-            chatId: inbound?.chatId || `a2a-${task.id}`,
-            language,
-            ...(inbound?.fileData?.length ? { _fileData: inbound.fileData } : {})
-          }
-        )
-      );
+      const toolDef = workflowToolDef(skill._id);
+      // The task may run the workflow its skill names, and nothing else; a
+      // caller without resolved permissions runs nothing.
+      const run = requestRunContext(user, { toolGrant: [toolDef.id] });
+      if (!run.ok) throw new A2aError(A2A_ERRORS.INTERNAL, run.message);
+      const output = await toolRunner.execute(null, {
+        toolId: toolDef.id,
+        toolDef,
+        args: { input: text, ...data },
+        toolContext: {
+          origin: 'a2a',
+          // The agent starts the workflow by name, as a person does on the
+          // workflow page: no tool approval.
+          approval: 'caller',
+          argsFrom: 'caller',
+          run: run.context,
+          principal: user,
+          chatId: inbound?.chatId || `a2a-${task.id}`,
+          language,
+          fileData: inbound?.fileData?.length ? inbound.fileData : undefined
+        }
+      });
       // The answer and nothing else: text as text, JSON as a `data` part
       // (with the same JSON written out as text for a client that reads
       // only text). A run that did not finish with an answer fails the task.
@@ -806,13 +818,15 @@ async function runTaskTraced({
     // The final Task carries the provenance object in `metadata.provenance`.
     if (provenance) {
       await store.updateTask(task.id, t => {
+        if (isFinalTaskState(t.status?.state)) return false;
         t.metadata = { ...(t.metadata || {}), provenance };
       });
     }
     for (const fileArtifact of fileArtifacts) await store.setArtifact(task.id, fileArtifact);
     const updated = await store.setStatus(task.id, 'completed', statusMessage);
     finalState = updated?.status?.state || 'completed';
-    if (finalState === 'completed') {
+    // No task any more (its owner was deleted meanwhile): no conversation to continue either.
+    if (updated && finalState === 'completed') {
       await store.appendToContext({
         contextId,
         ownerId: user.id,

@@ -14,6 +14,7 @@
  *
  * @module services/mcp/inboundFiles
  */
+import { randomInt } from 'node:crypto';
 import logger from '../../utils/logger.js';
 import { httpFetch } from '../../utils/httpConfig.js';
 import { assertPublicTarget, createPinnedLookup } from '../../utils/ssrfGuard.js';
@@ -340,10 +341,18 @@ async function loadChatFiles() {
   };
 }
 
-/** The chat id a gateway call with files runs in: short enough for a storage key. */
+/** Six base-36 characters: the values of the random suffix of an inbound chat id. */
+const CHAT_ID_SUFFIX_RANGE = 36 ** 6;
+
+/**
+ * The chat id a gateway call with files runs in: short enough for a storage
+ * key. The suffix comes from `node:crypto`, not `Math.random()`, so the id of
+ * a caller's chat cannot be predicted from earlier ones.
+ */
 export function inboundChatId(runId) {
   const base = String(runId || 'call')
     .replaceAll(/[^A-Za-z0-9_-]/g, '-')
     .slice(0, 48);
-  return `${base}-${Math.random().toString(36).slice(2, 8)}`;
+  const suffix = randomInt(CHAT_ID_SUFFIX_RANGE).toString(36).padStart(6, '0');
+  return `${base}-${suffix}`;
 }

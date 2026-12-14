@@ -95,6 +95,14 @@ const ALLOWED_METRIC_LABELS = new Set([
   // text watermark detection (RAG-1183): closed sets
   'ihub.watermark.route',
   'ihub.watermark.status',
+  // runs on the run service (`ihub.runs.active`): a closed set of kinds
+  'run.kind',
+  // cleanups after a deleted user: closed sets
+  'ihub.user_cleanup.outcome',
+  'ihub.user_cleanup.trigger',
+  // the run executor (`services/run/jobs/RunExecutor.js`): closed sets
+  'ihub.run_job.event',
+  'ihub.run_job.sweep.outcome',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -182,6 +190,8 @@ let indexBuildDurationHistogram = null;
 let extractionDurationHistogram = null;
 let extractionQueueHistogram = null;
 let pendingIndexCacheProvider = null;
+let runsActiveGauge = null;
+let pendingRunsProvider = null;
 
 // Telemetry self-monitoring (#4008)
 let telemetryExportFailuresCounter = null;
@@ -198,6 +208,10 @@ let turnDurationHistogram = null;
 let turnsCounter = null;
 let toolDurationHistogram = null;
 let workflowExecutionsCounter = null;
+let userCleanupsCounter = null;
+let userCleanupDurationHistogram = null;
+let runJobEventsCounter = null;
+let runJobSweepHistogram = null;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -441,6 +455,10 @@ export function initializeMetrics(meterSource) {
     description: 'Always 1; the labels say which version runs and how telemetry is set up',
     unit: '1'
   });
+  runsActiveGauge = meter.createObservableGauge('ihub.runs.active', {
+    description: 'Runs on the run service in progress now, by run kind and model (per process)',
+    unit: '{run}'
+  });
   uiThemeGauge = meter.createObservableGauge('ihub.ui.theme', {
     description:
       'Always 1; the labels say which look the UI shows and where its theme comes from (same on every worker: max)',
@@ -450,6 +468,7 @@ export function initializeMetrics(meterSource) {
   initializeOperationsInstruments(meter);
 
   attachIndexCacheObservers();
+  attachRunsObserver();
   attachTelemetryStatusObservers();
   attachFilesystemObservers();
   attachUiThemeObserver();
@@ -561,6 +580,41 @@ function attachIndexCacheObservers() {
   pendingIndexCacheProvider = null;
   indexCacheEntriesGauge.addCallback(result => result.observe(provider.getStats().entries));
   indexCacheCharsGauge.addCallback(result => result.observe(provider.getStats().chars));
+}
+
+/**
+ * Register the provider of the active-runs gauge (`ihub.runs.active`): the
+ * runs on the run service in progress in this process, one entry per run
+ * kind and model. Kept until the gauge exists, like the index-cache provider.
+ *
+ * @param {Object} provider
+ * @param {() => Array<{kind: string, model: string, count: number}>} provider.getActiveRuns
+ */
+export function registerRunObservers(provider) {
+  if (!provider) return;
+  pendingRunsProvider = provider;
+  attachRunsObserver();
+}
+
+function attachRunsObserver() {
+  const provider = pendingRunsProvider;
+  if (!provider || !runsActiveGauge) return;
+  pendingRunsProvider = null;
+  runsActiveGauge.addCallback(result => {
+    try {
+      for (const { kind, model, count } of provider.getActiveRuns()) {
+        result.observe(
+          count,
+          filterMetricLabels({ 'run.kind': kind, 'gen_ai.request.model': model })
+        );
+      }
+    } catch (error) {
+      logger.warn('Failed to observe active runs', {
+        component: 'Telemetry',
+        error: error.message
+      });
+    }
+  });
 }
 
 /**
@@ -1237,6 +1291,36 @@ const TURN_OUTCOME_SET = new Set(TURN_OUTCOMES);
 const WORKFLOW_OUTCOMES = new Set(['completed', 'failed', 'cancelled', 'paused']);
 const NODE_OUTCOMES = new Set(['ok', 'error']);
 
+/** How a cleanup after a deleted user ended, and what started it. */
+export const USER_CLEANUP_OUTCOMES = Object.freeze(['completed', 'failed', 'skipped']);
+export const USER_CLEANUP_TRIGGERS = Object.freeze(['delete', 'retry']);
+const USER_CLEANUP_OUTCOME_SET = new Set(USER_CLEANUP_OUTCOMES);
+const USER_CLEANUP_TRIGGER_SET = new Set(USER_CLEANUP_TRIGGERS);
+
+/**
+ * What happened to a run in the run executor: admitted, refused over the
+ * quota, claimed, ended (done, failed, cancelled), started to wait, settled as
+ * interrupted after its process ended, a claim recovered behind a fence by the
+ * sweep, a slot nobody held freed.
+ */
+export const RUN_JOB_EVENTS = Object.freeze([
+  'admitted',
+  'refused',
+  'claimed',
+  'done',
+  'failed',
+  'cancelled',
+  'waiting',
+  'interrupted',
+  'recovered',
+  'slot_freed'
+]);
+const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
+/** The kinds of run a job can be (`run.kind` on the executor's metrics). */
+export const RUN_JOB_KINDS = Object.freeze(['scheduled', 'chat']);
+const RUN_JOB_KIND_SET = new Set(RUN_JOB_KINDS);
+const SWEEP_OUTCOME_SET = new Set(['ok', 'failed']);
+
 /** The kinds of outbound dependency. */
 export const DEPENDENCY_KINDS = Object.freeze([
   'llm',
@@ -1272,8 +1356,10 @@ export const SECURITY_EVENTS = Object.freeze([
   'oauth_grant',
   'oauth_revoke',
   'tool_approval_denied',
+  'access_refused',
   'bulk_export',
   'share_created',
+  'job_integrity',
   // A user whose groups do not grant an integration asked for it anyway (the
   // iFinder project pickers, adding or changing an iFinder project item,
   // writing to a smart collection). Reads are not counted.
@@ -1324,6 +1410,26 @@ function initializeOperationsInstruments(meter) {
   workflowExecutionsCounter = meter.createCounter('ihub.workflow.executions', {
     description: 'Workflow execution segments by how they ended (paused = waits for a human)',
     unit: '{execution}'
+  });
+  userCleanupsCounter = meter.createCounter('ihub.user_cleanup.runs', {
+    description:
+      'Cleanups after a deleted user by how they ended (failed = a step failed and runs again at the next start)',
+    unit: '{cleanup}'
+  });
+  userCleanupDurationHistogram = meter.createHistogram('ihub.user_cleanup.duration', {
+    description: 'Duration of a cleanup after a deleted user, every step',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  runJobEventsCounter = meter.createCounter('ihub.run_job.events', {
+    description:
+      'What the run executor did with runs, by event (admitted, refused, claimed, ended, waiting, interrupted, recovered)',
+    unit: '{event}'
+  });
+  runJobSweepHistogram = meter.createHistogram('ihub.run_job.sweep.duration', {
+    description: 'Duration of one sweep of the run executor over the admission records',
+    unit: 's',
+    advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1498,6 +1604,55 @@ export function recordWorkflowExecution(outcome, seconds) {
     workflowExecutionsCounter.add(1, labels);
     if (Number.isFinite(seconds) && seconds >= 0) workflowDurationHistogram.record(seconds, labels);
   });
+}
+
+/**
+ * Record a cleanup after a deleted user that ended.
+ *
+ * @param {Object} input
+ * @param {string} input.outcome - `completed`, `failed` (a step failed), `skipped` (the user exists again)
+ * @param {string} input.trigger - `delete` (the delete request) or `retry` (at a start)
+ * @param {number} [input.seconds]
+ */
+export function recordUserCleanup({ outcome, trigger, seconds }) {
+  if (!userCleanupsCounter) return;
+  const labels = {
+    'ihub.user_cleanup.outcome': inSet(outcome, USER_CLEANUP_OUTCOME_SET),
+    'ihub.user_cleanup.trigger': inSet(trigger, USER_CLEANUP_TRIGGER_SET)
+  };
+  safely('user cleanup', () => {
+    userCleanupsCounter.add(1, labels);
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      userCleanupDurationHistogram.record(seconds, labels);
+    }
+  });
+}
+
+/**
+ * Record what the run executor did with a run.
+ *
+ * @param {string} event - One of {@link RUN_JOB_EVENTS}; anything else is `other`
+ * @param {string} [kind] - The job's kind (`scheduled`); anything else is `other`
+ */
+export function recordRunJobEvent(event, kind) {
+  if (!runJobEventsCounter) return;
+  const labels = {
+    'ihub.run_job.event': inSet(event, RUN_JOB_EVENT_SET),
+    'run.kind': inSet(kind, RUN_JOB_KIND_SET)
+  };
+  safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/**
+ * Record one sweep of the run executor.
+ *
+ * @param {'ok'|'failed'} outcome
+ * @param {number} seconds
+ */
+export function recordRunJobSweep(outcome, seconds) {
+  if (!runJobSweepHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'ihub.run_job.sweep.outcome': inSet(outcome, SWEEP_OUTCOME_SET) };
+  safely('run job sweep', () => runJobSweepHistogram.record(seconds, labels));
 }
 
 /**

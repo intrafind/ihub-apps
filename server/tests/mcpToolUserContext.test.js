@@ -46,9 +46,19 @@ jest.unstable_mockModule('../services/integrations/integrationTools.js', () => (
   getIntegrationToolsForApp: () => [],
   userMayUse: () => true
 }));
+// The Jira installation's approval policy gates its `comment` action (#2945).
+const installation = id => ({
+  id,
+  enabled: true,
+  ...(id === 'jira' ? { approval: { default: 'never', actions: { comment: 'always' } } } : {})
+});
 jest.unstable_mockModule('../services/integrations/installedRefs.js', () => ({
-  installedIntegrationById: id => ({ id, enabled: true }),
+  installedIntegrationById: installation,
   installedIntegrationRefs: () => []
+}));
+// The tool runner's grant re-check reads the installation through the service.
+jest.unstable_mockModule('../services/integrations/InstalledIntegrationService.js', () => ({
+  default: { get: installation, list: () => [] }
 }));
 
 const { buildMcpServer } = await import('../services/mcp/McpServerService.js');
@@ -68,14 +78,35 @@ const iFinderSearchTool = {
   }
 };
 
-async function connectGateway(user) {
-  discoverIntegrationTools.mockResolvedValue([iFinderSearchTool]);
+// An action whose approval policy (its installation's, above) needs a person:
+// nobody at the gateway can give it.
+const jiraCommentTool = {
+  id: 'jira_comment',
+  _integration: { instanceId: 'jira', action: 'comment', definition: 'com.atlassian/jira' },
+  description: 'Comment on a Jira issue',
+  parameters: {
+    type: 'object',
+    properties: { issue: { type: 'string' }, text: { type: 'string' } },
+    required: ['issue', 'text']
+  }
+};
+
+async function connectGateway(
+  user,
+  { tools = [iFinderSearchTool], toolApproval, approveWith } = {}
+) {
+  discoverIntegrationTools.mockResolvedValue(tools);
   const platform = {
     defaultLanguage: 'en',
-    mcpServer: { expose: { tools: true, apps: false, workflows: false, resources: false } }
+    mcpServer: { expose: { tools: true, apps: false, workflows: false, resources: false } },
+    ...(toolApproval ? { toolApproval } : {})
   };
   const server = await buildMcpServer({ user, platform });
-  const client = new Client({ name: 'test-client', version: '0.0.0' }, { capabilities: {} });
+  const client = new Client(
+    { name: 'test-client', version: '0.0.0' },
+    { capabilities: approveWith ? { elicitation: { form: {} } } : {} }
+  );
+  if (approveWith) client.setRequestHandler('elicitation/create', async () => approveWith);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
   return client;
@@ -87,9 +118,11 @@ describe('MCP gateway native tool calls carry user context', () => {
     discoverIntegrationTools.mockReset();
   });
 
+  // As `mcpAuth` builds it: with resolved permissions (a caller without them runs nothing).
   const user = {
     id: 'alice',
-    scopes: [MCP_SCOPES.TOOLS_READ, MCP_SCOPES.TOOLS_CALL]
+    scopes: [MCP_SCOPES.TOOLS_READ, MCP_SCOPES.TOOLS_CALL],
+    permissions: { apps: new Set(), integrations: new Set(['*']) }
   };
 
   it('lists the iFinder function tool with its real parameter schema', async () => {
@@ -129,5 +162,69 @@ describe('MCP gateway native tool calls carry user context', () => {
     const [, calledParams] = runTool.mock.calls[0];
     expect(calledParams.user).toBe(user);
     expect(calledParams.user.id).toBe('alice');
+  });
+
+  it('runs nothing for a caller without resolved permissions', async () => {
+    const bare = { id: 'alice', scopes: user.scopes };
+    const client = await connectGateway(bare);
+    const result = await client.callTool({ name: 'iFinder_search', arguments: { query: 'x' } });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe('access_denied: tool not permitted for this caller');
+    expect(runTool).not.toHaveBeenCalled();
+  });
+});
+
+describe('MCP gateway tools/call of a tool that needs approval', () => {
+  beforeEach(() => {
+    runTool.mockClear();
+    discoverIntegrationTools.mockReset();
+  });
+
+  // As `mcpAuth` builds it: with resolved permissions (a caller without them runs nothing).
+  const user = {
+    id: 'alice',
+    scopes: [MCP_SCOPES.TOOLS_READ, MCP_SCOPES.TOOLS_CALL],
+    permissions: { apps: new Set(), integrations: new Set(['*']) }
+  };
+  const refused = result => {
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toMatch(/^APPROVAL_REQUIRED_NO_USER: /);
+  };
+
+  it('refuses a gated action and never runs it', async () => {
+    const client = await connectGateway(user, { tools: [jiraCommentTool, iFinderSearchTool] });
+    refused(
+      await client.callTool({ name: 'jira_comment', arguments: { issue: 'A-1', text: 'hi' } })
+    );
+    expect(runTool).not.toHaveBeenCalled();
+    // The control: an ungated action of the same gateway runs.
+    await client.callTool({ name: 'iFinder_search', arguments: { query: 'x' } });
+    expect(runTool).toHaveBeenCalledTimes(1);
+    expect(runTool.mock.calls[0][0]).toBe('iFinder_search');
+  });
+
+  it('refuses every action when the platform default gates all of them', async () => {
+    const client = await connectGateway(user, {
+      toolApproval: { defaults: { default: 'always' } }
+    });
+    refused(await client.callTool({ name: 'iFinder_search', arguments: { query: 'x' } }));
+    expect(runTool).not.toHaveBeenCalled();
+  });
+
+  it('runs a gated action through the tool runner once the person approved it in the client', async () => {
+    const client = await connectGateway(user, {
+      tools: [jiraCommentTool],
+      approveWith: { action: 'accept', content: { approve: true } }
+    });
+    const result = await client.callTool({
+      name: 'jira_comment',
+      arguments: { issue: 'A-1', text: 'hi' }
+    });
+    expect(result.isError).toBeFalsy();
+    expect(runTool).toHaveBeenCalledTimes(1);
+    const [calledToolId, calledParams] = runTool.mock.calls[0];
+    expect(calledToolId).toBe('jira_comment');
+    expect(calledParams.user).toBe(user);
+    expect(calledParams.issue).toBe('A-1');
   });
 });

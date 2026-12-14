@@ -51,6 +51,7 @@ import ErrorHandler from '../../utils/ErrorHandler.js';
 import logger from '../../utils/logger.js';
 import { recordGeneratedImage, stampGeneratedImage } from '../provenance/mediaMarking.js';
 import { getGenAIInstrumentation } from '../../telemetry.js';
+import { currentRunScope } from '../../utils/runScope.js';
 import { resolveProviderName, resolveOperation } from '../../telemetry/providerMap.js';
 import runLogSingleton, { hashPayload } from './RunLog.js';
 import { LLMError, LLM_ERROR_CODES, isLLMError } from './contracts/errors.js';
@@ -67,6 +68,7 @@ import {
 import { normalizeUsage, mergeUsage, addUsage } from './llmUsage.js';
 import { mergeToolCallDeltas } from './toolCallMerge.js';
 import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
+import { currentUsageAttribution } from '../usage/usageAttribution.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
 import { raceAbort, abortError } from './abortRace.js';
 import { ledgerMessages } from './ledgerMessages.js';
@@ -777,7 +779,10 @@ export class LLMClient {
           errorCode: errorCodeOf(err),
           latencyMs: Date.now() - callStartedAt,
           ttftMs: firstChunkAt ? firstChunkAt - callStartedAt : null,
-          toolCalls
+          toolCalls,
+          // Where the work came from: the scope the call was made in
+          // (`usage/usageAttribution.js`), set by the run service and the scheduler.
+          ...currentUsageAttribution()
         });
       } catch {
         /* reporting must never break a call */
@@ -1836,7 +1841,9 @@ export class LLMClient {
         conversationId: telemetry.chatId || telemetry.runId,
         messageCount: messages.length,
         isFollowUp: messages.length > 2,
-        startedAt
+        startedAt,
+        // The run the call belongs to, when it runs on the run service.
+        run: currentRunScope()
       });
       call.recordRequest(messages, {
         temperature:

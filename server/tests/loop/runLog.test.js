@@ -133,6 +133,34 @@ test('deleteRun cascades: stream, spilled payloads, summary, hooks', async () =>
   await log.stop();
 });
 
+test('deleteRuns deletes each run and calls a batched hook once for all of them', async () => {
+  const { log, storage } = await tmpLog();
+  const batches = [];
+  const single = [];
+  log.onDelete(ids => batches.push(ids), { batched: true });
+  log.onDelete(id => single.push(id));
+  const { runId: first } = await log.startRun({ kind: 'agent', user: { id: 'bob' } });
+  const { runId: second } = await log.startRun({ kind: 'inference', user: { id: 'bob' } });
+  log.endRun(first, { status: 'completed' });
+  await log.flush();
+
+  const res = await log.deleteRuns([first, second, first]);
+  assert.deepEqual(res.deleted, [first, second]);
+  assert.deepEqual(res.failed, []);
+  assert.deepEqual(batches, [[first, second]], 'the batched hook runs once');
+  assert.deepEqual(single, [first, second]);
+  for (const runId of [first, second]) {
+    assert.deepEqual(await storage.provider.logs.read(`run:${runId}`, { afterSeq: 0 }), []);
+    assert.equal(log.hasRun(runId), false);
+  }
+  // The turn of the second run, still writing on this worker, does not put it back.
+  assert.equal(log.append(second, RUN_LOG_EVENTS.RUN_END, { status: 'completed' }), null);
+  await log.flush();
+  assert.deepEqual(await storage.provider.logs.read(`run:${second}`, { afterSeq: 0 }), []);
+  assert.equal(await getRunSummaryRepository().get(second), null);
+  await log.stop();
+});
+
 test('persistence off: in-memory stream still works, nothing is stored', async () => {
   const { log, storage } = await tmpLog({ forceEnabled: false });
   const seen = [];

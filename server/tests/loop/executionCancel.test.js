@@ -8,6 +8,7 @@ import {
   EXECUTION_PRESENCE_KIND,
   EXECUTION_CANCEL_CHANNEL
 } from '../../services/workflow/WorkflowEngine.js';
+import { relayedCancel } from '../../services/workflow/relayedCancel.js';
 
 /** Fake cluster: per-worker buses sharing ownership and subscriptions. */
 function fakeCluster() {
@@ -113,4 +114,63 @@ test('cancelAnywhere: relays to the worker holding the abort controller, cancels
     e => e.code === 'EXECUTION_NOT_FOUND'
   );
   assert.equal(EXECUTION_CANCEL_CHANNEL, 'execution:cancel');
+});
+
+test('waitUntilStoppedElsewhere: waits until the other worker let go and the state is final', async () => {
+  const cluster = fakeCluster();
+  const states = new Map([['wf-exec-wait', { executionId: 'wf-exec-wait', status: 'running' }]]);
+  const runner = new WorkflowEngine({
+    bus: cluster.worker(1),
+    stateManager: fakeStateManager(states)
+  });
+  const waiter = new WorkflowEngine({
+    bus: cluster.worker(2),
+    stateManager: fakeStateManager(states)
+  });
+  runner.abortControllers.set('wf-exec-wait', new AbortController());
+  assert.equal(relayedCancel.isRunningElsewhere(waiter, 'wf-exec-wait'), true);
+  assert.equal(relayedCancel.isRunningElsewhere(runner, 'wf-exec-wait'), false, 'it runs here');
+
+  // Still held: the time runs out.
+  assert.equal(
+    await relayedCancel.waitUntilStoppedElsewhere(waiter, 'wf-exec-wait', {
+      timeoutMs: 30,
+      pollMs: 5,
+      settleMs: 0
+    }),
+    false
+  );
+
+  // Let go, but the cancelled state is not written yet: still waiting.
+  runner.abortControllers.delete('wf-exec-wait');
+  const waiting = relayedCancel.waitUntilStoppedElsewhere(waiter, 'wf-exec-wait', {
+    timeoutMs: 2_000,
+    pollMs: 5,
+    settleMs: 0
+  });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  states.set('wf-exec-wait', { executionId: 'wf-exec-wait', status: 'cancelled' });
+  assert.equal(await waiting, true);
+});
+
+test('waitUntilStoppedElsewhere: cancels here an execution that paused there before the cancel arrived', async () => {
+  const cluster = fakeCluster();
+  const states = new Map([['wf-exec-paused', { executionId: 'wf-exec-paused', status: 'paused' }]]);
+  const engine = new WorkflowEngine({
+    bus: cluster.worker(1),
+    stateManager: fakeStateManager(states)
+  });
+  const cancelled = [];
+  engine.cancel = async (executionId, reason) => {
+    cancelled.push({ executionId, reason });
+    return { executionId, status: 'cancelled' };
+  };
+  assert.equal(
+    await relayedCancel.waitUntilStoppedElsewhere(engine, 'wf-exec-paused', {
+      reason: 'user_deleted',
+      settleMs: 0
+    }),
+    true
+  );
+  assert.deepEqual(cancelled, [{ executionId: 'wf-exec-paused', reason: 'user_deleted' }]);
 });

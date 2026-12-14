@@ -259,12 +259,14 @@ export function deliverToPostStream(streamId, envelope) {
  * @param {string} params.chatId
  * @param {string} params.runId - The turn's run
  * @param {boolean} params.durable - Whether the turn outlives this connection
+ * @param {boolean} [params.announceRun=false] - Name the turn's run on the first frame
+ *   (`turnRunId` of `stream/connected`), as `POST /api/chats/{chatId}/messages` does
  *   (a kept chat); told to the client on `stream/connected`
  * @returns {{isOpen: () => boolean, write: (envelope: object) => boolean,
  *   hasEnded: (runId: string) => boolean, end: () => void}} `hasEnded`: whether
  *   this stream already carried that run's `run/ended`.
  */
-export function openChatPostStream({ req, res, chatId, runId, durable }) {
+export function openChatPostStream({ req, res, chatId, runId, durable, announceRun = false }) {
   // Gone before the turn committed (the client gave up while the request was
   // being checked): never registered, so another POST's entry stays in place
   // and nothing is written to a dead socket.
@@ -303,7 +305,13 @@ export function openChatPostStream({ req, res, chatId, runId, durable }) {
       streamId: chatId,
       runId: chatId,
       type: SSE_V2_EVENTS.STREAM_CONNECTED,
-      data: { runId: chatId, lastSeq: 0, durable: durable === true }
+      data: {
+        runId: chatId,
+        lastSeq: 0,
+        durable: durable === true,
+        // `POST /api/chats/{chatId}/messages`: the turn's run, on the first frame.
+        ...(announceRun ? { turnRunId: runId } : {})
+      }
     })
   );
   return {

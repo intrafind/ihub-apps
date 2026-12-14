@@ -20,7 +20,7 @@ Developers adding spans or metrics: follow the [Observability Guidelines](observ
 | Signal type | Examples | Where it ends up |
 | --- | --- | --- |
 | **Spans** | `chat gpt-4o`, `generate_content gemini-2.5-pro` | Jaeger, Tempo, OTLP collector |
-| **Metrics** | `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.duration`, `ihub.app.usage`, `ihub.active.users` | Prometheus, OTLP collector |
+| **Metrics** | `gen_ai.client.inference.usage.input_tokens`, `gen_ai.client.inference.duration`, `ihub.app.usage`, `ihub.active.users`, `ihub.runs.active` | Prometheus, OTLP collector |
 | **Captured content** (opt-in) | `gen_ai.input.messages`, `gen_ai.output.messages` | Attributes of the LLM span |
 | **Logs**    | Activity summary, structured server logs | Stdout, file, OTLP log collector |
 
@@ -249,12 +249,20 @@ less:
   `details.checks` naming what is not ready (`config`, `storage`, `contents`).
 
 ```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 5
+  failureThreshold: 24 # 120 s
 livenessProbe:
   httpGet: { path: /api/health, port: 3000 }
 readinessProbe:
   httpGet: { path: /api/ready, port: 3000 }
   periodSeconds: 10
 ```
+
+The `startupProbe` matters: after an unclean stop the server can wait 30 seconds before it
+listens (the check of its boot record, see [Kubernetes](scaling.md#kubernetes)), longer than the
+default liveness probe allows.
 
 On shutdown the server flushes telemetry first and in parallel with its other flushes, within
 1.5 seconds, so the last export interval of a rollout is not lost.
@@ -365,6 +373,23 @@ iHub-specific span attributes:
 | `ihub.aborted` | `true` when the user stopped the answer or the client went away. Not an error: the status stays unset and no duration is recorded |
 | `conversation.is_follow_up` | True when the chat already had >2 messages |
 | `conversation.message_count` | Length of the message array |
+| `ihub.run.id` | The run the call belongs to (a chat turn, a scheduled run, an app turn of the OpenAI-compatible API, an app called through MCP or A2A) |
+| `ihub.run.parent_id` | The run or call that started it (an app called through MCP or A2A: the caller's id) |
+| `ihub.run.kind` | `chat` or `subagent` |
+| `ihub.principal.id` | Whom the run acts as; hashed like `user.hash` (the same value for the same user), in clear text only with `userIdMode: clear`, left out with `off` |
+| `ihub.agent.id` | The agent the run belongs to (not set until agents exist) |
+
+The `ihub.run.id` and `ihub.run.kind` attributes are set for every model call of a run on the
+run service. The others are set when they have a value: a chat has no `ihub.run.parent_id`,
+`ihub.agent.id` is not set until agents exist, and `ihub.principal.id` is left out with
+`userIdMode: off`. The span names are unchanged. The server's own log lines
+written for a run carry the same ids as fields (`runId`, `parentRunId`, `kind`, `principalId`,
+`agentId`, `chatId`, `modelId`), so the lines and the spans of one run can be found together.
+`principalId` on a log line follows `spans.userIdMode` like `ihub.principal.id`: pseudonymised
+(the same value as on the spans) by default, in clear text only with `clear`, and left out with
+`off`. Pseudonymising needs the installation key: until it is loaded, the default mode leaves
+`principalId` out, while `clear` writes it without a key. The same rule applies to a `principalId`
+that the code writing the line sets itself.
 
 ## Metrics
 
@@ -424,6 +449,28 @@ Workflows:
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
+Users:
+
+- `ihub.user_cleanup.runs` + `ihub.user_cleanup.duration` - cleanups after a deleted user, by
+  `ihub.user_cleanup.outcome` (`completed`, `failed` = a step failed and runs again at the next
+  start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
+  start). Which step failed is in the audit log (resource `user`) and the server log, never a label
+
+Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns when
+`platform.runs.chatJobs` is on):
+
+- `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
+  quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
+  process that held the run ended, `recovered` = a claim that stopped before its create, put back
+  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`,
+  `chat`).
+  Which run and whose is in the server log, never a label
+- `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
+  every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
+
+Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
+warning with its run id.
+
 Capacity and dependencies:
 
 - `ihub.llm.requests.inflight` - up-down counter of model calls in progress, by
@@ -457,16 +504,18 @@ Security:
   and `auth.event` are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
-  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `bulk_export`,
-  `share_created`, `integration_not_granted`, `cross_origin_refused`,
-  `jira_attachment_address_refused`. Derived from the audit log entries (and the tool approval
-  answer); `integration_not_granted` counts a request of a user whose groups do not grant iFinder
-  (the iFinder browser routes, adding or changing an iFinder project item, writing to a smart
+  `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
+  (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
+  `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
+  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`. Derived
+  from the audit log entries (and the tool approval answer, and the refusal of a call);
+  `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
+  iFinder browser routes, adding or changing an iFinder project item, writing to a smart
   collection); `cross_origin_refused` counts a request to the iFinder browser routes
   (`/api/integrations/ifinder/profiles…`) or a batch add of project items (`POST …/items` with
   `{ items }`, user and admin route) from an origin that is neither iHub's own nor one the CORS
-  allow-list names (a `*` names none). Reading a project that holds iFinder items is not counted:
-  such a reader sees the items as unavailable on every turn.
+  allow-list names (a `*` names none). Reading a project that holds iFinder items
+  is not counted: such a reader sees the items as unavailable on every turn.
   `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
   user's Jira site: iHub did not send the user's token there (the attachment proxy and the
   `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
@@ -612,6 +661,13 @@ iHub product counters & gauges:
   `com.intrafind/ifinder`), `project` for the project provider, or `unknown`; two installations
   of one integration share a label. The server sees the request, not the button, so a preview
   and a download are both `content`, and opens of an external link are not counted
+- `ihub.runs.active` - **observable gauge**, the runs on the run service in progress in this
+  process (chat turns, scheduled runs and app turns of the OpenAI-compatible API as `chat`, apps
+  called through MCP or A2A as `subagent`), labelled by `run.kind` and
+  `gen_ai.request.model`, the model id sent to the provider as on the `gen_ai.client.*` metrics
+  (the model's config id when it names none). A run is counted from when its tool grant is
+  resolved to its end; a run still resolving its grant is not counted.
+  Per process: sum over the workers for the pod
 - `ihub.structured_output.validation` - server-side structured-output checks of
   the inference API, labelled by `structured_output.outcome` (`valid`,
   `valid_after_retry`, `invalid`, `skipped`, `not_reached`) and

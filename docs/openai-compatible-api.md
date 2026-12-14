@@ -132,6 +132,26 @@ App ids and model ids cannot contain `:` or `/`, so the form is unambiguous.
 - An app runs its tools on the server (web search, sources, MCP servers, workflows, …).
   `/chat/completions` returns only the final answer; `/responses` also reports each tool call as
   an `ihub_tool_call` output item.
+- An app turn runs on iHub's run service, like a chat turn in the browser: as the caller, with
+  no one who can approve a tool (a tool that needs approval is refused with
+  `APPROVAL_REQUIRED_NO_USER`, never left waiting), and every tool call is checked again when it
+  is made. A call to an integration whose installation was disabled or removed since the turn
+  started is refused: the model gets the refusal as the tool's result and the audit log gets an
+  entry (resource `tool`, with the turn's run id, the `X-Run-Id` header). A grant withdrawn from
+  a group applies from the next turn on, not to one that is already running. A caller whose
+  permissions cannot be resolved is refused before anything runs (`403`, `permission_denied`).
+  Errors keep the formats below.
+- An app turn ends at the [time limit of an answer](usage-limits.md#the-time-limit-of-an-answer)
+  (`runs.interactive.maxWallClockMinutes`, 60 minutes by default). It is not an error: the answer
+  is what the app wrote until then, cut short, and carries the top-level member
+  `ihub_stop_reason: "time_limit"`. `/chat/completions` answers `200` with
+  `finish_reason: "length"` (streamed: the rest of the kept text, the final chunk with
+  `finish_reason: "length"`, then `[DONE]`); `/responses` answers `200` with
+  `status: "incomplete"` and `incomplete_details: { "reason": "max_output_tokens" }` (streamed:
+  `response.incomplete`). The OpenAI formats have no reason for a time limit, so the one of a
+  cut-off answer is used; read `ihub_stop_reason` to tell the two apart. A turn stopped any other
+  way (Stop in the iHub UI, a newer message in the same conversation) is still `409
+  turn_aborted`.
 
 ### App variables: `prompt.variables`
 
@@ -276,7 +296,8 @@ Streaming (`stream: true`) sends `event:`/`data:` pairs with a `sequence_number`
 `response.content_part.added`, `response.output_text.delta`, …, `response.output_text.done`,
 `response.content_part.done`, `response.output_item.done`, and finally `response.completed`
 (carrying the final, validated response — the OpenAI SDKs take it as the final response) or
-`response.failed` (with `response.error`).
+`response.failed` (with `response.error`). An app turn stopped at the time limit of an answer
+ends with `response.incomplete` instead (see [Models and apps](#models-and-apps-the-model-field)).
 
 ### Documents
 

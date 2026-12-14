@@ -63,6 +63,53 @@ export function ownerSnapshot(user, identityMode, { platform, lookupUser = findU
 }
 
 /**
+ * The owner snapshot of a scheduled task: {@link ownerSnapshot} plus
+ * `capturedAt`, when its groups were taken from the request of the owner. An
+ * owner who signs in through an identity provider and stays away longer than
+ * `platform.runs.principalMaxAgeDays` has the task's runs paused until the
+ * next request (`services/run/principalRefresh.js`). A task written by an
+ * earlier version has none; the first start after the upgrade writes the time
+ * of that start (`taskSource.js`).
+ *
+ * @param {Object} user - `req.user` of the owner.
+ * @param {string} identityMode
+ * @param {Object} [options] - As {@link ownerSnapshot}, plus `now` (ms)
+ * @returns {Object}
+ */
+export function taskOwnerSnapshot(user, identityMode, { now = Date.now(), ...options } = {}) {
+  return {
+    ...ownerSnapshot(user, identityMode, options),
+    capturedAt: new Date(now).toISOString()
+  };
+}
+
+/** Owners whose groups iHub reads itself at every run: they never grow old. */
+const SELF_RESOLVED_AUTH_MODES = new Set(['local']);
+
+/**
+ * Whether a task's owner snapshot is older than `maxAgeDays`: an owner who
+ * signs in through an identity provider (OIDC, proxy, LDAP, …), whose groups
+ * nothing refreshes while the owner stays away. The same rule a job's claim
+ * applies (`services/run/jobs/claim.js`, `isPrincipalStale`). A snapshot
+ * without `capturedAt` (written by an earlier version, before its first start)
+ * is not judged.
+ *
+ * @param {Object} task
+ * @param {Object} options
+ * @param {number} options.now - ms
+ * @param {number} options.maxAgeDays - `platform.runs.principalMaxAgeDays`; 0 switches it off
+ * @returns {boolean}
+ */
+export function isOwnerSnapshotStale(task, { now, maxAgeDays }) {
+  const owner = task?.owner;
+  if (!owner?.capturedAt || SELF_RESOLVED_AUTH_MODES.has(owner.authMode)) return false;
+  if (!Number.isFinite(maxAgeDays) || maxAgeDays <= 0) return false;
+  const captured = Date.parse(owner.capturedAt);
+  if (!Number.isFinite(captured)) return true;
+  return now - captured > maxAgeDays * 24 * 60 * 60 * 1000;
+}
+
+/**
  * The owner's record in `users.json`.
  *
  * `loadUsers` does not throw on a read or parse failure: it logs and answers

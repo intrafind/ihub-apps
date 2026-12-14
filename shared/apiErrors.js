@@ -101,6 +101,8 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   TASK_LIMIT_REACHED: 409,
   TASK_DISABLED: 409,
   RUN_IN_PROGRESS: 409,
+  /** The principal has as many runs queued and running as `platform.runs.maxQueuedPerUser` allows. */
+  RUN_QUEUE_FULL: 429,
   RUN_NOT_ACTIVE: 409,
   NO_PENDING_APPROVAL: 409,
   APPROVAL_FAILED: 409,
@@ -365,7 +367,9 @@ export const CHAT_SESSION_ERROR_CODES = Object.freeze({
   INVALID_CONNECT_RESUME: 400,
   CONNECT_RESUME_NOT_PENDING: 409,
   CONNECT_RESUME_NOT_CONNECTED: 409,
-  CONNECT_RESUME_EXPIRED: 410
+  CONNECT_RESUME_EXPIRED: 410,
+  // A chat has one run at a time (#3777): a message while its answer is written.
+  CHAT_BUSY: 409
 });
 
 /** Codes of the cloud storage connection routes (`server/routes/integrations`). */
