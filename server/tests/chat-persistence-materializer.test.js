@@ -363,7 +363,7 @@ describe('chatMaterializer: a tainted run marks the chat (#3785)', () => {
     });
   });
 
-  it('a tainted run that paused without an answer wrote nothing, and leaves the chat clean', async () => {
+  it('a tainted run that paused marks the chat: the turn that continues starts untainted', async () => {
     await withRepository(async ({ repository }) => {
       await userTurn(repository);
       await materializeAssistantTurn({
@@ -373,7 +373,11 @@ describe('chatMaterializer: a tainted run marks the chat (#3785)', () => {
         summary: { status: 'paused', content: '', tainted: true },
         clientConnected: true
       });
-      assert.equal(chatIsTainted(await repository.getChat(CHAT_ID)), false);
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(chatIsTainted(chat), true);
+      // Nothing was written into the transcript.
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages.filter(message => message.role === 'assistant').length, 0);
     });
   });
 
