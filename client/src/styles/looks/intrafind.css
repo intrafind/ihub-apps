@@ -153,6 +153,9 @@
 
   /* Interaction */
   --if-focus: #1b7298;
+  /* iFinder's search field keeps no blue frame while you type in it, so the
+     chat input's frame turns the primary instead of the focus blue (4.6:1 on white). */
+  --if-focus-composer: var(--if-primary);
   --if-link: #0052cc;
   --if-link-visited: #681daa;
   --if-highlight: color-mix(in oklab, var(--if-primary) 15%, transparent);
@@ -236,6 +239,8 @@
 
   /* Interaction */
   --if-focus: #5ab9e2;
+  /* The lighter primary: the primary itself is below 3:1 on gray-800. */
+  --if-focus-composer: var(--if-primary-fg);
   --if-link: #7aafff;
   --if-link-visited: #caa0ee;
   --if-highlight: color-mix(in oklab, var(--if-primary) 25%, transparent);

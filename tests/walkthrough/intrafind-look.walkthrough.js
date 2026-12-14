@@ -164,6 +164,14 @@ defineWalkthrough({
     await d.click(page.getByRole('button', { name: t('common.send'), exact: true }));
     const answer = shown(page, `E2E reply to: ${question} (turn 1)`);
     await expect(answer).toBeVisible({ timeout: 30_000 });
+    // The frame of the focused message field is green, not the focus blue.
+    await input.focus();
+    if (look.id !== 'dark') {
+      const composer = page.locator('form[data-composer]', { has: input });
+      await expect
+        .poll(() => composer.evaluate(el => getComputedStyle(el).borderTopColor))
+        .toBe(IFINDER_GREEN_RGB);
+    }
     await d.pause();
     await d.shot({
       slug: '05-chat',

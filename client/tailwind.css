@@ -128,6 +128,7 @@
   --color-line-subtle: var(--if-border-subtle);
 
   --color-focus: var(--if-focus);
+  --color-focus-composer: var(--if-focus-composer);
   --color-link: var(--if-link);
   --color-link-visited: var(--if-link-visited);
   --color-highlight: var(--if-highlight);
