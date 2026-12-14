@@ -1643,7 +1643,10 @@ export class AgentLoop {
             name,
             resultPreview: { error: true, reason: 'not_run' },
             error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
-            durationMs: 0
+            durationMs: 0,
+            // A sub-agent that never started ends here too, or a rebuilt
+            // chat keeps its row running.
+            ...(startedChild ? { child: endedChildOf(ctx.runId, info) } : {})
           });
         }
         throw error;
