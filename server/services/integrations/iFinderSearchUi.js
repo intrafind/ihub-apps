@@ -35,6 +35,7 @@ import {
   getExchangedAccessToken
 } from './iFinderTokenProvider.js';
 import { generateIFinderJWT } from '../../utils/iFinderJwt.js';
+import { parseSearchUiConfigOverrides } from '../../../shared/ifinderSearchUiConfig.js';
 
 /** Longest lifetime of a token iHub signs for the browser, in seconds. */
 export const BROWSER_TOKEN_SECONDS = 300;
@@ -53,21 +54,39 @@ function isPlainBaseUrl(url) {
   }
 }
 
+/** An absolute http(s) address. */
+function isHttpUrl(url) {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Where the browser loads the iFinder web UI from, or null while the page is
  * off.
+ *
+ * `customConfig` holds only the admin's overrides of the web UI's
+ * configuration (`searchUiConfigOverrides`); the page adds the addresses it
+ * derives from `url` (`ajax.baseUrl`, `defaultI18nPath`) under them, so an
+ * override wins. A line that is not `key=value` is left out.
+ *
  * @param {Object} [cfg] - `getIFinderConfig()`
- * @returns {{url: string, scriptUrl: string, configUrl: string, colors: 'ihub'|'ifinder'}|null}
+ * @returns {{url: string, scriptUrl: string, configUrl: string, customConfig: Object, colors: 'ihub'|'ifinder'}|null}
  */
 export function getSearchUiSettings(cfg = getIFinderConfig()) {
   if (!isIFinderSearchUiEnabled(cfg)) return null;
   const url = getIFinderSearchUiUrl(cfg);
   if (!url || !isPlainBaseUrl(url)) return null;
+  const configUrl = cfg.searchUi?.configUrl;
   return {
     url,
     // The paths the iFinder webapp serves its searchbar under.
     scriptUrl: `${url}/js/entrypoint.js`,
-    configUrl: `${url}/configs/config.json`,
+    configUrl: configUrl && isHttpUrl(configUrl) ? configUrl : `${url}/configs/config.json`,
+    customConfig: parseSearchUiConfigOverrides(cfg.searchUi?.configOverrides).config,
     // `ihub`: the page maps iHub's theme onto iFinder's colour variables.
     colors: cfg.searchUi?.colors === 'ifinder' ? 'ifinder' : 'ihub'
   };

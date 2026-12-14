@@ -44,8 +44,9 @@ function settingsFor(user) {
  *   get:
  *     summary: Where the browser loads the iFinder search page from
  *     description: |
- *       Returns the address of the iFinder web UI and the script and configuration
- *       the iFinder search page in iHub loads from it. Signed-in users whose groups
+ *       Returns the address of the iFinder web UI, the script and configuration
+ *       the iFinder search page in iHub loads from it, and the admin's overrides
+ *       of that configuration. Signed-in users whose groups
  *       grant the iFinder installation only.
  *     tags:
  *       - Integrations - iFinder
@@ -59,7 +60,15 @@ function settingsFor(user) {
  *               properties:
  *                 url: { type: string }
  *                 scriptUrl: { type: string }
- *                 configUrl: { type: string }
+ *                 configUrl:
+ *                   type: string
+ *                   description: The web UI's config.json, the admin's address or the one under url
+ *                 customConfig:
+ *                   type: object
+ *                   additionalProperties: true
+ *                   description: |
+ *                     The admin's overrides of the web UI's configuration, by dot path
+ *                     (for example defaultI18nPath). Empty when the admin set none.
  *                 colors:
  *                   type: string
  *                   enum: [ihub, ifinder]
