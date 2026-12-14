@@ -23,7 +23,10 @@
  * @module features/admin/components/integrations/editors/iFinderEditorModel
  */
 
-import { parseSearchUiConfigOverrides } from '../../../../../../../shared/ifinderSearchUiConfig.js';
+import {
+  parseSearchUiConfigJson,
+  parseSearchUiConfigOverrides
+} from '../../../../../../../shared/ifinderSearchUiConfig.js';
 
 /** The definition id of the iFinder integration. */
 export const IFINDER_DEFINITION_ID = 'com.intrafind/ifinder';
@@ -54,6 +57,7 @@ export const IFINDER_DEFAULTS = Object.freeze({
   searchUiColors: 'ihub',
   searchUiUrl: '',
   searchUiConfigUrl: '',
+  searchUiConfig: '',
   searchUiConfigOverrides: []
 });
 
@@ -182,6 +186,16 @@ export function validateIFinderValues(values, { issuer }) {
     };
   }
   if (values.searchUiEnabled === true) {
+    const { error: configError } = parseSearchUiConfigJson(values.searchUiConfig);
+    if (configError !== null) {
+      return {
+        key: 'searchUiConfig',
+        messageKey: 'admin.integrations.editors.ifinder.searchUiConfigInvalid',
+        messageDefault:
+          'The iFinder web UI configuration must be one JSON object, as in a config.json. {{error}}',
+        params: { error: configError }
+      };
+    }
     const [line] = parseSearchUiConfigOverrides(values.searchUiConfigOverrides).invalid;
     if (line !== undefined) {
       return {
