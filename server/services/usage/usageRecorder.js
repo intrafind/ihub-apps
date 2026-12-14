@@ -14,11 +14,11 @@
  * A call without a user (system work) has no `uid`.
  *
  * The agent and the scheduled task a call was made for (`agt`, `task`) are
- * kept as they are, like the conversation id, except in `anonymous` mode,
- * where they are one-way fingerprints too, with their own prefixes (`agt_…`,
- * `task_…`), never read as a user's `usr_…`. In `pseudonymous` mode the plain
- * task id links the runs of one task, each in its own conversation
- * (`docs/usage-reporting.md`, tracking mode).
+ * kept as they are only in `identified` mode. In `pseudonymous` and
+ * `anonymous` mode they are one-way fingerprints, with their own prefixes
+ * (`agt_…`, `task_…`), never read as a user's `usr_…`: a plain task id would
+ * name its owner through the task's admin page, and so tie that person's
+ * conversations together (`docs/usage-reporting.md`, tracking mode).
  *
  * @module services/usage/usageRecorder
  */
@@ -77,7 +77,7 @@ export async function resolveIdentity({ user, conversationId, mode }, deps = FIN
 
 /**
  * The agent and scheduled task ids of a call for the tracking mode: as they
- * are, or `agt_…` / `task_…` fingerprints in `anonymous` mode.
+ * are in `identified` mode, otherwise `agt_…` / `task_…` fingerprints.
  *
  * @param {Object} params
  * @param {string|null} [params.agentId]
@@ -89,7 +89,7 @@ export async function resolveIdentity({ user, conversationId, mode }, deps = FIN
 export async function resolveRunIds({ agentId, taskId, mode }, deps = FINGERPRINTS) {
   const plain = value => (typeof value === 'string' && value ? value : null);
   const ids = { agentId: plain(agentId), taskId: plain(taskId) };
-  if (mode !== 'anonymous') return ids;
+  if (mode === 'identified') return ids;
   return {
     agentId: ids.agentId ? await deps.fingerprintRunId('agent', ids.agentId) : null,
     taskId: ids.taskId ? await deps.fingerprintRunId('task', ids.taskId) : null
