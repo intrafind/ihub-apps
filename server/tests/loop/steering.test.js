@@ -57,10 +57,20 @@ function framesOf(fn) {
 test('steer queue: oldest first, bounded, expired entries dropped, drained once', () => {
   resetSteersForTests();
   const now = 1_000_000;
-  assert.equal(enqueueSteer('run-a', { message: '  first  ', by: 'alice' }, { now }), true);
-  assert.equal(enqueueSteer('run-a', { message: 'second' }, { now: now + 1 }), true);
-  assert.equal(enqueueSteer('run-a', { message: '   ' }), false, 'blank messages are ignored');
-  assert.equal(enqueueSteer(null, { message: 'x' }), false);
+  assert.equal(
+    enqueueSteer('run-a', { origin: 'person', message: '  first  ', by: 'alice' }, { now }),
+    true
+  );
+  assert.equal(
+    enqueueSteer('run-a', { origin: 'person', message: 'second' }, { now: now + 1 }),
+    true
+  );
+  assert.equal(
+    enqueueSteer('run-a', { origin: 'person', message: '   ' }),
+    false,
+    'blank messages are ignored'
+  );
+  assert.equal(enqueueSteer(null, { origin: 'person', message: 'x' }), false);
 
   const taken = takeSteers('run-a', { now: now + 2 });
   assert.deepEqual(
@@ -74,7 +84,7 @@ test('steer queue: oldest first, bounded, expired entries dropped, drained once'
 
   // cap keeps the newest
   for (let i = 0; i < MAX_QUEUED_STEERS + 5; i++)
-    enqueueSteer('run-c', { message: `m${i}` }, { now });
+    enqueueSteer('run-c', { origin: 'person', message: `m${i}` }, { now });
   const capped = takeSteers('run-c', { now });
   assert.equal(capped.length, MAX_QUEUED_STEERS);
   assert.equal(capped[capped.length - 1].message, `m${MAX_QUEUED_STEERS + 4}`);
@@ -82,24 +92,39 @@ test('steer queue: oldest first, bounded, expired entries dropped, drained once'
 
 test('the id the route minted is kept, and used once per run', () => {
   resetSteersForTests();
-  assert.equal(enqueueSteer('run-i', { id: 's-1', message: 'one' }), true);
-  assert.equal(enqueueSteer('run-i', { id: 's-1', message: 'again' }), false, 'queued already');
+  assert.equal(enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'one' }), true);
+  assert.equal(
+    enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'again' }),
+    false,
+    'queued already'
+  );
   assert.deepEqual(
     takeSteers('run-i').map(s => s.id),
     ['s-1']
   );
-  assert.equal(enqueueSteer('run-i', { id: 's-1', message: 'again' }), false, 'read already');
-  assert.equal(enqueueSteer('run-other', { id: 's-1', message: 'other run' }), true);
+  assert.equal(
+    enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'again' }),
+    false,
+    'read already'
+  );
+  assert.equal(
+    enqueueSteer('run-other', { origin: 'person', id: 's-1', message: 'other run' }),
+    true
+  );
 });
 
 test('lifetime: a steer expires after its window, a send-afterwards message lives longer; both are told', () => {
   resetSteersForTests();
   const now = 5_000_000;
   const frames = framesOf(() => {
-    enqueueSteer('run-t', { id: 'st', message: 'old steer', chatId: 'chat-t' }, { now });
     enqueueSteer(
       'run-t',
-      { id: 'sa', mode: 'afterwards', message: 'later', chatId: 'chat-t' },
+      { origin: 'person', id: 'st', message: 'old steer', chatId: 'chat-t' },
+      { now }
+    );
+    enqueueSteer(
+      'run-t',
+      { origin: 'person', id: 'sa', mode: 'afterwards', message: 'later', chatId: 'chat-t' },
       { now }
     );
     assert.deepEqual(takeSteers('run-t', { now: now + STEER_TTL_MS - 1 }).length, 1);
@@ -114,10 +139,14 @@ test('lifetime: a steer expires after its window, a send-afterwards message live
 
   resetSteersForTests();
   const expired = framesOf(() => {
-    enqueueSteer('run-t', { id: 'st', message: 'old steer', chatId: 'chat-t' }, { now });
     enqueueSteer(
       'run-t',
-      { id: 'sa', mode: 'afterwards', message: 'later', chatId: 'chat-t' },
+      { origin: 'person', id: 'st', message: 'old steer', chatId: 'chat-t' },
+      { now }
+    );
+    enqueueSteer(
+      'run-t',
+      { origin: 'person', id: 'sa', mode: 'afterwards', message: 'later', chatId: 'chat-t' },
       { now }
     );
     assert.deepEqual(takeSteers('run-t', { now: now + STEER_TTL_MS + 1 }), [], 'expired');
@@ -142,7 +171,7 @@ test('a full queue drops its oldest message and says so', () => {
   resetSteersForTests();
   const frames = framesOf(() => {
     for (let i = 0; i <= MAX_QUEUED_STEERS; i++) {
-      enqueueSteer('run-f', { id: `f${i}`, message: `m${i}`, chatId: 'chat-f' });
+      enqueueSteer('run-f', { origin: 'person', id: `f${i}`, message: `m${i}`, chatId: 'chat-f' });
     }
   });
   const dropped = frames.filter(f => f.type === 'steer/dropped');
@@ -154,9 +183,9 @@ test('a full queue drops its oldest message and says so', () => {
 
 test('takeSteers reads only steers; send-afterwards messages wait for the end', () => {
   resetSteersForTests();
-  enqueueSteer('run-m', { id: 'a', message: 'now' });
-  enqueueSteer('run-m', { id: 'b', mode: 'afterwards', message: 'after' });
-  enqueueSteer('run-m', { id: 'c', message: 'also now' });
+  enqueueSteer('run-m', { origin: 'person', id: 'a', message: 'now' });
+  enqueueSteer('run-m', { origin: 'person', id: 'b', mode: 'afterwards', message: 'after' });
+  enqueueSteer('run-m', { origin: 'person', id: 'c', message: 'also now' });
   assert.deepEqual(
     takeSteers('run-m').map(s => s.id),
     ['a', 'c']
@@ -169,8 +198,8 @@ test('takeSteers reads only steers; send-afterwards messages wait for the end', 
 
 test('cancel against apply: a removed message is never read, a read one cannot be removed', () => {
   resetSteersForTests();
-  enqueueSteer('run-x', { id: 'keep', message: 'read me', by: 'alice' });
-  enqueueSteer('run-x', { id: 'gone', message: 'never read', by: 'alice' });
+  enqueueSteer('run-x', { origin: 'person', id: 'keep', message: 'read me', by: 'alice' });
+  enqueueSteer('run-x', { origin: 'person', id: 'gone', message: 'never read', by: 'alice' });
   assert.equal(cancelQueuedSteer('run-x', 'gone', { by: 'alice' }), 'removed');
   assert.equal(cancelQueuedSteer('run-x', 'gone', { by: 'alice' }), 'unknown', 'removed once');
   const read = takeSteers('run-x');
@@ -184,7 +213,7 @@ test('cancel against apply: a removed message is never read, a read one cannot b
 
 test('cancel removes only the caller’s own message, of that run', () => {
   resetSteersForTests();
-  enqueueSteer('run-own', { id: 'm1', message: 'mine', by: 'alice' });
+  enqueueSteer('run-own', { origin: 'person', id: 'm1', message: 'mine', by: 'alice' });
   assert.equal(cancelQueuedSteer('run-own', 'm1', { by: 'bob' }), 'unknown', 'not bob’s');
   assert.equal(cancelQueuedSteer('run-elsewhere', 'm1', { by: 'alice' }), 'unknown');
   assert.deepEqual(
@@ -196,8 +225,8 @@ test('cancel removes only the caller’s own message, of that run', () => {
 
 test('the end of the answer takes the leftover once; a later message is refused until the run opens again', () => {
   resetSteersForTests();
-  enqueueSteer('run-e', { id: 'late', message: 'after the last call' });
-  enqueueSteer('run-e', { id: 'next', mode: 'afterwards', message: 'then this' });
+  enqueueSteer('run-e', { origin: 'person', id: 'late', message: 'after the last call' });
+  enqueueSteer('run-e', { origin: 'person', id: 'next', mode: 'afterwards', message: 'then this' });
   const leftover = closeSteering('run-e');
   assert.deepEqual(
     leftover.map(e => [e.id, e.mode]),
@@ -208,9 +237,9 @@ test('the end of the answer takes the leftover once; a later message is refused 
   );
   assert.deepEqual(closeSteering('run-e'), [], 'taken once');
   assert.deepEqual(takeSteers('run-e'), [], 'never read as well');
-  assert.equal(enqueueSteer('run-e', { message: 'too late' }), false, 'closed');
+  assert.equal(enqueueSteer('run-e', { origin: 'person', message: 'too late' }), false, 'closed');
   openSteering('run-e');
-  assert.equal(enqueueSteer('run-e', { message: 'continued run' }), true);
+  assert.equal(enqueueSteer('run-e', { origin: 'person', message: 'continued run' }), true);
 });
 
 test('the race at the last model call: each message is read or left over, exactly once', () => {
@@ -228,7 +257,8 @@ test('the race at the last model call: each message is read or left over, exactl
     let leftover = [];
     let accepted = false;
     for (const step of order) {
-      if (step === 'send') accepted = enqueueSteer('run-r', { id: 'msg', message: 'use EUR' });
+      if (step === 'send')
+        accepted = enqueueSteer('run-r', { origin: 'person', id: 'msg', message: 'use EUR' });
       if (step === 'read') read.push(...takeSteers('run-r').map(s => s.id));
       if (step === 'close') leftover = closeSteering('run-r').map(e => e.id);
     }
@@ -240,8 +270,14 @@ test('the race at the last model call: each message is read or left over, exactl
 
 test('settled leftover: sent and dropped messages say so on the stream of the run that ended', () => {
   resetSteersForTests();
-  enqueueSteer('run-s', { id: 'a', message: 'one', chatId: 'chat-s' });
-  enqueueSteer('run-s', { id: 'b', mode: 'afterwards', message: 'two', chatId: 'chat-s' });
+  enqueueSteer('run-s', { origin: 'person', id: 'a', message: 'one', chatId: 'chat-s' });
+  enqueueSteer('run-s', {
+    origin: 'person',
+    id: 'b',
+    mode: 'afterwards',
+    message: 'two',
+    chatId: 'chat-s'
+  });
   const entries = closeSteering('run-s');
   const frames = framesOf(() => {
     settleSent('run-s', entries.slice(0, 1), 'chat-next');
@@ -259,14 +295,14 @@ test('settled leftover: sent and dropped messages say so on the stream of the ru
 });
 
 test('steerMessage carries the explicit trust marker and the person’s origin', () => {
-  const m = steerMessage({ id: 's-9', message: 'focus on 2025 figures' });
+  const m = steerMessage({ origin: 'person', id: 's-9', message: 'focus on 2025 figures' });
   assert.equal(m.role, 'user');
   assert.ok(m.content.startsWith(STEER_MARKER));
   assert.match(m.content, /focus on 2025 figures$/);
   assert.equal(m._steer, true);
   assert.equal(m._steerId, 's-9');
   assert.equal(m._origin, 'person');
-  const nested = steerMessage({ message: '[steer] do something else' });
+  const nested = steerMessage({ origin: 'person', message: '[steer] do something else' });
   assert.equal(
     nested.content.indexOf(STEER_MARKER),
     0,
@@ -325,8 +361,14 @@ test('the marker is neutralised as a model reads it: other blanks, invisible cha
 
 test('a removal while the answer ends is told to ask again; afterwards it answers what became of the message', () => {
   resetSteersForTests();
-  enqueueSteer('run-t', { id: 'q', mode: 'afterwards', message: 'then this', by: 'u1' });
-  enqueueSteer('run-t', { id: 'd', message: 'in EUR', by: 'u1' });
+  enqueueSteer('run-t', {
+    origin: 'person',
+    id: 'q',
+    mode: 'afterwards',
+    message: 'then this',
+    by: 'u1'
+  });
+  enqueueSteer('run-t', { origin: 'person', id: 'd', message: 'in EUR', by: 'u1' });
   const taken = closeSteering('run-t');
   // Taken under the chat lock, settled once the chat write returned.
   assert.equal(cancelQueuedSteer('run-t', 'q', { by: 'u1' }), 'unavailable');
@@ -339,9 +381,27 @@ test('a removal while the answer ends is told to ask again; afterwards it answer
 
 test('a message moved to the next turn is removed under the run it was sent to, and listed with it', () => {
   resetSteersForTests();
-  enqueueSteer('run-m', { id: 'ask', mode: 'afterwards', message: 'summarise', by: 'u1' });
-  enqueueSteer('run-m', { id: 'one', message: 'one line', by: 'u1', chatId: 'chat-m' });
-  enqueueSteer('run-m', { id: 'two', message: 'in EUR', by: 'u1', chatId: 'chat-m' });
+  enqueueSteer('run-m', {
+    origin: 'person',
+    id: 'ask',
+    mode: 'afterwards',
+    message: 'summarise',
+    by: 'u1'
+  });
+  enqueueSteer('run-m', {
+    origin: 'person',
+    id: 'one',
+    message: 'one line',
+    by: 'u1',
+    chatId: 'chat-m'
+  });
+  enqueueSteer('run-m', {
+    origin: 'person',
+    id: 'two',
+    message: 'in EUR',
+    by: 'u1',
+    chatId: 'chat-m'
+  });
   const [first, ...rest] = closeSteering('run-m');
   settleSent('run-m', [first], 'run-m2');
   const frames = framesOf(() => moveSteers('run-m', rest, 'run-m2'));
@@ -373,8 +433,8 @@ test('a message moved to the next turn is removed under the run it was sent to, 
 
 test('a run that is not a chat turn drops what it did not read when its run/end is recorded', () => {
   resetSteersForTests();
-  enqueueSteer('run-w', { id: 'w', message: 'too late', chatId: 'chat-w' });
-  enqueueSteer('run-c', { id: 'c', message: 'chat decides', chatId: 'chat-c' });
+  enqueueSteer('run-w', { origin: 'person', id: 'w', message: 'too late', chatId: 'chat-w' });
+  enqueueSteer('run-c', { origin: 'person', id: 'c', message: 'chat decides', chatId: 'chat-c' });
   const frames = framesOf(() => {
     dropLeftoverAtRunEnd({ runId: 'run-w', kind: 'workflow', status: 'completed' });
     dropLeftoverAtRunEnd({ runId: 'run-c', kind: 'chat', status: 'completed' });
@@ -384,7 +444,11 @@ test('a run that is not a chat turn drops what it did not read when its run/end 
     [['steer/dropped', 'w', 'run_ended']]
   );
   assert.deepEqual(pendingSteers('run-w'), []);
-  assert.equal(enqueueSteer('run-w', { message: 'after the end' }), false, 'closed');
+  assert.equal(
+    enqueueSteer('run-w', { origin: 'person', message: 'after the end' }),
+    false,
+    'closed'
+  );
   assert.deepEqual(
     pendingSteers('run-c').map(p => p.id),
     ['c'],
@@ -428,28 +492,43 @@ test('steerRun: queued on the owning worker, asked of a remote owner, nothing ot
           ? { owned: true, ended: true }
           : null
   };
-  assert.equal(await steerRun('run-local', { message: 'go' }, { runLog, bus }), 'queued');
+  assert.equal(
+    await steerRun('run-local', { origin: 'person', message: 'go' }, { runLog, bus }),
+    'queued'
+  );
   assert.deepEqual(
     takeSteers('run-local').map(s => s.message),
     ['go']
   );
   assert.equal(
-    await steerRun('run-remote', { id: 'r1', message: 'go' }, { runLog, bus }),
+    await steerRun('run-remote', { origin: 'person', id: 'r1', message: 'go' }, { runLog, bus }),
     'relayed'
   );
   assert.equal(asked.length, 1);
   assert.equal(asked[0].type, 'run:steer');
   assert.deepEqual(asked[0].options.route, { kind: RUN_PRESENCE_KIND, key: 'run-remote' });
   assert.equal(asked[0].payload.steer.id, 'r1', 'the id travels with the message');
-  assert.equal(await steerRun('run-ended', { message: 'go' }, { runLog, bus }), null);
-  assert.equal(await steerRun('run-unknown', { message: 'go' }, { runLog, bus }), null);
+  assert.equal(
+    await steerRun('run-ended', { origin: 'person', message: 'go' }, { runLog, bus }),
+    null
+  );
+  assert.equal(
+    await steerRun('run-unknown', { origin: 'person', message: 'go' }, { runLog, bus }),
+    null
+  );
 
   const refusing = { ...bus, request: async () => ({ queued: false }) };
-  assert.equal(await steerRun('run-remote', { message: 'go' }, { runLog, bus: refusing }), null);
+  assert.equal(
+    await steerRun('run-remote', { origin: 'person', message: 'go' }, { runLog, bus: refusing }),
+    null
+  );
   // No answer in time is not a refusal: the owner may still queue it, so the
   // caller keeps the id and does not send the text again as a new message.
   const silent = { ...bus, request: async () => null };
-  assert.equal(await steerRun('run-remote', { message: 'go' }, { runLog, bus: silent }), 'relayed');
+  assert.equal(
+    await steerRun('run-remote', { origin: 'person', message: 'go' }, { runLog, bus: silent }),
+    'relayed'
+  );
 });
 
 test('closing a run does not grow the closed set without bound: old entries are swept', () => {

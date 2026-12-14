@@ -17,6 +17,7 @@ const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHi
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
+const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -79,22 +80,6 @@ const AdminPromptEditPage = lazyWithRetry(
 const AdminSkillsPage = lazyWithRetry(() => import('./features/admin/pages/AdminSkillsPage'));
 const AdminSkillEditPage = lazyWithRetry(() => import('./features/admin/pages/AdminSkillEditPage'));
 const AdminWorkflowsPage = lazyWithRetry(() => import('./features/admin/pages/AdminWorkflowsPage'));
-const AdminAgentsPage = lazyWithRetry(() => import('./features/admin/pages/AdminAgentsPage'));
-const AdminAgentEditPage = lazyWithRetry(() => import('./features/admin/pages/AdminAgentEditPage'));
-const AdminAgentMemoryPage = lazyWithRetry(
-  () => import('./features/admin/pages/AdminAgentMemoryPage')
-);
-const AdminAgentInboxesPage = lazyWithRetry(
-  () => import('./features/admin/pages/AdminAgentInboxesPage')
-);
-const AdminAgentInboxEditPage = lazyWithRetry(
-  () => import('./features/admin/pages/AdminAgentInboxEditPage')
-);
-const AgentRunsPage = lazyWithRetry(() => import('./features/admin/pages/AgentRunsPage'));
-const AgentRunDetailPage = lazyWithRetry(() => import('./features/admin/pages/AgentRunDetailPage'));
-const AdminAgentApprovalsPage = lazyWithRetry(
-  () => import('./features/admin/pages/AdminAgentApprovalsPage')
-);
 const AdminWorkflowEditPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminWorkflowEditPage')
 );
@@ -150,6 +135,7 @@ const AdminSystemResourcesPage = lazyWithRetry(
 const AdminScheduledTasksPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminScheduledTasksPage')
 );
+const AdminRunsPage = lazyWithRetry(() => import('./features/admin/pages/AdminRunsPage'));
 const AdminChatHistoryPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminChatHistoryPage')
 );
@@ -221,6 +207,8 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
+import { useActivityRouteState } from './features/activity/hooks/useMyActivity';
+
 import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
@@ -271,6 +259,21 @@ function ScheduledTasksRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
+    </Suspense>
+  );
+}
+
+// Activity (#3782): the viewer's own running and waiting work. Gated inside
+// the element for the same reason as ChatHistoryRoute: the feature flag and the
+// auth status only resolve inside the providers. Not for anonymous visitors and
+// not in an embed.
+function ActivityRoute() {
+  const state = useActivityRouteState();
+  if (state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <ActivityPage />
     </Suspense>
   );
 }
@@ -530,6 +533,8 @@ function App() {
             path="tasks/:taskId/edit"
             element={<ScheduledTasksRoute component={TaskEditorPage} />}
           />
+          {/* Activity — gated in the element (see ActivityRoute). */}
+          <Route path="activity" element={<ActivityRoute />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
@@ -706,38 +711,6 @@ function App() {
                 element={<LazyAdminRoute component={AdminWorkflowEditPage} />}
               />
             )}
-            {/* Agents */}
-            <Route path="agents" element={<LazyAdminRoute component={AdminAgentsPage} />} />
-            <Route path="agents/new" element={<LazyAdminRoute component={AdminAgentEditPage} />} />
-            <Route
-              path="agents/approvals"
-              element={<LazyAdminRoute component={AdminAgentApprovalsPage} />}
-            />
-            <Route
-              path="agents/inboxes"
-              element={<LazyAdminRoute component={AdminAgentInboxesPage} />}
-            />
-            <Route
-              path="agents/inboxes/:inboxId"
-              element={<LazyAdminRoute component={AdminAgentInboxEditPage} />}
-            />
-            <Route path="agents/runs" element={<LazyAdminRoute component={AgentRunsPage} />} />
-            <Route
-              path="agents/runs/:runId"
-              element={<LazyAdminRoute component={AgentRunDetailPage} />}
-            />
-            <Route
-              path="agents/:profileId"
-              element={<LazyAdminRoute component={AdminAgentEditPage} />}
-            />
-            <Route
-              path="agents/:profileId/memory"
-              element={<LazyAdminRoute component={AdminAgentMemoryPage} />}
-            />
-            <Route
-              path="agents/:profileId/runs"
-              element={<LazyAdminRoute component={AgentRunsPage} />}
-            />
             {featureFlags.isEnabled('marketplace', true) && (
               <Route
                 path="marketplace"
@@ -926,6 +899,7 @@ function App() {
               path="scheduled-tasks"
               element={<LazyAdminRoute component={AdminScheduledTasksPage} />}
             />
+            <Route path="runs" element={<LazyAdminRoute component={AdminRunsPage} />} />
             {showAdminPage('system') && (
               <Route
                 path="voice-input"

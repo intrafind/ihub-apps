@@ -33,13 +33,14 @@ export const SCHEDULED_TASK_SOURCE = 'scheduled-task';
  */
 const DELEGATED_AUTH_MODES = Object.freeze(['oauth_authorization_code', 'oauth_personal_key']);
 
-/** Defaults of `platform.scheduledTasks`. */
+/**
+ * Defaults of `platform.scheduledTasks`. How many runs execute at once is not
+ * here: it is the unattended pool of `platform.runs` (`services/run/limits.js`).
+ */
 export const DEFAULT_SCHEDULED_TASK_SETTINGS = Object.freeze({
   enabled: true,
   maxTasksPerUser: 10,
   minIntervalMinutes: 15,
-  maxConcurrentRuns: 4,
-  maxConcurrentRunsPerUser: 1,
   staggerMinutes: 5,
   catchUpWindowHours: 24,
   maxConsecutiveFailures: 3,
@@ -58,8 +59,6 @@ export const DEFAULT_SCHEDULED_TASK_SETTINGS = Object.freeze({
 const SETTING_BOUNDS = Object.freeze({
   maxTasksPerUser: [0, 10_000],
   minIntervalMinutes: [1, 60 * 24 * 31],
-  maxConcurrentRuns: [1, 100],
-  maxConcurrentRunsPerUser: [1, 100],
   staggerMinutes: [0, 60],
   catchUpWindowHours: [0, 24 * 31],
   maxConsecutiveFailures: [0, 1000],

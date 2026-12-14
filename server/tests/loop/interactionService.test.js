@@ -682,3 +682,105 @@ test('settled interactions leave memory after the retention grace; pending ones 
   await svc.stop();
   await runLog.stop();
 });
+
+/**
+ * Record every namespace read of the store, through `list` and `scan` alike,
+ * as `{ ns, ownerId }`.
+ */
+function recordReads(documents) {
+  const reads = [];
+  const originalList = documents.list;
+  const originalScan = documents.scan;
+  documents.list = (namespace, opts) => {
+    reads.push({ ns: namespace, ownerId: opts?.ownerId ?? null });
+    return originalList.call(documents, namespace, opts);
+  };
+  if (typeof originalScan === 'function') {
+    documents.scan = (namespace, opts) => {
+      reads.push({ ns: namespace, ownerId: opts?.ownerId ?? null });
+      return originalScan.call(documents, namespace, opts);
+    };
+  }
+  const restore = () => {
+    documents.list = originalList;
+    if (typeof originalScan === 'function') documents.scan = originalScan;
+  };
+  return { reads, restore };
+}
+
+test('a principal-scoped listPending reads only that owner, never the whole namespace', async () => {
+  const { svc, runId, runLog } = await setup();
+  await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Mine?' },
+    source: { principalId: 'alice' }
+  });
+  await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Theirs?' },
+    source: { principalId: 'bob' }
+  });
+  const { reads, restore } = recordReads(svc._documents);
+  try {
+    const mine = await svc.listPending({ principalId: 'alice' });
+    assert.deepEqual(
+      mine.map(i => i.prompt.message),
+      ['Mine?']
+    );
+    const interactionReads = reads.filter(read => read.ns === INTERACTIONS_NAMESPACE);
+    assert.ok(interactionReads.length > 0, 'the owner’s documents were read');
+    assert.deepEqual(
+      interactionReads.filter(read => read.ownerId !== 'alice'),
+      [],
+      'no unscoped (or other owner’s) read for a per-user poll'
+    );
+    // The unscoped queue listing still pages the namespace.
+    await svc.listPending();
+    assert.ok(reads.some(read => read.ns === INTERACTIONS_NAMESPACE && read.ownerId === null));
+  } finally {
+    restore();
+    await svc.stop();
+    await runLog.stop();
+  }
+});
+
+test('a principal-scoped listPending sees a record another worker wrote that this mirror never got', async () => {
+  const { svc, runId, runLog } = await setup();
+  // Loads this worker's mirror, and gives a record shape to copy.
+  const local = await svc.raise({
+    runId,
+    kind: 'question',
+    origin: 'tool',
+    prompt: { message: 'Local' },
+    source: { principalId: 'alice' }
+  });
+  // Another host sharing the storage raised this one; its cluster-bus publish
+  // never reached this worker, so only the store has it.
+  const remote = {
+    ...local,
+    id: 'int-from-another-worker',
+    ordinal: local.ordinal + 1,
+    createdAt: new Date(Date.parse(local.createdAt) + 1000).toISOString(),
+    prompt: { message: 'Remote' }
+  };
+  await svc._documents.put(INTERACTIONS_NAMESPACE, remote.id, remote, { ownerId: 'alice' });
+  assert.equal(await svc.get(remote.id), null, 'not in this worker’s mirror');
+  try {
+    assert.deepEqual(
+      (await svc.listPending({ principalId: 'alice' })).map(i => i.prompt.message),
+      ['Local', 'Remote']
+    );
+    assert.deepEqual(
+      await svc.listPending({ principalId: 'bob' }),
+      [],
+      'another principal is never handed it'
+    );
+  } finally {
+    await svc.stop();
+    await runLog.stop();
+  }
+});

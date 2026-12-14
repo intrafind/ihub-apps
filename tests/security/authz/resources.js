@@ -30,7 +30,6 @@
 import { randomUUID } from 'node:crypto';
 import { DENY, send, textFile, tinyPng, waitFor } from './harness.js';
 import {
-  AGENT_PROFILE_ID,
   AUTHZ_USERS,
   SECRET_APP_ID,
   SECRET_MODEL_ID,
@@ -237,23 +236,6 @@ export async function seedAlice(alice) {
     { what: 'the workflow checkpoint' }
   );
 
-  // An agent run of the same workflow.
-  ids.agentRunId = (
-    await json(
-      await alice.post(`/api/agents/profiles/${AGENT_PROFILE_ID}/runs`, {
-        data: { brief: `${SECRET} agent brief` }
-      }),
-      'agent run'
-    )
-  ).executionId;
-  await waitFor(
-    async () => {
-      const run = await json(await alice.get(`/api/agents/runs/${ids.agentRunId}`), 'agent run');
-      return run.status === 'paused';
-    },
-    { what: 'the agent run to pause' }
-  );
-
   // OpenAI-compatible conversation and file.
   ids.conversationId = (
     await json(
@@ -347,7 +329,6 @@ export async function aliceSnapshot(alice, ids) {
   const taskFiles = await read(`/api/scheduled-tasks/${ids.taskId}/files`);
   const taskRuns = await read(`/api/scheduled-tasks/${ids.taskId}/runs`);
   const execution = await read(`/api/workflows/executions/${ids.executionId}`);
-  const agentRun = await read(`/api/agents/runs/${ids.agentRunId}`);
   const conversation = await read(`/api/inference/v1/conversations/${ids.conversationId}/items`);
   const file = await read(`/api/inference/v1/files/${ids.inferenceFileId}`);
   const key = await read(`/api/integrations/api-keys/${ids.keyId}`);
@@ -380,7 +361,6 @@ export async function aliceSnapshot(alice, ids) {
     taskFiles: [taskFiles.status, taskFiles.body?.items?.map(item => item.id)],
     taskRuns: [taskRuns.status, taskRuns.body?.items?.map(item => [item.id, item.status])],
     execution: [execution.status, execution.body?.status],
-    agentRun: [agentRun.status, agentRun.body?.status],
     conversation: [conversation.status, conversation.body?.data?.length],
     file: [file.status, file.body?.id],
     key: [key.status, key.body?.id, key.body?.active, key.body?.lastRotated],
@@ -475,7 +455,12 @@ export const RESOURCES = [
         stream: true
       },
       { route: 'POST /api/apps/:appId/chat/:chatId/stop', data: {} },
-      { route: 'GET /api/apps/:appId/chat/:chatId/status' }
+      { route: 'GET /api/apps/:appId/chat/:chatId/status' },
+      {
+        // Another owner's chat answers 404: the turn must not start on it.
+        route: 'POST /api/chats/:chatId/messages',
+        data: { appId: 'chat', message: { role: 'user', content: 'pwned', messageId: 'x2' } }
+      }
     ]
   },
   {
@@ -505,7 +490,12 @@ export const RESOURCES = [
       {
         route: 'DELETE /api/runs/:runId/human-events/:id',
         params: { id: 'fakeSteerId' }
-      }
+      },
+      // The owner's choice about a call whose outcome is unknown (an admin may not
+      // make it either). Alice's run needs no attention, so her own call answers
+      // 409 (see "alice reaches the choice routes of her own run").
+      { route: 'POST /api/runs/:runId/_run-again', data: { callId: 'fakeCallId' } },
+      { route: 'POST /api/runs/:runId/_leave-as-is', data: {} }
     ]
   },
   {
@@ -750,24 +740,6 @@ export const RESOURCES = [
     ]
   },
   {
-    name: 'agent run',
-    params: { runId: 'agentRunId', name: 'artifactName' },
-    routes: [
-      { route: 'GET /api/agents/runs/:runId' },
-      { route: 'GET /api/agents/runs/:runId/stream', stream: true },
-      { route: 'POST /api/agents/runs/:runId/_cancel', data: {} },
-      { route: 'POST /api/agents/runs/:runId/_resume', data: {} },
-      {
-        route: 'GET /api/agents/runs/:runId/artifacts',
-        ownerSkip: 'the run wrote no artifacts (its owner gets 400 "invalid run id")'
-      },
-      {
-        route: 'GET /api/agents/runs/:runId/artifacts/:name',
-        ownerSkip: 'the run wrote no artifacts (its owner gets 400 "invalid run id")'
-      }
-    ]
-  },
-  {
     name: 'inference API conversation and file (/api/inference/v1)',
     params: { itemId: 'conversationItemId', file_id: 'inferenceFileId' },
     routes: [
@@ -935,6 +907,17 @@ export const USER_APP_MATRIX = [
     expect: row(404, 200, 200, 200, READ)
   },
   {
+    // The app in the body decides who may send the message.
+    route: 'POST /api/chats/:chatId/messages',
+    data: appId => ({
+      appId,
+      message: { role: 'user', content: 'hello', messageId: 'p2' }
+    }),
+    headers: { accept: 'text/event-stream' },
+    stream: true,
+    expect: row(404, 200, 200, 200, READ)
+  },
+  {
     route: 'PATCH /api/apps/:appId',
     data: { description: { en: 'changed' } },
     ifMatch: true,
@@ -1019,13 +1002,6 @@ export const GROUP_GATED = [
     data: { initialData: { topic: 'x' } }
   },
   {
-    route: 'POST /api/agents/profiles/:profileId/runs',
-    params: { profileId: 'agentProfileId' },
-    data: { brief: 'x' },
-    // Agent profiles carry no group permission; any signed-in user may start one.
-    expect: { carol: callerScoped }
-  },
-  {
     route: 'GET /a2a/skills/:skillId/.well-known/agent-card.json',
     params: { skillId: 'secretA2aSkillId' },
     bearer: true,
@@ -1084,6 +1060,15 @@ export const UNPUBLISHED_APP = [
       method: 'POST',
       url: `/api/apps/${appId}/chat/${randomUUID()}`,
       data: { messages: [{ role: 'user', content: 'hello', messageId: 'u1' }] }
+    })
+  },
+  {
+    // The app is named in the body; without `Accept: text/event-stream`.
+    route: 'POST /api/chats/:chatId/messages',
+    request: appId => ({
+      method: 'POST',
+      url: `/api/chats/${randomUUID()}/messages`,
+      data: { appId, message: { role: 'user', content: 'hello', messageId: 'u2' } }
     })
   },
   {
@@ -1177,7 +1162,6 @@ export const FIXED_IDS = {
   fakeSteerId: 'c'.repeat(32),
   revision: '1',
   toolId: 'ask_user',
-  artifactName: 'report.md',
   secretAppId: SECRET_APP_ID,
   unpublishedAppId: UNPUBLISHED_APP_ID,
   unknownAppId: UNKNOWN_APP_ID,
@@ -1187,7 +1171,6 @@ export const FIXED_IDS = {
   skillFilePath: 'SKILL.md',
   secretPageId: SECRET_PAGE_ID,
   workflowId: WORKFLOW_ID,
-  agentProfileId: AGENT_PROFILE_ID,
   secretA2aSkillId: `app__${SECRET_APP_ID}`
 };
 

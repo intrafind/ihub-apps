@@ -100,6 +100,10 @@ import {
   nudgeMessage
 } from './nudges.js';
 
+import { readResume } from './loopResume.js';
+import { isTrustedReadOnly } from '../../utils/toolApproval.js';
+import { killPoint } from '../../utils/killPoint.js';
+import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
@@ -195,6 +199,23 @@ function seamsMayTakeOver(seams, ctx, item) {
   });
 }
 
+/**
+ * Whether a call is written to the ledger's disk before it runs (the flush
+ * rule, docs/run-ledger.md): every call of a tool that is not a trusted read
+ * (`utils/toolApproval` `isTrustedReadOnly`: a declared `read`, never an MCP
+ * annotation and never a default), and a call an approval allowed, whatever
+ * its tool. The loop's own tools (`recall_tool_result`, `search_tools`) read
+ * this run's memory and change nothing.
+ *
+ * @param {Object|null} toolDef
+ * @param {{resumed?: boolean}} [options] - `resumed`: a call of `resume.pendingCalls`
+ * @returns {boolean}
+ */
+export function mustRecordBeforeRun(toolDef, { resumed = false } = {}) {
+  if (!toolDef || toolDef.isCompactionRecall || toolDef.isToolSearch) return false;
+  return resumed || !isTrustedReadOnly(toolDef);
+}
+
 async function runHooks(seams, hook, ...args) {
   for (const seam of seams) {
     const fn = seam?.[hook];
@@ -260,6 +281,10 @@ export class AgentLoop {
    * @param {Array} [request.tools] - tool specs offered to the model
    * @param {Object} [request.toolSearch] - `createToolSearch()`: the tools left out of `tools`.
    *   What `search_tools` finds joins `tools` for the model's next step
+   * @param {Array} [request.nativeWebSearchFallbackTools] - the search tools to offer
+   *   when the provider turns native web search down, resolved by the caller (the run
+   *   service resolves them once, for the run's tool grant too). Without it the loop
+   *   resolves them itself when it needs them
    * @param {'server'|'caller'} [request.toolExecution='server']
    * @param {Object} [request.policies] - partial loop policies (see contracts/loop.js)
    * @param {Object} [request.options] - LLMClient options (maxTokens, responseSchema, thinking*, …)
@@ -278,12 +303,15 @@ export class AgentLoop {
    * @param {Array} [request.seams] - per-run seams (in addition to `use()`d ones)
    * @param {string} [request.purpose='agent-step']
    * @param {number} [request.timeoutMs] - hard timeout for each model call
-   * @param {Object} [request.resume] - continue a turn that paused on an approval:
-   *   `{ toolCall: { id, type, function: { name, arguments } }, args }`. Before the
-   *   first model call the loop runs this call with `args` (through the seams, like any
-   *   call) and puts its result where the transcript's placeholder for `toolCall.id` is.
-   *   A resume after a connect names several: `{ toolCalls: [{ toolCall, args }, …] }`,
-   *   run in order.
+   * @param {Object} [request.resume] - continue a turn that stopped (an approval, a
+   *   connect): `{ messages, pendingCalls: [{ call, disposition, result? }] }`
+   *   (`contracts/loop.js` `loopResumeSchema`, `loopResume.js`). `messages` is the
+   *   transcript to continue (default: `request.messages`). Before the first model call
+   *   the loop handles the pending calls in order: `run` runs the call with its
+   *   arguments (through the seams, like any call), `result` takes the given result;
+   *   either takes the place of the transcript's placeholder for `call.id`. The older
+   *   shapes `{ toolCall, args }` and `{ toolCalls: [{ toolCall, args }] }` of the
+   *   legacy workflow path read as calls that run.
    * @returns {Promise<Object>} LoopResult
    */
   async run(request) {
@@ -297,6 +325,9 @@ export class AgentLoop {
     const toolExecution = request.toolExecution === 'caller' ? 'caller' : 'server';
     const seams = [...this._seams, ...(request.seams || [])];
     const runId = request.runId || null;
+    // One shape whatever the caller handed in (`loopResume.js`).
+    const resume = readResume(request.resume);
+    const startMessages = resume.messages ?? request.messages;
     // A run that continues after a pause takes messages from its person again.
     openSteering(runId);
     // Ledger events need a well-formed run id; anything else is telemetry-only.
@@ -346,7 +377,7 @@ export class AgentLoop {
       tools,
       toolSearch,
       policies,
-      messages: [...request.messages],
+      messages: [...startMessages],
       stream: null,
       // The tools the model is offered in the model call under way (empty
       // while none are), and the lookup of the one a call name refers to. A
@@ -408,7 +439,7 @@ export class AgentLoop {
 
     // A turn that already holds a tool call (it resumed after the model asked a
     // question) has had its first call: nothing is forced again.
-    const priorToolUse = policies.tools.choice === 'required' && turnHasToolCalls(request.messages);
+    const priorToolUse = policies.tools.choice === 'required' && turnHasToolCalls(startMessages);
     let forcedToolUseRejected = false;
 
     let forceFinish = false;
@@ -510,14 +541,18 @@ export class AgentLoop {
       nativeWebSearch = null;
       let fallbackTools = [];
       try {
-        fallbackTools = await this.resolveNativeWebSearchFallbackTools(directive, {
-          app: options.appConfig,
-          language: request.language,
-          // The engine's group grant holds for the fallback tool too: a chat
-          // carries the user in the provider options, a workflow node on the
-          // request itself.
-          user: request.user ?? options.user
-        });
+        // The caller's resolution when it made one: the run's tool grant holds
+        // exactly those tools, and a second resolution could pick another engine.
+        fallbackTools = Array.isArray(request.nativeWebSearchFallbackTools)
+          ? request.nativeWebSearchFallbackTools
+          : await this.resolveNativeWebSearchFallbackTools(directive, {
+              app: options.appConfig,
+              language: request.language,
+              // The engine's group grant holds for the fallback tool too: a chat
+              // carries the user in the provider options, a workflow node on the
+              // request itself.
+              user: request.user ?? options.user
+            });
       } catch (err) {
         this.logger.warn('Could not resolve the native web search fallback tool', {
           component: COMPONENT,
@@ -557,22 +592,36 @@ export class AgentLoop {
       });
 
     try {
-      // ── resume: run the one call a person approved ─────────────────────
+      // ── resume: the calls of a turn that stopped ──────────────────────
       // A turn that paused on an approval continues here: the transcript ends
       // with the model's tool call and an `awaiting_approval` placeholder for
       // it. The call runs with exactly the arguments that were approved (the
       // model is not asked to issue it again) and its result takes the
-      // placeholder's place; then the model continues as usual.
-      // A resume after a connect (#3752) names several calls (`toolCalls`);
-      // they run in order, each once, and the first one a seam ends (an
-      // approval it asks for) ends the run, as it does for any call.
-      let resumedCalls = [];
-      if (toolExecution === 'server') {
-        if (Array.isArray(request.resume?.toolCalls)) resumedCalls = request.resume.toolCalls;
-        else if (request.resume?.toolCall) resumedCalls = [request.resume];
-      }
-      for (const [position, resumed] of resumedCalls.entries()) {
-        const call = resumed.toolCall;
+      // placeholder's place; then the model continues as usual. A refused
+      // approval hands its refusal in as the call's result instead.
+      // A resume after a connect (#3752) names several calls; they run in
+      // order, each once, and the first one a seam ends (an approval it asks
+      // for) ends the run, as it does for any call.
+      const pendingCalls = toolExecution === 'server' ? resume.pendingCalls : [];
+      for (const [position, pending] of pendingCalls.entries()) {
+        const { call } = pending;
+        const placeholderOf = () =>
+          ctx.messages.findIndex(m => m?.role === 'tool' && m.tool_call_id === call.id);
+        if (pending.disposition === 'result') {
+          const placeholder = placeholderOf();
+          const content = serializeToolContent(pending.result);
+          if (placeholder >= 0) {
+            ctx.messages[placeholder] = { ...ctx.messages[placeholder], content };
+          } else {
+            ctx.messages.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              name: call.function.name,
+              content
+            });
+          }
+          continue;
+        }
         // The model found the tool with `search_tools` in the request that
         // paused: this request starts with it left out again, so loading it is
         // part of running the call a person approved.
@@ -584,7 +633,7 @@ export class AgentLoop {
         const item = {
           call,
           toolDef: approvedTool,
-          args: resumed.args && typeof resumed.args === 'object' ? resumed.args : {},
+          args: pending.args,
           argsRepaired: false,
           position
         };
@@ -593,12 +642,12 @@ export class AgentLoop {
           seams,
           iteration: 0,
           groupIndex: 0,
-          toolExecution
+          toolExecution,
+          // Runs once: the ledger holds it before it runs, whatever the tool.
+          resumed: true
         });
         const [first, ...rest] = outcome.messages;
-        const placeholder = ctx.messages.findIndex(
-          m => m?.role === 'tool' && m.tool_call_id === call.id
-        );
+        const placeholder = placeholderOf();
         if (first && placeholder >= 0) ctx.messages.splice(placeholder, 1, first);
         else if (first) ctx.messages.push(first);
         for (const message of rest) ctx.messages.push(message);
@@ -655,6 +704,8 @@ export class AgentLoop {
         let result;
         let streamOutcome = 'error';
         let choicePlan = null;
+        // The answer text of this call as it streamed, for a stop in the middle of it.
+        let streamedText = '';
         try {
           await runHooks(seams, 'preStep', ctx);
 
@@ -685,6 +736,10 @@ export class AgentLoop {
             forcedRejected: forcedToolUseRejected
           });
 
+          // A run of a job that another server process continued (it was taken
+          // over while this one stood still) starts no further model call
+          // (`run/jobs/fencing.js`): the check aborts it here.
+          await checkHold('model');
           callMessageCount = ctx.messages.length;
           const stream = await this.llmClient.execute({
             model,
@@ -720,10 +775,15 @@ export class AgentLoop {
           });
           ctx.stream = stream;
           for await (const chunk of stream) {
+            for (const text of chunk.content || []) {
+              if (typeof text === 'string') streamedText += text;
+            }
             for (const seam of seams) {
               if (typeof seam.onChunk === 'function') await seam.onChunk(ctx, chunk);
             }
             if (ctx.channel?.onChunk) await ctx.channel.onChunk(chunk, ctx);
+            // Part of the answer is out, the rest is not.
+            killPoint('mid-model-stream');
             // What a model adapter found (iAssistant) and what provider-run web
             // search reported, as it streams in.
             // A model adapter's own sources are iAssistant's: its documents.
@@ -857,6 +917,13 @@ export class AgentLoop {
               iteration--;
               continue;
             }
+          }
+          // Stopped while this call streamed its answer (Stop, a newer message,
+          // the time limit of an answer): what the reader already saw is part of
+          // the answer, so a stopped answer keeps it.
+          if (streamOutcome === 'aborted' && streamedText) {
+            content += streamedText;
+            answerText = streamedText;
           }
           throw err;
         } finally {
@@ -1087,7 +1154,12 @@ export class AgentLoop {
             });
             if (nudge) nudges.push(nudge);
           }
-          const abortedOutcome = settled.find(o => o.error && isAbortError(o.error));
+          // An abort, or a hold that could not be read at a tool check: no
+          // further batch runs, and the error ends the loop after the synthetic
+          // results (an unknown hold fails the run, as at the model check).
+          const abortedOutcome = settled.find(
+            o => o.error && (isAbortError(o.error) || o.error.code === HOLDER_UNKNOWN)
+          );
           if (abortedOutcome) aborted = abortedOutcome.error;
           const terminating = settled.find(o => o.terminate);
           if (terminating) terminal = terminating.terminate;
@@ -1300,6 +1372,35 @@ export class AgentLoop {
   }
 
   /**
+   * Store the tool message's content as the model got it (the bounded wrapper
+   * of a spilled result, the full text otherwise) when the ledger's preview
+   * would cut it. Null when the preview holds it, the ledger does not
+   * persist, or the write failed: a resume then treats the call as having no
+   * result it can hand back.
+   * @private
+   * @returns {Promise<Object|null>}
+   */
+  async _spillToolContent(ctx, content, { call, iteration }) {
+    if (typeof content !== 'string' || content.length <= PREVIEW_CHARS) return null;
+    if (!ctx.ledgerId || typeof ctx.runLog?.spill !== 'function') return null;
+    try {
+      return await ctx.runLog.spill(
+        ctx.ledgerId,
+        `tool-content-${iteration}-${call.id || call.index || 0}`,
+        content,
+        looksLikeJson(content) ? 'application/json' : 'text/plain'
+      );
+    } catch (err) {
+      this.logger.warn('Tool message spill failed; a resume cannot hand this result back', {
+        component: COMPONENT,
+        runId: ctx.runId,
+        error: err.code || err.message
+      });
+      return null;
+    }
+  }
+
+  /**
    * Keep the transcript bounded: a tool result above
    * `policies.context.spillThresholdBytes` is stored in the run's spill store
    * (when the ledger persists) and replaced by a preview plus reference, so a
@@ -1354,6 +1455,34 @@ export class AgentLoop {
   }
 
   /**
+   * Write the run's events to disk now (`RunLog.flushRun`).
+   *
+   * A write that fails is logged and the call goes on, as it did before the
+   * flush rule: the events stay buffered and the next flush writes them. A
+   * call is not refused because the disk failed.
+   *
+   * @private
+   * @param {Object} ctx - the run context
+   * @param {string} toolId - the call it is for, for the log
+   * @param {string} when - `before the call` or `after the call`, for the log
+   * @returns {Promise<boolean>} whether the run's events are on disk
+   */
+  async _flushRun(ctx, toolId, when) {
+    if (!ctx.ledgerId || typeof ctx.runLog?.flushRun !== 'function') return false;
+    try {
+      return await ctx.runLog.flushRun(ctx.ledgerId);
+    } catch (err) {
+      this.logger.warn(`The run ledger could not be written ${when}`, {
+        component: COMPONENT,
+        runId: ctx.runId,
+        toolId,
+        error: err?.message
+      });
+      return false;
+    }
+  }
+
+  /**
    * Execute one tool call inside its span (`execute_tool {tool}`): what the
    * tool calls out to (a search, an MCP server, a sub-agent) becomes its child.
    * See {@link AgentLoop#_executeOneTraced}.
@@ -1384,7 +1513,7 @@ export class AgentLoop {
   async _executeOneTraced(
     ctx,
     item,
-    { seams, iteration, groupIndex, groupSize = 1, toolExecution },
+    { seams, iteration, groupIndex, groupSize = 1, toolExecution, resumed = false },
     span
   ) {
     const { call, toolDef, args, argsRepaired, position } = item;
@@ -1464,9 +1593,10 @@ export class AgentLoop {
       return { position, messages, terminate: handled.terminate || null };
     }
 
+    const callId = call.id || `${call.index}`;
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
       step: iteration,
-      callId: call.id || `${call.index}`,
+      callId,
       toolId,
       name,
       ...display,
@@ -1476,6 +1606,39 @@ export class AgentLoop {
       parallelGroup: groupIndex,
       ...(sideBySide ? { callIndex: position } : {})
     });
+    // The flush rule (docs/run-ledger.md): a call that may change something is
+    // on disk before it runs, and so is the call an approval allowed (the
+    // approval is used up once it is there). A continuation that finds the
+    // call without a result knows it started, and does not run it again.
+    const durable = mustRecordBeforeRun(toolDef, { resumed });
+    if (durable) {
+      await this._flushRun(ctx, toolId, 'before the call');
+      // The order is fixed: the call is on disk with its epoch, then the
+      // holder is checked, then the tool runs. A holder that was taken over
+      // runs nothing; the new one finds the call without a result and does
+      // not repeat it (`run/jobs/fencing.js`).
+      try {
+        await checkHold('tool');
+      } catch (error) {
+        if (error?.code === HOLDER_UNKNOWN) {
+          // Whether this process still holds the run could not be read: the
+          // tool does not run, and the run fails (as at the model check). The
+          // call gets its result, which says so: no call is left on disk
+          // without one. Had this process lost the run, the record is late
+          // and a resume leaves it out.
+          this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+            step: iteration,
+            callId,
+            toolId,
+            name,
+            resultPreview: { error: true, reason: 'not_run' },
+            error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
+            durationMs: 0
+          });
+        }
+        throw error;
+      }
+    }
     if (ctx.channel?.onToolStart) await ctx.channel.onToolStart(info, ctx);
 
     let message;
@@ -1527,6 +1690,9 @@ export class AgentLoop {
               providerCode: 'NO_TOOL_EXECUTOR'
             });
           }
+          // The call is about to run; for a call that may change something,
+          // the ledger holds it.
+          killPoint('after-tool-start');
           rawResult = await raceAbort(
             () =>
               runToolCallScope(
@@ -1538,7 +1704,10 @@ export class AgentLoop {
                     args,
                     ctx,
                     info,
-                    signal: ctx.signal
+                    signal: ctx.signal,
+                    // The same for every attempt of this call, so a tool can
+                    // tell a repeat from a new call.
+                    ...(ctx.runId ? { idempotencyKey: `${ctx.runId}:${callId}` } : {})
                   }),
                 ctx.toolTurn,
                 places
@@ -1642,14 +1811,21 @@ export class AgentLoop {
         toolCallOutcomeOf(outcome, { failed: callFailed })
       );
     }
+    // What the model got, when the preview cannot hold it: a run continued
+    // after a restart hands the model exactly this (`run/jobs/resume.js`).
+    const contentSpill = await this._spillToolContent(ctx, outcome.message.content, {
+      call,
+      iteration
+    });
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
       step: iteration,
-      callId: call.id || `${call.index}`,
+      callId,
       toolId,
       name,
       resultPreview: previewValue(outcome.message.content),
       resultBytes: bound.bytes,
       ...(bound.spillRef ? { spillRef: bound.spillRef } : {}),
+      ...(contentSpill ? { contentSpill } : {}),
       error: verdict.failed
         ? { message: verdict.message, rateLimited: verdict.rateLimited }
         : undefined,
@@ -1661,6 +1837,10 @@ export class AgentLoop {
       ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
       ...(outcome.places?.length ? { places: outcome.places } : {})
     });
+    // The outcome of a call that may have changed something is on disk too: a
+    // continuation reuses it instead of asking what happened.
+    if (durable) await this._flushRun(ctx, toolId, 'after the call');
+    killPoint('after-result-stored');
     if (outcome.sources) {
       await ctx.addSources(outcome.sources, {
         step: iteration,

@@ -4,6 +4,7 @@
 import registerChatRoutes from '../routes/chat/index.js';
 import registerAdminRoutes from '../routes/adminRoutes.js';
 import registerStaticRoutes from '../routes/staticRoutes.js';
+import apiNotFound from '../middleware/apiNotFound.js';
 import registerGeneralRoutes from '../routes/generalRoutes.js';
 import registerUserAppRoutes from '../routes/userAppRoutes.js';
 import registerModelRoutes from '../routes/modelRoutes.js';
@@ -32,7 +33,6 @@ import registerWellKnownRoutes from '../routes/wellKnown.js';
 import registerMcpServerRoutes from '../routes/mcpServer.js';
 import registerSwaggerRoutes from '../routes/swagger.js';
 import registerWorkflowRoutes from '../routes/workflow/index.js';
-import registerAgentRoutes from '../routes/agents/index.js';
 import registerRunRoutes from '../routes/runs.js';
 import registerStoredChatRoutes from '../routes/chats.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
@@ -47,6 +47,7 @@ import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corp
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
+import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
 import { startActionUsageTracking } from '../services/integrations/actionUsage.js';
 import { registerTriggerRoutes } from '../routes/workflow/triggerRoutes.js';
@@ -75,6 +76,7 @@ import registerOfficeRoutes from '../routes/office.js';
 import registerNextcloudEmbedPageRoutes from '../routes/nextcloudEmbedPages.js';
 import { getLocalizedError, processMessageTemplates } from '../serverHelpers.js';
 import { buildApiPath } from '../utils/basePath.js';
+import logger from '../utils/logger.js';
 
 /**
  * Everything the worker registers on the Express app, in the order it is
@@ -124,9 +126,9 @@ const ROUTE_STEPS = [
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerTriggerRoutes(app),
-  app => registerAgentRoutes(app),
   app => registerRunRoutes(app),
-  app => registerStoredChatRoutes(app),
+  (app, { DEFAULT_TIMEOUT }) =>
+    registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
   app => registerChatShareRoutes(app),
   app => registerShareEmbedPageRoutes(app),
   app => registerArtifactLibraryRoutes(app),
@@ -165,6 +167,14 @@ const ROUTE_STEPS = [
       startProvenanceRetentionSweep();
       // Crawls of the Website Corpus older than their 14 days, also of people who stopped using it.
       startWebsiteCorpusRetentionSweep();
+      // What the cleanup of a deleted user could not finish (a failed step, or
+      // a process that ended during it) runs again. In the background.
+      retryUserCleanupsAtBoot().catch(error =>
+        logger.error('The unfinished user cleanups could not be run again', {
+          component: 'Routes',
+          error: error.message
+        })
+      );
     }
   },
   app => registerVoiceRoutes(app),
@@ -205,7 +215,10 @@ const ROUTE_STEPS = [
   app => registerToolsServiceRoutes(app),
   // Register static file and SPA routes after API routes
   (app, { isPackaged, rootDir, basePath }) =>
-    registerStaticRoutes(app, { isPackaged, rootDir, basePath })
+    registerStaticRoutes(app, { isPackaged, rootDir, basePath }),
+  // Last: an API path nothing above answered is a 404 problem+json, also a
+  // removed one such as the Agent Factory's `/api/agents/...` (#3773).
+  app => app.use(buildApiPath('/'), apiNotFound)
 ];
 
 /**

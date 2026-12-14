@@ -19,6 +19,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "run/start"
@@ -155,6 +160,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -333,9 +343,69 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "limit": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["key", "value"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["kind", "message", "at", "actor", "origin"],
+                "additionalProperties": false
+              },
+              "attention": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "needs": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "callId": {
+                          "type": "string"
+                        },
+                        "toolId": {
+                          "type": "string"
+                        },
+                        "action": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["kind"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["code", "needs"],
+                "additionalProperties": false
+              },
+              "answer": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "sources": {},
+                  "output": {}
+                },
+                "required": ["content"],
                 "additionalProperties": false
               },
               "error": {
@@ -378,6 +448,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -428,6 +503,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "run/resumed"
@@ -447,6 +527,15 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991
+              },
+              "attempt": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["pickup", "takeover"]
               }
             },
             "additionalProperties": false
@@ -471,6 +560,67 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "type": "string",
+            "const": "run/rerun"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string"
+              },
+              "toolId": {
+                "type": "string"
+              },
+              "of": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "callId": {
+                    "type": "string"
+                  }
+                },
+                "required": ["runId", "callId"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["callId", "of"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["seq", "ts", "runId", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -523,6 +673,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "request/header"
@@ -557,6 +712,9 @@
                 "type": "string"
               },
               "messagesHash": {
+                "type": "string"
+              },
+              "contentHash": {
                 "type": "string"
               },
               "messageCount": {
@@ -692,6 +850,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "request/retry"
@@ -756,6 +919,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -834,6 +1002,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -994,6 +1167,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "tool/call"
@@ -1076,6 +1254,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "tool/result"
@@ -1104,6 +1287,27 @@
                 "maximum": 9007199254740991
               },
               "spillRef": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "bytes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "sha256": {
+                    "type": "string"
+                  },
+                  "contentType": {
+                    "type": "string"
+                  }
+                },
+                "required": ["path", "bytes"],
+                "additionalProperties": false
+              },
+              "contentSpill": {
                 "type": "object",
                 "properties": {
                   "path": {
@@ -1209,6 +1413,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "tool/disabled"
@@ -1260,6 +1469,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -1696,6 +1910,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "interaction/answered"
@@ -1793,6 +2012,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -1944,6 +2168,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "budget/exhausted"
@@ -2051,6 +2280,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -2240,6 +2474,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "human/event"
@@ -2303,6 +2542,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -2516,6 +2760,11 @@
             "type": "string",
             "minLength": 1
           },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
           "type": {
             "type": "string",
             "const": "knowledge/scope"
@@ -2615,6 +2864,11 @@
           "runId": {
             "type": "string",
             "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
           },
           "type": {
             "type": "string",
@@ -3550,22 +3804,56 @@
       "resume": {
         "type": "object",
         "properties": {
-          "interactionId": {
-            "type": "string"
+          "messages": {
+            "type": "array",
+            "items": {}
           },
-          "step": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          },
-          "completedCallIds": {
+          "pendingCalls": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "object",
+              "properties": {
+                "call": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "type": {
+                      "type": "string",
+                      "const": "function"
+                    },
+                    "function": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "arguments": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["name", "arguments"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["id", "type", "function"],
+                  "additionalProperties": false
+                },
+                "disposition": {
+                  "type": "string",
+                  "enum": ["run", "result"]
+                },
+                "result": {}
+              },
+              "required": ["call", "disposition"],
+              "additionalProperties": false
             }
           }
         },
-        "required": ["interactionId", "step", "completedCallIds"],
+        "required": ["pendingCalls"],
         "additionalProperties": false
       }
     },
@@ -4604,6 +4892,9 @@
               },
               "durable": {
                 "type": "boolean"
+              },
+              "turnRunId": {
+                "type": "string"
               }
             },
             "required": ["lastSeq", "protocol"],
@@ -4673,6 +4964,61 @@
               }
             },
             "required": ["code", "message", "retryable"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["v", "seq", "runId", "ts", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "const": 2
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "type": {
+            "type": "string",
+            "const": "run/queued"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "chat",
+                  "workflow",
+                  "agent",
+                  "subagent",
+                  "inference",
+                  "utility",
+                  "diagnostic"
+                ]
+              },
+              "refs": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": ["kind", "refs"],
             "additionalProperties": false
           }
         },
@@ -4972,6 +5318,22 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "limit": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["key", "value"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["kind", "message", "at", "actor", "origin"],
@@ -5088,6 +5450,15 @@
             "properties": {
               "interactionId": {
                 "type": "string"
+              },
+              "attempt": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["pickup", "takeover"]
               }
             },
             "additionalProperties": false
@@ -7185,6 +7556,7 @@
     "run/end",
     "run/paused",
     "run/resumed",
+    "run/rerun",
     "segment/start",
     "request/header",
     "request/retry",
@@ -7206,6 +7578,7 @@
   "SSE_V2_EVENTS": [
     "stream/connected",
     "stream/error",
+    "run/queued",
     "run/started",
     "run/ended",
     "run/paused",

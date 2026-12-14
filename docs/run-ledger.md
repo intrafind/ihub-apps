@@ -54,7 +54,7 @@ change anything on a running installation.
 | `identityMode`        | `default` | What is recorded about the acting user — see below                                                                     |
 | `retentionDays`       | `90`      | Run summaries (and the journals of workflow and agent runs) older than this are deleted by the daily sweep. Keep it at or above `chats.retentionDays` — see below |
 | `cleanupEnabled`      | `true`    | Turn the sweep off to keep run summaries forever (or to run your own). Journals of finished chat and `/v1` runs are deleted either way |
-| `flushIntervalMs`     | `2000`    | Buffered appends are flushed to disk at this interval (and on run end / shutdown)                                      |
+| `flushIntervalMs`     | `2000`    | Buffered appends are flushed to disk at this interval (and on run end / shutdown); a tool call that may change something is written at once, see [the flush rule](#the-flush-rule) |
 | `spillThresholdBytes` | `65536`   | Tool results and assistant content above this size are stored as separate spill files and referenced from the event    |
 
 **`retentionDays` and chat retention.** `retentionDays` applies to run
@@ -70,6 +70,140 @@ non-chat work (workflows, agents, scheduled tasks) longer, and costs disk —
 on a busy installation the run history can be the largest part of
 `contents/data`.
 
+## The flush rule
+
+Events are written to disk in batches, every `flushIntervalMs`. For most of a run that is enough:
+what a run loses when its process ends between two batches can be produced again. A tool call that
+changes something cannot. So the run writes its journal to disk at once, and waits until it is
+there: on stable storage (fsynced), so that it also outlasts a machine that loses power, not only a
+process that ends:
+
+- **before a call runs** whose tool is not a trusted read. A trusted read is a tool whose `read`
+  side effect someone iHub trusts declared: an admin on the action, the integration's definition,
+  or the shipped tool itself ([Tool Approval](tool-approval.md)). An MCP server's own `readOnlyHint`
+  does not count, nor does a tool that declares nothing: both are written first. The loop's own
+  tools (`recall_tool_result`, `search_tools`) are never written first.
+- **before the call a person approved runs**, whatever its tool. That entry is the record that the
+  approval was used: `run/resumed` names the approval, and the `tool/call` of step 0 with the
+  approved call's id follows it on disk before the call starts.
+- **once the result of such a call is recorded**, so its outcome is known too.
+
+What is written is the run's own journal: every event of the run so far, in order. The other runs
+keep their batching. A journal on disk that holds a `tool/call` without its `tool/result` therefore
+means that the call started and that its outcome is not known.
+
+Each tool call gets `<runId>:<callId>` as its idempotency key, the same for every attempt of the
+call. A connector of an integration finds it as `ctx.idempotencyKey`; a system it calls can use it
+to recognise a repeat.
+
+If the journal cannot be written (a full or failing disk), the server logs `The run ledger could
+not be written before the call` and the call runs as it did before this rule; the events stay
+buffered and the next flush writes them. Events that reached the file but could not be fsynced are
+not buffered again, so the journal holds them once; the next flush of the run fsyncs the file.
+
+## Resume after a restart
+
+A run that executes as a stored run (a scheduled run, and a chat turn with `platform.runs.chatJobs`
+on, the default) and that the ledger records continues after its server process stopped, from its journal. It
+is **resumable** when it was stored while `RunLog.isEnabled()` was true; any other run is ended as
+before.
+
+**When it is picked up.** The next process (after a restart: at its start; with several workers:
+another worker, at its next sweep after the primary reported the exit) picks the run up when all of
+these hold, and otherwise ends it with the reason:
+
+| Check | Otherwise the run ends with |
+| ----- | --------------------------- |
+| it is resumable | `INTERRUPTED` |
+| it was stored by this version of the run record | `RESUME_FORMAT_OUTDATED` |
+| its last sign of life is less than `platform.runs.resumeMaxAgeMinutes` (30) ago; a restored backup is older, so it starts nothing | `RESUME_EXPIRED` |
+| it was picked up fewer than `platform.runs.maxAttempts` (2) times | `PICKUP_LIMIT` |
+
+A pickup passes the checks every start passes: the user's rights and the app are checked again, it
+takes a free place of its pool and counts against the user's limits, like a new run.
+
+**Where it goes on.** The transcript is rebuilt from the journal: the messages of the last model
+call of the run (`request/header`, its first full copy followed by the deltas). A document or a
+picture the journal keeps as a reference to a chat file (see
+[Run ledger messages](#storage-layout)) is read back from the file and checked against the SHA-256 and the length the reference recorded.
+Only the references in user messages are read back: the journal writes them only into the messages
+that carried documents, and text a person typed or a tool returned may look like one. The rebuilt
+messages must hash to what the journal recorded for that call: `messagesHash`, or, when the call's
+messages carried `fileData` (which the journal does not keep), `contentHash`, the hash of the same
+messages without it. A difference ends the run: `RESUME_FILE_MISSING` when a document or picture
+was deleted or its text or bytes changed, otherwise `RESUME_TRANSCRIPT_CHANGED`. It never answers
+from a transcript that is not the one the model had.
+Then each call of the model's last answer is decided, by the tool the run offered under the call's
+name:
+
+| The call | On resume |
+| -------- | --------- |
+| its result is recorded | the tool message the model got is used; nothing runs (the preview of `tool/result` when it holds the whole message, else the copy the loop stored as `contentSpill`: for a result over the transcript limit, that is the bounded wrapper the model saw, not the spilled original) |
+| its result is recorded, but the message the model got cannot be read back (it carried a picture, or its `contentSpill` is unreadable) | as started without a result (the next two rows) |
+| it never started (no `tool/call`; a call that may change something is on disk before it runs, [the flush rule](#the-flush-rule)) | it runs |
+| started, no result, a trusted read | it runs again |
+| started, no result, anything else | **never repeated**: the run ends as **needs attention** (`UNKNOWN_OUTCOME`) and names the call (`needs: [{ kind: 'unknown_outcome', callId, toolId, action }]` on the stored run, the run's summary and the stored answer: ids only, never the arguments). Its owner chooses **Leave as is** or **Run again**: see [Background Runs](background-runs.md) |
+
+A model answer that was streaming when the process stopped is discarded and the model is asked
+again. The journal gets `run/resumed { attempt, reason: 'pickup' }`; the chat's stream gets the same
+frame. The continued run starts its steps again from the model call it continues, so the client
+replaces all the text it had shown for this answer with what the continued run writes; the tool
+calls and their results stay. The text that earlier steps of the run wrote before the restart is
+not written again, and the stored answer holds what the continued run wrote. The chat shows one
+answer with one "Continued at {time} after the server restarted" marker, live and after a reload
+(the stored answer keeps `resumedAfterRestart { attempt, reason, at }`). The answer's
+[evidence record](chat-evidence.md) lists the resume (`resumes`). A run whose journal ended before
+the process stopped (an answer stored, a pause for an approval or a question) is not continued: its
+end is recorded, and a pause stays pending.
+
+**At a shutdown** (SIGTERM) a worker stops each run it holds and waits for it. A resumable run is
+then **put back** (a scheduled run that had not started its turn yet as well): its record says
+`released`, its place goes back to the queue with its attempt kept, no answer is stored and its journal stays open; the next process picks it up at once. A
+shutdown is not a failed attempt. A run whose stop did not return within the grace is left as it is
+and picked up after the process exited.
+
+**One status table** of a stored run, as `GET /api/runs/{runId}` (`state`, `endReason`) and the chat
+show it:
+
+| Situation | `state` | `endReason` | The chat |
+| --------- | ------- | ----------- | -------- |
+| waits for a place, or put back at a shutdown | `queued` | — | still working |
+| runs, also after a pickup (`attempt` 2 and up) | `running` | — | still working; one resume marker |
+| waits for an approval or a question | `waiting` | `PAUSED` | the card |
+| answered | `done` | `DONE` | the answer |
+| stopped | `cancelled` | `ABORTED`, `CANCELLED`, … | the stopped answer |
+| process stopped; not resumable | `failed` | `INTERRUPTED` | "The server stopped while this answer was being written, and it could not be continued." |
+| process stopped; could not continue | `failed` | `PICKUP_LIMIT`, `RESUME_EXPIRED`, `RESUME_FORMAT_OUTDATED`, `RESUME_TRANSCRIPT_CHANGED`, `RESUME_FILE_MISSING` | the reason, in the user's language |
+| a call that may have changed something has no result | `needs_attention` until its owner chose, then `failed` | `UNKNOWN_OUTCOME` | the card: what was in flight, where and when, that it was not repeated, and **Leave as is** / **Run again…** ([Background Runs](background-runs.md)) |
+
+Exactly one part of the server settles a run: a stored run is continued or ended by the run
+executor; the chat's crash recovery (`chatRecovery.js`) only settles runs no stored run continues,
+and the chat retention sweep never deletes a chat while its stored run is not final.
+
+**Takeover and late records.** A run whose process stopped responding without ending is continued
+by another process of the server after `platform.runs.takeoverMs`
+([Background Runs](background-runs.md#a-server-process-that-stops-responding)). Every record a
+stored run writes names its `epoch` (which claim of the run wrote it), and the first record of the
+process that continues it is `run/resumed` with `reason: "takeover"` and its own epoch. The old
+process may come back and write on before it stops at its next step; its records carry the lower
+epoch and come after that `run/resumed`, and resume leaves them out (they are late). A process that
+found nothing of the run on disk starts it afresh; its `run/start` with its epoch marks the position
+the same way. An end the old process writes after it learned that it was taken over (`run/end`
+marked `holdLost: true`, whatever its status: the `lease_lost` abort, or the error of a model call
+that failed while it stalled) is late as well when it landed before that `run/resumed`: it never
+ends the run the new process continues. An end the old process wrote before it knew of the takeover
+stands (a completed answer is stored, not asked for again). The late end of the old process
+stays in the journal but does not change the run's summary (`GET /api/runs/{runId}`), which keeps
+the end of the process that continued. What is replayed to a client leaves late records out as well:
+`GET /api/runs/{runId}/events` (both views; the cursor pages the kept records), the ledger frames
+of a chat that reconnects to a running answer, and the activity rebuilt for an answer whose process
+stopped. The evidence record lists them apart. Which answer
+the chat keeps is decided by the answer claim (`<runId>__answer` in `run-claims`): it names the
+journal record that is the answer, the `run/end` of the completed run, which carries the answer as
+the chat stores it (`answer`: the text with its citation markers, the stored sources and the
+structured output). Every process that stores the answer of the run stores that record, once, under
+the message id `<runId>-answer`.
+
 ## Journals of finished runs
 
 The ledger is the **journal of active runs**. Once a chat turn or a `/v1/chat/completions` /
@@ -77,12 +211,13 @@ Responses run has ended and its content is kept elsewhere — the answer stored 
 [evidence record](chat-evidence.md), or the run's own evidence record — its journal (the
 `run:<runId>` stream and its spill blobs) is deleted after a **grace period of 15 minutes**. The run
 summary in `runs` stays until `retentionDays`, gets `journalDeletedAt`, and keeps answering run
-access, `GET /api/runs/:runId` and the admin run list.
+access and `GET /api/runs/:runId`.
 
 | Run kind                                   | Journal after the run ended                        |
 | ------------------------------------------ | -------------------------------------------------- |
 | `chat` (chat turns, Responses app turns)   | deleted after 15 minutes, once the chat released the run |
 | `inference` (`/v1/chat/completions`, Responses model calls) | deleted after 15 minutes, once the chat (a Responses conversation) released the run |
+| a `chat` run that stopped at a call whose outcome is unknown | kept until its owner chose **Leave as is** or **Run again**, or wrote a message instead (the summary's `attention.resolution`: `left`, `rerun`, `continued`), at most until `retentionDays`; then swept like any chat run. "Run again" continues from this journal, and a message written instead reads the call from it |
 | any kind that ended `paused` (approval, clarification) | kept while paused: the answer continues the same run (see [below](#deployment-assumptions)), which then ends and is deleted 15 minutes later like any chat run; a pause nobody answers keeps its journal until `retentionDays` |
 | `workflow`, `agent`, everything else       | kept until `retentionDays` (their evidence is not recorded yet) |
 
@@ -113,7 +248,7 @@ Run retention now** runs one on demand, joining a walk already in progress).
 | `GET /api/runs/:runId` | the summary; `seq` is `0` |
 | Run access (owner check) | the summary, as before |
 | Evidence record builder | runs right after the answer is stored, inside the grace period |
-| Crash recovery (`chatRecovery.js`) | only for runs that never ended or whose chat still holds them — journals that are kept |
+| Crash recovery (`chatRecovery.js`), resume after a restart (`services/run/jobs/resume.js`) | only for runs that never ended or whose chat still holds them — journals that are kept; a journal is never deleted while its run waits to be picked up |
 | "Has the run ended?" (stop, clarification end, recovery) | answered from the summary |
 | Feedback on an old answer (`POST /api/feedback`) | the ledger event is not written; the feedback itself is stored as before |
 | `POST /api/runs/:runId/human-events` | `404 JOURNAL_NOT_KEPT` |
@@ -157,7 +292,7 @@ carries them into the namespaces above once (see [Upgrading](#upgrading-an-insta
 
 **The `runs` namespace is the run index**, and it holds more than the daily
 index did: workflow executions and agent runs are recorded there too, so one
-namespace answers `GET /api/runs`, *My Executions* and the admin execution
+namespace answers *My Executions* and the admin execution
 list. Each document carries the run's principal as its owner, so "this user's
 runs" never scans. The ledger always writes a summary, because the storage
 provider is always up.
@@ -233,14 +368,15 @@ window, not the history.
 
 | Method & path                                             | Who                       | Purpose                                                        |
 | --------------------------------------------------------- | ------------------------- | -------------------------------------------------------------- |
-| `GET /api/runs?from&to&kind&principalId&limit`            | admin                     | List runs from the run index                                   |
 | `GET /api/runs/:runId`                                    | owner or admin            | Run metadata                                                   |
 | `GET /api/runs/:runId/events?cursor=<c>&limit=<n>`       | owner or admin            | Read events (re-sync a live stream); the response is `{ runId, items, nextCursor }`, the cursor standing for the last raw sequence the page read; a page that read nothing has `nextCursor: null`. `404 JOURNAL_NOT_KEPT` for a finished chat or `/v1` run whose journal was deleted |
 | `DELETE /api/runs/:runId`                                 | owner, or admin (audited) | Delete the run, its spill files and its interactions (cascade) |
 | `GET /api/runs/:runId/interactions`                       | owner or admin            | Interactions of a run                                          |
 | `POST /api/runs/:runId/interactions/:interactionId/answer`| owner, or approver group  | Answer a question / approval / review                          |
-| `POST /api/runs/:runId/human-events`                      | owner; `stop` also admin (audited) | Deliver a `steer`, `stop` or `feedback` event into the run |
+| `POST /api/runs/:runId/human-events`                      | owner                     | Deliver a `steer`, `stop` or `feedback` event into the run. An admin stops another user's run with `POST /api/admin/runs/{runId}/_cancel` (audited; [Background Runs](background-runs.md#stopping-a-run-and-pausing-before-an-upgrade)) |
 | `DELETE /api/runs/:runId/human-events/:id`                | owner                     | Remove a queued message before the answer reads it: `204`, `409 STEER_ALREADY_APPLIED` once read or sent as the next turn |
+| `POST /api/runs/:runId/_run-again` `{ callId }`           | owner                     | Run a call whose outcome is unknown again, in a new run of the same chat: `202` with `Location: /api/runs/{newRunId}` and `{ runId, chatId }`; `409 RUN_AGAIN_NOT_AVAILABLE` when no such choice waits ([Background Runs](background-runs.md)) |
+| `POST /api/runs/:runId/_leave-as-is`                      | owner                     | Leave such a call as it is: `204`; `409 RUN_AGAIN_NOT_AVAILABLE` when no choice waits |
 | `GET /api/interactions/pending`                           | authenticated             | Queue of interactions the caller may see: their own, those of their approver groups, and for an admin all of them. An admin sees more than an admin may answer |
 
 ### Who may do what with a run
@@ -253,53 +389,56 @@ are not covered; see [Routes with their own check](#routes-with-their-own-check)
 | The caller wants to                              | Owner | Admin who is not the owner | Holds only the id of an anonymous run |
 | ------------------------------------------------ | ----- | -------------------------- | ------------------------------------- |
 | read the run, its events and its interactions    | yes   | yes                        | yes                                   |
-| stop the run                                     | yes   | yes, written to the audit log | no                                 |
+| stop the run                                     | yes   | yes, through `POST /api/admin/runs/{runId}/_cancel`, written to the audit log | no |
 | delete the run                                   | yes   | yes, written to the audit log | no                                 |
 | rate an answer (`feedback`)                      | yes   | no                         | no                                    |
 | answer a question or an approval                 | yes   | only for a run that belongs to no person | no                      |
 | send a message into the running answer (`steer`) | yes   | no                         | no                                    |
 | remove such a message before it is read          | yes   | no                         | no                                    |
+| run a call whose outcome is unknown again, or leave it as is (`rerun`) | yes | no         | no                                    |
 
 A refusal is `403 FORBIDDEN`; for a `steer` it is `403 RUN_STEER_FORBIDDEN`. A run nobody recorded
 is `404 NOT_FOUND` for every caller.
 
 - **The owner** is the principal recorded on the run, resolved in the identity mode the run was
   written in. A message into a running answer is sent in the owner's name, so it also needs the
-  write right on the run's chat, and for an agent run the person who triggered it does not count:
-  they read, stop and answer it, and do not send a message into it.
+  write right on the run's chat.
 - **An anonymous run** has a random principal nobody can present again. Its owner is the browser
   session that owns the run's chat: the request must carry the guest cookie the chat was started
   with. Whoever holds the run id can still read the run and see that it waits for an answer, and
   nothing more. A run of an anonymous caller that has no stored chat has no owner; only an admin
   stops or deletes it.
 - **An admin** reads every run, and stops or deletes it; both are written to the audit log
-  (Admin → Audit Log, resource `run`) when the run is not the admin's own. The entry of a stop
+  (Admin → Audit Log, resource `run`) when the run is not the admin's own. An admin stops another
+  user's run only through `POST /api/admin/runs/{runId}/_cancel` (also the runs it started), where
+  every call is audited; `human-events` with `kind: 'stop'` answers them `403`. The entry of a stop
   says whether anything was stopped: a stop sent to a run that had already ended is recorded as
-  "Admin sent a stop to a run that is not their own; nothing was running", and
+  "Admin sent a stop to a run; nothing was running" (and answered `409 RUN_NOT_ACTIVE`), and
   `details.effect` names what was stopped (`null` for nothing). An admin does not answer
   an approval or a question of another user's run, because the approved call would run with that
   user's rights, and does not send a message into it. Two kinds of interaction an admin still
   answers: those that name an approver group (the group's members and admins answer them), and
-  those of a run that belongs to no person, which is an agent run under the agent's own identity
-  or a workflow run started by a trigger. Nobody else could answer the latter, and the answer
-  continues the run with that identity's rights, not with a user's.
-  `GET /api/interactions/pending` and Admin → Agents → Pending Approvals & Questions still list
-  every pending interaction for an admin, also those only their owner answers; the answer to
-  such a one is `403 FORBIDDEN`. The list carries no marker yet for which entries the caller
-  may answer.
+  those of a run that belongs to no person, such as a workflow run started by a trigger. Nobody
+  else could answer the latter, and the answer continues the run with that identity's rights, not
+  with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
+  longer continue: see [Agent Factory (Removed)](agents.md).)
+  `GET /api/interactions/pending` still lists every pending interaction for an admin, also those
+  only their owner answers; the answer to such a one is `403 FORBIDDEN`. The list carries no
+  marker yet for which entries the caller may answer. No page shows this list across runs since
+  the Agent Factory's **Pending Approvals & Questions** page was removed; a pending step is
+  answered on its run's page or in its chat.
 
 #### Routes with their own check
 
-These rules hold where the routes ask the run access check. Two groups of routes were there
-before it, decide on their own and are **not** covered:
+These rules hold where the routes ask the run access check. One group of routes was there
+before it, decides on its own and is **not** covered:
 
 | Routes | What an admin can still do there | Audit log |
 | ------ | -------------------------------- | --------- |
 | `POST /api/workflows/executions/:executionId/_cancel`, `POST .../_restart`, `DELETE /api/workflows/executions/:executionId` | cancel, restart (run again) and delete another user's workflow run | no entry |
-| `POST /api/agents/runs/:runId/_cancel`, `POST /api/agents/runs/:runId/_resume` | cancel and resume an agent run they did not trigger | no entry |
 
-The admin pages for workflow runs and agent runs use these routes. So a statement such as "an
-admin stop is written to the audit log" is true for `POST /api/runs/:runId/human-events` and
+The admin pages for workflow runs use these routes. So a statement such as "an
+admin stop is written to the audit log" is true for `POST /api/admin/runs/:runId/_cancel` and
 `DELETE /api/runs/:runId`, and not for a cancel from those pages.
 
 A run that is
@@ -339,9 +478,8 @@ recorded that way, `anonymous` for anonymous users), never a raw user id.
 | Touchpoint                              | Raised by                                  | Answered by                                                                                                  |
 | --------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | Chat clarification (`ask_user`)         | the chat turn's question seam (`origin: tool`, `source.chatId`) | the next chat message (`clarificationResponse.questionId`, channel `chat`) or the answer endpoint; unanswered ones expire after 24 h or are cancelled by the next message |
-| Workflow `human` node checkpoint        | `HumanNodeExecutor` (`origin: node`, `source.checkpointId`, id = checkpoint id) | the answer endpoint (`channel` `run_page` / `queue` / `chat`): `checkpointResume` validates the option, routes the branch and resumes the execution before the answer is persisted |
-| Agent HITL approval                     | same as above with `policy.approverGroups` from `profile.hitl.approverGroups` | same; the service enforces the approver groups (admins may always answer)                                                                |
-| Workflow / agent question (`ask_user` inside a prompt or agent node) | the node's question seam (`origin: tool`, `source.checkpointId` + `nodeId`): the execution pauses on a question checkpoint with the node's loop transcript persisted (`_pausedLoops`), parked in the queue without a timeout | the answer endpoint (run page, chat, queue; free text, number or options, skippable when the model allowed it): the execution resumes the same node, which continues its loop with the answer as the `ask_user` result |
+| Workflow `human` node checkpoint        | `HumanNodeExecutor` (`origin: node`, `source.checkpointId`, id = checkpoint id); with `policy.approverGroups` when the step names approver groups | the answer endpoint (`channel` `run_page` / `chat`; the API also accepts `queue`, which no page sends since the Agent Factory's queue page was removed): `checkpointResume` validates the option, routes the branch and resumes the execution before the answer is persisted; the service enforces approver groups (admins may always answer them) |
+| Workflow question (`ask_user` inside a prompt node) | the node's question seam (`origin: tool`, `source.checkpointId` + `nodeId`): the execution pauses on a question checkpoint with the node's loop transcript persisted (`_pausedLoops`), without a timeout | the answer endpoint (run page or chat; free text, number or options, skippable when the model allowed it): the execution resumes the same node, which continues its loop with the answer as the `ask_user` result |
 
 The answer body is `{ value?, data?, decision?, reason?, skipped? }`. It is
 validated server-side against the prompt: the options, the prompt's

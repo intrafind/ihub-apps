@@ -99,6 +99,7 @@ import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRu
 import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
+import useFollowStartedRun from '../../chat/hooks/useFollowStartedRun';
 import CompareModeView from '../../chat/components/CompareModeView';
 import StarterPromptsView from '../../chat/components/StarterPromptsView';
 import GreetingView from '../../chat/components/GreetingView';
@@ -138,6 +139,7 @@ import { ATTACH_PROJECT_QUERY_PARAM, PROJECT_QUERY_PARAM } from '../../projects/
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
+import { linkedRunId } from '../../chat/utils/runLink';
 
 /**
  * Initialize variables with default values from app configuration
@@ -949,6 +951,8 @@ function AppChat({
     conversationTitle,
     loadServerMessages,
     reattachToRun,
+    restorePendingApproval,
+    rereadStoredChat,
     resetConversationState,
     addUserMessage,
     addAssistantMessage,
@@ -985,6 +989,10 @@ function AppChat({
     }
   });
   const aiAcknowledgement = useAiAcknowledgement();
+
+  // A run started from the transcript ("Run again" on the card of a run that
+  // needs attention) is followed like a run found running when the chat opens.
+  useFollowStartedRun({ chatId, reattachToRun, loadServerMessages });
 
   // Form-based start (issue #2581): a new chat — or a new comparison, whose
   // panels hold transcripts of their own — opens with the start form in place
@@ -1410,27 +1418,32 @@ function AppChat({
             message => message.role === 'assistant' && message.runId === activeRunId
           );
         const runningRunId = answered ? null : activeRunId;
+        // Opened from the Activity page's link to a turn that waits for an
+        // approval (`#run-<runId>`): the turn stored no answer, so its card is
+        // put back from the run's pending interactions, to be answered here.
+        const linked = linkedRunId(window.location.hash);
+        if (!runningRunId && linked) {
+          restorePendingApproval(linked).catch(err =>
+            console.warn('Could not put the waiting approval back:', err.message)
+          );
+        }
         if (runningRunId) {
           reattachToRun(runningRunId, {
             onSettled: async () => {
               if (!owns()) return;
-              try {
-                const settled = await fetchChat(chatId);
-                if (!owns()) return;
-                // Replaces the transcript outright, placeholder included: the
-                // store now holds the assistant message this surface was
-                // rendering live, and it is the version that survives a
-                // reload.
-                loadServerMessages(Array.isArray(settled?.messages) ? settled.messages : []);
-                // The turn that just settled may have left a call waiting for a connection.
-                setPendingConnect(settled?.chat?.pendingConnect || null);
-                invalidateChatsCache();
-              } catch (err) {
-                // The live projection stays on screen. It is very probably
-                // right — this re-read only exists to close the gap between
-                // the replay and the stream.
-                console.warn('Could not re-read the settled chat:', err.message);
-              }
+              // Replaces the transcript, placeholder included: the store now
+              // holds the assistant message this surface was rendering live,
+              // and it is the version that survives a reload. The chat hook's
+              // read yields to a later one — the server may already run the
+              // next turn of a message that waited, and this read can have
+              // been served before that turn's answer was stored. It then
+              // gives the chat as the later read (a next turn's, the scheduled
+              // run's reload) found it, so the call waiting for a connection
+              // is the one that read saw.
+              const settled = await rereadStoredChat();
+              if (!owns() || !settled) return;
+              // The turn that just settled may have left a call waiting for a connection.
+              setPendingConnect(settled?.chat?.pendingConnect || null);
             }
           });
         }
@@ -1459,18 +1472,13 @@ function AppChat({
   // A scheduled run that was waiting on this chat's approval finished on the
   // server: its answer is in the store, not on screen, so read it back — unless
   // the user moved to another chat meanwhile, whose transcript this is not.
+  // It is the chat hook's read, as every read after a turn: it yields to a
+  // later one (a re-attach's or a next turn's), and keeps what was sent or
+  // deleted while it was out.
   const reloadScheduledRunChat = useCallback(async () => {
     if (!chatId) return;
-    const requestedChatId = chatId;
-    try {
-      const result = await fetchChat(requestedChatId);
-      if (currentChatIdRef.current !== requestedChatId) return;
-      loadServerMessages(Array.isArray(result?.messages) ? result.messages : []);
-      invalidateChatsCache();
-    } catch (err) {
-      console.warn('Could not re-read the chat after its scheduled run:', err.message);
-    }
-  }, [chatId, loadServerMessages]);
+    await rereadStoredChat();
+  }, [chatId, rereadStoredChat]);
 
   // A finished turn is what changes the chat list: a brand-new chat appears in
   // it, an existing one moves to the top and may have gained a derived title,

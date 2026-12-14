@@ -185,6 +185,7 @@ branches in [`server/startup/primary.js`](../server/startup/primary.js) and
 | `NUM_WORKERS`     | derived | Alias of `WORKERS` (accepted for backwards-compat).                    |
 | `STICKY_SESSIONS` | `false` | Pin each client to one worker by hashing its TCP peer address.         |
 | `NODE_OPTIONS=--max-old-space-size=<MB>` | derived | V8 old-space limit of every process (`--max-heap-size` sets the whole heap). Unset: each worker gets its share of the container memory limit. |
+| `IHUB_FORCE_BOOT` | unset   | `1` lets **one** start go on although another server seems to run on the same `contents/` directory; see [One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory). Not a setting: remove it after that start. |
 
 `WORKERS` is read **once at process start** by `server/config.js`. Changing
 it at runtime has no effect — see [Why it is not in the Admin UI](#why-it-is-not-in-the-admin-ui).
@@ -341,6 +342,39 @@ mid-stream tokens are dropped. Note that the reconnect can now land on any
 worker; the pending-workflow backfill is mirrored cluster-wide so a finished
 workflow still fills in the chat bubble wherever the browser comes back.
 
+### A worker that stops responding
+
+Runs that outlive their request (scheduled runs, and chat answers with
+`platform.runs.chatJobs` on, the default) show a sign of life every
+`platform.runs.heartbeatMs` (45 s). A worker that sees no sign of life of a
+run for `platform.runs.takeoverMs` (3 minutes, on its own clock, never by
+comparing clocks) continues it from its journal, as after a restart; a run
+that cannot be continued (`resumeMaxAgeMinutes`, `maxAttempts`: a takeover
+counts as an attempt) ends as failed with the reason. `takeoverMs` is never
+less than three heartbeats: a lower setting is raised at runtime, with a
+warning in the log. The sweep that looks for such
+runs runs every 30 seconds, or six times per `takeoverMs` when that is set
+lower.
+
+The worker that stopped responding may continue later (a `SIGSTOP`, a long
+garbage collection, a blocked event loop). It is fenced: before every model
+call, before every action that may change something, before it stores the
+question or the answer, and before it gives back its place, it checks that
+the run is still its own, and stops when it is not, or when that cannot be
+read (a storage error). A run therefore ends once,
+as the worker that continued it says. What the check cannot exclude is
+described in [Background Runs](background-runs.md#a-server-process-that-stops-responding).
+
+Keep `takeoverMs` at least ten times the longest pause a healthy worker can
+have: a run whose worker pauses longer is continued elsewhere and stopped
+where it was. Stop requests reach the worker that runs the answer over the
+cluster bus, whichever worker received them.
+
+A worker that ends (crash, `SIGKILL`) is noticed sooner: the primary reports
+its exit, and its runs are continued at the next sweep without waiting for
+`takeoverMs`. A worker that is stopped with `SIGTERM` puts its runs back
+before it exits, and another worker continues them within seconds.
+
 ### Shutdown
 
 `SIGTERM` / `SIGINT` on the primary forwards the signal to all workers and
@@ -384,8 +418,10 @@ rather than broadcast, and in round-robin mode the primary has no other work —
 but token traffic for cross-worker chats does pass through a single process.
 With `WORKERS=N`, roughly `(N-1)/N` of chats are cross-worker.
 
-If that becomes the bottleneck, the answer is more replicas rather than more
-workers per replica: each replica's bus is independent.
+If that becomes the bottleneck, give the one server more CPU and more processes (`WORKERS`).
+More replicas on the same `contents/` directory are not possible with this
+version: a second server on that directory refuses to start (see
+[One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory)).
 
 ### Worker-local state
 
@@ -468,7 +504,12 @@ not implemented.
 
 ## Kubernetes
 
-Two working configurations, depending on whether you scale up or out.
+Run **one replica per `contents/` directory** and scale it up with `WORKERS`.
+A second replica on the same `contents/` volume refuses to start with this
+version (see
+[One server per contents directory](multi-server-deployment.md#one-server-per-contents-directory));
+use the `Recreate` deployment strategy so the old pod stops before the new one
+starts.
 
 **Single replica, several workers.** Nothing special: set `WORKERS` to the pod's
 CPU limit — or leave it unset and let the server size it from the pod's memory
@@ -484,7 +525,26 @@ resources:
     cpu: '4'
 ```
 
-**Several replicas.** The bus does not span pods, so the ingress has to keep a
+**Probes.** After an unclean stop (a crash, an OOM kill) the next start can
+watch the boot record for 30 seconds before it listens on `/api/health`. Give the
+pod a `startupProbe`, so the liveness probe does not kill such a start and leave
+the pod in `CrashLoopBackOff`:
+
+```yaml
+startupProbe:
+  httpGet: { path: /api/health, port: 3000 }
+  periodSeconds: 5
+  failureThreshold: 24 # 120 s
+livenessProbe:
+  httpGet: { path: /api/health, port: 3000 }
+readinessProbe:
+  httpGet: { path: /api/ready, port: 3000 }
+  periodSeconds: 10
+```
+
+**Several replicas (not supported by this version).** A second replica on one
+`contents/` volume refuses to start, so this applies to earlier versions only.
+The bus does not span pods, so the ingress has to keep a
 chat on one pod. Cookie affinity at L7 is the mechanism — `sessionAffinity:
 ClientIP` on the Service is **not** a substitute, since it keys on the ingress
 controller's address and sends everything to one pod, reproducing the original
@@ -501,9 +561,9 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'
 ```
 
-Multiple replicas also require a shared `contents/` volume and identical
-secrets across pods — read
-[multi-server deployment](multi-server-deployment.md) before enabling it.
+Multiple replicas also required a shared `contents/` volume and identical
+secrets across pods — see
+[multi-server deployment](multi-server-deployment.md).
 
 Set `trustProxy` to the real hop count so `req.ip` is the client rather than the
 ingress; this fixes rate-limit and audit-log attribution — see

@@ -78,6 +78,7 @@ import ConnectCards from '../../integrations/connect/ConnectCard';
 import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProposalCard';
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
+import NeedsAttentionCard from './NeedsAttentionCard';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
@@ -101,6 +102,37 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
+
+/**
+ * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
+ * codes with a text of their own under `error.runResume`.
+ */
+const RESUME_END_CODES = new Set([
+  'PICKUP_LIMIT',
+  'RESUME_EXPIRED',
+  'RESUME_FORMAT_OUTDATED',
+  'RESUME_TRANSCRIPT_CHANGED',
+  'RESUME_FILE_MISSING',
+  'UNKNOWN_OUTCOME'
+]);
+
+/**
+ * When a run was continued after a server restart, in the reader's locale: the
+ * time, with the date when it was not today.
+ */
+function formatResumeTime(at) {
+  const date = new Date(at);
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = { hour: '2-digit', minute: '2-digit' };
+  return date.toDateString() === new Date().toDateString()
+    ? date.toLocaleTimeString([], time)
+    : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** Whether a stored answer says that its run needs the person (`error.needs`, ids only). */
+function hasNeeds(message) {
+  return Array.isArray(message?.needs) && message.needs.length > 0;
+}
 
 /** How an answer ends when it stopped before it was complete. */
 /** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
@@ -137,6 +169,9 @@ function ChatMessage({
   insertActions = null,
   defaultInsertActionId = null, // Which of `insertActions` the main button runs.
   onInsertAction = null, // (actionId, content) => void
+  // Changes when the chat goes on or its newest answer settles: the "needs
+  // attention" card reads its run again (ChatMessageList).
+  attentionRevision = null,
   isLatestAssistantMessage = false, // Keeps the primary insert button always-visible on the most recent assistant response inside small Outlook panes.
   canvasEnabled = false,
   app = null, // App configuration for custom response rendering
@@ -161,7 +196,8 @@ function ChatMessage({
   // The chat's web search switch right now (`null`: the app has no web
   // search), for "Schedule this…".
   scheduleWebsearchEnabled = null,
-  // What an MCP App view in this answer may do in the composer:
+  // What an MCP App view in this answer, and "Continue" under an answer
+  // stopped at its time limit, may do in the composer:
   // `{ sendMessage(text), isProcessing }`. Surfaces without a composer omit it.
   mcpAppHost = null,
   // `(text) => void`: offer "Save as prompt" on the user's own messages. The
@@ -319,8 +355,24 @@ function ChatMessage({
         : message.limitReachedIn === 'reasoning'
           ? 'reasoning'
           : 'noAnswer';
+  // Stopped at the time limit of an answer (`platform.runs.interactive.maxWallClockMinutes`):
+  // the server names the limit with the cause, live (`run/ended.cause`) and stored alike.
+  const timeLimitMinutes =
+    !isUser && message.abortCause?.kind === 'time_limit' ? message.abortCause.limit?.value : null;
   // Retry needs a place that can resend: not a shared, read-only transcript.
   const canRetry = !readOnly && typeof onResend === 'function';
+  // "Continue" under the latest answer stopped at its time limit sends a normal
+  // follow-up message through the chat's composer (#3777); a surface without a
+  // composer, or a shared transcript, offers none.
+  const canContinue =
+    Number.isFinite(timeLimitMinutes) &&
+    !readOnly &&
+    isLatestAssistantMessage &&
+    typeof mcpAppHost?.sendMessage === 'function';
+  const handleContinue = () => {
+    if (!canContinue || mcpAppHost.isProcessing === true) return;
+    mcpAppHost.sendMessage(t('pages.appChat.timeLimitContinueMessage', 'Continue'));
+  };
   const skillDraft = useMemo(
     () =>
       onSaveAsSkill && !isUser && !isError && !readOnly && !message.loading && !interrupted
@@ -710,11 +762,13 @@ function ChatMessage({
         message.errorCode === 'RUN_INTERRUPTED'
           ? t(
               'error.runInterrupted',
-              'This answer was interrupted: the server stopped while it was being produced.'
+              'The server stopped while this answer was being written, and it could not be continued.'
             )
-          : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
-            message.errorMessage ||
-            t('error.streamingError', 'An error occurred during streaming');
+          : RESUME_END_CODES.has(message.errorCode)
+            ? t(`error.runResume.${message.errorCode}`, message.errorMessage || '')
+            : failureCauseMessage(t, { failureCause: message.failureDiagnostics?.messageKey }) ||
+              message.errorMessage ||
+              t('error.streamingError', 'An error occurred during streaming');
     }
 
     if (isEditing) {
@@ -1405,6 +1459,80 @@ function ChatMessage({
           </div>
         )}
 
+      {!isUser && message.resumedAfterRestart && (
+        <div
+          className="mb-1 flex items-start gap-1.5 text-xs text-fg-muted-strong"
+          data-testid="answer-resumed"
+        >
+          <Icon
+            name="refresh"
+            size="sm"
+            className="mt-0.5 shrink-0 text-fg-muted"
+            aria-hidden="true"
+          />
+          <span>
+            {/* Why it continued is the server's (`reason` of `run/resumed`). */}
+            {message.resumedAfterRestart.reason === 'takeover'
+              ? t('pages.appChat.resumedAfterTakeover', {
+                  time: formatResumeTime(message.resumedAfterRestart.at),
+                  defaultValue:
+                    'Continued at {{time}} by another server process after the one writing this answer stopped responding.'
+                })
+              : t('pages.appChat.resumedAfterRestart', {
+                  time: formatResumeTime(message.resumedAfterRestart.at),
+                  defaultValue:
+                    'Continued at {{time}} after the server restarted while this answer was being written.'
+                })}
+          </span>
+        </div>
+      )}
+      {/* The answer stopped at a call whose outcome is unknown: the card the
+          server words for it (a shared transcript has no run to ask). */}
+      {!isUser && !readOnly && message.runId && hasNeeds(message) && (
+        <NeedsAttentionCard
+          runId={message.runId}
+          takeFocus={isLatestAssistantMessage}
+          revision={attentionRevision}
+        />
+      )}
+      {Number.isFinite(timeLimitMinutes) && !message.loading && (
+        <div
+          className="mb-1 flex flex-wrap items-start gap-x-2 gap-y-1 text-xs text-fg-muted-strong"
+          data-testid="answer-time-limit"
+        >
+          <span className="flex items-start gap-1.5">
+            <Icon
+              name="clock"
+              size="sm"
+              className="mt-0.5 shrink-0 text-fg-muted"
+              aria-hidden="true"
+            />
+            <span>
+              {t('pages.appChat.timeLimit', {
+                count: timeLimitMinutes,
+                defaultValue_one:
+                  'Stopped: this answer reached the time limit of {{count}} minute. What it wrote so far is kept.',
+                defaultValue_other:
+                  'Stopped: this answer reached the time limit of {{count}} minutes. What it wrote so far is kept.'
+              })}
+            </span>
+          </span>
+          {canContinue && (
+            <button
+              type="button"
+              onClick={handleContinue}
+              disabled={mcpAppHost.isProcessing === true}
+              className={
+                'underline text-indigo-700 hover:text-indigo-900 disabled:opacity-50 disabled:no-underline dark:text-indigo-300' /* palette-ok: link primary-700/300 with 900 hover; no token matches */
+              }
+              data-testid="answer-time-limit-continue"
+            >
+              {t('pages.appChat.timeLimitContinue', 'Continue')}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Info about finish reason and retry options */}
       {!isUser && !isError && !message.loading && message.finishReason && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 mb-1">
@@ -1452,14 +1580,17 @@ function ChatMessage({
               </button>
             </>
           )}
-          {(message.finishReason === 'connection_closed' || message.finishReason === 'error') && (
-            <>
-              <Icon name="exclamation-circle" size="sm" className="text-red-500" />
-              <button onClick={() => handleResend()} className="underline text-red-600">
-                {t('common.retry', 'Retry')}
-              </button>
-            </>
-          )}
+          {/* A stop at the time limit is not a failure: the notice above says
+              it neutrally and offers "Continue" instead of a red Retry. */}
+          {(message.finishReason === 'connection_closed' || message.finishReason === 'error') &&
+            !Number.isFinite(timeLimitMinutes) && (
+              <>
+                <Icon name="exclamation-circle" size="sm" className="text-red-500" />
+                <button onClick={() => handleResend()} className="underline text-red-600">
+                  {t('common.retry', 'Retry')}
+                </button>
+              </>
+            )}
         </div>
       )}
 

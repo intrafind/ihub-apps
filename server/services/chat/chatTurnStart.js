@@ -75,7 +75,12 @@ import {
   resolveAppForChat
 } from '../userApps/resolveApp.js';
 import { emitFailedRun } from './failedRun.js';
+import { assembleTurn } from '../run/assemble/fromApp.js';
+import { requestRunContext } from '../run/principalResolver.js';
+import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
+import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
+import { afterAttentionOf } from '../run/needsAttention.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -118,6 +123,10 @@ const COMPONENT = 'chatTurnStart';
  *   object or a list, and `fileIds` for files uploaded before), `variables`,
  *   `hostContext`, a `clarificationResponse`, an `approvalResponse`, a
  *   `connectResume`. Left out (`undefined`), the turn is refused.
+ * @property {{runId: string, callId: string, fileScopes?: Object[]}} [runAgain] - "Run
+ *   again" of a call whose outcome is unknown (`POST /api/runs/{runId}/_run-again`):
+ *   the turn sends no message and continues the transcript of run `runId` with
+ *   call `callId` under a new id. It runs in memory and stores no user message.
  *
  *   The uploads stay on the message, in the format the chat client sends them:
  *   there is no `files` field next to it. The file store reads them from the
@@ -158,6 +167,10 @@ const COMPONENT = 'chatTurnStart';
  * @property {string[]} [projects] - The projects attached for this turn.
  * @property {string} [testProjectId] - The admin project a project test puts in scope.
  * @property {TurnClient} [client]
+ * @property {{id: string}} [storedQuestion] - The message is stored already, under this id:
+ *   the turn of a job is rebuilt from it (`chatTurnJob.js`). The history is the chat up to
+ *   it, nothing is settled, handed to a workflow or stored again, and the uploads are the
+ *   files it names (`message.fileIds`).
  */
 
 /**
@@ -236,7 +249,7 @@ export function historyForPrompt(stored) {
         // question of its turn and before the answer it changed.
         content:
           entry.role === 'user' && entry.steer === true
-            ? steerMessage({ message: content }).content
+            ? steerMessage({ origin: 'person', message: content }).content
             : content,
         ...(entry.fileData ? { fileData: entry.fileData } : {}),
         ...(Array.isArray(skills) && skills.length > 0 ? { activeSkills: skills } : {})
@@ -495,6 +508,12 @@ async function scopeProjects(draft) {
  * @returns {Promise<null>}
  */
 async function settlePendingClarifications(draft) {
+  // A rebuilt turn: its message settled them when it was posted. "Run again"
+  // sends no message: it settles nothing.
+  if (draft.request.storedQuestion || draft.request.runAgain) {
+    draft.answeredClarification = null;
+    return null;
+  }
   draft.answeredClarification = await draft.settleClarifications({
     chatId: draft.request.chatId,
     user: draft.user,
@@ -690,6 +709,16 @@ async function forkHistory(draft) {
   let history = stored.messages;
   draft.forkStoredId = null;
   draft.replacedMessage = null;
+  if (request.storedQuestion) {
+    // A rebuilt turn: the history is the chat before its stored question (an
+    // edit or a regenerate was applied when the question was stored).
+    const at = history.findIndex(entry => entry.id === request.storedQuestion.id);
+    if (at === -1) {
+      return refused(404, 'The message of this turn is not in the chat', { code: 'NOT_FOUND' });
+    }
+    draft.history = history.slice(0, at);
+    return null;
+  }
   const record = draft.connectResume.record;
   if (record) {
     const last = history[history.length - 1];
@@ -924,7 +953,15 @@ async function buildConversation(draft) {
     : null;
   const dedupedHistory = withoutFiles(hydratedHistory, currentItemIds);
   const record = draft.connectResume.record;
-  if (record) {
+  if (request.runAgain) {
+    // No new message: the turn continues the transcript of the run that
+    // stopped, from its journal (`ChatHost._planRunAgain`), which replaces
+    // this conversation before the model is asked.
+    draft.conversation =
+      includeHistory && dedupedHistory.length > 0
+        ? historyForPrompt(dedupedHistory)
+        : [{ role: 'user', content: '' }];
+  } else if (record) {
     // No new message: the history ends with the question that failed.
     draft.conversation =
       includeHistory && dedupedHistory.length > 0
@@ -932,6 +969,10 @@ async function buildConversation(draft) {
         : [{ role: 'user', content: record.question || '' }];
   } else if (includeHistory) {
     draft.conversation = [...historyForPrompt(dedupedHistory), promptMessage];
+    // The previous answer stopped at a call whose outcome is unknown, and the
+    // person wrote a message instead of choosing: the model is told, before
+    // this message, that the call may have taken effect (`ChatHost`).
+    draft.afterAttention = afterAttentionOf(draft.history);
   } else {
     draft.conversation = [promptMessage];
   }
@@ -955,8 +996,10 @@ function describePersistence(draft) {
     // The stored history is never client-asserted; the message being
     // sent necessarily is — it only exists in this request.
     content: typeof newMessage.content === 'string' ? newMessage.content : '',
-    // A resume after a connect stores no user message.
-    silent: Boolean(draft.connectResume.record),
+    // A resume after a connect and "Run again" store no user message.
+    silent: Boolean(draft.connectResume.record || request.runAgain),
+    // A rebuilt turn: its question is stored already (`chatTurnJob.js`).
+    ...(request.storedQuestion ? { questionStored: true } : {}),
     clientMessageId: request.messageId,
     attachments: draft.attachments,
     variables: draft.turnVariables,
@@ -1017,6 +1060,8 @@ function describePersistence(draft) {
  */
 async function handOffToWorkflow(draft) {
   const { request } = draft;
+  // A rebuilt turn was not handed to a workflow when it was posted.
+  if (request.storedQuestion) return null;
   trackSession(request.chatId, {
     appId: request.appId,
     userSessionId: request.client?.sessionId,
@@ -1114,6 +1159,10 @@ function preparedTurnOf(draft) {
     toolApproval: draft.toolApproval,
     commitApproval: draft.approvals.commit || null,
     commitConnectResume: draft.connectResume.commit || null,
+    // "Run again" of a call whose outcome is unknown: `{ runId, callId, fileScopes? }`.
+    runAgain: request.runAgain || null,
+    // A message written instead of that choice: `{ runId, needs }` of the answer before.
+    afterAttention: draft.afterAttention || null,
     // A turn that answers a paused one (a clarification, a tool approval)
     // continues that run, so one answer is one run.
     pausedTurn: draft.answeredClarification || draft.approvals.pausedTurn || null,
@@ -1323,7 +1372,10 @@ async function commitTurn(run) {
   run.continuesRun = Boolean(pausedTurn && isValidRunId(pausedTurn.runId));
   // A next turn made of an answer's leftover runs as the run the chat was
   // claimed for when that answer let go of it (`chatSteering.js`).
-  run.runId = run.continuesRun ? pausedTurn.runId : run.host.runId || newRunId('chat');
+  // A turn that runs as a job runs as the job's run (`host.jobRunId`).
+  run.runId = run.continuesRun
+    ? pausedTurn.runId
+    : run.host.runId || run.host.jobRunId || newRunId('chat');
   // The commit point of a stream of the caller: its headers go out now, so the
   // wait for outdated documents already streams. From here on a refusal is a
   // `stream/error` frame (see the catch of `runPreparedTurn`).
@@ -1339,7 +1391,22 @@ async function commitTurn(run) {
 }
 
 /**
- * Build the model request of the turn (`ChatService.prepareChatRequest`).
+ * The run context of a person's chat turn, or null when none can be built (a
+ * principal without resolved permissions: the run service then refuses the
+ * run, and the turn ends as a failed turn).
+ *
+ * @param {Object} turn
+ * @returns {Readonly<Object>|null}
+ */
+function turnRunContext(turn) {
+  const resolved = requestRunContext(turn.user);
+  return resolved.ok ? resolved.context : null;
+}
+
+/**
+ * Build the model request of the turn (`assemble/fromApp.js`, `assembleTurn`,
+ * around `ChatService.prepareChatRequest`) and, on the run service, the run
+ * spec it runs with.
  *
  * @param {Object} run
  * @returns {Promise<TurnOutcome|null>}
@@ -1347,16 +1414,30 @@ async function commitTurn(run) {
 async function buildModelRequest(run) {
   const { turn } = run;
   const refreshStatus = new RunStreamEmitter({ streamId: turn.chatId, runId: run.runId });
-  const prep = await run.host.chatService.prepareChatRequest({
-    ...turn.requestOptions,
-    onKnowledgeRefresh: ({ total, done }) =>
-      refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
-        phase: KNOWLEDGE_REFRESH_PHASE,
-        data: { total, done }
-      })
+  // Whether the turn runs on the run service is decided here, once, and
+  // travels with the turn: the chat host never reads the switch again.
+  run.onRunService = chatOnRunService();
+  // On the run service the turn runs in a context of its own: the person's
+  // request, frozen. The request is still built for the request's own
+  // principal (`turn.user`): the context's is a frozen copy with the same id,
+  // and what is bound to the request's object — a guest's identity, which
+  // quota and usage are charged to (`chatOwner.guestIdOf`) — is not on it.
+  const context = run.onRunService ? turnRunContext(turn) : null;
+  const prep = await assembleTurn({
+    chatService: run.host.chatService,
+    principal: turn.user,
+    request: {
+      ...turn.requestOptions,
+      onKnowledgeRefresh: ({ total, done }) =>
+        refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
+          phase: KNOWLEDGE_REFRESH_PHASE,
+          data: { total, done }
+        })
+    }
   });
   if (prep.success) {
     run.prep = prep.data;
+    run.spec = context ? turnRunSpec({ context, prep: prep.data, caller: 'chat' }) : null;
     return null;
   }
   const message = await run.host.getLocalizedError(
@@ -1524,6 +1605,8 @@ async function runModelTurn(run) {
   await logInteraction('chat_request', buildLogData(true));
 
   const result = await host.chatService.runTurn({
+    ...(run.spec ? { spec: run.spec } : {}),
+    onRunService: run.onRunService,
     prep,
     chatId: turn.chatId,
     messageId: turn.messageId,
@@ -1546,7 +1629,18 @@ async function runModelTurn(run) {
     startsLeftover: Boolean(host.leftover),
     // A next turn made of a leftover runs as the run the chat was claimed for,
     // and yields to a newer turn instead of superseding it.
-    claimed: Boolean(host.runId)
+    claimed: Boolean(host.runId),
+    // The job the turn runs as was stopped: the turn stops, also when that
+    // came before it registered.
+    ...(host.abortSignal ? { abortSignal: host.abortSignal } : {}),
+    // The job is continued after a restart, from its journal.
+    ...(host.restartResume ? { restartResume: host.restartResume } : {}),
+    // "Run again": the transcript of the run that stopped, with its call again.
+    ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
+    // A message instead of that choice: the model is told the outcome is unknown.
+    ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
+    // The job is put back at a shutdown: an abort for it stores no answer.
+    ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {})
   });
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.
@@ -1562,6 +1656,21 @@ async function runModelTurn(run) {
     // The failed run's frames, when ChatService emitted them, were the answer on a
     // stream of the caller; a refusal before the run started has none and is told now.
     if (run.stream) tellLate(run, refusalError(outcome.refusal));
+    // Without a stream of the caller (a 202 that went out before the turn ran),
+    // the chat's stream is where the person learns of it, as of any refusal
+    // that comes after the commit point.
+    else if (!result.refusalTold) {
+      emitFailedRun(turn.chatId, {
+        // Not the paused run's id: the run another answer continues must not end.
+        runId: run.continuesRun ? null : run.runId,
+        messageId: turn.messageId,
+        code: outcome.refusal.code,
+        message: outcome.refusal.message
+      });
+    }
+    // What the run needs to go on (a resume that stopped at a call whose
+    // outcome is unknown names it): ids only, for the job's record.
+    if (Array.isArray(result.refusal.needs)) outcome.needs = result.refusal.needs;
     return outcome;
   }
   return { status: 'ran', told: Boolean(run.stream), result };
@@ -1721,6 +1830,13 @@ async function abandonLeftoverTurn(previous, leftover, first, reason = 'not_star
  */
 async function startLeftoverTurn(previous, leftover, host) {
   const { first, text } = leftover;
+  // A next turn takes the chat's run claim like a post: a message the person
+  // posted since took it first, and this turn yields to it.
+  const claim = await claimLeftoverTurn(previous, leftover);
+  if (!claim.ok) {
+    await abandonLeftoverTurn(previous, leftover, first, 'superseded');
+    return { status: 'superseded', told: false };
+  }
   try {
     const prepared = await prepareTurn(leftoverTurnRequest(previous, first[0], text), {
       user: previous.user,
@@ -1754,7 +1870,8 @@ async function startLeftoverTurn(previous, leftover, host) {
       getLocalizedError: host.getLocalizedError,
       timeoutMs: host.timeoutMs,
       runId: leftover.runId,
-      leftover: host.leftover
+      leftover: host.leftover,
+      endClaim: claim.end
     });
     // A newer message took the chat while this turn was being prepared: it
     // wins, and the text of this one is given back.
@@ -1775,7 +1892,75 @@ async function startLeftoverTurn(previous, leftover, host) {
     });
     await abandonLeftoverTurn(previous, leftover, first);
     return null;
+  } finally {
+    // Ended once the turn is over (`runPreparedTurn` ends it first; this covers
+    // a turn that never got that far).
+    await claim.end();
   }
+}
+
+/**
+ * Claim the chat for a next turn made of an answer's leftover (`chatRunClaim.js`).
+ *
+ * @param {PreparedTurn} previous
+ * @param {{runId: string}} leftover
+ * @returns {Promise<{ok: boolean, end: () => Promise<void>}>}
+ */
+async function claimLeftoverTurn(previous, leftover) {
+  const nothing = async () => {};
+  if (!isClaimableChatId(previous.chatId)) return { ok: true, end: nothing };
+  const claims = getChatRunClaims();
+  try {
+    const claimed = await claims.claim({
+      chatId: previous.chatId,
+      runId: leftover.runId,
+      ownerId: previous.persistence?.ownerId,
+      origin: 'person',
+      inMemory: true
+    });
+    if (!claimed.ok) return { ok: false, end: nothing };
+    return { ok: true, end: endOnce(() => claims.end(previous.chatId, leftover.runId)) };
+  } catch (error) {
+    logger.warn('The chat could not be claimed for a next turn', {
+      component: COMPONENT,
+      chatId: previous.chatId,
+      runId: leftover.runId,
+      error: error.code || error.message
+    });
+    return { ok: false, end: nothing };
+  }
+}
+
+/**
+ * A function that runs `fn` once; later calls wait for the first. A failure is
+ * logged, never thrown: the claim of a turn that could not be marked ended is
+ * ended by the reader that finds its job final, or on the ground `exited`.
+ *
+ * @param {() => Promise<unknown>} fn
+ * @returns {() => Promise<void>}
+ */
+export function endOnce(fn) {
+  let done = null;
+  return () => {
+    if (!done) {
+      done = Promise.resolve()
+        .then(fn)
+        .then(
+          () => {},
+          error =>
+            logger.warn('The run claim of a chat could not be ended', {
+              component: COMPONENT,
+              error: error?.code || error?.message
+            })
+        );
+    }
+    return done;
+  };
+}
+
+/** End the turn's claim on the chat (`host.endClaim`), when it has one. */
+async function endTurnClaim(host) {
+  if (typeof host?.endClaim === 'function') await host.endClaim();
 }
 
 /**
@@ -1797,6 +1982,18 @@ async function startLeftoverTurn(previous, leftover, host) {
  * @param {number} host.timeoutMs - The request timeout of a model call.
  * @param {string|null} [host.runId] - The run the turn runs as, when the chat was claimed for
  *   it already (a next turn made of a leftover); a new one otherwise.
+ * @param {string|null} [host.jobRunId] - The run of the job the turn runs as (an in-memory
+ *   or a stored job, `chatTurnJob.js`); unlike `runId` it yields to nothing.
+ * @param {AbortSignal|null} [host.abortSignal] - Stops the turn (the job it runs as was
+ *   cancelled); a signal that is aborted already stops it as it registers.
+ * @param {{attempt: number, reason: string, fileScopes?: Object[]}|null} [host.restartResume] - The
+ *   job the turn runs as was picked up after a restart: the turn continues from the run's journal
+ *   (`ChatHost`, `services/run/jobs/resume.js`) instead of from its question.
+ * @param {(() => boolean)|null} [host.releaseOnAbort] - Asked when the turn was stopped: true when
+ *   the job is put back for the next process (a shutdown), so the turn stores no answer and does
+ *   not end its run.
+ * @param {() => Promise<void>} [host.endClaim] - Ends the turn's run claim on the chat; called
+ *   once the turn is over, before a next turn made of its leftover claims the chat.
  * @param {{settleClarifications: Function}|null} [host.leftover] - Given, the messages the
  *   person sent into the answer and the answer did not read become the next turn of a kept
  *   chat, started here with this same host once this turn let go of the chat
@@ -1806,7 +2003,13 @@ async function startLeftoverTurn(previous, leftover, host) {
  * @returns {Promise<TurnOutcome>}
  */
 export async function runPreparedTurn(turn, host) {
-  const outcome = await runTurnOnce(turn, host);
+  let outcome;
+  try {
+    outcome = await runTurnOnce(turn, host);
+  } finally {
+    // The turn is over: its claim on the chat ends before a next turn claims it.
+    await endTurnClaim(host);
+  }
   const leftover = outcome.status === 'ran' ? outcome.result?.leftover : null;
   if (leftover && host.leftover) {
     // Not awaited: the caller has answered its request, and the next turn is
@@ -1825,18 +2028,41 @@ export async function runPreparedTurn(turn, host) {
  */
 async function runTurnOnce(
   turn,
-  { sink = null, chatService, getLocalizedError, timeoutMs, runId = null, leftover = null }
+  {
+    sink = null,
+    chatService,
+    getLocalizedError,
+    timeoutMs,
+    runId = null,
+    jobRunId = null,
+    leftover = null,
+    abortSignal = null,
+    restartResume = null,
+    releaseOnAbort = null
+  }
 ) {
   const run = {
     turn,
     sink,
-    host: { chatService, getLocalizedError, timeoutMs, runId, leftover },
+    host: {
+      chatService,
+      getLocalizedError,
+      timeoutMs,
+      runId,
+      jobRunId,
+      leftover,
+      abortSignal,
+      restartResume,
+      releaseOnAbort
+    },
     durable: false,
     stream: null,
     streamRunId: null,
     restoreApproval: null,
     restoreConnect: null,
-    connectResume: null
+    connectResume: null,
+    spec: null,
+    onRunService: false
   };
   try {
     let outcome = null;

@@ -103,8 +103,12 @@ const LOCK_OPTIONS = { ttlMs: 15000, waitMs: 5000 };
  * answers are still in stored chats, and a viewer must not see what iFinder
  * may not let them see, including viewers of a public link. `sources` is
  * carried, but only its public part (see {@link snapshotMessage}).
+ *
+ * `turn` is the turn snapshot of a stored run (`chatTurnJob.js`): the owner's
+ * time zone, model, the integrations, documents and files the turn named. Only
+ * the server rebuilds a turn from it; nobody else reads it.
  */
-const MESSAGE_FIELDS_DROPPED = new Set(['clientMessageId', 'citations']);
+const MESSAGE_FIELDS_DROPPED = new Set(['clientMessageId', 'citations', 'turn']);
 
 /**
  * Mint a share id.
@@ -536,6 +540,92 @@ export class ChatShareRepository {
       }
     }
     return shares.sort(compareSharesDesc);
+  }
+
+  /**
+   * Take a user off every chat other people shared with them: what deleting a
+   * user does here. Each share their markers point to loses them from its
+   * recipients, from the name and email captured at share time, from the
+   * per-recipient view counts and from its view log; a `users` share with no
+   * recipient left is revoked, because it can no longer be opened by anyone.
+   * The markers go last, so a failure part-way leaves them for the next run.
+   *
+   * @param {string|null|undefined} userId - Recipient user id; anything else removes nothing.
+   * @param {Object} [options]
+   * @param {string[]} [options.viewerIds] - The ids the view log may hold for
+   *   the user (it records the principal id of the share's identity mode).
+   * @param {string} [options.now] - ISO clock, for tests.
+   * @returns {Promise<{removed: number, sharesUpdated: number}>} Markers
+   *   removed and shares the user was taken off.
+   */
+  async forgetRecipient(userId, { viewerIds = [], now = new Date().toISOString() } = {}) {
+    const result = { removed: 0, sharesUpdated: 0 };
+    if (!this.isAvailable() || typeof userId !== 'string' || !userId) return result;
+    const markers = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(CHAT_SHARE_RECIPIENTS_NAMESPACE, {
+        ownerId: userId,
+        limit: SCAN_PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) markers.push(doc);
+      cursor = page.nextCursor;
+    } while (cursor);
+    const viewers = new Set([userId, ...viewerIds]);
+    const shareIds = new Set(
+      markers.map(doc => doc?.data?.shareId).filter(shareId => isShareId(shareId))
+    );
+    for (const shareId of shareIds) {
+      if (await this._dropRecipient(shareId, userId, viewers, now)) result.sharesUpdated += 1;
+    }
+    for (const doc of markers) {
+      if (await this.documents.delete(CHAT_SHARE_RECIPIENTS_NAMESPACE, doc.key)) {
+        result.removed += 1;
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Take one recipient off one share, under its lock.
+   *
+   * @param {string} shareId
+   * @param {string} userId
+   * @param {Set<string>} viewers - Ids the view log may hold for the user
+   * @param {string} now - ISO clock
+   * @returns {Promise<boolean>} Whether the share named the user
+   */
+  async _dropRecipient(shareId, userId, viewers, now) {
+    return this._withShareLock(shareId, async () => {
+      const { share, etag } = await this._loadShare(shareId);
+      if (!share) return false;
+      const recipients = Array.isArray(share.recipients) ? share.recipients : [];
+      const details = Array.isArray(share.recipientDetails) ? share.recipientDetails : [];
+      const views = Array.isArray(share.views) ? share.views : [];
+      const recipientViews = { ...share.recipientViews };
+      const named =
+        recipients.includes(userId) ||
+        details.some(entry => String(entry?.id) === userId) ||
+        Object.hasOwn(recipientViews, userId) ||
+        views.some(view => viewers.has(view?.userId));
+      if (!named) return false;
+      delete recipientViews[userId];
+      const remaining = recipients.filter(id => id !== userId);
+      const next = {
+        ...share,
+        recipients: remaining,
+        recipientDetails: details.filter(entry => String(entry?.id) !== userId),
+        recipientViews,
+        views: views.map(view => (viewers.has(view?.userId) ? { ...view, userId: null } : view))
+      };
+      if (share.mode === 'users' && remaining.length === 0 && !share.revokedAt) {
+        next.revokedAt = now;
+      }
+      await this._writeShare(next, etag);
+      return true;
+    });
   }
 
   /**

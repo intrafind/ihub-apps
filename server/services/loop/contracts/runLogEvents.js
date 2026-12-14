@@ -134,7 +134,9 @@ export const abortCauseSchema = z.object({
     source: z.string().optional(),
     worker: z.string().optional()
   }),
-  related: z.record(z.string(), z.string()).optional()
+  related: z.record(z.string(), z.string()).optional(),
+  /** The limit the stop enforced (`time_limit`): which setting, and its value. */
+  limit: z.object({ key: z.string(), value: z.number(), unit: z.string().optional() }).optional()
 });
 
 /**
@@ -152,6 +154,22 @@ export const answerBasisSchema = z.array(
   })
 );
 
+/**
+ * What a run that ended at a call whose outcome is unknown needs from its
+ * owner (`services/run/needsAttention.js`): ids only, never the arguments.
+ */
+export const attentionData = z.object({
+  code: z.string(),
+  needs: z.array(
+    z.object({
+      kind: z.string(),
+      callId: z.string().optional(),
+      toolId: z.string().optional(),
+      action: z.string().optional()
+    })
+  )
+});
+
 export const runEndData = z.object({
   status: runStatusSchema,
   finishReason: z.string().nullable().prefault(null),
@@ -168,6 +186,21 @@ export const runEndData = z.object({
   durationMs: z.number().int().nonnegative().optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */
   cause: abortCauseSchema.optional(),
+  /** What the run needs from its owner: a call whose outcome is unknown. */
+  attention: attentionData.optional(),
+  /**
+   * The answer of a completed run that runs as a job, as the chat stores it:
+   * every step's text (with its citation markers), the stored sources and the
+   * structured output. The record an answer claim names
+   * (`services/chat/chatAnswerClaim.js`).
+   */
+  answer: z
+    .object({
+      content: z.string(),
+      sources: z.unknown().optional(),
+      output: z.unknown().optional()
+    })
+    .optional(),
   error: z
     .object({
       code: z.string(),
@@ -185,10 +218,28 @@ export const runPausedData = z.object({
   pausedAt: ts.optional()
 });
 
+/**
+ * A run started by "Run again" (`POST /api/runs/{runId}/_run-again`): the
+ * call it repeats under a new id, and the call it repeats.
+ */
+export const runRerunData = z.object({
+  callId: z.string(),
+  toolId: z.string().optional(),
+  of: z.object({ runId: z.string(), callId: z.string() })
+});
+
 export const runResumedData = z.object({
   interactionId: z.string().optional(),
   step: z.number().int().nonnegative().optional(),
-  pausedMs: z.number().int().nonnegative().optional()
+  pausedMs: z.number().int().nonnegative().optional(),
+  /**
+   * A run continued after a restart (`services/run/jobs/resume.js`): the
+   * attempt it continues as and why (`pickup`). What the run streamed of the
+   * step it was in is discarded; the step is made again.
+   */
+  attempt: z.number().int().positive().optional(),
+  /** `pickup` after a restart; `takeover` from a holder that showed no sign of life. */
+  reason: z.enum(['pickup', 'takeover']).optional()
 });
 
 /**
@@ -220,6 +271,13 @@ export const requestHeaderData = z.object({
   requestHash: z.string(),
   /** SHA-256 over the model-visible messages array (pre-adapter). */
   messagesHash: z.string(),
+  /**
+   * SHA-256 over the same messages without `fileData`, which the ledger copy
+   * leaves out: what a resume after a restart checks its rebuilt transcript
+   * against. Recorded only when a message carried `fileData` (otherwise it is
+   * `messagesHash`).
+   */
+  contentHash: z.string().optional(),
   messageCount: z.number().int().nonnegative(),
   /**
    * Full messages are recorded on 'initial' and 'change'; 'append' records only
@@ -443,7 +501,14 @@ export const toolResultData = z.object({
   name: z.string(),
   resultPreview: z.any(),
   resultBytes: z.number().int().nonnegative().optional(),
+  /** The original result, stored when it exceeded the transcript limit. */
   spillRef: spillRefSchema.optional(),
+  /**
+   * The tool message's content as the model got it (the bounded wrapper of a
+   * spilled result, the full text otherwise), stored when `resultPreview`
+   * cuts it; a run continued after a restart hands the model this.
+   */
+  contentSpill: spillRefSchema.optional(),
   error: z
     .object({
       code: z.string().optional(),
@@ -559,7 +624,9 @@ export const errorData = z.object({
 const base = {
   seq: z.number().int().nonnegative(),
   ts,
-  runId: z.string().min(1)
+  runId: z.string().min(1),
+  /** The epoch of the job's holder that wrote it (`run/jobs/fencing.js`); absent outside a job. */
+  epoch: z.number().int().positive().optional()
 };
 
 export const runLogEventSchema = z.discriminatedUnion('type', [
@@ -567,6 +634,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_END), data: runEndData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_PAUSED), data: runPausedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_RESUMED), data: runResumedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.RUN_RERUN), data: runRerunData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SEGMENT_START), data: segmentStartData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.REQUEST_HEADER), data: requestHeaderData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.REQUEST_RETRY), data: requestRetryData }),
@@ -620,6 +688,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.RUN_END]: runEndData,
   [RUN_LOG_EVENTS.RUN_PAUSED]: runPausedData,
   [RUN_LOG_EVENTS.RUN_RESUMED]: runResumedData,
+  [RUN_LOG_EVENTS.RUN_RERUN]: runRerunData,
   [RUN_LOG_EVENTS.SEGMENT_START]: segmentStartData,
   [RUN_LOG_EVENTS.REQUEST_HEADER]: requestHeaderData,
   [RUN_LOG_EVENTS.REQUEST_RETRY]: requestRetryData,

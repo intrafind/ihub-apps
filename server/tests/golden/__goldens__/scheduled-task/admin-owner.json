@@ -93,7 +93,7 @@
   ],
   "evidence": [
     {
-      "messageId": "<id:12>",
+      "messageId": "<id:11>",
       "record": {
         "app": {
           "config": "<sha256>",
@@ -128,21 +128,18 @@
             "segment": "seg-<id:6>",
             "startedAt": "<ts>",
             "status": "ok",
-            "step": 1,
-            "tools": [
-              "<sha256>"
-            ]
+            "step": 1
           }
         ],
         "chatId": "<id:1>",
         "content": {
-          "<sha256>": 6
+          "<sha256>": 5
         },
         "endedAt": "<ts>",
         "ihubVersion": "<version>",
         "journalEnded": true,
         "knowledge": [],
-        "messageId": "<id:12>",
+        "messageId": "<id:11>",
         "model": {
           "id": "golden-model",
           "modelId": "gpt-golden",
@@ -283,36 +280,8 @@
         "requestId": "req-<id:7>",
         "segment": "seg-<id:6>",
         "step": 1,
-        "toolExecution": "server",
-        "toolSchemas": [
-          {
-            "approval": "never",
-            "approvalSource": "default",
-            "dataFlow": "internal",
-            "description": "Checks the installation and reports what it found",
-            "id": "workflow_installation-check",
-            "isWorkflowTool": true,
-            "name": "Installation check",
-            "parameters": {
-              "properties": {
-                "input": {
-                  "description": "The user message or primary input for the workflow",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "input"
-              ],
-              "type": "object"
-            },
-            "passthrough": true,
-            "script": "workflowRunner.js",
-            "sideEffect": "unknown",
-            "sideEffectSource": "default",
-            "workflowId": "installation-check"
-          }
-        ],
-        "toolSchemasHash": "480cd853c2cfa4cfd5e002e737fc4dc722f4a4c687953e5e01bdbb8df8afc1d6"
+        "toolExecution": "none",
+        "toolSchemasHash": null
       },
       "runId": "chat-<id:3>",
       "type": "request/header"
@@ -419,18 +388,11 @@
         "user"
       ],
       "systemPromptHash": "baa47fc65fd5b8d7e568d5d970c19adc50ef82aa316dcbfa2182c2c619612e64",
-      "tools": [
-        {
-          "name": "workflow_installation-check",
-          "schema": "ecea27116f16"
-        }
-      ]
+      "tools": []
     }
   ],
   "offeredToolIds": [
-    [
-      "workflow_installation-check"
-    ]
+    []
   ],
   "result": {
     "executions": [
@@ -439,12 +401,9 @@
         "approval": null,
         "chatId": "<id:1>",
         "durationMs": "<ms>",
-        "execution": {
-          "leaseUntil": "<ts>",
-          "token": "<id:8>"
-        },
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:8>",
+        "jobRunId": "st-<id:9>.<id:8>",
         "ledgerRunIds": [
           "chat-<id:3>"
         ],
@@ -456,7 +415,7 @@
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
         "status": "succeeded",
-        "taskId": "st-<id:10>",
+        "taskId": "st-<id:9>",
         "taskName": "Release watch",
         "trigger": "manual",
         "usage": {
@@ -482,12 +441,9 @@
       "approval": null,
       "chatId": "<id:1>",
       "durationMs": "<ms>",
-      "execution": {
-        "leaseUntil": "<ts>",
-        "token": "<id:8>"
-      },
       "finishedAt": "<ts>",
-      "id": "<id:9>",
+      "id": "<id:8>",
+      "jobRunId": "st-<id:9>.<id:8>",
       "ledgerRunIds": [
         "chat-<id:3>"
       ],
@@ -499,7 +455,7 @@
       "scheduledFor": "<ts>",
       "startedAt": "<ts>",
       "status": "succeeded",
-      "taskId": "st-<id:10>",
+      "taskId": "st-<id:9>",
       "taskName": "Release watch",
       "trigger": "manual",
       "usage": {
@@ -522,14 +478,14 @@
         "maxRuns": 0
       },
       "enabledTools": null,
-      "id": "st-<id:10>",
+      "id": "st-<id:9>",
       "instructions": "Report on the installation.",
       "integrationScopes": null,
       "lastRun": {
         "chatId": "<id:1>",
         "durationMs": "<ms>",
         "finishedAt": "<ts>",
-        "id": "<id:9>",
+        "id": "<id:8>",
         "reason": null,
         "scheduledFor": "<ts>",
         "startedAt": "<ts>",
@@ -571,7 +527,7 @@
         {
           "chatId": "<id:1>",
           "finishedAt": "<ts>",
-          "id": "<id:9>",
+          "id": "<id:8>",
           "status": "succeeded"
         }
       ],
@@ -598,8 +554,8 @@
       "modelId": "golden-model",
       "origin": {
         "createdVia": "scheduled-task",
-        "runId": "<id:9>",
-        "taskId": "st-<id:10>",
+        "runId": "<id:8>",
+        "taskId": "st-<id:9>",
         "taskName": "Release watch"
       },
       "ownerId": "golden-admin",
@@ -615,7 +571,7 @@
       {
         "clientMessageId": "<id:2>",
         "content": "Report on the installation.",
-        "id": "<id:11>",
+        "id": "<id:10>",
         "role": "user",
         "runId": "chat-<id:3>",
         "ts": "<ts>"
@@ -628,7 +584,7 @@
         ],
         "content": "The installation is healthy.",
         "finishReason": "stop",
-        "id": "<id:12>",
+        "id": "<id:11>",
         "provenance": {
           "ai_generated": true,
           "content_hash": {
@@ -664,22 +620,9 @@
     ]
   },
   "surface": "scheduled-task",
-  "title": "The run of a task whose owner is an admin: the model is offered a workflow of the app that no group of the owner grants, because the owner is an administrator. The run the row \"unattended-admin-rights\" of the difference list is about.",
+  "title": "The run of a task whose owner is an admin: nobody is there, so the run has the rights of the groups of the owner and none of an administrator, and the model is not offered the workflow of the app that no group of the owner grants. The run the row \"unattended-admin-rights\" of the difference list is about.",
   "toolCalls": [],
-  "toolSchemas": {
-    "ecea27116f16": {
-      "properties": {
-        "input": {
-          "description": "The user message or primary input for the workflow",
-          "type": "string"
-        }
-      },
-      "required": [
-        "input"
-      ],
-      "type": "object"
-    }
-  },
+  "toolSchemas": {},
   "usageRecords": [
     {
       "app": "operations",
@@ -690,13 +633,16 @@
       ],
       "lat": "<ms>",
       "model": "golden-model",
+      "orig": "scheduled",
       "prov": "openai",
       "pt": 50,
       "rid": "req-<id:7>",
       "src": "provider",
       "st": "ok",
       "surf": "task",
+      "task": "task_<id:12>",
       "tc": 0,
+      "trg": "manual",
       "ts": "<ts>",
       "ttft": "<ms>",
       "type": "llm_call",

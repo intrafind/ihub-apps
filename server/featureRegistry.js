@@ -262,17 +262,6 @@ export const featureRegistry = [
     preview: true
   },
   {
-    id: 'agentFactory',
-    name: { en: 'Agent Factory', de: 'Agent-Fabrik' },
-    description: {
-      en: 'Autonomous agent profiles with cron/webhook/manual triggers, long-term memory, inboxes, and HITL approval',
-      de: 'Autonome Agentenprofile mit Cron-/Webhook-/Manuelle Trigger, Langzeitgedächtnis, Inboxes und HITL-Freigabe'
-    },
-    category: 'preview',
-    default: false,
-    preview: true
-  },
-  {
     id: 'voiceMode',
     name: { en: 'Voice Mode', de: 'Sprachmodus' },
     description: {
@@ -331,6 +320,20 @@ export const featureRegistry = [
     description: {
       en: 'While an answer is being written, the person it is written for can send a message into it: iHub reads it at its next step, or sends it as the next message once the answer is done. A message that waits can be removed until iHub has read it. The chat page offers it in its input (Stop and Send are then two buttons); the Outlook add-in and the browser extension do not',
       de: 'Während eine Antwort geschrieben wird, kann die Person, für die sie geschrieben wird, eine Nachricht hineinschicken: iHub liest sie beim nächsten Schritt oder sendet sie als nächste Nachricht, sobald die Antwort fertig ist. Eine wartende Nachricht kann entfernt werden, bis iHub sie gelesen hat. Die Chat-Seite bietet dies in ihrer Eingabe an (Stoppen und Senden sind dann zwei Schaltflächen); das Outlook-Add-in und die Browser-Erweiterung nicht'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
+    id: 'activity',
+    name: {
+      en: 'Activity',
+      de: 'Aktivität'
+    },
+    description: {
+      en: 'An Activity entry in the sidebar opens a page where each signed-in person sees their own running and waiting work: what needs them (an approval, a question, a run that stopped and waits for their choice) and what is running, across chats and scheduled tasks. A row opens the chat or task where the person answers; a running row can be stopped. The number on the entry counts only what needs the person',
+      de: 'Ein Eintrag „Aktivität“ in der Seitenleiste öffnet eine Seite, auf der jede angemeldete Person ihre eigene laufende und wartende Arbeit sieht: was auf sie wartet (eine Freigabe, eine Frage, ein Lauf, der angehalten hat und auf ihre Entscheidung wartet) und was läuft, über Chats und geplante Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, in der die Person antwortet; eine laufende Zeile kann gestoppt werden. Die Zahl am Eintrag zählt nur, was auf die Person wartet'
     },
     category: 'preview',
     default: false,

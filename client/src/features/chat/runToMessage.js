@@ -251,6 +251,9 @@ function addCompletionMetadata(extras, run, finished) {
     }
     // Where an answer that hit the output limit ran out, as the server decided.
     if (run.limitReachedIn) extras.limitReachedIn = run.limitReachedIn;
+    // Why the server stopped the answer (`run/ended.cause`), as a stored answer has it: a stop
+    // at the time limit of an answer is said under it.
+    if (run.status === 'aborted' && run.cause) extras.abortCause = run.cause;
   }
 }
 
@@ -286,6 +289,9 @@ export function projectRunToMessage(run, options = {}) {
   addMcpElicitation(extras, run, interactions, finished);
   addToolSideChannels(extras, run);
   addCompletionMetadata(extras, run, finished);
+  // Continued after a server restart (`run/resumed` with an attempt): one
+  // marker with the time, under the answer.
+  if (run.resumedAfterRestart) extras.resumedAfterRestart = run.resumedAfterRestart;
 
   // ── loading ──────────────────────────────────────────────────────────
   // Streaming while the run is running; a workflow checkpoint pause keeps the

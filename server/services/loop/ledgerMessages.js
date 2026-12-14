@@ -12,7 +12,8 @@
  * - an uploaded document's rendered text becomes a self-closing
  *   `<content … id="<chat file id>" text_sha256="…" chars="…"/>` tag;
  * - a picture or a scanned page that carries its chat file's `fileId` becomes
- *   `{ fileId, page?, fileType, sha256, bytes }`, hashed over the decoded bytes.
+ *   `{ fileId, page?, fileType, sha256, bytes, base64At, dataUrl? }`, hashed over the
+ *   decoded bytes.
  *
  * Content with no chat file behind it — audio, pictures sent through the
  * inference API, pages rendered in a workflow, a file the store refused — stays
@@ -32,14 +33,26 @@ function sha256(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
-/** A stored picture or page `{ base64, fileId, … }` → `{ fileId, …, sha256, bytes }`; others unchanged. */
+/**
+ * A stored picture or page `{ base64, fileId, … }` → `{ fileId, …, sha256, bytes, base64At,
+ * dataUrl? }`; others unchanged. `base64At` (the place of `base64` among the keys) and
+ * `dataUrl` (the `data:…;base64,` prefix it carried) let a resume after a restart put the
+ * picture back exactly as the model got it (`services/run/jobs/resume.js`).
+ */
 function imageRef(entry) {
   if (!entry || typeof entry !== 'object' || typeof entry.base64 !== 'string' || !entry.fileId) {
     return entry;
   }
   const { base64, ...meta } = entry;
-  const bytes = Buffer.from(base64.replace(DATA_URL_PREFIX, ''), 'base64');
-  return { ...meta, sha256: sha256(bytes), bytes: bytes.length };
+  const prefix = DATA_URL_PREFIX.exec(base64)?.[0] || '';
+  const bytes = Buffer.from(base64.slice(prefix.length), 'base64');
+  return {
+    ...meta,
+    sha256: sha256(bytes),
+    bytes: bytes.length,
+    base64At: Object.keys(entry).indexOf('base64'),
+    ...(prefix ? { dataUrl: prefix } : {})
+  };
 }
 
 /** Replace each stored document's rendered block in `content` with a reference tag. */

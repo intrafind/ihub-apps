@@ -40,6 +40,7 @@ import {
   settleInterruptedChat
 } from '../services/chat/chatRecovery.js';
 import { snapshotMessage } from '../services/chat/ChatShareRepository.js';
+import { ChatRunClaims, setChatRunClaimsForTests } from '../services/chat/chatRunClaim.js';
 import {
   ChatEvidenceRepository,
   evidenceWritesSettled
@@ -1175,6 +1176,141 @@ describe('a chat whose run died with its process', () => {
       // Settling again changes nothing: the chat is no longer running.
       assert.equal((await settleInterruptedChat(settled, { repository, runLog })).status, 'error');
       assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 2);
+    });
+  });
+
+  it('is settled with the answer its journal completed, not as interrupted', async () => {
+    // The holder journaled its answer, could read neither its hold nor the
+    // answer claim, stored nothing, and its job ended: nobody continues it.
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const chat = await repository.getChat(CHAT_ID);
+      const events = [
+        ...LEDGER,
+        {
+          seq: 5,
+          runId: RUN_ID,
+          ts: 't5',
+          type: RUN_LOG_EVENTS.RUN_END,
+          data: {
+            status: 'completed',
+            finishReason: 'stop',
+            answer: { content: 'Found it.' }
+          }
+        }
+      ];
+      const runLog = fakeRunLog({ events, ended: true });
+      const settled = await settleInterruptedChat(chat, { repository, runLog });
+
+      assert.equal(settled.status, 'active');
+      assert.equal(settled.activeRunId, null);
+      const { messages } = await repository.getMessages(CHAT_ID);
+      const answer = messages[1];
+      assert.equal(answer.role, 'assistant');
+      assert.equal(answer.runId, RUN_ID);
+      assert.equal(answer.content, 'Found it.');
+      assert.equal(answer.error, undefined, 'no interrupted error over the journaled answer');
+      assert.equal(answer.activity.toolActivity.items[0].query, 'q');
+      assert.deepEqual(runLog.appended, [], 'the journal has its end already');
+    });
+  });
+
+  it('is left while its run claim holds (a stored run waits for its place), and settled after', async () => {
+    const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-chat-activity-claim-'));
+    const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+    await provider.initialize();
+    const repository = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      logger: quietLogger()
+    });
+    const options = {
+      documents: provider.documents,
+      readJob: async () => null,
+      groundOf: async () => null
+    };
+    // The claim was created by another process, which nobody saw end.
+    const creator = new ChatRunClaims({ ...options, workerId: 'boota:0:8101' });
+    setChatRunClaimsForTests(new ChatRunClaims({ ...options, workerId: 'boota:1:8102' }));
+    try {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      assert.equal(
+        (await creator.claim({ chatId: CHAT_ID, runId: RUN_ID, ownerId: 'user-1' })).ok,
+        true
+      );
+      const runLog = fakeRunLog();
+      const chat = await repository.getChat(CHAT_ID);
+      // No ledger entry and no request: only the claim says the run is coming.
+      assert.equal(isChatRunAlive(chat, { runLog }), false);
+      const kept = await settleInterruptedChat(chat, { repository, runLog });
+      assert.equal(kept.status, 'running');
+      assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 1);
+
+      await creator.end(CHAT_ID, RUN_ID);
+      const settled = await settleInterruptedChat(chat, { repository, runLog });
+      assert.equal(settled.status, 'error');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages[1].error.code, RUN_INTERRUPTED);
+    } finally {
+      setChatRunClaimsForTests(null);
+      await provider.shutdown();
+      await fs.rm(baseDir, { recursive: true, force: true });
+    }
+  });
+
+  it('is left while a job continues its run after a restart; one answer, never "interrupted" first', async () => {
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const runLog = fakeRunLog();
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(isChatRunAlive(chat, { runLog }), false, 'no process holds it');
+      // Its job waits to be picked up (put back at a shutdown, or its process ended).
+      let job = { runId: RUN_ID, state: 'queued', latest: { state: 'released', attempt: 1 } };
+      const readJob = async runId => (runId === RUN_ID ? job : null);
+      const kept = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(kept.status, 'running');
+      assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 1);
+      assert.deepEqual(runLog.appended, [], 'its journal is not ended either');
+
+      // The job ran out of attempts and its process stopped before its host
+      // stored the answer: the answer says why, with the job's reason.
+      job = {
+        runId: RUN_ID,
+        state: 'failed',
+        latest: { state: 'failed', endState: { code: 'PICKUP_LIMIT' } }
+      };
+      const settled = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(settled.status, 'error');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[1].error.code, 'PICKUP_LIMIT');
     });
   });
 

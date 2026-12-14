@@ -110,6 +110,32 @@ The clock only helps code that takes its time source as a parameter. Write new c
 
 No test of these tools waits on real time. `server/tests/no-real-time-waits.test.js` searches `server/tests/golden/`, the directories of the test tools and the test files that came with them for sleeps and for timers with a literal delay of one second or more, and fails on a hit. When you add a test file for runs at the top level of `server/tests/`, add it to the list `SEARCHED` in that test.
 
+## A writer that stalls
+
+Where two processes must not both win (who runs a run, whose claim counts), the winner is decided by
+one create-only write. Every such claim has a test in which one writer stalls between its read and
+its write, longer than the lease it could lose, while the other one acts. `server/tests/helpers/stalledWriter.js`
+holds the first call of a named point until the test releases it, and moves a fake clock by the pause
+(20 seconds by default, longer than the 15 seconds after which a file lease is taken over):
+
+```js
+import { stalledWriter } from './helpers/stalledWriter.js';
+
+const stall = stalledWriter({ at: 'claim.beforeCreate', clock });
+const stalled = new JobStore({ documents, seal, now: clock.now, pause: stall.pause });
+const claim = stalled.claimNext(runId, { reason: 'start', workerId: 'boot:0:1' });
+await stall.reached;              // it listed and planned, and stands still
+await other.claimNext(runId, { reason: 'start', workerId: 'boot:1:2' });
+stall.release();                  // the clock moves 20 s, the stalled writer goes on
+assert.equal((await claim).ok, false);
+```
+
+The job store calls its `pause` option at `claim.beforeCreate`, `claim.afterCreate` and
+`holder.beforeWrite`. The fault tier stalls a whole process with `SIGSTOP` instead.
+`server/tests/run/jobs/conditionalPuts.test.js` fails on a `put` with an etag string under
+`server/services/run/jobs/` (and the event and workflow engine directories once they exist): such a
+put is compared under a lease a stalled writer can outlive.
+
 ## The golden harness
 
 A golden test answers one question: does a run still do what it did when the golden was recorded? The harness in `server/tests/golden/` runs an input through the server on a scripted model, writes down what the server did, and compares that record with a JSON file.
@@ -140,6 +166,7 @@ Some values differ between two runs and say nothing about behaviour. `normalise.
 | Rule | Example |
 |---|---|
 | Ids are numbered by first appearance, so the same id in two places stays the same id | `chat-<id:1>` |
+| The run fields of a usage record (`agt`, `task`) are numbered after `result`, `storedMessage`, `evidence` and `httpResponse`, so an id they name first does not renumber those parts | `st-<id:10>` |
 | Timestamps and durations are replaced, also the time a paused run waited | `<ts>`, `<ms>` |
 | The date in the date sentence of the system prompt is replaced | `The current date is <date>.` |
 | `seq` and `rseq` are dropped, after a check that they increase: `seq` within one stream, `rseq` within one run | |
@@ -504,7 +531,7 @@ To add a kill point:
 
 `server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string, when a file other than `server/utils/killPoint.js` names the variable, and when a kill point is placed in a file of the [frozen legacy workflow path](#the-legacy-workflow-path). The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
 
-The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature.
+The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature: the agent loop has `mid-model-stream`, `after-tool-start` and `after-result-stored`, and a chat turn `approval-pause`, which came with [the flush rule](run-ledger.md#the-flush-rule). `durable-flush.smoke.fault.test.js` uses `after-tool-start` and `mid-model-stream`. The cases of [the resume after a restart](run-ledger.md#resume-after-a-restart) are in `resume.fault.test.js` (`npm run test:faults -- resume`). `chat-resume.fault.test.js` (`npm run test:faults -- chat-resume`) runs the same kill on the shipped settings: on a fresh installation, which sets neither switch, the answer continues with one resume marker; with `platform.runs.chatJobs: false`, and with only `chatOnRunService: false`, it ends as interrupted as in v5.7.2. The kill point "parent waiting on a child" comes with `delegate`: since the chat's app called as a tool was removed, no run of the server waits on an app child.
 
 ### The counter tools
 
@@ -515,7 +542,9 @@ A test of "this write ran exactly once" needs a write whose effect a killed serv
 | `e2e_counter_write` | adds one to the counter of a `key`; a write, never read-only |
 | `e2e_counter_read` | returns the count and the values written for a `key`; a read, marked as content from outside iHub (`untrustedInput`) |
 
-A test of "these two calls ran at the same time" needs calls that are still running when the test looks. The counter can hold its reads for that: after `POST /__counter/hold` (`counter.hold()` in the agents helpers) a read is not answered until `POST /__counter/release` (`counter.release()`), and `GET /__counter/waiting` (`counter.waiting()`) lists the keys of the reads that wait, in the order they arrived. Two keys in that list were read at the same time; no timer is involved. Writes are never held, and `POST /__counter/reset` ends a hold. `tests/e2e-agents/parallel-tools.spec.js` uses it.
+A test of "these two calls ran at the same time" needs calls that are still running when the test looks. The counter can hold its reads for that: after `POST /__counter/hold` (`counter.hold()` in the agents helpers) a read is not answered until `POST /__counter/release` (`counter.release()`), and `GET /__counter/waiting` (`counter.waiting()`) lists the keys of the reads that wait, in the order they arrived. Two keys in that list were read at the same time; no timer is involved. That hold holds no write, and `POST /__counter/reset` ends a hold. `tests/e2e-agents/parallel-tools.spec.js` uses it.
+
+A test of "the server stopped after the write happened and before the tool returned" needs a write that took effect and has no answer yet. After `POST /__counter/hold-writes` (`counter.holdWrites()`) a write is counted when it arrives and its answer waits until `POST /__counter/release`; `GET /__counter/waiting` lists the held writes as `waitingWrites` (`counter.waitingWrites()`). The test sees the count of 1 and stops the server the hard way (`restartServer({ signal: 'SIGKILL' })`): the write took effect, and nothing in iHub knows. `tests/e2e-agents/needs-attention.spec.js` uses it.
 
 The counter itself (`tests/config/test-counter.mjs`) lives in the process of the test. The tools reach it through `httpFetch`, at the address in `IHUB_TEST_COUNTER_URL`. Every write counts, so two writes for one tool call show as 2. A write also names the server process it came from (its process id, in the header `x-ihub-test-writer`); `counter.writers(key)` returns them, for a test of a server with two workers.
 
@@ -538,7 +567,7 @@ The switch is in the fixture, so the server of the product has no switch that tu
 
 **Does it clean up, and does every wait end?** A frozen server (`SIGSTOP`) takes a connection and does not answer, and the wait for it ends at its limit. A start that runs into its limit leaves no process and no directory. A server that ended by itself is not signalled again. A contents directory is removed, or kept with the output of its servers, as the stack was told.
 
-These tests say nothing about what a run should do after a kill. A killed turn leaves its chat as it was, and the cases that pin "needs attention" and "run again" come with the features that build them.
+These tests say nothing about what a run should do after a kill. A killed turn leaves its chat as it was; the cases that pin what comes after a kill are the feature tests below and `resume.fault.test.js`. `unknown-outcome.fault.test.js` kills the server inside the write tool after the counter was written (`e2e-counter-after-write`): after the restart the counter is still 1 and the run needs attention, an admin's "Run again" is refused, the owner's runs the write once more (the counter is 2), and the evidence record of the new answer links the new call to the one whose outcome is unknown; no stored run document holds the call's argument. A second case writes a message instead of choosing: the model's request holds the call with a tool result that says its outcome is unknown, the counter stays at 1, and the run no longer offers "Run again". `tests/e2e-agents/needs-attention.spec.js` shows the card in a browser; it restarts the server twice and is tagged `@slow`, so it runs in the full suite and not in the pull request gate.
 
 ### A legacy workflow that waits for a person
 
@@ -551,8 +580,12 @@ Two things in it are worth knowing for your own tests:
 
 ### Smoke cases on a pull request
 
-The whole fault tier is too slow for every pull request. A fault test whose file name ends in `.smoke.fault.test.js` also runs on every pull request, in the job **Fault tests (smoke)** of `e2e.yml` (`npm run test:faults:smoke`). Give the tag only to the few cases that guard against the worst regressions. No file carries it yet.
+The whole fault tier is too slow for every pull request. A fault test whose file name ends in `.smoke.fault.test.js` also runs on every pull request, in the job **Fault tests (smoke)** of `e2e.yml` (`npm run test:faults:smoke`). Give the tag only to the few cases that guard against the worst regressions. `durable-flush.smoke.fault.test.js` carries it: a write in flight and a model answer that streams when the server dies.
 
 ### A load smoke with tool rounds
 
 The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the fake LLM of the load harness and a server of its own, runs the profiles `smoke` and `agentic`, and fails when a scenario made no turn or a turn failed. The profile `agentic` makes every turn a turn with one to three tool rounds. It measures nothing at three users; it keeps the load harness working. See [`tests/load/README.md`](../tests/load/README.md).
+
+## Apps without a client
+
+`server/tests/helpers/appRunEnv.js` starts the environment the tests of apps without a client share (`mcp/appInvoker.test.js`, `mcp/mcpServerFiles.test.js` and the tests under `server/tests/run/`): the golden harness with a few apps, groups and integration tools, the real run service, MCP gateway and tool runner, and a scripted model. Use it instead of replacing a part of the run service with a mock.

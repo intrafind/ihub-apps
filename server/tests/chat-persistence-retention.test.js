@@ -27,6 +27,11 @@ import { FilesystemStorageProvider } from '../storage/providers/filesystem/index
 import { ChatRepository } from '../services/chat/ChatRepository.js';
 import { startChatRetentionSweep, sweepChats } from '../services/chat/chatRetention.js';
 import { ChatEvidenceRepository, sha256Hex } from '../services/chat/ChatEvidenceRepository.js';
+import {
+  CHAT_RUN_CLAIMS_NAMESPACE,
+  ChatRunClaims,
+  setChatRunClaimsForTests
+} from '../services/chat/chatRunClaim.js';
 
 const OWNER = 'user-1';
 const OTHER_OWNER = 'user-2';
@@ -252,6 +257,150 @@ describe('sweepChats: the age rule', () => {
       assert.deepEqual(await survivingIds(repository, OWNER), []);
       assert.deepEqual(await survivingIds(repository, OTHER_OWNER), ['chat-fresh']);
       assert.equal(await repository.getChat('chat-orphan'), null);
+    });
+  });
+});
+
+describe('sweepChats: a chat whose run is resumed after a restart', () => {
+  it('is kept while its job waits to be picked up or runs, and goes once the job ended', async () => {
+    await withRepository(async ({ repository }) => {
+      // A scheduled run's chat: no chat run claim, only the job of the run.
+      await storeChat(repository, { chatId: 'chat-sched', ownerId: OWNER, ageDays: 40 });
+      await repository.updateChat('chat-sched', {
+        activeRunId: 'chat-ledger-run-1',
+        origin: { createdVia: 'scheduled-task', taskId: 'task-1', runId: 'run-1' }
+      });
+      let state = 'queued';
+      const reads = [];
+      const readJob = async runId => {
+        reads.push(runId);
+        return runId === 'task-1.run-1' ? { runId, state, latest: { state: 'released' } } : null;
+      };
+      const sweep = () =>
+        sweepChats({
+          repository,
+          retentionDays: 30,
+          maxChatsPerUser: 0,
+          deleteRun: async () => {},
+          readJob
+        });
+
+      assert.equal((await sweep()).removed, 0, 'put back, waiting for its pickup');
+      assert.ok(reads.includes('task-1.run-1'), 'the job of the scheduled run was asked');
+      state = 'running';
+      assert.equal((await sweep()).removed, 0, 'picked up and running');
+      assert.ok(await repository.getChat('chat-sched'));
+
+      state = 'done';
+      assert.equal((await sweep()).removed, 1);
+      assert.equal(await repository.getChat('chat-sched'), null);
+    });
+  });
+
+  it('is kept by the count rule while its job is not final', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-older', ownerId: OWNER, ageDays: 3 });
+      await storeChat(repository, { chatId: 'chat-newer', ownerId: OWNER, ageDays: 1 });
+      await repository.updateChat('chat-older', { activeRunId: 'chat-job-run-1' });
+      let state = 'running';
+      const readJob = async runId =>
+        runId === 'chat-job-run-1' ? { runId, state, latest: { state } } : null;
+      const sweep = () =>
+        sweepChats({
+          repository,
+          retentionDays: 0,
+          maxChatsPerUser: 1,
+          deleteRun: async () => {},
+          readJob
+        });
+      assert.equal((await sweep()).removed, 0);
+      state = 'failed';
+      assert.equal((await sweep()).removed, 1);
+      assert.deepEqual(await survivingIds(repository, OWNER), ['chat-newer']);
+    });
+  });
+});
+
+describe('sweepChats: a chat its run claim holds', () => {
+  /**
+   * The claims of two processes over the provider: the creator of a claim, and
+   * the reader the sweep runs in (which never created it and is told no
+   * process ended, so the claim holds until it is ended).
+   */
+  function claimsOver(provider) {
+    const options = {
+      documents: provider.documents,
+      readJob: async () => null,
+      groundOf: async () => null
+    };
+    const creator = new ChatRunClaims({ ...options, workerId: 'bootq:0:9101' });
+    const reader = new ChatRunClaims({ ...options, workerId: 'bootq:1:9102' });
+    setChatRunClaimsForTests(reader);
+    return { creator, reader };
+  }
+
+  const claimedChat = async (creator, chatId, runId) =>
+    assert.equal((await creator.claim({ chatId, runId, ownerId: OWNER })).ok, true);
+
+  it('is kept by the age rule while the claim holds, also before the question set activeRunId', async () => {
+    await withRepository(async ({ repository, provider }) => {
+      const { creator } = claimsOver(provider);
+      try {
+        // A post claimed the old chat and is still preparing its turn: no
+        // activeRunId yet, only the claim says the chat is in use.
+        await storeChat(repository, { chatId: 'chat-old', ownerId: OWNER, ageDays: 40 });
+        assert.equal((await repository.getChat('chat-old')).activeRunId, null);
+        await claimedChat(creator, 'chat-old', 'chat-run-1');
+        const sweep = () =>
+          sweepChats({
+            repository,
+            retentionDays: 30,
+            maxChatsPerUser: 0,
+            deleteRun: async () => {}
+          });
+
+        assert.equal((await sweep()).removed, 0);
+        assert.ok(await repository.getChat('chat-old'));
+
+        // The run ended: the chat goes, and its claims with it.
+        await creator.end('chat-old', 'chat-run-1');
+        assert.equal((await sweep()).removed, 1);
+        assert.equal(await repository.getChat('chat-old'), null);
+        const left = await provider.documents.list(CHAT_RUN_CLAIMS_NAMESPACE, {
+          prefix: 'chat-old__',
+          limit: 10
+        });
+        assert.deepEqual(left.items, []);
+      } finally {
+        setChatRunClaimsForTests(null);
+      }
+    });
+  });
+
+  it('is kept by the count rule while the claim holds', async () => {
+    await withRepository(async ({ repository, provider }) => {
+      const { creator } = claimsOver(provider);
+      try {
+        await storeChat(repository, { chatId: 'chat-older', ownerId: OWNER, ageDays: 3 });
+        await storeChat(repository, { chatId: 'chat-newer', ownerId: OWNER, ageDays: 1 });
+        await claimedChat(creator, 'chat-older', 'chat-run-2');
+        const sweep = () =>
+          sweepChats({
+            repository,
+            retentionDays: 0,
+            maxChatsPerUser: 1,
+            deleteRun: async () => {}
+          });
+
+        assert.equal((await sweep()).removed, 0);
+        assert.deepEqual(await survivingIds(repository, OWNER), ['chat-newer', 'chat-older']);
+
+        await creator.end('chat-older', 'chat-run-2');
+        assert.equal((await sweep()).removed, 1);
+        assert.deepEqual(await survivingIds(repository, OWNER), ['chat-newer']);
+      } finally {
+        setChatRunClaimsForTests(null);
+      }
     });
   });
 });

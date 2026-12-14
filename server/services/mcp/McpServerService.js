@@ -9,12 +9,16 @@ import {
   inputResponse
 } from '@modelcontextprotocol/server';
 import configCache from '../../configCache.js';
-import { runTool } from '../tools/runTool.js';
 import {
-  filterDirectoryToolsForUser,
-  mayUseDirectory
-} from '../peopleDirectory/PeopleDirectoryService.js';
-import { withTrustedToolContext } from '../../utils/toolCallContext.js';
+  toolRunner,
+  ToolCallRefusedError,
+  TOOL_REFUSAL_CODES,
+  workflowToolDef
+} from '../run/ToolRunner.js';
+import { requestRunContext } from '../run/principalResolver.js';
+import { auditRefusal } from '../run/runAudit.js';
+import { RUN_REFUSAL_CODES } from '../run/RunService.js';
+import { filterDirectoryToolsForUser } from '../peopleDirectory/PeopleDirectoryService.js';
 import { invokeAppNonStreaming } from './appInvoker.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
 import { mcpMeta } from '../provenance/httpProvenance.js';
@@ -229,12 +233,18 @@ export function buildAppInputSchema(app) {
 
 const IHUB_DEFINITION_ID = 'com.intrafind/ihub';
 
+/** What `tools/call` answers for a tool the caller may not run. */
+const ACCESS_DENIED_TOOL = 'access_denied: tool not permitted for this caller';
+
 /**
  * Whether the gateway offers an installed integration's action as an MCP tool.
  * The integrations are the tools (#3275): every action of an enabled
  * installation the caller's groups grant (`permissions.integrations`, checked
  * by `filterIntegrationToolsForUser` and again at call time) is offered, with
- * the approval policy of the action (`gatewayCallNeedsApproval`).
+ * the approval policy of the action: nobody at the gateway can approve, so the
+ * `tools/call` handler hands the call to the tool runner with
+ * `approval: 'refuse'`, which refuses a gated action
+ * (`APPROVAL_REQUIRED_NO_USER`, `services/run/ToolRunner.js`).
  *
  * Four kinds stay out:
  * - the actions of an outbound MCP server (`_mcp`) and the skills of a remote
@@ -472,12 +482,8 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
   // ---- Tools (the actions of the installed integrations) ------------------
   if (expose.tools && tokenScopes.includes(MCP_SCOPES.TOOLS_READ)) {
     const language = platform?.defaultLanguage || 'en';
-    const {
-      discoverIntegrationTools,
-      filterIntegrationToolsForUser,
-      getIntegrationToolsForApp,
-      userMayUse
-    } = await import('../integrations/integrationTools.js');
+    const { discoverIntegrationTools, filterIntegrationToolsForUser, getIntegrationToolsForApp } =
+      await import('../integrations/integrationTools.js');
     let tools = filterDirectoryToolsForUser(
       filterIntegrationToolsForUser(
         (await discoverIntegrationTools(language)).filter(tool => isToolAllowed(tool, expose)),
@@ -494,14 +500,16 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
     const clientApps = user.clientAllowedApps;
     const clientNarrowsApps =
       Array.isArray(clientApps) && clientApps.length > 0 && !clientApps.includes('*');
-    let reachable = null;
     if (user.isOAuthClient || clientNarrowsApps) {
       const { data: apps = [] } = await configCache.getAppsForUser(user, platform);
-      reachable = new Set(
+      const reachable = new Set(
         apps.flatMap(app => getIntegrationToolsForApp(app, tools, { user }).map(tool => tool.id))
       );
       tools = tools.filter(tool => reachable.has(tool.id));
     }
+    // What a call of this server may run: the tools it offers this caller
+    // (for a client bounded by its apps, the reachable ones only).
+    const toolGrant = tools.map(tool => tool.id);
     for (const tool of tools) {
       const annotations = integrationToolAnnotations(tool);
       registerTool(
@@ -515,35 +523,82 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
           if (!tokenScopes.includes(MCP_SCOPES.TOOLS_CALL)) {
             return toolErrorResult('insufficient_scope: mcp:tools:call required');
           }
-          // Re-check the grant at call time so a permission change between
-          // list and call can't be exploited.
-          const instance = installedIntegrationById(tool._integration.instanceId);
-          if (
-            !instance ||
-            instance.enabled === false ||
-            !userMayUse(instance, user) ||
-            (reachable && !reachable.has(tool.id)) ||
-            (tool._peopleDirectory && !mayUseDirectory(user, tool._peopleDirectory.id))
-          ) {
-            return toolErrorResult('access_denied: tool not permitted for this caller');
+          // A caller without resolved permissions runs nothing.
+          const resolved = requestRunContext(user, { toolGrant });
+          if (!resolved.ok) {
+            auditRefusal({
+              principal: user,
+              resource: 'tool',
+              resourceId: tool.id,
+              code: resolved.code,
+              origin: 'mcp',
+              summary: `Refused tool ${tool.id}: ${resolved.message}`
+            });
+            return toolErrorResult(ACCESS_DENIED_TOOL);
+          }
+          const run = resolved.context;
+          // A tool the caller may no longer use is refused (and audited) before
+          // anyone is asked to approve it.
+          try {
+            await toolRunner.checkGrant(tool.id, tool, run, 'mcp');
+          } catch (err) {
+            if (
+              err instanceof ToolCallRefusedError &&
+              err.code === TOOL_REFUSAL_CODES.NOT_GRANTED
+            ) {
+              return toolErrorResult(ACCESS_DENIED_TOOL);
+            }
+            throw err;
           }
           // A gated tool waits for a person's approval, asked through the client.
+          // Once the person approved, the runner runs the call as the caller's
+          // own act; any other call the policy gates is refused by the runner.
+          let approvedByPerson = false;
           if (gatewayCallNeedsApproval(tool, configCache.getPlatform?.() || platform)) {
             const approval = await gatewayApproval({ server, ctx, tool, args, user });
             if (!approval.approved) return approval.result;
+            approvedByPerson = true;
           }
           try {
-            // Inject the authenticated caller's identity + a tracking chatId.
-            // Integration tools (iFinder, Entra, Jira, ...) run *as the user* and
-            // reject calls without an authenticated `user`/`chatId` in their
-            // params. `withTrustedToolContext` strips those fields from the
-            // arguments and sets them last, so arguments can never spoof them.
-            const result = await runTool(
-              tool.id,
-              withTrustedToolContext(args, { user, chatId: `mcp-${Date.now()}` })
-            );
+            // The tool runner re-checks the grant at call time, so a permission
+            // change between list and call can't be exploited: the tool is one
+            // this server offered the caller, its installation is enabled, the
+            // caller's groups grant it, and a people directory is one the caller
+            // may use. It sets the authenticated caller's identity and a
+            // tracking chatId after the arguments, which lose every key of
+            // iHub's context first: integration tools (iFinder, Entra, Jira,
+            // ...) run *as the user*.
+            const result = await toolRunner.execute(null, {
+              toolId: tool.id,
+              toolDef: tool,
+              args: args || {},
+              ...(ctx?.mcpReq?.signal ? { signal: ctx.mcpReq.signal } : {}),
+              toolContext: {
+                origin: 'mcp',
+                approval: approvedByPerson ? 'caller' : 'refuse',
+                argsFrom: 'caller',
+                run,
+                principal: user,
+                chatId: `mcp-${Date.now()}`,
+                platform: configCache.getPlatform?.() || platform
+              }
+            });
             return toolSuccessResult(result);
           } catch (err) {
+            if (
+              err instanceof ToolCallRefusedError &&
+              err.code === TOOL_REFUSAL_CODES.NOT_GRANTED
+            ) {
+              return toolErrorResult(ACCESS_DENIED_TOOL);
+            }
+            if (
+              err instanceof ToolCallRefusedError &&
+              err.code === APPROVAL_ERROR_CODES.APPROVAL_REQUIRED_NO_USER
+            ) {
+              return toolErrorResult(
+                `${APPROVAL_ERROR_CODES.APPROVAL_REQUIRED_NO_USER}: this tool needs a person's approval and cannot run through the MCP gateway`
+              );
+            }
             logger.warn('MCP gateway tool call failed', {
               component: 'McpServerService',
               toolId: tool.id,
@@ -578,6 +633,14 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
             return toolErrorResult('insufficient_scope: mcp:apps:invoke required');
           }
           if (!isAppAllowed(app, user, expose)) {
+            auditRefusal({
+              principal: user,
+              resource: 'app',
+              resourceId: app.id,
+              code: RUN_REFUSAL_CODES.APP_NOT_PERMITTED,
+              origin: 'mcp',
+              summary: `Refused to run app ${app.id}: the caller may no longer open it`
+            });
             return toolErrorResult('access_denied: app not permitted for this caller');
           }
           return runMaybeAsTask(toolName, ctx, async abortSignal => {
@@ -591,7 +654,10 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
                 onOutputs: produced => {
                   outputs = produced;
                 },
-                ...(abortSignal ? { abortSignal } : {})
+                // The task's cancellation, or else the client's cancellation of the call.
+                ...((abortSignal ?? ctx?.mcpReq?.signal)
+                  ? { abortSignal: abortSignal ?? ctx?.mcpReq?.signal }
+                  : {})
               });
               return appToolResult(text || '', outputs);
             } catch (err) {
@@ -635,22 +701,39 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
           if (!isWorkflowAllowed(wf, user, expose)) {
             return toolErrorResult('access_denied: workflow not permitted for this caller');
           }
+          const toolDef = workflowToolDef(wf.id, wf);
+          const { context: run } = requestRunContext(user, { toolGrant: [toolDef.id] });
+          if (!run) {
+            return toolErrorResult('access_denied: workflow not permitted for this caller');
+          }
           // A cancelled task stops recording, but the workflow engine runs its
           // current execution to the end: cancellation is cooperative.
-          return runMaybeAsTask(toolName, ctx, async () => {
+          return runMaybeAsTask(toolName, ctx, async abortSignal => {
             try {
               // The workflow runs as the authenticated caller (its per-user
               // OAuth MCP calls use the caller's own token); the arguments can
               // never name another user.
               const { input: workflowArgs, context } = await workflowFileInput(args, user);
-              const result = await runTool(
-                `workflow_${wf.id}`,
-                withTrustedToolContext(workflowArgs, {
-                  user,
+              const result = await toolRunner.execute(null, {
+                toolId: toolDef.id,
+                toolDef,
+                args: workflowArgs,
+                // The task's cancellation, or else the client's cancellation of the call.
+                ...((abortSignal ?? ctx?.mcpReq?.signal)
+                  ? { signal: abortSignal ?? ctx?.mcpReq?.signal }
+                  : {}),
+                toolContext: {
+                  origin: 'mcp',
+                  // The client starts the workflow by name, as a person does on
+                  // the workflow page: no tool approval.
+                  approval: 'caller',
+                  argsFrom: 'caller',
+                  run,
+                  principal: user,
                   chatId: context.chatId || `mcp-${Date.now()}`,
-                  ...(context.fileData ? { _fileData: context.fileData } : {})
-                })
-              );
+                  fileData: context.fileData || undefined
+                }
+              });
               const answer = workflowAnswerParts(result);
               const provenance = answer.ok
                 ? await recordTextOutput({

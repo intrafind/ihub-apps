@@ -1,0 +1,45 @@
+{
+  "pendingConnect": {
+    "id": "5f2b7c0e9a1d4e3f8b6a2c1d0e9f8a7b",
+    "runId": "chat-00000000-0000-4000-8000-000000000573",
+    "continues": [],
+    "integrations": ["jira"],
+    "calls": [
+      {
+        "id": "call_1",
+        "name": "jira_search",
+        "toolId": "jira_search",
+        "integration": "jira",
+        "reason": "not_connected",
+        "args": {
+          "jql": "assignee = currentUser()"
+        }
+      }
+    ],
+    "transcript": [
+      {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_1",
+            "type": "function",
+            "function": {
+              "name": "jira_search",
+              "arguments": "{\"jql\":\"assignee = currentUser()\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "tool_call_id": "call_1",
+        "name": "jira_search",
+        "content": "{\"error\":\"INTEGRATION_AUTH_REQUIRED\",\"integration\":\"jira\",\"reason\":\"not_connected\",\"message\":\"Connect Jira to use this tool.\"}"
+      }
+    ],
+    "question": "What are my open tickets?",
+    "createdAt": "2026-10-01T09:00:00.000Z",
+    "expiresAt": "2026-10-01T09:15:00.000Z"
+  }
+}

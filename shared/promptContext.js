@@ -461,6 +461,54 @@ export function documentReference(file, extraAttrs = []) {
 }
 
 /**
+ * The reference tags of stored documents in a text: the self-closing tags the
+ * run ledger keeps in place of a document's block (`ledgerMessages.js` on the
+ * server), with the file id and the SHA-256 and length of the text they stand for.
+ */
+const DOCUMENT_REFERENCE_PATTERN = new RegExp(
+  `<${CONTEXT_TAGS.content} type="document" origin="(?:upload|attachment)"[^>]*? text_sha256="([0-9a-f]{64})" chars="(\\d+)"/>`,
+  'g'
+);
+
+/**
+ * Find the document references in a text (see {@link documentReference}).
+ *
+ * @param {string} text
+ * @returns {Array<{tag: string, fileId: string|null, textSha256: string, chars: number}>}
+ */
+export function findDocumentReferences(text) {
+  if (typeof text !== 'string') return [];
+  const out = [];
+  for (const match of text.matchAll(DOCUMENT_REFERENCE_PATTERN)) {
+    const id = /\sid="([^"]*)"/.exec(match[0]);
+    out.push({
+      tag: match[0],
+      fileId: id ? id[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&') : null,
+      textSha256: match[1],
+      chars: Number(match[2])
+    });
+  }
+  return out;
+}
+
+/**
+ * The block a document reference stands for, given the document's text: the
+ * reference's attributes without the two it adds, around the text as
+ * {@link documentBlock} renders it. The inverse of the reference the run
+ * ledger records.
+ *
+ * @param {string} tag - One reference, as {@link findDocumentReferences} found it
+ * @param {string} text - The stored text of the document
+ * @returns {string} The block, or '' for a document without text
+ */
+export function documentBlockOfReference(tag, text) {
+  const body = sourceText(text);
+  if (!body) return '';
+  const open = tag.replace(/ text_sha256="[0-9a-f]{64}" chars="\d+"\/>$/, '>');
+  return neutraliseSteerMarker(`${open}\n${body}\n</${CONTEXT_TAGS.content}>`);
+}
+
+/**
  * Render a user message: one <content> block per piece of material — added
  * emails, the open item, then files — followed by <context_rules> and the
  * typed text in <user_instruction>. Without any material the typed text is returned

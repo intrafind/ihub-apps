@@ -29,7 +29,13 @@
  *   they arrived. `POST /__counter/release` answers the reads that wait now and keeps
  *   holding the ones that come later; it answers `{ released: <count> }`. A test of
  *   "these two calls ran at the same time" reads the waiting list: two keys in it were
- *   in flight together, with no timer involved. Writes are never held.
+ *   in flight together, with no timer involved. Writes are not held by it.
+ * - `POST /__counter/hold-writes` makes every write wait from now on: the write is
+ *   counted when it arrives, and its answer waits until `POST /__counter/release` (or
+ *   a reset). A test of "the server died after the write happened and before the tool
+ *   returned" holds the write, sees the count, and stops the server: the write took
+ *   effect and nothing in iHub knows. `GET /__counter/waiting` lists held writes as
+ *   `waitingWrites`.
  *
  * Every write is counted, also two writes for one tool call: a double write
  * shows as a count of 2. The counter never deduplicates.
@@ -76,7 +82,9 @@ function readBody(req) {
  *   snapshot: () => {total: number, counters: Record<string, {count: number, values: string[]}>},
  *   reset: () => void,
  *   hold: () => void,
+ *   holdWrites: () => void,
  *   waiting: () => string[],
+ *   waitingWrites: () => string[],
  *   release: () => number,
  *   handle: (req: http.IncomingMessage, res: http.ServerResponse) => Promise<boolean>
  * }} `handle` answers the request when it is one of the counter's and resolves to
@@ -121,18 +129,30 @@ export function createCounter() {
   let holding = false;
   /** @type {Array<{key: string, answer: () => void}>} */
   let held = [];
+  /** Whether writes wait for their answer (they are counted when they arrive). */
+  let holdingWrites = false;
+  /** @type {Array<{key: string, answer: () => void}>} */
+  let heldWrites = [];
   const release = () => {
-    const waited = held;
+    const waited = [...held, ...heldWrites];
     held = [];
-    for (const read of waited) read.answer();
+    heldWrites = [];
+    for (const entry of waited) entry.answer();
     return waited.length;
   };
   const reset = () => {
     counters.clear();
     writersOf.clear();
     holding = false;
+    holdingWrites = false;
     release();
   };
+  const waitingState = () => ({
+    holding,
+    waiting: held.map(read => read.key),
+    holdingWrites,
+    waitingWrites: heldWrites.map(write => write.key)
+  });
 
   const answer = (res, status, payload) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -152,11 +172,16 @@ export function createCounter() {
     }
     if (pathname === '/__counter/hold' && req.method === 'POST') {
       holding = true;
-      answer(res, 200, { holding, waiting: held.map(read => read.key) });
+      answer(res, 200, waitingState());
+      return true;
+    }
+    if (pathname === '/__counter/hold-writes' && req.method === 'POST') {
+      holdingWrites = true;
+      answer(res, 200, waitingState());
       return true;
     }
     if (pathname === '/__counter/waiting' && req.method === 'GET') {
-      answer(res, 200, { holding, waiting: held.map(read => read.key) });
+      answer(res, 200, waitingState());
       return true;
     }
     if (pathname === '/__counter/release' && req.method === 'POST') {
@@ -201,7 +226,18 @@ export function createCounter() {
         answer(res, 400, { error: 'the body must be JSON of at most 64 KB' });
         return true;
       }
-      answer(res, 200, { key, count: write(key, value, req.headers[WRITER_HEADER]) });
+      // Counted when it arrives: a held write took effect, only its answer waits.
+      const count = write(key, value, req.headers[WRITER_HEADER]);
+      const respond = () => answer(res, 200, { key, count });
+      if (holdingWrites) {
+        const waitingWrite = { key, answer: respond };
+        heldWrites.push(waitingWrite);
+        res.on('close', () => {
+          heldWrites = heldWrites.filter(entryOf => entryOf !== waitingWrite);
+        });
+      } else {
+        respond();
+      }
       return true;
     }
     answer(res, 405, { error: 'GET or POST' });
@@ -218,7 +254,11 @@ export function createCounter() {
     hold: () => {
       holding = true;
     },
+    holdWrites: () => {
+      holdingWrites = true;
+    },
     waiting: () => held.map(read => read.key),
+    waitingWrites: () => heldWrites.map(write => write.key),
     release,
     handle
   };

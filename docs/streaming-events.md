@@ -9,8 +9,7 @@ type: reference
 Every run-scoped stream the server offers speaks the same dialect: the chat
 stream (`GET /api/apps/:appId/chat/:chatId`, or the chat POST itself, see
 [A chat turn on its own POST](#a-chat-turn-on-its-own-post)), the workflow execution stream
-(`GET /api/workflows/executions/:id/stream`) and the agent run stream
-(`GET /api/agents/runs/:id/stream`). Each frame is
+(`GET /api/workflows/executions/:id/stream`). Each frame is
 
 ```
 event: <type>
@@ -71,12 +70,13 @@ above, and each call row source that `message.sources` already holds sent as
 
 | Type                   | Payload                                                                                                                       | Meaning                                                                       |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established; on a chat turn's own POST also `durable` (see below) |
+| `stream/connected`     | `{ runId, lastSeq, protocol: 2 }`                                                                                             | Subscription established; on a chat turn's own POST also `durable`, and `turnRunId` on `POST /api/chats/:chatId/messages` (see below) |
 | `stream/error`         | `{ code, message, details?, retryable, isContextWindowError?, failureCause?, upstreamStatus?, host?, errorCode? }`            | The run failed; always followed by `run/ended { status: 'error' }` (see [Failure cause](#failure-cause)) |
+| `run/queued`           | `{ kind, refs }`                                                                                                              | A run was accepted and waits for a place to run (a stored chat run the server process that took it could not start at once); `run/started` follows when it starts. Live only, not in the ledger |
 | `run/started`          | `{ kind, model?, parentRunId?, refs }`                                                                                        | A run began (`kind`: chat, workflow, agent, subagent, inference, utility)     |
 | `run/ended`            | `{ status, finishReason, limitReachedIn?, usage?, context?, knowledgeSources?, answerBasis?, toolName?, output?, cause?, error? }`                       | Terminal frame of a run. `limitReachedIn` (`reasoning` \| `answer`) can be set when `finishReason` is `length`: the thinking used the whole output limit, or the answer was cut off. Absent when the cause is unknown (no answer and no reasoning token count from the provider) |
 | `run/paused`           | `{ reason: interaction \| manual \| system, interactionId? }`                                                                  | The run waits (a question, an approval)                                       |
-| `run/resumed`          | `{ interactionId? }`                                                                                                          | The run continues                                                             |
+| `run/resumed`          | `{ interactionId?, reason?, attempt? }`                                                                                       | The run continues: after a question (`interactionId`), or after a restart (`reason: pickup`, its process ended) or a takeover (`reason: takeover`, its process stopped responding) as attempt `attempt`; the client then replaces the answer text it showed with what the continued run writes; the tool calls and their results stay |
 | `step/delta`           | `{ step, kind: text \| thinking \| image, content?, image?, meta? }`                                                           | Streamed answer output of model step `step`                                   |
 | `step/completed`       | `{ step, content, toolCalls, finishReason, usage?, sources?, groundingMetadata? }`                                             | A model step finished (`sources`: the knowledge-source names of the step)     |
 | `tool/started`         | `{ step, callId, toolId, name, args, execution, parallelGroup?, callIndex? }`                                                 | A tool call begins (`execution`: server, caller, clarification, passthrough); `args` cut for the browser. `parallelGroup` and `callIndex` are sent together, and only for a call that runs side by side with other calls of its step: the group within the step, and the call's place in the order the model asked for the calls. The frames of such a group arrive in any order; a client orders the rows of one group by `callIndex` and never works out a group from anything else |
@@ -127,7 +127,7 @@ panels (`TestChat`) also show the facts and what to check
 | `search`                       | Brave web search                            | `{ query, provider }`                                   |
 | `fetch.loading` / `fetch.parsing` / `fetch.extracting` | `read_url`   | `{ url, status, type? }`                                |
 | `ifinder_search` / `ifinder_content` | iFinder tools        | `{ searchProfile }` (search) or `{ documentId, searchProfile }` (content); never the search terms |
-| `agent.*`                      | agent runtime (workflow / agent streams)    | the former internal event payload (task queue, plan, artifacts, inbox, memory, skills, hallucinated tools …) |
+| `agent.*`                      | agent runtime (workflow streams)            | the former internal event payload (task queue, plan, artifacts, inbox, memory, skills, hallucinated tools …) |
 | `args`                         | chat turn, while a tool call's arguments stream | `{ name, title?, integration?, activityKind?, outputKind?, argBytes, elapsedMs, occurrence? }` (first frame and every 5th after it), otherwise `{ argBytes, elapsedMs }`; frame also carries `step`, `callId`, `toolId` |
 | `args.ended`                   | chat turn, when that model call ends        | `{ outcome, argBytes, elapsedMs }`; frame also carries `step`, `callId`, `toolId` |
 | `model.waiting`                | chat turn, while the model shows nothing    | `{ elapsedMs, reasoning? }`; frame also carries `step` |
@@ -414,10 +414,14 @@ with `run/ended { finishReason: 'tool_passthrough_complete', toolName }`. A
 failure is `stream/error` followed by `run/ended { status: 'error' }`; a stop
 or disconnect is `run/ended { status: 'aborted', finishReason: 'connection_closed', cause }`.
 `cause` says who stopped the run and from where: `{ kind, message, at, actor: { type, id?, owner? },
-origin: { via, source?, worker? }, related? }` with `kind` one of `user_stop`, `run_stop`,
+origin: { via, source?, worker? }, related?, limit? }` with `kind` one of `user_stop`, `run_stop`,
 `task_run_cancelled`, `task_deleted`, `task_disabled`, `chat_deleted`, `user_deleted`,
-`superseded`, `client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost` or
-`unknown`. The same object is on the ledger's `run/end`. Only a person's Stop (or the server)
+`superseded`, `client_disconnected`, `client_evicted`, `api_client_closed`, `lease_lost`,
+`time_limit` or `unknown`. `limit: { key, value, unit? }` is set when the stop enforced a limit:
+for `time_limit` (the answer reached
+[its time limit](usage-limits.md#the-time-limit-of-an-answer)) it is
+`{ key: 'runs.interactive.maxWallClockMinutes', value, unit: 'minutes' }`, the value in minutes.
+The same object is on the ledger's `run/end`. Only a person's Stop (or the server)
 ends a turn: a client that merely leaves or reconnects sends nothing.
 
 `run/ended.answerBasis` is what the answer is based on, and the only thing the
@@ -476,6 +480,28 @@ turn has ended, frames on the GET).
   `run/ended { status: 'error' }` of the turn's run, then the end.
 - An `@workflow` mention is still answered with JSON; its frames come over the
   GET, which backfills what it missed when it connects.
+- `POST /api/chats/:chatId/messages` (see
+  [Chat Persistence → Sending a message](chat-persistence.md#sending-a-message))
+  streams the same way with `Accept: text/event-stream`; its `stream/connected`
+  also names the turn's run as `turnRunId`. With JSON it answers `202 { runId }`
+  at once and the frames come over the GET. A stored run (`platform.runs.chatJobs`
+  on) that the server process could not take at once (it waits for a place, or
+  another process runs it) is answered with that `202` JSON even to
+  `Accept: text/event-stream`, and the app chat POST answers
+  `{ status: 'streaming', chatId }`; the frames come over the GET. A message
+  while an answer is written is `409 CHAT_BUSY` on this route unless `onBusy`
+  says otherwise (see
+  [Chat Persistence → What a busy chat does with a message](chat-persistence.md#what-a-busy-chat-does-with-a-message)):
+  with `onBusy` `steer` or `queue` the answer is `202 { runId, id, effect }` as
+  JSON, whatever the `Accept` header, and `supersede` stops the running answer
+  and starts the turn as above. A refusal that comes after a JSON `202` is told
+  on the GET as a failed run (`run/started`, `stream/error`, `run/ended`). The
+  `run/queued` frame of a stored run carries no `rseq`: the process that
+  starts the run, which may be another one, numbers its frames from 1. On the app chat
+  POST with `platform.runs.chatJobs` on the newer message stops the older turn
+  and starts only after it has ended, so a newer POST never shares the chat
+  with an older turn still running; with the switch off (set by an admin) the
+  newer turn starts at once, as described next.
 - Closing the response stops a temporary chat's turn (cause
   `client_disconnected`, via `POST stream closed`); a kept chat's turn keeps
   running and is stored, like a closed GET.
@@ -491,8 +517,8 @@ turn has ended, frames on the GET).
 - The POST carries the frames of its own turn only: the turn's run, frames of
   the chat itself, and runs started while it is the chat's current POST (a
   child of an older turn's run excepted). An older turn still running on the
-  chat after a newer POST took over (superseded) is not written to the newer
-  one.
+  chat after a newer POST took over (superseded, the app chat POST with
+  `platform.runs.chatJobs` off) is not written to the newer one.
 - A GET opened on the same chat meanwhile (a second tab, or a client that
   re-attached while its old POST socket is half-open) gets every frame too, in
   this worker or relayed to the worker holding it. Only then does a POST

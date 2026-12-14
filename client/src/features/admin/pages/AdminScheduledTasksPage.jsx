@@ -1,19 +1,13 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
-import Modal from '../../../shared/components/Modal';
-import {
-  RunStatusBadge,
-  RunTriggerLabel,
-  TaskStatusBadge
-} from '../../tasks/components/TaskBadges';
-import { formatDateTime, formatDuration, reasonText } from '../../tasks/utils/taskFormat';
+import { RunStatusBadge, TaskStatusBadge } from '../../tasks/components/TaskBadges';
+import { formatDateTime, reasonText } from '../../tasks/utils/taskFormat';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
@@ -27,12 +21,13 @@ const card = 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-
 const button =
   'px-2.5 py-1 rounded-md text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50';
 
-/** The numeric limits, in the order the form shows them, with their bounds. */
+/**
+ * The numeric limits, in the order the form shows them, with their bounds. How many runs execute
+ * at once is a run limit (Usage Reports → Limits & quotas → Run limits), not one of these.
+ */
 const NUMBER_SETTINGS = [
   ['maxTasksPerUser', 0, 10000],
   ['minIntervalMinutes', 1, 44640],
-  ['maxConcurrentRuns', 1, 100],
-  ['maxConcurrentRunsPerUser', 1, 100],
   ['staggerMinutes', 0, 60],
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
@@ -49,15 +44,28 @@ const NUMBER_SETTINGS = [
 const STATUS_FILTERS = ['', 'active', 'paused', 'completed', 'disabled'];
 
 /**
+ * Admin → Runs filtered to the scheduled runs of the task's owner: the runs of a task are on the
+ * Runs page, not on this one. The page has no filter for one task, so the link lists the runs of
+ * every scheduled task of that owner, and is named for that.
+ *
+ * @param {{ownerId?: string}} task
+ * @returns {string}
+ */
+export function runsLinkOf(task) {
+  const params = new URLSearchParams({ kind: 'scheduled' });
+  if (task.ownerId) params.set('user', task.ownerId);
+  return `/admin/runs?${params.toString()}`;
+}
+
+/**
  * Admin → Scheduled Tasks: whether the feature is running, the platform
  * limits, and every user's tasks with the ability to pause, resume, disable
- * or delete any of them and look at their runs. An admin never runs a task
+ * or delete any of them. Their runs are on Admin → Runs (`/admin/runs`), which each task links
+ * to with its owner as the filter. An admin never runs a task
  * or edits what it does — a run always acts as its owner.
  */
 export default function AdminScheduledTasksPage() {
   const { t, i18n } = useTranslation();
-  const auth = useOptionalAuth();
-  const viewer = { userId: auth?.user?.id, isAdmin: true };
   const language = i18n.language;
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState('');
@@ -81,8 +89,6 @@ export default function AdminScheduledTasksPage() {
   // A failed save is reported in the save bar, next to the button that retries it.
   const [saveError, setSaveError] = useState(null);
   const settingsFormRef = useRef(null);
-  const [runsFor, setRunsFor] = useState(null);
-  const [runs, setRuns] = useState([]);
   const [busy, setBusy] = useState(null);
   const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
 
@@ -208,20 +214,6 @@ export default function AdminScheduledTasksPage() {
         }
       }
     });
-  }
-
-  async function openRuns(task) {
-    setRunsFor(task);
-    setRuns([]);
-    try {
-      const response = await makeAdminApiCall(
-        `/admin/scheduled-tasks/${encodeURIComponent(task.id)}/runs`,
-        { params: { limit: 50 } }
-      );
-      setRuns(response.data.items || []);
-    } catch (err) {
-      setError(getAdminApiErrorMessage(err));
-    }
   }
 
   const status = data?.status;
@@ -374,6 +366,20 @@ export default function AdminScheduledTasksPage() {
                 )}
               </p>
             </div>
+            <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {t(
+                'admin.scheduledTasks.concurrencyMoved',
+                'How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.'
+              )}{' '}
+              <Link
+                to="/admin/usage?tab=limits"
+                className={
+                  'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                }
+              >
+                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open run limits')}
+              </Link>
+            </p>
             <p className="text-xs text-gray-500">
               {t(
                 'admin.scheduledTasks.zeroHint',
@@ -508,9 +514,19 @@ export default function AdminScheduledTasksPage() {
                         )}
                       </td>
                       <td className="py-2 whitespace-nowrap space-x-1">
-                        <button type="button" className={button} onClick={() => openRuns(task)}>
+                        <Link
+                          to={runsLinkOf(task)}
+                          className={`${button} inline-block`}
+                          // The page has no filter for one task: the link says it lists the
+                          // runs of all of the owner's scheduled tasks.
+                          aria-label={t(
+                            'admin.scheduledTasks.runsOfOwner',
+                            'Runs of all scheduled tasks of {{owner}}',
+                            { owner: task.owner?.name || task.owner?.username || task.ownerId }
+                          )}
+                        >
                           {t('admin.scheduledTasks.runs', 'Runs')}
-                        </button>
+                        </Link>
                         {task.status === 'active' ? (
                           <button
                             type="button"
@@ -558,47 +574,6 @@ export default function AdminScheduledTasksPage() {
         </section>
       </div>
 
-      <Modal isOpen={!!runsFor} onClose={() => setRunsFor(null)} maxWidthClassName="max-w-3xl">
-        <div className="p-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-            {t('admin.scheduledTasks.runsOf', 'Runs of "{{name}}"', { name: runsFor?.name })}
-          </h2>
-          {runs.length === 0 ? (
-            <p className="mt-4 text-sm text-gray-500">
-              {t('scheduledTasks.noRuns', 'No runs yet.')}
-            </p>
-          ) : (
-            <table className="mt-4 min-w-full text-sm">
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {runs.map(run => (
-                  <tr key={run.id}>
-                    <td className="py-2 pr-3">
-                      <RunStatusBadge status={run.status} />
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">
-                      <RunTriggerLabel trigger={run.trigger} />
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-gray-300 whitespace-nowrap">
-                      {formatDateTime(run.scheduledFor, language)}
-                    </td>
-                    <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">
-                      {formatDuration(run.durationMs) || '—'}
-                    </td>
-                    <td className="py-2 text-gray-600 dark:text-gray-400">
-                      {reasonText(t, { ...run.reason, missedSlots: run.missedSlots }, viewer)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <div className="mt-4 flex justify-end">
-            <button type="button" className={button} onClick={() => setRunsFor(null)}>
-              {t('common.close', 'Close')}
-            </button>
-          </div>
-        </div>
-      </Modal>
       <AdminSaveBar
         dirty={Boolean(settings) && isDirty}
         saving={saving}

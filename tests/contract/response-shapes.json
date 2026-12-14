@@ -32,147 +32,6 @@
   "GET /api/admin/access/:type/:id/verdict": {
     "skipped": "its parent path is not a readable list"
   },
-  "GET /api/admin/agents/inboxes": {
-    "status": 200,
-    "shape": {
-      "items": [
-        {
-          "inboxId": "string",
-          "openCount": "number",
-          "totalCount": "number",
-          "updatedAt": "string",
-          "updatedBy": "string",
-          "version": "number"
-        }
-      ]
-    }
-  },
-  "GET /api/admin/agents/inboxes/:inboxId": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/admin/agents/memory/shaper-prompt": {
-    "status": 200,
-    "shape": {
-      "prompt": "string"
-    }
-  },
-  "GET /api/admin/agents/profiles": {
-    "status": 200,
-    "shape": {
-      "items": [
-        {
-          "apps": [],
-          "artifacts": "object",
-          "budgets": "object",
-          "color": "string",
-          "concurrency": "object",
-          "description": "object",
-          "dynamicTasks": "object",
-          "enabled": "boolean",
-          "groups": [],
-          "hitl": "object",
-          "icon": "string",
-          "id": "string",
-          "inboxId?": "string",
-          "maxIterations?": "number",
-          "memory": "object",
-          "name": "object",
-          "nodeModels?": "object",
-          "planner": "object",
-          "preferredModel?": "string",
-          "review": "object",
-          "serviceAccount": "object",
-          "skills": [],
-          "synthesizer": "object",
-          "systemTools": [],
-          "workflow": "object"
-        }
-      ]
-    }
-  },
-  "GET /api/admin/agents/profiles/:profileId": {
-    "status": 200,
-    "shape": {
-      "apps": [],
-      "artifacts": {
-        "outputDir": "string",
-        "primary": "string"
-      },
-      "budgets": {
-        "maxTokensPerRun": "number",
-        "maxToolRoundsPerNode": "number",
-        "maxWallTimeSec": "number"
-      },
-      "color": "string",
-      "concurrency": {
-        "maxConcurrent": "number"
-      },
-      "description": {
-        "de": "string",
-        "en": "string"
-      },
-      "dynamicTasks": {
-        "enabled": "boolean",
-        "maxDepth": "number"
-      },
-      "enabled": "boolean",
-      "groups": [],
-      "hitl": {
-        "approverGroups": []
-      },
-      "icon": "string",
-      "id": "string",
-      "inboxId": "string",
-      "maxIterations": "number",
-      "memory": {
-        "autoInclude": "boolean",
-        "enabled": "boolean",
-        "maxBytes": "number"
-      },
-      "name": {
-        "de": "string",
-        "en": "string"
-      },
-      "planner": {
-        "enabled": "boolean",
-        "maxTasks": "number"
-      },
-      "preferredModel": "string",
-      "review": {
-        "enabled": "boolean",
-        "maxRounds": "number",
-        "strictness": "string"
-      },
-      "serviceAccount": {
-        "groups": ["string"]
-      },
-      "skills": [],
-      "synthesizer": {
-        "enabled": "boolean",
-        "maxTokens": "number"
-      },
-      "systemTools": [],
-      "workflow": {
-        "ref": "string",
-        "workflowId": "string"
-      }
-    }
-  },
-  "GET /api/admin/agents/profiles/:profileId/memory": {
-    "status": 200,
-    "shape": {
-      "body": "string",
-      "frontmatter": {
-        "profileId": "string",
-        "version": "number"
-      },
-      "profileId": "string",
-      "raw": "string",
-      "updatedAt": "null",
-      "updatedBy": "null",
-      "version": "number"
-    }
-  },
   "GET /api/admin/app-templates": {
     "status": 200,
     "shape": {
@@ -1195,12 +1054,16 @@
         "retentionDays": "number",
         "spillThresholdBytes": "number"
       },
+      "runs": {
+        "unattended": {
+          "maxConcurrent": "number",
+          "maxConcurrentPerUser": "number"
+        }
+      },
       "scheduledTasks": {
         "approvalTimeoutHours": "number",
         "catchUpWindowHours": "number",
         "enabled": "boolean",
-        "maxConcurrentRuns": "number",
-        "maxConcurrentRunsPerUser": "number",
         "maxConsecutiveFailures": "number",
         "maxHistoryReadChars": "number",
         "maxInstructionLength": "number",
@@ -3175,11 +3038,68 @@
       }
     }
   },
+  "GET /api/admin/run-limits": {
+    "status": 200,
+    "shape": {
+      "limits": [
+        {
+          "default": "number",
+          "effective": "number",
+          "groupOverride": "boolean",
+          "key": "string",
+          "max": "number",
+          "min": "number",
+          "saved": "null|number",
+          "scope": "string"
+        }
+      ]
+    }
+  },
+  "GET /api/admin/runs": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "appId": "string",
+          "attempts": "number",
+          "cancelRequested": "boolean",
+          "chatId": "string",
+          "claimAgeSeconds": "number",
+          "claimedAt": "string",
+          "createdAt": "string",
+          "endReason": "string",
+          "kind": "string",
+          "lastActivityAt": "string",
+          "model": "string",
+          "needsAttention": "boolean",
+          "origin": "string",
+          "parentRunId": "null",
+          "pool": "string",
+          "principal": "object",
+          "reservedUntil": "null",
+          "runId": "string",
+          "stalled": "boolean",
+          "state": "string",
+          "taskId": "null",
+          "worker": "string"
+        }
+      ],
+      "nextCursor": "null",
+      "unattendedPause": {
+        "drainEndsAt": "null",
+        "drainMinutes": "null",
+        "draining": "boolean",
+        "paused": "boolean",
+        "resumedAt": "null",
+        "since": "null"
+      }
+    }
+  },
   "GET /api/admin/runs/:runId/evidence": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/runs/:runId/evidence/content/:sha256": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/scheduled-tasks": {
     "status": 200,
@@ -3238,8 +3158,6 @@
         "approvalTimeoutHours": "number",
         "catchUpWindowHours": "number",
         "enabled": "boolean",
-        "maxConcurrentRuns": "number",
-        "maxConcurrentRunsPerUser": "number",
         "maxConsecutiveFailures": "number",
         "maxHistoryReadChars": "number",
         "maxInstructionLength": "number",
@@ -3424,6 +3342,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "runLimits": "object",
           "usageLimits": "object"
         },
         "required": ["string"],
@@ -3508,6 +3427,7 @@
           "proxyAuth": "object",
           "rateLimit": "object",
           "runLog": "object",
+          "runs": "object",
           "scheduledTasks": "object",
           "setup": "object",
           "speech": "object",
@@ -3991,6 +3911,7 @@
           "id": "string",
           "lat": "number",
           "model": "string",
+          "orig": "string",
           "prov": "string",
           "pt": "number",
           "rid": "string",
@@ -4502,24 +4423,6 @@
       "total": "number"
     }
   },
-  "GET /api/agents/runs": {
-    "status": 200,
-    "shape": {
-      "items": []
-    }
-  },
-  "GET /api/agents/runs/:runId": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/agents/runs/:runId/artifacts": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/agents/runs/:runId/artifacts/:name": {
-    "skipped": "its parent list has no entry in the seed"
-  },
-  "GET /api/agents/runs/:runId/stream": {
-    "skipped": "streams"
-  },
   "GET /api/apps": {
     "status": 200,
     "shape": {
@@ -4828,6 +4731,7 @@
     "shape": {
       "items": [
         {
+          "activeRun": "null",
           "activeRunId": "null",
           "appId": "string",
           "createdAt": "string",
@@ -5199,6 +5103,7 @@
         "scriptHosts": ["string"]
       },
       "chats": {
+        "messagesRoute": "boolean",
         "persistence": "boolean",
         "sharing": {
           "allowArtifacts": "boolean",
@@ -6649,25 +6554,14 @@
     }
   },
   "GET /api/runs": {
-    "status": 200,
+    "status": 403,
     "shape": {
-      "items": [
-        {
-          "anonymous": "boolean",
-          "endedAt": "string",
-          "finishReason": "string",
-          "kind": "string",
-          "parentRunId": "null",
-          "principalId": "string",
-          "refs": "object",
-          "runId": "string",
-          "startedAt": "string",
-          "status": "string",
-          "ts": "string",
-          "usage": "object"
-        }
-      ],
-      "persisted": "boolean"
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/runs/:runId": {

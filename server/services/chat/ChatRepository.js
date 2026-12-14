@@ -189,6 +189,9 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'provenance',
   // What an answer is based on — the kinds of source it used (see services/chat/answerBasis.js).
   'answerBasis',
+  // An answer continued after a server restart: `{ attempt, reason, at }`
+  // (see services/run/jobs/resume.js).
+  'resumedAfterRestart',
   // A transcription turn (see services/chat/transcriptionTurn.js): its audio is
   // not kept, so the question can be neither edited nor resent.
   'transcription',
@@ -199,7 +202,10 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'steer',
   'appliedAtStep',
   'steerId',
-  'activityKind'
+  'activityKind',
+  // What a turn that runs as a job is rebuilt from: ids and settings, never a
+  // token or text (see services/chat/chatTurnJob.js, `turnSnapshotOf`).
+  'turn'
 ];
 
 /**

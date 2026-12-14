@@ -159,7 +159,7 @@ async function chatTurn(chatId, { overrides = {}, leftover = true } = {}) {
 async function sendNow(chatId, steer) {
   const runId = getStreamRun(chatId)?.runId;
   assert.ok(runId, 'an answer is producing on the chat');
-  const routed = await steerRun(runId, { by: 'u1', chatId, ...steer });
+  const routed = await steerRun(runId, { origin: 'person', by: 'u1', chatId, ...steer });
   assert.equal(routed, 'queued');
   return runId;
 }
@@ -504,7 +504,7 @@ test('two writers letting go of the chat at once: the leftover is taken once, an
     origin: { createdVia: 'ui' }
   });
   await repository.updateChat(chatId, { activeRunId: runId, status: 'running' });
-  enqueueSteer(runId, { id: 'w1', message: 'Use EUR', chatId });
+  enqueueSteer(runId, { origin: 'person', id: 'w1', message: 'Use EUR', chatId });
   const writers = [
     createLeftover({ runId, startsNextTurn: true }),
     createLeftover({ runId, startsNextTurn: true })
@@ -553,9 +553,20 @@ test('the chat read model lists what waits for its reader, with actions for the 
   const chatId = crypto.randomUUID();
   const runId = 'chat-00000000-0000-4000-8000-000000000001';
   const { enqueueSteer } = await import('../services/loop/steering.js');
-  enqueueSteer(runId, { id: 'p1', message: 'Use EUR', chatId });
-  enqueueSteer(runId, { id: 'p2', mode: 'afterwards', message: 'Then this', chatId });
-  enqueueSteer(runId, { id: 'p3', message: 'Of another chat', chatId: 'chat-other' });
+  enqueueSteer(runId, { origin: 'person', id: 'p1', message: 'Use EUR', chatId });
+  enqueueSteer(runId, {
+    origin: 'person',
+    id: 'p2',
+    mode: 'afterwards',
+    message: 'Then this',
+    chatId
+  });
+  enqueueSteer(runId, {
+    origin: 'person',
+    id: 'p3',
+    message: 'Of another chat',
+    chatId: 'chat-other'
+  });
   const chat = { id: chatId, status: 'running', activeRunId: runId };
 
   assert.equal(await chatPendingView(chat, { owner: true, features: {} }), null, 'feature off');

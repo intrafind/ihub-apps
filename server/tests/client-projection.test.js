@@ -256,3 +256,23 @@ test('stored answer: a message without activity rows is passed through', () => {
   assert.equal(clientMessages([plain])[0], plain);
   assert.equal(clientMessages(undefined), undefined);
 });
+
+test('stored question: the turn snapshot of a stored run stays on the server', () => {
+  const question = {
+    id: 'q1',
+    role: 'user',
+    content: 'What does it say?',
+    turn: {
+      v: 1,
+      clientTimezone: 'Europe/Berlin',
+      integrationIds: ['jira'],
+      documentIds: ['doc-1'],
+      fileIds: ['file-1']
+    }
+  };
+  const [sent] = clientMessages([question]);
+  assert.equal('turn' in sent, false);
+  assert.deepEqual(sent, { id: 'q1', role: 'user', content: 'What does it say?' });
+  // The stored message is left as it is (the rebuild of the turn reads it).
+  assert.equal(question.turn.clientTimezone, 'Europe/Berlin');
+});

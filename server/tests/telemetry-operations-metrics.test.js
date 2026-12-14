@@ -19,6 +19,13 @@ import {
   recordSecurityEvent,
   recordToolDuration,
   recordTurn,
+  recordUserCleanup,
+  recordRunJobEvent,
+  recordRunJobSweep,
+  recordRunQueued,
+  runsStuckForTests,
+  setRunsStuck,
+  setUnattendedPaused,
   recordWorkflowExecution,
   resetDependencyStatesForTests,
   SECURITY_EVENTS
@@ -117,6 +124,107 @@ describe('closed label sets', () => {
       { 'ihub.dependency.kind': 'other', 'error.type': 'tls' }
     ]);
     expect(labelsOf('ihub.clusterbus.timeouts')).toEqual([{ 'clusterbus.operation': 'gather' }]);
+  });
+
+  test('a user cleanup is recorded by outcome and trigger only, never by user or step', () => {
+    recordUserCleanup({ outcome: 'completed', trigger: 'delete', seconds: 3 });
+    recordUserCleanup({ outcome: 'failed', trigger: 'retry', seconds: 1 });
+    recordUserCleanup({ outcome: 'skipped', trigger: 'retry' });
+    recordUserCleanup({ outcome: 'alice', trigger: 'chats' });
+    expect(labelsOf('ihub.user_cleanup.runs')).toEqual([
+      { 'ihub.user_cleanup.outcome': 'completed', 'ihub.user_cleanup.trigger': 'delete' },
+      { 'ihub.user_cleanup.outcome': 'failed', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'skipped', 'ihub.user_cleanup.trigger': 'retry' },
+      { 'ihub.user_cleanup.outcome': 'other', 'ihub.user_cleanup.trigger': 'other' }
+    ]);
+    expect(fake.recorded['ihub.user_cleanup.duration'].map(([value]) => value)).toEqual([3, 1]);
+    for (const labels of labelsOf('ihub.user_cleanup.runs')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('the run executor records events by a closed set and the kind of run, never a run or user', () => {
+    recordRunJobEvent('admitted', 'scheduled');
+    recordRunJobEvent('interrupted', 'scheduled');
+    recordRunJobEvent('done', 'chat');
+    recordRunJobEvent('st-1.r2', 'ada');
+    recordRunJobSweep('ok', 0.2);
+    recordRunJobSweep('alice', 0.1);
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'admitted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'interrupted', 'run.kind': 'scheduled' },
+      { 'ihub.run_job.event': 'done', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'other', 'run.kind': 'other' }
+    ]);
+    expect(labelsOf('ihub.run_job.sweep.duration')).toEqual([
+      { 'ihub.run_job.sweep.outcome': 'ok' },
+      { 'ihub.run_job.sweep.outcome': 'other' }
+    ]);
+    for (const name of ['ihub.run_job.events', 'ihub.run_job.sweep.duration']) {
+      for (const labels of labelsOf(name)) {
+        for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+      }
+    }
+  });
+
+  test('the pause of unattended runs: the parked event and the paused gauge', () => {
+    recordRunJobEvent('parked', 'scheduled');
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'parked', 'run.kind': 'scheduled' }
+    ]);
+    const observed = [];
+    const read = () =>
+      fake.gauges['ihub.run_job.unattended_paused']({
+        observe: (value, labels) => observed.push([value, labels])
+      });
+    setUnattendedPaused(true);
+    read();
+    setUnattendedPaused('yes');
+    read();
+    setUnattendedPaused(false);
+    read();
+    expect(observed).toEqual([
+      [1, undefined],
+      [0, undefined],
+      [0, undefined]
+    ]);
+  });
+
+  test('takeover signals: lease_lost, taken_over and stale_call events, the queue wait, the stuck gauge', () => {
+    recordRunJobEvent('taken_over', 'chat');
+    recordRunJobEvent('lease_lost', 'chat');
+    recordRunJobEvent('stale_call', 'scheduled');
+    recordRunQueued('chat', 1.5);
+    recordRunQueued('st-1.r2', 2);
+    recordRunQueued('chat', -1);
+    recordRunQueued('chat', Number.NaN);
+    expect(labelsOf('ihub.run_job.events')).toEqual([
+      { 'ihub.run_job.event': 'taken_over', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'lease_lost', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'stale_call', 'run.kind': 'scheduled' }
+    ]);
+    // Seconds, by the kind of run only; a negative or missing wait is not recorded.
+    expect(fake.recorded['ihub.run_job.queued.duration']).toEqual([
+      [1.5, { 'run.kind': 'chat' }],
+      [2, { 'run.kind': 'other' }]
+    ]);
+    for (const labels of labelsOf('ihub.run_job.queued.duration')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+    const observed = [];
+    setRunsStuck(3);
+    fake.gauges['ihub.run_job.stuck']({
+      observe: (value, labels) => observed.push([value, labels])
+    });
+    setRunsStuck(-2);
+    fake.gauges['ihub.run_job.stuck']({
+      observe: (value, labels) => observed.push([value, labels])
+    });
+    expect(observed).toEqual([
+      [3, undefined],
+      [0, undefined]
+    ]);
+    expect(runsStuckForTests()).toBe(0);
   });
 
   test('every label key any of these instruments uses is in the allow-list', () => {
@@ -238,6 +346,7 @@ describe('security events from audit entries', () => {
     [{ action: 'delete', resource: 'oauthConnection' }, 'oauth_revoke'],
     [{ action: 'export', resource: 'chat' }, 'bulk_export'],
     [{ action: 'create', resource: 'chatShare' }, 'share_created'],
+    [{ action: 'verify', resource: 'runJob', result: 'failure' }, 'job_integrity'],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]
   ])('%j → %s', (entry, event) => {

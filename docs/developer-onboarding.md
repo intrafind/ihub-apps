@@ -454,14 +454,17 @@ graph LR
 
 ```mermaid
 graph TB
-    Routes[sessionRoutes] --> ChatService[Chat Service]
+    Routes[sessionRoutes, scheduler, /v1] --> ChatService[Chat Service]
     ChatService --> RequestBuilder[Request Builder]
-    ChatService --> AgentLoop[Agent Loop]
-    ChatService --> Projection[chatChannel + chatSeams]
+    ChatService --> ChatHost[Chat Host]
+    ChatHost --> RunService[Run Service]
+    ChatHost --> Projection[chatChannel + chatSeams]
+    RunService --> AgentLoop[Agent Loop]
+    RunService --> ToolRunner[Tool Runner]
 
     RequestBuilder --> Templates[Process Templates]
     AgentLoop --> LLMClient[LLM Client]
-    AgentLoop --> Tools[runTool]
+    ToolRunner --> Tools[runTool]
     LLMClient --> LLMAdapter[LLM Adapter]
     Tools --> External[External APIs]
 
@@ -470,12 +473,28 @@ graph TB
 ```
 
 **Key Components**:
-- `ChatService.js` - One chat turn: `prepareChatRequest()`, `runTurn()`, headless `invokeAppInternal()`
+- `ChatService.js` - One chat turn: `prepareChatRequest()`, `runTurn()`
+- `../run/hosts/ChatHost.js` - The turn itself: ledger, stored question and answer, frames; hands the
+  model part to the run service
+- `../run/RunService.js` - Every run on the agent loop: a chat turn, a scheduled run, an app turn of
+  `/v1`, MCP, A2A: `run(spec, host)` with a frozen run context (`RunContext.js`)
+  and the seams of `seamProfiles.js` (see [agent-loop.md](agent-loop.md#the-run-service))
+- `../run/ToolRunner.js` - The one way a tool call reaches a tool; re-checks the run's grant
 - `RequestBuilder.js` - Resolves app, model, messages, tools and options (template processing)
 - `chatChannel.js` / `chatSeams.js` - Project loop chunks and tool events onto chat SSE events
 - `chatErrors.js` / `chatTelemetry.js` - Localized error payloads, usage and metrics per model call
 - `server/services/loop/AgentLoop.js` - The shared tool loop (see [agent-loop.md](agent-loop.md))
 - `server/services/loop/LLMClient.js` - The one way to call a model (see [llm-client.md](llm-client.md))
+
+**Rules the architecture tests enforce** (`server/tests/architecture/`): model work and tool
+calls go through the run service and the tool runner (no `agentLoop.run(`, `new AgentLoop(` or
+`runTool(` elsewhere, except the frozen legacy workflow executors); an outbound connection in
+`server/tools` or `server/services/run` goes through `httpFetch()` / `createAgent()` /
+`getWebSocketTlsOptions()` / `getTlsBypassOptions()`; no `node:vm`, `eval(` or `new Function(`
+outside a reviewed list. The run-caller and dynamic-code guards take reviewed exceptions: an
+entry with its reason in `runCallersAllowList.json` or `dynamicCodeAllowList.json`. The
+outbound-connection guard has no allow-list: a flagged call is changed to use the
+`server/utils/httpConfig.js` helpers.
 
 For detailed architecture information, see [docs/architecture.md](architecture.md).
 
@@ -834,7 +853,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 | Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
-| Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`); none yet | every pull request |
+| Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`): a write in flight and a model answer that streams when the server dies (`durable-flush.smoke.fault.test.js`) | every pull request |
 | Full end-to-end | `e2e.yml`, job **Agents (full suite and transport matrix)** | every browser test of the agents suite | every night, called by `nightly.yml`; also started by hand |
 | Nightly | `nightly.yml` | the fault tier (`npm run test:faults`), the quarantine check, the end-to-end suite on Chromium, Firefox and WebKit, the full end-to-end job above, and a load smoke on the fake LLM (`npm run loadtest:smoke`) | every night at 02:17 UTC; by hand; the fault tier alone on a pull request with the label `run-faults` |
 
@@ -946,6 +965,8 @@ expect(await counter.count(key)).toBe(1);
 
 For content from outside, write it into the counter and let the model read it: `e2e-tool:e2e_counter_read:{"key":"…"}`. A page reader pointed at the test machine does not work: iHub refuses to fetch from a private address. Use these tools, not a fixture of your own.
 
+A spec that needs a run in a given state of the run queue seeds it with `jobs.seed({ recipe, principal, state })`, where `state` is `queued`, `running`, `waiting`, `done`, `failed` or `cancelled` (`SEED_STATES` in `tests/config/agents-jobs.mjs`), from `helpers.mjs` (`POST /__seed-job` on the helper's port). The helper writes it through the server's own job store with the server's key: the stored record is sealed, so a hand-made fixture would not verify and the server would end the run.
+
 The two tools are all that `NODE_ENV=test` switches on in the suite's server. Only two server files read that value: the module of the test tools, and `server/utils/killPoint.js`, which stays inert because the suite never sets `IHUB_TEST_KILLPOINT`. `server/tests/killPoint-inventory.test.js` fails when a third file starts to.
 
 The suite's server is never started with a kill point. A test that kills a server at a chosen place is a fault test and starts its own server; see [Testing Runs](run-testing.md#the-fault-tier).
@@ -1036,6 +1057,10 @@ The pull request job **iFinder browser (real server)** in `.github/workflows/e2e
 - [ ] Check API documentation at http://localhost:3000/api-docs
 
 ### Load Testing
+
+A change to the chat path compares the time to first token of the base and the head commit back
+to back against the fake LLM (`node tests/load/compare.mjs --base <ref>`, five repetitions each,
+medians; the head may be at most 10 % slower). See [tests/load/README.md](../tests/load/README.md).
 
 ```bash
 # Simple load test for API endpoints

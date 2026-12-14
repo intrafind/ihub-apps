@@ -26,7 +26,7 @@
  *
  * @module services/scheduler/tasks/ScheduledTaskRepository
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getStorage, readFacet } from '../../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
 import { walkDocuments } from '../../../storage/walk.js';
@@ -70,6 +70,28 @@ export function newRunId(now = Date.now()) {
     '0'
   );
   return `r${inverted}-${randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * The run id of a planned slot: sortable like {@link newRunId} (by the slot's
+ * time), and the same for the same task, slot and kind, so a slot planned
+ * twice is one run.
+ *
+ * @param {string} taskId
+ * @param {number} slotMs - The slot's time
+ * @param {string} kind - `run`, `skipped`, `missed`
+ * @returns {string}
+ */
+export function slotRunId(taskId, slotMs, kind) {
+  const inverted = String(MAX_TS - Math.min(MAX_TS, Math.max(0, Math.floor(slotMs)))).padStart(
+    13,
+    '0'
+  );
+  const digest = createHash('sha256')
+    .update(`${taskId}|${Math.floor(slotMs)}|${kind}`)
+    .digest('hex')
+    .slice(0, 8);
+  return `r${inverted}-${digest}`;
 }
 
 /**
@@ -271,6 +293,31 @@ export class ScheduledTaskRepository {
       ownerId: run.ownerId
     });
     return doc.data;
+  }
+
+  /**
+   * Store a run that must not exist yet: a create-only write, which the
+   * storage decides at the write (claim by create). The run of a planned slot
+   * has an id derived from the task and the slot, so a second due-finder that
+   * planned the same slot after a stall finds it and overwrites nothing (not
+   * the chat, the start or the end the run has by then).
+   *
+   * @param {Object} run - Must carry `id`, `taskId` and `ownerId`.
+   * @returns {Promise<{created: boolean, run: Object|null}>} The stored run: this one when it
+   *   was created, the one that existed otherwise
+   */
+  async createRun(run) {
+    this._require();
+    try {
+      const doc = await this.documents.put(RUNS_NAMESPACE, runKey(run.taskId, run.id), run, {
+        ownerId: run.ownerId,
+        etag: null
+      });
+      return { created: true, run: doc.data };
+    } catch (error) {
+      if (!(error instanceof EtagMismatchError)) throw error;
+      return { created: false, run: await this.getRun(run.taskId, run.id) };
+    }
   }
 
   /**

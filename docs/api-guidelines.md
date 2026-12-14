@@ -121,6 +121,7 @@ Every `4xx` and `5xx` response is `application/problem+json` as defined by
 | `requestId` | no   | The request's id, equal to the `X-Request-Id` response header and to the `requestId` of its log lines. Set by the error middleware; a handler never sets it. |
 
 - **A client branches on `code`**, never on `status` alone and never on text.
+- **An API path no route serves** (also a removed one) is `404`, `code: "NOT_FOUND"`, from the handler registered after every route (`server/middleware/apiNotFound.js`); never the framework's HTML page.
 - **Validation failure:** `400`, `code: "VALIDATION_FAILED"`, one entry in `errors` per problem, all of them at once.
 - **Rate limit:** `429`, `Retry-After` header (seconds), and `details.retryAfterMs`.
 - **No internals in a response:** no stack traces, file paths, URLs of internal hosts, SQL, credentials. The
@@ -175,8 +176,8 @@ GET /api/conversations?limit=50&cursor=eyJ…&status=active
 - **Names** are standard headers where one exists. Custom headers are `kebab-case` and documented.
 - **Optimistic locking:** resources that are edited concurrently return an `ETag`; an update sends `If-Match`. A
   mismatch is `409` `ETAG_MISMATCH` (see [deviations](#deviations-from-zalando)). The admin configuration files
-  (`/api/admin/configs/platform`, `/api/admin/ui/config`, and `groups.json` through `GET /api/admin/groups` and
-  `PUT /api/admin/groups/{groupId}`) answer an HTTP `If-Match` that does not name the stored
+  (`/api/admin/configs/platform`, `/api/admin/run-limits`, `/api/admin/ui/config`, and `groups.json` through
+  `GET /api/admin/groups` and `PUT /api/admin/groups/{groupId}`) answer an HTTP `If-Match` that does not name the stored
   revision with `412` `PRECONDITION_FAILED`, as HTTP specifies; their `ETag` is `server/utils/configRevision.js`,
   computed from the stored file and compared under the file's update lock. `If-Match` is optional there.
 - **`Idempotency-Key`** on a `POST` that must not run twice on a retry (it creates something that costs money or

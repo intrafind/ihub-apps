@@ -51,6 +51,7 @@ import ErrorHandler from '../../utils/ErrorHandler.js';
 import logger from '../../utils/logger.js';
 import { recordGeneratedImage, stampGeneratedImage } from '../provenance/mediaMarking.js';
 import { getGenAIInstrumentation } from '../../telemetry.js';
+import { currentRunScope } from '../../utils/runScope.js';
 import { resolveProviderName, resolveOperation } from '../../telemetry/providerMap.js';
 import runLogSingleton, { hashPayload } from './RunLog.js';
 import { LLMError, LLM_ERROR_CODES, isLLMError } from './contracts/errors.js';
@@ -67,6 +68,7 @@ import {
 import { normalizeUsage, mergeUsage, addUsage } from './llmUsage.js';
 import { mergeToolCallDeltas } from './toolCallMerge.js';
 import { resolveSurface, outcomeOf, errorCodeOf } from '../usage/callRecord.js';
+import { currentUsageAttribution } from '../usage/usageAttribution.js';
 import { dumpRequest, summarizeRequestShape, isDumpAllEnabled } from './llmDebug.js';
 import { raceAbort, abortError } from './abortRace.js';
 import { ledgerMessages } from './ledgerMessages.js';
@@ -526,6 +528,18 @@ export function isErrorLedgered(err, runId) {
   );
 }
 
+/** Whether a model-visible message carries `fileData` (uploaded documents). */
+function carriesFileData(message) {
+  return Boolean(message) && typeof message === 'object' && message.fileData !== undefined;
+}
+
+/** A message without its `fileData`, as the run ledger keeps it (`ledgerMessages.js`). */
+function withoutFileData(message) {
+  if (!carriesFileData(message)) return message;
+  const { fileData: _fileData, ...rest } = message;
+  return rest;
+}
+
 export class LLMClient {
   /**
    * @param {Object} [opts]
@@ -777,7 +791,10 @@ export class LLMClient {
           errorCode: errorCodeOf(err),
           latencyMs: Date.now() - callStartedAt,
           ttftMs: firstChunkAt ? firstChunkAt - callStartedAt : null,
-          toolCalls
+          toolCalls,
+          // Where the work came from: the scope the call was made in
+          // (`usage/usageAttribution.js`), set by the run service and the scheduler.
+          ...currentUsageAttribution()
         });
       } catch {
         /* reporting must never break a call */
@@ -1679,6 +1696,13 @@ export class LLMClient {
     // would see the event (the default install has the ledger off).
     if (typeof this.runLog.isRecording === 'function' && !this.runLog.isRecording(runId)) return;
     const messagesHash = hashPayload(messages);
+    // The hash a resume after a restart checks the rebuilt transcript against
+    // (`services/run/jobs/resume.js`): the ledger copy leaves `fileData` out,
+    // so `messagesHash` cannot be rebuilt for a transcript that carried it.
+    // Recorded only then; otherwise it is `messagesHash`.
+    const contentHash = messages.some(carriesFileData)
+      ? hashPayload(messages.map(withoutFileData))
+      : null;
     const previous = this._lastMessagesHash.get(runId) || null;
     // A tool loop grows the context by appending: when the previous messages
     // are a prefix of the new ones only the delta is recorded (`append`);
@@ -1758,6 +1782,7 @@ export class LLMClient {
       modelId: model.modelId,
       requestHash: hashPayload(request.body ?? {}),
       messagesHash,
+      ...(contentHash ? { contentHash } : {}),
       messageCount: messages.length,
       reason,
       ...(reason === 'initial' || reason === 'change'
@@ -1836,7 +1861,9 @@ export class LLMClient {
         conversationId: telemetry.chatId || telemetry.runId,
         messageCount: messages.length,
         isFollowUp: messages.length > 2,
-        startedAt
+        startedAt,
+        // The run the call belongs to, when it runs on the run service.
+        run: currentRunScope()
       });
       call.recordRequest(messages, {
         temperature:

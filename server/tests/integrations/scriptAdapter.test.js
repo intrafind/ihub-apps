@@ -33,7 +33,8 @@ const definition = {
   install: [{ key: 'prefix', type: 'string', title: { en: 'Prefix' }, default: '>' }],
   actions: [
     { name: 'echo', title: { en: 'Echo' }, description: { en: 'Repeats' }, sideEffect: 'read' },
-    { name: 'missing', title: { en: 'Not implemented' }, sideEffect: 'read' }
+    { name: 'missing', title: { en: 'Not implemented' }, sideEffect: 'read' },
+    { name: 'key', title: { en: 'Key' }, sideEffect: 'write' }
   ]
 };
 const connector = `
@@ -43,6 +44,10 @@ export default {
     echo: {
       parameters: { type: 'object', properties: { text: { type: 'string', description: { en: 'Text', de: 'Text' } } }, required: ['text'] },
       run: async (args, ctx) => \`\${ctx.values.prefix} \${args.text} (\${ctx.user?.id || 'nobody'})\`
+    },
+    key: {
+      parameters: { type: 'object', properties: {} },
+      run: async (args, ctx) => ctx.idempotencyKey || 'none'
     }
   },
   test: async ({ values }) => [{ id: 'ok', label: 'Module', status: 'ok', message: values.prefix }]
@@ -157,11 +162,22 @@ describe('script protocol', () => {
     assert.equal(result, '>> hi (alice)');
   });
 
+  it('hands an action the idempotency key of the call, when the call has one', async () => {
+    const key = definition.actions.find(a => a.name === 'key');
+    const run = context => adapter.run({ definition, instance, action: key, args: {}, context });
+    assert.equal(
+      await run({ user: { id: 'alice' }, options: { idempotencyKey: 'chat-1:call_1' } }),
+      'chat-1:call_1'
+    );
+    assert.equal(await run({ user: { id: 'alice' } }), 'none');
+  });
+
   it('tests through the module', async () => {
     const result = await adapter.test({ definition, instance });
     assert.equal(result.success, true);
     assert.equal(result.steps[0].message, '>>');
-    assert.equal(result.actionCount, 1);
+    // `echo` and `key`; `missing` has no implementation.
+    assert.equal(result.actionCount, 2);
   });
 
   it('skips a definition whose module is missing', async () => {

@@ -3,6 +3,7 @@
 
 import {
   CalendarDaysIcon,
+  QueueListIcon,
   HomeIcon,
   CpuChipIcon,
   SparklesIcon,
@@ -134,13 +135,6 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/workflows',
           icon: CodeBracketIcon,
           visible: showAdminPage('workflows') && ff('workflows', false)
-        },
-        {
-          key: 'agents',
-          label: t('admin.nav.agents', 'Agents'),
-          href: '/admin/agents',
-          icon: CpuChipIcon,
-          visible: ff('agentFactory', false)
         },
         {
           key: 'marketplace',
@@ -322,6 +316,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/scheduled-tasks',
           icon: CalendarDaysIcon,
           visible: ff('scheduledTasks', false)
+        },
+        {
+          key: 'runs',
+          label: t('admin.nav.runs', 'Runs'),
+          href: '/admin/runs',
+          icon: QueueListIcon,
+          visible: true
         },
         {
           key: 'audit-log',
