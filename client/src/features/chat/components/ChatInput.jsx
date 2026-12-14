@@ -95,6 +95,8 @@ function ChatInput({
   onSubmit,
   isProcessing,
   onCancel,
+  // Sub-agents of the running answer that a stop stops too: named on the Stop button.
+  runningSubAgents = 0,
   onVoiceInput,
   onVoiceCommand,
   // Voice mode (a spoken conversation with the app): `onVoiceMode` starts it and
@@ -876,6 +878,12 @@ function ChatInput({
     onChange({ target: { value: '' } });
   };
 
+  // "Stop answer", or "Stop answer and 2 sub-agents" while sub-agents of it work.
+  const stopLabel =
+    runningSubAgents > 0
+      ? t('chat.subAgent.stopWith', { count: runningSubAgents })
+      : t('chat.steer.stop', 'Stop answer');
+
   const handleCancel = e => {
     e.preventDefault(); // Prevent any form submission
     if (onCancel && typeof onCancel === 'function') {
@@ -1550,14 +1558,12 @@ function ChatInput({
                   type="button"
                   ref={stopButtonRef}
                   onClick={handleCancel}
-                  aria-label={t('chat.steer.stop', 'Stop answer')}
-                  title={t('chat.steer.stop', 'Stop answer')}
+                  aria-label={stopLabel}
+                  title={stopLabel}
                   className="shrink-0 inline-flex items-center gap-1.5 p-2 sm:px-2.5 rounded-lg border border-red-600 text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-950/40"
                 >
                   <Icon name="stop" size="md" solid />
-                  <span className="hidden sm:inline text-sm font-medium">
-                    {t('chat.steer.stop', 'Stop answer')}
-                  </span>
+                  <span className="hidden sm:inline text-sm font-medium">{stopLabel}</span>
                 </button>
                 <div className="relative flex shrink-0">
                   <button
@@ -1651,8 +1657,20 @@ function ChatInput({
                       ? 'bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700'
                       : 'bg-indigo-500 text-white hover:bg-indigo-600 dark:bg-indigo-600 dark:hover:bg-indigo-700'
                 }`}
-                aria-label={isProcessing ? t('common.cancel', 'Cancel') : t('common.send', 'Send')}
-                title={isProcessing ? t('common.cancel', 'Cancel') : t('common.send', 'Send')}
+                aria-label={
+                  isProcessing
+                    ? runningSubAgents > 0
+                      ? stopLabel
+                      : t('common.cancel', 'Cancel')
+                    : t('common.send', 'Send')
+                }
+                title={
+                  isProcessing
+                    ? runningSubAgents > 0
+                      ? stopLabel
+                      : t('common.cancel', 'Cancel')
+                    : t('common.send', 'Send')
+                }
               >
                 {isProcessing ? (
                   <Icon name="close" size="md" />

@@ -109,6 +109,18 @@
         "client/src/features/chat/components/SubAgentQuestionForm.jsx"
       ],
       "specs": ["delegate-ask.spec.js"]
+    },
+    {
+      "paths": [
+        "server/services/delegation/",
+        "server/routes/chats.js",
+        "shared/run/toolActivity.js",
+        "client/src/features/chat/components/SubAgentRow.jsx",
+        "client/src/features/chat/components/ToolActivity.jsx",
+        "client/src/features/chat/subAgentState.js",
+        "client/src/features/activity/"
+      ],
+      "specs": ["delegate.spec.js"]
     }
   ],
   "overlays": {

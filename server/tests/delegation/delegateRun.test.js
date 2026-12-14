@@ -27,8 +27,10 @@ import {
   ChildHost,
   _resetDelegationState,
   childChatIdOf,
+  childOutcomeOf,
   childRunIdOf,
-  delegate
+  delegate,
+  runningSubAgentsOf
 } from '../../services/delegation/childRun.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import { resolveChatOwner } from '../../services/chat/chatOwner.js';
@@ -371,5 +373,102 @@ describe('the delegate tool', () => {
     }
     assert.equal(seen[0].run, run);
     assert.equal(seen[1].run, undefined);
+  });
+});
+
+describe('where a sub-agent stands, for the chat and the Activity page', () => {
+  const REPORT_WITH_QUESTIONS = REPORT.replace(
+    'None.',
+    '- Which year counts?\n- Are closed claims needed too?'
+  );
+
+  /** The `tool/completed` frame the chat's tool seam sends for a `delegate` call. */
+  async function completedFrame(runId, callId, rawResult) {
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
+    const toolDef = tools.find(entry => entry.id === 'delegate');
+    const frames = [];
+    const seam = chatToolSeam({
+      chatId: 'chat-1',
+      buildLogData: () => ({}),
+      logInteraction: () => {}
+    });
+    const ctx = {
+      runId,
+      iteration: 0,
+      meta: { stream: { emit: (type, data) => frames.push({ type, data }) } }
+    };
+    await seam.postTool(
+      ctx,
+      { call: { id: callId }, toolDef, toolId: 'delegate', name: 'delegate', args: { task: TASK } },
+      { rawResult, message: { content: String(rawResult) }, durationMs: 5 }
+    );
+    return frames.find(frame => frame.type === SSE_V2_EVENTS.TOOL_COMPLETED);
+  }
+
+  it('records how it ended: on its hidden chat and on tool/completed', async t => {
+    env.script(t, [turn.text(REPORT_WITH_QUESTIONS)]);
+    const parent = await parentTurn();
+    const result = await callDelegate(parent);
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    const [report] = await getArtifactRepository().list({ type: 'chat', id: parent.chatId });
+
+    const hidden = await getChatRepository().getChat(childChatIdOf(childRunId));
+    assert.equal(hidden.delegate.runId, childRunId);
+    assert.equal(hidden.delegate.parentRunId, parent.runId);
+    assert.equal(hidden.delegate.state, 'completed');
+    assert.equal(hidden.delegate.reportId, report.id);
+    assert.equal(hidden.delegate.openQuestions, 2);
+    assert.ok(hidden.delegate.endedAt);
+    assert.deepEqual(runningSubAgentsOf(parent.runId), [], 'no longer working');
+
+    const frame = await completedFrame(parent.runId, 'call-1', result);
+    assert.deepEqual(frame.data.child, {
+      runId: childRunId,
+      title: TASK,
+      state: 'completed',
+      report: { id: report.id, name: report.name, mimeType: 'text/markdown' },
+      openQuestions: 2
+    });
+  });
+
+  it('ends the record of a sub-agent whose final record could not be written', async t => {
+    env.script(t, [turn.text(REPORT)]);
+    const repository = getChatRepository();
+    const original = repository.recordDelegate.bind(repository);
+    let writes = 0;
+    repository.recordDelegate = async (chatId, delegate) => {
+      writes += 1;
+      if (delegate.state === 'completed') throw new Error('storage is gone');
+      return original(chatId, delegate);
+    };
+    t.after(() => {
+      repository.recordDelegate = original;
+    });
+    const parent = await parentTurn();
+    await callDelegate(parent);
+    const hidden = await repository.getChat(childChatIdOf(childRunIdOf(parent.runId, 'call-1')));
+    assert.equal(writes, 3, 'running, the failed final write, and its end');
+    assert.equal(hidden.delegate.state, 'failed');
+    assert.ok(hidden.delegate.endedAt);
+  });
+
+  it('says why a call started no sub-agent, with the title the chat shows', async () => {
+    const parent = await parentTurn();
+    const result = await callDelegate(parent, { task: 'too short' });
+    assert.equal(result.code, 'DELEGATION_BRIEF_REJECTED');
+    const frame = await completedFrame(parent.runId, 'call-1', result);
+    assert.equal(frame.data.child.state, 'refused');
+    assert.equal(frame.data.child.refusal.code, 'DELEGATION_BRIEF_REJECTED');
+    assert.match(frame.data.child.refusal.title, /\S/);
+    assert.equal(childOutcomeOf(childRunIdOf(parent.runId, 'call-1')).state, 'refused');
+  });
+
+  it('a call whose outcome this process does not know ended failed', async () => {
+    const frame = await completedFrame('chat-run-unknown', 'call-9', 'x');
+    assert.equal(frame.data.child.state, 'failed');
   });
 });

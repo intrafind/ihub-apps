@@ -76,7 +76,12 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
   const language = i18n?.language;
   const lastActivity = formatActivityTime(row.lastActivityAt, language, now);
   const started = formatActivityTime(row.startedAt || row.createdAt, language, now);
-  const children = Number.isInteger(row.childCount) ? row.childCount : 0;
+  // The sub-agents of a chat answer that work now (`delegate`), listed under it.
+  const subAgents = Array.isArray(row.subAgents) ? row.subAgents : [];
+  const children = Math.max(
+    Number.isInteger(row.childCount) ? row.childCount : 0,
+    subAgents.length
+  );
 
   async function stop() {
     setBusy(true);
@@ -196,6 +201,26 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
               </span>
             )}
           </p>
+          {subAgents.length > 0 && (
+            <div className="mt-2" data-testid="activity-row-subagents">
+              <p className="text-xs font-medium text-fg-secondary">
+                {t('activity.subAgents', { count: subAgents.length })}
+              </p>
+              <ul className="mt-1 space-y-1 border-s border-line ps-3">
+                {subAgents.map(child => (
+                  <li
+                    key={child.runId}
+                    className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm"
+                    data-testid="activity-row-subagent"
+                  >
+                    <Icon name="user-group" size="xs" className="shrink-0 text-fg-tertiary" />
+                    <span className="min-w-0 break-words text-fg">{child.title}</span>
+                    <RunStateBadge state={child.state === 'running' ? 'running' : child.state} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {error && !confirming && (
             <p
               className={

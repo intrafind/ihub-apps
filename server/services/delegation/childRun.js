@@ -41,7 +41,15 @@ import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
-import { buildReport, reportResult } from './report.js';
+import { buildReport, openQuestionsOf, reportResult } from './report.js';
+import { fallbackText } from '../../utils/errorResponse.js';
+import {
+  _resetChildOutcomes,
+  childOutcomeOf,
+  markRunning,
+  recordOutcome,
+  runningSubAgentsOf
+} from './childOutcomes.js';
 import {
   childApprovalSeam,
   childQuestionSeam,
@@ -51,6 +59,7 @@ import {
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
+export { childOutcomeOf, runningSubAgentsOf };
 
 const COMPONENT = 'Delegation';
 
@@ -94,6 +103,7 @@ export function _resetDelegationState() {
   working.clear();
   inflight.clear();
   settled.clear();
+  _resetChildOutcomes();
 }
 
 /** The sub-agents a principal has working now. */
@@ -248,6 +258,26 @@ async function recordInHiddenChat(hidden, { childRunId, task, report }) {
   }
 }
 
+/**
+ * Record where the child stands on its hidden chat (`ChatRepository.recordDelegate`):
+ * what `GET /api/chats/{chatId}/delegates` lists. Best effort.
+ *
+ * @returns {Promise<boolean>} whether the record was written
+ */
+async function recordInParentList(hidden, delegate) {
+  if (!hidden) return false;
+  try {
+    await hidden.repository.recordDelegate(hidden.chat.id, delegate);
+    return true;
+  } catch (error) {
+    logger.warn('Could not record the state of a sub-agent', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return false;
+  }
+}
+
 /** Store the report as a Markdown artifact of the parent chat. */
 async function storeReport({ parentChatId, childRunId, title, report }) {
   try {
@@ -315,6 +345,10 @@ export async function delegate(params = {}, options = {}, deps = {}) {
   const result = await attempt;
   if (typeof result === 'string') remember(childRunId, result);
   else if (result?.code) {
+    recordOutcome(childRunId, {
+      state: 'refused',
+      refusal: { code: result.code, title: fallbackText(result.code) }
+    });
     logger.info('Sub-agent refused', {
       component: COMPONENT,
       parentRunId: run.runId,
@@ -467,6 +501,17 @@ async function runChild({
   });
   const service = runService || (await import('../run/RunService.js')).runService;
   const startedAt = Date.now();
+  const unmark = markRunning(run.runId, {
+    runId: childRunId,
+    title,
+    startedAt: new Date(startedAt).toISOString()
+  });
+  await recordInParentList(hidden, {
+    runId: childRunId,
+    parentRunId: run.runId,
+    state: 'running',
+    startedAt: new Date(startedAt).toISOString()
+  });
   logger.info('Sub-agent started', {
     component: COMPONENT,
     runId: childRunId,
@@ -511,8 +556,61 @@ async function runChild({
     );
   } catch (error) {
     outcome = { status: 'error', error: { message: error.message } };
+  } finally {
+    unmark();
   }
   if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  // The hidden chat's record ends whatever happens below: a `running` left
+  // behind would list the sub-agent as running for good.
+  let recordedEnd = false;
+  try {
+    return await finishChild({
+      run,
+      params,
+      task,
+      title,
+      hidden,
+      childRunId,
+      limits,
+      startedAt,
+      surface,
+      outcome,
+      onRecordedEnd: () => {
+        recordedEnd = true;
+      }
+    });
+  } finally {
+    if (!recordedEnd) {
+      await recordInParentList(hidden, {
+        runId: childRunId,
+        parentRunId: run.runId,
+        state: 'failed',
+        startedAt: new Date(startedAt).toISOString(),
+        endedAt: new Date().toISOString()
+      });
+    }
+  }
+}
+
+/**
+ * What follows a sub-agent's run: the end of its run in the parent chat, its
+ * report, and where it stands in the hidden chat's record.
+ *
+ * @returns {Promise<Object>} the `delegate` call's result
+ */
+async function finishChild({
+  run,
+  params,
+  task,
+  title,
+  hidden,
+  childRunId,
+  limits,
+  startedAt,
+  surface,
+  outcome,
+  onRecordedEnd
+}) {
   endChildInParentChat(surface, {
     status: outcome?.aborted ? 'aborted' : outcome?.status === 'ok' ? 'completed' : 'error',
     finishReason: outcome?.finishReason || (outcome?.status === 'ok' ? 'stop' : 'error')
@@ -531,6 +629,21 @@ async function runChild({
     report: text
   });
   await recordInHiddenChat(hidden, { childRunId, task, report: text });
+  const openQuestions = openQuestionsOf(text);
+  const report = artifact?.id
+    ? { id: artifact.id, name: artifact.name || title, mimeType: 'text/markdown' }
+    : null;
+  recordOutcome(childRunId, { state, ...(report ? { report } : {}), openQuestions });
+  const recorded = await recordInParentList(hidden, {
+    runId: childRunId,
+    parentRunId: run.runId,
+    state,
+    startedAt: new Date(startedAt).toISOString(),
+    endedAt: new Date().toISOString(),
+    ...(report ? { reportId: report.id, reportName: report.name } : {}),
+    openQuestions
+  });
+  if (recorded) onRecordedEnd();
   logger.info('Sub-agent ended', {
     component: COMPONENT,
     runId: childRunId,

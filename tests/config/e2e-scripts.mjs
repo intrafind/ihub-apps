@@ -148,6 +148,57 @@ export const E2E_SCRIPTS = {
     }),
     say('E2E script delegate-ask: done')
   ],
+  // tests/e2e-agents/delegate.spec.js: two sub-agents in one step that both report.
+  'delegate-two': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 meal allowances and report them per country.'
+        }
+      }
+    ),
+    say('E2E script delegate-two: done')
+  ],
+  'delegate-two-child': [
+    say(
+      [
+        '## Findings',
+        'The limit is 150 EUR a night.',
+        '## Evidence',
+        'The travel policy, section 4.',
+        '## Open questions',
+        '- Which countries count as high-cost?',
+        '## Not done',
+        'Nothing.'
+      ].join('\n\n')
+    )
+  ],
+  // tests/e2e-agents/delegate.spec.js: two sub-agents that hang at the model
+  // stub until the person stops the answer.
+  'delegate-two-hold': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:delegate-two-hold Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:delegate-two-hold Find the 2025 meal allowances and report them per country.'
+        }
+      }
+    ),
+    say('E2E script delegate-two-hold: done')
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',

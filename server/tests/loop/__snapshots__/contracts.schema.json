@@ -6123,6 +6123,65 @@
                 "required": ["serverId", "toolName", "resourceUri", "callId", "toolId"],
                 "additionalProperties": false
               },
+              "child": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "completed",
+                      "rounds",
+                      "tokens",
+                      "time",
+                      "stopped",
+                      "failed",
+                      "refused"
+                    ]
+                  },
+                  "report": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "mimeType": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id", "name", "mimeType"],
+                    "additionalProperties": false
+                  },
+                  "openQuestions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "refusal": {
+                    "type": "object",
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["code", "title"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["runId", "title", "state"],
+                "additionalProperties": false
+              },
               "authRequired": {
                 "type": "object",
                 "properties": {
