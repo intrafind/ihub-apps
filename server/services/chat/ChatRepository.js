@@ -219,6 +219,9 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'appliedAtStep',
   'steerId',
   'activityKind',
+  // The answer of a turn an event woke, not a person (a follow-up): its event,
+  // origin and times (see services/chat/chatTurnStart.js, `wakeMarkerOf`).
+  'wake',
   // What a turn that runs as a job is rebuilt from: ids and settings, never a
   // token or text (see services/chat/chatTurnJob.js, `turnSnapshotOf`).
   'turn'
