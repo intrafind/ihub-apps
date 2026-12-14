@@ -432,7 +432,7 @@ The response has the same status, size and timing for every unclaimed domain, is
 | **Support** | `supportContact` per tenant; tenant id and version on the admin About page; the operator can find a tenant by host or e-mail domain. |
 | **Trials** | Optional `status: "trial"` with an expiry date, set by the partner. |
 
-**Commercial and licence.** `LICENSES/LicenseRef-iHub-Apps.txt` requires the "Powered by IntraFind" attribution (§3a) and a written Enterprise Licence for white-labelling and hosted use (§5). Partner multi-tenancy needs a partner licence model (what may be rebranded, how terms pass to customers, what is counted: tenants, seats, tokens). This is a business decision for product management and legal before partners go live; the code keeps the attribution unless a licence setting allows removing it.
+**White-label is fully allowed.** iHub is IntraFind's own product, so partners may rebrand completely, including removing the IntraFind attribution. No licence check is built.
 
 ---
 
@@ -563,7 +563,7 @@ Total: about 72 pw including the sandbox. Sequence: MT-0 → MT-1 → MT-2 → M
 | # | Question | Recommendation | Owner |
 | --- | --- | --- | --- |
 | D1 | How do tenants run stdio MCP and script connectors? | Only in a per-tenant OS sandbox; off for sub-tenants where none exists (A8). | Product owner (asked) |
-| D2 | Partner licence: what may be rebranded, what is counted? | Partner Edition licence before the first partner goes live. | Product management, legal |
+| D2 | ~~Partner licence~~ | **Decided:** not needed. iHub is IntraFind's own product; white-label is allowed without a licence check. | Product owner |
 | D3 | May a tenant invite guests from unclaimed domains? | Yes, by explicit invitation. | Product owner |
 | D4 | What does the customer's audit log show for a delegated action? | The real person and "acting for your provider", not the provider's tenant structure. | Product owner |
 | D5 | Who supports a partner's customer? | Partner first and second level, IntraFind third level through the partner. Root access into a customer tenant only through a delegated session. | Product management |
@@ -582,7 +582,7 @@ Total: about 72 pw including the sandbox. Sequence: MT-0 → MT-1 → MT-2 → M
 | Header spoofing or SSRF lets one tenant act in another. | One host resolver, pinned proxy trust, SSRF split, proxyAuth shared secret, controls 1, 2, 6, 7. |
 | One tenant's failure stops all. | Quarantine instead of process exit, process-level migration settings, per-tenant health. |
 | Root backup or restore touches tenants. | Tenants beside `contents/`, tenant-scoped import allowlist. |
-| Partners cannot onboard or bill. | Wildcard hosts, templates, inherited models, partner usage report, licence decision. |
+| Partners cannot onboard or bill. | Wildcard hosts, templates, inherited models, partner usage report. |
 | Filesystem limits with many tenants. | Single host by decision, lazy tenant load and eviction with leases, sharding across installations, interfaces ready for a database later. |
 
 ---
@@ -611,4 +611,3 @@ Total: about 72 pw including the sandbox. Sequence: MT-0 → MT-1 → MT-2 → M
 | UX, security | A delegated session ran a child's React page with the partner's session. | Section 10.3: child host only. |
 | UI | Tenant admins opened process pages from the command palette and got 403. | Section 14 visibility. |
 | PM | Partners could not bill or onboard customers fast enough. | R12, R13, section 5.3, section 13. |
-| PM | White-label clashed with the licence. | Section 13, D2. |
