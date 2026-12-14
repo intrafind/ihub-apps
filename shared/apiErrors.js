@@ -545,8 +545,24 @@ export const EMBED_AUTH_ERROR_CODES = Object.freeze({
   EMBED_CODE_INVALID: 400
 });
 
+/**
+ * Why a sub-agent was not started (`server/services/delegation/`). The `delegate`
+ * tool returns the code to the model as a result it can read; the turn goes on.
+ */
+export const DELEGATION_ERROR_CODES = Object.freeze({
+  /** A sub-agent asked for a sub-agent of its own: runs nest one level deep. */
+  DELEGATION_DEPTH_EXCEEDED: 400,
+  /** The run started as many sub-agents as it may, or the user has as many working as allowed. */
+  DELEGATION_LIMIT_REACHED: 429,
+  /** The brief names a file the run's user may not read. */
+  DELEGATION_FILE_NOT_ALLOWED: 403,
+  /** The brief is too short, or repeats an earlier brief of the same run. */
+  DELEGATION_BRIEF_REJECTED: 400
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
+  ...DELEGATION_ERROR_CODES,
   ...EMBED_AUTH_ERROR_CODES,
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,

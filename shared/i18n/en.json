@@ -14355,7 +14355,11 @@
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
     "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",
-    "RUN_AGAIN_NOT_AVAILABLE": "There is nothing to run again for this answer, or what to do about it was decided already."
+    "RUN_AGAIN_NOT_AVAILABLE": "There is nothing to run again for this answer, or what to do about it was decided already.",
+    "DELEGATION_DEPTH_EXCEEDED": "A sub-agent cannot start a sub-agent of its own.",
+    "DELEGATION_LIMIT_REACHED": "No more sub-agents can start now. The answer goes on without one.",
+    "DELEGATION_FILE_NOT_ALLOWED": "A sub-agent was not started: you cannot read one of the files it was given.",
+    "DELEGATION_BRIEF_REJECTED": "A sub-agent was not started: its task was too short or repeated an earlier one."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

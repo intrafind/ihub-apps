@@ -36,6 +36,8 @@ import {
   sameArgs
 } from '../loop/seams/approvalSeam.js';
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
+import { isDelegateTool } from '../delegation/delegateToolIds.js';
+import { childRunIdOf, titleOfTask } from '../delegation/childRunIds.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
 import {
   chunkHasReasoning,
@@ -485,6 +487,17 @@ export function chatToolSeam({
         // A call that runs side by side with others: its batch and its place
         // in the model's order, decided by the loop (`AgentLoop._executeOne`).
         ...(info.sideBySide || {}),
+        // A `delegate` call: the sub-agent it starts, by the run id the call
+        // gives it (`delegation/childRun.js`).
+        ...(isDelegateTool(info.toolDef) && ctx.runId
+          ? {
+              child: {
+                runId: childRunIdOf(ctx.runId, callIdOf(info)),
+                title: titleOfTask(info.args?.task),
+                state: 'running'
+              }
+            }
+          : {}),
         ...(mcp
           ? {
               mcpApp: {

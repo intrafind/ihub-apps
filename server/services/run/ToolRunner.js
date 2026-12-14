@@ -54,6 +54,7 @@ import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import { isRunContext, markRunTainted } from './RunContext.js';
+import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 
 const COMPONENT = 'ToolRunner';
 
@@ -434,6 +435,10 @@ export class ToolRunner {
     if (typeof context.onMcpAppResult === 'function') {
       options.onMcpAppResult = context.onMcpAppResult;
     }
+    // The run the call belongs to, for the tool that starts a run of its own
+    // (`delegate`). An option, never a parameter: no argument can set it, and
+    // no other tool gets it.
+    if (run !== null && toolId === DELEGATE_TOOL_ID) options.run = run;
     if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
     try {
       return await this.runTool(toolId, params, options);

@@ -17,7 +17,9 @@ import {
   RUN_KINDS,
   ACTIVITY_ORIGINS,
   PENDING_MESSAGE_KINDS,
-  STEER_DROP_REASONS
+  STEER_DROP_REASONS,
+  TOOL_ROW_KINDS,
+  CHILD_RUN_STATES
 } from '../../../../shared/runEvents.js';
 import {
   usageSchema,
@@ -309,8 +311,11 @@ export const toolStartedData = z.object({
   title: z.string().optional(),
   /** The integration, MCP server or remote agent the call ran against ("Munich AD"). */
   integration: z.string().optional(),
-  /** The row the chat draws (server `utils/toolDisplay`): a search, a page/document read or a plain call. */
-  activityKind: z.enum(['search', 'fetch', 'tool']).optional(),
+  /**
+   * The row the chat draws (server `utils/toolDisplay`): a search, a
+   * page/document read, a sub-agent at work (`delegate`) or a plain call.
+   */
+  activityKind: z.enum(TOOL_ROW_KINDS).optional(),
   /**
    * Where the call looked, in the footer's vocabulary (server `utils/toolDisplay`:
    * `activityOriginOf`); absent when the server cannot place the call. Never
@@ -329,7 +334,18 @@ export const toolStartedData = z.object({
    */
   parallelGroup: z.number().int().nonnegative().optional(),
   callIndex: z.number().int().nonnegative().optional(),
-  mcpApp: mcpAppRefSchema.optional()
+  mcpApp: mcpAppRefSchema.optional(),
+  /**
+   * A `delegate` call: the sub-agent it starts, by the run id the call gives
+   * it (`delegation/childRunIds.js`), a short title of its task and its state.
+   */
+  child: z
+    .object({
+      runId: z.string(),
+      title: z.string(),
+      state: z.enum(CHILD_RUN_STATES)
+    })
+    .optional()
 });
 
 export const toolProgressData = z.object({
