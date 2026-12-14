@@ -102,7 +102,7 @@ export async function buildChatResume({ chatId, runId, afterLedgerSeq = 0 }) {
   const questions = [
     ...openQuestionFrames(chatId, runId),
     ...openChildInteractionFrames(chatId, runId)
-  ].map(clientEnvelope);
+  ].map(frame => clientEnvelope(frame));
   return { frames: [...ledger, ...partial, ...questions], upTo, truncated };
 }
 
