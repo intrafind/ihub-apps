@@ -215,15 +215,18 @@ describe('withFileLock', () => {
     const holder = withFileLock(
       lockPath,
       async () => {
-        await sleep(700); // several times staleMs
+        await sleep(1400); // over twice staleMs
         sectionDone = true;
       },
-      { staleMs: 150 }
+      // Renewed every 50 ms against a 600 ms TTL: a heartbeat may come over
+      // half a second late on a loaded runner before the lease ages out (#4055).
+      { staleMs: 600, renewMs: 50 }
     );
     await sleep(30);
-    // Contend on the file as another process would (see the test above).
+    // Contend on the file as another process would (see the test above). The
+    // waiter looks for longer than the TTL, so an unrenewed lease would be taken.
     await assert.rejects(
-      acquireLease(lockPath, 'waiter', { ttlMs: 150, waitMs: 450, pollMs: 10, name: 'w' }).then(
+      acquireLease(lockPath, 'waiter', { ttlMs: 600, waitMs: 1000, pollMs: 10, name: 'w' }).then(
         () => {
           entered = true;
         }
@@ -340,8 +343,18 @@ describe('withFileLock: callers in one process', () => {
   it('a caller that gives up in the local line does not break it', async () => {
     const lockPath = lockPathFor();
     let releaseHolder;
-    const holder = withFileLock(lockPath, () => new Promise(r => (releaseHolder = r)));
-    await sleep(10);
+    let holderEntered;
+    const entered = new Promise(resolve => (holderEntered = resolve));
+    const holder = withFileLock(
+      lockPath,
+      () =>
+        new Promise(resolve => {
+          releaseHolder = resolve;
+          holderEntered();
+        })
+    );
+    // Wait for the holder to be inside its section, not for a fixed time (#4055).
+    await entered;
     const quitter = withFileLock(lockPath, async () => 'never', { timeoutMs: 20 });
     const patient = withFileLock(lockPath, async () => 'ran');
     await assert.rejects(quitter, err => err.code === 'LOCK_TIMEOUT');
@@ -430,10 +443,37 @@ describe('withFileLock: release', () => {
 
   it('a refresh makes the lease young again', async () => {
     const lockPath = lockPathFor();
-    // Renewed every 20 ms: a 120 ms hold ends within 50 ms (a third) of a refresh.
-    const seen = await recording(() =>
-      withFileLock(lockPath, () => sleep(120), { staleMs: 150, renewMs: 20 })
-    );
+    const staleMs = 600;
+    // Hold the lease past a third of its TTL, so that without a refresh the
+    // release would take the claim. Then wait until a refresh is seen on the
+    // file, and release: a third of the TTL (200 ms) is left as margin for a
+    // slow runner, instead of the timer having to fire on time (#4055).
+    const writtenAt = async () => {
+      try {
+        return Date.parse(JSON.parse(await fs.readFile(lockPath, 'utf8')).at);
+      } catch {
+        return NaN; // a refresh caught mid-write
+      }
+    };
+    /** Poll the lease until `test` accepts its time; fail after 5 s. */
+    const waitForWrite = async (what, test) => {
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const at = await writtenAt();
+        if (test(at)) return at;
+        assert.ok(Date.now() < deadline, `no ${what} reached the lease file`);
+        await sleep(5);
+      }
+    };
+    const section = async () => {
+      const acquiredAt = await waitForWrite('first write', Number.isFinite);
+      await sleep(staleMs / 3 + 20);
+      const refreshedAt = await waitForWrite('refresh', at => at >= acquiredAt + staleMs / 3);
+      // Refreshes never overlap, so once the next one is on the file, the
+      // holder has finished recording the one seen above.
+      await waitForWrite('second refresh', at => at > refreshedAt);
+    };
+    const seen = await recording(() => withFileLock(lockPath, section, { staleMs, renewMs: 20 }));
     assert.equal(seen.claims, 0);
     assert.equal(fsSync.existsSync(lockPath), false);
   });
