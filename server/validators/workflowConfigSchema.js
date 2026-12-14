@@ -636,8 +636,28 @@ const baseWorkflowConfigSchema = z.object({
     .optional()
 });
 
+/**
+ * A workflow of the new engine (#3788, #3774): `schemaVersion: 2` and a list
+ * of steps instead of nodes and edges. The two formats cannot be mixed: a
+ * version 2 file with `nodes` or `edges` is refused. The step kinds are
+ * defined in the next pull request; until then the list is empty.
+ */
+const v2WorkflowConfigSchema = baseWorkflowConfigSchema
+  .omit({ nodes: true, edges: true })
+  .extend({
+    /** The format of the file: 2 is the new engine. Absent means a legacy workflow. */
+    schemaVersion: z.literal(2),
+    /** The steps of the workflow. */
+    steps: z.array(z.never()).max(0, 'Workflow steps are not defined yet')
+  })
+  .strict();
+
 // Export known workflow keys from base schema before adding refinements
-export const knownWorkflowKeys = Object.keys(baseWorkflowConfigSchema.shape);
+export const knownWorkflowKeys = [
+  ...Object.keys(baseWorkflowConfigSchema.shape),
+  'schemaVersion',
+  'steps'
+];
 
 // ============================================================================
 // Schema Refinements
@@ -652,7 +672,11 @@ export const knownWorkflowKeys = Object.keys(baseWorkflowConfigSchema.shape);
  * 3. All edge source/target references are valid node IDs
  * 4. No orphan nodes (every node except start must have an incoming edge)
  */
-export const workflowConfigSchema = baseWorkflowConfigSchema
+const legacyWorkflowConfigSchema = baseWorkflowConfigSchema
+  .extend({
+    /** A legacy workflow has no `schemaVersion`. */
+    schemaVersion: z.undefined().optional()
+  })
   .strict()
   .refine(
     data => {
@@ -795,3 +819,13 @@ export const workflowConfigSchema = baseWorkflowConfigSchema
       path: ['edges']
     }
   );
+
+/**
+ * A stored workflow: a legacy one (no `schemaVersion`, nodes and edges) or one
+ * of the new engine (`schemaVersion: 2`, steps). `schemaVersion` decides
+ * which engine runs it (`services/workflow/startWorkflow.js`).
+ */
+export const workflowConfigSchema = z.discriminatedUnion('schemaVersion', [
+  legacyWorkflowConfigSchema,
+  v2WorkflowConfigSchema
+]);

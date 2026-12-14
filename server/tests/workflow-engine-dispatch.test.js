@@ -1,0 +1,480 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The dispatch between the two workflow engines (#3788 PR 0, #3784):
+ *
+ * - a workflow with `schemaVersion: 2` starts on the new engine, any other on
+ *   the legacy engine, and nothing in a request or in the start data selects
+ *   the engine;
+ * - afterwards the `engine` field of the stored state picks the engine;
+ * - the empty new engine records an execution with `engine: 'v2'` and ends it
+ *   at once, without a definition in its start data;
+ * - executions of both engines coexist in one state storage: retention, the
+ *   orphan sweep, boot recovery and cancel act on each correctly;
+ * - no code outside `startWorkflow.js` starts an engine.
+ */
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
+import {
+  WorkflowStateRepository,
+  workflowStateOwnerId
+} from '../services/workflow/WorkflowStateRepository.js';
+import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
+import { RunSummaryRepository } from '../services/runtime/RunSummaryRepository.js';
+import { sweepWorkflowStates } from '../services/workflow/workflowRetention.js';
+import { sweepOrphanedExecutions } from '../services/workflow/orphanSweeper.js';
+import { resumeInterruptedRuns } from '../services/workflow/resumeManager.js';
+import {
+  ENGINE_V2,
+  WorkflowEngineV2,
+  isV2State,
+  isV2Workflow
+} from '../services/workflow/v2/engine.js';
+import {
+  engineForExecution,
+  engineForState,
+  engineForWorkflow,
+  engineKindOf,
+  startWorkflow
+} from '../services/workflow/startWorkflow.js';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const OWNER = 'ada';
+
+const LEGACY_WORKFLOW = Object.freeze({
+  id: 'legacy-wf',
+  name: { en: 'Legacy' },
+  nodes: [
+    { id: 'start', type: 'start' },
+    { id: 'end', type: 'end' }
+  ],
+  edges: [{ id: 'e1', source: 'start', target: 'end' }]
+});
+const V2_WORKFLOW = Object.freeze({
+  id: 'new-wf',
+  name: { en: 'New' },
+  schemaVersion: 2,
+  steps: []
+});
+
+/** A fake engine that records what it was asked. */
+function fakeEngine(name) {
+  const calls = [];
+  return {
+    name,
+    calls,
+    start: async (workflow, data, options) => {
+      calls.push({ op: 'start', workflow, data, options });
+      return { executionId: `${name}-exec`, status: 'pending' };
+    },
+    getState: async () => null,
+    cancelAnywhere: async (id, reason) => {
+      calls.push({ op: 'cancelAnywhere', id, reason });
+      return { executionId: id, status: 'cancelled' };
+    }
+  };
+}
+
+/** A ledger and an event sink that record instead of writing. */
+function recorders() {
+  const events = [];
+  const ledger = [];
+  const registry = [];
+  return {
+    events,
+    ledger,
+    registry,
+    deps: {
+      events: { emit: (_channel, payload) => events.push(payload) },
+      ledger: {
+        startRun: async run => ledger.push({ op: 'start', run }),
+        endRun: (runId, end) => ledger.push({ op: 'end', runId, end })
+      },
+      registry: () => ({
+        updateStatus: (id, status) => registry.push({ id, status })
+      })
+    }
+  };
+}
+
+/** A state manager over a scratch filesystem store; removed after `fn`. */
+async function withStore(fn) {
+  const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-wf-dispatch-'));
+  const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+  await provider.initialize();
+  const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+  const repository = new WorkflowStateRepository({
+    documents: provider.documents,
+    locks: provider.locks,
+    logger: quiet
+  });
+  const runSummaries = new RunSummaryRepository({
+    documents: provider.documents,
+    locks: provider.locks,
+    logger: quiet
+  });
+  const stateManager = new StateManager({ repository });
+  try {
+    await fn({ repository, runSummaries, stateManager });
+  } finally {
+    await provider.shutdown();
+    await fsp.rm(baseDir, { recursive: true, force: true });
+  }
+}
+
+/** A stored execution state as the legacy engine writes it. */
+function legacyState(executionId, status, overrides = {}) {
+  const now = new Date().toISOString();
+  return {
+    executionId,
+    workflowId: LEGACY_WORKFLOW.id,
+    status,
+    currentNodes: [],
+    completedNodes: [],
+    failedNodes: [],
+    data: { _workflow: { startedBy: OWNER } },
+    history: [],
+    checkpoints: [],
+    errors: [],
+    createdAt: now,
+    updatedAt: now,
+    startedAt: now,
+    completedAt: status === WorkflowStatus.RUNNING ? null : now,
+    ...overrides
+  };
+}
+
+/** Run the deferred end of a start now. */
+const runNow = fn => fn();
+
+describe('which engine runs a workflow', () => {
+  it('runs schemaVersion 2 on the new engine and everything else on the legacy engine', () => {
+    assert.equal(engineKindOf(V2_WORKFLOW), 'v2');
+    assert.equal(engineKindOf(LEGACY_WORKFLOW), 'legacy');
+    assert.equal(engineKindOf({ ...LEGACY_WORKFLOW, schemaVersion: '2' }), 'legacy');
+    assert.equal(engineKindOf({ ...LEGACY_WORKFLOW, schemaVersion: 1 }), 'legacy');
+    assert.equal(engineKindOf(null), 'legacy');
+    assert.equal(isV2Workflow(V2_WORKFLOW), true);
+  });
+
+  it('picks the engine of an execution from the engine field of its state', () => {
+    const engines = { legacy: fakeEngine('legacy'), v2: fakeEngine('v2') };
+    assert.equal(engineForState({ engine: ENGINE_V2 }, engines), engines.v2);
+    assert.equal(engineForState({}, engines), engines.legacy);
+    assert.equal(engineForState(null, engines), engines.legacy);
+    assert.equal(engineForState({ engine: 'legacy' }, engines), engines.legacy);
+    assert.equal(engineForWorkflow(V2_WORKFLOW, engines), engines.v2);
+    assert.equal(isV2State({ engine: ENGINE_V2 }), true);
+  });
+
+  it('starts each workflow on its engine; options and start data do not choose', async () => {
+    const engines = { legacy: fakeEngine('legacy'), v2: fakeEngine('v2') };
+    await startWorkflow(V2_WORKFLOW, { input: 'x' }, { user: { id: OWNER } }, engines);
+    await startWorkflow(
+      LEGACY_WORKFLOW,
+      { schemaVersion: 2, engine: ENGINE_V2 },
+      { engine: ENGINE_V2, schemaVersion: 2 },
+      engines
+    );
+    assert.deepEqual(
+      engines.v2.calls.map(c => c.workflow.id),
+      [V2_WORKFLOW.id]
+    );
+    assert.deepEqual(
+      engines.legacy.calls.map(c => c.workflow.id),
+      [LEGACY_WORKFLOW.id]
+    );
+  });
+
+  it('asks the stored state which engine an execution belongs to', async () => {
+    const engines = { legacy: fakeEngine('legacy'), v2: fakeEngine('v2') };
+    engines.legacy.getState = async id => (id === 'new' ? { engine: ENGINE_V2 } : { status: 'x' });
+    assert.equal(await engineForExecution('new', engines), engines.v2);
+    assert.equal(await engineForExecution('old', engines), engines.legacy);
+  });
+});
+
+describe('the empty new engine', () => {
+  it('records an execution with engine v2 and ends it at once', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const { events, ledger, registry, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+
+      const started = await engine.start(
+        V2_WORKFLOW,
+        { input: 'hello', _workflowDefinition: { nodes: ['smuggled'] }, _chatId: 'claimed' },
+        { user: { id: OWNER } }
+      );
+      assert.equal(started.engine, ENGINE_V2);
+      assert.equal(started.status, WorkflowStatus.RUNNING);
+      assert.equal(started.data.input, 'hello');
+      assert.equal('_workflowDefinition' in started.data, false);
+      assert.equal('_chatId' in started.data, false);
+      assert.equal(started.data._workflow.startedBy, OWNER);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start']
+      );
+
+      await finish();
+      const stored = await repository.read(started.executionId);
+      assert.equal(stored.engine, ENGINE_V2);
+      assert.equal(stored.status, WorkflowStatus.COMPLETED);
+      assert.equal(workflowStateOwnerId(stored), OWNER);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start', 'workflow.complete']
+      );
+      assert.equal(events[1].chatId, started.executionId);
+      assert.deepEqual(registry, [{ id: started.executionId, status: WorkflowStatus.COMPLETED }]);
+      assert.deepEqual(
+        ledger.map(entry => entry.op),
+        ['start', 'end']
+      );
+      assert.equal(ledger[0].run.runId, started.executionId);
+      assert.equal(ledger[0].run.kind, 'workflow');
+    });
+  });
+
+  it('refuses a legacy workflow and an unsafe execution id', async () => {
+    await withStore(async ({ stateManager }) => {
+      const engine = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
+      await assert.rejects(engine.start(LEGACY_WORKFLOW), { code: 'WORKFLOW_ENGINE_MISMATCH' });
+      await assert.rejects(engine.start(V2_WORKFLOW, {}, { executionId: '../x' }), {
+        code: 'INVALID_EXECUTION_ID'
+      });
+    });
+  });
+
+  it('keeps the chat refs the server gives', async () => {
+    await withStore(async ({ stateManager }) => {
+      const { ledger, deps } = recorders();
+      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: () => {} });
+      const state = await engine.start(
+        V2_WORKFLOW,
+        {},
+        { user: { id: OWNER }, executionId: 'run-1', chat: { chatId: 'chat-1', appId: 'app-1' } }
+      );
+      assert.equal(state.executionId, 'run-1');
+      assert.equal(state.data._chatId, 'chat-1');
+      assert.equal(state.data._appId, 'app-1');
+      assert.deepEqual(ledger[0].run.trigger, { type: 'tool', source: 'chat' });
+      assert.equal(ledger[0].run.refs.chatId, 'chat-1');
+    });
+  });
+
+  it('cancels an execution that has not ended and leaves an ended one alone', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+
+      const cancelled = await engine.cancelAnywhere(executionId, 'user_cancelled');
+      assert.equal(cancelled.status, WorkflowStatus.CANCELLED);
+      await finish();
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.CANCELLED);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start', 'workflow.cancelled']
+      );
+
+      const again = await engine.cancel(executionId);
+      assert.equal(again.status, WorkflowStatus.CANCELLED);
+      await assert.rejects(engine.cancel('wf-exec-missing'), { code: 'EXECUTION_NOT_FOUND' });
+      await assert.rejects(engine.resumeFromTerminated(executionId), { code: 'NO_RESUME_POINT' });
+    });
+  });
+
+  it('refuses to delete an execution it still has to end', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        ...recorders().deps,
+        defer: fn => (finish = fn)
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      await assert.rejects(engine.deleteExecution(executionId), { code: 'EXECUTION_ACTIVE' });
+      await finish();
+      await engine.deleteExecution(executionId);
+      assert.equal(await repository.read(executionId), null);
+    });
+  });
+});
+
+describe('executions of both engines coexist', () => {
+  it('routes cancel to the engine that started each execution', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const legacy = fakeEngine('legacy');
+      legacy.getState = id => stateManager.get(id);
+      const v2 = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: () => {} });
+      const engines = { legacy, v2 };
+
+      await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
+        ownerId: OWNER
+      });
+      const { executionId } = await startWorkflow(
+        V2_WORKFLOW,
+        {},
+        { user: { id: OWNER } },
+        engines
+      );
+
+      for (const id of ['wf-exec-old', executionId]) {
+        await (await engineForExecution(id, engines)).cancelAnywhere(id, 'user_cancelled');
+      }
+      assert.deepEqual(legacy.calls, [
+        { op: 'cancelAnywhere', id: 'wf-exec-old', reason: 'user_cancelled' }
+      ]);
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.CANCELLED);
+    });
+  });
+
+  it('retention removes old ended executions of both engines and keeps a paused one', async () => {
+    await withStore(async ({ repository, runSummaries, stateManager }) => {
+      let ending = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        ...recorders().deps,
+        defer: fn => (ending = fn())
+      });
+      const { executionId: newId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      await ending;
+      await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.COMPLETED), {
+        ownerId: OWNER
+      });
+      await repository.write(
+        'wf-exec-paused',
+        legacyState('wf-exec-paused', WorkflowStatus.PAUSED),
+        { ownerId: OWNER }
+      );
+
+      const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+      await sweepWorkflowStates({
+        repository,
+        runSummaries,
+        retentionDays: 1,
+        now: () => Date.now() + 2 * DAY_MS,
+        logger: quiet
+      });
+      assert.equal(await repository.read(newId), null);
+      assert.equal(await repository.read('wf-exec-old'), null);
+      assert.notEqual(await repository.read('wf-exec-paused'), null);
+    });
+  });
+
+  it('the orphan sweep fails a stuck execution of either engine', async () => {
+    await withStore(async ({ repository }) => {
+      await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
+        ownerId: OWNER
+      });
+      await repository.write(
+        'wf-exec-new',
+        legacyState('wf-exec-new', WorkflowStatus.RUNNING, { engine: ENGINE_V2 }),
+        { ownerId: OWNER }
+      );
+      await sweepOrphanedExecutions({
+        requireSchedulerOwner: false,
+        repository,
+        heldByAnotherWorker: () => false
+      });
+      const old = await repository.read('wf-exec-old');
+      const fresh = await repository.read('wf-exec-new');
+      assert.equal(old.status, WorkflowStatus.FAILED);
+      assert.equal(fresh.status, WorkflowStatus.FAILED);
+      assert.equal(fresh.engine, ENGINE_V2, 'the sweep keeps the engine field');
+    });
+  });
+
+  it('boot recovery resumes each interrupted execution on its own engine', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
+        ownerId: OWNER
+      });
+      await repository.write(
+        'wf-exec-new',
+        legacyState('wf-exec-new', WorkflowStatus.RUNNING, {
+          workflowId: V2_WORKFLOW.id,
+          engine: ENGINE_V2
+        }),
+        { ownerId: OWNER }
+      );
+      const resumedOnLegacy = [];
+      const legacy = {
+        getState: id => stateManager.get(id),
+        resumeFromCheckpoint: async (_definition, id) => resumedOnLegacy.push(id)
+      };
+      const v2 = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
+      // As `startup/worker.js` wires it.
+      const resumingEngine = {
+        resumeFromCheckpoint: async (definition, id, options) =>
+          engineForState(await legacy.getState(id), { legacy, v2 }).resumeFromCheckpoint(
+            definition,
+            id,
+            options
+          )
+      };
+      const result = await resumeInterruptedRuns({
+        engine: resumingEngine,
+        resolveDefinition: async state =>
+          isV2State(state)
+            ? { definition: { id: state.workflowId, schemaVersion: 2 } }
+            : { definition: LEGACY_WORKFLOW },
+        requireSchedulerOwner: false,
+        repository,
+        heldByAnotherWorker: () => false
+      });
+      assert.deepEqual([...result.resumed].sort(), ['wf-exec-new', 'wf-exec-old']);
+      assert.deepEqual(resumedOnLegacy, ['wf-exec-old']);
+      assert.equal((await repository.read('wf-exec-new')).status, WorkflowStatus.COMPLETED);
+    });
+  });
+});
+
+describe('one start function', () => {
+  /** Source files under server/ that hold code (tests and dependencies excluded). */
+  function serverSources() {
+    const root = path.join(REPO_ROOT, 'server');
+    const skip = new Set(['node_modules', 'tests', 'public', 'defaults', 'migrations']);
+    const files = [];
+    const walk = dir => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (skip.has(entry.name)) continue;
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.js')) files.push(full);
+      }
+    };
+    walk(root);
+    return files;
+  }
+
+  it('no code outside startWorkflow.js calls engine.start(', () => {
+    const allowed = new Set(['server/services/workflow/startWorkflow.js']);
+    const offenders = [];
+    for (const file of serverSources()) {
+      const relative = path.relative(REPO_ROOT, file).split(path.sep).join('/');
+      if (allowed.has(relative)) continue;
+      const lines = fs.readFileSync(file, 'utf8').split('\n');
+      lines.forEach((line, index) => {
+        const code = line.trim();
+        // Doc comments show usage; they are not calls.
+        if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) return;
+        if (/[Ee]ngine(V2)?(\(\))?\s*\.start\(/.test(code)) {
+          offenders.push(`${relative}:${index + 1}`);
+        }
+      });
+    }
+    assert.deepEqual(offenders, [], 'Start a workflow through startWorkflow() (startWorkflow.js)');
+  });
+});

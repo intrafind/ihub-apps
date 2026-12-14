@@ -14,7 +14,7 @@
  * @module tools/workflowRunner
  */
 
-import { getWorkflowEngine } from '../services/workflow/WorkflowEngine.js';
+import { engineForWorkflow, startWorkflow } from '../services/workflow/startWorkflow.js';
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
@@ -362,13 +362,15 @@ export default async function workflowRunner(params = {}) {
   }
 
   // 4. Start workflow
-  const engine = getWorkflowEngine();
+  // The engine the workflow is written for (startWorkflow.js); it is kept for
+  // the cancel below and for the chat's stop.
+  const engine = engineForWorkflow(workflow);
   let state;
   try {
     // A chat-launched workflow is the run the chat stream announced: the
     // execution adopts that run id so its ledger, interactions and answer
     // endpoint all key off one id.
-    state = await engine.start(workflow, initialData, {
+    state = await startWorkflow(workflow, initialData, {
       user,
       checkpointOnNode: true,
       ...(isValidRunId(chatRunId) ? { executionId: chatRunId } : {}),

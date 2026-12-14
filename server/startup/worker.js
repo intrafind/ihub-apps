@@ -475,6 +475,7 @@ async function recoverWorkflowsAndStartScheduler() {
       await import('../routes/workflow/workflowRoutes.js');
     const { getTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');
     const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
+    const { engineForState } = await import('../services/workflow/startWorkflow.js');
     const { resumeInterruptedRuns } = await import('../services/workflow/resumeManager.js');
     const { sweepOrphanedExecutions } = await import('../services/workflow/orphanSweeper.js');
     const { cancelAgentFactoryExecutions, isAgentFactoryExecution } =
@@ -515,6 +516,11 @@ async function recoverWorkflowsAndStartScheduler() {
     // resumed, also when its cancellation above failed.
     const resolveDefinition = async state => {
       if (isAgentFactoryExecution(state)) return null;
+      // An execution of the new engine continues on the definition it keeps
+      // itself (#3788): the file is not read for it, the marker only says so.
+      if (engineForState(state, { legacy: engine }) !== engine) {
+        return { definition: { id: state.workflowId, schemaVersion: 2 }, options: {} };
+      }
       const workflows = await loadWorkflows(false);
       const definition = findByIdCaseInsensitive(workflows, state.workflowId);
       if (!definition) return null;
@@ -528,7 +534,17 @@ async function recoverWorkflowsAndStartScheduler() {
     };
 
     try {
-      const resumeResult = await resumeInterruptedRuns({ engine, resolveDefinition });
+      // Each run resumes on the engine that started it (startWorkflow.js).
+      const resumingEngine = {
+        resumeFromCheckpoint: async (definition, executionId, options) =>
+          engineForState(await engine.getState(executionId), {
+            legacy: engine
+          }).resumeFromCheckpoint(definition, executionId, options)
+      };
+      const resumeResult = await resumeInterruptedRuns({
+        engine: resumingEngine,
+        resolveDefinition
+      });
       if (resumeResult.resumed.length > 0) {
         logger.info({
           component: 'Server',

@@ -15,6 +15,22 @@ Default example workflows ship in `server/defaults/workflows/` and are copied in
 
 **Saving is all there is.** A saved workflow is the one that runs; there is no separate publish step.
 
+## Which engine runs a workflow
+
+Two workflow engines run side by side while the new workflow steps are built. The file decides which one runs a workflow:
+
+| The workflow file | Engine | What runs |
+| --- | --- | --- |
+| has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
+| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the new steps; for now the list of steps must be empty and the run ends at once |
+
+- A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges` is refused when you save it, and so is any other `schemaVersion`.
+- The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
+- Every later action on a run (cancel, restart, delete, recovery after a server restart) goes to the engine that started it. The execution record says which one in `engine` (`legacy` or `v2`).
+- Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
+
+The steps of the new engine are described as they arrive.
+
 ## Loop containers (iterate over results)
 
 A `loop` node repeats a body of nodes. Since the introduction of visual loop containers, the loop body can be built directly on the canvas: the loop node is rendered as a resizable container, and any node dragged inside it becomes part of the loop body.

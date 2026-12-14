@@ -27,6 +27,11 @@ import { aiAcknowledgementRequired } from '../../middleware/aiAcknowledgementReq
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { getWorkflowEngine } from '../../services/workflow/WorkflowEngine.js';
+import {
+  engineForExecution,
+  engineKindOf,
+  startWorkflow
+} from '../../services/workflow/startWorkflow.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
 import {
@@ -359,10 +364,14 @@ export async function markInterruptedExecutionsFailed({
  * @param {Express} app - Express application instance
  * @param {Object} deps - Dependencies and configuration
  * @param {string} deps.basePath - Base path for API routes
- * @param {WorkflowEngine} deps.workflowEngine - Optional custom workflow engine instance
+ * @param {WorkflowEngine} deps.workflowEngine - Optional custom legacy workflow engine instance
+ * @param {Object} deps.workflowEngineV2 - Optional custom new workflow engine instance
  */
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
+  // Which engine runs an execution: from the workflow's `schemaVersion` at
+  // start, from the execution's `engine` field afterwards (startWorkflow.js).
+  const engines = { legacy: workflowEngine, v2: deps.workflowEngineV2 };
 
   // ============================================================================
   // Workflow Definition Endpoints
@@ -882,21 +891,24 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           throw error;
         }
 
-        // Store workflow definition in initial data for resume support
-        const enrichedInitialData = {
-          ...initialData,
-          _workflowDefinition: workflow
-        };
+        // The legacy engine resumes from the definition stored in the start
+        // data; the new engine never reads it (it keeps its own copy).
+        const enrichedInitialData =
+          engineKindOf(workflow) === 'legacy'
+            ? { ...initialData, _workflowDefinition: workflow }
+            : initialData;
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
         // not get to say which chat its execution belongs to.
         const { chat: _chat, ...requestOptions } =
           options && typeof options === 'object' ? options : {};
-        const state = await workflowEngine.start(workflow, enrichedInitialData, {
-          ...requestOptions,
-          user: req.user
-        });
+        const state = await startWorkflow(
+          workflow,
+          enrichedInitialData,
+          { ...requestOptions, user: req.user },
+          engines
+        );
 
         // Register with ExecutionRegistry for tracking
         const userId = req.user?.id || req.user?.username || 'anonymous';
@@ -995,6 +1007,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         executionId: state.executionId,
         workflowId: state.workflowId,
         workflowName,
+        // The engine that runs the execution: 'v2' for a version 2 workflow.
+        engine: state.engine === 'v2' ? 'v2' : 'legacy',
         status: state.status,
         currentNodes: state.currentNodes,
         completedNodes: state.completedNodes,
@@ -1174,7 +1188,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           );
         }
 
-        const state = await workflowEngine.resumeFromTerminated(executionId, {
+        const engine = await engineForExecution(executionId, engines);
+        const state = await engine.resumeFromTerminated(executionId, {
           user: req.user
         });
 
@@ -1261,7 +1276,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         await loadOwnedExecution(req, executionId);
 
         // The execution may run on another worker: the engine relays the cancel.
-        const state = await workflowEngine.cancelAnywhere(executionId, reason);
+        const engine = await engineForExecution(executionId, engines);
+        const state = await engine.cancelAnywhere(executionId, reason);
 
         logger.info('Workflow execution cancelled', {
           component: 'WorkflowRoutes',
@@ -1332,7 +1348,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       }
 
       try {
-        await workflowEngine.deleteExecution(executionId);
+        await (await engineForExecution(executionId, engines)).deleteExecution(executionId);
       } catch (error) {
         if (error.code === 'EXECUTION_ACTIVE') {
           throw new ServiceError('EXECUTION_ACTIVE', 'Cancel the workflow before deleting it.', {
