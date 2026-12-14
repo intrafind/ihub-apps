@@ -209,12 +209,21 @@ describe('a blocking sub-agent', () => {
 });
 
 describe('the delegate tool', () => {
-  const offered = async (appConfig, context = { user, chatId: 'chat-1' }) =>
+  const offered = async (appConfig, context = { user, chatId: 'chat-1', offersDelegation: true }) =>
     (await getToolsForApp(appConfig, 'en', context)).map(tool => tool.id);
 
   it('is offered to a chat of an app that delegates, and not without a chat', async () => {
     assert.ok((await offered(app)).includes('delegate'));
-    assert.ok(!(await offered(app, { user })).includes('delegate'));
+    assert.ok(!(await offered(app, { user, offersDelegation: true })).includes('delegate'));
+  });
+
+  it('is not offered to an MCP, A2A or scheduled run of the app, which has a chat id too', async () => {
+    // `RunService._runApp` mints an `agent:` chat id; only a person's chat
+    // turn (`chatTurnStart.js`) offers delegation.
+    assert.ok(
+      !(await offered(app, { user, chatId: 'agent:no-run:1a2b3c4d' })).includes('delegate')
+    );
+    assert.ok(!(await offered(app, { user, chatId: 'chat-1' })).includes('delegate'));
   });
 
   it('is not offered with the delegation level off, or with the feature off', async t => {
@@ -229,14 +238,22 @@ describe('the delegate tool', () => {
   });
 
   it('shows as a delegate row; a tool an admin named the same does not', async () => {
-    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
     const tool = tools.find(entry => entry.id === 'delegate');
     assert.equal(startedDisplayOf(tool).activityKind, 'delegate');
     assert.equal(startedDisplayOf({ id: 'delegate', name: 'x' }).activityKind, 'tool');
   });
 
   it('names the child it starts on tool/started, by the id the call gives it', async () => {
-    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
     const toolDef = tools.find(entry => entry.id === 'delegate');
     const frames = [];
     const seam = chatToolSeam({
@@ -273,7 +290,11 @@ describe('the delegate tool', () => {
         return { ok: true };
       }
     });
-    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const tools = await getToolsForApp(app, 'en', {
+      user,
+      chatId: 'chat-1',
+      offersDelegation: true
+    });
     const delegateDef = tools.find(entry => entry.id === 'delegate');
     const lookupDef = tools.find(entry => entry.id === 'lookup');
     const run = withToolGrant(createRunContext({ principal: user }), ['delegate', 'lookup'], {

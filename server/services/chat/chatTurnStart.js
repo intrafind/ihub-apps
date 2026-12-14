@@ -1428,6 +1428,9 @@ async function buildModelRequest(run) {
     principal: turn.user,
     request: {
       ...turn.requestOptions,
+      // Only a person's chat turn may hand work to sub-agents: an MCP, A2A
+      // or scheduled run of the app gets a chat id too, but no chat to report to.
+      offersDelegation: true,
       onKnowledgeRefresh: ({ total, done }) =>
         refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
           phase: KNOWLEDGE_REFRESH_PHASE,

@@ -432,7 +432,8 @@ class RequestBuilder {
     integrationScopes = null,
     attachedProjectIds = [],
     testProjectId = null,
-    resolvedApp = null
+    resolvedApp = null,
+    offersDelegation = false
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -774,7 +775,8 @@ class RequestBuilder {
         model,
         websearchEnabled,
         activeSkills,
-        chatContext
+        chatContext,
+        offersDelegation: offersDelegation === true
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,
