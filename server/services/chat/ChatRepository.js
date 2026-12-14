@@ -1411,9 +1411,8 @@ export class ChatRepository {
     parentChatId = null
   } = {}) {
     if (!this._usable(chatId, 'ensureChat') || !ownerId) return null;
-    if (parentChatId !== null && (!isPersistableChatId(parentChatId) || parentChatId === chatId)) {
-      return null;
-    }
+    const hasParent = typeof parentChatId === 'string' && parentChatId !== '';
+    if (hasParent && (!isPersistableChatId(parentChatId) || parentChatId === chatId)) return null;
     // Nearly every turn finds its chat: answer that from a plain read, without
     // the lock. The chat may change or go right after either way — the lock
     // only ever covered the read — and a turn whose chat was deleted meanwhile
@@ -1442,7 +1441,7 @@ export class ChatRepository {
           status: 'active',
           runIds: [],
           ...(temporary === true ? { temporary: true } : {}),
-          ...(parentChatId ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
+          ...(hasParent ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
           ...(origin && typeof origin === 'object' ? { origin: { ...origin } } : {}),
           ...(metadata && typeof metadata === 'object' ? { metadata: { ...metadata } } : {})
         },
@@ -1472,7 +1471,7 @@ export class ChatRepository {
     if (!isPersistableChatId(parentChatId) || parentChatId === chatId) return null;
     const parent = await this._withChatLock(parentChatId, async () => {
       const { chat: existing, etag } = await this._loadChat(parentChatId);
-      if (!existing || existing.ownerId !== String(ownerId) || isDelegateChat(existing)) {
+      if (existing?.ownerId !== String(ownerId) || isDelegateChat(existing)) {
         return null;
       }
       const recorded = Array.isArray(existing.delegateChatIds) ? existing.delegateChatIds : [];

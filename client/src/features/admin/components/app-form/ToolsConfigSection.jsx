@@ -86,10 +86,7 @@ function DelegationSelect({ delegation, onChange }) {
   const level = delegationLevelOf({ delegation });
   return (
     <div className="mt-6">
-      <label
-        htmlFor="app-delegation"
-        className="block text-sm font-medium text-gray-700 dark:text-gray-300"
-      >
+      <label htmlFor="app-delegation" className="block text-sm font-medium text-fg-secondary">
         {t('admin.apps.edit.delegation', 'Delegation to sub-agents')}
       </label>
       <select
@@ -109,7 +106,7 @@ function DelegationSelect({ delegation, onChange }) {
           {t('admin.apps.edit.delegationExtensive', 'Extensive: up to the sub-agent limits')}
         </option>
       </select>
-      <p id="app-delegation-help" className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+      <p id="app-delegation-help" className="mt-1 text-sm text-fg-muted">
         {t(
           'admin.apps.edit.delegationHelp',
           'A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent limits under Usage Reports → Limits & quotas → Run limits. Never more than those limits.'
