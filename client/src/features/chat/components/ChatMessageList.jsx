@@ -8,6 +8,7 @@ import RunAnnouncer from './RunAnnouncer';
 import { AnnounceLabelContext } from '../announceLabel';
 import Icon from '../../../shared/components/Icon';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
+import { linkedRunId } from '../utils/runLink';
 
 /**
  * Whether a user message carries an upload: its attachment views (derived from the
@@ -166,6 +167,23 @@ function MessageLog({
     prevMessageCountRef.current = messages.length;
   }, [messages, shouldAutoScroll]);
 
+  // A link from the Activity page names an answer by its run: `#run-<runId>`.
+  // Once that answer is on screen it is scrolled into view, once, and the list
+  // stops following the end of the chat, so the card under it stays in view.
+  const shownRunRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !chatContainerRef.current) return;
+    const runId = linkedRunId(window.location.hash);
+    if (!runId || shownRunRef.current === runId) return;
+    const target = Array.from(chatContainerRef.current.querySelectorAll('[data-run-id]')).find(
+      node => node.getAttribute('data-run-id') === runId
+    );
+    if (!target) return;
+    shownRunRef.current = runId;
+    setShouldAutoScroll(false);
+    requestAnimationFrame(() => target.scrollIntoView?.({ block: 'center' }));
+  }, [messages]);
+
   // Don't render anything if there are no messages
   if (messages.length === 0) {
     return null;
@@ -201,6 +219,15 @@ function MessageLog({
     }
   }
 
+  // Changes when the chat goes on (a message added) or the newest answer
+  // settles: a "needs attention" card further up reads its run again, so a
+  // choice made by writing a message, or a run again the new run refused,
+  // reaches the screen without a reload.
+  const lastMessage = displayedMessages[displayedMessages.length - 1];
+  const attentionRevision = `${displayedMessages.length}:${lastMessage.id}:${
+    lastMessage.loading ? 'busy' : 'settled'
+  }`;
+
   return (
     <div
       ref={observeContainer}
@@ -222,6 +249,7 @@ function MessageLog({
           key={message.id}
           data-message-role={message.role}
           data-message-id={message.id}
+          data-run-id={message.role === 'assistant' && message.runId ? message.runId : undefined}
           className="w-full max-w-3xl mx-auto rounded-lg motion-safe:transition-colors"
         >
           <div
@@ -262,6 +290,7 @@ function MessageLog({
                 defaultInsertActionId={defaultInsertActionId}
                 onInsertAction={onInsertAction}
                 isLatestAssistantMessage={index === lastAssistantIndex}
+                attentionRevision={attentionRevision}
                 canvasEnabled={canvasEnabled}
                 app={app}
                 models={models}

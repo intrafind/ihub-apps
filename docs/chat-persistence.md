@@ -916,7 +916,7 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 - A stored run that waits for its place is told on the chat's stream as
   `run/queued`; `run/started` follows when a server process starts it.
 - The app chat POST keeps its contract instead: a second message replaces the
-  running answer. With `platform.runs.chatJobs` off (the default, and always
+  running answer. With `platform.runs.chatJobs` off (set by an admin, and always
   with `chatOnRunService: false`) it does so as in v5.7.2: the new turn starts
   at once and the running one is stopped. With the switch on it stops the
   running answer, waits until it has ended (up to 15 seconds) and then starts
@@ -977,11 +977,14 @@ instead of `messages`, the app as `appId`, and optionally the sender's
 
 | Field | Meaning |
 | ----- | ------- |
-| `state` | `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`: the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
+| `state` | `queued`, `running`, `waiting`, `done`, `failed`, `cancelled`, or `needs_attention`: the run ended at a call whose outcome is unknown and its owner has not chosen yet ([Background Runs](background-runs.md)). Otherwise the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
 | `attempt` | How often the stored run was started (0 while it waits for its first start); 1 for any other run |
 | `parentRunId` | The run that started this one, or `null` |
 | `needs` | What the stored run waits for before it can go on (empty otherwise) |
-| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, …), or `null` while it has not |
+| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, `UNKNOWN_OUTCOME`, …), or `null` while it has not |
+| `stalled` | Present (`true`) only for a running stored run whose process missed two signs of life (`2 × platform.runs.heartbeatMs`); another process continues it after `takeoverMs` ([Background Runs](background-runs.md#a-server-process-that-stops-responding)) |
+| `cancelRequested` | Present (`true`) only when a stop was requested for a stored run that has not ended yet |
+| `attention` | Only for a run that stopped at a call whose outcome is unknown: one card per call, worded by the server (`code`, `labelKey`, `params`, `text`, `inFlight { toolTitle, target, at, args }`, `expectedAction`, `actions[]`, `resolution`). `args` as recorded for the owner, redacted for anyone else; `actions` for the owner only ([Background Runs](background-runs.md)) |
 
 A stored chat run that waits for its place has no ledger yet: it is read
 through its job by the chat's owner and an admin, as its run will be, with
@@ -1014,10 +1017,11 @@ Both chat routes start a turn the same way (the app chat POST with
    the claim. The first message of a new chat that is refused leaves no claim
    behind.
 3. **The run.**
-   - With `platform.runs.chatJobs` off (the default), the turn runs as an
-     **in-memory run** of the server process that took the request, as before:
+   - With `platform.runs.chatJobs` off (the rollback; the default is on), the
+     turn runs as an **in-memory run** of the server process that took the
+     request, as in v5.7.2:
      nothing is stored for it beyond the claim, and it ends with that process.
-   - With `platform.runs.chatJobs` on, the turn of a **kept chat** is a **stored
+   - With `platform.runs.chatJobs` on (the default), the turn of a **kept chat** is a **stored
      run** (`run-jobs`, kind `chat`, recipe `{ source: 'app', appId, chatId,
      messageId }`, ids only). The message is stored first, together with a
      **turn snapshot** (`turn` on the stored message: the model, style, output
@@ -1039,9 +1043,15 @@ Both chat routes start a turn the same way (the app chat POST with
      MCP App views reported, and an app that offers a legacy `workflow_*`
      tool. The OpenAI-compatible API, MCP and A2A never start stored chat runs.
    - A stored run is resumable only while the run ledger records
-     (`RunLog.isEnabled()`); the server says so at start. Resuming a turn after
-     a restart is not part of this version: a turn interrupted by a restart
-     ends as before.
+     (`RunLog.isEnabled()`); the server says so at start. A resumable turn
+     interrupted by a restart **continues** in the next server process, from
+     its journal: the chat shows one answer, with a "Continued at {time}
+     after the server restarted" marker (stored with the answer, so it shows
+     after a reload too), and an action that may have changed something and
+     was in flight is never repeated (the turn ends and says so). See
+     [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
+     At a shutdown the turn is put back for the next process instead of
+     ending.
 
 The switch rules are in [Platform configuration](platform.md#run-limits-and-switches).
 
@@ -1241,7 +1251,8 @@ Every removal is the same cascade `DELETE /api/chats/:id` performs, ledger runs
 and the chat's [evidence records](chat-evidence.md) included. Evidence of runs
 without a chat (`/v1` completions) older than `retentionDays` is removed every
 hour, also while the history is off. No rule removes a chat a turn is still producing into, here or on
-another worker; one a restart left `running` with nothing behind it expires as
+another worker, nor one whose stored run is not final (also while it waits to be
+picked up after a restart); one a restart left `running` with nothing behind it expires as
 usual. The rule is judged again under the chat's lock right before the delete,
 so a chat kept, written to or started since the scan stays. The sweep runs once at startup — so a misconfigured retention shows up
 in the log at boot rather than later — then every hour, on the cluster
@@ -1255,13 +1266,20 @@ Temporary chats keep expiring either way.
 
 ## Operational notes and limits
 
-- **A restart mid-turn interrupts the turn.** A durable run lives in the worker
+- **A restart mid-turn.** A turn that runs as a resumable stored run (a
+  scheduled run, a chat turn with `platform.runs.chatJobs` on, the default) continues after
+  the restart ([Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart));
+  while it waits to be picked up or runs, the chat is neither settled here nor
+  removed by the retention sweep, and if it cannot continue, the run's own
+  host stores the answer with the reason. Any other turn lives in the worker
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
-  `activeRunId` no process holds. There is no resume. Listing or opening such a
-  chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
-  the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
-  it did — the tool calls and what they found; the live-only frames such as
+  `activeRunId` no process holds. Listing or opening such a chat settles it
+  (`services/chat/chatRecovery.js`): when the run's journal ended with a
+  completed answer (the process recorded it, then could not store it), that
+  answer is stored; otherwise it stores an answer with the error
+  `RUN_INTERRUPTED`, in both cases with whatever the run's ledger still knows
+  of what it did — the tool calls and what they found; the live-only frames such as
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
   execution says: one paused at a human checkpoint is still continued from its
@@ -1299,7 +1317,7 @@ Temporary chats keep expiring either way.
   the browser sets no overall time limit on that connection, only a limit of
   60 seconds without data (the server sends a heartbeat every 30).
 - **One in-flight turn per chat, still.** With `platform.runs.chatJobs` off
-  (the default) starting a turn on the app chat POST of a chat that is already
+  (the rollback) starting a turn on the app chat POST of a chat that is already
   producing aborts the first one. Two tabs on the same chat cannot corrupt the
   stored transcript, but they can cut each other off. The aborted turn's
   partial answer is stored next to the question it was answering rather than

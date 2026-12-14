@@ -76,7 +76,7 @@ above, and each call row source that `message.sources` already holds sent as
 | `run/started`          | `{ kind, model?, parentRunId?, refs }`                                                                                        | A run began (`kind`: chat, workflow, agent, subagent, inference, utility)     |
 | `run/ended`            | `{ status, finishReason, limitReachedIn?, usage?, context?, knowledgeSources?, answerBasis?, toolName?, output?, cause?, error? }`                       | Terminal frame of a run. `limitReachedIn` (`reasoning` \| `answer`) can be set when `finishReason` is `length`: the thinking used the whole output limit, or the answer was cut off. Absent when the cause is unknown (no answer and no reasoning token count from the provider) |
 | `run/paused`           | `{ reason: interaction \| manual \| system, interactionId? }`                                                                  | The run waits (a question, an approval)                                       |
-| `run/resumed`          | `{ interactionId? }`                                                                                                          | The run continues                                                             |
+| `run/resumed`          | `{ interactionId?, reason?, attempt? }`                                                                                       | The run continues: after a question (`interactionId`), or after a restart (`reason: pickup`, its process ended) or a takeover (`reason: takeover`, its process stopped responding) as attempt `attempt`; the client then replaces the answer text it showed with what the continued run writes; the tool calls and their results stay |
 | `step/delta`           | `{ step, kind: text \| thinking \| image, content?, image?, meta? }`                                                           | Streamed answer output of model step `step`                                   |
 | `step/completed`       | `{ step, content, toolCalls, finishReason, usage?, sources?, groundingMetadata? }`                                             | A model step finished (`sources`: the knowledge-source names of the step)     |
 | `tool/started`         | `{ step, callId, toolId, name, args, execution, parallelGroup?, callIndex? }`                                                 | A tool call begins (`execution`: server, caller, clarification, passthrough); `args` cut for the browser. `parallelGroup` and `callIndex` are sent together, and only for a call that runs side by side with other calls of its step: the group within the step, and the call's place in the order the model asked for the calls. The frames of such a group arrive in any order; a client orders the rows of one group by `callIndex` and never works out a group from anything else |
@@ -500,7 +500,7 @@ turn has ended, frames on the GET).
   starts the run, which may be another one, numbers its frames from 1. On the app chat
   POST with `platform.runs.chatJobs` on the newer message stops the older turn
   and starts only after it has ended, so a newer POST never shares the chat
-  with an older turn still running; with the switch off (the default) the
+  with an older turn still running; with the switch off (set by an admin) the
   newer turn starts at once, as described next.
 - Closing the response stops a temporary chat's turn (cause
   `client_disconnected`, via `POST stream closed`); a kept chat's turn keeps

@@ -45,6 +45,7 @@
           "thinking": null
         },
         "configHash": "<volatile>",
+        "contentHash": "<hash>",
         "language": "en",
         "messageCount": 2,
         "messages": [

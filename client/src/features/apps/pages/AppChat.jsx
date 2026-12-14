@@ -99,6 +99,7 @@ import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRu
 import { useToasts } from '../../../shared/components/ToastHost';
 import FloatingComposer from '../../chat/components/FloatingComposer';
 import ChatMessageList from '../../chat/components/ChatMessageList';
+import useFollowStartedRun from '../../chat/hooks/useFollowStartedRun';
 import CompareModeView from '../../chat/components/CompareModeView';
 import StarterPromptsView from '../../chat/components/StarterPromptsView';
 import GreetingView from '../../chat/components/GreetingView';
@@ -138,6 +139,7 @@ import { ATTACH_PROJECT_QUERY_PARAM, PROJECT_QUERY_PARAM } from '../../projects/
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
+import { linkedRunId } from '../../chat/utils/runLink';
 
 /**
  * Initialize variables with default values from app configuration
@@ -949,6 +951,7 @@ function AppChat({
     conversationTitle,
     loadServerMessages,
     reattachToRun,
+    restorePendingApproval,
     rereadStoredChat,
     resetConversationState,
     addUserMessage,
@@ -986,6 +989,10 @@ function AppChat({
     }
   });
   const aiAcknowledgement = useAiAcknowledgement();
+
+  // A run started from the transcript ("Run again" on the card of a run that
+  // needs attention) is followed like a run found running when the chat opens.
+  useFollowStartedRun({ chatId, reattachToRun, loadServerMessages });
 
   // Form-based start (issue #2581): a new chat — or a new comparison, whose
   // panels hold transcripts of their own — opens with the start form in place
@@ -1411,6 +1418,15 @@ function AppChat({
             message => message.role === 'assistant' && message.runId === activeRunId
           );
         const runningRunId = answered ? null : activeRunId;
+        // Opened from the Activity page's link to a turn that waits for an
+        // approval (`#run-<runId>`): the turn stored no answer, so its card is
+        // put back from the run's pending interactions, to be answered here.
+        const linked = linkedRunId(window.location.hash);
+        if (!runningRunId && linked) {
+          restorePendingApproval(linked).catch(err =>
+            console.warn('Could not put the waiting approval back:', err.message)
+          );
+        }
         if (runningRunId) {
           reattachToRun(runningRunId, {
             onSettled: async () => {

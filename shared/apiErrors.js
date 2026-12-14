@@ -341,7 +341,12 @@ export const CHAT_ERROR_CODES = Object.freeze({
    * A queued message for a running answer (`DELETE /api/runs/{runId}/human-events/{id}`) that the
    * answer already read at a step, or sent as the next message: too late to remove.
    */
-  STEER_ALREADY_APPLIED: 409
+  STEER_ALREADY_APPLIED: 409,
+  /**
+   * An admin paused unattended runs (`POST /api/admin/runs/_pause-unattended`): a legacy workflow's
+   * webhook starts nothing until they are resumed. Send it again later.
+   */
+  UNATTENDED_RUNS_PAUSED: 503
 });
 
 /** MCP App views (`server/routes/mcpAppRoutes.js`) and the approval of their tool calls. */
@@ -369,7 +374,10 @@ export const CHAT_SESSION_ERROR_CODES = Object.freeze({
   CONNECT_RESUME_NOT_CONNECTED: 409,
   CONNECT_RESUME_EXPIRED: 410,
   // A chat has one run at a time (#3777): a message while its answer is written.
-  CHAT_BUSY: 409
+  CHAT_BUSY: 409,
+  // "Run again" / "Leave as is" of a run that ended at a call whose outcome is
+  // unknown: no such choice is pending, it was made, or the run cannot be rebuilt.
+  RUN_AGAIN_NOT_AVAILABLE: 409
 });
 
 /** Codes of the cloud storage connection routes (`server/routes/integrations`). */

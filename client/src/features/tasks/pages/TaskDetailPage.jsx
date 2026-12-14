@@ -28,6 +28,7 @@ import {
   TaskStatusBadge
 } from '../components/TaskBadges';
 import ApprovalControls from '../components/ApprovalControls';
+import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
 import TaskToolsSummary from '../components/TaskToolsSummary';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
@@ -36,6 +37,7 @@ import {
   formatDateTime,
   formatDuration,
   formatRelative,
+  attentionRunIdOf,
   isRunActive,
   reasonText,
   runChatLink
@@ -72,6 +74,11 @@ export default function TaskDetailPage() {
   const [selected, setSelected] = useState([]);
   // What the run-delete dialog is about: `{ runIds }` or `{ all: true }`.
   const [runDeletion, setRunDeletion] = useState(null);
+  // Only the newest run that needs attention may take the focus with its card.
+  const focusedAttentionRunId = runs.find(run => attentionRunIdOf(run))?.id ?? null;
+  // Changes when the run list does (a new run, the newest one settled): a
+  // "needs attention" card reads its run again.
+  const runsRevision = `${runs.length}:${runs[0]?.id ?? ''}:${runs[0]?.status ?? ''}`;
 
   const load = useCallback(async () => {
     try {
@@ -525,6 +532,16 @@ export default function TaskDetailPage() {
                           )}
                           {run.status === 'awaiting_approval' && (
                             <ApprovalControls taskId={task.id} run={run} onAnswered={load} />
+                          )}
+                          {/* Stopped at a call whose outcome is unknown: the same card
+                              as under the answer in the run's chat. */}
+                          {attentionRunIdOf(run) && (
+                            <NeedsAttentionCard
+                              runId={attentionRunIdOf(run)}
+                              onRunAgain={load}
+                              revision={runsRevision}
+                              takeFocus={run.id === focusedAttentionRunId}
+                            />
                           )}
                           <div className="flex gap-3">
                             {chatLink && (

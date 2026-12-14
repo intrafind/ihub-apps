@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchChat } from '../../../api';
 import { invalidateChatsCache } from '../../../shared/hooks/chatListStore';
+import useFollowStartedRun from './useFollowStartedRun';
 
 /**
  * Put a stored chat back on screen on a surface that is not `AppChat` — the
@@ -21,7 +22,9 @@ import { invalidateChatsCache } from '../../../shared/hooks/chatListStore';
  * - A turn that is still generating — the run outlives the pane that started
  *   it, or was started in the browser — is re-attached to: the ledger is
  *   replayed and the live stream followed, then the transcript is re-read once
- *   the turn settles, because the store is what the answer finally was.
+ *   the turn settles, because the store is what the answer finally was. So is
+ *   a run started later from the transcript ("Run again" on the card of a run
+ *   that needs attention, `useFollowStartedRun`).
  * - The settings the chat was last answered with (model, tools, websearch, …)
  *   are handed back for `useAppSettings`, and the app variables it was given
  *   for the prompt, so a reopened chat keeps its setup — a later turn that
@@ -49,6 +52,10 @@ export default function useStoredChatHydration({ chat, chatId, isFreshChat = fal
   } = chat;
   const [chatSettings, setChatSettings] = useState(null);
   const [chatVariables, setChatVariables] = useState(null);
+
+  // "Run again" on the card of a run that needs attention starts a run in this
+  // chat: it is followed here as in the chat page.
+  useFollowStartedRun({ chatId, reattachToRun, loadServerMessages });
 
   // A different chat drops the previous chat's setup straight away; the app's
   // defaults apply until the new one's document arrives.

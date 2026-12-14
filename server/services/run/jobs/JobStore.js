@@ -45,6 +45,7 @@ import { principalTypeOf, PRINCIPAL_TYPES } from '../principalTypes.js';
 import {
   CLAIM_INITIAL_STATES,
   REFUSALS,
+  answerKey,
   decideHolderWrite,
   epochKey,
   epochOfKey,
@@ -56,6 +57,9 @@ import {
 import { JOB_INTEGRITY, JobIntegrityError, getJobSeal } from './jobSeal.js';
 
 const COMPONENT = 'JobStore';
+
+/** The abort code of a holder that was taken over (`fencing.js`): never the end of a run. */
+const LEASE_LOST_CODE = 'LEASE_LOST';
 
 /** Where job heads live. */
 export const RUN_JOBS_NAMESPACE = RUNTIME_NAMESPACES.runJobs;
@@ -354,14 +358,28 @@ function waitingOnOf(waitingOn) {
   });
 }
 
-/** What a job needs to continue: references, never their content. */
+/** The ids a need may name beside its kind; nothing else is kept. */
+const NEED_ID_FIELDS = Object.freeze(['id', 'callId', 'toolId', 'action']);
+
+/**
+ * What a job needs to continue: references, never their content. A need is
+ * a kind and at least one id (`id`, or for a call whose outcome is unknown
+ * `callId`, `toolId` and `action`); a call's arguments are never kept here,
+ * they stay in the run's journal.
+ */
 function needsOf(needs) {
   if (needs === undefined || needs === null) return [];
   if (!Array.isArray(needs) || needs.length > MAX_LIST) fail('needs must be a short list');
-  return needs.map((need, index) => ({
-    kind: token(need?.kind, `needs[${index}].kind`),
-    id: id(need?.id, `needs[${index}].id`)
-  }));
+  return needs.map((need, index) => {
+    const out = { kind: token(need?.kind, `needs[${index}].kind`) };
+    for (const field of NEED_ID_FIELDS) {
+      if (need?.[field] !== undefined && need[field] !== null) {
+        out[field] = id(need[field], `needs[${index}].${field}`);
+      }
+    }
+    if (Object.keys(out).length === 1) fail(`needs[${index}] names no id`);
+    return out;
+  });
 }
 
 /** How a job ended: a code; the text a person reads is derived from it. */
@@ -518,9 +536,11 @@ export class JobStore {
    * The epochs of a job as stored, in ascending order, not verified.
    *
    * @param {string} runId
+   * @param {Object} [options]
+   * @param {Set<string>} [options.markers] - Filled with the other keys of the job (stop, answer)
    * @returns {Promise<Array<{epoch: number, record: Object, ownerId: string|null}>>}
    */
-  async _listEpochs(runId) {
+  async _listEpochs(runId, { markers } = {}) {
     const out = [];
     let cursor = null;
     do {
@@ -533,10 +553,34 @@ export class JobStore {
       for (const doc of page.items) {
         const epoch = epochOfKey(runId, doc.key);
         if (epoch !== null) out.push({ epoch, record: doc.data, ownerId: doc.ownerId ?? null });
+        else if (markers && (doc.key === stopKey(runId) || doc.key === answerKey(runId))) {
+          markers.add(doc.key);
+        }
       }
       cursor = page.nextCursor;
     } while (cursor);
     return out.sort((a, b) => a.epoch - b.epoch);
+  }
+
+  /**
+   * One page of the run ids that have a job (their heads), in the order the
+   * storage lists keys. The admin's run list walks it (`routes/admin/runs.js`).
+   *
+   * @param {Object} [options]
+   * @param {string|null} [options.cursor] - The storage's cursor of the page
+   * @param {number} [options.limit=100]
+   * @returns {Promise<{runIds: string[], nextCursor: string|null}>}
+   */
+  async listRunIds({ cursor = null, limit = 100 } = {}) {
+    const page = await this.documents.list(RUN_JOBS_NAMESPACE, {
+      limit,
+      includeData: false,
+      ...(cursor ? { cursor } : {})
+    });
+    return {
+      runIds: page.items.map(doc => doc.key).filter(isJobRunId),
+      nextCursor: page.nextCursor ?? null
+    };
   }
 
   /** The highest epoch number of a job, 0 when there is none. */
@@ -556,9 +600,10 @@ export class JobStore {
    */
   async read(runId) {
     assertRunId(runId);
+    const markers = new Set();
     const [headDoc, epochs] = await Promise.all([
       this.documents.get(RUN_JOBS_NAMESPACE, runId),
-      this._listEpochs(runId)
+      this._listEpochs(runId, { markers })
     ]);
     if (!headDoc && epochs.length === 0) return null;
     const top = epochs[epochs.length - 1] || null;
@@ -576,6 +621,8 @@ export class JobStore {
       latest,
       latestEpoch: top?.epoch ?? 0,
       state: top && !latestValid ? null : jobStateOf(latest),
+      // A stop was requested (the marker of `requestStop`); the holder ends the run at its next step.
+      cancelRequested: markers.has(stopKey(runId)),
       integrity
     };
   }
@@ -627,6 +674,7 @@ export class JobStore {
         workerId,
         ...(ground ? { ground } : {}),
         attempt: planned.attempt,
+        ...(planned.coversRelease ? { coversRelease: true } : {}),
         ownerId: job.ownerId,
         head: job.head,
         previous: job.latest
@@ -691,6 +739,8 @@ export class JobStore {
       endState: isFinalState(initialState) ? endStateOf(endState, at) : null,
       needs: needsOf(needs),
       ...(snapshot ? { principal: principalSnapshotOf(snapshot) } : {}),
+      // A fence over a holder's release (`lease.releasedByHolder`).
+      ...(reason === 'recovered' && plan.coversRelease === true ? { coversRelease: true } : {}),
       createdAt: at
     });
     const key = epochKey(runId, epoch);
@@ -716,23 +766,19 @@ export class JobStore {
     }
     // A higher epoch: somebody claimed after this one; the reader takes theirs.
     if ((await this.highestEpoch(runId)) > epoch) return { ok: false, code: REFUSALS.SUPERSEDED };
-    // The epoch claimed over ended in between (its holder was only stalled).
+    // The epoch claimed over ended, or started to wait, in between (its
+    // holder was only stalled, and wrote before it learnt of this claim).
     if (plan.previous && !isFinalState(plan.previous.state)) {
       const before = await this.documents.get(
         RUN_CLAIMS_NAMESPACE,
         epochKey(runId, plan.previous.epoch)
       );
-      const ended = before?.data;
-      if (
-        ended &&
-        isFinalState(ended.state) &&
-        this._epochValid(runId, plan.previous.epoch, ended)
-      ) {
+      const meanwhile = this._meanwhile(runId, plan.previous, before?.data);
+      if (meanwhile) {
         try {
           await this._write(handle, {
             ...record,
-            state: ended.state,
-            endState: ended.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() },
+            ...meanwhile.copy,
             heartbeatSeq: record.heartbeatSeq + 1,
             heartbeatAt: this._nowIso()
           });
@@ -740,10 +786,46 @@ export class JobStore {
           if (error instanceof JobGoneError) return { ok: false, code: REFUSALS.HEAD_MISSING };
           throw error;
         }
-        return { ok: false, code: REFUSALS.ENDED_MEANWHILE };
+        return { ok: false, code: meanwhile.code };
       }
     }
     return { ok: true, handle };
+  }
+
+  /**
+   * What a claim copies from the epoch it was planned over when that epoch
+   * changed after the plan: its end (`ENDED_MEANWHILE`), or, for an epoch
+   * that was running, its wait (`WAITING_MEANWHILE`). Null when nothing is to
+   * be copied. An end with the code `LEASE_LOST` is not an end of the run (a
+   * holder that was taken over never writes one; an older one may have) and
+   * is not copied.
+   *
+   * @private
+   */
+  _meanwhile(runId, previous, doc) {
+    if (!doc || !this._epochValid(runId, previous.epoch, doc)) return null;
+    if (isFinalState(doc.state)) {
+      if (doc.endState?.code === LEASE_LOST_CODE) return null;
+      return {
+        code: REFUSALS.ENDED_MEANWHILE,
+        copy: {
+          state: doc.state,
+          endState: doc.endState ?? { code: 'ENDED_BY_PREVIOUS_HOLDER', at: this._nowIso() }
+        }
+      };
+    }
+    if (previous.state === 'running' && doc.state === 'waiting') {
+      return {
+        code: REFUSALS.WAITING_MEANWHILE,
+        copy: {
+          state: 'waiting',
+          waitingOn: doc.waitingOn ?? null,
+          needs: doc.needs ?? null,
+          endState: null
+        }
+      };
+    }
+    return null;
   }
 
   /**
@@ -932,6 +1014,68 @@ export class JobStore {
   }
 
   /**
+   * Claim the answer of a run: create `<runId>__answer` create-only with the
+   * epoch of the claimer and the ledger record that is the answer (its `seq`
+   * and the epoch it was written under), no text. The create decides which
+   * record is the answer; a claimer that loses it reads the winner's claim.
+   * A holder creates it only after it flushed the answer to the ledger and
+   * passed `assertHolder` (`fencing.js`).
+   *
+   * @param {string} runId
+   * @param {Object} params
+   * @param {number} params.epoch - The claimer's epoch
+   * @param {number|null} params.recordSeq - The answer's ledger record, null for none
+   * @param {number|null} [params.recordEpoch] - The epoch that record was written under
+   * @param {string|null} [params.ownerId] - Filed under the job's owner
+   * @returns {Promise<{won: boolean, claim: Object|null}>} `claim`: the claim that holds
+   */
+  async claimAnswer(runId, { epoch, recordSeq, recordEpoch = null, ownerId = null } = {}) {
+    assertRunId(runId);
+    if (!Number.isInteger(epoch) || epoch < 1)
+      fail('An answer claim names the epoch of its holder');
+    const seq = Number.isInteger(recordSeq) && recordSeq > 0 ? recordSeq : null;
+    const claim = this.seal.seal('answer', {
+      v: JOB_RECORD_VERSION,
+      runId,
+      epoch,
+      recordSeq: seq,
+      recordEpoch: seq !== null && Number.isInteger(recordEpoch) ? recordEpoch : null,
+      claimedAt: this._nowIso()
+    });
+    try {
+      await this.documents.put(RUN_CLAIMS_NAMESPACE, answerKey(runId), claim, {
+        etag: null,
+        ...(ownerId ? { ownerId } : {})
+      });
+      return { won: true, claim };
+    } catch (error) {
+      if (!(error instanceof EtagMismatchError)) throw error;
+      return { won: false, claim: await this.readAnswerClaim(runId) };
+    }
+  }
+
+  /**
+   * The answer claim of a run, verified, or null (none, or one that does not
+   * verify: such a claim names nothing).
+   *
+   * @param {string} runId
+   * @returns {Promise<Object|null>}
+   */
+  async readAnswerClaim(runId) {
+    assertRunId(runId);
+    const doc = await this.documents.get(RUN_CLAIMS_NAMESPACE, answerKey(runId));
+    if (!doc?.data) return null;
+    if (doc.data.runId !== runId || !this.seal.verify('answer', doc.data)) {
+      logger.warn('The answer claim of a run does not verify; it names no answer', {
+        component: COMPONENT,
+        runId
+      });
+      return null;
+    }
+    return doc.data;
+  }
+
+  /**
    * End a job whose record does not verify: failed with `JOB_INTEGRITY`,
    * audited, never retried. The epoch is created over the highest one as
    * stored (whatever it says), filed under the owner the store recorded.
@@ -1037,7 +1181,7 @@ export class JobStore {
 
   /**
    * Remove a job: the head first, so nothing can claim it any more, then its
-   * epochs and its stop marker.
+   * epochs, its stop marker and its answer claim.
    *
    * @param {string} runId
    * @returns {Promise<{head: boolean, claims: number}>}
@@ -1056,7 +1200,13 @@ export class JobStore {
         ...(cursor ? { cursor } : {})
       });
       for (const doc of page.items) {
-        if (epochOfKey(runId, doc.key) !== null || doc.key === stopKey(runId)) keys.push(doc.key);
+        if (
+          epochOfKey(runId, doc.key) !== null ||
+          doc.key === stopKey(runId) ||
+          doc.key === answerKey(runId)
+        ) {
+          keys.push(doc.key);
+        }
       }
       cursor = page.nextCursor;
     } while (cursor);

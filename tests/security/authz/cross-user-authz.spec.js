@@ -193,6 +193,27 @@ for (const attacker of ['bob', 'carol', 'anonymous']) {
 }
 
 /**
+ * Run again and Leave as is are POST routes, which the owner check above does not
+ * call. Alice's run ended normally and needs no attention, so her own call passes
+ * the access check and is refused by state: 409 `RUN_AGAIN_NOT_AVAILABLE`, where
+ * an attacker gets 401/403/404 (the matrix). The 409 shows that the run id is live
+ * and that the matrix's refusals come from the access check.
+ */
+test('alice reaches the choice routes of her own run (409: nothing to choose)', async () => {
+  const runAgain = await ctx.alice.post(`/api/runs/${ids.runId}/_run-again`, {
+    data: { callId: 'fakeCallId' }
+  });
+  expect(runAgain.status(), await runAgain.text()).toBe(409);
+  expect((await runAgain.json()).code).toBe('RUN_AGAIN_NOT_AVAILABLE');
+  const leave = await ctx.alice.post(`/api/runs/${ids.runId}/_leave-as-is`, { data: {} });
+  expect(leave.status(), await leave.text()).toBe(409);
+  expect((await leave.json()).code).toBe('RUN_AGAIN_NOT_AVAILABLE');
+  // An admin who is not the owner makes no choice for her either.
+  const admin = await ctx.admin.post(`/api/runs/${ids.runId}/_leave-as-is`, { data: {} });
+  expect(admin.status(), await admin.text()).toBe(403);
+});
+
+/**
  * List, search and count endpoints: what bob gets back from each must not
  * mention one of alice's ids or her data. `carol: false` skips carol where she
  * is a recipient by design.
@@ -229,7 +250,7 @@ const LISTS = [
   { url: '/api/integrations/requests' },
   { url: '/api/tools-service/jobs' },
   { url: '/api/usage/me' },
-  { url: '/api/runs' },
+  { url: '/api/admin/runs' },
   { url: '/api/eu-ai-act/acknowledgements/me' }
 ];
 
@@ -629,8 +650,8 @@ test("bob cannot attach feedback to alice's run or take her short-link code", as
 
 test('the admin still does what admins are documented to do', async () => {
   const admin = ctx.admin;
-  // The run ledger list is admin-only (bob got 403 above) and holds alice's run.
-  const runs = await admin.get('/api/runs');
+  // The admin run list is admin-only (bob got 403 above).
+  const runs = await admin.get('/api/admin/runs');
   expect(runs.status()).toBe(200);
   // All short links, or one owner's, with the full link.
   const links = await admin.get(`/api/shortlinks?ownerId=${AUTHZ_USERS.alice.id}`);

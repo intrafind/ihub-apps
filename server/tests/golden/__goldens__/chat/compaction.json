@@ -1449,6 +1449,12 @@
     {
       "data": {
         "callId": "call_1",
+        "contentSpill": {
+          "bytes": 23914,
+          "contentType": "application/json",
+          "path": "spill/chat-<id:2>/tool-content-1-call_1",
+          "sha256": "68a6936edd64575a94374f1fff0ed397a63e4ef9c8f55586118462dbeab1a8c9"
+        },
         "durationMs": "<ms>",
         "hasImage": false,
         "knowledgeSource": "integration",
@@ -1592,6 +1598,12 @@
     {
       "data": {
         "callId": "call_1",
+        "contentSpill": {
+          "bytes": 23914,
+          "contentType": "application/json",
+          "path": "spill/chat-<id:2>/tool-content-2-call_1",
+          "sha256": "3d5fb479226788ac1b075f4ebcddf27f03c130c78cd371c5dcceb1df84f869d5"
+        },
         "durationMs": "<ms>",
         "hasImage": false,
         "knowledgeSource": "integration",
@@ -1735,6 +1747,12 @@
     {
       "data": {
         "callId": "call_1",
+        "contentSpill": {
+          "bytes": 23914,
+          "contentType": "application/json",
+          "path": "spill/chat-<id:2>/tool-content-3-call_1",
+          "sha256": "e514e1bfb86151ec3e675af3df11cee2bf0cec2c2d4fbb0904679851e692202c"
+        },
         "durationMs": "<ms>",
         "hasImage": false,
         "knowledgeSource": "integration",

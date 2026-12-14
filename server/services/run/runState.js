@@ -7,7 +7,9 @@
  * chat in the chat list.
  *
  * - `state`: `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`
- *   (`run/jobs/lease.js`, `JOB_STATES`). A run that is a stored job takes its
+ *   (`run/jobs/lease.js`, `JOB_STATES`), or `needs_attention`: the run ended at
+ *   a call whose outcome is unknown and its owner has not chosen yet what to do
+ *   (`services/run/needsAttention.js`). A run that is a stored job takes its
  *   state from the job, except a job that ended because its turn paused: that
  *   run waits, or runs again under its id, as its ledger says; any other run
  *   (an in-memory chat turn, a workflow, an API call) from its ledger.
@@ -19,6 +21,11 @@
  * - `endReason`: why the run ended, as a code (`DONE`, `PAUSED`, `ABORTED`,
  *   `SUPERSEDED`, `INTERRUPTED`, `PRINCIPAL_DELETED`, …), or null while it has
  *   not ended. The client translates the code; it never infers one.
+ * - `stalled: true` (only then present): a running job whose holder missed
+ *   two heartbeats ({@link STALLED_HEARTBEATS}); it is taken over once its
+ *   heartbeat stood still for `takeoverMs`.
+ * - `cancelRequested: true` (only then present): a stop was requested for a
+ *   job that has not ended; its holder ends it at its next step.
  *
  * Nothing here decides anything: the job store and the chat's run claim
  * decide, this only reports what they say.
@@ -26,6 +33,7 @@
  * @module services/run/runState
  */
 import logger from '../../utils/logger.js';
+import { runLimitSettings } from './limits.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 
 const COMPONENT = 'runState';
@@ -115,27 +123,71 @@ function needsOf(latest) {
   return Array.isArray(latest?.needs) ? latest.needs : [];
 }
 
+/** Heartbeats a running job may miss before it reads as `stalled`. */
+export const STALLED_HEARTBEATS = 2;
+
+/** The heartbeat interval of the installation (`platform.runs.heartbeatMs`). */
+function heartbeatMsOf() {
+  try {
+    return runLimitSettings().heartbeatMs || 45_000;
+  } catch {
+    return 45_000;
+  }
+}
+
+/**
+ * Whether a running job's holder missed {@link STALLED_HEARTBEATS} heartbeats.
+ *
+ * @param {Object} job - `JobStore.read`
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {number} [options.heartbeatMs]
+ * @returns {boolean}
+ */
+export function isJobStalled(job, { now = Date.now(), heartbeatMs } = {}) {
+  if (job?.state !== 'running') return false;
+  const beat = Date.parse(job.latest?.heartbeatAt || '');
+  if (!Number.isFinite(beat)) return false;
+  return now - beat > STALLED_HEARTBEATS * (heartbeatMs ?? heartbeatMsOf());
+}
+
 /**
  * The state of a run that is a stored job.
  *
  * @param {Object} job - `JobStore.read`
+ * @param {Object} [options] - For `stalled` ({@link isJobStalled})
  * @returns {{state: string, attempt: number, parentRunId: string|null, needs: Object[],
- *   endReason: string|null}}
+ *   endReason: string|null, stalled?: true, cancelRequested?: true}}
  */
-export function jobRunState(job) {
+export function jobRunState(job, options = {}) {
   const latest = job.latest || null;
   // A record that does not verify ended the job (`JOB_INTEGRITY`).
   const state = job.state ?? (job.integrity ? 'failed' : 'queued');
   let endReason = null;
   if (latest?.endState?.code) endReason = latest.endState.code;
   else if (job.integrity) endReason = 'JOB_INTEGRITY';
+  const open = ['queued', 'running', 'waiting'].includes(state);
   return {
     state,
     attempt: Number.isInteger(latest?.attempt) ? latest.attempt : 0,
     parentRunId: job.head?.parentRunId ?? null,
     needs: needsOf(latest),
-    endReason
+    endReason,
+    ...(isJobStalled(job, options) ? { stalled: true } : {}),
+    ...(open && job.cancelRequested === true ? { cancelRequested: true } : {})
   };
+}
+
+/**
+ * The state of a run that ended at a call whose outcome is unknown and whose
+ * owner has not chosen yet ("Run again" or "Leave as is"): it is final, and
+ * it needs its owner (`services/run/needsAttention.js`).
+ */
+export const NEEDS_ATTENTION = 'needs_attention';
+
+/** Whether a run's summary says that it waits for its owner's choice. */
+function awaitsOwner(summary) {
+  return Boolean(summary?.attention && !summary.attention.resolution);
 }
 
 /** The end code of a job whose turn paused for an approval or a question. */
@@ -185,11 +237,25 @@ export async function runStateOf(runId, { meta = null, ended, jobs, summaries } 
   const job = await readJob(runId, { jobs });
   if (job) {
     const fromJob = jobRunState(job);
-    return fromJob.endReason === PAUSED
-      ? pausedJobState(runId, fromJob, { ended, summaries })
-      : fromJob;
+    if (fromJob.endReason === PAUSED) return pausedJobState(runId, fromJob, { ended, summaries });
+    // Ended at a call whose outcome is unknown: it needs its owner until they chose.
+    if (fromJob.state === 'failed' && fromJob.needs.length > 0) {
+      const summary = await readSummary(runId, { summaries });
+      if (awaitsOwner(summary)) return { ...fromJob, state: NEEDS_ATTENTION };
+    }
+    return fromJob;
   }
   const summary = await readSummary(runId, { summaries });
+  // A run without a job (a scheduled run's chat turn) that ended the same way.
+  if (awaitsOwner(summary)) {
+    return {
+      state: NEEDS_ATTENTION,
+      attempt: 1,
+      parentRunId: summary.parentRunId ?? meta?.parentRunId ?? null,
+      needs: summary.attention.needs,
+      endReason: summary.attention.code
+    };
+  }
   const status = summary?.status;
   let state = stateOfLedgerStatus(status);
   // The summary is written behind the ledger: an end the ledger recorded wins.

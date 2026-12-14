@@ -1179,6 +1179,51 @@ describe('a chat whose run died with its process', () => {
     });
   });
 
+  it('is settled with the answer its journal completed, not as interrupted', async () => {
+    // The holder journaled its answer, could read neither its hold nor the
+    // answer claim, stored nothing, and its job ended: nobody continues it.
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const chat = await repository.getChat(CHAT_ID);
+      const events = [
+        ...LEDGER,
+        {
+          seq: 5,
+          runId: RUN_ID,
+          ts: 't5',
+          type: RUN_LOG_EVENTS.RUN_END,
+          data: {
+            status: 'completed',
+            finishReason: 'stop',
+            answer: { content: 'Found it.' }
+          }
+        }
+      ];
+      const runLog = fakeRunLog({ events, ended: true });
+      const settled = await settleInterruptedChat(chat, { repository, runLog });
+
+      assert.equal(settled.status, 'active');
+      assert.equal(settled.activeRunId, null);
+      const { messages } = await repository.getMessages(CHAT_ID);
+      const answer = messages[1];
+      assert.equal(answer.role, 'assistant');
+      assert.equal(answer.runId, RUN_ID);
+      assert.equal(answer.content, 'Found it.');
+      assert.equal(answer.error, undefined, 'no interrupted error over the journaled answer');
+      assert.equal(answer.activity.toolActivity.items[0].query, 'q');
+      assert.deepEqual(runLog.appended, [], 'the journal has its end already');
+    });
+  });
+
   it('is left while its run claim holds (a stored run waits for its place), and settled after', async () => {
     const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-chat-activity-claim-'));
     const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
@@ -1229,6 +1274,44 @@ describe('a chat whose run died with its process', () => {
       await provider.shutdown();
       await fs.rm(baseDir, { recursive: true, force: true });
     }
+  });
+
+  it('is left while a job continues its run after a restart; one answer, never "interrupted" first', async () => {
+    await withRepository(async repository => {
+      await materializeUserTurn({
+        repository,
+        chatId: CHAT_ID,
+        ownerId: 'user-1',
+        identityMode: 'default',
+        appId: 'chat',
+        runId: RUN_ID,
+        content: 'look it up'
+      });
+      await repository.updateChat(CHAT_ID, { lastMessageAt: longAgo });
+      const runLog = fakeRunLog();
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(isChatRunAlive(chat, { runLog }), false, 'no process holds it');
+      // Its job waits to be picked up (put back at a shutdown, or its process ended).
+      let job = { runId: RUN_ID, state: 'queued', latest: { state: 'released', attempt: 1 } };
+      const readJob = async runId => (runId === RUN_ID ? job : null);
+      const kept = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(kept.status, 'running');
+      assert.equal((await repository.getMessages(CHAT_ID)).messages.length, 1);
+      assert.deepEqual(runLog.appended, [], 'its journal is not ended either');
+
+      // The job ran out of attempts and its process stopped before its host
+      // stored the answer: the answer says why, with the job's reason.
+      job = {
+        runId: RUN_ID,
+        state: 'failed',
+        latest: { state: 'failed', endState: { code: 'PICKUP_LIMIT' } }
+      };
+      const settled = await settleInterruptedChat(chat, { repository, runLog, readJob });
+      assert.equal(settled.status, 'error');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[1].error.code, 'PICKUP_LIMIT');
+    });
   });
 
   it('does not take the text a paused turn stored for the answer of its continuation', async () => {

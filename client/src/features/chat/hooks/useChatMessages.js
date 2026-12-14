@@ -72,6 +72,10 @@ export function transformStoredMessage(msg) {
   if (msg.context) message.context = msg.context;
   if (msg.finishReason) message.finishReason = msg.finishReason;
   if (msg.limitReachedIn) message.limitReachedIn = msg.limitReachedIn;
+  // Continued after a server restart: the marker under the answer.
+  if (msg.resumedAfterRestart && typeof msg.resumedAfterRestart === 'object') {
+    message.resumedAfterRestart = msg.resumedAfterRestart;
+  }
   // Where the answer came from (EU AI Act Art. 50(2)): the "AI generated" details.
   if (msg.provenance && typeof msg.provenance === 'object') message.provenance = msg.provenance;
   // What the answer is based on: the kinds of source the server named. A message
@@ -145,6 +149,10 @@ export function transformStoredMessage(msg) {
     }
     // Stored reasons are English; a known code lets the bubble translate it.
     if (typeof msg.error.code === 'string') message.errorCode = msg.error.code;
+    // What the run needs from the person (ids only): the card reads the rest from the run.
+    if (Array.isArray(msg.error.needs) && msg.error.needs.length > 0) {
+      message.needs = msg.error.needs;
+    }
     // A failed model call keeps the cause the server named (never the host).
     const diagnostics = failureDiagnostics(msg.error);
     if (diagnostics) message.failureDiagnostics = diagnostics;

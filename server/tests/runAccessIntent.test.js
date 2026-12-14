@@ -2,13 +2,18 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Run access by intent (#3785, #3191): who may read, stop, send a message
- * into, rate or delete a run, asked of the real routes.
+ * Run access by intent (#3785, #3191, #3782): who may read, stop, send a
+ * message into, rate or delete a run, asked of the real routes.
  *
  * The table below is the documented status of every caller for every intent.
- * Each cell is one request against `server/routes/runs.js` with the real access
- * check, the real chat repository and a run started the way a chat turn starts
- * it; a stop or a delete changes its run, so every cell gets a run of its own.
+ * Each cell is one request against `server/routes/runs.js` (or, for the
+ * admin's stop, `server/routes/admin/runs.js`) with the real access check, the
+ * real chat repository and a run started the way a chat turn starts it; a
+ * stop or a delete changes its run, so every cell gets a run of its own.
+ *
+ * The owner stops through `human-events`; an admin who is not the owner gets
+ * 403 there and stops through `POST /api/admin/runs/{runId}/_cancel`, which is
+ * audited.
  *
  * The second half asks `runAccess` directly for what no route reaches yet
  * (`rerun`, the run-level `answer`) and for the rule the whole file rests on:
@@ -30,6 +35,7 @@ after(async () => {
 const REQUESTS = {
   read: runId => ['get', `/api/runs/${runId}`],
   stop: runId => ['post', `/api/runs/${runId}/human-events`, { kind: 'stop' }],
+  adminStop: runId => ['post', `/api/admin/runs/${runId}/_cancel`],
   steer: runId => [
     'post',
     `/api/runs/${runId}/human-events`,
@@ -52,7 +58,7 @@ const MATRIX = [
     caller: 'the owner',
     run: 'user',
     as: () => ({ user: USERS.owner }),
-    expect: { read: OK, stop: OK, steer: OK, feedback: OK, delete: OK }
+    expect: { read: OK, stop: OK, adminStop: FORBIDDEN, steer: OK, feedback: OK, delete: OK }
   },
   {
     caller: 'another user',
@@ -61,6 +67,7 @@ const MATRIX = [
     expect: {
       read: FORBIDDEN,
       stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: FORBIDDEN
@@ -70,7 +77,14 @@ const MATRIX = [
     caller: 'an admin who is not the owner',
     run: 'user',
     as: () => ({ user: USERS.admin }),
-    expect: { read: OK, stop: OK, steer: STEER_FORBIDDEN, feedback: FORBIDDEN, delete: OK }
+    expect: {
+      read: OK,
+      stop: FORBIDDEN,
+      adminStop: OK,
+      steer: STEER_FORBIDDEN,
+      feedback: FORBIDDEN,
+      delete: OK
+    }
   },
   {
     caller: 'an anonymous caller on a user run',
@@ -79,6 +93,7 @@ const MATRIX = [
     expect: {
       read: FORBIDDEN,
       stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: FORBIDDEN
@@ -88,7 +103,7 @@ const MATRIX = [
     caller: 'the anonymous visitor with the guest cookie',
     run: 'guest',
     as: run => ({ cookie: run.cookie }),
-    expect: { read: OK, stop: OK, steer: OK, feedback: OK, delete: OK }
+    expect: { read: OK, stop: OK, adminStop: FORBIDDEN, steer: OK, feedback: OK, delete: OK }
   },
   {
     caller: 'an anonymous caller without the guest cookie',
@@ -97,6 +112,7 @@ const MATRIX = [
     expect: {
       read: OK,
       stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: FORBIDDEN
@@ -109,6 +125,7 @@ const MATRIX = [
     expect: {
       read: OK,
       stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: FORBIDDEN
@@ -121,6 +138,7 @@ const MATRIX = [
     expect: {
       read: OK,
       stop: FORBIDDEN,
+      adminStop: FORBIDDEN,
       steer: STEER_FORBIDDEN,
       feedback: FORBIDDEN,
       delete: FORBIDDEN
@@ -130,7 +148,14 @@ const MATRIX = [
     caller: 'an admin on an anonymous run',
     run: 'guest',
     as: () => ({ user: USERS.admin }),
-    expect: { read: OK, stop: OK, steer: STEER_FORBIDDEN, feedback: FORBIDDEN, delete: OK }
+    expect: {
+      read: OK,
+      stop: FORBIDDEN,
+      adminStop: OK,
+      steer: STEER_FORBIDDEN,
+      feedback: FORBIDDEN,
+      delete: OK
+    }
   }
 ];
 
@@ -167,6 +192,8 @@ describe('run access: the documented status of every caller for every intent', (
   it('answers 404 for a run nobody recorded, whoever asks and whatever for', async () => {
     for (const caller of [{ user: USERS.owner }, { user: USERS.admin }, {}]) {
       for (const intent of Object.keys(REQUESTS)) {
+        // The admin route asks who the caller is before it looks for the run.
+        if (intent === 'adminStop' && caller.user !== USERS.admin) continue;
         const [method, url, body] = REQUESTS[intent]('chat-0000000000000000000000000000dead');
         const res = await h.send(method, url, caller, body);
         assert.equal(res.status, 404, `${intent}: ${JSON.stringify(res.body)}`);
@@ -179,22 +206,28 @@ describe('run access: the documented status of every caller for every intent', (
 describe('run access: what an admin does to somebody else’s run is on record', () => {
   it('writes an admin stop to the audit log, and the owner’s own stop not', async () => {
     const run = await h.seedUserRun();
-    await h.send(
-      'post',
-      `/api/runs/${run.runId}/human-events`,
-      { user: USERS.admin },
-      { kind: 'stop' }
-    );
+    const stopped = await h.send('post', `/api/admin/runs/${run.runId}/_cancel`, {
+      user: USERS.admin
+    });
+    assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+    assert.equal(stopped.body.effect, 'chat_aborted');
     const entries = await h.auditEntriesFor(run.runId);
     assert.equal(entries.length, 1, JSON.stringify(entries));
     assert.equal(entries[0].action, 'update');
     assert.equal(entries[0].actor.id, USERS.admin.id);
     assert.equal(entries[0].result, 'success');
-    assert.equal(entries[0].summary, 'Admin stopped a run that is not their own');
+    assert.equal(entries[0].summary, 'Admin stopped a run');
     assert.equal(entries[0].details.event, 'stop');
     assert.equal(entries[0].details.effect, 'chat_aborted');
     assert.equal(entries[0].details.stoppedSomething, true);
     assert.equal(entries[0].details.principalId, run.principalId);
+    assert.equal(entries[0].details.runKind, 'chat');
+    // The stop is on the run's own record too, as the owner's is.
+    const events = await h.runLog.readEvents(run.runId);
+    assert.equal(
+      events.some(event => event.type === 'human/event' && event.data?.kind === 'stop'),
+      true
+    );
 
     const own = await h.seedUserRun();
     const res = await h.send(
@@ -210,22 +243,35 @@ describe('run access: what an admin does to somebody else’s run is on record',
   it('says in the audit entry when the stop reached a run that was no longer running', async () => {
     const run = await h.seedUserRun();
     h.runLog.endRun(run.runId, { status: 'completed', finishReason: 'stop' });
+    const res = await h.send('post', `/api/admin/runs/${run.runId}/_cancel`, {
+      user: USERS.admin
+    });
+    assert.equal(res.status, 409, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'RUN_NOT_ACTIVE');
+    const entries = await h.auditEntriesFor(run.runId);
+    assert.equal(entries.length, 1, JSON.stringify(entries));
+    assert.equal(entries[0].summary, 'Admin sent a stop to a run; nothing was running');
+    assert.equal(entries[0].result, 'failure');
+    assert.equal(entries[0].details.effect, null);
+    assert.equal(entries[0].details.stoppedSomething, false);
+  });
+
+  it('refuses an admin’s stop of somebody else’s run through human-events, and records nothing', async () => {
+    const run = await h.seedUserRun();
     const res = await h.send(
       'post',
       `/api/runs/${run.runId}/human-events`,
       { user: USERS.admin },
       { kind: 'stop' }
     );
-    assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.equal(res.body.effect, undefined, 'nothing was stopped');
-    const entries = await h.auditEntriesFor(run.runId);
-    assert.equal(entries.length, 1, JSON.stringify(entries));
+    assert.equal(res.status, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'FORBIDDEN');
+    assert.deepEqual(await h.auditEntriesFor(run.runId), []);
+    const events = await h.runLog.readEvents(run.runId);
     assert.equal(
-      entries[0].summary,
-      'Admin sent a stop to a run that is not their own; nothing was running'
+      events.some(event => event.type === 'human/event'),
+      false
     );
-    assert.equal(entries[0].details.effect, null);
-    assert.equal(entries[0].details.stoppedSomething, false);
   });
 
   it('writes an admin delete to the audit log', async () => {
@@ -288,7 +334,7 @@ describe('run access: an intent is mandatory', () => {
   it('knows exactly the documented intents', () => {
     assert.deepEqual(
       [...h.runAccess.RUN_INTENTS],
-      ['read', 'stop', 'delete', 'feedback', 'answer', 'steer', 'rerun']
+      ['read', 'stop', 'adminStop', 'delete', 'feedback', 'answer', 'steer', 'rerun']
     );
     assert.deepEqual([...h.runAccess.INTERACTION_INTENTS], ['read', 'answer', 'cancel']);
   });
@@ -444,10 +490,12 @@ describe('run access: a message into a run needs the write right on its chat', (
     const anonymous = { id: 'anonymous', groups: ['anonymous'] };
     const { authorizeRun } = h.runAccess;
     assert.equal((await authorizeRun(runId, anonymous, { intent: 'read' })).ok, true);
-    for (const intent of ['stop', 'delete', 'steer', 'feedback', 'answer', 'rerun']) {
+    for (const intent of ['stop', 'adminStop', 'delete', 'steer', 'feedback', 'answer', 'rerun']) {
       assert.equal((await authorizeRun(runId, anonymous, { intent })).ok, false, intent);
     }
-    const admin = await authorizeRun(runId, USERS.admin, { intent: 'stop' });
+    // Through the audited admin route only: the owner's stop lets no admin through.
+    assert.equal((await authorizeRun(runId, USERS.admin, { intent: 'stop' })).ok, false);
+    const admin = await authorizeRun(runId, USERS.admin, { intent: 'adminStop' });
     assert.equal(admin.ok, true);
     assert.equal(admin.viaAdmin, true);
   });

@@ -37,6 +37,8 @@ After signing in you land on the start page.
 
 - **New chat** always brings you back to the start page. The magnifier next to it searches your
   chats and apps.
+- **Activity** (when your administrator switched it on) — what runs for you and what waits for
+  you. Its number counts what needs you. See [Activity](#activity).
 - **Browse all apps**, **Scheduled tasks** (with the number of unread runs), **Prompts** and the
   pages your administrator added (FAQ, documentation, …).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
@@ -300,6 +302,26 @@ Three more voice features may be available:
 - In any chat, type `/` to search the library without leaving the conversation.
 
 Details: [Prompts Library](prompts.md).
+
+## Activity
+
+**Activity** in the sidebar shows what runs for you and what waits for you, across your chats and
+scheduled tasks. It is a preview feature: you see it once your administrator switched it on.
+
+- **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
+  that stopped and needs your decision. Each row says why it waits and what you can do. The button
+  on the row (**Open the approval**, **Open the question**, **Open to choose**, …) takes you to the
+  chat or task where you answer it, with the approval or the choice shown there; the Activity page
+  itself never answers for you. When the chat of a waiting run is no longer available, the row
+  says so and offers **Stop** instead.
+- **Running** lists what runs right now, or says that nothing is running. **Stop** stops a run,
+  a run of a scheduled task included. When the run started other runs that stop with it, iHub asks
+  first. A run whose server process shows no progress says so; **Check again** asks once more,
+  **Stop** ends it.
+- The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
+  shows that something runs.
+
+The page updates itself every few seconds while it is open. You only ever see your own runs.
 
 ## Scheduled tasks
 

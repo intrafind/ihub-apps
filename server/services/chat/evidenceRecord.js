@@ -44,6 +44,7 @@ import {
   inBackground,
   sha256Hex
 } from './ChatEvidenceRepository.js';
+import { dropLateRecords } from '../run/jobs/fencing.js';
 
 export { EVIDENCE_VERSION, evidenceWritesSettled } from './ChatEvidenceRepository.js';
 
@@ -217,7 +218,9 @@ export async function buildEvidence({
   artifacts = [],
   maxContentBytes
 }) {
-  const events = await runLog.readEvents(runId);
+  // What a process wrote after another one took the run over is not part of
+  // the run; the record lists it as late (`run/jobs/fencing.js`).
+  const { events, late } = dropLateRecords(await runLog.readEvents(runId));
   const collector = new ItemCollector(maxContentBytes);
   const calls = [];
   const callsByRequest = new Map();
@@ -230,6 +233,10 @@ export async function buildEvidence({
   const errors = [];
   /** Messages the person sent into the running answer, read at a step. */
   const steers = [];
+  /** Where the run continued after a restart: the attempt and why. */
+  const resumes = [];
+  /** Calls this run ran again ("Run again"): the new call and the call it repeats. */
+  const reruns = [];
   let start = null;
   let end = null;
   let messages = [];
@@ -245,6 +252,23 @@ export async function buildEvidence({
         break;
       case RUN_LOG_EVENTS.RUN_END:
         end = event;
+        break;
+      case RUN_LOG_EVENTS.RUN_RESUMED:
+        if (Number.isInteger(data.attempt)) {
+          resumes.push(compact({ attempt: data.attempt, reason: data.reason, at: event.ts }));
+        }
+        break;
+      case RUN_LOG_EVENTS.RUN_RERUN:
+        if (data.callId && data.of?.runId && data.of?.callId) {
+          reruns.push(
+            compact({
+              callId: data.callId,
+              toolId: data.toolId,
+              of: { runId: data.of.runId, callId: data.of.callId },
+              at: event.ts
+            })
+          );
+        }
         break;
       case RUN_LOG_EVENTS.REQUEST_HEADER: {
         const previous = calls.length - 1;
@@ -495,6 +519,12 @@ export async function buildEvidence({
     calls: calls.map(({ settings: _settings, ...call }) => call),
     toolCalls: toolCallRecords,
     steers: steers.length > 0 ? steers : undefined,
+    resumes: resumes.length > 0 ? resumes : undefined,
+    reruns: reruns.length > 0 ? reruns : undefined,
+    late:
+      late.length > 0
+        ? late.map(event => compact({ seq: event.seq, type: event.type, epoch: event.epoch }))
+        : undefined,
     errors: errors.length > 0 ? errors : undefined,
     knowledge,
     truncated: collector.truncated.size > 0 ? [...collector.truncated.values()] : undefined

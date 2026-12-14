@@ -74,7 +74,9 @@ export async function buildChatResume({ chatId, runId, afterLedgerSeq = 0 }) {
     await runLog.flush();
     const events = await runLog.readEvents(runId, {
       afterSeq: Number(afterLedgerSeq) || 0,
-      limit: LEDGER_LIMIT
+      limit: LEDGER_LIMIT,
+      // What a holder wrote after it was taken over is not part of the run.
+      dropLate: true
     });
     ledger = events.flatMap(projectLedgerEvent).map(clientEnvelope);
   } catch (error) {

@@ -456,17 +456,32 @@ Users:
   start, `skipped` = the user exists again) and `ihub.user_cleanup.trigger` (`delete`, `retry` at a
   start). Which step failed is in the audit log (resource `user`) and the server log, never a label
 
-Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns when
-`platform.runs.chatJobs` is on):
+Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns while
+`platform.runs.chatJobs` is on, the default):
 
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
-  process that held the run ended, `recovered` = a claim that stopped before its create, put back
-  in the queue by the sweep, `slot_freed` = a slot nobody held) and `run.kind` (`scheduled`,
-  `chat`).
+  process that held the run ended, without continuing it, `recovered` = a claim that stopped
+  before its create, put back in the queue by the sweep, `slot_freed` = a slot nobody held,
+  `released` = put back in the queue at a shutdown, `picked_up` = continued after a restart from
+  its journal, `taken_over` = continued by another process after its process showed no sign of
+  life for `takeoverMs`, `lease_lost` = a process found at its next step that another one continued
+  its run, and stopped, `stale_call` = such a process had a model call out since its last check,
+  which may have run beside the new process's call, `parked` = still running when the drain time
+  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
+- `ihub.run_job.queued.duration` - how long a run waited in the queue before a process claimed it
+  (from its admission, from its wake after an approval, or from when it was put back at a shutdown
+  or by the sweep; its earlier run time is not counted), by `run.kind`
+- `ihub.run_job.stuck` - gauge: running runs of other processes whose sign of life stood still for
+  `takeoverMs` at the last sweep of this process (they are taken over); above 0 for longer than a
+  sweep means takeovers fail
+- `ihub.run_job.unattended_paused` - gauge: 1 while an administrator has paused unattended runs
+  (`POST /api/admin/runs/_pause-unattended`, see [Background runs](background-runs.md)), 0
+  otherwise, as this process last read the pause. A 1 that stays after an upgrade means nothing
+  scheduled runs. Who paused and resumed is in the audit log, never on a metric
 
 Each scheduled run keeps its own trace (`scheduled_task.run`); a run settled as interrupted logs a
 warning with its run id.

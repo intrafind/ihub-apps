@@ -3055,11 +3055,51 @@
       ]
     }
   },
+  "GET /api/admin/runs": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "appId": "string",
+          "attempts": "number",
+          "cancelRequested": "boolean",
+          "chatId": "string",
+          "claimAgeSeconds": "number",
+          "claimedAt": "string",
+          "createdAt": "string",
+          "endReason": "string",
+          "kind": "string",
+          "lastActivityAt": "string",
+          "model": "string",
+          "needsAttention": "boolean",
+          "origin": "string",
+          "parentRunId": "null",
+          "pool": "string",
+          "principal": "object",
+          "reservedUntil": "null",
+          "runId": "string",
+          "stalled": "boolean",
+          "state": "string",
+          "taskId": "null",
+          "worker": "string"
+        }
+      ],
+      "nextCursor": "null",
+      "unattendedPause": {
+        "drainEndsAt": "null",
+        "drainMinutes": "null",
+        "draining": "boolean",
+        "paused": "boolean",
+        "resumedAt": "null",
+        "since": "null"
+      }
+    }
+  },
   "GET /api/admin/runs/:runId/evidence": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/runs/:runId/evidence/content/:sha256": {
-    "skipped": "its parent path is not a readable list"
+    "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/admin/scheduled-tasks": {
     "status": 200,
@@ -6511,25 +6551,14 @@
     }
   },
   "GET /api/runs": {
-    "status": 200,
+    "status": 403,
     "shape": {
-      "items": [
-        {
-          "anonymous": "boolean",
-          "endedAt": "string",
-          "finishReason": "string",
-          "kind": "string",
-          "parentRunId": "null",
-          "principalId": "string",
-          "refs": "object",
-          "runId": "string",
-          "startedAt": "string",
-          "status": "string",
-          "ts": "string",
-          "usage": "object"
-        }
-      ],
-      "persisted": "boolean"
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/runs/:runId": {
