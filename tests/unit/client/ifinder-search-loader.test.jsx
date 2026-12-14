@@ -5,6 +5,7 @@ import {
   TOKEN_REFRESH_MARGIN_MS,
   createTokenProvider,
   resetSearchbarForTests,
+  setSearchbarStylesActive,
   startSearchbar
 } from '../../../client/src/features/ifinder-search/searchbarLoader';
 
@@ -30,7 +31,17 @@ function serveScript(initClient = jest.fn().mockResolvedValue(undefined)) {
 afterEach(() => {
   resetSearchbarForTests();
   delete window.IFS;
+  document.head.querySelectorAll('link').forEach(link => link.remove());
 });
+
+/** Adds a stylesheet as the bundle does: a `<link>` at the end of `<head>`. */
+function addStylesheet(href) {
+  const link = document.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.appendChild(link);
+  return link;
+}
 
 describe('createTokenProvider', () => {
   test('reuses a token until shortly before it expires', async () => {
@@ -207,5 +218,58 @@ describe('startSearchbar', () => {
     const initClient = serveScript();
     await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
     expect(initClient).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('setSearchbarStylesActive', () => {
+  test("turns iFinder's stylesheets off when the page closes and on when it opens again", async () => {
+    setSearchbarStylesActive(true);
+    const initClient = serveScript(
+      jest.fn().mockImplementation(() => {
+        // Starting loads a chunk's stylesheet too.
+        addStylesheet(`${SETTINGS.url}/js/123.css`);
+        return Promise.resolve();
+      })
+    );
+    const entrypointCss = addStylesheet(`${SETTINGS.url}/js/entrypoint.css`);
+    const ihubCss = addStylesheet('https://ihub.example.com/assets/index.css');
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+    expect(initClient).toHaveBeenCalled();
+    const chunkCss = document.querySelector(`link[href="${SETTINGS.url}/js/123.css"]`);
+
+    expect(entrypointCss.disabled).toBe(false);
+    expect(chunkCss.disabled).toBe(false);
+
+    setSearchbarStylesActive(false);
+    expect(entrypointCss.disabled).toBe(true);
+    expect(chunkCss.disabled).toBe(true);
+    // iHub's own stylesheets are not touched.
+    expect(ihubCss.disabled).toBeFalsy();
+
+    setSearchbarStylesActive(true);
+    expect(entrypointCss.disabled).toBe(false);
+    expect(chunkCss.disabled).toBe(false);
+  });
+
+  test('keeps the stylesheets off when the page closed while the bundle was still starting', async () => {
+    setSearchbarStylesActive(true);
+    let finishStart;
+    serveScript(
+      jest.fn().mockImplementation(
+        () =>
+          new Promise(resolve => {
+            finishStart = resolve;
+          })
+      )
+    );
+    const entrypointCss = addStylesheet(`${SETTINGS.url}/js/entrypoint.css`);
+    const starting = startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    setSearchbarStylesActive(false);
+    finishStart();
+    await starting;
+
+    expect(entrypointCss.disabled).toBe(true);
   });
 });
