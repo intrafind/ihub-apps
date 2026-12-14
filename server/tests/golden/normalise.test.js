@@ -67,6 +67,14 @@ test('ids: ULIDs, segment ids and the suffix of a synthetic chat id are ids too;
   );
 });
 
+test('ids: a task or agent fingerprint of a usage record is an id; its prefix stays', () => {
+  const { normalise } = createNormaliser();
+  assert.deepEqual(
+    normalise({ task: 'task_6369cecf956d3e64', agt: 'agt_0123456789abcdef', other: 'task_abc' }),
+    { agt: 'agt_<id:1>', other: 'task_abc', task: 'task_<id:2>' }
+  );
+});
+
 test('ids: the numbering does not depend on the order a producer filled an object in', () => {
   const a = createNormaliser().normalise({ first: UUID_A, second: UUID_B });
   const b = createNormaliser().normalise({ second: UUID_B, first: UUID_A });
