@@ -978,6 +978,32 @@ export class RunLog {
   }
 
   /**
+   * Write the events of one run to disk now and wait until they are there.
+   *
+   * `append()` hands an event to a buffer that is written every
+   * `flushIntervalMs` (2 s). That is fine for what can be produced again, and
+   * not for a tool call that changes something: a process that dies after the
+   * call started and before the buffer was written leaves no trace of it, and
+   * a continuation would run it again. The loop calls this before such a call
+   * (and before the call an approval allowed), and again once its result is
+   * recorded (`AgentLoop`, the flush rule in docs/run-ledger.md).
+   *
+   * Only this run's stream is written; the events of other runs keep their
+   * batching. Run summaries are not waited for.
+   *
+   * @param {string} runId
+   * @returns {Promise<boolean>} false when nothing is persisted (ledger off, or
+   *   a run id the ledger does not address), true once the events are on disk
+   * @throws {Error} When the events could not be written; they stay buffered
+   *   and the caller must not act as if they were stored
+   */
+  async flushRun(runId) {
+    if (!isValidRunId(runId) || !this.isEnabled()) return false;
+    await this._store.flushRun(runId);
+    return true;
+  }
+
+  /**
    * Spill a large payload beside the run and return a reference.
    *
    * The reference keeps its `path` string on every backend: it is validated by

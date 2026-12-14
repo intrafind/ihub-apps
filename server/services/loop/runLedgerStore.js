@@ -722,6 +722,23 @@ export class RunLedgerStore {
     await this._logs().flush();
   }
 
+  /**
+   * Write one run's buffered events to its stream and wait until they are
+   * there. The other runs' events keep their batching, and the summary
+   * writes are not waited for: a continuation reads the stream, not the
+   * summary.
+   *
+   * @param {string} runId - Run id.
+   * @returns {Promise<void>}
+   * @throws {Error} When the events could not be written; they stay buffered.
+   */
+  async flushRun(runId) {
+    const logs = this._logs();
+    const stream = runStreamName(runId);
+    if (typeof logs.flushStream === 'function') await logs.flushStream(stream);
+    else await logs.flush();
+  }
+
   // ── internals ──────────────────────────────────────────────────────────
 
   /**

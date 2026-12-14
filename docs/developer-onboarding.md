@@ -853,7 +853,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 | Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
-| Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`); none yet | every pull request |
+| Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`): a write in flight and a model answer that streams when the server dies (`durable-flush.smoke.fault.test.js`) | every pull request |
 | Full end-to-end | `e2e.yml`, job **Agents (full suite and transport matrix)** | every browser test of the agents suite | every night, called by `nightly.yml`; also started by hand |
 | Nightly | `nightly.yml` | the fault tier (`npm run test:faults`), the quarantine check, the end-to-end suite on Chromium, Firefox and WebKit, the full end-to-end job above, and a load smoke on the fake LLM (`npm run loadtest:smoke`) | every night at 02:17 UTC; by hand; the fault tier alone on a pull request with the label `run-faults` |
 

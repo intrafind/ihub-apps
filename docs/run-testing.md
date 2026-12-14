@@ -531,7 +531,7 @@ To add a kill point:
 
 `server/tests/killPoint-inventory.test.js` fails when the code and the list differ. It also fails when a name is not a plain string, when a file other than `server/utils/killPoint.js` names the variable, and when a kill point is placed in a file of the [frozen legacy workflow path](#the-legacy-workflow-path). The test finds a call by its name, so it also fails when a file gets at the module in a way it cannot follow (a default import, a namespace, a dynamic import, a re-export), and when a file imports the module and has no row in the list.
 
-The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature.
+The first two kill points are in the test tool `e2e_counter_write`, before and after its write. They give a test a write that is in flight when the server dies, without a kill point in the code that runs tools. The kill points of a feature come with the feature: the agent loop has `mid-model-stream`, `after-tool-start` and `after-result-stored`, and a chat turn `approval-pause`, which came with [the flush rule](run-ledger.md#the-flush-rule). `durable-flush.smoke.fault.test.js` uses `after-tool-start` and `mid-model-stream`.
 
 ### The counter tools
 
@@ -578,7 +578,7 @@ Two things in it are worth knowing for your own tests:
 
 ### Smoke cases on a pull request
 
-The whole fault tier is too slow for every pull request. A fault test whose file name ends in `.smoke.fault.test.js` also runs on every pull request, in the job **Fault tests (smoke)** of `e2e.yml` (`npm run test:faults:smoke`). Give the tag only to the few cases that guard against the worst regressions. No file carries it yet.
+The whole fault tier is too slow for every pull request. A fault test whose file name ends in `.smoke.fault.test.js` also runs on every pull request, in the job **Fault tests (smoke)** of `e2e.yml` (`npm run test:faults:smoke`). Give the tag only to the few cases that guard against the worst regressions. `durable-flush.smoke.fault.test.js` carries it: a write in flight and a model answer that streams when the server dies.
 
 ### A load smoke with tool rounds
 
