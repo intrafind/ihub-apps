@@ -33,7 +33,7 @@
 - [Projects](projects.md)
   - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
-- [Agent Factory](agents.md)
+- [Agent Factory (Removed)](agents.md)
 - [Scheduled Tasks](scheduled-tasks.md)
 - [Tool Calling](tool-calling.md)
   - [Tool Approval](tool-approval.md)
