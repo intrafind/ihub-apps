@@ -137,23 +137,22 @@ describe('the ids in the tracking modes', () => {
     fingerprintRunId: async (kind, value) => `${kind}_fp(${value})`
   };
 
-  it('are kept as they are in identified and pseudonymous mode', async () => {
-    for (const mode of ['identified', 'pseudonymous']) {
-      assert.deepEqual(await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode }, deps), {
-        agentId: 'a-1',
-        taskId: 'st-1'
-      });
-    }
+  it('are kept as they are in identified mode only', async () => {
+    assert.deepEqual(
+      await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode: 'identified' }, deps),
+      { agentId: 'a-1', taskId: 'st-1' }
+    );
   });
 
-  it('are one-way fingerprints in anonymous mode', async () => {
-    assert.deepEqual(
-      await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode: 'anonymous' }, deps),
-      {
+  it('are one-way fingerprints in anonymous and pseudonymous mode', async () => {
+    // A plain task id names its owner through the task's admin page, which
+    // pseudonymous mode must not allow: each conversation is its own user there.
+    for (const mode of ['anonymous', 'pseudonymous']) {
+      assert.deepEqual(await resolveRunIds({ agentId: 'a-1', taskId: 'st-1', mode }, deps), {
         agentId: 'agent_fp(a-1)',
         taskId: 'task_fp(st-1)'
-      }
-    );
+      });
+    }
     assert.deepEqual(await resolveRunIds({ mode: 'anonymous' }, deps), {
       agentId: null,
       taskId: null
