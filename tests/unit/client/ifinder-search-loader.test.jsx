@@ -130,9 +130,44 @@ describe('startSearchbar', () => {
     expect(initClient).toHaveBeenCalledWith(
       expect.objectContaining({
         configurl: SETTINGS.configUrl,
-        customConfig: { 'ajax.baseUrl': 'https://ifinder.example.com/' },
+        customConfig: {
+          'ajax.baseUrl': 'https://ifinder.example.com/',
+          defaultI18nPath: 'https://ifinder.example.com/i18n/'
+        },
         withCredentials: false,
         callbacks: expect.objectContaining({ jwtTokenProvider: provider })
+      })
+    );
+  });
+
+  test("loads the translations from iFinder, not from the iHub page's host", async () => {
+    const initClient = serveScript();
+    await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');
+
+    const { customConfig } = initClient.mock.calls[0][0];
+    expect(customConfig.defaultI18nPath).toBe('https://ifinder.example.com/i18n/');
+  });
+
+  test("applies the admin's overrides over the addresses it derives", async () => {
+    const initClient = serveScript();
+    await startSearchbar(
+      {
+        ...SETTINGS,
+        configUrl: 'https://cdn.example.com/ihub-config.json',
+        customConfig: { defaultI18nPath: 'https://cdn.example.com/i18n/', 'ajax.timeout': 30000 }
+      },
+      jest.fn(),
+      'auth:user-1'
+    );
+
+    expect(initClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        configurl: 'https://cdn.example.com/ihub-config.json',
+        customConfig: {
+          'ajax.baseUrl': 'https://ifinder.example.com/',
+          defaultI18nPath: 'https://cdn.example.com/i18n/',
+          'ajax.timeout': 30000
+        }
       })
     );
   });

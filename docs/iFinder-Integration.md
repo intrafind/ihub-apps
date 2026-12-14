@@ -111,6 +111,8 @@ Advanced fields are folded away in the wizard.
 | Search page in iHub | `searchUiEnabled` | `false` | Adds **Document search** to the sidebar, with iFinder's own search page, see [iFinder inside iHub](#ifinder-inside-ihub) |
 | Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
+| iFinder web UI configuration | `searchUiConfigUrl` | `/configs/config.json` at the web UI address | The config.json the search page starts iFinder's web UI with (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
+| iFinder web UI settings | `searchUiConfigOverrides` | `[]` | Settings that override that config.json, one `key=value` per line (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
 | Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
 | Download directory | `downloadDir` | `contents/data/ifinder-downloads` | Where fetched files are stored (advanced) |
@@ -819,11 +821,14 @@ sign-in.
 | iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
 | **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
 | **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
+| **iFinder web UI configuration** and **iFinder web UI settings** | Another config.json, or single settings of it | Only to change iFinder's web UI for iHub, see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 
 How it works:
 
 - The page loads the web UI from iFinder (`/js/entrypoint.js` and `/configs/config.json`). It
   always matches the iFinder version you run, and iFinder's own configuration and roles apply.
+- The web UI calls iFinder's API and loads its translations (`/i18n/`) from the web UI address,
+  not from iHub's address.
 - The page asks iHub for a token for the signed-in user
   (`POST /api/integrations/ifinder/search-ui/_token`). iHub signs it like the tokens of the
   iFinder tools, but it lives five minutes at most. The page asks for a new one before it expires. With
@@ -870,6 +875,29 @@ Check these if they apply to you:
   sign-in. It must also pass calls that carry an `Authorization: Bearer` header to iFinder.
 - **Links that open iFinder in a new tab.** The new tab has no token from iHub. It needs
   iFinder's own sign-in, as before.
+
+### Settings of iFinder's web UI
+
+The search page starts iFinder's web UI with iFinder's own `configs/config.json`. You can change
+that configuration for iHub without changing iFinder. Both settings are under the search page
+section of the iFinder installation, once the page is on.
+
+- **iFinder web UI configuration** (`searchUiConfigUrl`) loads another config.json, for example
+  `https://ifinder.example.com/configs/ihub-config.json`. Empty loads `/configs/config.json` from
+  the web UI address.
+- **iFinder web UI settings** (`searchUiConfigOverrides`) override single settings of that
+  config.json. Write one `key=value` per line. The key is the setting's path in config.json, with
+  dots between the names.
+
+```text
+defaultI18nPath=https://ifinder.example.com/i18n/
+ajax.timeout=60000
+```
+
+A value in JSON keeps its type: `true`, `60000` or `["a","b"]`. Write `"60000"` for the text.
+Anything else is text. These settings win over config.json and over the addresses iHub sets
+itself: `ajax.baseUrl` (iFinder's API) and `defaultI18nPath` (the translations) both point at the
+web UI address by default. **Save** names a line that is not `key=value`.
 
 ### Colours of the search page
 

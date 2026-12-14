@@ -5200,7 +5200,8 @@
             "providerRequired": "Select the OIDC provider $t(product.nameShort) shares with iFinder."
           },
           "baseUrlRequired": "Enter the iFinder base URL.",
-          "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server."
+          "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server.",
+          "searchUiConfigOverridesInvalid": "Write each iFinder web UI setting as key=value, for example defaultI18nPath=https://ifinder.example.com/i18n/. Not valid: {{line}}"
         },
         "nameSection": "Name",
         "nameSectionHelp": "How users see this integration in the chat. The id stays fixed.",
