@@ -99,6 +99,25 @@ describe('a stored message', () => {
     assert.equal((await queue.find(chat.id, id)).state, 'consumed');
   });
 
+  it('whose claim failed is tried again at the next step, not lost', async () => {
+    const { chat, runId, id } = await sent('claim fails once');
+    const claim = queue.claim;
+    queue.claim = async () => {
+      throw Object.assign(new Error('disk full'), { code: 'EIO' });
+    };
+    try {
+      assert.deepEqual(await takeSteersDurably(runId, { chatId: chat.id, readIds: none }), []);
+    } finally {
+      queue.claim = claim;
+    }
+    const next = await takeSteersDurably(runId, { chatId: chat.id, readIds: none });
+    assert.deepEqual(
+      next.map(steer => steer.id),
+      [id]
+    );
+    assert.equal(next[0].claim.outcome, 'apply');
+  });
+
   it('is read by the worker that runs the answer although it was sent to another one', async () => {
     const { chat, runId, id } = await sent('from the other worker', { inMemory: false });
     const read = await takeSteersDurably(runId, { chatId: chat.id, readIds: none });
