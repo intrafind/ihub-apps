@@ -5,7 +5,9 @@
  * No tool call skips approval unnoticed. The tool runner trusts the
  * `approval` its caller states: `'seam'` claims an approval seam already
  * decided the call, `'caller'` skips the approval policy altogether. Outside
- * `server/services/run/`, every `toolRunner.execute(` call that states
+ * `server/services/run/` (whose runner and run service decide approvals
+ * themselves), and in its hosts (`server/services/run/hosts/`, which run a
+ * surface's turn like any other caller), every `toolRunner.execute(` call that states
  * anything but `approval: 'refuse'` is an entry of
  * `approvalDeciderAllowList.json`, with the approval it states and the
  * reason. A new caller fails here until it is listed; an entry that no
@@ -188,7 +190,8 @@ export function statedApprovals(code) {
 }
 
 /**
- * The approvals stated under `root`, outside `services/run/`, that are not
+ * The approvals stated under `root`, outside `services/run/` but in
+ * `services/run/hosts/`, that are not
  * `'refuse'`, counted per file and approval. Throws naming every file that
  * does not parse.
  *
@@ -200,7 +203,7 @@ export async function approvalDeciders(root = serverRoot) {
   const unparsed = [];
   for await (const file of jsFiles(root)) {
     const rel = path.relative(root, file).split(path.sep).join('/');
-    if (rel.startsWith('services/run/')) continue;
+    if (rel.startsWith('services/run/') && !rel.startsWith('services/run/hosts/')) continue;
     let approvals;
     try {
       approvals = statedApprovals(await fs.readFile(file, 'utf8'));
@@ -241,7 +244,7 @@ test('every entry of the allow-list gives its approval, its count and its reason
   }
 });
 
-test('no toolRunner.execute( call outside server/services/run/ skips approval unlisted', async () => {
+test('no toolRunner.execute( call outside server/services/run/ or in its hosts skips approval unlisted', async () => {
   const found = await approvalDeciders();
   const listed = new Map(allowList.entries.map(e => [`${e.path} ${e.approval}`, e.count]));
   const unlisted = [...found]

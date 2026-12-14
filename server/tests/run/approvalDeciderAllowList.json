@@ -1,11 +1,11 @@
 {
-  "description": "Every call of toolRunner.execute( outside server/services/run/ that does not state approval: 'refuse', with the approval it states and why that caller may state it. 'seam' says an approval seam of the run already decided the call; 'caller' says the call is the caller's own act and skips the approval policy. server/tests/run/approvalDeciders.test.js fails for a call that is not listed and for an entry that no longer matches a call.",
+  "description": "Every call of toolRunner.execute( outside server/services/run/ or in server/services/run/hosts/ that does not state approval: 'refuse', with the approval it states and why that caller may state it. 'seam' says an approval seam of the run already decided the call; 'caller' says the call is the caller's own act and skips the approval policy. server/tests/run/approvalDeciders.test.js fails for a call that is not listed and for an entry that no longer matches a call.",
   "entries": [
     {
-      "path": "services/chat/ChatService.js",
+      "path": "services/run/hosts/ChatHost.js",
       "approval": "'seam'",
       "count": 1,
-      "reason": "A chat turn: the tools run inside the agent loop, whose first seam is the approval seam (chatApprovalSeam). An app MCP or A2A runs runs on the run service (services/run/), whose headless approval seam refuses a gated call."
+      "reason": "The chat turn's tool calls run inside the chat's agent loop, after the approval seam, which is the first seam of the turn."
     },
     {
       "path": "services/chat/chatSeams.js",
