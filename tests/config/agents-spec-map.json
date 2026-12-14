@@ -92,6 +92,14 @@
         "server/routes/admin/runs.js"
       ],
       "specs": ["admin-runs.spec.js"]
+    },
+    {
+      "paths": [
+        "client/src/features/activity/",
+        "server/services/run/myActivity.js",
+        "server/routes/runs.js"
+      ],
+      "specs": ["activity.spec.js"]
     }
   ],
   "overlays": {

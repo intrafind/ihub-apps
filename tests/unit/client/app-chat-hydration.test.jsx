@@ -45,6 +45,7 @@ jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   fetchAppDetails: jest.fn(),
   fetchChat: jest.fn(),
+  fetchRunInteractions: jest.fn(),
   keepChat: jest.fn().mockResolvedValue({ chat: {} }),
   deleteChat: jest.fn().mockResolvedValue({ deleted: true }),
   sendAppChatMessage: jest.fn().mockResolvedValue({})
@@ -286,7 +287,15 @@ jest.mock('../../../client/src/features/chat/components/NoMessagesView', () => (
 jest.mock('../../../client/src/features/chat/components/ChatMessageList', () => ({
   __esModule: true,
   default: ({ messages }) => (
-    <div data-testid="transcript">{messages.map(m => m.content).join('|')}</div>
+    <div
+      data-testid="transcript"
+      data-approvals={messages
+        .filter(m => m.toolApproval)
+        .map(m => `${m.runId}:${m.toolApproval.interactionId}`)
+        .join(',')}
+    >
+      {messages.map(m => m.content).join('|')}
+    </div>
   )
 }));
 // A real <form> bound to `formRef`, because the auto-send path dispatches a
@@ -311,7 +320,13 @@ jest.mock('../../../client/src/features/chat/components/ChatInput', () => ({
 }));
 
 const AppChat = require('../../../client/src/features/apps/pages/AppChat').default;
-const { fetchChat, keepChat, deleteChat, sendAppChatMessage } = require('../../../client/src/api');
+const {
+  fetchChat,
+  fetchRunInteractions,
+  keepChat,
+  deleteChat,
+  sendAppChatMessage
+} = require('../../../client/src/api');
 const { SSE_V2_EVENTS } = require('../../../shared/runEvents.js');
 
 const APP = {
@@ -403,6 +418,8 @@ beforeEach(() => {
   sessionStorage.clear();
   fetchChat.mockReset();
   fetchChat.mockResolvedValue({ chat: {}, messages: [] });
+  fetchRunInteractions.mockReset();
+  fetchRunInteractions.mockResolvedValue({ items: [] });
   keepChat.mockClear();
   deleteChat.mockClear();
 });
@@ -423,6 +440,67 @@ describe('opening a stored chat', () => {
       'stored question|stored answer'
     );
     expect(screen.queryByTestId('greeting')).toBeNull();
+  });
+});
+
+describe('a chat opened from the Activity page’s link to a run (#3782)', () => {
+  const approval = (overrides = {}) => ({
+    id: 'int-1',
+    runId: 'run-9',
+    kind: 'approval',
+    origin: 'tool',
+    status: 'pending',
+    source: { chatId: 'chat-stored', toolId: 'send_mail' },
+    prompt: { displayData: { toolId: 'send_mail', toolName: 'Send mail', args: {} } },
+    ...overrides
+  });
+
+  test('puts the card of an approval that still waits back, to be answered here', async () => {
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored', status: 'active' },
+      messages: STORED_MESSAGES
+    });
+    fetchRunInteractions.mockResolvedValue({ items: [approval()] });
+    renderChat({ path: '/apps/acme/c/chat-stored#run-run-9' });
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('transcript')[0]).toHaveAttribute(
+        'data-approvals',
+        'run-9:int-1'
+      )
+    );
+    expect(fetchRunInteractions).toHaveBeenCalledWith('run-9');
+  });
+
+  test('puts nothing back for an approval of another chat or one already answered', async () => {
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored', status: 'active' },
+      messages: STORED_MESSAGES
+    });
+    fetchRunInteractions.mockResolvedValue({
+      items: [
+        approval({ id: 'int-other', source: { chatId: 'chat-elsewhere' } }),
+        approval({ id: 'int-done', status: 'answered' })
+      ]
+    });
+    renderChat({ path: '/apps/acme/c/chat-stored#run-run-9' });
+
+    await waitFor(() => expect(fetchRunInteractions).toHaveBeenCalledWith('run-9'));
+    await act(async () => {});
+    expect(screen.getAllByTestId('transcript')[0]).toHaveAttribute('data-approvals', '');
+  });
+
+  test('asks nothing when the link names no run', async () => {
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-stored', status: 'active' },
+      messages: STORED_MESSAGES
+    });
+    renderChat({ path: '/apps/acme/c/chat-stored' });
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('transcript')[0]).toHaveTextContent('stored answer')
+    );
+    expect(fetchRunInteractions).not.toHaveBeenCalled();
   });
 });
 

@@ -174,3 +174,28 @@ export const leaveRunAsIs = async runId => {
     false
   );
 };
+
+/**
+ * The signed-in user's own running and waiting runs (the Activity page): one
+ * row per run, 'Needs you' first, each with what the server says about it
+ * (section, kind, state, reason, expected action, actions). There is no
+ * parameter for another user.
+ * @param {Object} [options]
+ * @param {number} [options.limit]
+ * @param {string} [options.cursor] - The `nextCursor` of the previous page
+ * @returns {Promise<{ items: Object[], nextCursor: string|null,
+ *   counts: { needsYou: number, running: number } }>} the response body
+ */
+export const fetchMyActivity = async (options = {}) => {
+  const { limit, cursor } = options;
+  const params = new URLSearchParams();
+  if (limit) params.set('limit', String(limit));
+  if (cursor) params.set('cursor', cursor);
+  const query = params.toString();
+  return handleApiResponse(
+    () => apiClient.get(`/runs${query ? `?${query}` : ''}`),
+    null,
+    null,
+    false
+  );
+};
