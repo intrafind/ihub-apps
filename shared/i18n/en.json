@@ -4335,7 +4335,7 @@
         "delegationOff": "Off",
         "delegationNormal": "Normal: up to 3 sub-agents (default)",
         "delegationExtensive": "Extensive: up to the sub-agent limits",
-        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent limits under Usage Reports → Limits & quotas → Run limits. Never more than those limits."
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",

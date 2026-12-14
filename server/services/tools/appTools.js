@@ -256,9 +256,16 @@ async function offeredTools(app, language, context, nodeTools) {
 
   // Add the `delegate` tool of sub-agents (#3196) to an app's chat run while
   // the feature is on and the app's delegation level offers sub-agents to this
-  // user. Not to a workflow node or an agent run: they have no chat a
-  // sub-agent could report to. Loaded lazily, like the chat context tools.
-  if (!nodeTools && context.user && isFeatureEnabled('subAgents', configCache.getFeatures())) {
+  // user. Only to a person's chat turn (`context.offersDelegation`, set by
+  // `chatTurnStart.js`): a workflow node, a scheduled task or an MCP or A2A
+  // run of the app has a chat id but no chat a sub-agent could report to.
+  // Loaded lazily, like the chat context tools.
+  if (
+    !nodeTools &&
+    context.user &&
+    context.offersDelegation === true &&
+    isFeatureEnabled('subAgents', configCache.getFeatures())
+  ) {
     try {
       const [{ delegateToolsFor }, { delegationAllowanceOfApp }, { resolve }] = await Promise.all([
         import('../delegation/delegateTools.js'),

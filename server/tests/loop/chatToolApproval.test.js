@@ -775,6 +775,20 @@ test('the paused transcript is the turn after its question, bounded, and stays o
   assert.deepEqual(view.toolApproval.grants, ['dangerous']);
 });
 
+test('a chat sent to the client leaves out the ids of its sub-agent chats', () => {
+  const stored = { id: 'c', title: 'T', delegateChatIds: ['d1', 'd2'] };
+  const view = publicChatView(stored);
+  assert.equal(view.delegateChatIds, undefined);
+  assert.equal(view.title, 'T');
+  // The stored document keeps them for the delete cascade.
+  assert.deepEqual(stored.delegateChatIds, ['d1', 'd2']);
+  const withApproval = publicChatView({
+    ...stored,
+    toolApproval: { grants: ['x'], pending: null }
+  });
+  assert.equal(withApproval.delegateChatIds, undefined);
+});
+
 test('an app without chat history gets the paused question back before the transcript', () => {
   const transcript = pausedTranscript({ target: 'A' });
   const prompt = continuationMessages(

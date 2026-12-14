@@ -277,11 +277,17 @@ export function chatApprovalState(chat) {
  */
 export function publicChatView(chat) {
   if (!chat) return chat;
+  let visible = chat;
+  // The ids of the hidden sub-agent chats a chat started are there for the
+  // delete cascade only; the client never reads them.
+  if (chat.delegateChatIds) {
+    const { delegateChatIds: _internal, ...rest } = chat;
+    visible = rest;
+  }
   // The record that resumes a call after a connect (#3752) holds raw
   // arguments and tool results: the client sees only its id and integrations.
-  let visible = chat;
-  if (chat.pendingConnect) {
-    const { pendingConnect, ...rest } = chat;
+  if (visible.pendingConnect) {
+    const { pendingConnect, ...rest } = visible;
     const shown = publicPendingConnect(pendingConnect);
     visible = shown ? { ...rest, pendingConnect: shown } : rest;
   }
