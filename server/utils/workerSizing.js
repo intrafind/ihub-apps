@@ -332,11 +332,21 @@ export const THREAD_YOUNG_GENERATION_MB = 32;
  * 256 MB old space has a 352 MB heap limit in a 4 GB container (448 MB on
  * Node 24).
  *
+ * The young generation is also at most a quarter of the old-space cap. A
+ * young generation larger than the old space it promotes into can fail a
+ * scavenge outright, and V8 then aborts the whole process instead of ending
+ * the thread with `ERR_WORKER_OUT_OF_MEMORY` (#3879). Every cap the server
+ * sets is 128 MB or more, where the quarter is the full 32 MB.
+ *
  * @param {number} maxOldGenerationSizeMb - The thread's old-space cap
  * @returns {{maxOldGenerationSizeMb: number, maxYoungGenerationSizeMb: number}}
  */
 export function threadResourceLimits(maxOldGenerationSizeMb) {
-  return { maxOldGenerationSizeMb, maxYoungGenerationSizeMb: THREAD_YOUNG_GENERATION_MB };
+  const young = Math.min(
+    THREAD_YOUNG_GENERATION_MB,
+    Math.max(1, Math.floor(maxOldGenerationSizeMb / 4))
+  );
+  return { maxOldGenerationSizeMb, maxYoungGenerationSizeMb: young };
 }
 
 /**
