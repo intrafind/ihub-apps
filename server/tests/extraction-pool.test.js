@@ -422,7 +422,9 @@ describe('the event loop', () => {
       () => extractText({ bytes: Buffer.from(bytes), name: 'large.xlsx' }),
       () => extractionPoolStats().busy === 1
     );
-    assert.ok(turns >= 10, `the loop ran ${turns} turns while the thread read the workbook`);
+    // One turn proves the point; a parse on the loop allows none. (A local run
+    // counts hundreds of thousands, but a starved runner may allow few.)
+    assert.ok(turns >= 1, `the loop ran ${turns} turns while the thread read the workbook`);
     assert.equal(extractionPoolStats().busy, 0, 'the thread is free again');
   });
 });

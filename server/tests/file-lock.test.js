@@ -466,7 +466,7 @@ describe('withFileLock: release', () => {
       }
     };
     const section = async () => {
-      const acquiredAt = await writtenAt();
+      const acquiredAt = await waitForWrite('first write', Number.isFinite);
       await sleep(staleMs / 3 + 20);
       const refreshedAt = await waitForWrite('refresh', at => at >= acquiredAt + staleMs / 3);
       // Refreshes never overlap, so once the next one is on the file, the
