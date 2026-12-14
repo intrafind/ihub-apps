@@ -377,12 +377,15 @@ export async function takeSteersDurably(
     try {
       result = await claimSteerEvent(steer.chatId, steer.id, { outcome: 'apply', runId });
     } catch (error) {
-      // Not read: what becomes of it could not be decided, and a removal may have won.
-      logger.warn('A message could not be claimed for its run', {
+      // Not read now: what becomes of it could not be decided, and a removal
+      // may have won. It goes back in the queue, so the next step claims it
+      // again (and reads it only when that claim holds).
+      logger.warn('A message could not be claimed for its run; it is tried again', {
         component: 'steering',
         runId,
         error: error.code || error.message
       });
+      requeueUnclaimed(runId, steer, now);
       continue;
     }
     if (result === null) {
@@ -394,6 +397,15 @@ export async function takeSteersDurably(
     if (result.won || ours) out.push({ ...steer, claim });
   }
   return out;
+}
+
+/**
+ * Put a message back whose claim failed: {@link takeSteers} settled it as read,
+ * which it was not.
+ */
+function requeueUnclaimed(runId, steer, now) {
+  settled.delete(settledKey(runId, steer.id));
+  enqueueSteer(runId, { ...steer, mode: 'steer' }, { now, quiet: true });
 }
 
 /**

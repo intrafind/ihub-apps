@@ -71,12 +71,21 @@ export class WakeCounter {
   /**
    * @param {Object} [options]
    * @param {() => number} [options.now]
-   * @param {number} [options.maxChats=10000] - chats tracked at most; the oldest is dropped
+   * @param {number} [options.maxChats=10000] - chats tracked at most; when
+   *   full, a chat not tracked yet is refused rather than live history dropped
    */
   constructor({ now = Date.now, maxChats = 10_000 } = {}) {
     this.now = now;
     this.maxChats = maxChats;
     this.wakes = new Map();
+  }
+
+  /** Forget every chat whose wakes are all older than an hour. */
+  prune() {
+    const since = this.now() - HOUR_MS;
+    for (const [chatId, wakes] of this.wakes) {
+      if (!wakes.some(at => at > since)) this.wakes.delete(chatId);
+    }
   }
 
   /** The chat's wakes in the last hour. */
@@ -101,7 +110,9 @@ export class WakeCounter {
     const decision = checkWake({ generation, recentWakes: this.recent(chatId), limits });
     if (!decision.ok) return decision;
     if (!this.wakes.has(chatId) && this.wakes.size >= this.maxChats) {
-      this.wakes.delete(this.wakes.keys().next().value);
+      this.prune();
+      // Dropping a chat's live history would let it past its own limit.
+      if (this.wakes.size >= this.maxChats) return { ok: false, code: WAKE_REFUSAL_CODES.RATE };
     }
     this.wakes.set(chatId, [...(this.wakes.get(chatId) || []), this.now()]);
     return decision;

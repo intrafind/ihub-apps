@@ -38,6 +38,7 @@ import logger from '../../utils/logger.js';
 import { formatInstant, formatZonedIso, isValidTimezone } from '../scheduler/schedule.js';
 import { getChatRepository } from '../chat/ChatRepository.js';
 import { getEventQueue } from '../run/events/EventQueue.js';
+import { isRunContext } from '../run/RunContext.js';
 import { checkWake, wakeLimitsOf } from '../run/events/wakeLimits.js';
 import { areFollowUpsConfigured, canUseFollowUps, followUpSettings } from './followUpSettings.js';
 import { resolveFollowUpTime } from './followUpTime.js';
@@ -103,7 +104,18 @@ async function availableIn({ user, chatId, run }, services) {
       refusal: refuse(FOLLOWUP_CODES.PERMISSION_DENIED, 'This user may not schedule follow-ups.')
     };
   }
-  if (user?.scheduledRun || (run && (run.depth > 0 || run.origin === 'schedule'))) {
+  // The taint rules hold only for a run on the run service: without its
+  // context a follow-up could neither carry the run's taint nor count its chain.
+  if (!isRunContext(run)) {
+    return {
+      ok: false,
+      refusal: refuse(
+        FOLLOWUP_CODES.NOT_AVAILABLE,
+        'Follow-ups are not available while runs are switched off.'
+      )
+    };
+  }
+  if (user?.scheduledRun || run.depth > 0 || run.origin === 'schedule') {
     return {
       ok: false,
       refusal: refuse(

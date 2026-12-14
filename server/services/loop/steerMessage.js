@@ -184,14 +184,32 @@ export async function sendSteer(
     });
   let event = null;
   let routed;
-  if (recordUnrouted) {
-    event = await record();
-    routed = await send();
-  } else {
-    // Nothing on the ledger for a message no answer took: the caller is told
-    // it was refused. The loop reads it at its next step boundary, after this.
-    routed = await send();
-    if (routed) event = await record();
+  try {
+    if (recordUnrouted) {
+      event = await record();
+      routed = await send();
+    } else {
+      // Nothing on the ledger for a message no answer took: the caller is told
+      // it was refused. The loop reads it at its next step boundary, after this.
+      routed = await send();
+      if (routed) event = await record();
+    }
+  } catch (error) {
+    // The caller is told the message failed: the stored event must not be read
+    // later (a retry would send it twice). A loop that claimed it already keeps
+    // it: its `apply` came first, and this drop loses.
+    if (stored) {
+      await store
+        .claim(chatId, steer.id, { outcome: 'drop', by: 'steering:failed' })
+        .catch(dropError =>
+          logger.warn('A message that failed was not dropped from the store', {
+            component: 'steerMessage',
+            runId,
+            error: dropError.code || dropError.message
+          })
+        );
+    }
+    throw error;
   }
   if (stored && !routed) {
     await store

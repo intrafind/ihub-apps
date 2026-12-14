@@ -811,9 +811,11 @@ export async function settleAssistantTurn({
     // What the run did not read is decided where the run lets go of the chat:
     // inside the chat lock, only while this run still holds it. A next turn
     // made of it claims the chat in the same write (`chatSteering.js`).
-    // A tainted run that writes its answer marks the chat: a later run there
-    // that nobody watches starts tainted (`run/chatTaint.js`).
-    const tainted = summary?.tainted === true && !pausedWithoutAnswer;
+    // A tainted run marks the chat when it lets go of it: a later run there
+    // that nobody watches starts tainted (`run/chatTaint.js`). A run that
+    // paused marks it too: what it read stays in the turn that continues after
+    // the answer, which starts as a person's run, untainted.
+    const tainted = summary?.tainted === true;
     const releasePatch = chat => ({
       ...idlePatch,
       ...taintPatchOf(chat, tainted),
@@ -858,7 +860,10 @@ export async function settleAssistantTurn({
             ...(supersedeMessageId
               ? { supersedeMessageId }
               : { insertAfterRunId: runId, unlessAnswered: onlyIfUnanswered }),
-            release: { runId, patch: releasePatch }
+            release: { runId, patch: releasePatch },
+            // The first taint is written with the answer, whether or not the
+            // run still holds the chat: the answer is in it either way.
+            ...(tainted ? { chatPatch: stored => taintPatchOf(stored, true) } : {})
           }
         );
         // The chat is gone: whatever evidence a racing write left goes too.
