@@ -24,11 +24,18 @@ export const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
 const SCRIPT_ID = 'ifsearchbar';
 
-/** The one start of the bundle for this page load: `{ scriptUrl, url, viewerKey, promise }`. */
+/** The one start of the bundle for this page load: `{ scriptUrl, viewerKey, promise }`. */
 let started = null;
 
 /** Whether iFinder's stylesheets apply now: only while the search page is open. */
 let stylesActive = false;
+
+/**
+ * The iFinder address the bundle was loaded from. Kept after a failed start,
+ * which clears `started` so it can be retried but may have left the bundle's
+ * stylesheet in the page.
+ */
+let stylesUrl = null;
 
 /**
  * The stylesheets iFinder's web UI added to the page: its own
@@ -42,8 +49,8 @@ function searchbarStylesheets(url) {
 }
 
 function applyStylesActive() {
-  if (!started) return;
-  for (const link of searchbarStylesheets(started.url)) link.disabled = !stylesActive;
+  if (!stylesUrl) return;
+  for (const link of searchbarStylesheets(stylesUrl)) link.disabled = !stylesActive;
 }
 
 /**
@@ -146,6 +153,7 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
   }
   // After a failed start the bundle may already be there: running it a
   // second time would define its custom elements twice.
+  stylesUrl = settings.url;
   const loaded =
     typeof window.IFS?.initClient === 'function'
       ? Promise.resolve()
@@ -189,11 +197,13 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
       return result;
     })
     .catch(error => {
+      // The bundle may have added its stylesheet before it failed.
+      applyStylesActive();
       // A failed start may be retried (a network hiccup, iFinder restarting).
       if (started?.promise === promise) started = null;
       throw error;
     });
-  started = { scriptUrl: settings.scriptUrl, url: settings.url, viewerKey, promise };
+  started = { scriptUrl: settings.scriptUrl, viewerKey, promise };
   return promise;
 }
 
@@ -201,5 +211,6 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
 export function resetSearchbarForTests() {
   started = null;
   stylesActive = false;
+  stylesUrl = null;
   document.getElementById(SCRIPT_ID)?.remove();
 }
