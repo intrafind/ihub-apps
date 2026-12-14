@@ -103,6 +103,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the run executor (`services/run/jobs/RunExecutor.js`): closed sets
   'ihub.run_job.event',
   'ihub.run_job.sweep.outcome',
+  // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
+  'ihub.chat_event.type',
+  'ihub.chat_event.outcome',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -212,6 +215,7 @@ let workflowExecutionsCounter = null;
 let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
+let chatEventsCounter = null;
 let runJobSweepHistogram = null;
 let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
@@ -1442,6 +1446,11 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  chatEventsCounter = meter.createCounter('ihub.chat_events', {
+    description:
+      'The events that wait for a chat, by type and what became of them (created, apply, fire, cancel, drop, lost, integrity)',
+    unit: '{event}'
+  });
   runJobEventsCounter = meter.createCounter('ihub.run_job.events', {
     description:
       'What the run executor did with runs, by event (admitted, refused, claimed, ended, waiting, interrupted, recovered)',
@@ -1689,6 +1698,46 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/** The types of event that wait for a chat (`ihub.chat_event.type`). */
+export const CHAT_EVENT_TYPES = Object.freeze([
+  'steer',
+  'followup',
+  'delegate.report',
+  'trigger',
+  'handoff'
+]);
+const CHAT_EVENT_TYPE_SET = new Set(CHAT_EVENT_TYPES);
+/**
+ * What happened to an event that waits for a chat: stored (`created`), decided
+ * (`apply`, `fire`, `cancel`, `drop`), a decision that lost to an earlier one
+ * (`lost`), or a record that did not verify (`integrity`).
+ */
+export const CHAT_EVENT_OUTCOMES = Object.freeze([
+  'created',
+  'apply',
+  'fire',
+  'cancel',
+  'drop',
+  'lost',
+  'integrity'
+]);
+const CHAT_EVENT_OUTCOME_SET = new Set(CHAT_EVENT_OUTCOMES);
+
+/**
+ * Record what happened to an event that waits for a chat.
+ *
+ * @param {string} type - One of {@link CHAT_EVENT_TYPES}; anything else is `other`
+ * @param {string} outcome - One of {@link CHAT_EVENT_OUTCOMES}; anything else is `other`
+ */
+export function recordChatEvent(type, outcome) {
+  if (!chatEventsCounter) return;
+  const labels = {
+    'ihub.chat_event.type': inSet(type, CHAT_EVENT_TYPE_SET),
+    'ihub.chat_event.outcome': inSet(outcome, CHAT_EVENT_OUTCOME_SET)
+  };
+  safely('chat event', () => chatEventsCounter.add(1, labels));
 }
 
 /**

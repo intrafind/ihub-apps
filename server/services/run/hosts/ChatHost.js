@@ -744,7 +744,11 @@ export class ChatHost {
     } finally {
       // Whatever the turn did not settle above is dropped: a run that no
       // longer held its chat was replaced by a newer message.
-      turn.leftover.finish(turn.persist ? 'superseded' : 'run_ended');
+      // A turn put back for the next server process keeps what waits for it:
+      // the run that continues reads it from the chat's stored events.
+      await turn.leftover.finish(
+        turn.released ? 'released' : turn.persist ? 'superseded' : 'run_ended'
+      );
       if (stream !== NO_STREAM) unbindStreamRun(turn.chatId, turn.runId);
       if (turn.trackRequest && activeRequests.get(turn.chatId) === turn.controller) {
         activeRequests.delete(turn.chatId);
@@ -1743,7 +1747,7 @@ export class ChatHost {
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).
-    const next = turn.leftover.finish(persist ? 'superseded' : 'run_ended');
+    const next = await turn.leftover.finish(persist ? 'superseded' : 'run_ended');
     if (next) outcome.leftover = next;
     return outcome;
   }
@@ -1756,6 +1760,7 @@ export class ChatHost {
    * @private
    */
   _released(turn) {
+    turn.released = true;
     discardRunActivity(turn.runId);
     logger.info('Chat turn put back for the next server process', {
       component: COMPONENT,

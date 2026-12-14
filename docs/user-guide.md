@@ -157,8 +157,8 @@ can keep typing:
 - While the answer waits for your answer to a question or an approval, the input asks you to
   answer it first. Attaching files, the model selector and voice input wait until the answer is
   finished.
-- A message that waits is held by the server that writes the answer; if that server restarts, it
-  is lost.
+- A message that waits is kept when the server restarts: the answer goes on and reads it, and a
+  message you sent after this answer is sent when the answer ends.
 
 Without the feature, the input is closed while an answer is written and one button stops it.
 

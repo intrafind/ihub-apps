@@ -45,7 +45,8 @@ import {
   sourcesFromGrounding
 } from '../../../shared/sources/index.js';
 import { planToolBatches } from './segmentPlanner.js';
-import { takeSteers, steerMessage, openSteering, STEER_MARKER } from './steering.js';
+import { takeSteersDurably, steerMessage, openSteering, STEER_MARKER } from './steering.js';
+import { markSteerDone } from './steerQueue.js';
 import { neutraliseSteerMarker } from '../../../shared/steerMarker.js';
 import {
   isNativeWebSearchRejection,
@@ -679,7 +680,11 @@ export class AgentLoop {
         // Here every tool call of the previous step has its result, so a
         // message never lands between a call and its result, nor inside a
         // batch of calls that ran side by side.
-        for (const steer of takeSteers(runId)) {
+        const steers = await takeSteersDurably(runId, {
+          chatId: ctx.refs?.chatId || null,
+          readIds: () => this._readSteerIds(runId)
+        });
+        for (const steer of steers) {
           const message = steerMessage(steer);
           ctx.messages.push(message);
           this._ledger(ledgerId, RUN_LOG_EVENTS.MESSAGE_USER, {
@@ -699,6 +704,8 @@ export class AgentLoop {
             by: steer.by,
             at: steer.at
           });
+          // On the ledger now: a later holder of the run does not read it again.
+          if (steer.claim) await markSteerDone(steer.claim);
         }
 
         // `streamEnd` closes this model call whichever way it ends, so it
@@ -2555,6 +2562,26 @@ export class AgentLoop {
         }
       }
     }
+  }
+
+  /**
+   * The ids of the messages a person sent that this run's ledger shows as read
+   * (`message/user` with `steerId`): asked when a stored message is claimed by
+   * the run without being marked consumed (`steering.takeSteersDurably`).
+   *
+   * @param {string|null} runId
+   * @returns {Promise<Set<string>>}
+   */
+  async _readSteerIds(runId) {
+    const ids = new Set();
+    if (!runId || !isValidRunId(runId)) return ids;
+    if (typeof this.runLog.flush === 'function') await this.runLog.flush();
+    for (const event of await this.runLog.readEvents(runId)) {
+      if (event.type === RUN_LOG_EVENTS.MESSAGE_USER && typeof event.data?.steerId === 'string') {
+        ids.add(event.data.steerId);
+      }
+    }
+    return ids;
   }
 
   _ledger(runId, type, data) {

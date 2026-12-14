@@ -383,6 +383,33 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // An event that waits for a chat (a message sent into an answer, later a
+    // follow-up) is a standing instruction to act in the user's chat: each one
+    // still pending is cancelled before the chats go, so none is applied or
+    // fired while they are deleted.
+    name: 'pendingEvents',
+    kind: 'access',
+    run: async userId => {
+      const { getEventQueue, CHAT_EVENTS_NAMESPACE } = await import('./run/events/EventQueue.js');
+      const queue = getEventQueue();
+      if (!queue.available) return { cancelled: 0 };
+      const chatIds = new Set();
+      for (const key of await keysFiledUnder(CHAT_EVENTS_NAMESPACE, await ownerIdsOf(userId))) {
+        const separator = key.indexOf('__');
+        if (separator > 0) chatIds.add(key.slice(0, separator));
+      }
+      let cancelled = 0;
+      await forEachSettled(
+        [...chatIds],
+        async chatId => {
+          cancelled += await queue.cancelPending(chatId, { by: 'user-deletion' });
+        },
+        'chat event cancellations'
+      );
+      return { cancelled };
+    }
+  },
+  {
     name: 'chats',
     kind: 'content',
     run: async userId => {
@@ -428,7 +455,21 @@ export const USER_CLEANUP_STEPS = [
             'chat run claim deletions'
           )
         : 0;
-      return { removed, claimsRemoved };
+      // The events of the user's chats went with each chat; one whose chat is
+      // gone goes here, each event before its claim.
+      const { CHAT_EVENTS_NAMESPACE, CHAT_EVENT_CLAIMS_NAMESPACE } =
+        await import('./run/events/EventQueue.js');
+      let eventsRemoved = 0;
+      if (documents) {
+        for (const ns of [CHAT_EVENTS_NAMESPACE, CHAT_EVENT_CLAIMS_NAMESPACE]) {
+          eventsRemoved += await forEachSettled(
+            await keysFiledUnder(ns, await ownerIdsOf(userId)),
+            key => documents.delete(ns, key),
+            'chat event deletions'
+          );
+        }
+      }
+      return { removed, claimsRemoved, eventsRemoved };
     }
   },
   {

@@ -1833,6 +1833,12 @@ async function abandonLeftoverTurn(previous, leftover, first, reason = 'not_star
  */
 async function startLeftoverTurn(previous, leftover, host) {
   const { first, text } = leftover;
+  // Every message of the question was removed while the answer ended: there
+  // is no question; the chat is let go of.
+  if (first.length === 0) {
+    await abandonLeftoverTurn(previous, leftover, first);
+    return null;
+  }
   // A next turn takes the chat's run claim like a post: a message the person
   // posted since took it first, and this turn yields to it.
   const claim = await claimLeftoverTurn(previous, leftover);

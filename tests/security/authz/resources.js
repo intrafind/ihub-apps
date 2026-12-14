@@ -412,6 +412,12 @@ export const RESOURCES = [
       { route: 'DELETE /api/chats/:chatId' },
       { route: 'GET /api/chats/:chatId/artifacts' },
       { route: 'GET /api/chats/:chatId/delegates' },
+      { route: 'GET /api/chats/:chatId/events' },
+      {
+        route: 'DELETE /api/chats/:chatId/events/:eventId',
+        params: { eventId: 'fakeEventId' },
+        ownerSkip: 'no message waits for a stub answer: a placeholder id'
+      },
       { route: 'POST /api/chats/:chatId/artifacts/zip', data: {} },
       {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId',

@@ -113,7 +113,9 @@ limits**; the others are set in `platform.json` only. The full table with ranges
 - **All server processes on one file system**: `contents/data/` holds the stored runs
   (`run-jobs`), the claims of a chat (`chat-run-claims`) and the boot records (`run-boots/`). They
   hold ids, states and times, never message text, keys or tokens
-  ([PII and Data Handling](pii-data-handling.md)).
+  ([PII and Data Handling](pii-data-handling.md)). The messages a person sends into a running
+  answer are kept there too (`chat-events`, with what became of each in `chat-event-claims`), so
+  a restart loses none of them.
 
 ## A server process that stops responding
 
