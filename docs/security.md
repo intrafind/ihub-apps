@@ -446,6 +446,8 @@ Text that no person typed can still reach a run: a sub-agent's report, a follow-
 
 **Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. Once follow-ups ship, a wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
 
+**Follow-ups.** A follow-up scheduled by a tainted run is stored tainted and wakes a tainted run. Scheduling it in such a run needs the person's approval first, also when they watch the chat. A run woken by a follow-up cannot schedule one more than `platform.followUps.maxChainLength` (3) deep.
+
 A data leak through a read stays possible: in mode `never`, an external read whose parameters carry data is not parked. Set the approval mode `always` for external tools where this matters.
 
 ## Data Protection

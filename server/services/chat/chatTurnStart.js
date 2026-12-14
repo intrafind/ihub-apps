@@ -30,6 +30,7 @@
  *
  * @module services/chat/chatTurnStart
  */
+import { cancelFollowUpsForTurn } from '../followups/followUps.js';
 import configCache from '../../configCache.js';
 import { resolveChatProjects } from '../knowledge/chatProjects.js';
 import {
@@ -1351,6 +1352,13 @@ async function commitTurn(run) {
     run.durable = true;
   }
 
+  // The person wrote: a follow-up of the chat that asked to be cancelled then
+  // (`cancelOn: user_message`) is cancelled before the turn runs. An answer to
+  // a paused run is not a new message.
+  if (!persistence.temporary && !pausedTurn) {
+    await cancelFollowUpsForTurn({ chatId, by: turn.user?.id ?? null });
+  }
+
   // Note that `hasChatClient` (inside `locateChatClient`) refreshed
   // lastActivity on the existing map entry in place rather than
   // replacing it: the SSE GET handler pins that object reference via
@@ -1431,6 +1439,8 @@ async function buildModelRequest(run) {
       // Only a person's chat turn may hand work to sub-agents: an MCP, A2A
       // or scheduled run of the app gets a chat id too, but no chat to report to.
       offersDelegation: true,
+      // Follow-ups wake the chat later: only a saved chat can be woken.
+      offersFollowUps: turn.persistence?.temporary !== true,
       onKnowledgeRefresh: ({ total, done }) =>
         refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
           phase: KNOWLEDGE_REFRESH_PHASE,

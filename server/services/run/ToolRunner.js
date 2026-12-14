@@ -56,6 +56,7 @@ import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import { isRunContext, markRunTainted } from './RunContext.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
+import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
 import { parkingDecision, takeParkedApproval, trustOfTool } from './seams/taintGate.js';
 
 const COMPONENT = 'ToolRunner';
@@ -374,7 +375,7 @@ export class ToolRunner {
     const trust = run !== null ? await this._trustOf(toolDef) : null;
     if (
       trust &&
-      parkingDecision({ run, tool: trust, enabled: this.parking.enabled }) === 'park' &&
+      parkingDecision({ run, tool: trust, toolDef, enabled: this.parking.enabled }) === 'park' &&
       // The one call a person approved after the taint gate parked it.
       !takeParkedApproval(run, call?.id)
     ) {
@@ -431,9 +432,12 @@ export class ToolRunner {
       options.onMcpAppResult = context.onMcpAppResult;
     }
     // The run the call belongs to, for the tool that starts a run of its own
-    // (`delegate`). An option, never a parameter: no argument can set it, and
-    // no other tool gets it.
-    if (run !== null && toolId === DELEGATE_TOOL_ID) options.run = run;
+    // (`delegate`) and the tools that schedule a later run of the chat
+    // (follow-ups: its taint and generation). An option, never a parameter:
+    // no argument can set it, and no other tool gets it.
+    if (run !== null && (toolId === DELEGATE_TOOL_ID || FOLLOWUP_TOOL_IDS.includes(toolId))) {
+      options.run = run;
+    }
     if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
     try {
       return await this.runTool(toolId, params, options);

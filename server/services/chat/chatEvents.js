@@ -27,6 +27,7 @@ const COMPONENT = 'chatEvents';
  */
 export function eventView({ event, state }) {
   const steer = event.type === 'steer';
+  const followUp = event.type === 'followup';
   return {
     id: event.id,
     type: event.type,
@@ -39,6 +40,14 @@ export function eventView({ event, state }) {
       ? {
           kind: pendingKindOf(event.payload?.mode === 'afterwards' ? 'afterwards' : 'steer'),
           text: typeof event.payload?.text === 'string' ? event.payload.text : ''
+        }
+      : {}),
+    // A follow-up shows the prompt exactly as stored (written by iHub's model,
+    // not by the person) and what cancels it.
+    ...(followUp
+      ? {
+          text: typeof event.payload?.text === 'string' ? event.payload.text : '',
+          cancelOn: event.cancelOn ? [event.cancelOn] : []
         }
       : {})
   };
@@ -81,7 +90,8 @@ export async function eventsOfChat(chatId, { state, limit, cursor }, { queue } =
  * @param {Function} [deps.cancel] - The removal of a message (`steering.cancelSteer`)
  * @returns {Promise<void>}
  * @throws {ServiceError} `NOT_FOUND` for an unknown event; `STEER_ALREADY_APPLIED` for a
- *   message the answer already read or sent; `CONFLICT` for another event that was handled
+ *   message the answer already read or sent; `FOLLOWUP_NOT_PENDING` for a follow-up that
+ *   started; `CONFLICT` for another event that was handled
  */
 export async function cancelChatEvent(
   chatId,
@@ -111,6 +121,9 @@ export async function cancelChatEvent(
         by: 'owner'
       });
   if (result.won || result.claim?.outcome === 'cancel') return;
+  if (result.claim?.outcome === 'fire' && event.type === 'followup') {
+    throw new ServiceError('FOLLOWUP_NOT_PENDING', 'The follow-up has already started');
+  }
   if (result.claim?.outcome === 'apply' || result.claim?.outcome === 'fire') {
     throw new ServiceError('CONFLICT', 'This event was already handled');
   }

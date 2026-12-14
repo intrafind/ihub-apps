@@ -968,6 +968,21 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Follow-ups (#3197, features.followUps): a chat wakes itself once at a
+    // later time. Absent means the defaults of `followUpSettings.js`
+    // (maxPendingPerUser 20, maxDelayDays 30, minDelayMinutes 5,
+    // maxChainLength 3, maxLatenessMinutes 60, maxPromptLength 2000).
+    followUps: z
+      .object({
+        maxPendingPerUser: z.number().int().min(1).max(1000).optional(),
+        maxDelayDays: z.number().int().min(1).max(366).optional(),
+        minDelayMinutes: z.number().int().min(0).max(1440).optional(),
+        maxChainLength: z.number().int().min(1).max(10).optional(),
+        maxLatenessMinutes: z.number().int().min(0).max(1440).optional(),
+        maxPromptLength: z.number().int().min(100).max(8000).optional()
+      })
+      .passthrough()
+      .optional(),
     // iFinder and iAssistant are installed integrations (config/integrations.json),
     // not platform settings, since V192.
     // Projects (#1036): the one container for documents, instructions and

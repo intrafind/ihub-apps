@@ -199,6 +199,59 @@ describe('DELETE /api/chats/:chatId/events/:eventId', () => {
   });
 });
 
+describe('a follow-up of a chat', () => {
+  async function chatWithFollowUp() {
+    chats += 1;
+    const chatId = `chat-events-${chats}`;
+    await getChatRepository().ensureChat({ chatId, ownerId: ADA.id, appId: 'chat' });
+    const event = await queue.create({
+      chatId,
+      ownerId: ADA.id,
+      type: 'followup',
+      origin: 'followup',
+      by: ADA.id,
+      payload: { text: 'Check the ticket again.' },
+      dueAt: '2026-12-15T08:00:00.000Z',
+      cancelOn: 'user_message'
+    });
+    return { chatId, event };
+  }
+
+  it('is listed with its stored prompt, due time and what cancels it', async () => {
+    const { chatId, event } = await chatWithFollowUp();
+    const res = await drive(listHandlers, { params: { chatId }, query: {}, user: ADA });
+    assert.deepEqual(res.body.items, [
+      {
+        id: event.id,
+        type: 'followup',
+        state: 'pending',
+        origin: 'followup',
+        createdAt: event.createdAt,
+        dueAt: '2026-12-15T08:00:00.000Z',
+        text: 'Check the ticket again.',
+        cancelOn: ['user_message']
+      }
+    ]);
+  });
+
+  it('is cancelled by its owner, and answers 409 FOLLOWUP_NOT_PENDING once it started', async () => {
+    const pending = await chatWithFollowUp();
+    const res = await drive(cancelHandlers, {
+      params: { chatId: pending.chatId, eventId: pending.event.id },
+      user: ADA
+    });
+    assert.equal(res.statusCode, 204);
+    const started = await chatWithFollowUp();
+    await queue.claim(started.event, { outcome: 'fire', runId: 'chat-run-fired' });
+    const late = await drive(cancelHandlers, {
+      params: { chatId: started.chatId, eventId: started.event.id },
+      user: ADA
+    });
+    assert.equal(late.statusCode, 409);
+    assert.equal(late.body.code, 'FOLLOWUP_NOT_PENDING');
+  });
+});
+
 describe('deleting a chat', () => {
   it('deletes its events and their claims', async () => {
     const { chatId, event } = await chatWithSteer();

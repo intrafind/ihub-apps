@@ -17,6 +17,8 @@
  * - Where nobody can be asked, a parked call is refused and never runs.
  * - The seam profile puts the gate before the approval seam.
  * - A chat turn of a tainted run says so on its result (the chat records it).
+ * - A follow-up scheduled in a tainted run asks a person first, attended or not,
+ *   whatever a grant says; in a clean run it is decided as before.
  *
  * Run: node --test server/tests/run/taintGate.test.js
  */
@@ -26,11 +28,14 @@ import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
 import {
   GATED_ORIGINS,
   PARKED_WRITE,
+  TAINTED_WAKE,
   TOOL_PARKED,
   _resetParkedApprovals,
   forcedApproval,
   isGatedRun,
   isLegacyWorkflowTool,
+  isTaintedWake,
+  parkingDecision,
   taintGate
 } from '../../services/run/seams/taintGate.js';
 import { createRunContext, markRunTainted, withToolGrant } from '../../services/run/RunContext.js';
@@ -468,5 +473,132 @@ describe('a parked call is recorded', () => {
   it('counts tool_parked as a security event', async () => {
     const { SECURITY_EVENTS } = await import('../../telemetry/metrics.js');
     assert.ok(SECURITY_EVENTS.includes('tool_parked'));
+  });
+});
+
+describe('a follow-up scheduled in a tainted run', () => {
+  const followUp = Object.freeze({
+    id: 'schedule_followup',
+    sideEffect: 'write',
+    dataFlow: 'internal',
+    wakesChat: true,
+    _shipped: true
+  });
+  const info = () => ({
+    toolId: followUp.id,
+    name: followUp.id,
+    toolDef: followUp,
+    call: { id: 'call-fu' },
+    args: { at: '+1h', prompt: 'look again' }
+  });
+  const gateOf = (run, extra = {}) => {
+    const raised = [];
+    const gate = taintGate({
+      run,
+      resolveTrust: async () => ({ sideEffect: 'write', dataFlow: 'internal' }),
+      raise: async (i, ctx, policy) => {
+        raised.push(policy);
+        return { id: 'i-fu' };
+      },
+      onParked: () => {},
+      ...extra
+    });
+    return { gate, raised };
+  };
+
+  it('asks a person first in an attended chat, with its own reason', async () => {
+    const run = runOf({ origin: 'person', grant: [followUp.id] });
+    assert.equal(isGatedRun(run), false, 'an attended run is not gated otherwise');
+    assert.equal(isTaintedWake(run, followUp), true);
+    const { gate, raised } = gateOf(run);
+    assert.equal(gate.mayTakeOver({}, info()), true);
+    const out = await gate.preTool({}, info());
+    assert.equal(out.terminate.finishReason, 'approval');
+    assert.equal(raised[0].reasonCode, TAINTED_WAKE);
+    assert.equal(raised[0].parked, true);
+    assert.equal(JSON.parse(out.message.content).reason, TAINTED_WAKE);
+  });
+
+  it('is parked in a gated run too, and refused where nobody can be asked', async () => {
+    const run = runOf({ origin: 'followup', grant: [followUp.id] });
+    const { gate } = gateOf(run, { raise: null });
+    const out = await gate.preTool({}, info());
+    assert.equal(JSON.parse(out.message.content).code, TOOL_PARKED);
+  });
+
+  it('runs as before in a clean run', async () => {
+    const run = runOf({ origin: 'person', tainted: false, grant: [followUp.id] });
+    const { gate, raised } = gateOf(run);
+    assert.equal(await gate.preTool({}, info()), null);
+    assert.equal(raised.length, 0);
+    assert.equal(parkingDecision({ run, tool: {}, toolDef: followUp }), 'run');
+  });
+
+  it('a tool an admin named the same is not a follow-up', () => {
+    const run = runOf({ origin: 'person' });
+    const named = { ...followUp, _shipped: undefined };
+    assert.equal(isTaintedWake(run, named), false);
+  });
+
+  it('the runner holds it until the gate let the approved call through', async () => {
+    const run = runOf({ origin: 'person', grant: [followUp.id] });
+    assert.equal(
+      parkingDecision({
+        run,
+        tool: { sideEffect: 'write', dataFlow: 'internal' },
+        toolDef: followUp
+      }),
+      'park'
+    );
+    const calls = [];
+    const runner = new ToolRunner({
+      runTool: async toolId => {
+        calls.push(toolId);
+        return { id: 'fu-1' };
+      }
+    });
+    const execute = () =>
+      runner.execute(
+        { id: 'call-fu' },
+        { toolId: followUp.id, toolDef: followUp, args: {}, toolContext: { approval: 'seam', run } }
+      );
+    await assert.rejects(execute(), { code: TOOL_REFUSAL_CODES.PARKED });
+    const { gate } = gateOf(run, {
+      approvedCall: { callId: 'call-fu', args: { at: '+1h', prompt: 'look again' } }
+    });
+    assert.equal(await gate.preTool({}, info()), null, 'the approved call passes the gate');
+    assert.deepEqual(await execute(), { id: 'fu-1' });
+    assert.deepEqual(calls, [followUp.id]);
+  });
+
+  it('its approval card says why and offers no grant', async () => {
+    const { chatApprovalOptions } = await import('../../services/chat/chatSeams.js');
+    const raised = [];
+    const options = chatApprovalOptions({
+      chatId: 'c1',
+      headless: false,
+      grants: [followUp.id],
+      buildLogData: () => ({}),
+      logInteraction: async () => {},
+      interactionService: { raise: async interaction => (raised.push(interaction), interaction) },
+      runLog: null
+    });
+    await options.raise(
+      { ...info(), toolDef: { ...followUp, name: 'Schedule follow-up' } },
+      { runId: 'r1', iteration: 1, messages: [] },
+      {
+        approval: 'always',
+        sideEffect: 'write',
+        dataFlow: 'internal',
+        approvalSource: 'taint',
+        parked: true,
+        reasonCode: TAINTED_WAKE
+      }
+    );
+    const { prompt } = raised[0];
+    assert.deepEqual(prompt.displayData.grants, []);
+    assert.equal(prompt.displayData.reason.code, TAINTED_WAKE);
+    assert.equal(prompt.displayData.reason.labelKey, 'activity.reasons.taintedWake');
+    assert.match(prompt.message, /follow-up runs later without you/);
   });
 });
