@@ -101,7 +101,7 @@ export default function ScheduledSection({ showTasksLink = false }) {
                   {link ? (
                     <Link
                       to={link}
-                      className="block truncate font-medium text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      className="block truncate font-medium text-fg hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                     >
                       {title}
                     </Link>
@@ -120,7 +120,7 @@ export default function ScheduledSection({ showTasksLink = false }) {
       {showTasksLink && (
         <Link
           to="/tasks"
-          className="mt-2 inline-flex text-sm font-medium text-indigo-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300"
+          className="mt-2 inline-flex text-sm font-medium text-link hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         >
           {t('activity.allScheduled', 'All scheduled tasks')}
         </Link>

@@ -25,14 +25,14 @@ function FollowUpChip({ item, onCancel, t, language }) {
 
   return (
     <li data-testid="follow-up-chip" className="min-w-0">
-      <div className="flex min-w-0 items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs text-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-100">
+      <div className="flex min-w-0 items-center gap-1 rounded-md bg-primary-subtle px-2 py-1 text-xs text-fg">
         <Icon name="clock" size="xs" aria-hidden="true" className="flex-none" />
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen(value => !value)}
-          className="min-w-0 flex-1 truncate rounded text-left font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500"
+          className="min-w-0 flex-1 truncate rounded text-left font-medium focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         >
           {t('chat.followUp.chip', 'Follow-up {{when}}', { when })}
         </button>
@@ -50,7 +50,7 @@ function FollowUpChip({ item, onCancel, t, language }) {
             }}
             aria-label={t('chat.followUp.cancelNamed', 'Cancel follow-up {{when}}', { when })}
             title={t('chat.followUp.cancelNamed', 'Cancel follow-up {{when}}', { when })}
-            className="inline-flex h-6 w-6 flex-none items-center justify-center rounded text-indigo-800 hover:bg-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 dark:text-indigo-200 dark:hover:bg-gray-800"
+            className="inline-flex h-6 w-6 flex-none items-center justify-center rounded text-fg-secondary hover:bg-control-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
           >
             <Icon name="x" size="xs" />
           </button>
@@ -60,21 +60,21 @@ function FollowUpChip({ item, onCancel, t, language }) {
         <div
           id={panelId}
           data-testid="follow-up-panel"
-          className="mt-1 rounded-md border border-gray-200 bg-white p-2 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          className="mt-1 rounded-md border border-line bg-surface p-2 text-xs text-fg-item"
         >
           <p className="font-medium">{followUpExactTime(item.dueAt, language)}</p>
-          <p className="mt-2 text-gray-600 dark:text-gray-400">
+          <p className="mt-2 text-fg-tertiary">
             {t('chat.followUp.writtenBy', 'Written by $t(product.nameShort)')}
           </p>
           {/* The prompt as stored, as text: never markup. */}
           <p
             data-testid="follow-up-prompt"
-            className="mt-1 whitespace-pre-wrap break-words rounded bg-gray-50 p-2 dark:bg-gray-800"
+            className="mt-1 whitespace-pre-wrap break-words rounded bg-surface-muted p-2"
           >
             {item.text}
           </p>
           {cancelsOnMessage && (
-            <p className="mt-2 text-gray-600 dark:text-gray-400">
+            <p className="mt-2 text-fg-tertiary">
               {t('chat.followUp.cancelsOnMessage', 'Cancels if you write first')}
             </p>
           )}
@@ -125,7 +125,7 @@ export default function FollowUpStrip({ items, onCancel, className = '' }) {
           aria-expanded={open}
           aria-controls={listId}
           onClick={() => setOpen(value => !value)}
-          className="mt-1 inline-flex min-h-6 items-center rounded px-1 text-xs font-medium text-indigo-700 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300"
+          className="mt-1 inline-flex min-h-6 items-center rounded px-1 text-xs font-medium text-link hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         >
           {open
             ? t('chat.followUp.showLess', 'Show less')
