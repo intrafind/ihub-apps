@@ -410,6 +410,27 @@ describe('where a sub-agent stands, for the chat and the Activity page', () => {
     });
   });
 
+  it('ends the record of a sub-agent whose final record could not be written', async t => {
+    env.script(t, [turn.text(REPORT)]);
+    const repository = getChatRepository();
+    const original = repository.recordDelegate.bind(repository);
+    let writes = 0;
+    repository.recordDelegate = async (chatId, delegate) => {
+      writes += 1;
+      if (delegate.state === 'completed') throw new Error('storage is gone');
+      return original(chatId, delegate);
+    };
+    t.after(() => {
+      repository.recordDelegate = original;
+    });
+    const parent = await parentTurn();
+    await callDelegate(parent);
+    const hidden = await repository.getChat(childChatIdOf(childRunIdOf(parent.runId, 'call-1')));
+    assert.equal(writes, 3, 'running, the failed final write, and its end');
+    assert.equal(hidden.delegate.state, 'failed');
+    assert.ok(hidden.delegate.endedAt);
+  });
+
   it('says why a call started no sub-agent, with the title the chat shows', async () => {
     const parent = await parentTurn();
     const result = await callDelegate(parent, { task: 'too short' });

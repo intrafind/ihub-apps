@@ -66,8 +66,10 @@ The activity list above the answer says what the sub-agents came to under one li
 
 - Its task, its state (**Running**, **Waiting for an answer**, **Done**, **Stopped**, **Failed**) and
   how long it worked.
-- Open the row to see its steps: the searches and reads it made. The steps are kept for 15 minutes
-  after the answer ends; after that the row says so, and the report still has what it found.
+- Open the row to see its steps: the searches and reads it made. The steps are kept as long as the
+  run log keeps runs (`runLog.retentionDays`, 90 days by default; see [Run Ledger](run-ledger.md));
+  after that the row says so, and the report still has what it found. A shared chat shows the row
+  without its steps.
 - **Report** opens its report in the workspace pane beside the chat. The row also says how many open
   questions the report lists.
 - A call that started no sub-agent (a limit was reached, the task was too short) says why, instead of

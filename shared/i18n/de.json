@@ -473,8 +473,10 @@
         "total_one": "{{count}} Sub-Agent",
         "total_other": "{{count}} Sub-Agenten",
         "done": "{{count}} fertig",
-        "running": "{{count}} laufen",
-        "waiting": "{{count}} warten auf Sie",
+        "running_one": "{{count}} läuft",
+        "running_other": "{{count}} laufen",
+        "waiting_one": "{{count}} wartet auf Sie",
+        "waiting_other": "{{count}} warten auf Sie",
         "stopped": "{{count}} gestoppt",
         "failed": "{{count}} fehlgeschlagen",
         "refused": "{{count}} nicht gestartet"

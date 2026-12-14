@@ -825,8 +825,10 @@
         "total_one": "{{count}} sub-agent",
         "total_other": "{{count}} sub-agents",
         "done": "{{count}} done",
-        "running": "{{count}} running",
-        "waiting": "{{count}} waiting for you",
+        "running_one": "{{count}} running",
+        "running_other": "{{count}} running",
+        "waiting_one": "{{count}} waiting for you",
+        "waiting_other": "{{count}} waiting for you",
         "stopped": "{{count}} stopped",
         "failed": "{{count}} failed",
         "refused": "{{count}} not started"

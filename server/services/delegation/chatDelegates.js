@@ -12,6 +12,7 @@
 
 import { isDelegateChat } from '../chat/chatKinds.js';
 import logger from '../../utils/logger.js';
+import { nextOffsetCursor, offsetFromCursor } from '../../utils/pagination.js';
 
 /** Hidden chats read at once. */
 const READ_BATCH = 10;
@@ -53,15 +54,46 @@ export function delegateItemOf(hidden) {
 }
 
 /**
- * The sub-agents of a chat, newest first. A hidden chat that is gone, or that
- * is not a sub-agent chat of this one, is left out.
+ * Whether a sub-agent recorded as running still runs. A blocking sub-agent
+ * never outlives the answer that started it, so it does not once its own run
+ * or its parent's has ended: a restart, or a final record that could not be
+ * written, leaves `running` behind.
+ *
+ * @param {Object} item - from {@link delegateItemOf}
+ * @param {{hasEnded: (runId: string) => Promise<boolean>}} runLog
+ * @returns {Promise<boolean>}
+ */
+async function stillRuns(item, runLog) {
+  if (!runLog?.hasEnded) return true;
+  for (const runId of [item.runId, item.parentRunId]) {
+    if (!runId) continue;
+    try {
+      if (await runLog.hasEnded(runId)) return false;
+    } catch (error) {
+      logger.warn('Whether a sub-agent still runs could not be read', {
+        component: 'chatDelegates',
+        error: error.message
+      });
+    }
+  }
+  return true;
+}
+
+/**
+ * One page of the sub-agents of a chat, newest first. Only the page's hidden
+ * chats are read: `delegateChatIds` is kept in start order. A hidden chat that
+ * is gone, or that is not a sub-agent chat of this one, is left out, so a page
+ * can hold fewer items than `limit`.
  *
  * @param {Object} chat - the parent chat, authorized by the caller
- * @param {{repository: Object}} deps
- * @returns {Promise<Object[]>}
+ * @param {{repository: Object, runLog?: Object, limit: number, cursor?: string}} deps
+ * @returns {Promise<{items: Object[], nextCursor: string|null}>}
  */
-export async function delegatesOfChat(chat, { repository }) {
-  const ids = Array.isArray(chat?.delegateChatIds) ? chat.delegateChatIds : [];
+export async function delegatesOfChat(chat, { repository, runLog = null, limit, cursor = null }) {
+  const all = Array.isArray(chat?.delegateChatIds) ? chat.delegateChatIds : [];
+  const newestFirst = [...all].reverse();
+  const offset = offsetFromCursor(cursor);
+  const ids = newestFirst.slice(offset, offset + limit);
   const items = [];
   for (let i = 0; i < ids.length; i += READ_BATCH) {
     const batch = await Promise.all(
@@ -81,5 +113,9 @@ export async function delegatesOfChat(chat, { repository }) {
       items.push(delegateItemOf(hidden));
     }
   }
-  return items.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+  for (const item of items) {
+    if (item.state === 'running' && !(await stillRuns(item, runLog))) item.state = 'stopped';
+  }
+  items.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+  return { items, nextCursor: nextOffsetCursor({ offset, limit, total: newestFirst.length }) };
 }

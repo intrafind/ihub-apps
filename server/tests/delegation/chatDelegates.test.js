@@ -18,7 +18,7 @@ import { bootstrapStorage, shutdownStorageBootstrap } from '../../storage/bootst
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
 import registerChatRoutes from '../../routes/chats.js';
 import errorHandler from '../../middleware/errorHandler.js';
-import { delegateItemOf } from '../../services/delegation/chatDelegates.js';
+import { delegateItemOf, delegatesOfChat } from '../../services/delegation/chatDelegates.js';
 
 const ADA = { id: 'user-ada', name: 'Ada', groups: ['users'] };
 const GRACE = { id: 'user-grace', name: 'Grace', groups: ['users'] };
@@ -190,6 +190,58 @@ describe('GET /api/chats/:chatId/delegates', () => {
     const res = await drive(listHandlers, { params: { chatId: 'chat-plain' }, user: ADA });
     assert.equal(res.statusCode, 200);
     assert.deepEqual(res.body.items, []);
+  });
+});
+
+describe('delegatesOfChat', () => {
+  const parent = {
+    id: 'chat-p',
+    ownerId: ADA.id,
+    delegateChatIds: ['sub-1', 'sub-2', 'sub-3', 'sub-4']
+  };
+  const hidden = (id, delegate) => ({
+    id,
+    kind: 'delegate',
+    parentChatId: 'chat-p',
+    ownerId: ADA.id,
+    title: id,
+    delegate
+  });
+
+  it('reads only the chats of the page, newest started first', async () => {
+    const read = [];
+    const repository = {
+      getChat: async id => {
+        read.push(id);
+        return hidden(id, { runId: `run-${id}`, state: 'completed' });
+      }
+    };
+    const page = await delegatesOfChat(parent, { repository, limit: 2 });
+    assert.deepEqual(read, ['sub-4', 'sub-3']);
+    assert.ok(page.nextCursor);
+    read.length = 0;
+    const next = await delegatesOfChat(parent, { repository, limit: 2, cursor: page.nextCursor });
+    assert.deepEqual(read, ['sub-2', 'sub-1']);
+    assert.equal(next.nextCursor, null);
+  });
+
+  it('lists a sub-agent recorded as running as stopped once its run or its parent ended', async () => {
+    const records = {
+      'sub-1': { runId: 'run-1', parentRunId: 'parent-ended', state: 'running' },
+      'sub-2': { runId: 'run-ended', parentRunId: 'parent-live', state: 'running' },
+      'sub-3': { runId: 'run-3', parentRunId: 'parent-live', state: 'running' },
+      'sub-4': { runId: 'run-4', parentRunId: 'parent-ended', state: 'completed' }
+    };
+    const repository = { getChat: async id => hidden(id, records[id]) };
+    const runLog = { hasEnded: async runId => runId.endsWith('-ended') };
+    const { items } = await delegatesOfChat(parent, { repository, runLog, limit: 10 });
+    const stateOf = Object.fromEntries(items.map(item => [item.chatId, item.state]));
+    assert.deepEqual(stateOf, {
+      'sub-1': 'stopped',
+      'sub-2': 'stopped',
+      'sub-3': 'running',
+      'sub-4': 'completed'
+    });
   });
 });
 

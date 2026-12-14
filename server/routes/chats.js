@@ -63,7 +63,7 @@ import { sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
-import { limitFrom, pageOfList } from '../utils/pagination.js';
+import { limitFrom } from '../utils/pagination.js';
 import { delegatesOfChat } from '../services/delegation/chatDelegates.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
@@ -636,8 +636,9 @@ export default function registerChatRoutes(app, deps = {}) {
     const access = await loadOwnedChat(chatId, req.user, repository, 'read');
     if (!access) throw notFound('Chat');
     const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
-    const items = await delegatesOfChat(access.chat, { repository });
-    res.json(pageOfList(items, { limit, cursor: req.query.cursor }));
+    res.json(
+      await delegatesOfChat(access.chat, { repository, runLog, limit, cursor: req.query.cursor })
+    );
   });
 
   // Several artifacts as one ZIP: `{ artifactIds?: string[] }`, every one of

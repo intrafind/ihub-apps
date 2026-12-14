@@ -261,16 +261,20 @@ async function recordInHiddenChat(hidden, { childRunId, task, report }) {
 /**
  * Record where the child stands on its hidden chat (`ChatRepository.recordDelegate`):
  * what `GET /api/chats/{chatId}/delegates` lists. Best effort.
+ *
+ * @returns {Promise<boolean>} whether the record was written
  */
 async function recordInParentList(hidden, delegate) {
-  if (!hidden) return;
+  if (!hidden) return false;
   try {
     await hidden.repository.recordDelegate(hidden.chat.id, delegate);
+    return true;
   } catch (error) {
     logger.warn('Could not record the state of a sub-agent', {
       component: COMPONENT,
       error: error.message
     });
+    return false;
   }
 }
 
@@ -556,6 +560,57 @@ async function runChild({
     unmark();
   }
   if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  // The hidden chat's record ends whatever happens below: a `running` left
+  // behind would list the sub-agent as running for good.
+  let recordedEnd = false;
+  try {
+    return await finishChild({
+      run,
+      params,
+      task,
+      title,
+      hidden,
+      childRunId,
+      limits,
+      startedAt,
+      surface,
+      outcome,
+      onRecordedEnd: () => {
+        recordedEnd = true;
+      }
+    });
+  } finally {
+    if (!recordedEnd) {
+      await recordInParentList(hidden, {
+        runId: childRunId,
+        parentRunId: run.runId,
+        state: 'failed',
+        startedAt: new Date(startedAt).toISOString(),
+        endedAt: new Date().toISOString()
+      });
+    }
+  }
+}
+
+/**
+ * What follows a sub-agent's run: the end of its run in the parent chat, its
+ * report, and where it stands in the hidden chat's record.
+ *
+ * @returns {Promise<Object>} the `delegate` call's result
+ */
+async function finishChild({
+  run,
+  params,
+  task,
+  title,
+  hidden,
+  childRunId,
+  limits,
+  startedAt,
+  surface,
+  outcome,
+  onRecordedEnd
+}) {
   endChildInParentChat(surface, {
     status: outcome?.aborted ? 'aborted' : outcome?.status === 'ok' ? 'completed' : 'error',
     finishReason: outcome?.finishReason || (outcome?.status === 'ok' ? 'stop' : 'error')
@@ -579,7 +634,7 @@ async function runChild({
     ? { id: artifact.id, name: artifact.name || title, mimeType: 'text/markdown' }
     : null;
   recordOutcome(childRunId, { state, ...(report ? { report } : {}), openQuestions });
-  await recordInParentList(hidden, {
+  const recorded = await recordInParentList(hidden, {
     runId: childRunId,
     parentRunId: run.runId,
     state,
@@ -588,6 +643,7 @@ async function runChild({
     ...(report ? { reportId: report.id, reportName: report.name } : {}),
     openQuestions
   });
+  if (recorded) onRecordedEnd();
   logger.info('Sub-agent ended', {
     component: COMPONENT,
     runId: childRunId,

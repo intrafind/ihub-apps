@@ -6,6 +6,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { createStreamState, getRun, reduceRunEvents } from '../../../shared/run/runReducer.js';
 import { buildToolActivity } from '../../../shared/run/toolActivity.js';
 import ToolActivity from '../../../client/src/features/chat/components/ToolActivity';
+import { SubAgentRow } from '../../../client/src/features/chat/components/SubAgentRow';
 import {
   activeSubAgentCount,
   subAgentStateOf,
@@ -235,6 +236,75 @@ describe('the sub-agent rows', () => {
     renderRows();
     fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
     await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
+  });
+
+  it('says the same once the run log deleted the sub-agent run', async () => {
+    fetchRunEvents.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 'NOT_FOUND' }));
+    renderRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
+  });
+
+  it('does not open a row of a shared chat, which keeps no run of the sub-agent', () => {
+    render(
+      <ul>
+        <SubAgentRow
+          item={{ id: 'c1', kind: 'delegate', child: { title: 'Shared task', state: 'completed' } }}
+        />
+      </ul>
+    );
+    expect(screen.getByText('Shared task')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Shared task' })).toBeNull();
+  });
+
+  it('reads the steps again when the sub-agent ends while its row is open', async () => {
+    const step = {
+      items: [
+        env(1, 'run/started', { kind: 'subagent' }, 'sub-c9'),
+        env(
+          2,
+          'tool/completed',
+          { step: 0, callId: 'k1', toolId: 'lookup', name: 'Look up a record' },
+          'sub-c9'
+        )
+      ],
+      nextCursor: null
+    };
+    fetchRunEvents.mockResolvedValueOnce({ items: [], nextCursor: null });
+    fetchRunEvents.mockResolvedValueOnce(step);
+    const row = state => (
+      <ul>
+        <SubAgentRow
+          item={{ id: 'c9', kind: 'delegate', child: { runId: 'sub-c9', title: 'Task', state } }}
+        />
+      </ul>
+    );
+    const { rerender } = render(row('running'));
+    fireEvent.click(screen.getByRole('button', { name: 'Task' }));
+    expect(await screen.findByText('chat.subAgent.steps.empty')).toBeInTheDocument();
+    rerender(row('completed'));
+    expect(await screen.findByText('Look up a record')).toBeInTheDocument();
+    expect(screen.queryByText('chat.subAgent.steps.none')).toBeNull();
+    expect(fetchRunEvents).toHaveBeenCalledTimes(2);
+  });
+
+  it('follows the cursor past an empty page of events', async () => {
+    fetchRunEvents.mockResolvedValueOnce({ items: [], nextCursor: 'c1' });
+    fetchRunEvents.mockResolvedValueOnce({
+      items: [
+        env(
+          3,
+          'tool/completed',
+          { step: 0, callId: 'k1', toolId: 'lookup', name: 'Look up a record' },
+          'sub-c1'
+        )
+      ],
+      nextCursor: null
+    });
+    renderRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    expect(await screen.findByText('Look up a record')).toBeInTheDocument();
+    expect(fetchRunEvents).toHaveBeenLastCalledWith('sub-c1', { view: 'sse', cursor: 'c1' });
   });
 });
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import RunStateBadge from '../../../shared/components/RunStateBadge';
@@ -17,7 +17,10 @@ export const SUB_AGENT_GROUP_TESTID = 'subagent-group';
 export const SUB_AGENT_ROW_TESTID = 'subagent-row';
 
 /** Ledger pages read for one sub-agent's steps, at most. */
-const MAX_STEP_PAGES = 5;
+const MAX_STEP_PAGES = 20;
+
+/** Errors that say the sub-agent's steps are no longer kept. */
+const STEPS_GONE_CODES = new Set(['JOURNAL_NOT_KEPT', 'NOT_FOUND']);
 
 /**
  * The steps of a sub-agent, read from its run's events when its row is opened
@@ -35,8 +38,10 @@ export async function loadSubAgentSteps(runId) {
     const body = await fetchRunEvents(runId, { view: 'sse', ...(cursor ? { cursor } : {}) });
     const items = Array.isArray(body?.items) ? body.items : [];
     envelopes.push(...items);
+    // The events route asks callers to follow the cursor, never the items: a
+    // page can be empty while later ones are not.
     cursor = body?.nextCursor || null;
-    if (!cursor || items.length === 0) break;
+    if (!cursor) break;
   }
   const state = rebuildRunFromLedger(createStreamState(runId), runId, envelopes);
   return buildToolActivity(state.runs[runId] || null)?.items || [];
@@ -100,9 +105,12 @@ export function SubAgentRow({ item }) {
   const running = state === 'running' || state === 'waiting';
   useNow(running);
   const [open, setOpen] = useState(false);
-  const [steps, setSteps] = useState({ status: 'idle', items: [] });
+  const [steps, setSteps] = useState({ status: 'idle', items: [], loadedIn: null });
 
   const refused = child.state === 'refused';
+  // A shared chat keeps only the title and state of a sub-agent: its steps
+  // are not shared, so its row does not open.
+  const opens = !refused && Boolean(child.runId);
   const title = child.title || item.name || t('chat.subAgent.untitled', 'Sub-agent');
   const refusalText = refused
     ? t(`apiErrors.${child.refusal?.code}`, child.refusal?.title || '')
@@ -119,22 +127,33 @@ export function SubAgentRow({ item }) {
   const openQuestions = Number.isInteger(child.openQuestions) ? child.openQuestions : 0;
 
   const load = useCallback(async () => {
-    setSteps({ status: 'loading', items: [] });
+    setSteps({ status: 'loading', items: [], loadedIn: null });
     try {
       const items = await loadSubAgentSteps(child.runId);
-      setSteps({ status: 'loaded', items });
+      setSteps({ status: 'loaded', items, loadedIn: state });
     } catch (error) {
       setSteps({
-        status: error?.code === 'JOURNAL_NOT_KEPT' ? 'gone' : 'error',
-        items: []
+        status: STEPS_GONE_CODES.has(error?.code) ? 'gone' : 'error',
+        items: [],
+        loadedIn: null
       });
     }
-  }, [child.runId]);
+  }, [child.runId, state]);
+
+  // Steps read while the sub-agent ran are read again when the row opens:
+  // it may have taken more since, or ended.
+  const fresh = steps.status === 'loaded' && !running && steps.loadedIn === state;
+  // An open row whose sub-agent ended, or started waiting, reads its steps
+  // again, so a finished one never shows what it had at the start.
+  const stale = open && opens && steps.status === 'loaded' && steps.loadedIn !== state;
+  useEffect(() => {
+    if (stale) void load();
+  }, [stale, load]);
 
   const toggle = () => {
     const next = !open;
     setOpen(next);
-    if (next && !refused && child.runId && steps.status !== 'loaded') void load();
+    if (next && opens && !fresh) void load();
   };
 
   const openReport = () => {
@@ -156,6 +175,8 @@ export function SubAgentRow({ item }) {
             <Icon name="minus-circle" size="sm" className="mt-px shrink-0 text-fg-muted" />
             <span className="min-w-0 break-words text-fg">{refusalText || title}</span>
           </span>
+        ) : !opens ? (
+          <span className="min-w-0 break-words py-0.5 text-fg">{title}</span>
         ) : (
           <button
             type="button"
@@ -194,9 +215,9 @@ export function SubAgentRow({ item }) {
           </span>
         )}
       </div>
-      {open && !refused && (
+      {open && opens && (
         <div id={panelId} className="ms-5 mt-1">
-          <SubAgentSteps steps={steps} running={running} onRetry={load} />
+          <SubAgentSteps steps={steps} onRetry={load} />
         </div>
       )}
     </li>
@@ -204,7 +225,7 @@ export function SubAgentRow({ item }) {
 }
 
 /** The steps of an opened sub-agent: loading, failed (with Try again), none, or the list. */
-function SubAgentSteps({ steps, running, onRetry }) {
+function SubAgentSteps({ steps, onRetry }) {
   const { t } = useTranslation();
   if (steps.status === 'loading' || steps.status === 'idle') {
     return (
@@ -233,7 +254,9 @@ function SubAgentSteps({ steps, running, onRetry }) {
   if (steps.items.length === 0) {
     return (
       <p className="text-fg-muted">
-        {running ? t('chat.subAgent.steps.empty') : t('chat.subAgent.steps.none')}
+        {steps.loadedIn === 'running' || steps.loadedIn === 'waiting'
+          ? t('chat.subAgent.steps.empty')
+          : t('chat.subAgent.steps.none')}
       </p>
     );
   }
