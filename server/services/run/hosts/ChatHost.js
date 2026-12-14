@@ -746,9 +746,9 @@ export class ChatHost {
       // longer held its chat was replaced by a newer message.
       // A turn put back for the next server process keeps what waits for it:
       // the run that continues reads it from the chat's stored events.
-      await turn.leftover.finish(
-        turn.released ? 'released' : turn.persist ? 'superseded' : 'run_ended'
-      );
+      let leftoverEnd = turn.persist ? 'superseded' : 'run_ended';
+      if (turn.released) leftoverEnd = 'released';
+      await turn.leftover.finish(leftoverEnd);
       if (stream !== NO_STREAM) unbindStreamRun(turn.chatId, turn.runId);
       if (turn.trackRequest && activeRequests.get(turn.chatId) === turn.controller) {
         activeRequests.delete(turn.chatId);
