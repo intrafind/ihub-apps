@@ -83,6 +83,7 @@ Answers stored before the release, or while the switch was off, have no record. 
     "id": "…", "step": 2, "by": "…",             // read at this step; by: the sender as the ledger records them
     "sentAt": "…", "readAt": "…", "content": "sha256:…" } ],
   "resumes": [ { "attempt": 2, "reason": "pickup", "at": "…" } ],  // continued after a restart
+  "reruns": [ { "callId": "rerun_…", "toolId": "…", "of": { "runId": "…", "callId": "…" }, "at": "…" } ],  // "Run again"
   "errors": [ { "step": 2, "code": "…", "message": "…" } ],
   "knowledge": [ { "projectId": "…", "mode": "loaded", "documents": 3 } ],
   "truncated": [ { "sha256": "…", "bytes": 20000000, "truncated": true } ],
@@ -125,6 +126,11 @@ Answers stored before the release, or while the switch was off, have no record. 
   are in `calls` and `toolCalls` too; a model call that was streaming when the process stopped
   appears once more after the resume (see
   [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart)).
+- `reruns` is there when the answer was started by **Run again** on a run that stopped at a call
+  whose outcome is unknown ([Background Runs](background-runs.md)): the call's new id (`callId`,
+  also in `toolCalls`), its tool, the run and the call id it repeats (`of`), and when. The record
+  of the stopped answer names the first call; this one links the two. It comes from the journal's
+  `run/rerun` event.
 - `knowledge` is phase 1: which projects the turn reached and how. The passages themselves are in
   the system prompt.
 - `content` maps every `sha256:` item the record names to the answer whose pack holds it (for a

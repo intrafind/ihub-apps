@@ -7,7 +7,9 @@
  * chat in the chat list.
  *
  * - `state`: `queued`, `running`, `waiting`, `done`, `failed` or `cancelled`
- *   (`run/jobs/lease.js`, `JOB_STATES`). A run that is a stored job takes its
+ *   (`run/jobs/lease.js`, `JOB_STATES`), or `needs_attention`: the run ended at
+ *   a call whose outcome is unknown and its owner has not chosen yet what to do
+ *   (`services/run/needsAttention.js`). A run that is a stored job takes its
  *   state from the job, except a job that ended because its turn paused: that
  *   run waits, or runs again under its id, as its ledger says; any other run
  *   (an in-memory chat turn, a workflow, an API call) from its ledger.
@@ -138,6 +140,18 @@ export function jobRunState(job) {
   };
 }
 
+/**
+ * The state of a run that ended at a call whose outcome is unknown and whose
+ * owner has not chosen yet ("Run again" or "Leave as is"): it is final, and
+ * it needs its owner (`services/run/needsAttention.js`).
+ */
+export const NEEDS_ATTENTION = 'needs_attention';
+
+/** Whether a run's summary says that it waits for its owner's choice. */
+function awaitsOwner(summary) {
+  return Boolean(summary?.attention && !summary.attention.resolution);
+}
+
 /** The end code of a job whose turn paused for an approval or a question. */
 const PAUSED = 'PAUSED';
 
@@ -185,11 +199,25 @@ export async function runStateOf(runId, { meta = null, ended, jobs, summaries } 
   const job = await readJob(runId, { jobs });
   if (job) {
     const fromJob = jobRunState(job);
-    return fromJob.endReason === PAUSED
-      ? pausedJobState(runId, fromJob, { ended, summaries })
-      : fromJob;
+    if (fromJob.endReason === PAUSED) return pausedJobState(runId, fromJob, { ended, summaries });
+    // Ended at a call whose outcome is unknown: it needs its owner until they chose.
+    if (fromJob.state === 'failed' && fromJob.needs.length > 0) {
+      const summary = await readSummary(runId, { summaries });
+      if (awaitsOwner(summary)) return { ...fromJob, state: NEEDS_ATTENTION };
+    }
+    return fromJob;
   }
   const summary = await readSummary(runId, { summaries });
+  // A run without a job (a scheduled run's chat turn) that ended the same way.
+  if (awaitsOwner(summary)) {
+    return {
+      state: NEEDS_ATTENTION,
+      attempt: 1,
+      parentRunId: summary.parentRunId ?? meta?.parentRunId ?? null,
+      needs: summary.attention.needs,
+      endReason: summary.attention.code
+    };
+  }
   const status = summary?.status;
   let state = stateOfLedgerStatus(status);
   // The summary is written behind the ledger: an end the ledger recorded wins.

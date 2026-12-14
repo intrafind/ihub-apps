@@ -141,10 +141,20 @@ test('a hold makes reads wait until they are released, and says which ones wait'
     assert.fail(`the waiting reads never became ${JSON.stringify(expected)}`);
   };
 
-  assert.deepEqual(await json('GET', '/__counter/waiting'), { holding: false, waiting: [] });
-  assert.deepEqual(await json('POST', '/__counter/hold'), { holding: true, waiting: [] });
+  assert.deepEqual(await json('GET', '/__counter/waiting'), {
+    holding: false,
+    waiting: [],
+    holdingWrites: false,
+    waitingWrites: []
+  });
+  assert.deepEqual(await json('POST', '/__counter/hold'), {
+    holding: true,
+    waiting: [],
+    holdingWrites: false,
+    waitingWrites: []
+  });
 
-  // Writes are never held.
+  // A hold of the reads holds no write.
   assert.deepEqual(await json('POST', '/count/a'), { key: 'a', count: 1 });
 
   let answered = 0;
@@ -168,8 +178,39 @@ test('a hold makes reads wait until they are released, and says which ones wait'
   await waitingIs(['a']);
   assert.deepEqual(await json('POST', '/__counter/reset'), { total: 0, counters: {} });
   assert.deepEqual(await third, { key: 'a', count: 0, values: [] });
-  assert.deepEqual(await json('GET', '/__counter/waiting'), { holding: false, waiting: [] });
+  assert.deepEqual(await json('GET', '/__counter/waiting'), {
+    holding: false,
+    waiting: [],
+    holdingWrites: false,
+    waitingWrites: []
+  });
   assert.deepEqual(await read('a'), { key: 'a', count: 0, values: [] });
+});
+
+test('a hold of the writes counts a write when it arrives and holds its answer', async t => {
+  const started = await startCounter();
+  t.after(() => started.close());
+  const json = async (method, pathname) =>
+    (await fetch(`${started.url}${pathname}`, { method })).json();
+  assert.equal((await json('POST', '/__counter/hold-writes')).holdingWrites, true);
+  let answered = false;
+  const write = json('POST', '/count/mail').then(body => {
+    answered = true;
+    return body;
+  });
+  for (let tries = 0; tries < 500 && started.counter.waitingWrites().length === 0; tries++) {
+    await json('GET', '/__counter/waiting');
+  }
+  assert.deepEqual(started.counter.waitingWrites(), ['mail']);
+  assert.equal(started.counter.count('mail'), 1, 'the write took effect');
+  assert.equal(answered, false, 'its answer waits');
+  // Reads are not held by it.
+  assert.deepEqual(await json('GET', '/count/mail'), { key: 'mail', count: 1, values: [] });
+  assert.deepEqual(await json('POST', '/__counter/release'), { released: 1 });
+  assert.deepEqual(await write, { key: 'mail', count: 1 });
+  // A reset ends the hold.
+  await json('POST', '/__counter/reset');
+  assert.deepEqual(await json('POST', '/count/mail'), { key: 'mail', count: 1 });
 });
 
 test('a held read whose caller gave up is not waiting any more', async t => {

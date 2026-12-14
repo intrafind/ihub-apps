@@ -12,6 +12,8 @@
  *   POST   /api/runs/:runId/interactions/:id/answer   THE one answer endpoint (owner or approver group)
  *   POST   /api/runs/:runId/human-events              steer / feedback (owner), stop (owner, or admin: audited)
  *   DELETE /api/runs/:runId/human-events/:id          remove a queued message before it is read (owner)
+ *   POST   /api/runs/:runId/_run-again                 run a call whose outcome is unknown again (owner)
+ *   POST   /api/runs/:runId/_leave-as-is               leave such a call as it is (owner)
  *   GET    /api/interactions/pending                  the interactions queue (approver-group filtered)
  *
  * Every access check names its intent (`services/loop/runAccess.js`); a new
@@ -27,7 +29,7 @@ import { limitFrom, offsetCursor, offsetFromCursor } from '../utils/pagination.j
 import { authRequired } from '../middleware/authRequired.js';
 import { adminAuth } from '../middleware/adminAuth.js';
 import { buildServerPath } from '../utils/basePath.js';
-import { assertValidId } from '../utils/pathSecurity.js';
+import { assertValidId, isValidId } from '../utils/pathSecurity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import runLog from '../services/loop/RunLog.js';
 import interactionService from '../services/loop/InteractionService.js';
@@ -66,6 +68,58 @@ import {
   readEvidenceRecord,
   sendEvidence
 } from '../services/chat/evidenceRecord.js';
+import { getRunSummaryRepository } from '../services/runtime/RunSummaryRepository.js';
+import { attentionCardsOf } from '../services/run/needsAttention.js';
+import { leaveAsIs, runAgain } from '../services/run/runAgain.js';
+import { principalRefOf } from '../services/chat/chatTurnStart.js';
+import { startChatTurn } from '../services/chat/chatTurnJob.js';
+import ChatService from '../services/chat/ChatService.js';
+import { getLocalizedError } from '../serverHelpers.js';
+import config from '../config.js';
+
+/**
+ * What a run that ended as "needs attention" asks of the viewer
+ * (`services/run/needsAttention.js`): one card per need, or null for a run
+ * that needs nothing. The arguments of the call go to the run's owner as
+ * recorded and redacted to anyone else; only the owner is offered actions.
+ *
+ * @param {string} runId
+ * @param {Object} user - req.user
+ * @returns {Promise<Object[]|null>}
+ */
+async function attentionCards(runId, user) {
+  let summary = null;
+  try {
+    summary = await getRunSummaryRepository().get(runId);
+  } catch (error) {
+    logger.warn('The summary of a run could not be read', {
+      component: 'RunRoutes',
+      runId,
+      error: error.message
+    });
+  }
+  if (!summary?.attention) return null;
+  const [events, owner] = await Promise.all([
+    runLog.readEvents(runId).catch(() => []),
+    loadRunAccess(runId, user, { intent: 'rerun' }).then(
+      access => access.ok === true,
+      () => false
+    )
+  ]);
+  const cards = attentionCardsOf({ attention: summary.attention, events, owner });
+  return cards.length > 0 ? cards : null;
+}
+
+/** The call id of a "Run again" request body, or a 400. */
+function callIdOf(body) {
+  const callId = body?.callId;
+  if (typeof callId !== 'string' || !isValidId(callId)) {
+    throw new ServiceError('VALIDATION_FAILED', 'callId must be the id of the call to run again', {
+      details: [{ field: 'callId', message: 'must be an id' }]
+    });
+  }
+  return callId;
+}
 
 /**
  * `stop` is the one human event with a side effect: abort the run. A chat run
@@ -133,8 +187,13 @@ function runForbidden(intent) {
     );
   }
   const action =
-    { read: 'access run', delete: 'delete run', stop: 'stop run', feedback: 'rate run' }[intent] ||
-    'access run';
+    {
+      read: 'access run',
+      delete: 'delete run',
+      stop: 'stop run',
+      feedback: 'rate run',
+      rerun: 'choose for run'
+    }[intent] || 'access run';
   return new ServiceError('FORBIDDEN', `Insufficient permissions: ${action} required`);
 }
 
@@ -277,12 +336,138 @@ export default function registerRunRoutes(app, deps = {}) {
       meta: auth.meta,
       ended: runLog.getRunMeta(runId)?.ended
     });
+    const attention = await attentionCards(runId, req.user);
     res.json({
       ...auth.meta,
       ...state,
+      ...(attention ? { attention } : {}),
       seq: await runLog.lastSeq(runId),
       persisted: runLog.isEnabled()
     });
+  });
+
+  const turnDeps = {
+    chatService: deps.chatService || new ChatService(),
+    getLocalizedError: deps.getLocalizedError || getLocalizedError,
+    timeoutMs: deps.timeoutMs ?? config.REQUEST_TIMEOUT
+  };
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/_run-again:
+   *   post:
+   *     summary: Run a call whose outcome is unknown again
+   *     description: >-
+   *       A run that ended as `needs_attention` stopped at a call that may have changed
+   *       something and whose outcome is unknown (the server stopped while it ran). The
+   *       system never repeats such a call; its owner may. This starts a new run in the
+   *       same chat that continues where the run stopped, with the call under a new call
+   *       id: the call passes the approval like any other call, and the new run's evidence
+   *       record links both calls (`reruns`). The choice is made once; the run's owner
+   *       only (an admin who is not the owner gets 403). The new run's frames come over the
+   *       chat's stream.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [callId]
+   *             properties:
+   *               callId:
+   *                 type: string
+   *                 description: The call the run stopped at (`attention[].callId` of the run)
+   *     responses:
+   *       202:
+   *         description: The new run started. `Location` is the new run.
+   *         headers:
+   *           Location: { schema: { type: string }, description: '/api/runs/{newRunId}' }
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 runId: { type: string, description: The new run }
+   *                 chatId: { type: string }
+   *       400: { description: No call id (VALIDATION_FAILED) }
+   *       403: { description: Not the run's owner (FORBIDDEN) }
+   *       404: { description: No such run (NOT_FOUND) }
+   *       409:
+   *         description: >-
+   *           `RUN_AGAIN_NOT_AVAILABLE`: the run waits for no choice about this call, the
+   *           choice was made, or what the run did cannot be read back unchanged.
+   *           `CHAT_BUSY`: an answer is being written in the chat.
+   */
+  app.post(buildServerPath('/api/runs/:runId/_run-again'), authRequired, async (req, res) => {
+    const { runId } = req.params;
+    assertValidId(runId, 'run');
+    await requireRunAccess(runId, req.user, 'rerun');
+    const callId = callIdOf(req.body);
+    const started = await runAgain({
+      runId,
+      callId,
+      user: req.user,
+      startTurn: deps.startChatTurn || startChatTurn,
+      turnContext: { ...turnDeps, appMemoKey: req, sink: null },
+      request: {
+        principalRef: principalRefOf(req.user),
+        language: req.body?.language || req.headers['accept-language']?.split(',')[0],
+        clientTimezone:
+          typeof req.body?.clientTimezone === 'string' ? req.body.clientTimezone : null,
+        client: {
+          sessionId: req.headers['x-session-id'],
+          userAgent: req.headers['user-agent'],
+          ip: req.ip,
+          url: req.originalUrl
+        }
+      }
+    });
+    // The new run goes on without this request; the chat's stream tells it.
+    started.done?.catch(error =>
+      logger.warn('A run started by Run again failed', {
+        component: 'RunRoutes',
+        runId: started.runId,
+        error: error.code || error.message
+      })
+    );
+    res
+      .status(202)
+      .location(buildServerPath(`/api/runs/${encodeURIComponent(started.runId)}`))
+      .json({ runId: started.runId, chatId: started.chatId });
+  });
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/_leave-as-is:
+   *   post:
+   *     summary: Leave a call whose outcome is unknown as it is
+   *     description: >-
+   *       The owner's other choice for a run that ended as `needs_attention`: nothing is
+   *       repeated, and the run no longer needs attention. Made once; the run's owner only.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *     responses:
+   *       204: { description: Recorded }
+   *       403: { description: Not the run's owner (FORBIDDEN) }
+   *       404: { description: No such run (NOT_FOUND) }
+   *       409: { description: 'RUN_AGAIN_NOT_AVAILABLE: no choice is pending, or it was made' }
+   */
+  app.post(buildServerPath('/api/runs/:runId/_leave-as-is'), authRequired, async (req, res) => {
+    const { runId } = req.params;
+    assertValidId(runId, 'run');
+    await requireRunAccess(runId, req.user, 'rerun');
+    await leaveAsIs({ runId });
+    res.status(204).end();
   });
 
   app.get(buildServerPath('/api/runs/:runId/events'), authRequired, async (req, res) => {

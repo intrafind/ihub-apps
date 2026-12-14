@@ -78,6 +78,7 @@ import ConnectCards from '../../integrations/connect/ConnectCard';
 import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProposalCard';
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
+import NeedsAttentionCard from './NeedsAttentionCard';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
@@ -128,6 +129,11 @@ function formatResumeTime(at) {
     : date.toLocaleString([], { ...time, year: 'numeric', month: '2-digit', day: '2-digit' });
 }
 
+/** Whether a stored answer says that its run needs the person (`error.needs`, ids only). */
+function hasNeeds(message) {
+  return Array.isArray(message?.needs) && message.needs.length > 0;
+}
+
 /** How an answer ends when it stopped before it was complete. */
 /** The copy-options chevron of the answer toolbar: narrower than a button, still a 24×24 target. */
 const COPY_OPTIONS_BUTTON_CLASS = TOOLBAR_BUTTON_CLASS.replace('w-8', 'w-6');
@@ -163,6 +169,9 @@ function ChatMessage({
   insertActions = null,
   defaultInsertActionId = null, // Which of `insertActions` the main button runs.
   onInsertAction = null, // (actionId, content) => void
+  // Changes when the chat goes on or its newest answer settles: the "needs
+  // attention" card reads its run again (ChatMessageList).
+  attentionRevision = null,
   isLatestAssistantMessage = false, // Keeps the primary insert button always-visible on the most recent assistant response inside small Outlook panes.
   canvasEnabled = false,
   app = null, // App configuration for custom response rendering
@@ -1469,6 +1478,15 @@ function ChatMessage({
             })}
           </span>
         </div>
+      )}
+      {/* The answer stopped at a call whose outcome is unknown: the card the
+          server words for it (a shared transcript has no run to ask). */}
+      {!isUser && !readOnly && message.runId && hasNeeds(message) && (
+        <NeedsAttentionCard
+          runId={message.runId}
+          takeFocus={isLatestAssistantMessage}
+          revision={attentionRevision}
+        />
       )}
       {Number.isFinite(timeLimitMinutes) && !message.loading && (
         <div

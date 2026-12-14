@@ -45,10 +45,13 @@ export const USERS = Object.freeze({
 /**
  * Start the harness.
  *
+ * @param {Object} [options]
+ * @param {Object} [options.runRouteDeps] - The seams of `registerRunRoutes` (a test's own
+ *   `startChatTurn`, for example)
  * @returns {Promise<Object>} the app, the seeding functions and the server
  *   modules a test needs to look behind the response
  */
-export async function startRunAccessHarness() {
+export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-run-access-')));
   process.env.CONTENTS_DIR = path.join(root, 'contents');
 
@@ -83,7 +86,7 @@ export async function startRunAccessHarness() {
     chatOwner.attachGuestIdentity(req, res);
     next();
   });
-  registerRunRoutes(app);
+  registerRunRoutes(app, runRouteDeps);
   /** Routes a test adds after the run routes (the inventory's scratch route). */
   const extra = express.Router();
   app.use(extra);

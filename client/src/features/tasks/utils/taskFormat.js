@@ -322,6 +322,22 @@ function translatedReason(t, reason) {
   });
 }
 
+/**
+ * The run whose card a task run shows when it stopped at a call whose outcome
+ * is unknown (`needs`, ids only): the last run of its chat, which is the one
+ * that stopped (a run continued after a restart keeps its id, a later run is
+ * appended). Null for a task run that needs nothing.
+ *
+ * @param {Object|null|undefined} run - A task run as `GET /api/tasks/{taskId}/runs` lists it
+ * @returns {string|null}
+ */
+export function attentionRunIdOf(run) {
+  if (!Array.isArray(run?.needs) || run.needs.length === 0) return null;
+  const ids = Array.isArray(run.ledgerRunIds) ? run.ledgerRunIds : [];
+  const last = ids[ids.length - 1];
+  return typeof last === 'string' && last ? last : null;
+}
+
 export function runChatLink(appId, chatId) {
   return appId && chatId ? `/apps/${appId}/c/${chatId}` : null;
 }

@@ -149,6 +149,10 @@ export function transformStoredMessage(msg) {
     }
     // Stored reasons are English; a known code lets the bubble translate it.
     if (typeof msg.error.code === 'string') message.errorCode = msg.error.code;
+    // What the run needs from the person (ids only): the card reads the rest from the run.
+    if (Array.isArray(msg.error.needs) && msg.error.needs.length > 0) {
+      message.needs = msg.error.needs;
+    }
     // A failed model call keeps the cause the server named (never the host).
     const diagnostics = failureDiagnostics(msg.error);
     if (diagnostics) message.failureDiagnostics = diagnostics;

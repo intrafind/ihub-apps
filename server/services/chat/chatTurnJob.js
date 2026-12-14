@@ -306,6 +306,8 @@ export function inMemoryReason({ request, user, chat, app, platform, temporary }
   if (message.approvalResponse || message.clarificationResponse || message.connectResume) {
     return 'answers';
   }
+  // "Run again" continues the transcript of a run that stopped; it has no question to store.
+  if (request.runAgain) return 'answers';
   if (hasAny(message.imageData) || hasAny(message.audioData) || message.hostContext) {
     return 'unstorable';
   }
