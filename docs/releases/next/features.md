@@ -251,13 +251,3 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
-
-## Apps: the iFinder Search app has a single-line input
-
-**For:** users · admins · **Available:** on by default
-
-A search is one line. The **iFinder Search** app has a single-line input field instead of five
-rows. Installations that still have the shipped five-row field switch too; any other input setting
-an administrator chose stays.
-
-**Learn more:** [Apps](../../apps.md)
