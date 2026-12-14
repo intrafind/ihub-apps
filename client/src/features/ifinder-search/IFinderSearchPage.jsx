@@ -7,7 +7,7 @@ import { createIFinderSearchToken, fetchIFinderSearchUi } from '../../api';
 import { useViewerKey } from '../../shared/contexts/authContextValue';
 import { useScreenTitle } from '../admin/components/app-create/useScreenTitle';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
-import { createTokenProvider, startSearchbar } from './searchbarLoader';
+import { createTokenProvider, setSearchbarStylesActive, startSearchbar } from './searchbarLoader';
 import { applySearchPageColors } from './searchPageColors';
 
 /**
@@ -59,8 +59,14 @@ export default function IFinderSearchPage() {
     };
   }, [viewerKey, attempt, announce, t]);
 
-  // iHub's colours belong to this page only.
-  useEffect(() => () => applySearchPageColors(null), []);
+  // iHub's colours belong to this page only, and so do iFinder's stylesheets.
+  useEffect(() => {
+    setSearchbarStylesActive(true);
+    return () => {
+      setSearchbarStylesActive(false);
+      applySearchPageColors(null);
+    };
+  }, []);
 
   useEffect(() => {
     const host = hostRef.current;

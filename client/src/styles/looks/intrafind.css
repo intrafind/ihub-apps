@@ -279,8 +279,15 @@
 /* Unlayered, so it wins over Tailwind's ring utilities.               */
 /* ------------------------------------------------------------------ */
 /* Elements with tabindex="-1" (headings and panels focused by script) keep
-   the rings their components give them: neither rule touches them. */
-[data-look='intrafind'] :focus-visible:not([tabindex='-1']) {
+   the rings their components give them: neither rule touches them.
+   iFinder's web UI on the search page draws its own focus (an inset ring), so
+   its elements are left out too: both rings at once read as a double border.
+   `:where()` keeps the exclusion from adding specificity. */
+[data-look='intrafind']
+  :focus-visible:not(
+    [tabindex='-1'],
+    :where(.ifinder-search-host *, body > [class*='ifs-'] *, [class*='ifs-'])
+  ) {
   outline: var(--if-focus-width, 2px) solid var(--if-focus);
   outline-offset: 2px;
 }

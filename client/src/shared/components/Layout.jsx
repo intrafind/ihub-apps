@@ -315,7 +315,7 @@ function LayoutShell() {
               )}
               <div className="md:hidden">{slimFooter}</div>
             </main>
-            <div className="hidden md:block flex-none">{slimFooter}</div>
+            <div className="max-md:hidden flex-none">{slimFooter}</div>
           </div>
         </div>
       ) : isAdminRoute ? (
