@@ -5598,6 +5598,7 @@
           },
           "baseUrlRequired": "Enter the iFinder base URL.",
           "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server.",
+          "searchUiConfigInvalid": "The iFinder web UI configuration must be one JSON object, as in a config.json. {{error}}",
           "searchUiConfigOverridesInvalid": "Write each iFinder web UI setting as key=value, for example defaultI18nPath=https://ifinder.example.com/i18n/. Not valid: {{line}}"
         },
         "nameSection": "Name",
@@ -10380,6 +10381,7 @@
       "INVALID_URL": "Enter an http(s) URL.",
       "NOT_A_LIST": "Enter a list of values.",
       "NOT_A_STRING": "Enter text.",
+      "NOT_A_JSON_OBJECT": "Enter one JSON object, as in a config.json.",
       "PATTERN_MISMATCH": "The value does not have the expected format.",
       "UNKNOWN_FIELD": "This setting is not known to the integration.",
       "SENSITIVE_VALUE": "Secret values belong in the credential store.",

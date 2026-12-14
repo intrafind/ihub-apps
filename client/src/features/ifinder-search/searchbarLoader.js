@@ -130,9 +130,28 @@ function loadScript(scriptUrl, cssUrl) {
 }
 
 /**
+ * The config.json the bundle starts with: the admin's complete configuration
+ * (`settings.config`) when there is one, handed over as a `blob:` address of
+ * this page, so the bundle loads it like any config.json and asks iFinder for
+ * none; otherwise the address of iFinder's config.json.
+ *
+ * @param {{configUrl: string, config?: Object|null}} settings
+ * @returns {{url: string, release: () => void}} `release` frees the blob once
+ *   the bundle has read it
+ */
+export function configUrlOf(settings) {
+  const { config } = settings;
+  if (!config || typeof config !== 'object' || typeof URL.createObjectURL !== 'function') {
+    return { url: settings.configUrl, release: () => {} };
+  }
+  const url = URL.createObjectURL(new Blob([JSON.stringify(config)], { type: 'application/json' }));
+  return { url, release: () => URL.revokeObjectURL(url) };
+}
+
+/**
  * Load the bundle from iFinder and start it, once per page load.
  *
- * @param {{url: string, scriptUrl: string, configUrl: string, customConfig?: Object}} settings -
+ * @param {{url: string, scriptUrl: string, configUrl: string, config?: Object|null, customConfig?: Object}} settings -
  *   From `GET /api/integrations/ifinder/search-ui`
  * @param {() => Promise<string>} jwtTokenProvider - From `createTokenProvider`
  * @param {string} viewerKey - Who is signed in; the bundle keeps that user's
@@ -154,6 +173,7 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
   // After a failed start the bundle may already be there: running it a
   // second time would define its custom elements twice.
   stylesUrl = settings.url;
+  const configFile = configUrlOf(settings);
   const loaded =
     typeof window.IFS?.initClient === 'function'
       ? Promise.resolve()
@@ -168,7 +188,7 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
         throw new Error('The iFinder web UI did not start (no IFS.initClient)');
       }
       return ifs.initClient({
-        configurl: settings.configUrl,
+        configurl: configFile.url,
         customConfig: {
           // Every API call goes to iFinder, not to the iHub page's host.
           'ajax.baseUrl': `${settings.url}/`,
@@ -196,6 +216,7 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
       applyStylesActive();
       return result;
     })
+    .finally(configFile.release)
     .catch(error => {
       // The bundle may have added its stylesheet before it failed.
       applyStylesActive();

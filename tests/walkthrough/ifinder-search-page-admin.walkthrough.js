@@ -106,8 +106,23 @@ defineWalkthrough({
         "iFinder web UI settings override single settings of iFinder's config.json for iHub, one key=value per line. iHub already points iFinder's API and translations at the web UI address."
     });
 
-    // 4 · Saved: the sidebar lists Document search.
-    await d.step(4, 'Save: Document search appears in the sidebar');
+    // 4 · The complete config.json of iFinder's web UI, kept in iHub.
+    await d.step(4, "Give iFinder's web UI its complete configuration");
+    const completeConfig = section.locator('#ifinder-search-ui-config');
+    await completeConfig.scrollIntoViewIfNeeded();
+    await d.type(
+      completeConfig,
+      '{ "ajax.timeout": 60000, "startPage": { "starterApps": ["ifs-search-starter"] } }'
+    );
+    await d.shot({
+      slug: '04-complete-config',
+      title: "The complete configuration of iFinder's web UI",
+      description:
+        'The whole config.json of the search page, as JSON. With it, the page loads no config.json from iFinder; the settings below still override single values. Save names the problem when the text is not one JSON object.'
+    });
+
+    // 5 · Saved: the sidebar lists Document search.
+    await d.step(5, 'Save: Document search appears in the sidebar');
     await d.click(page.getByRole('button', { name: t('admin.ui.save'), exact: true }));
     await expect
       .poll(async () => {
@@ -119,7 +134,7 @@ defineWalkthrough({
     await expect(sidebarLink.first()).toBeVisible({ timeout: 20_000 });
     await d.point(sidebarLink.first());
     await d.shot({
-      slug: '04-sidebar',
+      slug: '05-sidebar',
       title: 'Document search in the sidebar',
       description:
         'After Save, signed-in users whose groups may use iFinder find "Document search" in the sidebar. It opens the iFinder search page at /search.'

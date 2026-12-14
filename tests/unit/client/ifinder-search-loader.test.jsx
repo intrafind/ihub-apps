@@ -183,6 +183,40 @@ describe('startSearchbar', () => {
     );
   });
 
+  test("starts with the admin's complete configuration instead of iFinder's config.json", async () => {
+    const created = [];
+    const revoked = [];
+    URL.createObjectURL = jest.fn(blob => {
+      created.push(blob);
+      return 'blob:https://ihub.example.com/config-1';
+    });
+    URL.revokeObjectURL = jest.fn(url => revoked.push(url));
+    const initClient = serveScript();
+    try {
+      await startSearchbar(
+        { ...SETTINGS, config: { searchbar: { tabbar: { items: [] } } } },
+        jest.fn(),
+        'auth:user-1'
+      );
+
+      expect(initClient).toHaveBeenCalledWith(
+        expect.objectContaining({ configurl: 'blob:https://ihub.example.com/config-1' })
+      );
+      expect(created[0].type).toBe('application/json');
+      const text = await new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.readAsText(created[0]);
+      });
+      expect(JSON.parse(text)).toEqual({ searchbar: { tabbar: { items: [] } } });
+      // Freed once the bundle has read it.
+      expect(revoked).toEqual(['blob:https://ihub.example.com/config-1']);
+    } finally {
+      delete URL.createObjectURL;
+      delete URL.revokeObjectURL;
+    }
+  });
+
   test('starts the bundle once per page load', async () => {
     const initClient = serveScript();
     await startSearchbar(SETTINGS, jest.fn(), 'auth:user-1');

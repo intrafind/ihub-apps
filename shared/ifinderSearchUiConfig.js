@@ -11,6 +11,10 @@
  * A value that reads as JSON (`true`, `30000`, `"42"`, `["a"]`) is taken as
  * that JSON value; anything else is the text itself.
  *
+ * The admin can also give the complete configuration instead of iFinder's
+ * config.json (`searchUiConfig`): one JSON object, see
+ * `parseSearchUiConfigJson`.
+ *
  * One implementation for the server (what the page receives) and the admin
  * editor (which lines it rejects), so the two cannot disagree.
  *
@@ -66,4 +70,28 @@ export function parseSearchUiConfigOverrides(lines) {
     else invalid.push(raw.trim());
   }
   return { config, invalid };
+}
+
+/**
+ * Parse the admin's complete web UI configuration (`searchUiConfig`): the
+ * text of a config.json, which must be one JSON object. Empty text means
+ * none: the page loads config.json from iFinder.
+ *
+ * @param {unknown} text - the installation's `searchUiConfig`
+ * @returns {{config: Record<string, unknown>|null, error: string|null}} the
+ *   configuration, or null with the parser's message when the text is not a
+ *   JSON object; `{ config: null, error: null }` for empty text
+ */
+export function parseSearchUiConfigJson(text) {
+  if (typeof text !== 'string' || text.trim() === '') return { config: null, error: null };
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { config: null, error: error.message };
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { config: null, error: 'not a JSON object' };
+  }
+  return { config: parsed, error: null };
 }
