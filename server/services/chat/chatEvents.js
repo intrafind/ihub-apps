@@ -17,6 +17,18 @@ import defaultRunLog from '../loop/RunLog.js';
 
 const COMPONENT = 'chatEvents';
 
+/** The run a fired follow-up started, when it started one. */
+function followUpRunIdOf(claim) {
+  if (claim?.outcome !== 'fire' || claim.endedAs) return null;
+  return claim.doneRunId || null;
+}
+
+/** Why a follow-up was cancelled without a person's cancel: a code, or null. */
+function followUpReasonOf(claim, state) {
+  if (state !== 'cancelled' || !claim) return null;
+  return claim.endedAs?.code || claim.reason || null;
+}
+
 /**
  * An event as the routes show it: what it is and where it stands. A message a
  * person sent shows its text and kind (`steer` or `send_after`); nothing
@@ -25,7 +37,7 @@ const COMPONENT = 'chatEvents';
  * @param {{event: Object, claim: Object|null, state: string}} entry
  * @returns {Object}
  */
-export function eventView({ event, state }) {
+export function eventView({ event, claim = null, state }) {
   const steer = event.type === 'steer';
   const followUp = event.type === 'followup';
   return {
@@ -43,11 +55,14 @@ export function eventView({ event, state }) {
         }
       : {}),
     // A follow-up shows the prompt exactly as stored (written by iHub's model,
-    // not by the person) and what cancels it.
+    // not by the person), what cancels it, the run it started, and why the
+    // server cancelled it (a code; the client words it).
     ...(followUp
       ? {
           text: typeof event.payload?.text === 'string' ? event.payload.text : '',
-          cancelOn: event.cancelOn ? [event.cancelOn] : []
+          cancelOn: event.cancelOn ? [event.cancelOn] : [],
+          ...(followUpRunIdOf(claim) ? { firedRunId: followUpRunIdOf(claim) } : {}),
+          ...(followUpReasonOf(claim, state) ? { reason: followUpReasonOf(claim, state) } : {})
         }
       : {})
   };

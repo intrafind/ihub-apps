@@ -102,6 +102,8 @@ import {
 } from '../../chat/chatTurnPolicies.js';
 import { RunService, chatOnRunService, turnLoopSpec } from '../RunService.js';
 import { createRunContext, isRunContext } from '../RunContext.js';
+import { createEnvelope } from '../events/envelope.js';
+import { messagesOf } from '../assemble/dataFrame.js';
 import {
   currentUsageAttribution,
   usageAttributionOfRun,
@@ -185,6 +187,19 @@ function interactionsOf({ approvalGate, headless }) {
 function onRunServiceOf(decided, spec) {
   if (spec) return true;
   return typeof decided === 'boolean' ? decided : chatOnRunService();
+}
+
+/**
+ * The call a woken turn's event is the result of (`_tellWake`): no tool of
+ * that name is offered, the model only reads its result.
+ */
+export const WAKE_TOOL_NAME = 'read_wake_event';
+
+/** The id of the call that brings an event into a woken turn: letters, digits and `_`. */
+function wakeCallIdOf(eventId) {
+  return `wake_${String(eventId)
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 40)}`;
 }
 
 /** Who answers an approval of a turn, by who can answer its interactions. */
@@ -666,6 +681,13 @@ export class ChatHost {
       const stopped = await this._planRunAgain(turn);
       if (stopped) return stopped;
     }
+    // Woken by an event (a follow-up that came due): the event enters the
+    // transcript as the result of a call, never as a message of the person.
+    // A run continued after a restart has it in its journal already.
+    if (turn.wake && !turn.resumeJournaled) {
+      const stopped = this._tellWake(turn);
+      if (stopped) return stopped;
+    }
     // A message written instead of choosing for an answer that stopped at a
     // call whose outcome is unknown: the model is told so before the message.
     if (
@@ -849,6 +871,7 @@ export class ChatHost {
       abortSignal = null,
       restartResume = null,
       runAgain = null,
+      wake = null,
       afterAttention = null,
       releaseOnAbort = null
     } = params;
@@ -914,6 +937,7 @@ export class ChatHost {
       abortSignal,
       restartResume,
       runAgain,
+      wake: wake && typeof wake === 'object' ? wake : null,
       afterAttention,
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
@@ -1894,6 +1918,71 @@ export class ChatHost {
       of: runId,
       toolId: plan.call.toolId
     });
+    return null;
+  }
+
+  /**
+   * The event that woke the chat enters the transcript (#3785): the model
+   * finds, after the chat so far, a call of {@link WAKE_TOOL_NAME} and its
+   * result, the event's text inside the run's data frame
+   * (`assemble/dataFrame.js`). The text is never a message of the person:
+   * the follow-up's prompt was written by a model, maybe in a tainted run.
+   *
+   * @private
+   * @returns {Object|null} the summary of a turn that ends here (the event
+   *   cannot enter), or null
+   */
+  _tellWake(turn) {
+    const { wake } = turn;
+    const context = isRunContext(turn.spec?.context) ? turn.spec.context : null;
+    if (!context || context.origin === 'person') {
+      return refusedTurn(turn.runId, {
+        code: 'WAKE_CONTEXT_MISSING',
+        message: 'A woken turn runs in the context of the event that woke it.'
+      });
+    }
+    let messages;
+    try {
+      const envelope = createEnvelope({
+        type: wake.type,
+        origin: wake.origin,
+        chatId: turn.chatId,
+        by: wake.by || null,
+        generation: wake.generation,
+        taint: wake.taint === true,
+        id: wake.eventId,
+        createdAt: wake.createdAt,
+        payload: { text: wake.text, fields: wake.fields || {} }
+      });
+      const callId = wakeCallIdOf(wake.eventId);
+      messages = [
+        {
+          role: 'assistant',
+          content: null,
+          tool_calls: [
+            {
+              id: callId,
+              type: 'function',
+              function: { name: WAKE_TOOL_NAME, arguments: '{}' }
+            }
+          ]
+        },
+        ...messagesOf(envelope, { run: context, toolCallId: callId, toolName: WAKE_TOOL_NAME })
+      ];
+    } catch (error) {
+      logger.warn('The event that woke a chat could not enter its run', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        error: error.code || error.message
+      });
+      return refusedTurn(turn.runId, {
+        code: 'WAKE_INVALID',
+        message: 'The event that woke the chat cannot be read.'
+      });
+    }
+    if (!Array.isArray(turn.llmMessages)) turn.llmMessages = [];
+    turn.llmMessages.push(...messages);
     return null;
   }
 

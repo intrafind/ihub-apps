@@ -199,6 +199,22 @@ export const E2E_SCRIPTS = {
     ),
     say('E2E script delegate-two-hold: done')
   ],
+  // tests/e2e-agents/followup.spec.js: the answer schedules a follow-up a few
+  // seconds ahead (the spec's overlay allows it), and the chat is woken by it.
+  // The woken request has two assistant messages (the stored answer, and the
+  // call that brings the follow-up in), so turn 2 answers it.
+  'followup-soon': [
+    () =>
+      callTools({
+        name: 'schedule_followup',
+        args: {
+          at: new Date(Date.now() + 3_000).toISOString(),
+          prompt: 'e2e-followup-prompt: look again whether the ticket was closed.'
+        }
+      }),
+    say('E2E script followup-soon: scheduled'),
+    say('E2E script followup-soon: woken')
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',

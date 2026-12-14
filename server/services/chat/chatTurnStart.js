@@ -77,7 +77,7 @@ import {
 } from '../userApps/resolveApp.js';
 import { emitFailedRun } from './failedRun.js';
 import { assembleTurn } from '../run/assemble/fromApp.js';
-import { requestRunContext } from '../run/principalResolver.js';
+import { requestRunContext, wokenRunContext } from '../run/principalResolver.js';
 import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
@@ -107,6 +107,24 @@ const COMPONENT = 'chatTurnStart';
  */
 
 /**
+ * The event that woke a chat, as the turn carries it: server state read from
+ * the stored event, never from a request.
+ *
+ * @typedef {Object} WakeRequest
+ * @property {string} eventId
+ * @property {string} type - the event's type (`followup`)
+ * @property {string} origin - the event's origin (`followup`)
+ * @property {number} generation
+ * @property {boolean} taint - the woken run starts tainted: the event carries content a
+ *   tainted run wrote, or a tainted run wrote into the chat (`run/chatTaint.js`)
+ * @property {string|null} by - who caused the event
+ * @property {string} text - what the event carries (the follow-up's prompt)
+ * @property {Object} fields - the event's fields (`payload.fields`)
+ * @property {string|null} dueAt
+ * @property {string} createdAt
+ */
+
+/**
  * One chat turn to start, as plain data. It lists every input of a turn: what
  * is not named here does not reach the turn.
  *
@@ -128,6 +146,10 @@ const COMPONENT = 'chatTurnStart';
  *   again" of a call whose outcome is unknown (`POST /api/runs/{runId}/_run-again`):
  *   the turn sends no message and continues the transcript of run `runId` with
  *   call `callId` under a new id. It runs in memory and stores no user message.
+ * @property {WakeRequest} [wake] - The event that woke the chat (a follow-up that
+ *   came due, `followups/followUpTurn.js`): the turn sends no message and stores
+ *   none; the event enters the transcript as data (`ChatHost`), and the answer
+ *   carries the wake.
  *
  *   The uploads stay on the message, in the format the chat client sends them:
  *   there is no `files` field next to it. The file store reads them from the
@@ -511,7 +533,7 @@ async function scopeProjects(draft) {
 async function settlePendingClarifications(draft) {
   // A rebuilt turn: its message settled them when it was posted. "Run again"
   // sends no message: it settles nothing.
-  if (draft.request.storedQuestion || draft.request.runAgain) {
+  if (draft.request.storedQuestion || draft.request.runAgain || draft.request.wake) {
     draft.answeredClarification = null;
     return null;
   }
@@ -954,10 +976,11 @@ async function buildConversation(draft) {
     : null;
   const dedupedHistory = withoutFiles(hydratedHistory, currentItemIds);
   const record = draft.connectResume.record;
-  if (request.runAgain) {
+  if (request.runAgain || request.wake) {
     // No new message: the turn continues the transcript of the run that
     // stopped, from its journal (`ChatHost._planRunAgain`), which replaces
-    // this conversation before the model is asked.
+    // this conversation before the model is asked. A woken turn continues the
+    // chat with the event that woke it, as data (`ChatHost._tellWake`).
     draft.conversation =
       includeHistory && dedupedHistory.length > 0
         ? historyForPrompt(dedupedHistory)
@@ -997,8 +1020,10 @@ function describePersistence(draft) {
     // The stored history is never client-asserted; the message being
     // sent necessarily is — it only exists in this request.
     content: typeof newMessage.content === 'string' ? newMessage.content : '',
-    // A resume after a connect and "Run again" store no user message.
-    silent: Boolean(draft.connectResume.record || request.runAgain),
+    // A resume after a connect, "Run again" and a woken turn store no user message.
+    silent: Boolean(draft.connectResume.record || request.runAgain || request.wake),
+    // A woken turn's answer says what woke it (the chat draws the wake line from it).
+    ...(request.wake ? { assistant: { wake: wakeMarkerOf(request.wake) } } : {}),
     // A rebuilt turn: its question is stored already (`chatTurnJob.js`).
     ...(request.storedQuestion ? { questionStored: true } : {}),
     clientMessageId: request.messageId,
@@ -1162,6 +1187,8 @@ function preparedTurnOf(draft) {
     commitConnectResume: draft.connectResume.commit || null,
     // "Run again" of a call whose outcome is unknown: `{ runId, callId, fileScopes? }`.
     runAgain: request.runAgain || null,
+    // The event that woke the chat: it enters the transcript as data.
+    wake: request.wake || null,
     // A message written instead of that choice: `{ runId, needs }` of the answer before.
     afterAttention: draft.afterAttention || null,
     // A turn that answers a paused one (a clarification, a tool approval)
@@ -1355,7 +1382,7 @@ async function commitTurn(run) {
   // The person wrote: a follow-up of the chat that asked to be cancelled then
   // (`cancelOn: user_message`) is cancelled before the turn runs. An answer to
   // a paused run is not a new message.
-  if (!persistence.temporary && !pausedTurn) {
+  if (!persistence.temporary && !pausedTurn && !turn.wake) {
     await cancelFollowUpsForTurn({ chatId, by: turn.user?.id ?? null });
   }
 
@@ -1407,8 +1434,34 @@ async function commitTurn(run) {
  * @returns {Readonly<Object>|null}
  */
 function turnRunContext(turn) {
+  if (turn.wake) {
+    const woken = wokenRunContext(turn.user, {
+      origin: turn.wake.origin,
+      generation: turn.wake.generation,
+      taint: turn.wake.taint === true
+    });
+    return woken.ok ? woken.context : null;
+  }
   const resolved = requestRunContext(turn.user);
   return resolved.ok ? resolved.context : null;
+}
+
+/**
+ * What the answer of a woken turn records of the event that woke it: ids,
+ * the origin and the times, never its text.
+ *
+ * @param {WakeRequest} wake
+ * @returns {{eventId: string, origin: string, type: string, scheduledAt: string,
+ *   dueAt?: string}}
+ */
+export function wakeMarkerOf(wake) {
+  return {
+    eventId: wake.eventId,
+    origin: wake.origin,
+    type: wake.type,
+    scheduledAt: wake.createdAt,
+    ...(wake.dueAt ? { dueAt: wake.dueAt } : {})
+  };
 }
 
 /**
@@ -1431,6 +1484,14 @@ async function buildModelRequest(run) {
   // and what is bound to the request's object — a guest's identity, which
   // quota and usage are charged to (`chatOwner.guestIdOf`) — is not on it.
   const context = run.onRunService ? turnRunContext(turn) : null;
+  // A woken turn runs only on the run service, in its own context.
+  if (turn.wake && !context) {
+    return refusedOutcome(run, {
+      status: 409,
+      code: 'FOLLOWUP_UNAVAILABLE',
+      message: 'The chat cannot be woken while runs are switched off.'
+    });
+  }
   const prep = await assembleTurn({
     chatService: run.host.chatService,
     principal: turn.user,
@@ -1650,6 +1711,8 @@ async function runModelTurn(run) {
     ...(host.restartResume ? { restartResume: host.restartResume } : {}),
     // "Run again": the transcript of the run that stopped, with its call again.
     ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
+    // A woken turn: the event that woke it enters the transcript as data.
+    ...(turn.wake ? { wake: turn.wake } : {}),
     // A message instead of that choice: the model is told the outcome is unknown.
     ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
     // The job is put back at a shutdown: an abort for it stores no answer.
