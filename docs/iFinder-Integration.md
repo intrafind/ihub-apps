@@ -902,6 +902,100 @@ Limits:
 | Icons are missing | The icon font is blocked: iHub's address is not in the CORS whitelist | Add it to `searchbar.api.cors.whitelist` |
 | A content security policy blocks the script | A proxy in front of iHub sets one | Allow scripts and connections to the iFinder address |
 
+### Alternative: iFinder in an iframe app
+
+Instead of the search page, an [iframe app](apps.md#iframe-apps) can show iFinder's complete web
+interface in a frame. Prefer the search page: it signs users in through iHub and needs no frame
+settings in iFinder. Use the iframe app only when the search page is not available to you, for
+example with an older iHub.
+
+| Where | What | Needed |
+| --- | --- | --- |
+| **Admin → Apps** | An app with `"type": "iframe"` and `iframeConfig.url` = the iFinder URL | Always |
+| iFinder Configstore | `intrafind.security.content-security-policy` = `frame-ancestors 'self' <iHub origin>`, then a restart of `if-ifinder-webapp` | Always |
+| Browser | The user is already signed in to iFinder | When iFinder signs in with an identity provider such as Microsoft Entra ID |
+
+#### The iframe app
+
+Create the app under **Admin → Apps → New app** or as a file in `contents/apps/`:
+
+```json
+{
+  "id": "ifinder",
+  "type": "iframe",
+  "name": { "en": "iFinder", "de": "iFinder" },
+  "description": { "en": "Enterprise search", "de": "Unternehmenssuche" },
+  "iframeConfig": {
+    "url": "https://ifinder.example.com",
+    "sandbox": [
+      "allow-scripts",
+      "allow-same-origin",
+      "allow-forms",
+      "allow-popups",
+      "allow-modals",
+      "allow-top-navigation"
+    ]
+  },
+  "enabled": true
+}
+```
+
+iFinder needs `allow-scripts`, `allow-same-origin` and `allow-forms` to run. `allow-popups` lets
+it open documents and previews in a new tab.
+
+#### Allow iHub to frame iFinder
+
+iFinder allows only its own pages to frame it by default.
+
+1. Set the Configstore key `intrafind.security.content-security-policy` so that it keeps `'self'`
+   and adds the iHub origin:
+
+   ```yaml
+   intrafind:
+     security:
+       content-security-policy: "frame-ancestors 'self' https://ihub.example.com"
+   ```
+
+   The default is `frame-ancestors 'self'`. The key replaces the whole header, so also list every
+   other site that already frames iFinder, for example a Microsoft Teams tab.
+
+2. Restart `if-ifinder-webapp`. iFinder reads the key only at startup.
+
+3. Check the header:
+
+   ```bash
+   curl -sI https://ifinder.example.com/livez | grep -i -E "content-security-policy|x-frame-options"
+   ```
+
+   ```text
+   content-security-policy: frame-ancestors 'self' https://ihub.example.com
+   x-frame-options: DENY
+   ```
+
+   iFinder still sends `X-Frame-Options: DENY`. This does not block the frame: when a response also
+   has a `frame-ancestors` policy, current browsers ignore `X-Frame-Options`. The checklist under
+   [iframe apps](apps.md#iframe-apps) asks for no `X-Frame-Options: DENY`; for iFinder this header
+   can stay.
+
+Points to know:
+
+- **Sign-in method.** iFinder applies the key when it signs users in with OpenID Connect. Framing
+  with other iFinder sign-in methods has not been verified.
+- **Sign-in inside the frame.** Login pages of identity providers such as Microsoft Entra ID refuse
+  to load in a frame. A user who is not yet signed in to iFinder sees an empty frame. Signing in to
+  iFinder once in its own browser tab fixes this; the frame then uses the same session.
+- **Same site only.** The iFinder session reaches the frame only when iFinder and iHub run on the
+  same site, for example `ifinder.example.com` and `ihub.example.com`.
+- **No CORS entry needed.** Inside the frame, iFinder calls only its own API. The iframe app does
+  not need iHub's address in `searchbar.api.cors.whitelist`; the search page does.
+
+| What you see | Cause | Fix |
+| --- | --- | --- |
+| The frame stays empty, "refused to connect" | iFinder sends `frame-ancestors 'self'` without the iHub origin | Add the iHub origin to `intrafind.security.content-security-policy` and restart `if-ifinder-webapp` |
+| The header did not change after setting the key | `if-ifinder-webapp` was not restarted | Restart it |
+| The frame stays empty although the header is right | The user is not signed in to iFinder, and the provider's login page refuses the frame | Sign in to iFinder once in its own tab, then reload iHub |
+| A site that framed iFinder before can no longer do it | The new policy lists only `'self'` and iHub | Add that site's origin to the policy |
+
 ## iHub inside iFinder
 
 From iFinder 6.9.1, iFinder shows iHub in its own search interface: an **iHub** entry in the app
