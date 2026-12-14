@@ -64,6 +64,10 @@ const SHIPPED = {
   chat_sources_list: ['read', 'lists the sources earlier answers of this chat found'],
   chat_sources_read: ['read', 'returns the stored text of one source'],
   create_task: ['write', "adds a task to the run's task queue (workflow state)"],
+  delegate: [
+    'read',
+    'starts a sub-agent that may only call trusted reads (assemble/fromBrief.js) and returns its report'
+  ],
   delete_scheduled_task: ['destructive', 'deletes a scheduled task'],
   evidence_collect: [
     'read',
@@ -191,8 +195,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 23 shipped files', () => {
-    assert.equal(files.length, 23, 'a tool file was added or removed: update the table');
+  it('covers the 24 shipped files', () => {
+    assert.equal(files.length, 24, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {
@@ -581,6 +585,7 @@ describe('resolveUntrustedInput', () => {
     const flagged = [...tools.values()].filter(tool => resolveUntrustedInput(tool));
     // The files, sources and created files of a chat hold what people uploaded
     // and what earlier answers read; the project documents and a web page likewise.
+    // A sub-agent's report was written by a model from what it read.
     assert.deepEqual(flagged.map(tool => tool.id).sort(byCodeUnit), [
       'chat_artifacts_list',
       'chat_artifacts_read',
@@ -588,6 +593,7 @@ describe('resolveUntrustedInput', () => {
       'chat_files_read',
       'chat_sources_list',
       'chat_sources_read',
+      'delegate',
       'knowledge_list',
       'knowledge_read',
       'knowledge_search',

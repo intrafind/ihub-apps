@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What a sub-agent may call (`assemble/fromBrief.js` `isChildTool`): only
+ * the tools its parent may call that are trusted reads, never `delegate` or
+ * a question to a person. A seeded property test over 200 random tool lists
+ * and parent grants, and one named test per kind of tool.
+ *
+ * Run: node --test server/tests/delegation/childGrant.test.js
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { isChildTool, CHILD_DENIED_TOOL_IDS } from '../../services/run/assemble/fromBrief.js';
+import { isTrustedReadOnly } from '../../utils/toolApproval.js';
+
+const noInstallation = () => null;
+
+/** A small seeded random generator (mulberry32). */
+function random(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const KINDS = [
+  id => ({ id, sideEffect: 'read' }),
+  id => ({ id, sideEffect: 'write' }),
+  id => ({ id, sideEffect: 'unknown' }),
+  id => ({ id }),
+  id => ({ id, _mcp: { serverId: 's', annotations: { readOnlyHint: true } } }),
+  id => ({ id, sideEffect: 'read', passthrough: true }),
+  id => ({ id, sideEffect: 'read', requiresUserInput: true }),
+  id => ({ id, isInternalTool: true })
+];
+
+describe('the tools of a sub-agent', () => {
+  it('are always a subset of the parent grant, and trusted reads (200 seeded cases)', () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const next = random(seed);
+      const tools = Array.from({ length: 1 + Math.floor(next() * 12) }, (_, i) =>
+        KINDS[Math.floor(next() * KINDS.length)](`t${i}`)
+      );
+      if (next() < 0.3) tools.push({ id: 'delegate', sideEffect: 'read', _shipped: true });
+      if (next() < 0.3) tools.push({ id: 'ask_user', sideEffect: 'read' });
+      const grant = new Set(tools.filter(() => next() < 0.6).map(tool => tool.id));
+      // A forged grant entry the parent never offered changes nothing.
+      grant.add('forged');
+      const child = tools.filter(tool => isChildTool(tool, grant, noInstallation));
+      for (const tool of child) {
+        assert.ok(grant.has(tool.id), `seed ${seed}: ${tool.id} is in the parent grant`);
+        assert.ok(isTrustedReadOnly(tool), `seed ${seed}: ${tool.id} is a trusted read`);
+        assert.ok(!CHILD_DENIED_TOOL_IDS.includes(tool.id), `seed ${seed}: ${tool.id} is allowed`);
+      }
+    }
+  });
+
+  const all = new Set(['read', 'write', 'mcp', 'none', 'delegate', 'ask_user', 'workflow']);
+  const named = [
+    ['a declared read the parent has', { id: 'read', sideEffect: 'read' }, true],
+    ['a read the parent lacks', { id: 'elsewhere', sideEffect: 'read' }, false],
+    ['a write', { id: 'write', sideEffect: 'write' }, false],
+    [
+      'a read only an MCP annotation claims',
+      { id: 'mcp', _mcp: { annotations: { readOnlyHint: true } } },
+      false
+    ],
+    ['a tool that declares nothing', { id: 'none' }, false],
+    ['delegate', { id: 'delegate', sideEffect: 'read', _shipped: true }, false],
+    ['a question to the person', { id: 'ask_user', sideEffect: 'read' }, false],
+    [
+      'a workflow handed to the chat',
+      { id: 'workflow', sideEffect: 'read', passthrough: true },
+      false
+    ]
+  ];
+  for (const [name, tool, offered] of named) {
+    it(`${offered ? 'include' : 'leave out'} ${name}`, () => {
+      assert.equal(isChildTool(tool, all, noInstallation), offered);
+    });
+  }
+});

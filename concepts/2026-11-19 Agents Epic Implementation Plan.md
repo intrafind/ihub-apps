@@ -1078,6 +1078,8 @@ Issues: #3780, #3787, #3196. Size: M. Stacks on: PR 32.
 
 #### PR 34: `delegate-blocking`
 
+> 2026-12-14, as built: `delegate({ task, context?, files? })` runs a blocking child in the process of its parent, through `RunService.spawnChild` and `assemble/fromBrief.js`. The child's run id is derived from the parent's run and call (`delegation/childRunIds.js`); a second attempt of the call while the child runs, or after it ended in the same process, attaches to it and starts none. Deferred to a follow-up: the child as a stored job whose head is created create-only, so that a restart re-attaches it (today a restart ends the answer and its child like any answer); counting `maxConcurrentPerUser` from the quota record (today an in-process count); subtracting the child's budget from the parent's; `delegates[]` on the parent chat and the evidence links (the chat keeps `delegateChatIds`, the report artifact carries the child's run id); the load and nightly fault cases. A report always taints its parent (`untrustedInput` on `delegate`), which is stricter than "a tainted child taints the parent". The sub-agent limits got defaults (`maxConcurrentPerUser` 5, `maxToolRounds` 20, `maxWallClockMinutes` 10, `maxTokens` 200000, `maxOutputChars` 4000) and are enforced.
+
 **feat(runs): delegate tool for blocking sub-agents without an app**
 
 Issues: #3196, #3781, #3785, #3787. Size: L. Stacks on: PR 33.

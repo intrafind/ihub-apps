@@ -1,0 +1,293 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A blocking sub-agent on the real run service, chat preparation, agent loop,
+ * tool runner, chat store and artifact store; only the model is scripted
+ * (`helpers/appRunEnv.js`).
+ *
+ * - the child gets only the parent's trusted reads, never `delegate`;
+ * - it is a `subagent` run of the ledger under its parent, in a hidden chat
+ *   that holds its task and report;
+ * - its report is stored in the parent chat, also when it failed or was stopped;
+ * - a parent that is itself a sub-agent is refused by the service;
+ * - the tool is offered only with the feature on and a delegation level that
+ *   offers sub-agents, and shows as a `delegate` row.
+ *
+ * Run: node --test server/tests/delegation/delegateRun.test.js
+ */
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+// The environment first: it isolates the contents directory before the server loads.
+import { startAppRunEnv } from '../helpers/appRunEnv.js';
+import { turn } from '../helpers/scriptedModel.js';
+import { RunService, RUN_REFUSAL_CODES } from '../../services/run/RunService.js';
+import { createRunContext, withToolGrant } from '../../services/run/RunContext.js';
+import {
+  ChildHost,
+  _resetDelegationState,
+  childChatIdOf,
+  childRunIdOf,
+  delegate
+} from '../../services/delegation/childRun.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { resolveChatOwner } from '../../services/chat/chatOwner.js';
+import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
+import { getToolsForApp } from '../../services/tools/appTools.js';
+import { startedDisplayOf } from '../../utils/toolDisplay.js';
+import { chatToolSeam } from '../../services/chat/chatSeams.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+import { ToolRunner } from '../../services/run/ToolRunner.js';
+
+const TASK = 'Look up the record claims-2024 and report what it says about open claims.';
+const REPORT = [
+  '## Findings',
+  'Two claims are open.',
+  '## Evidence',
+  'Record claims-2024.',
+  '## Open questions',
+  'None.',
+  '## Not done',
+  'Nothing.'
+].join('\n\n');
+
+let env;
+let service;
+let user;
+let app;
+let parentChatId = 0;
+
+before(async () => {
+  env = await startAppRunEnv({ features: { subAgents: true } });
+  service = new RunService({ chatService: env.chatService });
+  user = env.user('u1', ['users']);
+  app = env.configCache.getApps().data.find(entry => entry.id === 'specialist');
+});
+
+after(async () => {
+  await env?.stop();
+});
+
+beforeEach(() => {
+  env.reset();
+  _resetDelegationState();
+});
+
+/** A stored chat of the user, and the run of one of its turns. */
+async function parentTurn({ grant = ['lookup', 'dangerous', 'ask_user', 'delegate'] } = {}) {
+  parentChatId += 1;
+  const chatId = `parent-chat-${parentChatId}`;
+  const owner = await resolveChatOwner(user);
+  await getChatRepository().ensureChat({ chatId, ownerId: owner.id, appId: app.id });
+  const runId = `chat-run-${parentChatId}`;
+  const run = withToolGrant(createRunContext({ principal: user }), grant, { runId });
+  return { chatId, run, runId };
+}
+
+const callDelegate = ({ chatId, run, runId }, args = {}, options = {}) =>
+  delegate(
+    { task: TASK, appConfig: app, chatId, language: 'en', ...args },
+    { run, idempotencyKey: `${runId}:call-1`, ...options },
+    { runService: service }
+  );
+
+const toolNames = (model, index) =>
+  (model.requests[index].body.tools || []).map(tool => tool.function.name);
+
+describe('a blocking sub-agent', () => {
+  it('reads with the parent tools it may use and reports to the parent chat', async t => {
+    const model = env.script(t, [
+      turn.toolCalls([{ name: 'lookup', args: { key: 'claims-2024' } }]),
+      turn.text(REPORT)
+    ]);
+    const parent = await parentTurn();
+    const result = await callDelegate(parent);
+
+    // Only the parent's trusted reads: no `secret` (the parent lacks it), no
+    // question to a person, no sub-agent of its own.
+    const offered = toolNames(model, 0);
+    assert.ok(offered.includes('lookup'), offered.join(', '));
+    for (const name of ['secret', 'ask_user', 'delegate']) {
+      assert.ok(!offered.includes(name), `${name} is not offered`);
+    }
+    // A focused system prompt and the task, not the app's prompt.
+    const [system, first] = model.requests[0].body.messages;
+    assert.match(system.content, /You are a sub-agent/);
+    assert.match(first.content, /Look up the record claims-2024/);
+
+    assert.equal(typeof result, 'string');
+    assert.match(result, /origin="child_report"/);
+    assert.match(result, /state="completed"/);
+    assert.match(result, /Two claims are open/);
+
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    const start = env.ledger.find(
+      event =>
+        event.type === RUN_LOG_EVENTS.RUN_START && (event.runId ?? event.data?.runId) === childRunId
+    );
+    assert.ok(start, 'the child is a run of the ledger');
+
+    const repository = getChatRepository();
+    const hidden = await repository.getChat(childChatIdOf(childRunId));
+    assert.equal(hidden.kind, 'delegate');
+    assert.equal(hidden.parentChatId, parent.chatId);
+    const { messages } = await repository.getMessages(hidden.id);
+    assert.deepEqual(
+      messages.map(message => message.role),
+      ['user', 'assistant']
+    );
+    const parentChat = await repository.getChat(parent.chatId);
+    assert.deepEqual(parentChat.delegateChatIds, [hidden.id]);
+
+    const artifacts = await getArtifactRepository().list({ type: 'chat', id: parent.chatId });
+    assert.equal(artifacts.length, 1);
+    assert.equal(artifacts[0].mimeType, 'text/markdown');
+    assert.match(result, new RegExp(`report="${artifacts[0].id}"`));
+  });
+
+  it('stores a complete report for a child that failed', async t => {
+    env.script(t, [turn.error(400, '{"error":{"message":"bad request"}}')]);
+    const parent = await parentTurn();
+    const result = await callDelegate(parent);
+    assert.match(result, /state="failed"/);
+    const [artifact] = await getArtifactRepository().list({ type: 'chat', id: parent.chatId });
+    const stored = await getArtifactRepository().get(
+      { type: 'chat', id: parent.chatId },
+      artifact.id
+    );
+    const text = Buffer.from(stored.data, 'base64').toString('utf8');
+    for (const section of ['Findings', 'Evidence', 'Open questions', 'Not done']) {
+      assert.match(text, new RegExp(`## ${section}`));
+    }
+    assert.match(text, /failed before it finished/);
+  });
+
+  it('stops with its parent and stores a report that says so', async t => {
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const controller = new AbortController();
+    const pending = callDelegate(parent, {}, { signal: controller.signal });
+    await model.waitForCall(1);
+    controller.abort();
+    const result = await pending;
+    assert.match(result, /state="stopped"/);
+    assert.match(result, /was stopped before it finished/);
+  });
+
+  it('cuts the summary at maxOutputChars and keeps the full report', async t => {
+    const long = `${REPORT}\n\n${'More findings. '.repeat(40)}`;
+    env.script(t, [turn.text(long)]);
+    const platform = env.configCache.getPlatform();
+    t.mock.method(env.configCache, 'getPlatform', () => ({
+      ...platform,
+      runs: { ...platform.runs, subAgents: { ...platform.runs?.subAgents, maxOutputChars: 200 } }
+    }));
+    const parent = await parentTurn();
+    const result = await callDelegate(parent);
+    assert.match(result, /cut="true"/);
+    const [artifact] = await getArtifactRepository().list({ type: 'chat', id: parent.chatId });
+    const stored = await getArtifactRepository().get(
+      { type: 'chat', id: parent.chatId },
+      artifact.id
+    );
+    assert.ok(Buffer.from(stored.data, 'base64').toString('utf8').includes(long.trim()));
+  });
+
+  it('is refused by the service when the parent is itself a sub-agent', async () => {
+    const parent = withToolGrant(createRunContext({ principal: user, depth: 1 }), ['lookup'], {
+      runId: 'subagent-parent'
+    });
+    const result = await service.spawnChild(
+      parent,
+      { runId: 'subagent-child', app, brief: { task: TASK }, chatId: 'c' },
+      new ChildHost()
+    );
+    assert.equal(result.status, 'error');
+    assert.equal(result.error.code, RUN_REFUSAL_CODES.DELEGATION_DEPTH_EXCEEDED);
+  });
+});
+
+describe('the delegate tool', () => {
+  const offered = async (appConfig, context = { user, chatId: 'chat-1' }) =>
+    (await getToolsForApp(appConfig, 'en', context)).map(tool => tool.id);
+
+  it('is offered to a chat of an app that delegates, and not without a chat', async () => {
+    assert.ok((await offered(app)).includes('delegate'));
+    assert.ok(!(await offered(app, { user })).includes('delegate'));
+  });
+
+  it('is not offered with the delegation level off, or with the feature off', async t => {
+    assert.ok(!(await offered({ ...app, delegation: 'off' })).includes('delegate'));
+    const features = env.configCache.getFeatures();
+    const before = features.subAgents;
+    features.subAgents = false;
+    t.after(() => {
+      features.subAgents = before;
+    });
+    assert.ok(!(await offered(app)).includes('delegate'));
+  });
+
+  it('shows as a delegate row; a tool an admin named the same does not', async () => {
+    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const tool = tools.find(entry => entry.id === 'delegate');
+    assert.equal(startedDisplayOf(tool).activityKind, 'delegate');
+    assert.equal(startedDisplayOf({ id: 'delegate', name: 'x' }).activityKind, 'tool');
+  });
+
+  it('names the child it starts on tool/started, by the id the call gives it', async () => {
+    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const toolDef = tools.find(entry => entry.id === 'delegate');
+    const frames = [];
+    const seam = chatToolSeam({
+      chatId: 'chat-1',
+      buildLogData: () => ({}),
+      logInteraction: () => {}
+    });
+    const ctx = {
+      runId: 'chat-run-x',
+      iteration: 0,
+      meta: { stream: { emit: (type, data) => frames.push({ type, data }) } }
+    };
+    seam.preTool(ctx, {
+      call: { id: 'call-7' },
+      toolDef,
+      toolId: 'delegate',
+      name: 'delegate',
+      args: { task: TASK }
+    });
+    const started = frames.find(frame => frame.type === SSE_V2_EVENTS.TOOL_STARTED);
+    assert.equal(started.data.activityKind, 'delegate');
+    assert.deepEqual(started.data.child, {
+      runId: childRunIdOf('chat-run-x', 'call-7'),
+      title: TASK,
+      state: 'running'
+    });
+  });
+
+  it('gets the run of its call from the tool runner; no other tool does', async () => {
+    const seen = [];
+    const runner = new ToolRunner({
+      runTool: async (toolId, _params, options) => {
+        seen.push({ toolId, run: options.run });
+        return { ok: true };
+      }
+    });
+    const tools = await getToolsForApp(app, 'en', { user, chatId: 'chat-1' });
+    const delegateDef = tools.find(entry => entry.id === 'delegate');
+    const lookupDef = tools.find(entry => entry.id === 'lookup');
+    const run = withToolGrant(createRunContext({ principal: user }), ['delegate', 'lookup'], {
+      runId: 'chat-run-runner'
+    });
+    for (const toolDef of [delegateDef, lookupDef]) {
+      await runner.execute(null, {
+        toolId: toolDef.id,
+        toolDef,
+        args: { task: TASK, run: 'forged' },
+        toolContext: { origin: 'chat', approval: 'caller', run }
+      });
+    }
+    assert.equal(seen[0].run, run);
+    assert.equal(seen[1].run, undefined);
+  });
+});

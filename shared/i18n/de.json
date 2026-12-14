@@ -14352,7 +14352,11 @@
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
     "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
-    "RUN_AGAIN_NOT_AVAILABLE": "Für diese Antwort gibt es nichts erneut auszuführen, oder es wurde bereits entschieden, wie es weitergeht."
+    "RUN_AGAIN_NOT_AVAILABLE": "Für diese Antwort gibt es nichts erneut auszuführen, oder es wurde bereits entschieden, wie es weitergeht.",
+    "DELEGATION_DEPTH_EXCEEDED": "Ein Sub-Agent kann keinen eigenen Sub-Agenten starten.",
+    "DELEGATION_LIMIT_REACHED": "Es können gerade keine weiteren Sub-Agenten starten. Die Antwort geht ohne ihn weiter.",
+    "DELEGATION_FILE_NOT_ALLOWED": "Ein Sub-Agent wurde nicht gestartet: Sie dürfen eine der Dateien, die er erhalten sollte, nicht lesen.",
+    "DELEGATION_BRIEF_REJECTED": "Ein Sub-Agent wurde nicht gestartet: Seine Aufgabe war zu kurz oder wiederholte eine frühere."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

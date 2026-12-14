@@ -1201,7 +1201,7 @@
               },
               "activityKind": {
                 "type": "string",
-                "enum": ["search", "fetch", "tool"]
+                "enum": ["search", "fetch", "tool", "delegate"]
               },
               "activityOrigin": {
                 "type": "string",
@@ -5742,7 +5742,7 @@
               },
               "activityKind": {
                 "type": "string",
-                "enum": ["search", "fetch", "tool"]
+                "enum": ["search", "fetch", "tool", "delegate"]
               },
               "activityOrigin": {
                 "type": "string",
@@ -5781,6 +5781,23 @@
                   }
                 },
                 "required": ["serverId", "toolName", "resourceUri"],
+                "additionalProperties": false
+              },
+              "child": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": ["running"]
+                  }
+                },
+                "required": ["runId", "title", "state"],
                 "additionalProperties": false
               }
             },

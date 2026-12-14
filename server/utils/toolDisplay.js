@@ -9,7 +9,8 @@
  *    called it by (`muc-ad__search_people`)
  *  - `integration`: the system it ran against ("Munich AD")
  *  - `activityKind`: the row it is — a `search` (query and the sources it
- *    found), a `fetch` (the page or document it read) or a plain `tool` call
+ *    found), a `fetch` (the page or document it read), a `delegate` (a
+ *    sub-agent at work) or a plain `tool` call
  *  - `activityOrigin`: where the call looked, in the footer's vocabulary of
  *    answer-basis kinds (`project`, `web`, `ifinder`, `documents`,
  *    `integration`); absent when the server does not know
@@ -28,6 +29,7 @@ import { categoryOf } from '../services/tools/toolCategory.js';
 import { hasPublicHits } from '../services/sources/producers/web.js';
 import { boundedText, integrationLabelOf } from './toolIntegrationLabel.js';
 import { ACTIVITY_ORIGINS } from '../../shared/runEvents.js';
+import { DELEGATE_ACTIVITY_KIND, isDelegateTool } from '../services/delegation/delegateToolIds.js';
 
 export { ACTIVITY_ORIGINS };
 
@@ -104,8 +106,11 @@ export function toolDisplayOf(toolDef) {
     if (name && name !== toolDef.id) title = name;
   }
 
-  // What the call is and where it looked: the tool's own category.
-  const { kind: activityKind, origin: activityOrigin } = categoryOf(toolDef);
+  // What the call is and where it looked: the tool's own category. A
+  // `delegate` call is a sub-agent at work, a row of its own.
+  const category = categoryOf(toolDef);
+  const activityKind = isDelegateTool(toolDef) ? DELEGATE_ACTIVITY_KIND : category.kind;
+  const activityOrigin = category.origin;
 
   const outputKind = outputKindOf(toolDef);
   const publicHits = hasPublicHits(toolDef);

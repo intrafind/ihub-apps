@@ -26,6 +26,7 @@ import { isServerSkillId } from '../mcp/mcpSkills.js';
 import logger from '../../utils/logger.js';
 import { isKnowledgeTool, runKnowledgeTool } from '../knowledge/knowledgeTools.js';
 import { isChatContextTool } from '../chat/chatContextToolIds.js';
+import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { isSystemSkillTool, runSystemSkillTool } from '../systemSkillTools.js';
 import {
   ACTIVATE_SKILL_TOOL_ID,
@@ -283,6 +284,13 @@ export async function runTool(toolId, params = {}, options = {}) {
   if (isChatContextTool(toolId)) {
     const { runChatContextTool } = await import('../chat/chatContextTools.js');
     return await runChatContextTool(toolId, params);
+  }
+
+  // The `delegate` tool of sub-agents: shipped, read in place, and run with
+  // the calling run's context (`options.run`, set by the tool runner).
+  if (toolId === DELEGATE_TOOL_ID) {
+    const { runDelegateTool } = await import('../delegation/delegateTools.js');
+    return await runDelegateTool(params, options);
   }
 
   // Find tool definition to determine the script file

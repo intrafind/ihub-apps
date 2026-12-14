@@ -25,7 +25,8 @@ import {
   RUN_KINDS,
   RUN_STATUSES,
   RUN_LOG_EVENTS,
-  LEDGER_IDENTITY_MODES
+  LEDGER_IDENTITY_MODES,
+  TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import { interactionSchema, interactionAnswerSchema, humanEventSchema } from './interaction.js';
 import { MAX_PLACES, MAX_PLACE_NAME } from '../../../../shared/run/places.js';
@@ -370,7 +371,7 @@ export const toolCallData = z.object({
   /** The integration, MCP server or remote agent the call ran against ("Munich AD"). */
   integration: z.string().optional(),
   /** The row the chat draws (server `utils/toolDisplay`): a search, a page/document read or a plain call. */
-  activityKind: z.enum(['search', 'fetch', 'tool']).optional(),
+  activityKind: z.enum(TOOL_ROW_KINDS).optional(),
   /**
    * Where the call looked, in the footer's vocabulary (server `utils/toolDisplay`:
    * `activityOriginOf`); absent when the server cannot place the call. Never

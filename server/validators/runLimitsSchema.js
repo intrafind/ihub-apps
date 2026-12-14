@@ -196,47 +196,52 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 50],
       scope: 'run',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.maxConcurrentPerUser',
       type: 'number',
+      default: 5,
       range: [0, 50],
       scope: 'user',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.maxToolRounds',
       type: 'number',
+      default: 20,
       range: [1, 200],
       scope: 'run',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.maxWallClockMinutes',
       type: 'number',
+      default: 10,
       range: [1, 120],
       scope: 'run',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.maxTokens',
       type: 'number',
+      default: 200000,
       range: [1, 10000000],
       scope: 'run',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.maxOutputChars',
       type: 'number',
+      default: 4000,
       range: [100, 1000000],
       scope: 'run',
       group: true,
-      enforced: false
+      enforced: true
     },
     {
       key: 'subAgents.background',
