@@ -1132,6 +1132,8 @@ Issues: #3196. Size: M. Stacks on: PR 34.
 
 #### PR 36: `sub-agent-interactions`
 
+> 2026-12-14, as built: a blocking sub-agent waits for the person in place, inside its parent's `delegate` call, instead of pausing (`delegation/childInteractions.js`, the MCP elicitation pattern). Its run gets `interactions: 'parent'` (`seamProfiles.js`): its own approval and question seams raise the interaction on the sub-agent's run with `source.surfaceChatId` and `source.subAgent`, send the frames of its run on the parent chat's stream, and wait for `POST /api/runs/{runId}/interactions/{id}/answer`; a reload gets the open cards from the chat resume. So the chat document keeps its one pending approval (the parent's own): the list of cards is the stream's (`runToMessage` `subAgentInteractions`), and a chat stored by v5.7.2 is unchanged. `ask_user` is offered to a sub-agent only while its parent's answer streams; any input type outside `ask_user`'s own is refused. The wall clocks of the sub-agent and its parent stop while it waits (`loop/runClock.js`), and the waiting sub-agent does not count against `maxConcurrentPerUser`. A card waits 15 minutes. PR 35 is not built yet (see its decision); the stack goes on from PR 34.
+
 **feat(chat): sub-agent questions and approvals appear in the parent chat**
 
 Issues: #3196, #3785. Size: L. Stacks on: PR 35.

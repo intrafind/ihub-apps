@@ -15,7 +15,10 @@
  *   tool that writes, sends or changes anything, and no tool whose read-only
  *   claim only a remote server makes;
  * - it is not one of {@link CHILD_DENIED_TOOL_IDS}: a child starts no
- *   sub-agent of its own and asks nobody anything.
+ *   sub-agent of its own;
+ * - it does not ask the person, except `ask_user` for a child whose
+ *   questions go to its parent's chat (`canAsk`,
+ *   `delegation/childInteractions.js`).
  *
  * Tool search is not offered to a child: the tools it could load are not
  * known when its grant is made.
@@ -34,13 +37,19 @@ import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
 
 /** Tools a child is never given, read-only or not. */
-export const CHILD_DENIED_TOOL_IDS = Object.freeze(['delegate', 'ask_user']);
+export const CHILD_DENIED_TOOL_IDS = Object.freeze(['delegate']);
+
+/** The one tool that asks the person which a child may be given (`canAsk`). */
+export const CHILD_QUESTION_TOOL_ID = 'ask_user';
 
 /** The system prompt of every sub-agent. Fixed in code. */
-export const SUB_AGENT_SYSTEM_PROMPT = [
+const SUB_AGENT_PROMPT_START = [
   'You are a sub-agent. Another assistant gave you one task, described in the next message.',
   'Work on that task alone, with the tools you have. You can only read: you cannot change,',
-  'send or create anything, and you cannot ask anybody a question.',
+  'send or create anything'
+].join('\n');
+
+const SUB_AGENT_PROMPT_REPORT = [
   'When you are done, or cannot go on, answer with a report in Markdown with exactly these',
   'four sections, in this order:',
   '## Findings - what you found, as the answer to the task.',
@@ -50,17 +59,39 @@ export const SUB_AGENT_SYSTEM_PROMPT = [
   'Be concise. The assistant that gave you the task reads your report, not your steps.'
 ].join('\n');
 
+/** The system prompt of a sub-agent that nobody can answer. Fixed in code. */
+export const SUB_AGENT_SYSTEM_PROMPT = [
+  `${SUB_AGENT_PROMPT_START}, and you cannot ask anybody a question.`,
+  SUB_AGENT_PROMPT_REPORT
+].join('\n');
+
+/** The system prompt of a sub-agent that may ask the user (`canAsk`). Fixed in code. */
+export const SUB_AGENT_ASKING_SYSTEM_PROMPT = [
+  `${SUB_AGENT_PROMPT_START}.`,
+  'Ask the user with ask_user only when you cannot go on without the answer, and never for a',
+  'password or another secret.',
+  SUB_AGENT_PROMPT_REPORT
+].join('\n');
+
 /**
  * Whether a tool may be offered to a child of a run with this grant.
  *
  * @param {Object} tool - the resolved tool definition
  * @param {Set<string>} parentGrant - the tool ids the parent run may call
  * @param {(toolDef: Object) => Object|null} [installationOf]
+ * @param {Object} [options]
+ * @param {boolean} [options.canAsk=false] - the child's questions go to its parent's chat
  * @returns {boolean}
  */
-export function isChildTool(tool, parentGrant, installationOf = installationOfTool) {
+export function isChildTool(
+  tool,
+  parentGrant,
+  installationOf = installationOfTool,
+  { canAsk = false } = {}
+) {
   if (!tool?.id || !parentGrant.has(tool.id)) return false;
   if (CHILD_DENIED_TOOL_IDS.includes(tool.id)) return false;
+  if (tool.id === CHILD_QUESTION_TOOL_ID && isInteractiveTool(tool)) return canAsk === true;
   if (isInteractiveTool(tool) || tool.passthrough) return false;
   return isTrustedReadOnly(tool, installationOf(tool));
 }
@@ -126,6 +157,7 @@ export function briefChatMessage(task) {
  * @param {string} params.chatId - the child's chat
  * @param {boolean} [params.websearchEnabled] - whether the parent's chat has web search on
  * @param {string} params.delimiter - the frame delimiter of the child's run
+ * @param {boolean} [params.canAsk=false] - the child's questions go to its parent's chat
  * @returns {Promise<{ok: true, data: Object, toolIds: string[]} | {ok: false, error: Object}>}
  */
 export async function assembleFromBrief({
@@ -137,7 +169,8 @@ export async function assembleFromBrief({
   language,
   chatId,
   websearchEnabled,
-  delimiter
+  delimiter,
+  canAsk = false
 }) {
   const prepared = await chatService.prepareChatRequest({
     appId: app.id,
@@ -151,9 +184,12 @@ export async function assembleFromBrief({
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
   const parentGrant = new Set(parent.toolGrant || []);
-  const tools = (prepared.data.tools || []).filter(tool => isChildTool(tool, parentGrant));
+  const tools = (prepared.data.tools || []).filter(tool =>
+    isChildTool(tool, parentGrant, installationOfTool, { canAsk })
+  );
+  const asks = tools.some(tool => tool.id === CHILD_QUESTION_TOOL_ID);
   const llmMessages = [
-    { role: 'system', content: SUB_AGENT_SYSTEM_PROMPT },
+    { role: 'system', content: asks ? SUB_AGENT_ASKING_SYSTEM_PROMPT : SUB_AGENT_SYSTEM_PROMPT },
     briefMessage(brief, delimiter)
   ];
   return {

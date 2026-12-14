@@ -22,6 +22,7 @@
  *
  * @module services/loop/AgentLoop
  */
+import { createDeadline, registerRunClock } from './runClock.js';
 import { combinePlans as combineTextPlans } from '../provenance/watermark/watermarkPlan.js';
 import crypto from 'node:crypto';
 import defaultLlmClient, { isErrorLedgered } from './LLMClient.js';
@@ -356,9 +357,12 @@ export class AgentLoop {
     const deadline = wallClockMs ? new AbortController() : null;
     // Not unref'd on purpose: while a tool or model call is in flight this
     // timer is what guarantees the invocation ends; it is cleared in `finally`.
+    // It stands still while a sub-agent of the run waits for a person
+    // (`runClock.suspendRunClocks`).
     const deadlineTimer = deadline
-      ? setTimeout(() => deadline.abort(wallClockError()), wallClockMs)
+      ? createDeadline(wallClockMs, () => deadline.abort(wallClockError()))
       : null;
+    const unregisterClock = deadlineTimer ? registerRunClock(runId, deadlineTimer) : () => {};
     const signal = combineSignals(request.signal, deadline?.signal);
     const runBudget = request.state?.budget || { input: 0, output: 0, total: 0 };
     if (request.state) request.state.budget = runBudget;
@@ -1367,7 +1371,8 @@ export class AgentLoop {
       }
       return buildResult('error', { error: err, finishReason: 'error' });
     } finally {
-      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (deadlineTimer) deadlineTimer.clear();
+      unregisterClock();
     }
   }
 

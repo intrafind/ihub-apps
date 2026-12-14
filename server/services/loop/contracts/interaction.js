@@ -176,7 +176,29 @@ export const interactionSourceSchema = z.object({
    * the interaction; only the guest who owns the run's chat answers it
    * (`runAccess.authorizeInteraction`).
    */
-  anonymous: z.boolean().optional()
+  anonymous: z.boolean().optional(),
+  /**
+   * The chat the card is shown in when that is not the run's own chat: a
+   * sub-agent asks in its parent's chat (`services/delegation/childInteractions.js`).
+   * Answered on the runs endpoint by the chat's owner, never with the next message.
+   */
+  surfaceChatId: z.string().max(200).optional(),
+  /**
+   * Who asks, for a card a sub-agent raised: set by the server, never by a
+   * model. `title` is the start of the task the parent wrote, `actsAs: 'user'`
+   * says the sub-agent acts with the rights of the chat's user.
+   */
+  subAgent: z
+    .object({
+      runId: z.string().max(200),
+      parentRunId: z.string().max(200),
+      title: z.string().max(200),
+      depth: z.number().int().positive(),
+      actsAs: z.enum(['user']),
+      appId: z.string().max(200).optional(),
+      appName: z.string().max(200).optional()
+    })
+    .optional()
 });
 
 export const interactionSchema = z.object({

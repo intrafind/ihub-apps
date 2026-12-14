@@ -39,6 +39,13 @@ import { chatToolSeam } from '../../services/chat/chatSeams.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { ToolRunner } from '../../services/run/ToolRunner.js';
+import {
+  RunStreamEmitter,
+  bindStreamRun,
+  observeEmittedEnvelopes,
+  unbindStreamRun
+} from '../../services/loop/RunStream.js';
+import interactionService from '../../services/loop/InteractionService.js';
 
 const TASK = 'Look up the record claims-2024 and report what it says about open claims.';
 const REPORT = [
@@ -192,6 +199,60 @@ describe('a blocking sub-agent', () => {
       artifact.id
     );
     assert.ok(Buffer.from(stored.data, 'base64').toString('utf8').includes(long.trim()));
+  });
+
+  it('asks the person in the parent chat while the parent answer streams', async t => {
+    const model = env.script(t, [
+      turn.toolCalls([
+        { name: 'ask_user', args: { question: 'Which year should I look at?', input_type: 'text' } }
+      ]),
+      turn.text(REPORT)
+    ]);
+    const parent = await parentTurn();
+    const frames = [];
+    const stopObserving = observeEmittedEnvelopes((envelope, streamId) => {
+      if (streamId === parent.chatId) frames.push(envelope);
+    });
+    bindStreamRun(
+      parent.chatId,
+      parent.runId,
+      new RunStreamEmitter({ streamId: parent.chatId, runId: parent.runId })
+    );
+    t.after(() => {
+      stopObserving();
+      unbindStreamRun(parent.chatId, parent.runId);
+    });
+
+    const pending = callDelegate(parent);
+    const end = Date.now() + 5000;
+    let raised = null;
+    while (!raised && Date.now() < end) {
+      raised = frames.find(frame => frame.type === SSE_V2_EVENTS.INTERACTION_RAISED);
+      if (!raised) await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.ok(raised, 'the card is shown in the parent chat');
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    const { interaction } = raised.data;
+    assert.equal(raised.runId, childRunId);
+    assert.equal(interaction.runId, childRunId);
+    assert.equal(interaction.source.surfaceChatId, parent.chatId);
+    assert.equal(interaction.source.subAgent.parentRunId, parent.runId);
+    assert.ok(toolNames(model, 0).includes('ask_user'), 'the child may ask');
+    assert.match(model.requests[0].body.messages[0].content, /Ask the user with ask_user/);
+
+    await interactionService.answer(interaction.id, { value: '2024' }, { channel: 'chat' });
+    const result = await pending;
+    assert.match(result, /state="completed"/);
+    const toolMessage = model.requests[1].body.messages.find(message => message.role === 'tool');
+    assert.deepEqual(JSON.parse(toolMessage.content), { status: 'answered', answer: '2024' });
+    const types = frames.filter(frame => frame.runId === childRunId).map(frame => frame.type);
+    assert.deepEqual(types, [
+      SSE_V2_EVENTS.RUN_STARTED,
+      SSE_V2_EVENTS.INTERACTION_RAISED,
+      SSE_V2_EVENTS.RUN_PAUSED,
+      SSE_V2_EVENTS.RUN_RESUMED,
+      SSE_V2_EVENTS.RUN_ENDED
+    ]);
   });
 
   it('is refused by the service when the parent is itself a sub-agent', async () => {

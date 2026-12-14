@@ -37,6 +37,7 @@ import {
   isCheckpointInteraction,
   isClarificationInteraction,
   isMcpElicitationInteraction,
+  isSubAgentInteraction,
   isToolApprovalInteraction
 } from '../../shared/run/interactionToCheckpoint';
 
@@ -305,6 +306,54 @@ export function projectRunToMessage(run, options = {}) {
   return { content, loading, extras };
 }
 
+/**
+ * The card of one sub-agent's question or approval, from the fields the
+ * server set (`source.subAgent`); nothing is worked out from a tool id.
+ *
+ * @param {Object} interaction - a pending interaction with `source.subAgent`
+ * @returns {Object} `{ interactionId, runId, kind, subAgent, prompt, approval?, expiresAt }`
+ */
+export function buildSubAgentInteraction(interaction) {
+  const subAgent = interaction.source.subAgent;
+  return {
+    interactionId: interaction.id,
+    runId: interaction.runId,
+    kind: interaction.kind,
+    status: interaction.status || 'pending',
+    subAgent: {
+      runId: subAgent.runId,
+      title: subAgent.title || '',
+      depth: subAgent.depth || 1,
+      actsAs: subAgent.actsAs || 'user',
+      appName: subAgent.appName || ''
+    },
+    prompt: interaction.prompt || {},
+    ...(interaction.kind === 'approval' ? { approval: buildToolApproval(interaction) } : {}),
+    expiresAt: interaction.policy?.expiresAt || null,
+    createdAt: interaction.createdAt || null
+  };
+}
+
+/**
+ * The sub-agents' cards still waiting, across the chat run's children, in the
+ * order they were raised.
+ *
+ * @param {Object[]} childRuns
+ * @returns {Object[]}
+ */
+function subAgentInteractionsOf(childRuns) {
+  const cards = [];
+  for (const child of childRuns) {
+    if (isRunFinished(child)) continue;
+    for (const interaction of getInteractions(child)) {
+      if (isSubAgentInteraction(interaction) && interaction.status === 'pending') {
+        cards.push(buildSubAgentInteraction(interaction));
+      }
+    }
+  }
+  return cards.sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+}
+
 /** Carry a child run's workflow state (and server questions) onto the message. */
 function mergeChildExtras(extras, child) {
   for (const key of ['workflowStep', 'workflowCheckpoint', 'mcpElicitation']) {
@@ -337,6 +386,9 @@ export function projectMessageRuns(run, childRuns = [], options = {}) {
     mergeChildExtras(extras, c);
   }
   if (steps.length) extras.workflowSteps = steps;
+  // Questions and approvals of the turn's sub-agents: answered on their own cards.
+  const subAgentInteractions = subAgentInteractionsOf(childRuns);
+  extras.subAgentInteractions = subAgentInteractions.length ? subAgentInteractions : undefined;
   return { ...base, extras };
 }
 

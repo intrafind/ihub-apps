@@ -1,0 +1,329 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A sub-agent asks the person in its parent's chat
+ * (`services/delegation/childInteractions.js`): cards on the parent's stream,
+ * one answer resumes one sub-agent, no chat grant, no secret question, and the
+ * wall clocks stand still while it waits.
+ */
+import test, { after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { RunLog } from '../../services/loop/RunLog.js';
+import { InteractionService } from '../../services/loop/InteractionService.js';
+import { shutdownStorageBootstrap } from '../../storage/bootstrap.js';
+import { startTestStorage } from '../helpers/testStorage.js';
+import {
+  CHILD_INTERACTION_CODES,
+  _resetChildInteractions,
+  askInParentChat,
+  childApprovalSeam,
+  childQuestionSeam,
+  childSurfaceOf,
+  endChildInParentChat,
+  openChildInteractionFrames,
+  validateChildQuestion
+} from '../../services/delegation/childInteractions.js';
+import {
+  createDeadline,
+  registerRunClock,
+  suspendRunClocks
+} from '../../services/loop/runClock.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { interactionSchema } from '../../services/loop/contracts/interaction.js';
+
+after(async () => {
+  await shutdownStorageBootstrap();
+});
+
+beforeEach(() => _resetChildInteractions());
+
+const CHAT_ID = 'chat-parent-1';
+const PARENT_RUN = 'chat-parentrun-1';
+
+async function setup() {
+  await startTestStorage({ prefix: 'child-interactions-' });
+  const runLog = new RunLog({ forceEnabled: true, getPlatformConfig: () => ({}) });
+  const interactionService = new InteractionService({ runLog });
+  const frames = [];
+  const emitterFor = (chatId, runId) => ({
+    emit: (type, data) => frames.push({ chatId, runId, type, data })
+  });
+  return { runLog, interactionService, frames, deps: { interactionService, runLog, emitterFor } };
+}
+
+function surfaceFor(childRunId, extra = {}) {
+  return childSurfaceOf(
+    {
+      parent: { runId: PARENT_RUN, depth: 0 },
+      chatId: CHAT_ID,
+      childRunId,
+      title: 'Compare the travel policies',
+      app: { id: 'concierge', name: { en: 'Concierge', de: 'Concierge' } },
+      language: 'en',
+      ...extra
+    },
+    {
+      getStreamRun: chatId => (chatId === CHAT_ID ? { runId: PARENT_RUN } : null),
+      runLog: { getRunMeta: () => ({ principalId: 'p-alice', identityMode: 'default' }) }
+    }
+  );
+}
+
+/** Wait until `check` holds (the cards are raised asynchronously). */
+async function until(check, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+}
+
+const readTool = {
+  id: 'search_docs',
+  name: 'Search documents',
+  sideEffect: 'read',
+  approval: 'always'
+};
+
+function approvalInfo(callId) {
+  return {
+    toolDef: readTool,
+    toolId: readTool.id,
+    name: readTool.id,
+    args: { q: 'travel' },
+    call: { id: callId }
+  };
+}
+
+test('no surface when the parent chat is not streaming the parent run', () => {
+  const surface = childSurfaceOf(
+    { parent: { runId: PARENT_RUN, depth: 0 }, chatId: CHAT_ID, childRunId: 'subagent-x' },
+    { getStreamRun: () => ({ runId: 'another-run' }), runLog: { getRunMeta: () => null } }
+  );
+  assert.equal(surface, null);
+});
+
+test('two sub-agents ask at once: both cards stay open, an answer resumes only its sub-agent', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const first = surfaceFor('subagent-aaaa');
+  const second = surfaceFor('subagent-bbbb');
+  const seamA = childApprovalSeam({ surface: first, app: { id: 'concierge' } }, deps);
+  const seamB = childApprovalSeam({ surface: second, app: { id: 'concierge' } }, deps);
+  const ctx = { iteration: 1, messages: [] };
+
+  let aDone = false;
+  let bDone = false;
+  const a = seamA.preTool(ctx, approvalInfo('call-a')).then(result => {
+    aDone = true;
+    return result;
+  });
+  const b = seamB.preTool(ctx, approvalInfo('call-b')).then(result => {
+    bDone = true;
+    return result;
+  });
+  await until(() => openChildInteractionFrames(CHAT_ID, PARENT_RUN).length === 6);
+
+  const raised = frames.filter(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED);
+  assert.equal(raised.length, 2);
+  for (const frame of raised) {
+    const { interaction } = frame.data;
+    assert.equal(frame.chatId, CHAT_ID);
+    assert.equal(interaction.runId, frame.runId);
+    assert.equal(interaction.source.surfaceChatId, CHAT_ID);
+    assert.equal(interaction.source.chatId, undefined);
+    assert.equal(interaction.source.subAgent.parentRunId, PARENT_RUN);
+    assert.equal(interaction.source.subAgent.runId, frame.runId);
+    assert.equal(interaction.source.subAgent.depth, 1);
+    assert.equal(interaction.source.subAgent.actsAs, 'user');
+    assert.equal(interaction.source.subAgent.appName, 'Concierge');
+    assert.equal(interaction.source.subAgent.title, 'Compare the travel policies');
+    // No "Allow for this chat" on a sub-agent's card.
+    assert.deepEqual(interaction.prompt.displayData.grants, []);
+    assert.ok(interactionSchema.safeParse(interaction).success);
+  }
+  const started = frames.filter(f => f.type === SSE_V2_EVENTS.RUN_STARTED);
+  assert.deepEqual(
+    started.map(f => [f.runId, f.data.parentRunId]).sort(([x], [y]) => x.localeCompare(y)),
+    [
+      ['subagent-aaaa', PARENT_RUN],
+      ['subagent-bbbb', PARENT_RUN]
+    ]
+  );
+
+  const cardOfB = raised.find(f => f.runId === 'subagent-bbbb').data.interaction;
+  await interactionService.answer(cardOfB.id, { decision: 'approve' }, { channel: 'chat' });
+  assert.equal(await b, null, 'the approved call runs');
+  assert.equal(bDone, true);
+  assert.equal(aDone, false, 'the other sub-agent still waits');
+  assert.equal(openChildInteractionFrames(CHAT_ID, PARENT_RUN).length, 3);
+
+  const cardOfA = raised.find(f => f.runId === 'subagent-aaaa').data.interaction;
+  await interactionService.answer(
+    cardOfA.id,
+    { decision: 'reject', reason: 'Not now' },
+    { channel: 'chat' }
+  );
+  const rejected = await a;
+  assert.equal(rejected.handled, true);
+  assert.equal(JSON.parse(rejected.message.content).code, 'USER_REJECTED');
+  assert.equal(openChildInteractionFrames(CHAT_ID, PARENT_RUN).length, 0);
+  assert.equal(frames.filter(f => f.type === SSE_V2_EVENTS.RUN_RESUMED).length, 2);
+  await interactionService.stop();
+});
+
+test('a read tool in mode always is asked for even when the parent chat allowed it', async () => {
+  const { interactionService, frames, deps } = await setup();
+  // The seam of a sub-agent has no grants to consult: whatever the parent
+  // chat holds, the call is put to the person.
+  const seam = childApprovalSeam(
+    { surface: surfaceFor('subagent-cccc'), app: { id: 'concierge' } },
+    deps
+  );
+  assert.equal(seam.mayTakeOver({}, approvalInfo('call-c')), true);
+  const pending = seam.preTool({ iteration: 0, messages: [] }, approvalInfo('call-c'));
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  await interactionService.answer(interaction.id, { decision: 'approve' }, { channel: 'chat' });
+  assert.equal(await pending, null);
+  await interactionService.stop();
+});
+
+test('a tool that needs no approval is not asked for', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const seam = childApprovalSeam(
+    { surface: surfaceFor('subagent-dddd'), app: { id: 'concierge' } },
+    deps
+  );
+  const tool = { id: 'calc', name: 'Calculator', sideEffect: 'read', approval: 'never' };
+  const result = await seam.preTool(
+    { iteration: 0, messages: [] },
+    { toolDef: tool, toolId: 'calc', name: 'calc', args: {}, call: { id: 'c' } }
+  );
+  assert.equal(result, null);
+  assert.equal(frames.length, 0);
+  await interactionService.stop();
+});
+
+test('a question of type password is refused; a text question gets the answer', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const seam = childQuestionSeam({ surface: surfaceFor('subagent-eeee') }, deps);
+  const askUser = { id: 'ask_user', interactive: true };
+  const refused = await seam.preTool(
+    { iteration: 0 },
+    {
+      toolDef: askUser,
+      toolId: 'ask_user',
+      name: 'ask_user',
+      args: { question: 'What is your password?', input_type: 'password' },
+      call: { id: 'q1' }
+    }
+  );
+  assert.equal(refused.handled, true);
+  assert.equal(JSON.parse(refused.message.content).code, CHILD_INTERACTION_CODES.QUESTION_REFUSED);
+  assert.equal(frames.length, 0, 'nothing is shown for a refused question');
+
+  const asked = seam.preTool(
+    { iteration: 1 },
+    {
+      toolDef: askUser,
+      toolId: 'ask_user',
+      name: 'ask_user',
+      args: { question: 'Which year should I compare?' },
+      call: { id: 'q2' }
+    }
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  assert.equal(interaction.kind, 'question');
+  await interactionService.answer(interaction.id, { value: '2025' }, { channel: 'chat' });
+  const result = await asked;
+  assert.deepEqual(JSON.parse(result.message.content), { status: 'answered', answer: '2025' });
+  await interactionService.stop();
+});
+
+test('validateChildQuestion accepts the ask_user types that take no secret', () => {
+  assert.equal(validateChildQuestion({ question: 'Which one?' }).valid, true);
+  assert.equal(validateChildQuestion({ question: 'Key?', input_type: 'secret' }).valid, false);
+  assert.equal(validateChildQuestion({ question: 'File?', input_type: 'file' }).valid, false);
+});
+
+test('stopping the parent cancels the card and the sub-agent goes on without an answer', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const controller = new AbortController();
+  const surface = surfaceFor('subagent-ffff', { signal: controller.signal });
+  const pending = askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    deps
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  controller.abort();
+  assert.deepEqual(await pending, { outcome: 'stopped' });
+  assert.equal((await interactionService.get(interaction.id)).status, 'cancelled');
+  assert.equal(openChildInteractionFrames(CHAT_ID, PARENT_RUN).length, 0);
+  await interactionService.stop();
+});
+
+test('while a sub-agent waits, its slot is given back and taken again', async () => {
+  const { interactionService, frames, deps } = await setup();
+  const calls = [];
+  const surface = surfaceFor('subagent-gggg', {
+    onWaitStart: () => calls.push('release'),
+    onWaitEnd: () => calls.push('take')
+  });
+  const pending = askInParentChat(
+    surface,
+    { kind: 'question', prompt: { message: 'Which year?' } },
+    deps
+  );
+  await until(() => frames.some(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED));
+  assert.deepEqual(calls, ['release']);
+  const { interaction } = frames.find(f => f.type === SSE_V2_EVENTS.INTERACTION_RAISED).data;
+  await interactionService.answer(interaction.id, { value: '2024' }, { channel: 'chat' });
+  await pending;
+  assert.deepEqual(calls, ['release', 'take']);
+  await interactionService.stop();
+});
+
+test('the sub-agent run ends in the parent chat only when a card showed it', () => {
+  const frames = [];
+  const emitterFor = (chatId, runId) => ({
+    emit: (type, data) => frames.push({ runId, type, data })
+  });
+  const silent = surfaceFor('subagent-hhhh');
+  endChildInParentChat(silent, { status: 'completed', finishReason: 'stop' }, { emitterFor });
+  assert.equal(frames.length, 0);
+  const shown = { ...surfaceFor('subagent-iiii'), announced: true };
+  endChildInParentChat(shown, { status: 'completed', finishReason: 'stop' }, { emitterFor });
+  assert.deepEqual(frames, [
+    {
+      runId: 'subagent-iiii',
+      type: SSE_V2_EVENTS.RUN_ENDED,
+      data: { status: 'completed', finishReason: 'stop' }
+    }
+  ]);
+});
+
+test('the wall clocks of the sub-agent and its parent stand still while it waits', async () => {
+  let expired = 0;
+  const parent = createDeadline(60, () => (expired += 1));
+  const child = createDeadline(60, () => (expired += 1));
+  const offParent = registerRunClock('run-parent', parent);
+  const offChild = registerRunClock('run-child', child);
+  const resume = suspendRunClocks(['run-child', 'run-parent']);
+  // A second sub-agent of the same parent waits too.
+  const resumeOther = suspendRunClocks(['run-parent']);
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(expired, 0, 'no time passes while the person decides');
+  resume();
+  assert.ok(child.remainingMs() > 0);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(expired, 1, 'the child goes on and runs out; the parent still waits');
+  resumeOther();
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(expired, 2);
+  offParent();
+  offChild();
+});

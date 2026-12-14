@@ -85,4 +85,15 @@ describe('the tools of a sub-agent', () => {
       assert.equal(isChildTool(tool, all, noInstallation), offered);
     });
   }
+
+  it('include ask_user only for a child whose questions go to its parent chat', () => {
+    const askUser = { id: 'ask_user', sideEffect: 'read' };
+    assert.equal(isChildTool(askUser, all, noInstallation, { canAsk: true }), true);
+    assert.equal(isChildTool(askUser, new Set(['read']), noInstallation, { canAsk: true }), false);
+    // Asking is not a way past the other rules.
+    for (const id of ['delegate', 'write', 'workflow']) {
+      const tool = named.find(([, entry]) => entry.id === id)[1];
+      assert.equal(isChildTool(tool, all, noInstallation, { canAsk: true }), false, id);
+    }
+  });
 });

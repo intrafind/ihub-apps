@@ -100,6 +100,15 @@
         "server/routes/runs.js"
       ],
       "specs": ["activity.spec.js"]
+    },
+    {
+      "paths": [
+        "server/services/delegation/",
+        "server/services/loop/runClock.js",
+        "client/src/features/chat/components/InteractionStack.jsx",
+        "client/src/features/chat/components/SubAgentQuestionForm.jsx"
+      ],
+      "specs": ["delegate-ask.spec.js"]
     }
   ],
   "overlays": {

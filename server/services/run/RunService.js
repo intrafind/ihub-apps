@@ -502,7 +502,10 @@ export class RunService {
     // A sub-agent's id is derived from its parent's call (`delegation/childRun.js`).
     const runId =
       spec?.kind === 'brief' && isValidRunId(spec.runId) ? spec.runId : newRunId('subagent');
-    if (!host || host.interactions !== 'none' || typeof host.seams !== 'function') {
+    // Nobody answers a headless run; a sub-agent's questions go to its parent's chat.
+    const answeredBy =
+      host?.interactions === 'none' || (host?.interactions === 'parent' && spec?.kind === 'brief');
+    if (!host || !answeredBy || typeof host.seams !== 'function') {
       return this._refuse({
         host: null,
         runId,
@@ -628,6 +631,11 @@ export class RunService {
     // The caller of the run (`mcp`, `a2a`), for the runner's log and the audit
     // entry of a refused tool call.
     const origin = spec.caller || 'subagent';
+    const platform = configCache.getPlatform?.() || null;
+    const gates =
+      host.interactions === 'parent' && typeof host.gates === 'function'
+        ? host.gates({ app, platform })
+        : {};
     const seams = buildSeams({
       interactions: host.interactions,
       host,
@@ -637,7 +645,8 @@ export class RunService {
         app,
         principal,
         run,
-        platform: configCache.getPlatform?.() || null,
+        platform,
+        ...gates,
         userFileData,
         buildLogData,
         logInteraction: svc.logInteraction,
@@ -760,7 +769,10 @@ export class RunService {
    * app and model, a focused system prompt, and only the tools that the
    * parent may call and that are trusted reads. Its run is a `subagent` run
    * of the run ledger with the parent's run as `parentRunId`, on the host
-   * given (headless: nobody can answer it, nobody can steer it).
+   * given: headless (`interactions: 'none'`, nobody can answer it), or one
+   * whose approvals and questions go to the parent's chat
+   * (`interactions: 'parent'`, `delegation/childInteractions.js`). Nobody can
+   * steer it.
    *
    * @param {Readonly<Object>} parent - the parent's run context, with its `runId` and `toolGrant`
    * @param {Object} params
@@ -774,7 +786,7 @@ export class RunService {
    * @param {Object} [params.integrationScopes] - the parent's
    * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun }`
    * @param {AbortSignal} [params.signal] - the parent's call: stopping it stops the child
-   * @param {Object} host - a host with `interactions: 'none'`
+   * @param {Object} host - a host with `interactions: 'none'` or `'parent'`
    * @returns {Promise<Object>} what the host makes of the run
    */
   async spawnChild(
@@ -823,7 +835,9 @@ export class RunService {
       language,
       chatId,
       websearchEnabled,
-      delimiter
+      delimiter,
+      // A sub-agent whose cards go to its parent's chat may ask the person.
+      canAsk: host?.interactions === 'parent'
     });
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     let context;
