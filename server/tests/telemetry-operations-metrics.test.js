@@ -256,6 +256,7 @@ describe('security events from audit entries', () => {
     [{ action: 'delete', resource: 'oauthConnection' }, 'oauth_revoke'],
     [{ action: 'export', resource: 'chat' }, 'bulk_export'],
     [{ action: 'create', resource: 'chatShare' }, 'share_created'],
+    [{ action: 'verify', resource: 'runJob', result: 'failure' }, 'job_integrity'],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]
   ])('%j → %s', (entry, event) => {

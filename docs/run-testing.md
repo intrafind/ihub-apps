@@ -110,6 +110,32 @@ The clock only helps code that takes its time source as a parameter. Write new c
 
 No test of these tools waits on real time. `server/tests/no-real-time-waits.test.js` searches `server/tests/golden/`, the directories of the test tools and the test files that came with them for sleeps and for timers with a literal delay of one second or more, and fails on a hit. When you add a test file for runs at the top level of `server/tests/`, add it to the list `SEARCHED` in that test.
 
+## A writer that stalls
+
+Where two processes must not both win (who runs a run, whose claim counts), the winner is decided by
+one create-only write. Every such claim has a test in which one writer stalls between its read and
+its write, longer than the lease it could lose, while the other one acts. `server/tests/helpers/stalledWriter.js`
+holds the first call of a named point until the test releases it, and moves a fake clock by the pause
+(20 seconds by default, longer than the 15 seconds after which a file lease is taken over):
+
+```js
+import { stalledWriter } from './helpers/stalledWriter.js';
+
+const stall = stalledWriter({ at: 'claim.beforeCreate', clock });
+const stalled = new JobStore({ documents, seal, now: clock.now, pause: stall.pause });
+const claim = stalled.claimNext(runId, { reason: 'start', workerId: 'boot:0:1' });
+await stall.reached;              // it listed and planned, and stands still
+await other.claimNext(runId, { reason: 'start', workerId: 'boot:1:2' });
+stall.release();                  // the clock moves 20 s, the stalled writer goes on
+assert.equal((await claim).ok, false);
+```
+
+The job store calls its `pause` option at `claim.beforeCreate`, `claim.afterCreate` and
+`holder.beforeWrite`. The fault tier stalls a whole process with `SIGSTOP` instead.
+`server/tests/run/jobs/conditionalPuts.test.js` fails on a `put` with an etag string under
+`server/services/run/jobs/` (and the event and workflow engine directories once they exist): such a
+put is compared under a lease a stalled writer can outlive.
+
 ## The golden harness
 
 A golden test answers one question: does a run still do what it did when the golden was recorded? The harness in `server/tests/golden/` runs an input through the server on a scripted model, writes down what the server did, and compares that record with a JSON file.

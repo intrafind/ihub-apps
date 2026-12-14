@@ -211,6 +211,40 @@ export const RUNTIME_NAMESPACES = Object.freeze({
   provenanceMeta: 'provenance-meta',
   /** Per-run summaries for the history and retention views. */
   runs: 'runs',
+  /**
+   * The head of a run that waits to start or to continue (a job): one sealed
+   * document per run, keyed by the run id and filed under the run's owner.
+   * Created once, create-only, and never changed; it holds ids only (what to
+   * run, whom it runs as, its limits), never a message, an argument or a
+   * token. See `services/run/jobs/JobStore.js`.
+   */
+  runJobs: 'run-jobs',
+  /**
+   * The claims of a job, one sealed document per epoch, keyed
+   * `<runId>__<epoch>` (zero-padded) and filed under the job's owner, plus a
+   * create-only stop marker `<runId>__stop`. Whoever created an epoch holds
+   * the job and alone writes that document; the highest epoch says what state
+   * the job is in (claim by create).
+   */
+  runClaims: 'run-claims',
+  /**
+   * The run quota record of a principal, a chain of versions keyed
+   * `<principalId>__<seq>` and filed under the principal: the runs it has
+   * queued, running and waiting. Written by the run executor.
+   */
+  runAdmission: 'run-admission',
+  /**
+   * The slot record of a run pool and model: the slots that are held, each a
+   * run id and the epoch of its claim. Filed under nobody; written by the run
+   * executor.
+   */
+  runPools: 'run-pools',
+  /**
+   * When a principal was deleted, one document per principal (keyed by a hash
+   * of its id): a job created before that time is refused at its claim, a
+   * job created after it (a user who returned under the same id) runs.
+   */
+  deletedPrincipals: 'deleted-principals',
   /** Pending and recently settled human interactions. */
   interactions: 'interactions',
   /** Workflow execution state and checkpoints. */
@@ -443,7 +477,9 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   /** `<scope(chatId)>__<scope(messageId)>`: the evidence packs of one chat. */
   'chat-evidence-content': 1,
   /** `<scope(runId)>__<scope(runId)>`: the evidence pack of one run. */
-  'run-evidence-content': 1
+  'run-evidence-content': 1,
+  /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
+  'run-claims': 1
 });
 
 /**

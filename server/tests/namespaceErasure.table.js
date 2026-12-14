@@ -70,6 +70,23 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
     exempt: 'One document: the installation id.'
   },
   runs: { filedUnder: 'user', step: 'runs' },
+  'run-jobs': { filedUnder: 'user', step: 'runJobs' },
+  'run-claims': { filedUnder: 'user', step: 'runJobs' },
+  'run-admission': { filedUnder: 'user', step: 'runJobs' },
+  'run-pools': {
+    filedUnder: 'system',
+    exempt:
+      'The slots of a run pool and model: run ids and claim epochs only, filed under nobody; ' +
+      'the sweep drops the run id of a job that was deleted.'
+  },
+  // Written by the step itself: the deletion time is what refuses a job queued before it.
+  'deleted-principals': {
+    filedUnder: 'system',
+    step: 'runJobs',
+    keeps:
+      'The id of a deleted user and when it was deleted, so that a run queued for the user ' +
+      'before the deletion never starts; a user who returns under the same id works again.'
+  },
   interactions: { filedUnder: 'user', step: 'interactions' },
   'workflow-state': { filedUnder: 'user', step: 'workflowState' },
   // Keyed by execution id; removed with the state of the execution.

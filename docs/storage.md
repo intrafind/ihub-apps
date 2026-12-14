@@ -37,6 +37,10 @@ startup. Durable chats were the first consumer; the runtime stores followed.
 | `workflow-state`            | an execution's checkpoint, and what a resume reads           | the principal that started it | [Workflows](workflows.md)              |
 | `workflow-active`           | the executions whose last checkpoint is unfinished (running, pending, paused), so the resume and the orphan sweep at startup read only those; kept on every checkpoint write, built once from `workflow-state` on the first start | – | [Workflows](workflows.md) |
 | `integration-conversations` | the iAssistant conversation a chat maps to                   | –                           | –                                        |
+| `run-jobs`, `run-claims`    | runs that wait to start or to continue: one sealed record per run with ids only (what to run, whom it runs as, its limits), and one record per claim of it; nothing writes them yet | the run's principal | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
+| `run-admission`             | the run quota record of a principal: the runs it has queued, running and waiting, one version per change; nothing writes it yet | the principal | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
+| `run-pools`                 | the slots of a run pool and model: the run id and the claim number that hold each slot, nothing else; nothing writes it yet | – | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
+| `deleted-principals`        | when a user was deleted, so a run queued for them before the deletion never starts; written by the user cleanup | – | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
 | `user-cleanups`             | the cleanups of deleted users that have not finished: the steps still to run, which the next start runs again; removed once every step ran | – | [PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) |
 | `runtime-imports`           | markers saying a one-time job (migration V219, the connection re-index, the `workflow-active` build, the execution-record backfill) has already run | –            | [Run Ledger](run-ledger.md)              |
 | `provenance-records`        | one document per content hash with its newest provenance records (never the text), removed after `provenance.retentionDays` | – | [Provenance Records](provenance.md) |
@@ -247,8 +251,8 @@ key, so every provider has it; the conformance suite checks it in its
 Namespaces whose listings are scoped by the leading `__` segments of the key
 are declared in `KEY_PREFIX_SEGMENTS` (`server/storage/namespaces.js`):
 `chat-files` and `artifacts` by two segments (`<scopeType>__<scopeId>__…`),
-`project-files`, `chat-evidence`, `chat-evidence-content` and
-`run-evidence-content` by one (`<projectId>__…`, `<chat scope>__…`). A provider may index those segments
+`project-files`, `chat-evidence`, `chat-evidence-content`,
+`run-evidence-content` and `run-claims` by one (`<projectId>__…`, `<chat scope>__…`, `<runId>__…`). A provider may index those segments
 so a listing of one chat's files does not read all of them; results are the
 same either way.
 
