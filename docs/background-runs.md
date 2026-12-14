@@ -2,6 +2,7 @@
 description: "What happens to an answer or a scheduled run when the server stops while it works, what a person does when an action may have run, and how an administrator stops runs and pauses them before an upgrade."
 audience: admin
 type: how-to
+adminPage: /admin/runs
 ---
 
 # Background Runs
@@ -138,10 +139,47 @@ as `rerunRunId`) or `continued` (a message was written instead).
 ## Stopping a run, and pausing before an upgrade
 
 The owner of a run stops it in the chat or on the scheduled task. An administrator stops anybody's
-run, and pauses unattended runs before an upgrade or during an incident, through the API below.
+run, and pauses unattended runs before an upgrade or during an incident, on **Admin → Runs**
+(`/admin/runs`, [below](#the-runs-page)) or through the API listed at the end of this section.
 Every one of these calls is written to the audit log (**Admin → Audit Log**: resource `run` for a
 stop, `runs` for the pause and the resume) with the administrator, and for a stop the run and the
 user it runs as.
+
+### The Runs page
+
+**Observability → Runs** (`/admin/runs`) lists every run of the run service: whom it runs as, the
+chat or scheduled task it belongs to, its kind, its state, when it started, how long it took or runs
+so far, and its last sign of life. It shows only what describes a run, never what was written. The
+list comes in pages; the rows of a page are sorted newest first, but the pages themselves are not in
+time order, so the newest run can be on a later page. To find a run, filter by kind, state, the ID
+of a user, or only the runs that need attention, and go through every page with **Next page**. The
+filters are kept in the address, so a filtered list can be bookmarked or sent to a colleague. The
+**Runs** link of a task under **Admin → Scheduled Tasks** opens the page filtered to the task's
+owner: it lists the runs of all scheduled tasks of that owner, as the page has no filter for one
+task. Skipped and missed runs of a task (a slot that did not start) are not runs of the run service
+and are not listed. The list does not refresh by itself: **Refresh** loads it again.
+
+**Show details** opens a panel with what the server knows about the run, in plain words:
+
+| Field | What it says |
+| ----- | ------------ |
+| **Runs as** | The user whose rights the run uses |
+| **Model** | The model the run uses |
+| **Picked up by** | The server process that runs it ("Server process 0, process ID 4711", with the ID of the server start it belongs to, a random identifier and not a time), or that it waits to start |
+| **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
+| **Times started** | How often a server process picked the run up; more than once means it was continued after a restart or taken over |
+
+**Stop run…** (on a row or in the panel) asks first, with whom the run runs as, and then stops it as
+described under [Stop](#stop). A run that has ended offers no stop.
+
+The **Unattended runs** card at the top shows whether unattended runs are paused, since when, and
+how much of the drain time is left. **Pause unattended runs…** takes the drain time in minutes
+(default 15, 0 to 1440) and asks first; **Resume unattended runs…** asks too. The card shows the
+stored state, so it says the same after a reload, after a restart, and when another administrator
+paused. While the pause is on, a scheduled run that waits to start shows as **Paused**.
+
+Workflow runs of the legacy engine are not on this page: the link **Workflow executions (legacy)**
+opens their page (shown while the Workflows feature and its admin page are on).
 
 ### Stop
 
@@ -187,14 +225,16 @@ is on, the server says so in its log at every start, the list of runs reports it
 
 ### Upgrading
 
-1. Pause unattended runs with a drain time long enough for the runs you see running:
-   `POST /api/admin/runs/_pause-unattended` with `{ "drainMinutes": 15 }`.
-2. Watch the list (`GET /api/admin/runs?state=running&kind=scheduled`) until no scheduled run
-   runs, or until the drain time ended. Follow `nextCursor` until it is `null` before you conclude
-   that nothing runs: a page looks at no more than 2000 runs, so it can be empty and still have a
-   `nextCursor`.
-3. Upgrade and restart the server. It starts paused.
-4. Resume: `POST /api/admin/runs/_resume`.
+1. On **Admin → Runs**, set the drain time to one long enough for the runs you see running and
+   choose **Pause unattended runs…** (API: `POST /api/admin/runs/_pause-unattended` with
+   `{ "drainMinutes": 15 }`).
+2. Filter the list by kind **Scheduled task** and state **Running**, and choose **Refresh** until no
+   scheduled run runs, or until the drain time ended. Go through every page (**Next page**) before
+   you conclude that nothing runs: a page looks at no more than 2000 runs, so it can be empty and
+   still have a next one. (API: `GET /api/admin/runs?state=running&kind=scheduled`, following
+   `nextCursor` until it is `null`.)
+3. Upgrade and restart the server. It starts paused, and the card says so.
+4. Choose **Resume unattended runs…** (API: `POST /api/admin/runs/_resume`).
 
 ### API
 
@@ -226,5 +266,5 @@ row nor repeats one; a run added while you page is listed only when its id comes
 | The new answer of "Run again" ends at once, and the card offers the choice again | The app no longer offers the action's tool (an administrator changed the app or its integration) | Restore the tool in the app, or **Leave as is** and do the action by hand |
 | An answer ends with "Another server process continued the answer because this one stopped responding" | That process showed no sign of life for `takeoverMs`; another one continued the run | Nothing: the answer of the process that continued is the one the chat keeps. If it happens without a reason, look for long pauses of the server process (memory, CPU limits) |
 | A scheduled run ended as failed with `RESUME_EXPIRED` | The server was down, or unattended runs were paused, longer than `resumeMaxAgeMinutes` | Start the task again, or raise the limit |
-| Scheduled runs stay queued and nothing starts | Unattended runs are paused (the server log says so at its start) | `POST /api/admin/runs/_resume` |
+| Scheduled runs stay queued and nothing starts | Unattended runs are paused (the server log says so at its start, and **Admin → Runs** shows the card as paused) | **Resume unattended runs…** on **Admin → Runs**, or `POST /api/admin/runs/_resume` |
 | A workflow webhook answers `503 UNATTENDED_RUNS_PAUSED` | Unattended runs are paused | Resume them; the sender sends the webhook again |

@@ -50,6 +50,7 @@ const ADMIN_PAGES = [
     label: 'Scheduled Tasks',
     href: '/admin/scheduled-tasks'
   },
+  { labelKey: 'admin.nav.runs', label: 'Runs', href: '/admin/runs' },
   { labelKey: 'admin.nav.voiceInput', label: 'Voice Input', href: '/admin/voice-input' },
   { labelKey: 'admin.nav.features', label: 'Features', href: '/admin/features' },
   { labelKey: 'admin.nav.security', label: 'Security', href: '/admin/security' },
