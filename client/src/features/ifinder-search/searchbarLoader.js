@@ -24,8 +24,48 @@ export const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
 const SCRIPT_ID = 'ifsearchbar';
 
-/** The one start of the bundle for this page load: `{ scriptUrl, promise }`. */
+/** The one start of the bundle for this page load: `{ scriptUrl, viewerKey, promise }`. */
 let started = null;
+
+/** Whether iFinder's stylesheets apply now: only while the search page is open. */
+let stylesActive = false;
+
+/**
+ * The iFinder address the bundle was loaded from. Kept after a failed start,
+ * which clears `started` so it can be retried but may have left the bundle's
+ * stylesheet in the page.
+ */
+let stylesUrl = null;
+
+/**
+ * The stylesheets iFinder's web UI added to the page: its own
+ * (`entrypoint.css`), its chunks' and its plugins', known by their address.
+ */
+function searchbarStylesheets(url) {
+  const prefix = `${url}/`;
+  return Array.from(document.querySelectorAll('link[rel~="stylesheet"]')).filter(link =>
+    (link.getAttribute('href') ?? '').startsWith(prefix)
+  );
+}
+
+function applyStylesActive() {
+  if (!stylesUrl) return;
+  for (const link of searchbarStylesheets(stylesUrl)) link.disabled = !stylesActive;
+}
+
+/**
+ * Turn iFinder's stylesheets on while the search page is open, and off when
+ * it closes. They are written for a page of iFinder's own and apply to the
+ * whole document: left on, they hide iHub's sidebar (their `.hidden` beats
+ * Tailwind's `md:flex`, unlayered over layered) and draw a second focus
+ * border inside the chat input on every page visited after the search.
+ *
+ * @param {boolean} active
+ */
+export function setSearchbarStylesActive(active) {
+  stylesActive = active;
+  applyStylesActive();
+}
 
 /**
  * When to renew a token just received, by this browser's clock. The lifetime
@@ -113,12 +153,16 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
   }
   // After a failed start the bundle may already be there: running it a
   // second time would define its custom elements twice.
+  stylesUrl = settings.url;
   const loaded =
     typeof window.IFS?.initClient === 'function'
       ? Promise.resolve()
       : loadScript(settings.scriptUrl, `${settings.url}/js/entrypoint.css`);
   const promise = loaded
     .then(() => {
+      // The bundle added its stylesheet when it ran: off if the page has
+      // closed meanwhile.
+      applyStylesActive();
       const ifs = window.IFS;
       if (!ifs || typeof ifs.initClient !== 'function') {
         throw new Error('The iFinder web UI did not start (no IFS.initClient)');
@@ -147,7 +191,14 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
         }
       });
     })
+    .then(result => {
+      // Starting may load more stylesheets (chunks, plugins).
+      applyStylesActive();
+      return result;
+    })
     .catch(error => {
+      // The bundle may have added its stylesheet before it failed.
+      applyStylesActive();
       // A failed start may be retried (a network hiccup, iFinder restarting).
       if (started?.promise === promise) started = null;
       throw error;
@@ -159,5 +210,7 @@ export function startSearchbar(settings, jwtTokenProvider, viewerKey) {
 /** Forget the start (tests only). */
 export function resetSearchbarForTests() {
   started = null;
+  stylesActive = false;
+  stylesUrl = null;
   document.getElementById(SCRIPT_ID)?.remove();
 }
