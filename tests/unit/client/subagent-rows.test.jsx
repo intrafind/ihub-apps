@@ -1,0 +1,268 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createStreamState, getRun, reduceRunEvents } from '../../../shared/run/runReducer.js';
+import { buildToolActivity } from '../../../shared/run/toolActivity.js';
+import ToolActivity from '../../../client/src/features/chat/components/ToolActivity';
+import {
+  activeSubAgentCount,
+  subAgentStateOf,
+  withWaitingSubAgents
+} from '../../../client/src/features/chat/subAgentState';
+import { finishedHeadline } from '../../../client/src/features/chat/activityHeadline';
+import ArtifactViewerContext from '../../../client/src/features/chat/contexts/ArtifactViewerContext';
+import ActivityRow from '../../../client/src/features/activity/components/ActivityRow';
+import { fetchRunEvents } from '../../../client/src/api';
+
+/**
+ * The sub-agents of an answer in its activity list: one headline for all of
+ * them, a row each named by its task and the state the server sent, its steps
+ * loaded when the row is opened, its report opened in the workspace pane, and
+ * the Activity page listing the ones that work under their answer.
+ */
+
+/** `key|count` for a counted string, the fallback for a worded one, else the key. */
+function mockTranslate(key, fallback, values) {
+  const vars = typeof fallback === 'object' && fallback ? fallback : values;
+  if (typeof fallback === 'string') {
+    return fallback.replace(/\{\{(\w+)\}\}/g, (_, name) => String(vars?.[name] ?? ''));
+  }
+  if (vars && 'count' in vars) return `${key}|${vars.count}`;
+  if (vars && 'title' in vars) return `${key}|${vars.title}`;
+  return key;
+}
+
+jest.mock('react-i18next', () =>
+  require('./helpers/i18nMock').resolvingRefs({
+    __esModule: true,
+    useTranslation: () => ({ t: mockTranslate, i18n: { language: 'en' } })
+  })
+);
+jest.mock('../../../client/src/utils/debugLog', () => ({ __esModule: true, debugLog: () => {} }));
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/api', () => ({
+  __esModule: true,
+  fetchRunEvents: jest.fn(),
+  sendHumanEvent: jest.fn(async () => ({})),
+  cancelTaskRun: jest.fn(async () => ({}))
+}));
+
+const ts = seq => `2026-12-14T10:00:${String(seq).padStart(2, '0')}.000Z`;
+const env = (seq, type, data = {}, runId = 'run-1') => ({
+  v: 2,
+  seq,
+  runId,
+  ts: ts(seq),
+  type,
+  data
+});
+
+const started = (seq, callId, title) =>
+  env(seq, 'tool/started', {
+    step: 0,
+    callId,
+    toolId: 'delegate',
+    name: 'delegate',
+    title: 'Sub-agent',
+    activityKind: 'delegate',
+    args: { task: title },
+    child: { runId: `sub-${callId}`, title, state: 'running' }
+  });
+
+const completed = (seq, callId, title, child) =>
+  env(seq, 'tool/completed', {
+    step: 0,
+    callId,
+    toolId: 'delegate',
+    name: 'delegate',
+    resultPreview: 'report',
+    durationMs: 65_000,
+    child: { runId: `sub-${callId}`, title, ...child }
+  });
+
+/** An answer that started three sub-agents: one done with a report, one running, one refused. */
+function answerRun({ finished = false } = {}) {
+  const events = [
+    env(1, 'run/started', { kind: 'chat' }),
+    started(2, 'c1', 'Find the 2025 travel policy'),
+    started(3, 'c2', 'Compare the hotel limits'),
+    started(4, 'c3', 'x'),
+    completed(5, 'c1', 'Find the 2025 travel policy', {
+      state: 'completed',
+      report: { id: 'artifact-1', name: 'Sub-agent report', mimeType: 'text/markdown' },
+      openQuestions: 2
+    }),
+    completed(6, 'c3', 'x', {
+      state: 'refused',
+      refusal: { code: 'DELEGATION_BRIEF_REJECTED', title: 'The task was too short.' }
+    })
+  ];
+  if (finished) {
+    events.push(
+      completed(7, 'c2', 'Compare the hotel limits', { state: 'time' }),
+      env(8, 'run/ended', { status: 'completed' })
+    );
+  }
+  return getRun(reduceRunEvents(createStreamState('chat-1'), events), 'run-1');
+}
+
+describe('the run reducer and the activity rows', () => {
+  it('fold the sub-agent the server named, and its end, into a delegate row', () => {
+    const activity = buildToolActivity(answerRun());
+    const rows = activity.items.filter(item => item.kind === 'delegate');
+    expect(rows.map(row => row.child.state)).toEqual(['completed', 'running', 'refused']);
+    expect(rows[0].child.report).toEqual({
+      id: 'artifact-1',
+      name: 'Sub-agent report',
+      mimeType: 'text/markdown'
+    });
+    expect(rows[0].child.openQuestions).toBe(2);
+    expect(rows[2].child.refusal.code).toBe('DELEGATION_BRIEF_REJECTED');
+  });
+
+  it('map the server states onto badge states, and count the ones a stop stops', () => {
+    expect(subAgentStateOf({ state: 'completed' })).toBe('done');
+    expect(subAgentStateOf({ state: 'time' })).toBe('stopped');
+    expect(subAgentStateOf({ state: 'refused' })).toBe('blocked');
+    expect(subAgentStateOf({ state: 'running', waiting: true })).toBe('waiting');
+    expect(activeSubAgentCount(buildToolActivity(answerRun()))).toBe(1);
+    expect(activeSubAgentCount(buildToolActivity(answerRun({ finished: true })))).toBe(0);
+  });
+
+  it('mark a sub-agent whose run is paused as waiting', () => {
+    const activity = buildToolActivity(answerRun());
+    const marked = withWaitingSubAgents(activity, [{ runId: 'sub-c2', status: 'paused' }]);
+    const row = marked.items.find(item => item.child?.runId === 'sub-c2');
+    expect(row.child.waiting).toBe(true);
+    expect(withWaitingSubAgents(activity, [])).toBe(activity);
+  });
+
+  it('say what the sub-agents came to in the headline', () => {
+    const text = finishedHeadline(mockTranslate, buildToolActivity(answerRun()).items);
+    expect(text).toContain('chat.subAgent.count.total|3');
+    expect(text).toContain('chat.subAgent.count.done|1');
+    expect(text).toContain('chat.subAgent.count.running|1');
+    expect(text).toContain('chat.subAgent.count.refused|1');
+  });
+});
+
+describe('the sub-agent rows', () => {
+  beforeEach(() => fetchRunEvents.mockReset());
+
+  function renderRows({ viewer = { openArtifact: jest.fn() }, finished = false } = {}) {
+    render(
+      <ArtifactViewerContext.Provider value={viewer}>
+        <ToolActivity activity={buildToolActivity(answerRun({ finished }))} loading={!finished} />
+      </ArtifactViewerContext.Provider>
+    );
+    return viewer;
+  }
+
+  it('shows one group with a row per sub-agent, in its state', () => {
+    renderRows();
+    const group = screen.getByTestId('subagent-group');
+    const rows = within(group).getAllByTestId('subagent-row');
+    expect(rows.map(row => row.getAttribute('data-state'))).toEqual(['done', 'running', 'blocked']);
+    expect(within(group).getByText('chat.subAgent.count.total|3')).toBeInTheDocument();
+    // The refused call says why, by its code, with the server's title as fallback.
+    expect(within(rows[2]).getByText('The task was too short.')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('chat.subAgent.openQuestions|2')).toBeInTheDocument();
+  });
+
+  it('opens the report in the workspace pane', () => {
+    const viewer = renderRows();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'chat.subAgent.openReportOf|Find the 2025 travel policy' })
+    );
+    expect(viewer.openArtifact).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'artifact-1', mimeType: 'text/markdown', stored: true })
+    );
+  });
+
+  it('has no report link where there is no pane', () => {
+    renderRows({ viewer: null });
+    expect(screen.queryByRole('button', { name: /openReportOf/ })).toBeNull();
+  });
+
+  it('loads the steps of a sub-agent when its row is opened', async () => {
+    fetchRunEvents.mockResolvedValueOnce({
+      items: [
+        env(1, 'run/started', { kind: 'subagent' }, 'sub-c1'),
+        env(
+          2,
+          'tool/started',
+          { step: 0, callId: 'k1', toolId: 'lookup', name: 'Look up a record', args: {} },
+          'sub-c1'
+        ),
+        env(
+          3,
+          'tool/completed',
+          { step: 0, callId: 'k1', toolId: 'lookup', name: 'Look up a record' },
+          'sub-c1'
+        )
+      ],
+      nextCursor: null
+    });
+    renderRows();
+    const button = screen.getByRole('button', { name: 'Find the 2025 travel policy' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Loading steps…')).toBeInTheDocument();
+    expect(await screen.findByText('Look up a record')).toBeInTheDocument();
+    expect(fetchRunEvents).toHaveBeenCalledWith('sub-c1', { view: 'sse' });
+  });
+
+  it('says when the steps could not be loaded, and tries again', async () => {
+    fetchRunEvents.mockRejectedValueOnce(new Error('down'));
+    fetchRunEvents.mockResolvedValueOnce({ items: [], nextCursor: null });
+    renderRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    expect(await screen.findByText('The steps could not be loaded.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('chat.subAgent.steps.none')).toBeInTheDocument();
+  });
+
+  it('says when the steps are no longer kept', async () => {
+    fetchRunEvents.mockRejectedValueOnce(
+      Object.assign(new Error('gone'), { code: 'JOURNAL_NOT_KEPT' })
+    );
+    renderRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Find the 2025 travel policy' }));
+    await waitFor(() => expect(screen.getByText('chat.subAgent.steps.gone')).toBeInTheDocument());
+  });
+});
+
+describe('the Activity page', () => {
+  it('lists the sub-agents that work under their answer', () => {
+    render(
+      <ActivityRow
+        row={{
+          runId: 'r-1',
+          section: 'running',
+          kind: 'chat',
+          kindLabelKey: 'activity.kinds.chat',
+          kindLabel: 'Chat answer',
+          title: 'Travel question',
+          state: 'running',
+          actions: [],
+          childCount: 0,
+          subAgents: [
+            { runId: 's-1', title: 'Find the policy', state: 'running', startedAt: ts(1) },
+            { runId: 's-2', title: 'Compare the limits', state: 'running', startedAt: ts(2) }
+          ]
+        }}
+        now={Date.parse(ts(30))}
+      />
+    );
+    const list = screen.getByTestId('activity-row-subagents');
+    expect(within(list).getByText('activity.subAgents|2')).toBeInTheDocument();
+    expect(within(list).getAllByTestId('activity-row-subagent')).toHaveLength(2);
+    expect(within(list).getByText('Find the policy')).toBeInTheDocument();
+  });
+});

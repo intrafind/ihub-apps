@@ -94,6 +94,21 @@ export const TOOL_ROW_KINDS = Object.freeze([...ACTIVITY_KINDS, 'delegate']);
 /** What `tool/started.child.state` says of a sub-agent when its call starts. */
 export const CHILD_RUN_STATES = Object.freeze(['running']);
 
+/**
+ * How a sub-agent ended, as `tool/completed.child.state` says it: the end
+ * states of its report (`server/services/delegation/report.js`), and `refused`
+ * for a call that started no sub-agent (a limit, a rejected task).
+ */
+export const CHILD_END_STATES = Object.freeze([
+  'completed',
+  'rounds',
+  'tokens',
+  'time',
+  'stopped',
+  'failed',
+  'refused'
+]);
+
 /** Who brought a skill into a turn (`skill.activation` `activatedBy`), strongest first. */
 export const SKILL_ACTIVATORS = Object.freeze(['user', 'app', 'model', 'chat']);
 

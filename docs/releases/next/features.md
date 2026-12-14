@@ -1,5 +1,23 @@
 # Features — Unreleased
 
+## Chats Delegate Work to Sub-Agents (Preview)
+
+**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**
+
+A chat can now hand parts of a task to sub-agents. Each sub-agent reads on its own with the chat's
+read tools and writes a report; the answer uses the reports.
+
+- Above the answer, one line says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
+- Each sub-agent has a row with its task, its state and how long it worked. Open a row to see its
+  steps; **Report** opens its report beside the chat, and the row says how many questions it left
+  open.
+- A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
+- **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
+- The **Activity** page lists the sub-agents that work under their answer.
+- An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
+
+**Learn more:** [Sub-agents](../../sub-agents.md)
+
 ## Usage Reports Show Where a Call Came From
 
 **Admin → Usage Reports** now records for every model call what started its work, next to the

@@ -11,6 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { listMyActivity } from '../../services/run/myActivity.js';
+import { markRunning } from '../../services/delegation/childOutcomes.js';
 
 const ME = { id: 'alice', groups: ['users'] };
 const NOW = Date.parse('2026-12-03T10:00:00.000Z');
@@ -162,6 +163,33 @@ describe('listMyActivity', () => {
       ['r-1']
     );
     assert.equal(rows[0].childCount, 1);
+    assert.deepEqual(rows[0].subAgents, []);
+  });
+
+  it('lists the sub-agents of a chat answer that work now under it', async () => {
+    const unmark = markRunning('r-sub', {
+      runId: 'subagent-r-sub-1',
+      title: 'Find the travel policy',
+      startedAt: '2026-12-14T10:00:00.000Z'
+    });
+    try {
+      const deps = sourcesOf({
+        entries: [{ runId: 'r-sub' }],
+        jobs: { 'r-sub': job('r-sub', { recipe: { chatId: 'c-1' } }) },
+        chats: { 'c-1': chat('c-1') }
+      });
+      const [row] = (await listMyActivity(ME, deps)).rows;
+      assert.deepEqual(row.subAgents, [
+        {
+          runId: 'subagent-r-sub-1',
+          title: 'Find the travel policy',
+          state: 'running',
+          startedAt: '2026-12-14T10:00:00.000Z'
+        }
+      ]);
+    } finally {
+      unmark();
+    }
   });
 
   it('a scheduled run is one row with its task, and its chat answer is folded into it', async () => {

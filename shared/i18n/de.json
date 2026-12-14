@@ -71,7 +71,9 @@
       "needsYou_other": "{{count}} warten auf Sie",
       "running_one": "{{count}} läuft",
       "running_other": "{{count}} laufen"
-    }
+    },
+    "subAgents_one": "{{count}} Sub-Agent arbeitet",
+    "subAgents_other": "{{count}} Sub-Agenten arbeiten"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -466,7 +468,37 @@
       "no": "Nein",
       "answer": "Ihre Antwort",
       "answerRequired": "Geben Sie eine Antwort ein oder überspringen Sie die Frage.",
-      "send": "Antwort senden"
+      "send": "Antwort senden",
+      "count": {
+        "total_one": "{{count}} Sub-Agent",
+        "total_other": "{{count}} Sub-Agenten",
+        "done": "{{count}} fertig",
+        "running": "{{count}} laufen",
+        "waiting": "{{count}} warten auf Sie",
+        "stopped": "{{count}} gestoppt",
+        "failed": "{{count}} fehlgeschlagen",
+        "refused": "{{count}} nicht gestartet"
+      },
+      "working": "Sub-Agent arbeitet: {{title}}",
+      "untitled": "Sub-Agent",
+      "elapsedSeconds": "{{count}} s",
+      "elapsedMinutes": "{{minutes}} min {{seconds}} s",
+      "report": "Bericht",
+      "openReportOf": "Bericht von „{{title}}“ öffnen",
+      "openQuestions_one": "{{count}} offene Frage",
+      "openQuestions_other": "{{count}} offene Fragen",
+      "steps": {
+        "loading": "Schritte werden geladen…",
+        "gone": "Die Schritte dieses Sub-Agenten werden nicht mehr aufbewahrt. Sein Bericht enthält, was er gefunden hat.",
+        "error": "Die Schritte konnten nicht geladen werden.",
+        "retry": "Erneut versuchen",
+        "empty": "Noch keine Schritte.",
+        "none": "Er hat keine Tools verwendet."
+      },
+      "stopWith_one": "Antwort und {{count}} Sub-Agent stoppen",
+      "stopWith_other": "Antwort und {{count}} Sub-Agenten stoppen",
+      "stopped_one": "Die Antwort und {{count}} Sub-Agent werden gestoppt.",
+      "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt."
     }
   },
   "websearch": {

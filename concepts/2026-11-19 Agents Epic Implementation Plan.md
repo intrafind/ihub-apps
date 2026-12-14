@@ -1176,6 +1176,8 @@ Issues: #3196, #3782. Size: L. Stacks on: PR 36.
 - **End-to-end check.** delegate.spec.js with script `delegate-two`: two rows, the headline, the report opens; stopping the parent stops both.
 - **Risk.** The client fills a missing server field from a tool id. Guard: review rule and the server fields from PR 34.
 
+> 2026-12-14, as built: the server says how each `delegate` call ended on `tool/completed.child` (`state` of the report's end states, or `refused` with `refusal { code, title }`; `report { id, name, mimeType }`; `openQuestions`), and the row is built from it alone (`subAgentState.js` maps those states onto the badge states). Where a sub-agent stands is also written on its hidden chat (`delegate`, by `ChatRepository.recordDelegate`), which `GET /api/chats/{chatId}/delegates` reads; another user gets 404, not 403, like every chat route (ids are client-minted). Steps load from `GET /api/runs/{runId}/events?view=sse` and are folded with the chat's own reducer; after 15 minutes the row says they are no longer kept. The Activity page lists the sub-agents that work now in the answering process (`delegation/childOutcomes.js`), consistent with the in-process count of PR 34. Sub-agents of one step run side by side only with `parallelToolCalls` on; the e2e spec turns it on.
+
 ### Slice D: follow-ups and background sub-agents
 
 #### PR 38: `chat-event-queue`

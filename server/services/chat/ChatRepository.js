@@ -171,6 +171,8 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'kind',
   'parentChatId',
   'delegateChatIds',
+  // Where a sub-agent stands; only `recordDelegate` writes it.
+  'delegate',
   '__proto__',
   'constructor',
   'prototype'
@@ -1487,6 +1489,35 @@ export class ChatRepository {
       identityMode: parent.identityMode,
       temporary: false,
       parentChatId
+    });
+  }
+
+  /**
+   * Record where the sub-agent of a sub-agent chat stands (`delegate`): its
+   * run, its parent's run, its state, when it started and ended, its report
+   * and the count of open questions. What `GET /api/chats/{chatId}/delegates`
+   * lists. Only a sub-agent chat takes it.
+   *
+   * @param {string} chatId - The sub-agent chat.
+   * @param {Object} delegate - `{ runId, parentRunId, state, startedAt, endedAt?, reportId?, reportName?, openQuestions? }`
+   * @returns {Promise<Object|null>} The chat, or null when it is not a sub-agent chat.
+   */
+  async recordDelegate(chatId, delegate = {}) {
+    if (!this._usable(chatId, 'recordDelegate')) return null;
+    return this._withChatLock(chatId, async () => {
+      const { chat: existing, etag } = await this._loadChat(chatId);
+      if (!existing || !isDelegateChat(existing)) return null;
+      const record = {
+        runId: String(delegate.runId || ''),
+        parentRunId: String(delegate.parentRunId || ''),
+        state: String(delegate.state || 'running'),
+        startedAt: delegate.startedAt || existing.delegate?.startedAt || null,
+        endedAt: delegate.endedAt || null,
+        reportId: delegate.reportId || null,
+        reportName: delegate.reportName || null,
+        openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null
+      };
+      return this._writeChat({ ...applyChatPatch(existing, {}), delegate: record }, etag);
     });
   }
 

@@ -53,6 +53,23 @@ const NOT_DONE = Object.freeze({
   failed: 'The sub-agent failed before it finished.'
 });
 
+/**
+ * The items under a report's "Open questions": its list items, or 1 for a
+ * section of plain text that is not "None…". 0 when the section is empty or
+ * missing.
+ *
+ * @param {string} text - the report
+ * @returns {number}
+ */
+export function openQuestionsOf(text) {
+  if (typeof text !== 'string') return 0;
+  const match = /^##\s+Open questions\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(text);
+  const body = match ? match[1].trim() : '';
+  if (!body || /^none\b/i.test(body)) return 0;
+  const items = body.split('\n').filter(line => /^\s*(?:[-*+]|\d+[.)])\s+\S/.test(line));
+  return items.length || 1;
+}
+
 /** Whether the text holds every section as a level-2 heading. */
 export function hasAllSections(text) {
   if (typeof text !== 'string') return false;

@@ -21,6 +21,7 @@ import {
   getInteractions,
   getAppliedSteers
 } from '../../../../shared/run/runReducer.js';
+import { withWaitingSubAgents } from './subAgentState.js';
 import { buildToolActivity } from '../../../../shared/run/toolActivity.js';
 import {
   buildWorkflowSteps,
@@ -389,6 +390,10 @@ export function projectMessageRuns(run, childRuns = [], options = {}) {
   // Questions and approvals of the turn's sub-agents: answered on their own cards.
   const subAgentInteractions = subAgentInteractionsOf(childRuns);
   extras.subAgentInteractions = subAgentInteractions.length ? subAgentInteractions : undefined;
+  // A sub-agent whose question or approval waits shows as waiting on its row.
+  if (extras.toolActivity) {
+    extras.toolActivity = withWaitingSubAgents(extras.toolActivity, childRuns);
+  }
   return { ...base, extras };
 }
 

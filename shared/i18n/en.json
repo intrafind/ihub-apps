@@ -71,7 +71,9 @@
       "needsYou_other": "{{count}} need you",
       "running_one": "{{count}} running",
       "running_other": "{{count}} running"
-    }
+    },
+    "subAgents_one": "{{count}} sub-agent working",
+    "subAgents_other": "{{count}} sub-agents working"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -818,7 +820,37 @@
       "no": "No",
       "answer": "Your answer",
       "answerRequired": "Enter an answer, or skip the question.",
-      "send": "Send answer"
+      "send": "Send answer",
+      "count": {
+        "total_one": "{{count}} sub-agent",
+        "total_other": "{{count}} sub-agents",
+        "done": "{{count}} done",
+        "running": "{{count}} running",
+        "waiting": "{{count}} waiting for you",
+        "stopped": "{{count}} stopped",
+        "failed": "{{count}} failed",
+        "refused": "{{count}} not started"
+      },
+      "working": "Sub-agent working: {{title}}",
+      "untitled": "Sub-agent",
+      "elapsedSeconds": "{{count}} s",
+      "elapsedMinutes": "{{minutes}} min {{seconds}} s",
+      "report": "Report",
+      "openReportOf": "Open the report of “{{title}}”",
+      "openQuestions_one": "{{count}} open question",
+      "openQuestions_other": "{{count}} open questions",
+      "steps": {
+        "loading": "Loading steps…",
+        "gone": "The steps of this sub-agent are no longer kept. Its report has what it found.",
+        "error": "The steps could not be loaded.",
+        "retry": "Try again",
+        "empty": "No steps yet.",
+        "none": "It used no tools."
+      },
+      "stopWith_one": "Stop answer and {{count}} sub-agent",
+      "stopWith_other": "Stop answer and {{count}} sub-agents",
+      "stopped_one": "Stopping the answer and {{count}} sub-agent.",
+      "stopped_other": "Stopping the answer and {{count}} sub-agents."
     }
   },
   "auth": {

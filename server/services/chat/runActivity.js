@@ -453,7 +453,37 @@ function boundToolItem(item) {
     // (see `shared/run/toolActivity`): where the chat places that message.
     // (A compaction row keeps its step among its own fields.)
     step: item.kind === 'compaction' ? undefined : integer(item.step),
-    ...(item.kind === 'compaction' ? boundCompactionFields(item) : {})
+    ...(item.kind === 'compaction' ? boundCompactionFields(item) : {}),
+    // A `delegate` row: its sub-agent, how it ended and its report.
+    child: item.kind === 'delegate' ? boundChild(item.child) : undefined
+  });
+}
+
+/** The sub-agent of a `delegate` row as it is stored: see `shared/run/toolActivity`. */
+function boundChild(child) {
+  if (!child || typeof child !== 'object') return undefined;
+  const report =
+    child.report && typeof child.report === 'object' && text(child.report.id, MAX_LABEL_CHARS)
+      ? compact({
+          id: text(child.report.id, MAX_LABEL_CHARS),
+          name: text(child.report.name, MAX_LABEL_CHARS),
+          mimeType: text(child.report.mimeType, 100)
+        })
+      : undefined;
+  const refusal =
+    child.refusal && typeof child.refusal === 'object'
+      ? compact({
+          code: text(child.refusal.code, 100),
+          title: text(child.refusal.title, MAX_LABEL_CHARS)
+        })
+      : undefined;
+  return compact({
+    runId: text(child.runId, MAX_LABEL_CHARS),
+    title: text(child.title, MAX_LABEL_CHARS),
+    state: text(child.state, 50),
+    report,
+    openQuestions: integer(child.openQuestions),
+    refusal
   });
 }
 
@@ -676,6 +706,10 @@ export function shareableActivity(activity) {
                 : undefined,
               query: item?.query,
               queries: item?.queries,
+              // A sub-agent: its task and how it ended; its report and run stay the owner's.
+              child: item?.child
+                ? compact({ title: item.child.title, state: item.child.state })
+                : undefined,
               // A compaction row says that results were condensed, and how
               // many; the notes hold what the calls found, and stay out.
               ...(item?.kind === 'compaction'

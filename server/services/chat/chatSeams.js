@@ -38,6 +38,7 @@ import {
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
 import { isDelegateTool } from '../delegation/delegateToolIds.js';
 import { childRunIdOf, titleOfTask } from '../delegation/childRunIds.js';
+import { childOutcomeOf } from '../delegation/childOutcomes.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
 import {
   chunkHasReasoning,
@@ -51,6 +52,25 @@ import {
  * not accumulate pending interactions.
  */
 export const CLARIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A `delegate` call's `tool/completed.child`: how its sub-agent ended
+ * (`delegation/childOutcomes.js`). A call that failed before its outcome was
+ * recorded ended `failed`.
+ */
+function endedChildOf(ctx, info) {
+  if (!isDelegateTool(info.toolDef) || !ctx?.runId) return null;
+  const runId = childRunIdOf(ctx.runId, callIdOf(info));
+  const outcome = childOutcomeOf(runId) || { state: 'failed' };
+  return {
+    runId,
+    title: titleOfTask(info.args?.task),
+    state: outcome.state,
+    ...(outcome.report ? { report: { ...outcome.report } } : {}),
+    ...(Number.isInteger(outcome.openQuestions) ? { openQuestions: outcome.openQuestions } : {}),
+    ...(outcome.refusal ? { refusal: { ...outcome.refusal } } : {})
+  };
+}
 
 const COMPONENT = 'ChatService';
 const PREVIEW_CHARS = 4096;
@@ -538,6 +558,7 @@ export function chatToolSeam({
         };
         outcome.rawResult = errorResult;
         outcome.message.content = JSON.stringify(errorResult);
+        const failedChild = endedChildOf(ctx, info);
         emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
           step: ctx.iteration,
           callId: callIdOf(info),
@@ -549,7 +570,8 @@ export function chatToolSeam({
             message: errorResult.message
           },
           ...(Number.isInteger(outcome.durationMs) ? { durationMs: outcome.durationMs } : {}),
-          ...(mcpApp ? { mcpApp } : {})
+          ...(mcpApp ? { mcpApp } : {}),
+          ...(failedChild ? { child: failedChild } : {})
         });
         await logInteraction(
           'tool_error',
@@ -622,6 +644,7 @@ export function chatToolSeam({
           image: { mimeType: image.mimeType, data: image.data }
         });
       }
+      const child = endedChildOf(ctx, info);
       emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: ctx.iteration,
         callId: callIdOf(info),
@@ -635,6 +658,7 @@ export function chatToolSeam({
         ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
         ...(outcome.places?.length ? { places: outcome.places } : {}),
         ...(mcpApp ? { mcpApp } : {}),
+        ...(child ? { child } : {}),
         ...(authRequired ? { authRequired } : {}),
         ...(scheduledTaskProposal ? { scheduledTaskProposal } : {}),
         ...(files.length ? { files } : {})

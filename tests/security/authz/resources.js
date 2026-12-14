@@ -411,6 +411,7 @@ export const RESOURCES = [
       { route: 'PATCH /api/chats/:chatId', data: { title: 'pwned' } },
       { route: 'DELETE /api/chats/:chatId' },
       { route: 'GET /api/chats/:chatId/artifacts' },
+      { route: 'GET /api/chats/:chatId/delegates' },
       { route: 'POST /api/chats/:chatId/artifacts/zip', data: {} },
       {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId',

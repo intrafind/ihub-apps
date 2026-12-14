@@ -141,6 +141,8 @@ import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { linkedRunId } from '../../chat/utils/runLink';
+import { activeSubAgentCount } from '../../chat/subAgentState.js';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 
 /**
  * Initialize variables with default values from app configuration
@@ -342,6 +344,7 @@ function AppChat({
   testProjectId: embeddedTestProjectId = null
 }) {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
   const currentLanguage = i18n.language;
   const routeParams = useParams();
   // Embedded, the route and the query string belong to the host page.
@@ -3176,6 +3179,8 @@ function AppChat({
   const subAgentCards = lastAssistant?.subAgentInteractions || [];
   const subAgentChip =
     subAgentCards.length > 0 ? <SubAgentWaitingChip cards={subAgentCards} /> : null;
+  // The sub-agents a stop of the running answer stops too.
+  const runningSubAgents = processing ? activeSubAgentCount(lastAssistant?.toolActivity) : 0;
 
   // What waits for the running answer and what was not delivered, inside the composer.
   const steeringWork =
@@ -3231,7 +3236,13 @@ function AppChat({
       ? cancelTranscription
       : compareModeActive
         ? () => compareViewRef.current?.cancelAll()
-        : cancelGeneration;
+        : runningSubAgents > 0
+          ? (...args) => {
+              const count = runningSubAgents;
+              cancelGeneration(...args);
+              announce(t('chat.subAgent.stopped', { count }));
+            }
+          : cancelGeneration;
 
     const commonProps = {
       app,
@@ -3240,6 +3251,7 @@ function AppChat({
       onSubmit: handleSubmit,
       isProcessing: effectiveProcessing,
       onCancel: effectiveCancel,
+      runningSubAgents: compareModeActive || isTranscribing ? 0 : runningSubAgents,
       // Dictation into the input field — nothing to type into while a
       // transcription model is selected.
       onVoiceInput: !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceInput : undefined,

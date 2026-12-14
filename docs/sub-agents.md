@@ -12,7 +12,8 @@ adminPage: /admin/features
 A sub-agent does one part of a task for a chat on its own and reports back. The model of the chat
 decides when to hand work to one: for research that takes many steps or reads a lot, so that only the
 result comes back into the chat. It can start several sub-agents in the same step; they work side by
-side and the answer waits for their reports.
+side when read-only tool calls may run side by side (see below), and the answer waits for their
+reports.
 
 ## What a sub-agent can do
 
@@ -57,6 +58,31 @@ The limits are in `platform.runs.subAgents` and can be lowered per group (`runLi
 Nothing waits for a free place. When a limit is reached, the model is told so and goes on without
 the sub-agent. It is also told when a task is shorter than 40 characters or repeats an earlier task
 of the same answer.
+
+## Sub-agents in the chat
+
+The activity list above the answer says what the sub-agents came to under one line, for example
+**3 sub-agents · 2 done · 1 running**. Each sub-agent has a row:
+
+- Its task, its state (**Running**, **Waiting for an answer**, **Done**, **Stopped**, **Failed**) and
+  how long it worked.
+- Open the row to see its steps: the searches and reads it made. The steps are kept for 15 minutes
+  after the answer ends; after that the row says so, and the report still has what it found.
+- **Report** opens its report in the workspace pane beside the chat. The row also says how many open
+  questions the report lists.
+- A call that started no sub-agent (a limit was reached, the task was too short) says why, instead of
+  a task.
+
+While sub-agents work, the Stop button says how many it stops with the answer: **Stop answer and 2
+sub-agents**. Sub-agents started in the same step work side by side when **Admin → Features → Read-only tool
+calls side by side** (`parallelToolCalls`) is on; otherwise one after the other.
+
+The **Activity** page lists the sub-agents that work now under the answer that started them.
+
+For developers: `GET /api/chats/{chatId}/delegates` lists a chat's sub-agents, newest first, as
+`{ items, nextCursor }` (`limit`, `cursor`). Each item has `runId`, `parentRunId`, `chatId` (its hidden
+chat), `title`, `state`, `startedAt`, `endedAt`, `report` (`{ id, name, mimeType }`, an artifact of the
+chat, or null) and `openQuestions`. It is authorized like the chat itself.
 
 ## The report
 
@@ -108,4 +134,5 @@ The tokens of a sub-agent count for the user and the app of the chat, with the o
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
   any answer does at a restart.
+- The Activity page lists only the sub-agents that work in the server that answers the page.
 - An app as a sub-agent and sub-agents that keep working after the answer come in later versions.

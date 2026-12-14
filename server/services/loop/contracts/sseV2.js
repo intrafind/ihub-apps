@@ -19,7 +19,8 @@ import {
   PENDING_MESSAGE_KINDS,
   STEER_DROP_REASONS,
   TOOL_ROW_KINDS,
-  CHILD_RUN_STATES
+  CHILD_RUN_STATES,
+  CHILD_END_STATES
 } from '../../../../shared/runEvents.js';
 import {
   usageSchema,
@@ -377,6 +378,22 @@ export const toolCompletedData = z.object({
   places: z.array(placeSchema).max(MAX_PLACES).optional(),
   /** MCP App view drawn from this call's full result. */
   mcpApp: mcpAppViewSchema.optional(),
+  /**
+   * A `delegate` call: how its sub-agent ended (`delegation/childRun.js`).
+   * `report` is the stored report, an artifact of the chat; `openQuestions`
+   * the items under its "Open questions"; `refusal` the reason a call started
+   * no sub-agent, with the title the chat shows for it.
+   */
+  child: z
+    .object({
+      runId: z.string(),
+      title: z.string(),
+      state: z.enum(CHILD_END_STATES),
+      report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
+      openQuestions: z.number().int().nonnegative().optional(),
+      refusal: z.object({ code: z.string(), title: z.string() }).optional()
+    })
+    .optional(),
   /**
    * The call's integration needs the caller to connect (or reconnect) first
    * (`INTEGRATION_AUTH_REQUIRED`, returned before the call ran): the chat
