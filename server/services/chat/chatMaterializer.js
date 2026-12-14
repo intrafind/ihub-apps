@@ -17,6 +17,7 @@
  *
  * @module services/chat/chatMaterializer
  */
+import { taintPatchOf } from '../run/chatTaint.js';
 import { boundStoredViews } from '../mcp/mcpApps.js';
 import { boundStoredSources } from './chatSources.js';
 import { boundStoredProposals } from '../scheduler/tasks/proposals.js';
@@ -810,10 +811,14 @@ export async function settleAssistantTurn({
     // What the run did not read is decided where the run lets go of the chat:
     // inside the chat lock, only while this run still holds it. A next turn
     // made of it claims the chat in the same write (`chatSteering.js`).
-    const releasePatch =
-      typeof takeLeftover === 'function'
-        ? chat => ({ ...idlePatch, ...(takeLeftover(chat) || {}) })
-        : idlePatch;
+    // A tainted run that writes its answer marks the chat: a later run there
+    // that nobody watches starts tainted (`run/chatTaint.js`).
+    const tainted = summary?.tainted === true && !pausedWithoutAnswer;
+    const releasePatch = chat => ({
+      ...idlePatch,
+      ...taintPatchOf(chat, tainted),
+      ...(typeof takeLeftover === 'function' ? takeLeftover(chat) || {} : {})
+    });
     let appended = null;
     if (!pausedWithoutAnswer) {
       try {

@@ -1394,7 +1394,10 @@ export const SECURITY_EVENTS = Object.freeze([
   'cross_origin_refused',
   // Jira's metadata named an address for an attachment's bytes outside the
   // user's Jira site, and the user's token was not sent there.
-  'jira_attachment_address_refused'
+  'jira_attachment_address_refused',
+  // A call of a tainted run nobody watches was held for a person
+  // (`services/run/seams/taintGate.js`).
+  'tool_parked'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 

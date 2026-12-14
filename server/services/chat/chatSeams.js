@@ -843,6 +843,16 @@ export function chatQuestionOptions({
 export { sameArgs };
 
 /**
+ * Why a call was parked, as its approval card and 'Needs you' word it
+ * (`run/seams/taintGate.js`).
+ */
+export const PARKED_WRITE_REASON = Object.freeze({
+  code: 'parked_write',
+  labelKey: 'activity.reasons.parkedWrite',
+  text: 'This run read content from outside and nobody was present.'
+});
+
+/**
  * Options for the shared `approvalSeam` in a chat turn (#2945): the
  * resolved policy of each tool (stamped by `getToolsForApp`, else resolved
  * for this app), the chat's grants ("allow for this chat") and the one call a
@@ -901,6 +911,13 @@ export function chatApprovalOptions({
       // The grants the card may offer. Decided here and sent with the event;
       // the client does not infer it from the app.
       if (!grantsOffered) displayData.grants = [];
+      // A call the taint gate parked (`run/seams/taintGate.js`): the card says
+      // why, and offers no grant, which would never be consulted for it.
+      const parked = policy?.parked === true;
+      if (parked) {
+        displayData.grants = [];
+        displayData.reason = { ...PARKED_WRITE_REASON };
+      }
       let interaction;
       try {
         interaction = await interactionService.raise({
@@ -911,9 +928,11 @@ export function chatApprovalOptions({
           origin: 'tool',
           prompt: {
             title: `Run ${displayData.toolName}?`,
-            message:
-              `The assistant wants to run "${displayData.toolName}". ` +
-              'Nothing is sent until you choose.',
+            message: parked
+              ? `${PARKED_WRITE_REASON.text} The assistant wants to run "${displayData.toolName}". ` +
+                'Nothing is sent until you choose.'
+              : `The assistant wants to run "${displayData.toolName}". ` +
+                'Nothing is sent until you choose.',
             inputType: 'confirm',
             displayData
           },

@@ -497,6 +497,19 @@ function refusedRunResult(error) {
   return { status: 'error', finishReason: 'error', content: '', error: refusal };
 }
 
+/**
+ * The result of a turn the run service completed. A tainted run says so on
+ * its result: its answer marks the chat (`run/chatTaint.js`).
+ *
+ * @param {{result: Object, run: Readonly<Object>}} completed
+ * @returns {Object}
+ */
+export function completedTurnResult({ result, run }) {
+  return run?.taint === true && result && typeof result === 'object'
+    ? { ...result, tainted: true }
+    : result;
+}
+
 /** The host of a chat turn: one host serves one turn of one `ChatService`. */
 export class ChatHost {
   /**
@@ -1437,7 +1450,7 @@ export class ChatHost {
       meta: { stream: turn.stream },
       channel: parts.channel,
       toolContext: info => this._toolContext(turn, parts, info),
-      completed: ({ result }) => result,
+      completed: completedTurnResult,
       failed: ({ error }) => refusedRunResult(error)
     };
     return new RunService({ chatService: svc }).run(spec, host);
@@ -1722,7 +1735,7 @@ export class ChatHost {
           repository: persist.repository,
           chatId,
           runId,
-          summary: outcome,
+          summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
           clientConnected: clientConnectedOf(persist, chatId),
           message: persist.assistant,
           runLog: svc.runLog,

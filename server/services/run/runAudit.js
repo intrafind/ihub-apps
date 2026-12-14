@@ -81,4 +81,51 @@ export function auditRefusal({
   });
 }
 
+/**
+ * Record a call the taint gate held (`seams/taintGate.js`): a tainted run that
+ * nobody watches tried an external write or a destructive call. Written as a
+ * failed `execute` with the code `TOOL_PARKED`, and counted as `tool_parked`
+ * on `ihub.security.events`. `asked` says whether a person was asked to
+ * approve it, or it was refused because nobody could be.
+ *
+ * @param {Object} params
+ * @param {Object|null} params.principal - whom the run acts as
+ * @param {string} params.toolId
+ * @param {boolean} params.asked
+ * @param {string|null} [params.runId]
+ * @param {string|null} [params.parentRunId]
+ * @param {string} [params.runOrigin] - what woke the run (`followup`, `child_report`, …)
+ * @returns {Object|null} the entry, or null when none was written
+ */
+export function auditParkedCall({ principal, toolId, asked, runId, parentRunId, runOrigin }) {
+  recordSecurityEvent('tool_parked');
+  const actor = principal?.id
+    ? {
+        id: String(principal.id),
+        username: principal.username,
+        name: principal.name,
+        groups: Array.isArray(principal.groups) ? [...principal.groups] : [],
+        authenticated: principal.id !== 'anonymous'
+      }
+    : { id: 'unknown', username: 'unknown', groups: [], authenticated: false };
+  return logAudit({
+    action: 'execute',
+    resource: 'tool',
+    resourceId: String(toolId || ''),
+    summary: asked
+      ? `Held tool ${toolId} for approval: the run read content from outside and nobody was present`
+      : `Refused tool ${toolId}: the run read content from outside and nobody could approve`,
+    result: 'failure',
+    source: 'schedule',
+    actor,
+    details: {
+      code: 'TOOL_PARKED',
+      asked: asked === true,
+      ...(runOrigin ? { runOrigin } : {}),
+      ...(runId ? { runId: String(runId) } : {}),
+      ...(parentRunId ? { parentRunId: String(parentRunId) } : {})
+    }
+  });
+}
+
 export default auditRefusal;
