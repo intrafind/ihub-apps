@@ -203,6 +203,10 @@ export function surfaceConfig({
       globalPromptVariables: { context: '' },
       // The notice a person confirms before the first message is a feature of its own.
       aiAcknowledgement: { enabled: false },
+      // The goldens record the chat path of v5.7.2, the one `chatJobs: false` keeps (the
+      // rollback). The default (on) changes how the app chat POST supersedes a running turn;
+      // that path is pinned by chat-messages-busy.test.js and chatTurnJob.test.js.
+      runs: { chatJobs: false },
       ...platform
     },
     apps,

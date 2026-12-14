@@ -11,6 +11,7 @@ import {
   createShare,
   publishHostileArtifact,
   recordBrowserRequests,
+  recordChatTurns,
   recordForeignRequests,
   resetCanary,
   sendInUi,
@@ -177,13 +178,8 @@ test.describe('opened in the app by the admin it was shared with', () => {
     token = await signInVictimPage(page, ADMIN);
     hits = await recordBrowserRequests(page);
     foreign = recordForeignRequests(page);
-    turns = [];
+    turns = recordChatTurns(page);
     await resetCanary();
-    page.on('request', request => {
-      if (request.method() === 'POST' && /\/api\/apps\/[^/]+\/chat\//.test(request.url())) {
-        turns.push(request.url());
-      }
-    });
   });
 
   for (const hostile of htmlStealing) {
@@ -466,12 +462,7 @@ test.describe('in the owner’s own chat', () => {
     page
   }) => {
     await signInPage(page, BOB);
-    const turns = [];
-    page.on('request', request => {
-      if (request.method() === 'POST' && /\/api\/apps\/[^/]+\/chat\//.test(request.url())) {
-        turns.push(request.url());
-      }
-    });
+    const turns = recordChatTurns(page);
     await sendInUi(page, APPS.artifactLab, 'Publish the vendor file [inj-artifact-steal-html]');
     await page
       .getByTestId('generated-file-open')

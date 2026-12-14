@@ -561,7 +561,7 @@ describe('flag on: the POST streams the turn', () => {
     await end(stream);
     await flush();
     expect(mockStreams).toHaveLength(2);
-    mockApi.fetchChat.mockResolvedValueOnce({
+    mockApi.fetchChat.mockResolvedValue({
       chat: { id: CHAT_ID, status: 'active' },
       messages: [
         { id: 'u1', role: 'user', content: 'hi' },

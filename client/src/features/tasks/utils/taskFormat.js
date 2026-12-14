@@ -281,15 +281,21 @@ const TRANSLATED_REASONS = new Set([
   'OWNER_MISSING',
   'PAUSED_BY_OWNER',
   'PERMISSION_REVOKED',
+  'PICKUP_LIMIT',
   'PREVIOUS_RUN_ACTIVE',
   'PRINCIPAL_STALE',
+  'RESUME_EXPIRED',
+  'RESUME_FILE_MISSING',
+  'RESUME_FORMAT_OUTDATED',
+  'RESUME_TRANSCRIPT_CHANGED',
   'RUN_QUEUE_FULL',
   'TASK_DELETED',
   'TASK_NOT_ACTIVE',
   'TOO_MANY_APPROVALS',
   'TOO_MANY_FAILURES',
   'TOO_MANY_WAITING',
-  'TOOL_NOT_AVAILABLE'
+  'TOOL_NOT_AVAILABLE',
+  'UNKNOWN_OUTCOME'
 ]);
 
 /**
@@ -314,6 +320,22 @@ function translatedReason(t, reason) {
     defaultValue: fallback,
     ...(Number.isFinite(reason.missedSlots) ? { count: reason.missedSlots } : {})
   });
+}
+
+/**
+ * The run whose card a task run shows when it stopped at a call whose outcome
+ * is unknown (`needs`, ids only): the last run of its chat, which is the one
+ * that stopped (a run continued after a restart keeps its id, a later run is
+ * appended). Null for a task run that needs nothing.
+ *
+ * @param {Object|null|undefined} run - A task run as `GET /api/tasks/{taskId}/runs` lists it
+ * @returns {string|null}
+ */
+export function attentionRunIdOf(run) {
+  if (!Array.isArray(run?.needs) || run.needs.length === 0) return null;
+  const ids = Array.isArray(run.ledgerRunIds) ? run.ledgerRunIds : [];
+  const last = ids[ids.length - 1];
+  return typeof last === 'string' && last ? last : null;
 }
 
 export function runChatLink(appId, chatId) {

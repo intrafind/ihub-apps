@@ -3,6 +3,7 @@
 
 import {
   CalendarDaysIcon,
+  QueueListIcon,
   HomeIcon,
   CpuChipIcon,
   SparklesIcon,
@@ -315,6 +316,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/scheduled-tasks',
           icon: CalendarDaysIcon,
           visible: ff('scheduledTasks', false)
+        },
+        {
+          key: 'runs',
+          label: t('admin.nav.runs', 'Runs'),
+          href: '/admin/runs',
+          icon: QueueListIcon,
+          visible: true
         },
         {
           key: 'audit-log',

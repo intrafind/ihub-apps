@@ -523,6 +523,20 @@ export class FilesystemAppendLog extends AppendLog {
   }
 
   /**
+   * Write the buffered records of one stream to its file; the records of the
+   * other streams stay buffered. Waits for a drain that is in flight, which
+   * may hold records of this stream.
+   *
+   * @param {string} stream - Stream identifier
+   * @returns {Promise<void>}
+   * @throws {InvalidKeyError} When `stream` is not a usable identifier
+   * @throws {Error} When the file could not be written; the records stay buffered
+   */
+  async flushStream(stream) {
+    await this._appender.flushFile(this.streamFilePath(stream));
+  }
+
+  /**
    * Clear the appender's debounce and safety-net timers.
    *
    * Both are unref'd, so they never hold the process open by themselves; this

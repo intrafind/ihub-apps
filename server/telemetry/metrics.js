@@ -212,6 +212,13 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let runJobSweepHistogram = null;
+let runJobQueuedHistogram = null;
+let runJobStuckGauge = null;
+/** Running runs of other holders this process's last sweep saw silent past the takeover time. */
+let runJobsStuck = 0;
+let runJobPausedGauge = null;
+/** Whether unattended runs were paused when this process last read the pause (0 or 1). */
+let unattendedPaused = 0;
 let workflowDurationHistogram = null;
 let workflowNodeDurationHistogram = null;
 let hitlWaitHistogram = null;
@@ -1301,7 +1308,8 @@ const USER_CLEANUP_TRIGGER_SET = new Set(USER_CLEANUP_TRIGGERS);
  * What happened to a run in the run executor: admitted, refused over the
  * quota, claimed, ended (done, failed, cancelled), started to wait, settled as
  * interrupted after its process ended, a claim recovered behind a fence by the
- * sweep, a slot nobody held freed.
+ * sweep, a slot nobody held freed, put back at a shutdown, picked up again
+ * after its process ended or put it back.
  */
 export const RUN_JOB_EVENTS = Object.freeze([
   'admitted',
@@ -1313,7 +1321,18 @@ export const RUN_JOB_EVENTS = Object.freeze([
   'waiting',
   'interrupted',
   'recovered',
-  'slot_freed'
+  'slot_freed',
+  'released',
+  'picked_up',
+  // The takeover (`RunExecutor`, `fencing.js`): a silent holder's job was
+  // taken over; a holder found at a chokepoint that it was taken over; and
+  // such a holder had a model call out after its last check (a stale call).
+  'taken_over',
+  'lease_lost',
+  'stale_call',
+  // The pause of unattended runs (`services/run/unattendedPause.js`): a run
+  // still running when the drain time ended was put back in the queue.
+  'parked'
 ]);
 const RUN_JOB_EVENT_SET = new Set(RUN_JOB_EVENTS);
 /** The kinds of run a job can be (`run.kind` on the executor's metrics). */
@@ -1430,6 +1449,28 @@ function initializeOperationsInstruments(meter) {
     description: 'Duration of one sweep of the run executor over the admission records',
     unit: 's',
     advice: { explicitBucketBoundaries: OPERATION_DURATION_BUCKETS }
+  });
+  runJobQueuedHistogram = meter.createHistogram('ihub.run_job.queued.duration', {
+    description:
+      'How long a run waited in the queue before a process claimed it (from its admission, its wake, or when it was put back)',
+    unit: 's',
+    advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
+  });
+  runJobStuckGauge = meter.createObservableGauge('ihub.run_job.stuck', {
+    description:
+      'Running runs whose holder showed no sign of life for the takeover time, as the last sweep of this process saw them (per process: max across workers)',
+    unit: '{run}'
+  });
+  runJobStuckGauge.addCallback(result => {
+    result.observe(runJobsStuck);
+  });
+  runJobPausedGauge = meter.createObservableGauge('ihub.run_job.unattended_paused', {
+    description:
+      'Whether unattended runs are paused (1) or not (0), as this process last read the pause',
+    unit: '1'
+  });
+  runJobPausedGauge.addCallback(result => {
+    result.observe(unattendedPaused);
   });
   workflowDurationHistogram = meter.createHistogram('ihub.workflow.duration', {
     description: 'Duration of a workflow execution segment',
@@ -1641,6 +1682,49 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/**
+ * Record how long a run waited in the queue before it was claimed.
+ *
+ * @param {string} [kind] - The job's kind; anything else is `other`
+ * @param {number} seconds
+ */
+export function recordRunQueued(kind, seconds) {
+  if (!runJobQueuedHistogram || !Number.isFinite(seconds) || seconds < 0) return;
+  const labels = { 'run.kind': inSet(kind, RUN_JOB_KIND_SET) };
+  safely('run job queued', () => runJobQueuedHistogram.record(seconds, labels));
+}
+
+/**
+ * The running runs of other holders this process's sweep found silent past
+ * the takeover time (they are taken over). A gauge: the last sweep's count.
+ *
+ * @param {number} count
+ */
+export function setRunsStuck(count) {
+  runJobsStuck = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
+}
+
+/**
+ * Whether unattended runs are paused, as this process last read the pause
+ * (`services/run/unattendedPause.js`). A gauge, so a pause left on after an
+ * upgrade shows on a dashboard.
+ *
+ * @param {boolean} paused
+ */
+export function setUnattendedPaused(paused) {
+  unattendedPaused = paused === true ? 1 : 0;
+}
+
+/** Tests: the value {@link setUnattendedPaused} keeps. */
+export function unattendedPausedForTests() {
+  return unattendedPaused;
+}
+
+/** Tests: the count {@link setRunsStuck} keeps. */
+export function runsStuckForTests() {
+  return runJobsStuck;
 }
 
 /**

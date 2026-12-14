@@ -85,11 +85,16 @@ export async function sendMessage(page, text) {
   await sendButton(page).click();
 }
 
+/** The messages route of a chat (`POST /api/chats/<chatId>/messages`); group 1 is the chat. */
+export const MESSAGES_PATH = /\/api\/chats\/([^/]+)\/messages$/;
+
 /**
- * Record what the page sends to an app's chat URL (`/api/apps/<appId>/chat/<chatId>`),
- * to tell on which connection an answer came: the chat `POST` itself
- * (`text/event-stream`), or a stream `GET` opened before a `POST` that answers JSON.
- * Call it before the message is sent. Nothing is intercepted.
+ * Record what the page sends to an app's chat URL (`/api/apps/<appId>/chat/<chatId>`)
+ * and to the messages route (`/api/chats/<chatId>/messages`, where the web client
+ * sends a message when the server offers it), to tell on which connection an
+ * answer came: the `POST` that sent the message (`text/event-stream`), or a stream
+ * `GET` opened before a `POST` that answers JSON. Call it before the message is
+ * sent. Nothing is intercepted.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string} appId
@@ -100,7 +105,8 @@ export function watchChatRequests(page, appId) {
   const seen = [];
   const chatPath = new RegExp(`/api/apps/${appId}/chat/[^/]+$`);
   page.on('request', request => {
-    if (chatPath.test(new URL(request.url()).pathname)) {
+    const pathname = new URL(request.url()).pathname;
+    if (chatPath.test(pathname) || MESSAGES_PATH.test(pathname)) {
       seen.push({ request, method: request.method(), type: null });
     }
   });
@@ -244,6 +250,25 @@ export const counter = {
   async hold() {
     const res = await fetch(`${CONTROL}/__counter/hold`, { method: 'POST' });
     if (!res.ok) throw new Error(`hold of the test counter: ${res.status}`);
+  },
+  /**
+   * Make every write of the counter (`e2e_counter_write`) wait for its answer: the
+   * write is counted when it arrives, and the tool call stays "running" until the
+   * spec releases it, or the server is stopped with the write in flight.
+   */
+  async holdWrites() {
+    const res = await fetch(`${CONTROL}/__counter/hold-writes`, { method: 'POST' });
+    if (!res.ok) throw new Error(`hold of the writes of the test counter: ${res.status}`);
+  },
+  /**
+   * The keys of the writes that wait for their answer, in the order they arrived.
+   *
+   * @returns {Promise<string[]>}
+   */
+  async waitingWrites() {
+    const res = await fetch(`${CONTROL}/__counter/waiting`);
+    if (!res.ok) throw new Error(`the waiting writes of the test counter: ${res.status}`);
+    return (await res.json()).waitingWrites;
   },
   /**
    * The keys of the reads that wait, in the order they arrived. Two keys in the

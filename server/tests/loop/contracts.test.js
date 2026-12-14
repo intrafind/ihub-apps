@@ -79,6 +79,7 @@ test('every RunLog event type has a data schema and validates a minimal payload'
     'run/end': { status: 'completed' },
     'run/paused': { reason: 'interaction' },
     'run/resumed': {},
+    'run/rerun': { callId: 'rerun_1', of: { runId: 'run-1', callId: 'call_1' } },
     'segment/start': { segment: 's1', purpose: 'title' },
     'request/header': {
       step: 1,

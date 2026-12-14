@@ -45,10 +45,13 @@ export const USERS = Object.freeze({
 /**
  * Start the harness.
  *
+ * @param {Object} [options]
+ * @param {Object} [options.runRouteDeps] - The seams of `registerRunRoutes` (a test's own
+ *   `startChatTurn`, for example)
  * @returns {Promise<Object>} the app, the seeding functions and the server
  *   modules a test needs to look behind the response
  */
-export async function startRunAccessHarness() {
+export async function startRunAccessHarness({ runRouteDeps = {} } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-run-access-')));
   process.env.CONTENTS_DIR = path.join(root, 'contents');
 
@@ -59,6 +62,7 @@ export async function startRunAccessHarness() {
   const { default: runLog } = await import('../../services/loop/RunLog.js');
   const { default: interactionService } = await import('../../services/loop/InteractionService.js');
   const { default: registerRunRoutes } = await import('../../routes/runs.js');
+  const { default: registerAdminRunRoutes } = await import('../../routes/admin/runs.js');
   const { default: errorHandler } = await import('../../middleware/errorHandler.js');
   const { getChatRepository } = await import('../../services/chat/ChatRepository.js');
   const chatOwner = await import('../../services/chat/chatOwner.js');
@@ -70,6 +74,8 @@ export async function startRunAccessHarness() {
   const storage = await startTestStorage({ prefix: 'ihub-run-access-storage-' });
   // Anonymous access is on, so the guest cases reach the routes at all.
   configCache.setCacheEntry('config/platform.json', { anonymousAuth: { enabled: true } });
+  // The caller's own run list (`GET /api/runs`) is behind the feature `activity`.
+  configCache.setCacheEntry('config/features.json', { activity: true });
 
   const byId = new Map(Object.values(USERS).map(user => [user.id, user]));
   const app = express();
@@ -83,7 +89,9 @@ export async function startRunAccessHarness() {
     chatOwner.attachGuestIdentity(req, res);
     next();
   });
-  registerRunRoutes(app);
+  registerRunRoutes(app, runRouteDeps);
+  // The admin's audited stop of somebody else's run (`POST /api/admin/runs/{runId}/_cancel`).
+  registerAdminRunRoutes(app);
   /** Routes a test adds after the run routes (the inventory's scratch route). */
   const extra = express.Router();
   app.use(extra);

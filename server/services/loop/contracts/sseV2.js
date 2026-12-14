@@ -216,8 +216,25 @@ export const runPausedData = z.object({
   interactionId: z.string().optional()
 });
 
+/**
+ * A run waits for a place (`run/queued`): a chat turn's job that the server
+ * process that took it could not start at once. `refs.messageId` names the
+ * question it answers.
+ */
+export const runQueuedData = z.object({
+  kind: z.enum(RUN_KINDS),
+  refs: z.record(z.any()).prefault({})
+});
+
 export const runResumedData = z.object({
-  interactionId: z.string().optional()
+  interactionId: z.string().optional(),
+  /**
+   * A run continued after a restart: the attempt it continues as and why
+   * (`pickup`: its process ended; `takeover`: its process stopped responding).
+   * The client discards what it showed of the attempt before.
+   */
+  attempt: z.number().int().positive().optional(),
+  reason: z.enum(['pickup', 'takeover']).optional()
 });
 
 export const stepDeltaData = z.object({
@@ -469,6 +486,7 @@ const base = {
 export const sseV2EventSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.STREAM_CONNECTED), data: streamConnectedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.STREAM_ERROR), data: streamErrorData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.RUN_QUEUED), data: runQueuedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.RUN_STARTED), data: runStartedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.RUN_ENDED), data: runEndedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.RUN_PAUSED), data: runPausedData }),
@@ -506,6 +524,7 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
 export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.STREAM_CONNECTED]: streamConnectedData,
   [SSE_V2_EVENTS.STREAM_ERROR]: streamErrorData,
+  [SSE_V2_EVENTS.RUN_QUEUED]: runQueuedData,
   [SSE_V2_EVENTS.RUN_STARTED]: runStartedData,
   [SSE_V2_EVENTS.RUN_ENDED]: runEndedData,
   [SSE_V2_EVENTS.RUN_PAUSED]: runPausedData,

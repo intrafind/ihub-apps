@@ -490,7 +490,12 @@ export const RESOURCES = [
       {
         route: 'DELETE /api/runs/:runId/human-events/:id',
         params: { id: 'fakeSteerId' }
-      }
+      },
+      // The owner's choice about a call whose outcome is unknown (an admin may not
+      // make it either). Alice's run needs no attention, so her own call answers
+      // 409 (see "alice reaches the choice routes of her own run").
+      { route: 'POST /api/runs/:runId/_run-again', data: { callId: 'fakeCallId' } },
+      { route: 'POST /api/runs/:runId/_leave-as-is', data: {} }
     ]
   },
   {

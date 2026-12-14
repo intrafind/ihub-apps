@@ -382,6 +382,8 @@ describe('the grant of a run', () => {
     assert.equal(result.finalMessage.content, 'Record A-1 is open.');
     assert.equal(toolRuns.lookup.length, 1);
     assert.equal(result.toolCalls[0].toolName, 'lookup');
+    // Through the run service's host to the connector: `<runId>:<callId>`.
+    assert.equal(toolRuns.lookup[0].idempotencyKey, `${result.runId}:call_1`);
   });
 
   /**

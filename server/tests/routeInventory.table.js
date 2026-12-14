@@ -59,8 +59,10 @@ export const INVENTORY_PREFIXES = Object.freeze([
  * route of such a module was looked at.
  */
 export const RUN_ACCESS_ROUTE_FILES = Object.freeze([
+  'server/routes/admin/runs.js',
   'server/routes/chat/feedbackRoutes.js',
   'server/routes/chat/sessionRoutes.js',
+  'server/routes/chats.js',
   'server/routes/mcpAppRoutes.js',
   'server/routes/runs.js'
 ]);
@@ -81,9 +83,13 @@ function statuses(owner, otherUser, admin, guestWithCookie, idHolder) {
 
 // Run intents (`authorizeRun`): 403 for a run the caller knows and may not use.
 const RUN_READ = statuses(200, 403, 200, 200, 200);
-const RUN_STOP = statuses(200, 403, 200, 200, 403);
+// The owner's stop: an admin who is not the owner stops through the audited
+// admin route (`POST /api/admin/runs/{runId}/_cancel`), never here.
+const RUN_STOP = statuses(200, 403, 403, 200, 403);
 const RUN_DELETE = statuses(200, 403, 200, 200, 403);
 const RUN_OWNER_ONLY = statuses(200, 403, 403, 200, 403);
+// Behind `adminAuth`: only an admin gets through, whoever's run it is.
+const ADMIN_ONLY = statuses(403, 403, 200, 403, 403);
 
 // Chat intents (`authorizeChat`): 404 for a chat that is not the caller's.
 const CHAT_READ = statuses(200, 404, 200, 200, 404);
@@ -125,12 +131,16 @@ const CHAT_SUITES =
 export const ROUTE_INVENTORY = Object.freeze([
   // ── /api/runs ────────────────────────────────────────────────────────────
   {
+    // The caller's own list (the Activity page): no parameter names another
+    // user, so every signed-in caller gets 200 with their own runs only
+    // (server/tests/myActivityRoute.test.js asserts the content); an anonymous
+    // caller has no list.
     route: 'GET /api/runs',
     cases: [
       {
-        check: 'adminAuth',
-        intent: 'list every run',
-        expect: statuses(403, 403, 200, 403, 403),
+        check: 'the caller’s own runs (listMyActivity)',
+        intent: 'read',
+        expect: statuses(200, 200, 200, 403, 403),
         probe: {}
       }
     ]
@@ -223,6 +233,33 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/runs/:runId/_run-again',
+    cases: [
+      {
+        check: 'authorizeRun',
+        intent: 'rerun',
+        // The probed run waits for no choice: its owner passes the access check and
+        // is told so (409 RUN_AGAIN_NOT_AVAILABLE). The 202 of a run that waits for
+        // one, and the admin's 403 on it: server/tests/run/runAgainRoutes.test.js.
+        expect: statuses(409, 403, 403, 409, 403),
+        probe: { body: { callId: 'call_1' } }
+      }
+    ]
+  },
+  {
+    route: 'POST /api/runs/:runId/_leave-as-is',
+    cases: [
+      {
+        check: 'authorizeRun',
+        intent: 'rerun',
+        // As above: 409 for an owner whose run waits for no choice; the 204 of a run
+        // that waits for one: server/tests/run/runAgainRoutes.test.js.
+        expect: statuses(409, 403, 403, 409, 403),
+        probe: {}
+      }
+    ]
+  },
+  {
     route: 'DELETE /api/runs/:runId/human-events/:id',
     cases: [
       {
@@ -233,6 +270,39 @@ export const ROUTE_INVENTORY = Object.freeze([
         probe: { queuedMessage: true }
       }
     ]
+  },
+
+  // ── /api/admin/runs (routes/admin/runs.js, a run access module) ──────────
+  {
+    route: 'GET /api/admin/runs',
+    cases: [{ check: 'adminAuth', intent: 'list every run', expect: ADMIN_ONLY, probe: {} }]
+  },
+  {
+    route: 'POST /api/admin/runs/:runId/_cancel',
+    cases: [
+      {
+        check: 'adminAuth, then authorizeRun',
+        intent: 'adminStop',
+        // Audited for every call (server/tests/admin-runs-routes.test.js).
+        expect: ADMIN_ONLY,
+        probe: {}
+      }
+    ]
+  },
+  {
+    route: 'POST /api/admin/runs/_pause-unattended',
+    cases: [
+      {
+        check: 'adminAuth',
+        intent: 'pause unattended runs',
+        expect: ADMIN_ONLY,
+        probe: { body: { drainMinutes: 0 } }
+      }
+    ]
+  },
+  {
+    route: 'POST /api/admin/runs/_resume',
+    cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
   },
 
   // ── interactions ─────────────────────────────────────────────────────────
@@ -447,6 +517,15 @@ export const ROUTE_INVENTORY = Object.freeze([
         expect: statuses(202, 404, 404, 202, 404),
         declared:
           'an approval answer from another user and from an admin (server/tests/chat-messages-route.test.js); the route prepares the turn as the app chat POST does, whose three call sites with the real check are tested in server/tests/chatAnswerIntent.test.js'
+      },
+      {
+        check: 'authorizeRun',
+        intent: 'steer',
+        when: "the chat has a run and the body says onBusy: 'steer' or 'queue': the message goes to the run the chat's claim names, after the chat's own check (authorizeChat, write) passed",
+        // Another user and an admin never get past the chat's check (404).
+        expect: statuses(202, 404, 404, 202, 404),
+        declared:
+          'the owner hands a message to the running answer, another user and an admin are not found (server/tests/chat-messages-busy.test.js); the run access with the intent steer is the one of POST /api/runs/:runId/human-events, probed above'
       }
     ]
   },

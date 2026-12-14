@@ -195,6 +195,27 @@ class ChatService {
   }
 
   /**
+   * Append `run/resumed` with the attempt and the reason to a run continued
+   * after a restart whose journal was started again (nothing of it was on
+   * disk). Never fatal to the turn.
+   * @private
+   */
+  _appendResumedEvent(runId, { attempt, reason = 'pickup' } = {}) {
+    try {
+      this.runLog.append(runId, RUN_LOG_EVENTS.RUN_RESUMED, {
+        ...(Number.isInteger(attempt) && attempt > 0 ? { attempt } : {}),
+        reason
+      });
+    } catch (err) {
+      logger.warn('Run ledger resume event failed', {
+        component: COMPONENT,
+        runId,
+        error: err.message
+      });
+    }
+  }
+
+  /**
    * Append the run's `message/user` event.
    *
    * Nothing else in the tree produces one for a real user turn — the only
@@ -258,6 +279,8 @@ class ChatService {
       limitReachedIn: limitReached,
       cause,
       provenance,
+      attention,
+      answer,
       startedAt
     }
   ) {
@@ -274,6 +297,10 @@ class ChatService {
         ...(provenance ? { provenance } : {}),
         // Why an aborted turn was stopped (`services/chat/abortCause.js`).
         ...(cause ? { cause } : {}),
+        // What the run needs from its owner (a call whose outcome is unknown).
+        ...(attention ? { attention } : {}),
+        // The answer of a completed job run (`chatAnswerClaim.js`).
+        ...(typeof answer?.content === 'string' ? { answer } : {}),
         ...ledgerError(error),
         durationMs: Date.now() - startedAt
       });

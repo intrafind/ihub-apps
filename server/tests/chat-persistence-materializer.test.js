@@ -176,6 +176,30 @@ describe('chatMaterializer: a complete turn', () => {
     });
   });
 
+  it('keeps the marker of an answer continued after a server restart', async () => {
+    await withRepository(async ({ repository }) => {
+      await userTurn(repository);
+      const at = '2026-11-30T10:25:00.000Z';
+      const answer = await assistantTurn(repository, {
+        finishReason: 'stop',
+        resumedAfterRestart: { attempt: 2, reason: 'pickup', at, extra: 'dropped' }
+      });
+      assert.deepEqual(answer.resumedAfterRestart, { attempt: 2, reason: 'pickup', at });
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.deepEqual(messages.at(-1).resumedAfterRestart, { attempt: 2, reason: 'pickup', at });
+      // An ordinary answer has none.
+      await userTurn(repository, { runId: 'chat-run-plain' });
+      const plain = await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: 'chat-run-plain',
+        summary: { status: 'success', content: 'Plain.' },
+        clientConnected: true
+      });
+      assert.equal('resumedAfterRestart' in plain, false);
+    });
+  });
+
   it('a second turn on the same chat extends the transcript', async () => {
     await withRepository(async ({ repository }) => {
       await userTurn(repository);

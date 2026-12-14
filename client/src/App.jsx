@@ -17,6 +17,7 @@ const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHi
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
+const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -134,6 +135,7 @@ const AdminSystemResourcesPage = lazyWithRetry(
 const AdminScheduledTasksPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminScheduledTasksPage')
 );
+const AdminRunsPage = lazyWithRetry(() => import('./features/admin/pages/AdminRunsPage'));
 const AdminChatHistoryPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminChatHistoryPage')
 );
@@ -205,6 +207,8 @@ import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
 import { useScheduledTasksRouteState } from './features/tasks/hooks/useScheduledTasks';
 import { useProjectsRouteState } from './features/projects/hooks/useProjects';
+import { useActivityRouteState } from './features/activity/hooks/useMyActivity';
+
 import { useIFinderSearchRouteState } from './features/ifinder-search/useIFinderSearch';
 // Lazy load Teams features (only needed in Microsoft Teams environment)
 const TeamsWrapper = lazyWithRetry(() => import('./features/teams/TeamsWrapper'));
@@ -255,6 +259,21 @@ function ScheduledTasksRoute({ component: Component }) {
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
+    </Suspense>
+  );
+}
+
+// Activity (#3782): the viewer's own running and waiting work. Gated inside
+// the element for the same reason as ChatHistoryRoute: the feature flag and the
+// auth status only resolve inside the providers. Not for anonymous visitors and
+// not in an embed.
+function ActivityRoute() {
+  const state = useActivityRouteState();
+  if (state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <ActivityPage />
     </Suspense>
   );
 }
@@ -514,6 +533,8 @@ function App() {
             path="tasks/:taskId/edit"
             element={<ScheduledTasksRoute component={TaskEditorPage} />}
           />
+          {/* Activity — gated in the element (see ActivityRoute). */}
+          <Route path="activity" element={<ActivityRoute />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />
@@ -878,6 +899,7 @@ function App() {
               path="scheduled-tasks"
               element={<LazyAdminRoute component={AdminScheduledTasksPage} />}
             />
+            <Route path="runs" element={<LazyAdminRoute component={AdminRunsPage} />} />
             {showAdminPage('system') && (
               <Route
                 path="voice-input"

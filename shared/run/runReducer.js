@@ -733,6 +733,21 @@ export function reduceRunEvent(state, envelope) {
   if (STEER_FRAMES.has(type)) {
     return state.runs[runId] ? withRun(next, foldSteerFrame(state.runs[runId], type, data)) : next;
   }
+  // A run that waits for a place (`run/queued`) has not started: its first
+  // frame names it, and `run/started` starts it as any run.
+  if (type === SSE_V2_EVENTS.RUN_QUEUED) {
+    if (state.runs[runId]) return next;
+    const queued = {
+      ...createRunState(runId, { kind: data.kind, refs: data.refs }),
+      status: 'queued',
+      queuedAt: ts,
+      lastLifecycleAt: ts
+    };
+    return {
+      ...withRun(next, queued),
+      order: [...next.order, runId]
+    };
+  }
   const init =
     type === SSE_V2_EVENTS.RUN_STARTED
       ? {
@@ -799,6 +814,28 @@ export function reduceRunEvent(state, envelope) {
       return withRun(next, run);
 
     case SSE_V2_EVENTS.RUN_RESUMED: {
+      // Continued after a restart (`attempt`): the continued run numbers its
+      // steps again from the model call it continues and writes its text
+      // anew, so all the text shown so far is replaced by what it writes
+      // (the text of earlier steps is not sent again). The calls and their
+      // results stay; the answer is one, with one marker.
+      if (Number.isInteger(data.attempt)) {
+        const steps = Object.fromEntries(
+          Object.entries(run.steps || {}).map(([key, step]) => [key, { ...step, text: '' }])
+        );
+        run = {
+          ...run,
+          status: 'running',
+          text: '',
+          steps,
+          error: null,
+          endedAt: null,
+          finishReason: null,
+          lastLifecycleAt: ts,
+          resumedAfterRestart: { attempt: data.attempt, reason: data.reason || null, at: ts }
+        };
+        return { ...withRun(next, run), activeRunId: runId };
+      }
       const interactions = { ...run.interactions };
       const id = data.interactionId || run.pendingInteractionId;
       if (id && interactions[id] && interactions[id].status === 'pending') {

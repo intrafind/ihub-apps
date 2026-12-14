@@ -35,7 +35,7 @@ export const JOB_SEAL_INFO = 'ihub/run-job/v1';
 export const JOB_INTEGRITY = 'JOB_INTEGRITY';
 
 /** The kinds of record that are sealed. */
-export const SEALED_KINDS = Object.freeze(['head', 'epoch', 'stop']);
+export const SEALED_KINDS = Object.freeze(['head', 'epoch', 'stop', 'answer']);
 
 /** A record that does not verify. */
 export class JobIntegrityError extends Error {

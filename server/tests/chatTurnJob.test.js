@@ -53,6 +53,7 @@ import { createJobSeal } from '../services/run/jobs/jobSeal.js';
 import { Admission, AdmissionStore } from '../services/run/jobs/admission.js';
 import { RunExecutor, setRunExecutorForTests } from '../services/run/jobs/RunExecutor.js';
 import { chatJobs, logChatJobSwitches } from '../services/run/RunService.js';
+import { runsConfigSchema } from '../validators/runLimitsSchema.js';
 import logger from '../utils/logger.js';
 import { ServiceError } from '../utils/ServiceError.js';
 
@@ -385,6 +386,29 @@ test('a turn rebuilt from its stored question and snapshot asks the model what t
   assert.ok(claims[0].data.ended);
 });
 
+test('a job turn ends its journal with the answer as the chat stores it, and the answer claim names that end', async t => {
+  script(t, [
+    turn.toolCalls([{ name: 'lookup', args: { key: 'A-1' } }], { content: 'Let me look. ' }),
+    turn.text('Here it is.')
+  ]);
+  setPlatform({ chatJobs: true });
+  const request = turnRequest({ integrationScopes: { lookup: 'contracts' } });
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.stored, true);
+  await executor.idle();
+  await env.settle();
+  const { messages } = await getChatRepository().getMessages(request.chatId);
+  const stored = messages.find(message => message.role === 'assistant');
+  assert.equal(stored.content, 'Let me look. Here it is.', 'every step of the answer');
+  await env.runLog.flushRun(started.runId);
+  const events = await env.runLog.readEvents(started.runId);
+  const end = events.findLast(event => event.type === 'run/end');
+  assert.equal(end.data.status, 'completed');
+  assert.equal(end.data.answer.content, stored.content);
+  const claim = await executor.store.readAnswerClaim(started.runId);
+  assert.deepEqual([claim.recordSeq, claim.recordEpoch], [end.seq, end.epoch]);
+});
+
 test('the turn request of a stored question names the stored files and leaves the rest to the chat', () => {
   const request = turnRequestOfStored({
     recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
@@ -489,7 +513,7 @@ test('no token, key or message text is in the snapshot or in the job record', as
 
 test('the switch: off, the kill switch, a guest, a temporary chat and a program run in memory', async t => {
   assert.equal(chatJobs({ runs: { chatJobs: true } }), true);
-  assert.equal(chatJobs({ runs: {} }), false);
+  assert.equal(chatJobs({ runs: { chatJobs: false } }), false);
   const warned = [];
   const restore = logger.warn;
   logger.warn = message => warned.push(String(message?.message ?? message));
@@ -576,6 +600,63 @@ test('the switch: off, the kill switch, a guest, a temporary chat and a program 
   assert.equal(guestStarted.stored, false);
   await guestStarted.done;
   assert.deepEqual(await jobsOf(guestRequest.chatId), []);
+});
+
+test('the default: absent means on, an admin-set false is kept, the kill switch alone wins', async t => {
+  // A fresh installation names neither switch (server/defaults/config/platform.json).
+  assert.equal(chatJobs({ runs: {} }), true);
+  assert.equal(chatJobs({}), true);
+  assert.equal(chatJobs({ runs: { chatJobs: false } }), false, 'the rollback is kept');
+  const parsed = runsConfigSchema.parse({});
+  assert.equal(parsed.chatJobs, true, 'the schema default matches the resolver');
+  assert.equal(runsConfigSchema.parse({ chatJobs: false }).chatJobs, false);
+
+  // Only the kill switch: the v5.7.2 path, said at the start, and no warning
+  // about a chatJobs value nobody set.
+  const warned = [];
+  const infos = [];
+  const restoreWarn = logger.warn;
+  const restoreInfo = logger.info;
+  logger.warn = message => warned.push(String(message?.message ?? message));
+  logger.info = message => infos.push(String(message?.message ?? message));
+  t.after(() => {
+    logger.warn = restoreWarn;
+    logger.info = restoreInfo;
+  });
+  const killed = { runs: { chatOnRunService: false } };
+  assert.equal(chatJobs(killed), false);
+  assert.ok(!warned.some(line => /chatJobs is set/.test(line)), warned.join('\n'));
+  assert.deepEqual(logChatJobSwitches({ platform: killed, ledgerOn: () => true }), {
+    chatOnRunService: false,
+    chatJobs: false,
+    resumable: false
+  });
+  assert.ok(infos.some(line => /v5\.7\.2 path.*chatJobs is off/.test(line)));
+  // With the default and the ledger on, the start says that turns are stored.
+  assert.deepEqual(logChatJobSwitches({ platform: { runs: {} }, ledgerOn: () => true }), {
+    chatOnRunService: true,
+    chatJobs: true,
+    resumable: true
+  });
+  assert.ok(infos.some(line => /Chat turns run as stored jobs/.test(line)));
+
+  // A turn of a kept chat with neither switch set is a stored job; with only
+  // the kill switch set it runs on the v5.7.2 path and stores none.
+  script(t, [turn.text('Stored by default.'), turn.text('Old path.')]);
+  setPlatform({});
+  const request = turnRequest();
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.stored, true);
+  await executor.idle();
+  await env.settle();
+  assert.equal((await jobsOf(request.chatId)).length, 1);
+
+  setPlatform({ chatOnRunService: false });
+  const old = turnRequest();
+  const oldStarted = await startChatTurn(old, ctx());
+  assert.equal(oldStarted.stored, false);
+  assert.equal((await oldStarted.done).status, 'ran');
+  assert.deepEqual(await jobsOf(old.chatId), []);
 });
 
 test('with the run ledger off a job is not resumable, and the start says so', async t => {

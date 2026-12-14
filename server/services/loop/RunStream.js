@@ -297,6 +297,10 @@ export class RunStreamEmitter {
    * @param {Object} data - payload (validated)
    * @param {Object} [opts]
    * @param {string} [opts.runId] - override the run id for this envelope
+   * @param {boolean} [opts.unnumbered=false] - Leave the frame without a run frame
+   *   number (`rseq`): a frame of a run told by a process that does not produce the
+   *   run (`run/queued`). The process that later runs it numbers its frames from 1,
+   *   and a client drops a frame whose number it has seen for the run.
    * @returns {Object} the envelope
    */
   emit(type, data, opts = {}) {
@@ -319,7 +323,7 @@ export class RunStreamEmitter {
     }
     // Only frames on the installed delivery (the chat stream) are numbered per
     // run: an override is an in-process sink nobody re-attaches to.
-    if (!this._deliver) envelope.rseq = nextRseq(envelope.runId);
+    if (!this._deliver && opts.unnumbered !== true) envelope.rseq = nextRseq(envelope.runId);
     if (emitObservers.size > 0) notifyEmitObservers(envelope, this.streamId);
     // A delivery override is an in-process sink (an API response, a recorder)
     // with nothing to relay, so only the installed delivery coalesces.
@@ -697,7 +701,14 @@ export function projectLedgerEvent(ev) {
         })
       ];
     case RUN_LOG_EVENTS.RUN_RESUMED:
-      return [wrap(SSE_V2_EVENTS.RUN_RESUMED, { interactionId: d.interactionId })];
+      // A continuation after a restart says so on a re-sync too.
+      return [
+        wrap(SSE_V2_EVENTS.RUN_RESUMED, {
+          ...(d.interactionId !== undefined ? { interactionId: d.interactionId } : {}),
+          ...(Number.isInteger(d.attempt) ? { attempt: d.attempt } : {}),
+          ...(d.reason !== undefined ? { reason: d.reason } : {})
+        })
+      ];
     case RUN_LOG_EVENTS.MESSAGE_USER:
       // A message the person sent into the running answer, read at this step:
       // a re-sync says what the live stream said. A workflow answer and the

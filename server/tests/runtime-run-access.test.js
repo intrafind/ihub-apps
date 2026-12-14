@@ -204,7 +204,16 @@ describe('runAccess: the runs namespace decides', () => {
     assert.equal(own.viaAdmin, undefined, 'the run they triggered is theirs: nothing to audit');
     assert.equal(own.meta.kind, 'agent');
 
-    const foreign = await authorizeRun('agent-run-triggered-by-alice', ADMIN, { intent: 'stop' });
+    // Somebody else's run: not through the owner's stop, only through the
+    // audited admin route (`adminStop`).
+    assert.equal(
+      (await authorizeRun('agent-run-triggered-by-alice', ADMIN, { intent: 'stop' })).ok,
+      false,
+      "the owner's stop lets no admin through"
+    );
+    const foreign = await authorizeRun('agent-run-triggered-by-alice', ADMIN, {
+      intent: 'adminStop'
+    });
     assert.equal(foreign.ok, true);
     assert.equal(foreign.viaAdmin, true, 'a stop that rests on admin rights says so');
 

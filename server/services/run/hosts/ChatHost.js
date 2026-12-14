@@ -25,6 +25,7 @@
  * @module services/run/hosts/ChatHost
  */
 
+import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
 import {
   abortChatRequest,
@@ -54,15 +55,23 @@ import {
 } from '../../loop/seams/index.js';
 import { createChatChannel } from '../../chat/chatChannel.js';
 import { chatSteerSeam, createLeftover } from '../../chat/chatSteering.js';
-import { discardRunActivity, recordRunActivity } from '../../chat/runActivity.js';
+import {
+  activityOfLedger,
+  discardRunActivity,
+  recordRunActivity,
+  seedRunActivity
+} from '../../chat/runActivity.js';
 import { createPageReadGate, resolveMaxPageReads } from '../../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../../chat/turnSkillLog.js';
 import {
   admitTurnProjects,
   materializeAssistantTurn,
   normalizeAttachments,
+  settleAssistantTurn,
   settleUserTurn
 } from '../../chat/chatMaterializer.js';
+import { answerRecordOf, summaryOfAnswer } from '../../chat/chatAnswerClaim.js';
+import { HOLDER_UNKNOWN, currentHold } from '../jobs/fencing.js';
 import {
   chatTurnSeam,
   chatToolSeam,
@@ -71,7 +80,9 @@ import {
   chatApprovalOptions,
   approvalRefusalPayload
 } from '../../chat/chatSeams.js';
-import { continuationMessages, replaceToolResult } from '../../chat/chatToolApproval.js';
+import { continuationMessages } from '../../chat/chatToolApproval.js';
+import { callToRun, callWithResult } from '../../loop/loopResume.js';
+import { killPoint } from '../../../utils/killPoint.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
 import { describeChatError } from '../../chat/chatErrors.js';
 import { LLM_ERROR_CODES } from '../../loop/contracts/errors.js';
@@ -97,6 +108,22 @@ import {
 } from '../../usage/usageAttribution.js';
 import { resolveRequestPrincipal } from '../principalResolver.js';
 import { minutesToMs, resolve as resolveRunLimits } from '../limits.js';
+import {
+  RUN_AGAIN_CODES,
+  chatFileLookup,
+  finalAnswerRecord,
+  planResume,
+  planRunAgain
+} from '../jobs/resume.js';
+import { describeEndState } from '../jobs/claim.js';
+import {
+  ATTENTION_RESOLUTIONS,
+  insertBeforeQuestion,
+  unknownOutcomeMessages
+} from '../needsAttention.js';
+import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
+import { matchTool } from '../../loop/toolArgs.js';
+import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -207,13 +234,34 @@ function turnUsageAttribution(params) {
 }
 
 /**
+ * The id a call gets when it runs again: a call of its own, which a model
+ * provider takes as a tool call id (letters, digits, `_`).
+ *
+ * @returns {string}
+ */
+export function newRerunCallId() {
+  return `rerun_${crypto.randomUUID().replace(/-/g, '')}`;
+}
+
+/** What a refused "Run again" says, by the plan's code (`planRunAgain`). */
+const RUN_AGAIN_REFUSALS = Object.freeze({
+  [RUN_AGAIN_CODES.NOT_PENDING]:
+    'This run no longer waits for a choice about this action, so nothing was run again.',
+  [RUN_AGAIN_CODES.TOOL_GONE]:
+    'The app no longer offers the tool of this action, so it was not run again.'
+});
+
+/**
  * The summary of a turn refused before it started, with nothing stored.
  *
  * @param {string} runId
  * @param {Object} refusal
+ * @param {Object} [options]
+ * @param {boolean} [options.told=false] - The turn's stream was told the refusal
+ *   (`stream/error`, `run/ended`); otherwise the caller tells it
  * @returns {Object}
  */
-function refusedTurn(runId, refusal) {
+function refusedTurn(runId, refusal, { told = false } = {}) {
   return {
     runId,
     status: 'error',
@@ -221,6 +269,7 @@ function refusedTurn(runId, refusal) {
     finishReason: 'error',
     errorInfo: refusal,
     refusal,
+    refusalTold: told,
     knowledgeSources: []
   };
 }
@@ -321,37 +370,61 @@ function turnBudgets(turn) {
 }
 
 /**
+ * The question of a turn rebuilt from its journal: its last user message
+ * that is not the wrap-up nudge the loop adds (`loop/nudges.js`).
+ *
+ * @param {Array} messages
+ * @returns {Object|undefined}
+ */
+function questionOf(messages) {
+  const at = messages.findLastIndex(
+    message => message?.role === 'user' && message.content !== CONTEXT_WRAP_UP_NUDGE
+  );
+  return at >= 0 ? messages[at] : messages.at(-1);
+}
+
+/**
  * Where the turn's loop starts: a continuation of a turn that paused on an
  * approval puts the stored part of that turn in place of the decision message
- * (an approved call is run by the loop itself, `resume`, with the arguments
- * that were approved; a rejected or expired one gets its refusal as the tool
- * result), a resume after a connect (#3752) puts the stored step back (it
- * replaces nothing: it has no decision message) and runs the calls that failed
- * again through the seams, with no approval carried over.
+ * (an approved call is run by the loop itself, with the arguments that were
+ * approved; a rejected or expired one gets its refusal as the tool result), a
+ * resume after a connect (#3752) puts the stored step back (it replaces
+ * nothing: it has no decision message) and runs the calls that failed again
+ * through the seams, with no approval carried over.
  *
- * @returns {{messages: Array, resume: Object|null, startMessage: Object}}
+ * Both hand the loop the one resume shape (`services/loop/loopResume.js`):
+ * the transcript to continue and the calls in it that wait for a result.
+ *
+ * @returns {{messages: Array, resume: {messages: Array, pendingCalls: Array}|null,
+ *   startMessage: Object}}
  */
-function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
+export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, resumePlan }) {
+  // Continued after a restart: the transcript the journal holds, with the
+  // calls of the model's last answer (`services/run/jobs/resume.js`). The
+  // turn starts at its question, so a pause later in the turn keeps every
+  // step the turn made, also those before the restart.
+  if (resumePlan?.kind === 'continue') {
+    const { messages, pendingCalls } = resumePlan;
+    return {
+      messages,
+      resume: { messages, pendingCalls },
+      startMessage: questionOf(messages)
+    };
+  }
   const resume = toolApproval?.resume || null;
   let messages = llmMessages;
-  let loopResume = null;
+  let pendingCalls = null;
   if (resume?.call?.id && Array.isArray(resume.transcript) && resume.transcript.length) {
     messages = continuationMessages(llmMessages, resume.transcript, {
       question: resume.question
     });
     const toolName = String(resume.call.name || resume.call.toolId || 'tool');
+    const call = { id: resume.call.id, name: resume.call.name, args: resume.args || {} };
     if (resume.outcome === 'approved') {
-      loopResume = {
-        toolCall: {
-          id: resume.call.id,
-          type: 'function',
-          function: { name: resume.call.name, arguments: JSON.stringify(resume.args || {}) }
-        },
-        args: resume.args || {}
-      };
+      pendingCalls = [callToRun(call)];
     } else {
       const payload = approvalRefusalPayload(resume.outcome, toolName);
-      replaceToolResult(messages, resume.call.id, payload);
+      pendingCalls = [callWithResult(call, payload)];
       stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: 0,
         callId: String(resume.call.id),
@@ -367,7 +440,7 @@ function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
     messages = connectResumeMessages(llmMessages, connectResume.transcript, {
       question: connectResume.question
     });
-    loopResume = loopResumeOf(connectResume.calls);
+    pendingCalls = loopResumeOf(connectResume.calls);
     continuation = connectResume;
   }
   // The last message before what this turn's loop adds (a continuation
@@ -376,7 +449,11 @@ function loopStartOf({ llmMessages, toolApproval, connectResume, stream }) {
     messages === llmMessages
       ? llmMessages[llmMessages.length - 1]
       : messages[messages.length - continuation.transcript.length - 1];
-  return { messages, resume: loopResume, startMessage };
+  return {
+    messages,
+    resume: pendingCalls ? { messages, pendingCalls } : null,
+    startMessage
+  };
 }
 
 /**
@@ -562,6 +639,31 @@ export class ChatHost {
       return svc._yieldedTurn(turn.chatId, turn.runId);
     }
 
+    // Continued after a restart: where the journal says the run stands. A
+    // run that cannot go on ends here, before anything runs.
+    if (turn.restartResume) {
+      const stopped = await this._planRestart(turn);
+      if (stopped) return stopped;
+    }
+    // "Run again" of a call whose outcome is unknown: where the run that
+    // stopped stood, with that call under a new id. Nothing runs when that
+    // cannot be rebuilt.
+    if (turn.runAgain) {
+      const stopped = await this._planRunAgain(turn);
+      if (stopped) return stopped;
+    }
+    // A message written instead of choosing for an answer that stopped at a
+    // call whose outcome is unknown: the model is told so before the message.
+    if (
+      turn.afterAttention &&
+      !turn.runAgain &&
+      turn.resumePlan?.kind !== 'continue' &&
+      !turn.toolApproval?.resume &&
+      !turn.connectResume
+    ) {
+      await this._tellUnknownOutcome(turn);
+    }
+
     this._register(turn);
     await this._continuePausedRun(turn);
     const { stream, bound } = streamOf({ ...turn, persistence: turn.persist });
@@ -581,7 +683,7 @@ export class ChatHost {
       hasUserFileData: !!turn.userFileData
     });
 
-    if (!turn.continued) {
+    if (!turn.continued && !turn.resumeJournaled) {
       await svc._startLedgerRun({
         runId: turn.runId,
         kind: 'chat',
@@ -591,6 +693,18 @@ export class ChatHost {
         language: turn.language,
         trigger: turn.trigger
       });
+      // Picked up after a restart before its journal reached the disk: it runs
+      // from its question, and its journal says it was continued.
+      if (turn.restartResume) svc._appendResumedEvent(turn.runId, turn.restartResume);
+      // Run again: the journal names the call it repeats and the call's new id,
+      // which the evidence record links (`reruns`).
+      if (turn.runAgain?.call) {
+        svc.runLog.append(turn.runId, RUN_LOG_EVENTS.RUN_RERUN, {
+          callId: turn.runAgain.call.newCallId,
+          toolId: turn.runAgain.call.toolId,
+          of: { runId: turn.runAgain.runId, callId: turn.runAgain.call.callId }
+        });
+      }
     }
 
     // Scheduling tools resolve "tomorrow at nine" against the user's clock, so
@@ -708,7 +822,11 @@ export class ChatHost {
       promptResent = false,
       startsLeftover = false,
       claimed = false,
-      abortSignal = null
+      abortSignal = null,
+      restartResume = null,
+      runAgain = null,
+      afterAttention = null,
+      releaseOnAbort = null
     } = params;
     const headless = params.headless ?? !streaming;
     const canApproveTools = params.canApproveTools ?? !headless;
@@ -770,6 +888,13 @@ export class ChatHost {
       startsLeftover,
       claimed,
       abortSignal,
+      restartResume,
+      runAgain,
+      afterAttention,
+      releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
+      resumePlan: null,
+      resumeJournaled: false,
+      resumeEvents: null,
       app,
       model,
       llmMessages,
@@ -932,9 +1057,14 @@ export class ChatHost {
     // What the turn does — its searches, tool calls, workflow steps — is
     // stored with the answer; folding starts before the first frame.
     recordRunActivity(runId);
+    // Continued after a restart: the calls the process before made are part
+    // of what the turn did.
+    if (turn.resumeJournaled && turn.resumeEvents) seedRunActivity(runId, turn.resumeEvents);
+    turn.resumeEvents = null;
     const attachments = normalizeAttachments(persist.attachments);
     // A resume after a connect has no user message: the person sent nothing.
-    if (!persist.silent) {
+    // A run continued after a restart has its question in its journal already.
+    if (!persist.silent && !turn.resumeJournaled) {
       svc._appendUserMessageEvent({
         runId,
         messageId: turn.messageId,
@@ -1008,7 +1138,7 @@ export class ChatHost {
       if (turn.trackRequest && activeRequests.get(chatId) === turn.controller) {
         activeRequests.delete(chatId);
       }
-      return refusedTurn(runId, refusal);
+      return refusedTurn(runId, refusal, { told: true });
     }
     return null;
   }
@@ -1025,6 +1155,18 @@ export class ChatHost {
       ...(turn.model?.id ? { model: turn.model.id } : {}),
       refs: turn.refs
     });
+    // Continued after a restart: the client replaces the text the run had
+    // streamed with what the continued run writes (one marker in the chat,
+    // stored with the answer as well).
+    if (turn.restartResume) {
+      const { attempt, reason } = turn.restartResume;
+      const frame = stream.emit(SSE_V2_EVENTS.RUN_RESUMED, { attempt, reason });
+      turn.resumedAfterRestart = {
+        attempt,
+        reason: reason || null,
+        at: frame?.ts || new Date().toISOString()
+      };
+    }
     // Which projects this turn reached, and whether each was loaded in full
     // or left to the knowledge tools (#1036): on the stream for the badge and
     // on the ledger so a re-sync and the stored answer carry it too.
@@ -1086,7 +1228,9 @@ export class ChatHost {
     // context does not describe.
     // A continued transcript's first count holds the tool calls and results of
     // before the pause, which no later turn resends: no next turn starts from it.
-    const continuesTranscript = Boolean(turn.toolApproval?.resume || turn.connectResume);
+    const continuesTranscript = Boolean(
+      turn.toolApproval?.resume || turn.connectResume || turn.resumePlan?.kind === 'continue'
+    );
     const contextTracker = createContextTracker(turn.model, {
       prior: continuesTranscript ? null : turn.priorContext,
       resent: turn.promptResent && !continuesTranscript
@@ -1378,12 +1522,13 @@ export class ChatHost {
       meta: { stream: turn.stream },
       seams,
       channel: parts.channel,
-      executeTool: (call, { toolId, toolDef, args, info, signal }) =>
+      executeTool: (call, { toolId, toolDef, args, info, signal, idempotencyKey }) =>
         svc.toolRunner.execute(call, {
           toolId,
           toolDef,
           args,
           signal,
+          idempotencyKey,
           toolContext: this._toolContext(turn, parts, info)
         })
     });
@@ -1423,6 +1568,8 @@ export class ChatHost {
         basis: carriedBasis({ prior, result })
       });
       if (stored) {
+        // The approval is kept with the chat; the card is not shown yet.
+        killPoint('approval-pause');
         stream.emit(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: result.pendingInteraction });
       } else {
         const notStored = {
@@ -1471,6 +1618,9 @@ export class ChatHost {
   async _closeTurn(turn, result, parts) {
     const svc = this.svc;
     const { persist, chatId, runId, model } = turn;
+    // Stopped for a shutdown, and the job is put back for the next process:
+    // no answer is stored and the run does not end; it continues there.
+    if (turn.controller.signal.aborted && turn.releaseOnAbort?.()) return this._released(turn);
     const held = holdTerminalFrames(turn.stream);
     const prior = turn.toolApproval?.resume?.basis || turn.connectResume?.basis || null;
     const outcome = await this._finishTurn({
@@ -1493,6 +1643,7 @@ export class ChatHost {
       // What the turn this one continues had used (an approval paused it).
       priorBasis: prior,
       contextTracker: parts.contextTracker,
+      resumedAfterRestart: turn.resumedAfterRestart || null,
       signal: turn.controller.signal,
       structured: parts.outputSeam
         ? {
@@ -1518,9 +1669,21 @@ export class ChatHost {
     // The reverse window — a released document while the ledger has not
     // ended — costs nothing: a document that is not `running` is never
     // reattached to in the first place.
+    //
+    // A turn that runs as a job checks its hold first (`run/jobs/fencing.js`):
+    // a holder that was taken over still ends its journal (a late record) but
+    // leaves the run's summary to the new holder (`RunLog.append`). Its end
+    // carries the answer as the chat stores it: the record an answer claim
+    // names, so every writer of the answer stores the same content
+    // (`chatAnswerClaim.js`).
+    const hold = currentHold();
+    if (hold) await hold.check('runEnd').catch(() => {});
     svc._endLedgerRun(runId, {
       status: outcome.status,
       finishReason: outcome.finishReason,
+      ...(hold && outcome.status === 'completed' && typeof outcome.content === 'string'
+        ? { answer: answerRecordOf(outcome) }
+        : {}),
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,
       error: outcome.errorInfo || outcome.error || undefined,
@@ -1579,6 +1742,296 @@ export class ChatHost {
   }
 
   /**
+   * A turn stopped for a shutdown whose job is put back: what it streamed of
+   * the step it was in is dropped by the client when the run continues
+   * (`run/resumed`), its journal stays open, and nothing is stored.
+   *
+   * @private
+   */
+  _released(turn) {
+    discardRunActivity(turn.runId);
+    logger.info('Chat turn put back for the next server process', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId
+    });
+    return {
+      runId: turn.runId,
+      status: 'released',
+      released: true,
+      content: '',
+      finishReason: 'released',
+      knowledgeSources: []
+    };
+  }
+
+  /**
+   * Where a run continued after a restart stands (`services/run/jobs/resume.js`):
+   * the ledger run is taken over here (`run/resumed` with the attempt), and the
+   * transcript and the calls of the model's last answer are read from its
+   * journal. A run whose journal ended, whose transcript cannot be rebuilt
+   * unchanged, or whose last answer has a call that may have changed
+   * something without a result, ends here with the reason; nothing runs.
+   *
+   * @private
+   * @returns {Promise<Object|null>} The turn's result when it ends here
+   */
+  async _planRestart(turn) {
+    const svc = this.svc;
+    const { attempt, reason = 'pickup', fileScopes = [] } = turn.restartResume;
+    const adopted =
+      typeof svc.runLog.resumeAfterRestart === 'function'
+        ? await svc.runLog.resumeAfterRestart(turn.runId, { attempt, reason })
+        : null;
+    // No journal of it: it had not started; it runs from its question.
+    if (!adopted) {
+      turn.resumePlan = { kind: 'fresh' };
+      return null;
+    }
+    // What the run did before the restart: stored with its answer.
+    turn.resumeEvents = adopted.events;
+    if (adopted.ended) {
+      // The journal ended with an answer the chat does not hold yet (its
+      // holder stopped, or was taken over, before it stored it): nothing is
+      // left to ask the model, the answer is stored (`chatAnswerClaim.js`).
+      const answer = finalAnswerRecord(adopted.events);
+      if (answer) return this._resumeAnswered(turn, answer);
+      return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
+    }
+    turn.resumeJournaled = true;
+    const plan = await planResume({
+      events: adopted.events,
+      files: chatFileLookup({
+        scopes: [{ type: 'chat', id: turn.chatId }, ...fileScopes]
+      }),
+      toolOf: name =>
+        matchTool(name, turn.loopTools) || matchTool(name, turn.toolSearch?.deferred || []),
+      readSpill: ref => svc.runLog.readSpill(turn.runId, ref)
+    });
+    turn.resumePlan = plan;
+    if (plan.kind === 'stop' || plan.kind === 'ended') {
+      return this._resumeStopped(turn, plan, { ledger: true });
+    }
+    return null;
+  }
+
+  /**
+   * Where "Run again" starts (`services/run/jobs/resume.js`, `planRunAgain`):
+   * the transcript of the run that stopped, read from its journal and checked,
+   * with the call whose outcome is unknown under a new id. The new run offers
+   * its own tools, so the call is judged and approved as this run offers it.
+   * A plan that cannot be made refuses the turn with its code; nothing runs
+   * and nothing is stored.
+   *
+   * @private
+   * @returns {Promise<Object|null>} The turn's result when it ends here
+   */
+  async _planRunAgain(turn) {
+    const svc = this.svc;
+    const { runId, callId, fileScopes = [] } = turn.runAgain;
+    const events = await svc.runLog.readEvents(runId);
+    const plan = await planRunAgain({
+      events,
+      files: chatFileLookup({
+        scopes: [{ type: 'chat', id: turn.chatId }, ...fileScopes]
+      }),
+      toolOf: name =>
+        matchTool(name, turn.loopTools) || matchTool(name, turn.toolSearch?.deferred || []),
+      readSpill: ref => svc.runLog.readSpill(runId, ref),
+      callId,
+      newCallId: newRerunCallId()
+    });
+    if (plan.kind !== 'continue') {
+      const code = plan.code || RUN_AGAIN_CODES.NOT_PENDING;
+      logger.warn('A run could not be run again', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        code
+      });
+      return refusedTurn(turn.runId, {
+        status: 409,
+        code: 'RUN_AGAIN_NOT_AVAILABLE',
+        message: RUN_AGAIN_REFUSALS[code] || describeEndState(code),
+        details: { reason: code }
+      });
+    }
+    turn.runAgain = { ...turn.runAgain, call: plan.call };
+    turn.resumePlan = {
+      kind: 'continue',
+      messages: plan.messages,
+      pendingCalls: plan.pendingCalls
+    };
+    logger.info('A call whose outcome was unknown runs again', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId,
+      of: runId,
+      toolId: plan.call.toolId
+    });
+    return null;
+  }
+
+  /**
+   * The person wrote a message in a chat whose previous answer stopped at a
+   * call whose outcome is unknown (`needsAttention.js`, `afterAttentionOf`).
+   * The model gets that call, as the run recorded it, and a tool result that
+   * says the outcome is unknown, right before the new message; nothing is
+   * repeated. The choice the answer waited for is resolved as `continued`,
+   * so the card no longer offers "Run again" on a transcript that went on.
+   *
+   * A call that a "Run again" repeated already is not told again (its new
+   * answer is in the history). The journal of the run is read for the call's
+   * name and arguments; without it the model gets the same in words.
+   *
+   * @private
+   * @returns {Promise<void>}
+   */
+  async _tellUnknownOutcome(turn) {
+    const svc = this.svc;
+    const { runId, needs } = turn.afterAttention;
+    const summaries = svc.runSummaries || getRunSummaryRepository();
+    let attention = null;
+    try {
+      attention = (await summaries.get(runId))?.attention ?? null;
+    } catch (error) {
+      logger.warn('The summary of a run that stopped could not be read', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId,
+        error: error.message
+      });
+    }
+    if (attention?.resolution === ATTENTION_RESOLUTIONS.RERUN) return;
+    const events = await Promise.resolve(svc.runLog.readEvents?.(runId) ?? []).catch(() => []);
+    const told = unknownOutcomeMessages({
+      events,
+      needs,
+      toolOf: name => matchTool(name, turn.loopTools)
+    });
+    insertBeforeQuestion(turn.llmMessages, told);
+    if (!attention || attention.resolution) return;
+    try {
+      await summaries.changeAttention(runId, current =>
+        current && !current.resolution
+          ? {
+              ...current,
+              resolution: ATTENTION_RESOLUTIONS.CONTINUED,
+              resolvedAt: new Date().toISOString()
+            }
+          : undefined
+      );
+    } catch (error) {
+      logger.warn('A message after a run that needs attention was not noted on the run', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId,
+        error: error.message
+      });
+    }
+  }
+
+  /**
+   * A run that cannot continue after a restart: its journal ends with the
+   * reason, and the turn ends as refused with it (the job's host stores the
+   * answer that says so).
+   *
+   * @private
+   */
+  async _resumeStopped(turn, plan, { ledger }) {
+    const code = plan.code || 'INTERRUPTED';
+    const message = describeEndState(code);
+    logger.warn('A run could not continue after a restart', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId,
+      code
+    });
+    const needs = Array.isArray(plan.needs) && plan.needs.length > 0 ? plan.needs : null;
+    if (ledger) {
+      this.svc._endLedgerRun(turn.runId, {
+        status: 'error',
+        finishReason: 'error',
+        error: { code, message },
+        // A call whose outcome is unknown: the run needs its owner, who may
+        // run it again or leave it as is (`services/run/needsAttention.js`).
+        ...(needs ? { attention: { code, needs } } : {}),
+        startedAt: turn.startedAt
+      });
+    }
+    // The question was stored by the attempt before: it gets the answer that
+    // says why the run did not go on, and the chat is released.
+    if (turn.persist?.repository && turn.chatId) {
+      try {
+        await settleAssistantTurn({
+          repository: turn.persist.repository,
+          chatId: turn.chatId,
+          runId: turn.runId,
+          // The chat names a plain interruption as every interrupted answer.
+          summary: {
+            status: 'error',
+            content: '',
+            errorInfo: {
+              code: code === 'INTERRUPTED' ? 'RUN_INTERRUPTED' : code,
+              message,
+              // The answer says what the run needs (ids only): the chat draws the
+              // card for it from the run (`GET /api/runs/{runId}`).
+              ...(needs ? { needs } : {})
+            },
+            // The calls made before the restart (the one whose outcome is not
+            // known among them): nothing recorded this turn in this process.
+            activity: activityOfLedger(turn.runId, turn.resumeEvents) || undefined
+          },
+          clientConnected: hasChatClient(turn.chatId),
+          onlyIfUnanswered: true,
+          runLog: this.svc.runLog
+        });
+      } catch (error) {
+        logger.warn('The answer of a run that could not continue was not stored', {
+          component: COMPONENT,
+          chatId: turn.chatId,
+          runId: turn.runId,
+          error: error.message
+        });
+      }
+    }
+    return refusedTurn(turn.runId, {
+      code,
+      message,
+      ...(Array.isArray(plan.needs) ? { needs: plan.needs } : {})
+    });
+  }
+
+  /**
+   * A run continued after a restart or a takeover whose journal ended with an
+   * answer: that answer is stored (the content of the record the answer claim
+   * names, `chatAnswerClaim.js`) and the turn ends as completed. Nothing runs.
+   *
+   * @private
+   */
+  async _resumeAnswered(turn, record) {
+    logger.info('A run continued after its answer was recorded; the answer is stored', {
+      component: COMPONENT,
+      chatId: turn.chatId,
+      runId: turn.runId
+    });
+    // Its text, sources and provenance, as the holder that wrote it stored them.
+    const summary = summaryOfAnswer(record);
+    if (turn.persist?.repository && turn.chatId) {
+      await settleAssistantTurn({
+        repository: turn.persist.repository,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        summary,
+        clientConnected: hasChatClient(turn.chatId),
+        onlyIfUnanswered: true,
+        runLog: this.svc.runLog
+      });
+    }
+    return { runId: turn.runId, ...summary };
+  }
+
+  /**
    * The bug path: the loop never throws for model or tool failures.
    *
    * @private
@@ -1599,8 +2052,13 @@ export class ChatHost {
     const internal = { code: 'INTERNAL_ERROR', message: error.message || 'Internal error' };
     // `_finishTurn` never ran, so nothing else releases the chat: without
     // this it stays `running` with a live `activeRunId` forever.
+    // Whether this process still holds the run could not be read
+    // (`HolderUnknownError`): nothing is stored on an unknown hold. The chat
+    // stays the run's; the holder that continues it, or its resume, stores
+    // the answer the journal holds (`_resumeAnswered`) or ends it.
+    const holderUnknown = error?.code === HOLDER_UNKNOWN;
     try {
-      if (persist) {
+      if (persist && !holderUnknown) {
         await materializeAssistantTurn({
           repository: persist.repository,
           chatId,
@@ -1672,7 +2130,8 @@ export class ChatHost {
     generatedImages = [],
     knowledgeScope = null,
     priorBasis = null,
-    contextTracker = null
+    contextTracker = null,
+    resumedAfterRestart = null
   }) {
     const svc = this.svc;
     // A continuation after an approval starts a new loop run: what the turn used
@@ -1705,7 +2164,9 @@ export class ChatHost {
       generatedFiles,
       // Everything the turn found — web pages, documents, records — and the
       // passages they back, which the sources panel draws again on reopen.
-      sources: result.sources || null
+      sources: result.sources || null,
+      // Continued after a server restart: the marker the answer keeps.
+      ...(resumedAfterRestart ? { resumedAfterRestart } : {})
       // `knowledgeSources` is set by the branches that name the answer's
       // sources on `run/ended` — the ledger records the summary's list, so it
       // must be exactly what the stream reported.

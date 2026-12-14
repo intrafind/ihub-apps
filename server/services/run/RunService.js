@@ -130,7 +130,8 @@ let chatJobsOffLogged = false;
 
 /**
  * Whether the turn of a kept chat runs as a stored job that outlives its
- * request (#3777): the platform switch `platform.runs.chatJobs` (default off).
+ * request (#3777): the platform switch `platform.runs.chatJobs`. Absent means
+ * on; only an explicit `false` turns it off, so a value an admin set is kept.
  * The kill switch wins: with `chatOnRunService: false` this is false, so the
  * rollback always lands on the tested v5.7.2 chat path, and that is logged
  * once. Off, a turn runs as an in-memory job of the process that took the
@@ -141,6 +142,7 @@ let chatJobsOffLogged = false;
  */
 export function chatJobs(platform = configCache.getPlatform?.()) {
   if (!chatOnRunService(platform)) {
+    // Said only when an admin set it: the default needs no warning.
     if (platform?.runs?.chatJobs === true && !chatJobsOffLogged) {
       chatJobsOffLogged = true;
       logger.warn(
@@ -150,7 +152,7 @@ export function chatJobs(platform = configCache.getPlatform?.()) {
     }
     return false;
   }
-  return platform?.runs?.chatJobs === true;
+  return platform?.runs?.chatJobs !== false;
 }
 
 /**
@@ -656,12 +658,13 @@ export class RunService {
           // Seams read the run's context here; it is frozen.
           meta: { run },
           seams,
-          executeTool: (call, { toolId, toolDef, args, signal }) =>
+          executeTool: (call, { toolId, toolDef, args, signal, idempotencyKey }) =>
             svc.toolRunner.execute(call, {
               toolId,
               toolDef,
               args,
               signal,
+              idempotencyKey,
               toolContext: {
                 origin,
                 // The approval seam above refuses a gated call: nobody can approve here.
@@ -838,12 +841,13 @@ export class RunService {
             meta: { ...host.meta, run },
             seams,
             channel: host.channel ?? null,
-            executeTool: (call, { toolId, toolDef, args, info, signal }) =>
+            executeTool: (call, { toolId, toolDef, args, info, signal, idempotencyKey }) =>
               svc.toolRunner.execute(call, {
                 toolId,
                 toolDef,
                 args,
                 signal,
+                idempotencyKey,
                 toolContext: { ...host.toolContext(info), origin: spec.caller || 'chat', run }
               })
           })

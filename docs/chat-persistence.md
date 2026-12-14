@@ -858,7 +858,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 
 | Method & path            | Purpose                                                                    |
 | ------------------------ | -------------------------------------------------------------------------- |
-| `GET /api/chats`         | The caller's kept chats, most recent activity first. `?limit` (default 30, max 100) and `?cursor` |
+| `GET /api/chats`         | The caller's kept chats, most recent activity first, each with `activeRun` (see [Where a run stands](#where-a-run-stands)). `?limit` (default 30, max 100) and `?cursor` |
 | `GET /api/chats/:chatId` | `{ chat, messages, version }` — the transcript, and clears `hasUnseenActivity`. With the feature `steering` on also `pending` and `maySteer`, see [Messages for the running answer](#messages-for-the-running-answer) |
 | `GET /api/chats/:chatId/artifacts` | What this chat's turns produced, newest first, as descriptors |
 | `GET /api/chats/:chatId/artifacts/:artifactId` | The bytes of one artifact, as its own media type |
@@ -867,7 +867,7 @@ with the other public API prefixes (500 requests/minute/IP by default).
 | `DELETE /api/chats/:chatId` | Erase the chat, its transcript and its runs                             |
 | `POST /api/chats/:chatId/messages` | Send one message and start its turn; see [Sending a message](#sending-a-message) |
 
-`GET /api/chats` returns the chat documents exactly as stored. App name, colour
+`GET /api/chats` returns the chat documents as stored, plus `activeRun`. App name, colour
 and icon are joined on the client from the apps list it already holds, so the
 endpoint stays independent of app configuration.
 
@@ -909,8 +909,14 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   (problem+json, `details.runId` names the run); so does a message while an
   answer the app chat POST started without a claim is written. **Stop**
   (`POST /api/apps/:appId/chat/:chatId/stop`) also ends a run that waits.
+- **`onBusy`** in the body says what to do with a message to a chat that has a
+  run, instead of `CHAT_BUSY` (see [What a busy chat does with a
+  message](#what-a-busy-chat-does-with-a-message)). A chat that has no run
+  starts the message's turn, whatever `onBusy` says.
+- A stored run that waits for its place is told on the chat's stream as
+  `run/queued`; `run/started` follows when a server process starts it.
 - The app chat POST keeps its contract instead: a second message replaces the
-  running answer. With `platform.runs.chatJobs` off (the default, and always
+  running answer. With `platform.runs.chatJobs` off (set by an admin, and always
   with `chatOnRunService: false`) it does so as in v5.7.2: the new turn starts
   at once and the running one is stopped. With the switch on it stops the
   running answer, waits until it has ended (up to 15 seconds) and then starts
@@ -924,6 +930,71 @@ instead of `messages`, the app as `appId`, and optionally the sender's
   `429 RUN_QUEUE_FULL` when the caller has as many runs waiting and running as
   `platform.runs.maxQueuedPerUser` allows (see
   [Usage Limits](usage-limits.md#run-limits)).
+
+### What a busy chat does with a message
+
+| `onBusy` | What happens | Answer |
+| -------- | ------------ | ------ |
+| (none) | Nothing; the message is not stored | `409 CHAT_BUSY`, `details.runId` |
+| `steer` | The message goes into the running answer and is read at its next step, as a message sent with `POST /api/runs/{runId}/human-events` (`kind: 'steer'`, see [Messages for the running answer](#messages-for-the-running-answer)) | `202 { runId, id, effect }` |
+| `queue` | The message is held on the run and sent as the next message once the answer has ended (`mode: 'afterwards'`); it can be removed with `DELETE /api/runs/{runId}/human-events/{id}`, and with the preview feature `steering` on it is listed in the chat's `pending[]` (see [Messages for the running answer](#messages-for-the-running-answer)) | `202 { runId, id, effect }` |
+| `supersede` | The running answer is stopped; the message's turn starts once it has ended (up to 15 seconds), as with the app chat POST | as any new turn |
+
+- With `steer` and `queue` no run starts and the chat's run claim is not
+  touched: `runId` and `Location` name the run that took the message, `id` is
+  the message's id. Only a message of text goes into a running answer: one
+  that carries files, pictures or other parts, that replaces an earlier
+  message, or whose body carries more than `appId`, `message`, `onBusy`,
+  `clientTimezone` and `language` (documents, skills, projects, a model or
+  another turn setting, which a running answer cannot take) answers
+  `409 CHAT_BUSY`, and so does a message to a stored run that waits for its
+  place (no answer runs yet to read it). Nothing is recorded on the run for a
+  message it did not take. While the answer waits for an approval the answer
+  is `409 RUN_NOT_ACTIVE`. Each message the route hands on to a running
+  answer counts towards the 30 messages a minute a person may send into
+  running answers, together with the steers of
+  `POST /api/runs/{runId}/human-events` (`429 RATE_LIMITED`), also one the
+  answer ended before taking it (`409 CHAT_BUSY`). A message that starts a
+  turn, whatever its `onBusy`, and one refused before it is handed on (more
+  than text, a stored run that waits for its place, `409 RUN_NOT_ACTIVE`) do
+  not count.
+- `supersede` goes through the chat's run claim with `platform.runs.chatJobs`
+  on and off: of two messages that supersede at the same moment, one starts
+  its turn and the other answers `409 CHAT_BUSY` (a run whose claim was taken
+  after a message was sent is never stopped by it). A turn of the app chat
+  POST that holds the chat without a claim (switch off) is stopped in the same
+  way; a chat id that cannot be claimed has no claim to tell two such messages
+  apart.
+- The web client sends every message through this route with
+  `onBusy: 'supersede'` when the server offers it (`chats.messagesRoute` in
+  `GET /api/configs/platform`, false while `platform.runs.chatOnRunService` is
+  false), so it behaves as with the app chat POST. The Office add-in and the
+  browser extension stay on the app chat POST.
+
+### Where a run stands
+
+`GET /api/runs/{runId}` answers, besides the run's record, where it stands:
+
+| Field | Meaning |
+| ----- | ------- |
+| `state` | `queued`, `running`, `waiting`, `done`, `failed`, `cancelled`, or `needs_attention`: the run ended at a call whose outcome is unknown and its owner has not chosen yet ([Background Runs](background-runs.md)). Otherwise the stored run's own state, or, for any other run, what its ledger says. A stored run that paused for an approval or a question is `waiting` (`endReason: 'PAUSED'`), and `running` again while the answer to it continues the run, with `platform.runs.chatJobs` on and off alike |
+| `attempt` | How often the stored run was started (0 while it waits for its first start); 1 for any other run |
+| `parentRunId` | The run that started this one, or `null` |
+| `needs` | What the stored run waits for before it can go on (empty otherwise) |
+| `endReason` | Why it ended, as a code (`DONE`, `PAUSED`, `ABORTED`, `SUPERSEDED`, `CANCELLED`, `INTERRUPTED`, `UNKNOWN_OUTCOME`, …), or `null` while it has not |
+| `stalled` | Present (`true`) only for a running stored run whose process missed two signs of life (`2 × platform.runs.heartbeatMs`); another process continues it after `takeoverMs` ([Background Runs](background-runs.md#a-server-process-that-stops-responding)) |
+| `cancelRequested` | Present (`true`) only when a stop was requested for a stored run that has not ended yet |
+| `attention` | Only for a run that stopped at a call whose outcome is unknown: one card per call, worded by the server (`code`, `labelKey`, `params`, `text`, `inFlight { toolTitle, target, at, args }`, `expectedAction`, `actions[]`, `resolution`). `args` as recorded for the owner, redacted for anyone else; `actions` for the owner only ([Background Runs](background-runs.md)) |
+
+A stored chat run that waits for its place has no ledger yet: it is read
+through its job by the chat's owner and an admin, as its run will be, with
+`state: 'queued'`. A project member who may read the chat may not read its
+run.
+
+Each chat of `GET /api/chats` carries `activeRun`: `{ runId, state }` of the
+run the chat has (read from its run claim and the stored run), or `null`. A
+chat that runs a turn of the app chat POST without a claim names that run as
+`running`, also when the chat still has the ended claim of an earlier turn.
 
 ### How a turn runs
 
@@ -946,10 +1017,11 @@ Both chat routes start a turn the same way (the app chat POST with
    the claim. The first message of a new chat that is refused leaves no claim
    behind.
 3. **The run.**
-   - With `platform.runs.chatJobs` off (the default), the turn runs as an
-     **in-memory run** of the server process that took the request, as before:
+   - With `platform.runs.chatJobs` off (the rollback; the default is on), the
+     turn runs as an **in-memory run** of the server process that took the
+     request, as in v5.7.2:
      nothing is stored for it beyond the claim, and it ends with that process.
-   - With `platform.runs.chatJobs` on, the turn of a **kept chat** is a **stored
+   - With `platform.runs.chatJobs` on (the default), the turn of a **kept chat** is a **stored
      run** (`run-jobs`, kind `chat`, recipe `{ source: 'app', appId, chatId,
      messageId }`, ids only). The message is stored first, together with a
      **turn snapshot** (`turn` on the stored message: the model, style, output
@@ -971,9 +1043,15 @@ Both chat routes start a turn the same way (the app chat POST with
      MCP App views reported, and an app that offers a legacy `workflow_*`
      tool. The OpenAI-compatible API, MCP and A2A never start stored chat runs.
    - A stored run is resumable only while the run ledger records
-     (`RunLog.isEnabled()`); the server says so at start. Resuming a turn after
-     a restart is not part of this version: a turn interrupted by a restart
-     ends as before.
+     (`RunLog.isEnabled()`); the server says so at start. A resumable turn
+     interrupted by a restart **continues** in the next server process, from
+     its journal: the chat shows one answer, with a "Continued at {time}
+     after the server restarted" marker (stored with the answer, so it shows
+     after a reload too), and an action that may have changed something and
+     was in flight is never repeated (the turn ends and says so). See
+     [Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart).
+     At a shutdown the turn is put back for the next process instead of
+     ending.
 
 The switch rules are in [Platform configuration](platform.md#run-limits-and-switches).
 
@@ -1173,7 +1251,8 @@ Every removal is the same cascade `DELETE /api/chats/:id` performs, ledger runs
 and the chat's [evidence records](chat-evidence.md) included. Evidence of runs
 without a chat (`/v1` completions) older than `retentionDays` is removed every
 hour, also while the history is off. No rule removes a chat a turn is still producing into, here or on
-another worker; one a restart left `running` with nothing behind it expires as
+another worker, nor one whose stored run is not final (also while it waits to be
+picked up after a restart); one a restart left `running` with nothing behind it expires as
 usual. The rule is judged again under the chat's lock right before the delete,
 so a chat kept, written to or started since the scan stays. The sweep runs once at startup — so a misconfigured retention shows up
 in the log at boot rather than later — then every hour, on the cluster
@@ -1187,13 +1266,20 @@ Temporary chats keep expiring either way.
 
 ## Operational notes and limits
 
-- **A restart mid-turn interrupts the turn.** A durable run lives in the worker
+- **A restart mid-turn.** A turn that runs as a resumable stored run (a
+  scheduled run, a chat turn with `platform.runs.chatJobs` on, the default) continues after
+  the restart ([Run Ledger, Resume after a restart](run-ledger.md#resume-after-a-restart));
+  while it waits to be picked up or runs, the chat is neither settled here nor
+  removed by the retention sweep, and if it cannot continue, the run's own
+  host stores the answer with the reason. Any other turn lives in the worker
   that started it. If the process goes away before the turn finishes, nothing
   writes its answer, and the chat stays `status: 'running'` with an
-  `activeRunId` no process holds. There is no resume. Listing or opening such a
-  chat settles it (`services/chat/chatRecovery.js`): it stores an answer with
-  the error `RUN_INTERRUPTED` and whatever the run's ledger still knows of what
-  it did — the tool calls and what they found; the live-only frames such as
+  `activeRunId` no process holds. Listing or opening such a chat settles it
+  (`services/chat/chatRecovery.js`): when the run's journal ended with a
+  completed answer (the process recorded it, then could not store it), that
+  answer is stored; otherwise it stores an answer with the error
+  `RUN_INTERRUPTED`, in both cases with whatever the run's ledger still knows
+  of what it did — the tool calls and what they found; the live-only frames such as
   workflow steps are not in the ledger — appends the missing `run/end` to the
   ledger, and releases the chat. An `@workflow` turn is closed by what its
   execution says: one paused at a human checkpoint is still continued from its
@@ -1231,7 +1317,7 @@ Temporary chats keep expiring either way.
   the browser sets no overall time limit on that connection, only a limit of
   60 seconds without data (the server sends a heartbeat every 30).
 - **One in-flight turn per chat, still.** With `platform.runs.chatJobs` off
-  (the default) starting a turn on the app chat POST of a chat that is already
+  (the rollback) starting a turn on the app chat POST of a chat that is already
   producing aborts the first one. Two tabs on the same chat cannot corrupt the
   stored transcript, but they can cut each other off. The aborted turn's
   partial answer is stored next to the question it was answering rather than
