@@ -42,6 +42,12 @@ import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
 import { buildReport, reportResult } from './report.js';
+import {
+  childApprovalSeam,
+  childQuestionSeam,
+  childSurfaceOf,
+  endChildInParentChat
+} from './childInteractions.js';
 import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
 
 export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
@@ -124,8 +130,32 @@ function callOf(run, idempotencyKey) {
   return key.startsWith(prefix) ? key.slice(prefix.length) : key || null;
 }
 
-/** The host of a child: headless, and it keeps how the loop ended. */
+/**
+ * The host of a child. It keeps how the loop ended. With a surface (the
+ * parent's chat, while the parent's answer streams there) its approvals and
+ * questions go to the person in that chat (`childInteractions.js`); without
+ * one nobody can answer it, as a headless run.
+ */
 export class ChildHost extends HeadlessHost {
+  /**
+   * @param {Object} [options]
+   * @param {Object|null} [options.surface] - from `childSurfaceOf`
+   */
+  constructor({ surface = null, ...rest } = {}) {
+    super(rest);
+    this.surface = surface;
+    if (surface) this.interactions = 'parent';
+  }
+
+  /** The approval and question seams of a child that asks in its parent's chat. */
+  gates({ app, platform }) {
+    if (!this.surface) return {};
+    return {
+      approvalGate: childApprovalSeam({ surface: this.surface, app, platform }),
+      questionGate: childQuestionSeam({ surface: this.surface })
+    };
+  }
+
   completed(params) {
     return {
       ...super.completed(params),
@@ -383,6 +413,17 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     );
   }
 
+  // While it waits for the person, the child does not count as working.
+  const slot = {
+    release() {
+      const left = workingCount(principalId) - 1;
+      if (left > 0) working.set(principalId, left);
+      else working.delete(principalId);
+    },
+    take() {
+      working.set(principalId, workingCount(principalId) + 1);
+    }
+  };
   return runChild({
     run,
     app,
@@ -393,6 +434,7 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     childRunId,
     limits,
     allowance,
+    slot,
     signal: options.signal,
     runService: deps.runService
   }).finally(release);
@@ -409,6 +451,7 @@ async function runChild({
   childRunId,
   limits,
   allowance,
+  slot = null,
   signal,
   runService
 }) {
@@ -429,6 +472,18 @@ async function runChild({
     runId: childRunId,
     parentRunId: run.runId,
     files: files.length
+  });
+  // The child's cards go to the parent chat while the parent's answer streams there.
+  const surface = childSurfaceOf({
+    parent: run,
+    chatId: params.chatId,
+    childRunId,
+    title,
+    app,
+    language: params.language,
+    signal,
+    onWaitStart: slot?.release,
+    onWaitEnd: slot?.take
   });
   let outcome;
   try {
@@ -452,12 +507,16 @@ async function runChild({
         },
         signal
       },
-      new ChildHost()
+      new ChildHost({ surface })
     );
   } catch (error) {
     outcome = { status: 'error', error: { message: error.message } };
   }
   if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  endChildInParentChat(surface, {
+    status: outcome?.aborted ? 'aborted' : outcome?.status === 'ok' ? 'completed' : 'error',
+    finishReason: outcome?.finishReason || (outcome?.status === 'ok' ? 'stop' : 'error')
+  });
   if (outcome?.error?.code === DELEGATION_CODES.DEPTH_EXCEEDED) {
     return refusal(
       DELEGATION_CODES.DEPTH_EXCEEDED,

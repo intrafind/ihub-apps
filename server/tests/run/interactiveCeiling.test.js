@@ -22,6 +22,7 @@ import configCache from '../../configCache.js';
 import { activeRequests } from '../../sse.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { turnRunSpec } from '../../services/run/RunService.js';
+import { suspendRunClocks } from '../../services/loop/runClock.js';
 import { requestRunContext, scheduledRunContext } from '../../services/run/principalResolver.js';
 
 const MINUTE = 60_000;
@@ -50,11 +51,13 @@ function harness() {
   let loopStarted = false;
   let loopSignal = null;
   let loopBudgets = null;
+  let loopRunId = null;
   const service = new ChatService({
     agentLoop: {
       run: request => {
         loopStarted = true;
         loopSignal = request.signal;
+        loopRunId = request.runId;
         loopBudgets = request.policies?.budgets ?? request.budgets;
         return new Promise(resolve => {
           const finish = () =>
@@ -100,7 +103,8 @@ function harness() {
     ended,
     started: () => loopStarted,
     signal: () => loopSignal,
-    budgets: () => loopBudgets
+    budgets: () => loopBudgets,
+    runId: () => loopRunId
   };
 }
 
@@ -203,6 +207,35 @@ describe('the time limit of an answer a person waits for', () => {
       assert.equal(h.ended.length, 1);
       assert.equal(h.ended[0].status, 'aborted');
       assert.equal(h.ended[0].cause.kind, 'time_limit');
+    } finally {
+      activeRequests.delete(chatId);
+    }
+  });
+
+  it('stands still while a sub-agent of the turn waits for the person', async () => {
+    const h = harness();
+    const chatId = 'chat-ceiling-paused';
+    try {
+      const turn = startTurn(h, { chatId });
+      await settle();
+      assert.ok(h.runId(), 'the loop knows its run');
+
+      mock.timers.tick(50 * MINUTE);
+      // A sub-agent asks in this chat (`childInteractions.js`): 30 minutes pass.
+      const resume = suspendRunClocks([h.runId()]);
+      mock.timers.tick(30 * MINUTE);
+      await settle();
+      assert.equal(h.signal().aborted, false, 'the wait does not count');
+
+      resume();
+      mock.timers.tick(10 * MINUTE - 1);
+      await settle();
+      assert.equal(h.signal().aborted, false, 'the 10 minutes left are still there');
+      mock.timers.tick(1);
+      await settle();
+      assert.equal(h.signal().aborted, true, 'stopped once they are used');
+      const result = await turn;
+      assert.equal(result.abortCause.kind, 'time_limit');
     } finally {
       activeRequests.delete(chatId);
     }

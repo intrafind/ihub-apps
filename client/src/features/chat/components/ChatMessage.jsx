@@ -21,6 +21,7 @@ import CustomResponseRenderer from '../../../shared/components/CustomResponseRen
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
 import McpElicitationCard from './McpElicitationCard';
+import InteractionStack from './InteractionStack';
 import GeneratedImage from './GeneratedImage';
 import AnswerSources, { CitedSources, ReadSources, hasAnswerResults } from './AnswerSources';
 import { findTrailingSourceList, resolveCitations } from '../../../../../shared/sources/index.js';
@@ -1168,6 +1169,10 @@ function ChatMessage({
             interaction={message.mcpElicitation.interaction}
             runId={message.mcpElicitation.runId}
           />
+        )}
+        {/* Questions and approvals of the answer's sub-agents, each on its own card */}
+        {!isUser && message.subAgentInteractions?.length > 0 && (
+          <InteractionStack cards={message.subAgentInteractions} />
         )}
         {/* Show just the question for answered clarifications (at top of bubble) */}
         {!isUser && message.clarification && message.clarificationAnswered && (

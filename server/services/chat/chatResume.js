@@ -15,8 +15,10 @@
  *    taken together with the run frame counter they cover (`upTo`), without
  *    the text of a step the ledger above already completed;
  * 3. the questions an MCP server is waiting on in the middle of one of the
- *    run's tool calls (`services/mcp/mcpElicitation.js`), as the frames of
- *    their child runs, so their cards come back.
+ *    run's tool calls (`services/mcp/mcpElicitation.js`), and the cards of
+ *    the run's sub-agents waiting for the person
+ *    (`services/delegation/childInteractions.js`), as the frames of their
+ *    child runs, so their cards come back.
  *
  * Ledger first: a step that completed after the client's replay must be
  * completed before the text of the next step is appended, or the reducer
@@ -41,6 +43,7 @@ import { currentRseq, flushStream, projectLedgerEvent } from '../loop/RunStream.
 import { clientEnvelope } from '../loop/clientProjection.js';
 import { snapshotRun, trackedStream } from '../loop/partialRunState.js';
 import { openQuestionFrames } from '../mcp/mcpElicitation.js';
+import { openChildInteractionFrames } from '../delegation/childInteractions.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import logger from '../../utils/logger.js';
 
@@ -95,7 +98,11 @@ export async function buildChatResume({ chatId, runId, afterLedgerSeq = 0 }) {
   const partial = frames.filter(f => !(f.data.kind === 'text' && completed.has(f.data.step)));
   // Questions an MCP server is waiting on mid-call run as child runs the
   // ledger replay above does not cover: the client gets their cards again.
-  const questions = openQuestionFrames(chatId, runId).map(clientEnvelope);
+  // So do the cards of sub-agents waiting for the person (`delegation/childInteractions.js`).
+  const questions = [
+    ...openQuestionFrames(chatId, runId),
+    ...openChildInteractionFrames(chatId, runId)
+  ].map(frame => clientEnvelope(frame));
   return { frames: [...ledger, ...partial, ...questions], upTo, truncated };
 }
 

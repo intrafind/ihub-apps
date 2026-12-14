@@ -432,6 +432,41 @@
       "rateLimitExceeded": "Der Dienst des KI-Modells erhält zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "unreachable": "Der Dienst des KI-Modells ist nicht erreichbar. Bitte versuchen Sie es später erneut, oder wenden Sie sich an Ihren Administrator, wenn der Fehler bleibt.",
       "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
+    },
+    "subAgent": {
+      "writtenBy": "Vom Sub-Agenten geschrieben (keine geprüfte Begründung)",
+      "asks": "Ein Sub-Agent fragt: {{question}}",
+      "failed": "Die Antwort konnte nicht gesendet werden.",
+      "sent": {
+        "approved": "Sie haben den Aufruf genehmigt. Der Sub-Agent arbeitet weiter.",
+        "rejected": "Sie haben den Aufruf abgelehnt. Der Sub-Agent arbeitet ohne ihn weiter.",
+        "answered": "Antwort gesendet. Der Sub-Agent arbeitet weiter.",
+        "already": "Dies wurde bereits beantwortet."
+      },
+      "position": "{{position}} von {{total}}",
+      "approvalTitle": "Ein Sub-Agent bittet um Genehmigung",
+      "questionTitle": "Ein Sub-Agent stellt eine Frage",
+      "task": "Aufgabe",
+      "app": "App",
+      "actsAsLabel": "Handelt als",
+      "actsAsUser": "Sie, mit Ihren Rechten",
+      "depthLabel": "Ebene",
+      "depth": "Sub-Agent dieser Antwort (Ebene {{depth}})",
+      "writtenByQuestion": "Vom Sub-Agenten geschrieben",
+      "stackLabel": "Wartet auf Sie: Sub-Agenten",
+      "waitingApprovals_one": "{{count}} Genehmigung wartet",
+      "waitingApprovals_other": "{{count}} Genehmigungen warten",
+      "waitingQuestions_one": "{{count}} Frage wartet",
+      "waitingQuestions_other": "{{count}} Fragen warten",
+      "waitingMixed_one": "{{count}} Anfrage wartet",
+      "waitingMixed_other": "{{count}} Anfragen warten",
+      "show": "Anzeigen",
+      "skip": "Überspringen",
+      "yes": "Ja",
+      "no": "Nein",
+      "answer": "Ihre Antwort",
+      "answerRequired": "Geben Sie eine Antwort ein oder überspringen Sie die Frage.",
+      "send": "Antwort senden"
     }
   },
   "websearch": {

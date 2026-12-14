@@ -93,6 +93,7 @@ import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/token
 import { holdStartFocus } from '../../../shared/utils/focusPolicy';
 import ChatInput from '../../chat/components/ChatInput';
 import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
+import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
 import { notSentText } from '../../chat/hooks/useRunSteering';
 import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRunning';
@@ -3170,8 +3171,14 @@ function AppChat({
     onSendAfter: text => void handleSteer(text, 'afterwards')
   });
 
+  // The questions and approvals of the newest answer's sub-agents, as a chip beside the composer.
+  const lastAssistant = [...messages].reverse().find(m => m.role === 'assistant' && !m.isGreeting);
+  const subAgentCards = lastAssistant?.subAgentInteractions || [];
+  const subAgentChip =
+    subAgentCards.length > 0 ? <SubAgentWaitingChip cards={subAgentCards} /> : null;
+
   // What waits for the running answer and what was not delivered, inside the composer.
-  const pendingWork =
+  const steeringWork =
     steeringEnabled && (steering.items.length > 0 || steering.dropped.length > 0) ? (
       <>
         <PendingWorkStrip
@@ -3198,6 +3205,13 @@ function AppChat({
           }}
           onDismiss={steering.dismissDropped}
         />
+      </>
+    ) : null;
+  const pendingWork =
+    subAgentChip || steeringWork ? (
+      <>
+        {subAgentChip}
+        {steeringWork}
       </>
     ) : null;
 

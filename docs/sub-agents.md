@@ -18,8 +18,8 @@ side and the answer waits for their reports.
 
 - It only reads. It gets the tools of the chat that are trusted reads: a search, a page reader, an
   integration action that an admin or its definition declares as a read. It never gets a tool that
-  writes, sends or creates something, a tool that only a remote server calls read-only, or a question
-  to you.
+  writes, sends or creates something, or a tool that only a remote server calls read-only.
+- It can ask you a short question, when the chat can ask questions (see below).
 - It never gets a tool the chat does not have.
 - It cannot start a sub-agent of its own.
 - It starts with no knowledge of the chat. It gets the task, the context the model writes for it,
@@ -70,6 +70,29 @@ server writes the report and says why under **Not done**.
 - Content a sub-agent read counts as untrusted for the rest of the answer, as if the chat had read it
   itself.
 
+## Questions and approvals from a sub-agent
+
+While the answer runs in the chat, a sub-agent can ask you a question or ask you to approve a call of
+a read tool whose approval mode is **Always**. Its card shows in the chat, under the answer:
+
+- The card says it comes from a sub-agent and names its task, the app, and that it acts as you, with
+  your rights. Text the sub-agent wrote is in a box labelled **Written by the sub-agent**.
+- When several sub-agents ask at once, all cards stay visible, in the order they came ("1 of 3"). A
+  chip beside the message box says how many wait, and **Show** brings the cards into view.
+- Your answer goes only to the sub-agent that asked. The others, and the answer, keep waiting for
+  theirs. There is no button to approve all.
+- **Approve & allow for this chat** is not offered on a sub-agent's card, and tools you allowed for the
+  chat still ask when a sub-agent calls them.
+- A sub-agent is told never to ask for a password or another secret, and its card has no hidden
+  input. Do not type a secret into a sub-agent's question.
+- While a sub-agent waits for you, its time and the answer's time stand still, and it does not count
+  as working against `maxConcurrentPerUser`.
+- You have 15 minutes to answer. After that, or when you stop the answer, the sub-agent goes on without
+  your answer and says so in its report.
+
+A sub-agent cannot ask anybody when the chat is not open, for example when the answer runs on after
+you left. Then it goes on without the call or the answer.
+
 ## Where its work is kept
 
 A sub-agent works in a hidden chat. The chat holds the task and the report, is not listed anywhere,
@@ -86,5 +109,4 @@ The tokens of a sub-agent count for the user and the app of the chat, with the o
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
   any answer does at a restart.
-- An app as a sub-agent, sub-agents that keep working after the answer, and questions from a
-  sub-agent to you come in later versions.
+- An app as a sub-agent and sub-agents that keep working after the answer come in later versions.

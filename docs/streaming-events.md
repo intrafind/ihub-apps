@@ -408,7 +408,14 @@ run/ended                   { status: 'completed', finishReason: 'stop', usage, 
 A clarification (`ask_user`) ends the turn with `interaction/raised`
 (kind `question`) → `tool/completed` → `run/paused { reason: 'interaction' }`;
 the user's answer arrives as the next chat message (or through
-`POST /api/runs/:runId/interactions/:id/answer`; the interaction is persisted). A passthrough tool (a
+`POST /api/runs/:runId/interactions/:id/answer`; the interaction is persisted).
+A sub-agent's question or approval does not end the turn: its run (a child of
+the chat run) sends `run/started` with `parentRunId`, `interaction/raised` and
+`run/paused` on the chat's stream, waits for the answer on the answer endpoint,
+then sends `run/resumed` and, when it is done, `run/ended`. Its interaction
+carries `source.surfaceChatId` (the chat) and `source.subAgent`
+(`{ runId, parentRunId, title, depth, actsAs, appId?, appName? }`), both set by
+the server. A passthrough tool (a
 workflow launched from chat) streams its answer as `step/delta` frames and ends
 with `run/ended { finishReason: 'tool_passthrough_complete', toolName }`. A
 failure is `stream/error` followed by `run/ended { status: 'error' }`; a stop
@@ -545,8 +552,9 @@ The worker producing the run answers, before the stream goes live, with:
    text and 512 KB of thinking per run; past either a `…` marks where it was
    cut and the transcript re-read at the end fills it in);
 3. each question an MCP server is waiting on in the middle of one of the run's
-   tool calls, as the frames of its child run (`run/started` with the run as
-   `parentRunId`, `interaction/raised`, `run/paused`), so its card comes back.
+   tool calls, and each question or approval of one of the run's sub-agents, as
+   the frames of its child run (`run/started` with the run as `parentRunId`,
+   `interaction/raised`, `run/paused`), so its card comes back.
 
 The ledger comes first so that a step that completed after the client's replay
 is completed before the next step's text is appended.

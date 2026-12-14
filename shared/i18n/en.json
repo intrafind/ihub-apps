@@ -784,6 +784,41 @@
       "rateLimitExceeded": "The service of the AI model is receiving too many requests. Please wait a moment and try again.",
       "unreachable": "The service of the AI model could not be reached. Please try again later, or tell your administrator if it persists.",
       "timeout": "The service of the AI model took too long to answer. Please try again."
+    },
+    "subAgent": {
+      "writtenBy": "Written by the sub-agent (not a verified reason)",
+      "asks": "A sub-agent asks: {{question}}",
+      "failed": "The answer could not be sent.",
+      "sent": {
+        "approved": "You approved the call. The sub-agent goes on.",
+        "rejected": "You rejected the call. The sub-agent goes on without it.",
+        "answered": "Answer sent. The sub-agent goes on.",
+        "already": "This was answered already."
+      },
+      "position": "{{position}} of {{total}}",
+      "approvalTitle": "A sub-agent asks for approval",
+      "questionTitle": "A sub-agent asks a question",
+      "task": "Task",
+      "app": "App",
+      "actsAsLabel": "Acts as",
+      "actsAsUser": "You, with your rights",
+      "depthLabel": "Level",
+      "depth": "Sub-agent of this answer (level {{depth}})",
+      "writtenByQuestion": "Written by the sub-agent",
+      "stackLabel": "Waiting for you: sub-agents",
+      "waitingApprovals_one": "{{count}} approval waiting",
+      "waitingApprovals_other": "{{count}} approvals waiting",
+      "waitingQuestions_one": "{{count}} question waiting",
+      "waitingQuestions_other": "{{count}} questions waiting",
+      "waitingMixed_one": "{{count}} request waiting",
+      "waitingMixed_other": "{{count}} requests waiting",
+      "show": "Show",
+      "skip": "Skip",
+      "yes": "Yes",
+      "no": "No",
+      "answer": "Your answer",
+      "answerRequired": "Enter an answer, or skip the question.",
+      "send": "Send answer"
     }
   },
   "auth": {

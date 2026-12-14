@@ -40,6 +40,7 @@ import { addUsage } from '../../loop/llmUsage.js';
 import { createContextTracker } from '../../loop/contextTracker.js';
 import { newRunId, isValidRunId } from '../../loop/RunLog.js';
 import { RunStreamEmitter, bindStreamRun, unbindStreamRun } from '../../loop/RunStream.js';
+import { createDeadline, registerRunClock } from '../../loop/runClock.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../../shared/runEvents.js';
 import { answerBasisOf, carriedBasis, settleKnowledgeScope } from '../../chat/answerBasis.js';
 import { limitReachedIn } from '../../chat/outputLimit.js';
@@ -758,6 +759,9 @@ export class ChatHost {
    * turn is stopped like a press of Stop, with the cause `time_limit` naming
    * the limit. The answer keeps what it wrote, the chat says why it stopped,
    * and the person can ask it to go on. Counted from the start of the turn.
+   * It stands still while a sub-agent of the turn waits for the person in
+   * this chat (`delegation/childInteractions.js`): it is registered as the
+   * turn's run clock (`loop/runClock.js`).
    *
    * @private
    * @returns {() => void} Clears the timer
@@ -766,7 +770,7 @@ export class ChatHost {
     if (!turn.ceilingMs) return () => {};
     const minutes = Math.round((turn.ceilingMs / 60_000) * 100) / 100;
     const remaining = Math.max(0, turn.ceilingMs - (Date.now() - turn.startedAt));
-    const timer = setTimeout(() => {
+    const deadline = createDeadline(remaining, () => {
       if (turn.controller.signal.aborted) return;
       const cause = abortCause('time_limit', {
         via: 'ChatHost.ceiling',
@@ -781,9 +785,12 @@ export class ChatHost {
         limitSource: turn.limits?.sources?.maxWallClockMinutes || null
       });
       turn.controller.abort(abortReason(cause));
-    }, remaining);
-    timer.unref?.();
-    return () => clearTimeout(timer);
+    });
+    const unregister = registerRunClock(turn.runId, deadline);
+    return () => {
+      unregister();
+      deadline.clear();
+    };
   }
 
   /**

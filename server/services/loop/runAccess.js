@@ -522,9 +522,11 @@ export async function authorizeInteraction(interaction, user, opts = {}) {
   if (intent !== 'answer' && isAdmin(user)) return true;
   if (source.anonymous === true) {
     if (intent === 'read') return true;
-    // The guest who owns the chat the interaction was raised in.
-    if (typeof source.chatId === 'string' && source.chatId) {
-      if ((await chatOwnership(source.chatId, user)).owner) return true;
+    // The guest who owns the chat the interaction was raised in, or shown in
+    // (a sub-agent asks in its parent's chat: `source.surfaceChatId`).
+    const chatId = source.chatId || source.surfaceChatId;
+    if (typeof chatId === 'string' && chatId) {
+      if ((await chatOwnership(chatId, user)).owner) return true;
     }
   } else if (source.principalId && !isAnonymousUser(user)) {
     const me = await resolvePrincipal(user, {

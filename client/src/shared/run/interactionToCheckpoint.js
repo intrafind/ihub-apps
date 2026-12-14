@@ -31,7 +31,11 @@ const KIND_TO_CHECKPOINT_TYPE = Object.freeze({
  * @returns {boolean}
  */
 export function isCheckpointInteraction(interaction) {
-  return !!(interaction?.source?.checkpointId && !isMcpElicitationInteraction(interaction));
+  return !!(
+    interaction?.source?.checkpointId &&
+    !isMcpElicitationInteraction(interaction) &&
+    !isSubAgentInteraction(interaction)
+  );
 }
 
 /**
@@ -47,6 +51,18 @@ export function isMcpElicitationInteraction(interaction) {
 }
 
 /**
+ * True when a sub-agent raised the interaction in its parent's chat
+ * (`source.subAgent`, set by the server): answered on its own card while the
+ * parent's answer keeps running, not with the next chat message.
+ *
+ * @param {Object|null} interaction
+ * @returns {boolean}
+ */
+export function isSubAgentInteraction(interaction) {
+  return !!interaction?.source?.subAgent;
+}
+
+/**
  * True when an interaction is a chat clarification question (`ask_user`).
  *
  * @param {Object|null} interaction
@@ -58,7 +74,8 @@ export function isClarificationInteraction(interaction) {
     interaction.kind === 'question' &&
     interaction.prompt &&
     !isCheckpointInteraction(interaction) &&
-    !isMcpElicitationInteraction(interaction)
+    !isMcpElicitationInteraction(interaction) &&
+    !isSubAgentInteraction(interaction)
   );
 }
 
@@ -75,7 +92,8 @@ export function isToolApprovalInteraction(interaction) {
     interaction?.kind === 'approval' &&
     interaction.origin === 'tool' &&
     interaction.source?.chatId &&
-    !isCheckpointInteraction(interaction)
+    !isCheckpointInteraction(interaction) &&
+    !isSubAgentInteraction(interaction)
   );
 }
 

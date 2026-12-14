@@ -1774,6 +1774,46 @@
                       },
                       "anonymous": {
                         "type": "boolean"
+                      },
+                      "surfaceChatId": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "subAgent": {
+                        "type": "object",
+                        "properties": {
+                          "runId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "parentRunId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "depth": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "actsAs": {
+                            "type": "string",
+                            "enum": ["user"]
+                          },
+                          "appId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "appName": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        },
+                        "required": ["runId", "parentRunId", "title", "depth", "actsAs"],
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -3209,6 +3249,46 @@
           },
           "anonymous": {
             "type": "boolean"
+          },
+          "surfaceChatId": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "subAgent": {
+            "type": "object",
+            "properties": {
+              "runId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "parentRunId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "depth": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "actsAs": {
+                "type": "string",
+                "enum": ["user"]
+              },
+              "appId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "appName": {
+                "type": "string",
+                "maxLength": 200
+              }
+            },
+            "required": ["runId", "parentRunId", "title", "depth", "actsAs"],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
@@ -4491,6 +4571,46 @@
               },
               "anonymous": {
                 "type": "boolean"
+              },
+              "surfaceChatId": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "subAgent": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "parentRunId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "depth": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "actsAs": {
+                    "type": "string",
+                    "enum": ["user"]
+                  },
+                  "appId": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "appName": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                },
+                "required": ["runId", "parentRunId", "title", "depth", "actsAs"],
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -6943,6 +7063,46 @@
                       },
                       "anonymous": {
                         "type": "boolean"
+                      },
+                      "surfaceChatId": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "subAgent": {
+                        "type": "object",
+                        "properties": {
+                          "runId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "parentRunId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "depth": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "actsAs": {
+                            "type": "string",
+                            "enum": ["user"]
+                          },
+                          "appId": {
+                            "type": "string",
+                            "maxLength": 200
+                          },
+                          "appName": {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        },
+                        "required": ["runId", "parentRunId", "title", "depth", "actsAs"],
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
