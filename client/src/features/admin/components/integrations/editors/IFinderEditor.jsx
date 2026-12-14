@@ -61,10 +61,16 @@ const ADVANCED_KEYS = Object.freeze([
 /**
  * Install fields of the iFinder search page inside iHub (`/search`), shown
  * in a section of their own with the definition's titles and help texts.
- * The colours and the web UI address only matter once the page is on.
+ * The colours, the web UI address, its config.json and the overrides of
+ * that configuration only matter once the page is on.
  */
 const SEARCH_PAGE_KEY = 'searchUiEnabled';
-const SEARCH_PAGE_DETAIL_KEYS = Object.freeze(['searchUiColors', 'searchUiUrl']);
+const SEARCH_PAGE_DETAIL_KEYS = Object.freeze([
+  'searchUiColors',
+  'searchUiUrl',
+  'searchUiConfigUrl',
+  'searchUiConfigOverrides'
+]);
 
 /** The URL iHub would publish as its issuer, as `server/routes/wellKnown.js` derives it. */
 function detectedIssuer() {
@@ -176,7 +182,12 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
 
   const save = async () => {
     const problem = validateIFinderValues(values, { issuer });
-    if (problem) return editor.reject(problem.key, t(problem.messageKey, problem.messageDefault));
+    if (problem) {
+      return editor.reject(
+        problem.key,
+        t(problem.messageKey, { defaultValue: problem.messageDefault, ...problem.params })
+      );
+    }
     return editor.save(valuesToSend());
   };
   useInstallationEditorSave(editor, save);
