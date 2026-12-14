@@ -68,6 +68,11 @@ test('every thread pool caps the young generation, not just the old space', () =
     maxOldGenerationSizeMb: 256,
     maxYoungGenerationSizeMb: THREAD_YOUNG_GENERATION_MB
   });
+  // Never more than a quarter of the old space: a larger young generation can
+  // fail a scavenge and abort the process instead of the thread (#3879).
+  assert.equal(threadResourceLimits(128).maxYoungGenerationSizeMb, THREAD_YOUNG_GENERATION_MB);
+  assert.equal(threadResourceLimits(32).maxYoungGenerationSizeMb, 8);
+  assert.equal(threadResourceLimits(2).maxYoungGenerationSizeMb, 1);
   for (const file of [
     '../services/knowledge/searchPool.js',
     '../services/projects/extractionPool.js',
