@@ -60,6 +60,7 @@ import {
   appTurnError,
   executeAppTurn,
   prepareAppTurn,
+  stoppedAtTimeLimit,
   turnPrompt
 } from '../../services/inference/appTurn.js';
 import { runPlainTurn } from '../../services/inference/plainTurn.js';
@@ -660,6 +661,23 @@ export default function registerResponsesRoutes(
       }
       if (disconnected && !stream) return;
 
+      // At the time limit of an answer the turn stops like Stop and keeps
+      // what it wrote: an `incomplete` response with that text. Any other
+      // stop is `409 turn_aborted`.
+      if (stoppedAtTimeLimit(outcome)) {
+        const response = assembler.incomplete({
+          text: outcome.content || '',
+          reason: 'max_output_tokens',
+          stopReason: 'time_limit',
+          usage: outcome.usage,
+          provenance: outcome.provenance
+        });
+        if (!stream) {
+          if (outcome.provenance) applyProvenanceHeaders(res, outputId);
+          res.json(response);
+        }
+        return;
+      }
       if (outcome.status === 'error' || outcome.status === 'aborted') {
         const error = appTurnError(outcome);
         if (stream) {

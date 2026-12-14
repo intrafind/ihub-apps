@@ -210,6 +210,7 @@ async function runWorker() {
       case 'steer':
         return reply({
           routed: await steering.steerRun(msg.runId, {
+            origin: 'person',
             id: msg.steerId,
             mode: msg.mode,
             message: msg.message,

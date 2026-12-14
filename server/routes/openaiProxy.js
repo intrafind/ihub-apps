@@ -85,7 +85,12 @@ import {
 } from '../services/inference/plainTurn.js';
 import { messagesFromChatCompletions, withReadFiles } from '../services/inference/inputContent.js';
 import { createFileContext } from '../services/inference/files.js';
-import { appTurnError, executeAppTurn, prepareAppTurn } from '../services/inference/appTurn.js';
+import {
+  appTurnError,
+  executeAppTurn,
+  prepareAppTurn,
+  stoppedAtTimeLimit
+} from '../services/inference/appTurn.js';
 import { recordRunEvidence } from '../services/chat/evidenceRecord.js';
 import { apiUser, numberField, platformLanguage, requestLanguage } from './inference/shared.js';
 import registerResponsesRoutes from './inference/responses.js';
@@ -972,7 +977,11 @@ export default function registerOpenAIProxyRoutes(
     void recordRunEvidence({ runId, user, summary: outcome, runLog: chatService.runLog });
     if (clientDisconnected) return undefined;
 
-    if (outcome.status === 'error' || outcome.status === 'aborted') {
+    // At the time limit of an answer the turn stops like Stop and keeps what
+    // it wrote: that text is the answer, cut short (`finish_reason: "length"`,
+    // `ihub_stop_reason: "time_limit"`). Any other stop is `409 turn_aborted`.
+    const timeLimited = stoppedAtTimeLimit(outcome);
+    if ((outcome.status === 'error' || outcome.status === 'aborted') && !timeLimited) {
       const error = appTurnError(outcome);
       if (clientWantsStream) {
         write(inBandError(error));
@@ -985,7 +994,8 @@ export default function registerOpenAIProxyRoutes(
     }
 
     const content = outcome.content || '';
-    const finishReason = openAiFinishReason(outcome.finishReason);
+    const finishReason = timeLimited ? 'length' : openAiFinishReason(outcome.finishReason);
+    const stopReason = timeLimited ? { ihub_stop_reason: 'time_limit' } : {};
     const usage = outcome.usage ? usageToOpenAI(outcome.usage) : undefined;
     if (clientWantsStream) {
       // An answer that arrived whole (a passthrough tool, Anthropic's
@@ -994,7 +1004,7 @@ export default function registerOpenAIProxyRoutes(
       else if (content !== streamed && content.startsWith(streamed)) {
         writeText(content.slice(streamed.length));
       }
-      write(withProvenance(chunk({}, finishReason), outcome.provenance));
+      write(withProvenance({ ...chunk({}, finishReason), ...stopReason }, outcome.provenance));
       if (body.stream_options?.include_usage === true && usage) {
         write({
           id: completionId,
@@ -1019,7 +1029,8 @@ export default function registerOpenAIProxyRoutes(
           choices: [
             { index: 0, message: { role: 'assistant', content }, finish_reason: finishReason }
           ],
-          ...(usage ? { usage } : {})
+          ...(usage ? { usage } : {}),
+          ...stopReason
         },
         outcome.provenance
       )

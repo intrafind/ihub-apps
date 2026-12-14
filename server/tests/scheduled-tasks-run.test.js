@@ -468,18 +468,17 @@ describe('a headless run', () => {
     await cleanup(lin);
   });
 
-  it('holds a lease while it runs, and does not overwrite a run another owner recovered', async () => {
+  it('does not overwrite a run that was settled elsewhere while it ran', async () => {
     const user = ada();
     const task = await tasks.createTask(user, taskInput());
     const queued = await tasks.requestRun(user, task.id);
     const repository = getScheduledTaskRepository();
-    let lease = null;
+    let running = null;
     const { service } = scriptedChatService([openaiText(['Too ', 'late.'])], {
-      // While the model answers, this worker stalls and a new scheduler owner
-      // takes the run over as interrupted.
+      // While the model answers, the run is settled as interrupted elsewhere
+      // (the run executor, after the process that held its job ended).
       onRequest: async () => {
-        const running = await repository.getRun(task.id, queued.id);
-        lease = running.execution;
+        running = await repository.getRun(task.id, queued.id);
         await repository.mutateRun(task.id, queued.id, stored => ({
           ...stored,
           status: 'failed',
@@ -489,8 +488,9 @@ describe('a headless run', () => {
     });
     await executeTaskRun({ taskId: task.id, runId: queued.id }, { chatService: service });
 
-    assert.ok(lease?.token);
-    assert.ok(Date.parse(lease.leaseUntil) > Date.now());
+    // The job's epoch says who runs it; the run document carries no lease.
+    assert.equal(running?.status, 'running');
+    assert.equal(running?.execution, undefined);
     const stored = await repository.getRun(task.id, queued.id);
     assert.equal(stored.status, 'failed');
     assert.equal(stored.reason.code, 'INTERRUPTED');

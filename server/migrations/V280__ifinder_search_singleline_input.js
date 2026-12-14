@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V279 — iFinder search app: single-line input
+ * Migration V280 — iFinder search app: single-line input
  *
  * A search is one line. The `ifinder-search` app shipped a five-row input
  * field; it now ships a single-line one. Switched only where the input is
@@ -10,7 +10,7 @@
  * count is an admin's choice and stays. The microphone settings are kept.
  */
 
-export const version = '279';
+export const version = '280';
 export const description = 'ifinder_search_singleline_input';
 
 const APP_FILE = 'apps/ifinder-search.json';

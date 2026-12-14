@@ -55,6 +55,7 @@ function rangeParams(query) {
     model: pick(query.model),
     surface: pick(query.surface),
     outcome: pick(query.outcome),
+    origin: pick(query.origin),
     limit: pick(query.limit),
     cursor: pick(query.cursor)
   };
@@ -91,7 +92,12 @@ const CSV_COLUMNS = [
   ['latencyMs', e => e.lat],
   ['ttftMs', e => e.ttft],
   ['toolCalls', e => e.tc],
-  ['rating', e => e.rating]
+  ['rating', e => e.rating],
+  // Where the call came from; empty on records written before these existed.
+  ['origin', e => e.orig],
+  ['agentId', e => e.agt],
+  ['taskId', e => e.task],
+  ['trigger', e => e.trg]
 ];
 
 function csvRow(event) {
@@ -184,9 +190,10 @@ export default function registerAdminUsageRoutes(app) {
    *     summary: Request log — individual model calls, newest first
    *     description: |
    *       Call records of the range (metadata only: tokens, outcome, error code,
-   *       latency, tool calls; never prompt or response text), filtered by user,
-   *       app, model, surface and outcome. Page with `cursor` (`nextCursor` of the
-   *       previous page). Kept for `usageTracking.eventRetentionDays`.
+   *       latency, tool calls, where the call came from; never prompt or response
+   *       text), filtered by user, app, model, surface, outcome and origin. Page
+   *       with `cursor` (`nextCursor` of the previous page). Kept for
+   *       `usageTracking.eventRetentionDays`.
    *     tags: [Admin - Usage]
    *     parameters:
    *       - { in: query, name: range, schema: { type: string } }
@@ -195,6 +202,7 @@ export default function registerAdminUsageRoutes(app) {
    *       - { in: query, name: model, schema: { type: string } }
    *       - { in: query, name: surface, schema: { type: string, enum: [chat, agent, workflow, task, api, magic, system] } }
    *       - { in: query, name: outcome, schema: { type: string, enum: [ok, error, aborted, quota, rate_limited] } }
+   *       - { in: query, name: origin, schema: { type: string, enum: [interactive, sub-agent, scheduled, trigger, follow-up] } }
    *       - { in: query, name: limit, schema: { type: integer, maximum: 200 } }
    *       - { in: query, name: cursor, schema: { type: string } }
    *     responses:
@@ -240,7 +248,10 @@ export default function registerAdminUsageRoutes(app) {
    * /admin/usage/export:
    *   get:
    *     summary: Raw usage records of a range (call records and feedback)
-   *     description: Metadata only — tokens, outcome, timing; never prompt or response text.
+   *     description: |
+   *       Metadata only — tokens, outcome, timing, where a call came from (origin,
+   *       agent, scheduled task, trigger); never prompt or response text. The CSV
+   *       has one column per field; a field a record does not have is empty.
    *     tags: [Admin - Usage]
    *     parameters:
    *       - { in: query, name: format, schema: { type: string, enum: [csv, json] } }

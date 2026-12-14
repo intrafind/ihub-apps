@@ -24,6 +24,19 @@ async function loadPersonalAppGate() {
 }
 
 /**
+ * Note that a signed-in user was seen, so the owner snapshots of the user's
+ * scheduled tasks stay current (at most once an hour per user; with proxy
+ * auth a request is the only sign of a sign-in there is). Loaded on the first
+ * authenticated request; never delays or fails the request.
+ */
+let principalRefresh = null;
+function noteSeen(user) {
+  if (!user?.id || user.id === 'anonymous') return;
+  principalRefresh ??= import('../services/run/principalRefresh.js');
+  principalRefresh.then(module => module.noteAuthenticatedRequest(user)).catch(() => {});
+}
+
+/**
  * Middleware that requires authentication when anonymousAuth is disabled
  * @param {Object} req - Express request object
  * @param {Object} res - Express response object
@@ -36,6 +49,7 @@ export function authRequired(req, res, next) {
     method: req.method
   });
   const platformConfig = configCache.getPlatform() || {};
+  noteSeen(req.user);
 
   // If anonymous access is allowed, proceed regardless of authentication
   if (isAnonymousAccessAllowed(platformConfig)) {

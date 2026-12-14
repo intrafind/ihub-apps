@@ -22,7 +22,7 @@
  * type; `assertWellFormed` checks every envelope against the v2 contract
  * (`sseV2EventSchema`), a strictly increasing `seq` and the turn's `runId`.
  */
-import test, { after } from 'node:test';
+import test, { after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import ChatService from '../../services/chat/ChatService.js';
@@ -39,6 +39,8 @@ import { initializeMetrics } from '../../telemetry/metrics.js';
 import { reportToolCallPlaces } from '../../services/sources/toolCallScope.js';
 import { getProvenanceStore } from '../../services/provenance/ProvenanceStore.js';
 import { LLM_ERROR_CODES } from '../../services/loop/contracts/errors.js';
+import installedIntegrationService from '../../services/integrations/InstalledIntegrationService.js';
+import logger from '../../utils/logger.js';
 import {
   fakeResponse,
   makeClient,
@@ -233,7 +235,10 @@ function makeService(turns, { runTool, maxRetries = 0, interactionService } = {}
   return { service, requests, logInteraction, telemetry, runTool: runToolSpy, runLog };
 }
 
-const USER = { id: 'u1', groups: ['users'] };
+// A resolved principal, as the chat route hands one over: a turn on the run
+// service needs one. It may use every integration, so the grant re-check of a
+// call passes for an installation that is there.
+const USER = { id: 'u1', groups: ['users'], permissions: { integrations: ['*'] } };
 
 function newChatId(label) {
   return `chat-turn-${label}-${crypto.randomUUID().slice(0, 8)}`;
@@ -1335,6 +1340,7 @@ test('passthrough without an upload: no _fileData is handed to the tool', async 
 test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_error logged; telemetry outcome error', async t => {
   const chatId = newChatId('http-500');
   const frames = captureFrames(t, chatId);
+  const errorLog = t.mock.method(logger, 'error', () => {});
   const { service, requests, logInteraction, telemetry, runLog } = makeService(
     [() => textResponse('boom', { status: 500 })],
     { maxRetries: 0 }
@@ -1388,6 +1394,15 @@ test('provider HTTP error: exactly one stream/error then run/ended{error}; chat_
   assert.deepEqual(endOutcomes(telemetry), ['error']);
   assert.equal(telemetry.recordChatCallEnd.calls[0][0].error, summary.error);
   assert.equal(activeRequests.has(chatId), false);
+
+  // The operational log names the failure by its code, never by the provider's own text.
+  const failed = errorLog.mock.calls.find(call => call.arguments[0] === 'Chat turn failed');
+  assert.ok(failed, 'the failed turn is logged');
+  const fields = failed.arguments[1];
+  assert.equal(fields.code, LLM_ERROR_CODES.PROVIDER_ERROR);
+  assert.equal(fields.runId, summary.runId);
+  assert.equal('error' in fields, false, 'no raw error message on the log line');
+  assert.equal(JSON.stringify(fields).includes('boom'), false);
 });
 
 test('provider HTTP error for an administrator: the frames also name the host that was called', async t => {
@@ -1400,7 +1415,8 @@ test('provider HTTP error for an administrator: the frames also name the host th
   const summary = await runTurn(service, {
     chatId,
     prep: makePrep(),
-    user: { id: 'admin', groups: ['admins'], isAdmin: true }
+    // A resolved principal, like USER: a turn on the run service needs one.
+    user: { id: 'admin', groups: ['admins'], isAdmin: true, permissions: { integrations: ['*'] } }
   });
 
   assert.equal(summary.status, 'error');
@@ -2216,8 +2232,14 @@ test('answer basis: each connected system is its own entry, under its own label'
     name: 'jira__search',
     description: 'Search Jira',
     parameters: { type: 'object', properties: {} },
-    _integration: { definition: 'com.intrafind/jira', instanceLabel: 'Jira' }
+    _integration: { instanceId: 'jira', definition: 'com.intrafind/jira', instanceLabel: 'Jira' }
   };
+  // The installation the call reaches: the grant re-check of the run reads it.
+  const installed = installedIntegrationService.get.bind(installedIntegrationService);
+  mock.method(installedIntegrationService, 'get', id =>
+    id === 'jira' ? { id: 'jira', definition: 'com.intrafind/jira', enabled: true } : installed(id)
+  );
+  t.after(() => mock.restoreAll());
   const github = {
     id: 'gh__search',
     name: 'gh__search',

@@ -260,6 +260,10 @@ export class AgentLoop {
    * @param {Array} [request.tools] - tool specs offered to the model
    * @param {Object} [request.toolSearch] - `createToolSearch()`: the tools left out of `tools`.
    *   What `search_tools` finds joins `tools` for the model's next step
+   * @param {Array} [request.nativeWebSearchFallbackTools] - the search tools to offer
+   *   when the provider turns native web search down, resolved by the caller (the run
+   *   service resolves them once, for the run's tool grant too). Without it the loop
+   *   resolves them itself when it needs them
    * @param {'server'|'caller'} [request.toolExecution='server']
    * @param {Object} [request.policies] - partial loop policies (see contracts/loop.js)
    * @param {Object} [request.options] - LLMClient options (maxTokens, responseSchema, thinking*, …)
@@ -510,14 +514,18 @@ export class AgentLoop {
       nativeWebSearch = null;
       let fallbackTools = [];
       try {
-        fallbackTools = await this.resolveNativeWebSearchFallbackTools(directive, {
-          app: options.appConfig,
-          language: request.language,
-          // The engine's group grant holds for the fallback tool too: a chat
-          // carries the user in the provider options, a workflow node on the
-          // request itself.
-          user: request.user ?? options.user
-        });
+        // The caller's resolution when it made one: the run's tool grant holds
+        // exactly those tools, and a second resolution could pick another engine.
+        fallbackTools = Array.isArray(request.nativeWebSearchFallbackTools)
+          ? request.nativeWebSearchFallbackTools
+          : await this.resolveNativeWebSearchFallbackTools(directive, {
+              app: options.appConfig,
+              language: request.language,
+              // The engine's group grant holds for the fallback tool too: a chat
+              // carries the user in the provider options, a workflow node on the
+              // request itself.
+              user: request.user ?? options.user
+            });
       } catch (err) {
         this.logger.warn('Could not resolve the native web search fallback tool', {
           component: COMPONENT,
@@ -655,6 +663,8 @@ export class AgentLoop {
         let result;
         let streamOutcome = 'error';
         let choicePlan = null;
+        // The answer text of this call as it streamed, for a stop in the middle of it.
+        let streamedText = '';
         try {
           await runHooks(seams, 'preStep', ctx);
 
@@ -720,6 +730,9 @@ export class AgentLoop {
           });
           ctx.stream = stream;
           for await (const chunk of stream) {
+            for (const text of chunk.content || []) {
+              if (typeof text === 'string') streamedText += text;
+            }
             for (const seam of seams) {
               if (typeof seam.onChunk === 'function') await seam.onChunk(ctx, chunk);
             }
@@ -857,6 +870,13 @@ export class AgentLoop {
               iteration--;
               continue;
             }
+          }
+          // Stopped while this call streamed its answer (Stop, a newer message,
+          // the time limit of an answer): what the reader already saw is part of
+          // the answer, so a stopped answer keeps it.
+          if (streamOutcome === 'aborted' && streamedText) {
+            content += streamedText;
+            answerText = streamedText;
           }
           throw err;
         } finally {

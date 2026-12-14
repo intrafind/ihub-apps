@@ -756,11 +756,11 @@ export default function registerAdminAuthRoutes(app) {
       summary: `Deleted user "${username}"`
     });
 
-    // The record is gone, which is what ended the user's access. What they
-    // owned (connections, API keys, stored credentials, scheduled tasks, chats,
-    // prompts, skills, short links) is removed in the background: a user with a
-    // lot of chats should not make the admin wait. The outcome is audited, so a
-    // step that failed is visible somewhere other than the server log.
+    // The record is gone, which is what ended the user's access. What acts
+    // as them and what they made (USER_CLEANUP_STEPS in services/userDeletion.js)
+    // is removed in the background: a user with a lot of chats should not make
+    // the admin wait. The outcome is audited, and a step that failed runs
+    // again at the next start.
     startUserCleanup({
       userId,
       platform: configCache.getPlatform() || {},

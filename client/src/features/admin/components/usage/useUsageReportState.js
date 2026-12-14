@@ -51,7 +51,8 @@ export default function useUsageReportState() {
         app: params.get('f_app') || '',
         model: params.get('f_model') || '',
         surface: params.get('f_surface') || '',
-        outcome: params.get('f_outcome') || ''
+        outcome: params.get('f_outcome') || '',
+        origin: params.get('f_origin') || ''
       }
     };
   }, [params]);

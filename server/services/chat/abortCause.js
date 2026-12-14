@@ -37,6 +37,7 @@ export const ABORT_KINDS = Object.freeze({
   client_evicted: 'The browser connection timed out',
   api_client_closed: 'The API client closed the connection',
   lease_lost: 'The run lost its execution lease to another worker',
+  time_limit: 'Reached the time limit for an answer',
   unknown: 'Stopped (the cause was not recorded)'
 });
 
@@ -92,15 +93,29 @@ function relatedOf(related) {
   return entries.length > 0 ? { related: Object.fromEntries(entries) } : {};
 }
 
+/**
+ * The limit a stop enforced (`time_limit`): the setting's key and its value,
+ * so the text can name it. Anything else is left out.
+ */
+function limitOf(limit) {
+  if (!limit || typeof limit !== 'object') return {};
+  const key = typeof limit.key === 'string' && limit.key ? clip(limit.key) : null;
+  const value = Number(limit.value);
+  if (!key || !Number.isFinite(value) || value < 0) return {};
+  const unit = typeof limit.unit === 'string' && limit.unit ? clip(limit.unit) : null;
+  return { limit: { key, value, ...(unit ? { unit } : {}) } };
+}
+
 /** The one place a cause is put together, so the builder and the normalizer cannot drift apart. */
-function assemble({ kind, message, at, actor, origin, related }) {
+function assemble({ kind, message, at, actor, origin, related, limit }) {
   return {
     kind,
     message: messageOf(message, kind),
     at: timeOf(at),
     actor: actorOf(actor),
     origin: originOf(origin),
-    ...relatedOf(related)
+    ...relatedOf(related),
+    ...limitOf(limit)
   };
 }
 
@@ -118,17 +133,21 @@ function knownKind(kind) {
  * @param {string} [options.source] - The client surface that asked (`stop-button`, `compare`, …).
  * @param {Object<string, string>} [options.related] - Ids of related things (the superseding run, the task).
  * @param {string} [options.message] - Overrides the sentence of the kind.
- * @returns {{kind: string, message: string, at: string, actor: Object, origin: Object, related?: Object}}
+ * @param {{key: string, value: number, unit?: string}} [options.limit] - The limit the stop
+ *   enforced (`time_limit`: `runs.interactive.maxWallClockMinutes`, in minutes).
+ * @returns {{kind: string, message: string, at: string, actor: Object, origin: Object,
+ *   related?: Object, limit?: Object}}
  */
 export function abortCause(kind, options = {}) {
-  const { actor, via, source, related, message } = options;
+  const { actor, via, source, related, message, limit } = options;
   return assemble({
     kind: knownKind(kind),
     message,
     at: new Date().toISOString(),
     actor,
     origin: { via, source, worker: workerId() },
-    related
+    related,
+    limit
   });
 }
 
@@ -158,7 +177,8 @@ export async function userAbortCause(
 
 /**
  * The part of a cause that is safe to show anyone who can read the message:
- * what happened, not who did it, from where or on which worker. Used for
+ * what happened (and the limit it enforced), not who did it, from where or on
+ * which worker. Used for
  * messages that leave the owner's reach (a shared chat's snapshot).
  *
  * @param {*} cause
@@ -166,8 +186,8 @@ export async function userAbortCause(
  */
 export function publicAbortCause(cause) {
   if (!cause || typeof cause !== 'object') return null;
-  const { kind, message } = normalizeAbortCause(cause);
-  return { kind, message };
+  const { kind, message, limit } = normalizeAbortCause(cause);
+  return { kind, message, ...(limit ? { limit } : {}) };
 }
 
 /** An `AbortError` carrying a cause: the value to pass to `controller.abort()`. */

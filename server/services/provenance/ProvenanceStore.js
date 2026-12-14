@@ -325,6 +325,63 @@ export class ProvenanceStore {
     return result;
   }
 
+  /**
+   * Take a person off every record that names them: what deleting a user
+   * does here. The `user` member goes from each matching record, pending ones
+   * of this process included; the rest of the record (hash, time, model)
+   * stays, so the installation can still tell its own output.
+   *
+   * @param {Array<{mode: string, id: string}>} users - The `user` members that
+   *   name the person, one per `provenance.recordUser` mode
+   * @returns {Promise<{scanned: number, recordsUpdated: number, documentsUpdated: number}>}
+   */
+  async forgetUser(users) {
+    const result = { scanned: 0, recordsUpdated: 0, documentsUpdated: 0 };
+    const wanted = (Array.isArray(users) ? users : []).filter(
+      user => typeof user?.mode === 'string' && typeof user?.id === 'string' && user.id
+    );
+    if (!this.isAvailable() || wanted.length === 0) return result;
+    const names = record =>
+      wanted.some(user => record?.user?.mode === user.mode && record?.user?.id === user.id);
+    const withoutUser = record => {
+      if (!names(record)) return record;
+      const { user: _user, ...rest } = record;
+      return rest;
+    };
+    // Records not yet on disk: taken off in place, before they are written.
+    for (const queue of this._queues.values()) {
+      for (const record of [...(queue.writing || []), ...queue.pending]) {
+        if (names(record)) delete record.user;
+      }
+    }
+    await this._eachDocument(async doc => {
+      result.scanned += 1;
+      let current = doc;
+      for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt += 1) {
+        const records = Array.isArray(current?.data?.records) ? current.data.records : [];
+        const named = records.filter(names).length;
+        if (named === 0) return;
+        try {
+          await this.documents.put(
+            PROVENANCE_RECORDS_NAMESPACE,
+            doc.key,
+            { v: DOCUMENT_VERSION, records: records.map(withoutUser) },
+            { etag: current.etag }
+          );
+          result.recordsUpdated += named;
+          result.documentsUpdated += 1;
+          return;
+        } catch (error) {
+          if (!(error instanceof EtagMismatchError) || attempt === CAS_ATTEMPTS - 1) throw error;
+          // Written since it was read: judge the new content.
+          current = await this.documents.get(PROVENANCE_RECORDS_NAMESPACE, doc.key);
+          if (!current) return;
+        }
+      }
+    });
+    return result;
+  }
+
   /** Visit every record document (scan when the provider can, else pages). */
   async _eachDocument(handle) {
     if (this.documents.supportsScan) {

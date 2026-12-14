@@ -509,6 +509,10 @@
         "noAnswer": "The model reached its output limit before it wrote an answer. Try again, or ask for something smaller.",
         "cutOff": "The answer is incomplete: the model reached its output limit. Ask it to continue, or for a shorter answer."
       },
+      "timeLimit_one": "Stopped: this answer reached the time limit of {{count}} minute. What it wrote so far is kept.",
+      "timeLimit_other": "Stopped: this answer reached the time limit of {{count}} minutes. What it wrote so far is kept.",
+      "timeLimitContinue": "Continue",
+      "timeLimitContinueMessage": "Continue",
       "emptyAnswer": "The model returned no answer.",
       "inputParameters": "Input parameters",
       "starterPromptsTitle": "Starter prompts",
@@ -5194,7 +5198,8 @@
             "providerRequired": "Select the OIDC provider $t(product.nameShort) shares with iFinder."
           },
           "baseUrlRequired": "Enter the iFinder base URL.",
-          "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server."
+          "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server.",
+          "searchUiConfigOverridesInvalid": "Write each iFinder web UI setting as key=value, for example defaultI18nPath=https://ifinder.example.com/i18n/. Not valid: {{line}}"
         },
         "nameSection": "Name",
         "nameSectionHelp": "How users see this integration in the chat. The id stays fixed.",
@@ -6572,7 +6577,10 @@
         "source": {
           "web": "Web",
           "admin": "Admin",
-          "api": "API"
+          "api": "API",
+          "mcp": "MCP",
+          "schedule": "Scheduled task",
+          "system": "Server"
         }
       },
       "details": {
@@ -6910,6 +6918,15 @@
           "quota": "Refused by limit",
           "rate_limited": "Rate limited"
         },
+        "origin": {
+          "interactive": "Interactive",
+          "scheduled": "Scheduled task"
+        },
+        "trigger": {
+          "schedule": "On schedule",
+          "manual": "Run now",
+          "catch-up": "Catch-up"
+        },
         "calls": {
           "time": "Time",
           "groups": "Groups",
@@ -6933,7 +6950,10 @@
           "any": "Any",
           "empty": "No calls match",
           "emptyFiltered": "Try fewer filters or a longer range.",
-          "loadMore": "Load more"
+          "loadMore": "Load more",
+          "origin": "Origin",
+          "scheduledTask": "Scheduled task",
+          "trigger": "Started by"
         }
       },
       "title": "Usage Reports",
@@ -7307,8 +7327,6 @@
       "settings": {
         "maxTasksPerUser": "Tasks per user",
         "minIntervalMinutes": "Shortest interval (minutes)",
-        "maxConcurrentRuns": "Runs at the same time",
-        "maxConcurrentRunsPerUser": "Runs at the same time per user",
         "staggerMinutes": "Start spread (minutes)",
         "catchUpWindowHours": "Catch-up window (hours)",
         "maxConsecutiveFailures": "Pause after failures in a row",
@@ -7330,7 +7348,30 @@
         "clearConsequence": "Its owner, {{owner}}, loses the notes this task has written so far."
       },
       "memoryEnabledHint": "Off: runs neither read nor update the notes of a task (the notes are kept), and \"Only when something changed\" notifies after every run.",
-      "deleteConsequence": "The task stops running and its owner can no longer see it or its runs."
+      "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
+      "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
+      "concurrencyMovedLink": "Open run limits"
+    },
+    "runLimits": {
+      "title": "Run limits",
+      "description": "How long one answer may take and how many scheduled runs execute at once. Changes apply to the next run; no restart is needed. Leave a field empty to use the default.",
+      "interactiveTitle": "Answers people wait for",
+      "interactiveHint": "An answer in a chat, or an app called through the API. At the time limit the answer stops as with Stop answer and keeps what it wrote.",
+      "unattendedTitle": "Scheduled tasks",
+      "unattendedHint": "Runs that start by themselves. Runs beyond these limits wait in the queue.",
+      "fields": {
+        "interactiveMaxWallClockMinutes": "Time limit of an answer (minutes)",
+        "interactiveMaxToolRounds": "Tool rounds per answer",
+        "unattendedMaxConcurrent": "Runs at the same time",
+        "unattendedMaxConcurrentPerUser": "Runs at the same time per user",
+        "unattendedMaxWallClockMinutes": "Longest run (minutes)"
+      },
+      "range": "{{min}} to {{max}}, default {{default}}",
+      "groupsHint": "A group can lower these limits for its members, except Runs at the same time: set runLimits in the group's JSON view under Admin → Groups.",
+      "docs": "All run limits",
+      "saved": "Run limits saved. They apply to the next run.",
+      "loadFailed": "The run limits could not be loaded.",
+      "saveFailed": "The run limits could not be saved."
     },
     "overview": {
       "storage": {
@@ -12446,6 +12487,8 @@
     "client_evicted": "The browser connection timed out",
     "api_client_closed": "The API client closed the connection",
     "lease_lost": "The run lost its execution lease to another worker",
+    "time_limit_one": "Reached the time limit of {{count}} minute for an answer",
+    "time_limit_other": "Reached the time limit of {{count}} minutes for an answer",
     "unknown": "Stopped (the cause was not recorded)",
     "byYou": "you",
     "byAdmin": "an administrator",
@@ -12663,11 +12706,14 @@
       "OWNER_MISSING": "The task has no owner",
       "PAUSED_BY_OWNER": "Paused by you",
       "PERMISSION_REVOKED": "You are no longer allowed to run scheduled tasks",
+      "PRINCIPAL_STALE": "Sign in again: you have not signed in for longer than this server allows, so this task is paused",
       "PREVIOUS_RUN_ACTIVE": "The previous run was still running",
+      "RUN_QUEUE_FULL": "You had as many runs waiting and running as allowed, so this run did not start",
       "TASK_DELETED": "The task was deleted",
       "TASK_NOT_ACTIVE": "The task was no longer active when the run was due",
       "TOO_MANY_APPROVALS": "The run asked for approval too many times",
       "TOO_MANY_FAILURES": "Paused after too many failed runs in a row",
+      "TOO_MANY_WAITING": "You had as many runs waiting for approval as allowed, so this run was ended when it asked for approval",
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
     },
     "memory": {
@@ -13798,6 +13844,7 @@
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
+    "RUN_QUEUE_FULL": "You have as many runs waiting and running as allowed. Try again when one of them has finished.",
     "RUN_NOT_ACTIVE": "This run is not in progress.",
     "NO_PENDING_APPROVAL": "This run is not waiting for approval.",
     "APPROVAL_FAILED": "The approval could not be recorded.",
@@ -13981,6 +14028,7 @@
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
     "APP_NOT_FOUND": "The app does not exist or is not available to you.",
+    "CHAT_BUSY": "An answer is still being written in this chat. Wait until it has finished, or stop it.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats cannot be saved right now. Please try again later.",
     "GUEST_COOKIE_MISSING": "The guest session was not found. Reload the page and try again.",
     "INVALID_APP": "The app is not valid for this request.",

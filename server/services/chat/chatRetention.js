@@ -52,7 +52,7 @@ import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.js';
 import { deleteChatWithCascade } from './chatDeletion.js';
-import { isChatRunAlive } from './chatRecovery.js';
+import { isChatRunAlive, isChatRunClaimed } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 
 const COMPONENT = 'ChatRetention';
@@ -139,6 +139,21 @@ function isChatBusy(chat) {
 }
 
 /**
+ * Whether the chat's run claim holds (`chatRunClaim.js`): a post that claimed
+ * the chat and has not stored its question yet, a stored job that waits for
+ * its place, or one held by a process not seen to end, keeps its chat. The
+ * claim decides, not `activeRunId` (written only with the question). Read for
+ * a chat a rule would delete only.
+ *
+ * @param {Object|null|undefined} chat - Chat document data.
+ * @param {string} chatId
+ * @returns {Promise<boolean>}
+ */
+function isChatClaimed(chat, chatId) {
+  return isChatRunClaimed({ ...chat, id: chat?.id || chatId });
+}
+
+/**
  * Walk the whole `chats` namespace, applying the age rule as it goes.
  *
  * Nothing global is held. The walk keeps the ids the age rule condemned and
@@ -178,20 +193,25 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
     for (const doc of page.items) {
       scanned += 1;
       const activeAt = activityTime(doc);
-      if (isChatBusy(doc.data)) {
-        // Not a candidate this time, but still its owner's chat.
+      const isTemporary = doc.data?.temporary === true;
+      const limit = isTemporary ? temporaryCutoff : cutoff;
+      const tooOld = limit !== null && Number.isFinite(activeAt) && activeAt < limit;
+      // Busy (a turn writes into it, or its run claim holds): not a candidate
+      // this time, but still its owner's chat. The claim is read only for a
+      // chat the age rule would delete.
+      if (isChatBusy(doc.data) || (tooOld && (await isChatClaimed(doc.data, doc.key)))) {
         const busyOwner = doc.data?.ownerId ?? doc.ownerId ?? null;
-        if (busyOwner && doc.data?.temporary !== true) owners.add(busyOwner);
+        if (busyOwner && !isTemporary) owners.add(busyOwner);
         continue;
       }
-      if (doc.data?.temporary === true) {
-        if (temporaryCutoff !== null && Number.isFinite(activeAt) && activeAt < temporaryCutoff) {
+      if (isTemporary) {
+        if (tooOld) {
           expired.push(doc.key);
           temporary += 1;
         }
         continue;
       }
-      if (cutoff !== null && Number.isFinite(activeAt) && activeAt < cutoff) {
+      if (tooOld) {
         expired.push(doc.key);
         continue;
       }
@@ -416,6 +436,8 @@ export async function sweepChats({
       continue;
     }
     for (const chatId of overflow) {
+      // A chat its run claim holds (a stored job waiting for its place) stays.
+      if (await isChatRunClaimed({ id: chatId })) continue;
       byCount += 1;
       // Kept chats only, and never one a turn is producing into.
       await remove(chatId, chat => Boolean(chat) && chat.temporary !== true && !isChatBusy(chat));

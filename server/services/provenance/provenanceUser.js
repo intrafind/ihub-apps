@@ -16,8 +16,10 @@
  *
  * Every anonymous visitor is the id `anonymous`. The value lives only in the
  * stored record: it is never part of the provenance object a client or API
- * caller receives, and the verify endpoint shows it to admins only. It is kept
- * when the user is deleted, like the rest of the record.
+ * caller receives, and the verify endpoint shows it to admins only. Deleting
+ * the user takes it off their records (`provenanceRecords` in
+ * `services/userDeletion.js`, through {@link usersNamedFor}); the rest of the
+ * record stays until the retention period ends.
  *
  * Resolved here with the fingerprint helper only, not through the usage
  * recorder, which pulls the quota and cluster modules into every caller.
@@ -62,6 +64,24 @@ export async function recordedUser({ user } = {}, mode = provenanceSettings().re
     });
     return null;
   }
+}
+
+/**
+ * Every `user` member a record of one person can carry, one per mode: what
+ * deleting the user looks for.
+ *
+ * @param {string} userId
+ * @returns {Promise<Array<{mode: string, id: string}>>}
+ */
+export async function usersNamedFor(userId) {
+  const key = String(userId);
+  const users = [
+    { mode: 'identified', id: key },
+    { mode: 'pseudonymous', id: pseudonymOf(key) }
+  ];
+  const anonymous = await fingerprint(key);
+  if (anonymous) users.push({ mode: 'anonymous', id: anonymous });
+  return users;
 }
 
 /**

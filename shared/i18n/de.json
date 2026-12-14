@@ -644,6 +644,10 @@
         "noAnswer": "Das Modell hat sein Ausgabelimit erreicht, bevor es eine Antwort geschrieben hat. Versuchen Sie es erneut oder bitten Sie um etwas Kleineres.",
         "cutOff": "Die Antwort ist unvollständig: Das Modell hat sein Ausgabelimit erreicht. Bitten Sie es, weiterzuschreiben, oder um eine kürzere Antwort."
       },
+      "timeLimit_one": "Gestoppt: Diese Antwort hat das Zeitlimit von {{count}} Minute erreicht. Was sie bis dahin geschrieben hat, bleibt erhalten.",
+      "timeLimit_other": "Gestoppt: Diese Antwort hat das Zeitlimit von {{count}} Minuten erreicht. Was sie bis dahin geschrieben hat, bleibt erhalten.",
+      "timeLimitContinue": "Weiter",
+      "timeLimitContinueMessage": "Weiter",
       "emptyAnswer": "Das Modell hat keine Antwort geliefert.",
       "inputParameters": "Eingabeparameter",
       "starterPromptsTitle": "Start-Prompts",
@@ -5702,7 +5706,8 @@
             "providerRequired": "Wählen Sie den OIDC-Anbieter, den sich $t(product.nameShort) mit iFinder teilt."
           },
           "baseUrlRequired": "Geben Sie die iFinder-Basis-URL ein.",
-          "oidcKeyPairNeedsIssuer": "Signieren mit dem OIDC-Schlüsselpaar braucht eine OAuth-Aussteller-URL. Sie wird aus der URL Ihres Servers erkannt, oder Sie setzen sie unter Admin → Authentifizierung → OAuth-Server."
+          "oidcKeyPairNeedsIssuer": "Signieren mit dem OIDC-Schlüsselpaar braucht eine OAuth-Aussteller-URL. Sie wird aus der URL Ihres Servers erkannt, oder Sie setzen sie unter Admin → Authentifizierung → OAuth-Server.",
+          "searchUiConfigOverridesInvalid": "Schreiben Sie jede Einstellung der iFinder-Weboberfläche als Schlüssel=Wert, zum Beispiel defaultI18nPath=https://ifinder.example.com/i18n/. Ungültig: {{line}}"
         },
         "nameSection": "Name",
         "nameSectionHelp": "Wie Benutzer diese Integration im Chat sehen. Die ID bleibt fest.",
@@ -7080,7 +7085,10 @@
         "source": {
           "web": "Web",
           "admin": "Admin",
-          "api": "API"
+          "api": "API",
+          "mcp": "MCP",
+          "schedule": "Geplante Aufgabe",
+          "system": "Server"
         }
       },
       "details": {
@@ -7418,6 +7426,15 @@
           "quota": "Durch Limit abgewiesen",
           "rate_limited": "Ratenbegrenzt"
         },
+        "origin": {
+          "interactive": "Interaktiv",
+          "scheduled": "Geplante Aufgabe"
+        },
+        "trigger": {
+          "schedule": "Zeitplan",
+          "manual": "Manuell",
+          "catch-up": "Nachgeholt"
+        },
         "calls": {
           "time": "Zeit",
           "groups": "Gruppen",
@@ -7441,7 +7458,10 @@
           "any": "Alle",
           "empty": "Keine passenden Aufrufe",
           "emptyFiltered": "Weniger Filter oder einen längeren Zeitraum versuchen.",
-          "loadMore": "Mehr laden"
+          "loadMore": "Mehr laden",
+          "origin": "Herkunft",
+          "scheduledTask": "Geplante Aufgabe",
+          "trigger": "Gestartet durch"
         }
       },
       "title": "Nutzungsberichte",
@@ -7815,8 +7835,6 @@
       "settings": {
         "maxTasksPerUser": "Aufgaben pro Benutzer",
         "minIntervalMinutes": "Kürzestes Intervall (Minuten)",
-        "maxConcurrentRuns": "Gleichzeitige Läufe",
-        "maxConcurrentRunsPerUser": "Gleichzeitige Läufe pro Benutzer",
         "staggerMinutes": "Startverteilung (Minuten)",
         "catchUpWindowHours": "Nachholfenster (Stunden)",
         "maxConsecutiveFailures": "Pausieren nach Fehlern in Folge",
@@ -7838,7 +7856,30 @@
         "clearConsequence": "Der Eigentümer, {{owner}}, verliert die Notizen, die diese Aufgabe bisher geschrieben hat."
       },
       "memoryEnabledHint": "Aus: Läufe lesen und aktualisieren die Notizen einer Aufgabe nicht (die Notizen bleiben erhalten), und „Nur bei Änderungen“ benachrichtigt nach jedem Lauf.",
-      "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen."
+      "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
+      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden, legen Sie unter Nutzungsberichte → Limits & Kontingente → Grenzen für Läufe fest.",
+      "concurrencyMovedLink": "Grenzen für Läufe öffnen"
+    },
+    "runLimits": {
+      "title": "Grenzen für Läufe",
+      "description": "Wie lange eine Antwort dauern darf und wie viele geplante Läufe gleichzeitig ausgeführt werden. Änderungen gelten ab dem nächsten Lauf; ein Neustart ist nicht nötig. Lassen Sie ein Feld leer, um den Standardwert zu verwenden.",
+      "interactiveTitle": "Antworten, auf die jemand wartet",
+      "interactiveHint": "Eine Antwort in einem Chat oder eine App, die über die API aufgerufen wird. Am Zeitlimit stoppt die Antwort wie mit „Antwort stoppen“ und behält, was sie geschrieben hat.",
+      "unattendedTitle": "Geplante Aufgaben",
+      "unattendedHint": "Läufe, die von selbst starten. Läufe über diesen Grenzen warten in der Warteschlange.",
+      "fields": {
+        "interactiveMaxWallClockMinutes": "Zeitlimit einer Antwort (Minuten)",
+        "interactiveMaxToolRounds": "Tool-Runden pro Antwort",
+        "unattendedMaxConcurrent": "Gleichzeitige Läufe",
+        "unattendedMaxConcurrentPerUser": "Gleichzeitige Läufe pro Benutzer",
+        "unattendedMaxWallClockMinutes": "Längster Lauf (Minuten)"
+      },
+      "range": "{{min}} bis {{max}}, Standard {{default}}",
+      "groupsHint": "Eine Gruppe kann diese Grenzen für ihre Mitglieder senken, außer „Gleichzeitige Läufe“: mit runLimits in der JSON-Ansicht der Gruppe unter Administration → Gruppen.",
+      "docs": "Alle Grenzen für Läufe",
+      "saved": "Grenzen für Läufe gespeichert. Sie gelten ab dem nächsten Lauf.",
+      "loadFailed": "Die Grenzen für Läufe konnten nicht geladen werden.",
+      "saveFailed": "Die Grenzen für Läufe konnten nicht gespeichert werden."
     },
     "overview": {
       "storage": {
@@ -12445,6 +12486,8 @@
     "client_evicted": "Die Verbindung des Browsers ist abgelaufen",
     "api_client_closed": "Der API-Client hat die Verbindung geschlossen",
     "lease_lost": "Der Lauf hat seine Ausführungssperre an einen anderen Worker verloren",
+    "time_limit_one": "Zeitlimit von {{count}} Minute für eine Antwort erreicht",
+    "time_limit_other": "Zeitlimit von {{count}} Minuten für eine Antwort erreicht",
     "unknown": "Gestoppt (die Ursache wurde nicht erfasst)",
     "byYou": "Sie",
     "byAdmin": "ein Administrator",
@@ -12662,11 +12705,14 @@
       "OWNER_MISSING": "Die Aufgabe hat keinen Eigentümer",
       "PAUSED_BY_OWNER": "Von Ihnen pausiert",
       "PERMISSION_REVOKED": "Sie dürfen keine geplanten Aufgaben mehr ausführen",
+      "PRINCIPAL_STALE": "Melden Sie sich erneut an: Sie haben sich länger nicht angemeldet, als dieser Server erlaubt, daher ist diese Aufgabe pausiert",
       "PREVIOUS_RUN_ACTIVE": "Der vorherige Lauf lief noch",
+      "RUN_QUEUE_FULL": "Sie hatten so viele wartende und laufende Läufe, wie erlaubt sind, daher wurde dieser Lauf nicht gestartet",
       "TASK_DELETED": "Die Aufgabe wurde gelöscht",
       "TASK_NOT_ACTIVE": "Die Aufgabe war nicht mehr aktiv, als der Lauf fällig war",
       "TOO_MANY_APPROVALS": "Der Lauf hat zu oft um Freigabe gebeten",
       "TOO_MANY_FAILURES": "Nach zu vielen fehlgeschlagenen Läufen in Folge pausiert",
+      "TOO_MANY_WAITING": "Sie hatten so viele Läufe, die auf eine Freigabe warten, wie erlaubt sind, daher wurde dieser Lauf beendet, als er um Freigabe bat",
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {
@@ -13797,6 +13843,7 @@
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
     "RUN_IN_PROGRESS": "Ein Lauf dieser Aufgabe ist bereits in Arbeit.",
+    "RUN_QUEUE_FULL": "Sie haben so viele wartende und laufende Läufe, wie erlaubt sind. Versuchen Sie es erneut, wenn einer davon beendet ist.",
     "RUN_NOT_ACTIVE": "Dieser Lauf ist nicht in Arbeit.",
     "NO_PENDING_APPROVAL": "Dieser Lauf wartet nicht auf eine Freigabe.",
     "APPROVAL_FAILED": "Die Freigabe konnte nicht gespeichert werden.",
@@ -13980,6 +14027,7 @@
     "APPROVAL_REQUIRED_NO_USER": "Dieser Aufruf benötigt die Freigabe einer Person, und dieser Client kann sie nicht einholen.",
     "APPROVAL_ALREADY_ANSWERED": "Diese Freigabe wurde bereits beantwortet.",
     "APP_NOT_FOUND": "Die App existiert nicht oder steht Ihnen nicht zur Verfügung.",
+    "CHAT_BUSY": "In diesem Chat wird noch eine Antwort geschrieben. Warten Sie, bis sie fertig ist, oder stoppen Sie sie.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats können gerade nicht gespeichert werden. Bitte versuchen Sie es später erneut.",
     "GUEST_COOKIE_MISSING": "Die Gastsitzung wurde nicht gefunden. Laden Sie die Seite neu und versuchen Sie es erneut.",
     "INVALID_APP": "Die App ist für diese Anfrage nicht gültig.",

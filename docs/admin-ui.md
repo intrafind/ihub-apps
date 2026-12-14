@@ -417,9 +417,12 @@ Go to **Access & Identity → Users** to view, edit, and manage user accounts.
 
 **Deleting a user:** Deleting a user ends their access immediately, whichever way they signed in, and then removes what they owned in the background:
 
-- Always: personal API keys, OAuth connections, the credentials they stored for other systems (Office 365, Jira, Google Drive, Nextcloud, MCP servers) and their scheduled tasks.
-- Also for now: their chats, prompts, skills and short links. Anything others reached through a shared prompt, skill or chat link goes with it.
-- Kept: the audit log and usage statistics. When the clean-up finishes, the audit log gets a `cleanup` entry for the user, listing any part that could not be removed.
+- First, everything that could still act for them: personal API keys, OAuth connections, the credentials they stored for other systems (Office 365, Jira, Google Drive, Nextcloud, MCP servers), unfinished sign-ins, running A2A and MCP tasks, pending approvals and questions (a run waiting on one ends), running or paused workflows, and scheduled tasks.
+- Then what they made: chats, run records, workflow runs, prompts, skills, projects, personal apps, Website Corpus crawls and requests, usage-limit counters and short links. Anything others reached through a shared prompt, skill or chat link goes with it, and shares others made with them no longer name them.
+- Kept: the audit log, usage statistics, provenance records (without the user's name) and admins' decisions (an approved or refused website, a hidden catalog integration).
+- When the clean-up finishes, the audit log gets a `cleanup` entry for the user, listing any part that could not be removed. Such a part runs again at the next start of the server, which writes another `cleanup` entry, by `system`.
+
+[PII Data Handling](pii-data-handling.md#what-deleting-a-user-removes) lists every store.
 
 Deleting cannot be undone. To stop someone from signing in while keeping what they made, disable the account instead.
 
