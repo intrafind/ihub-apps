@@ -4,7 +4,7 @@
 **Status:** Concept, ready for implementation planning. No code changes.
 **Builds on:** `concepts/2026-09-15 SaaS Readiness — Multi-Tenant Platform Plan.md` (PR #2384), epic #2387 and its phase issues, issue #1507.
 **Hard constraint:** no new storage and no database. Tenancy uses the storage iHub has today: files in directories, the filesystem storage provider, JSON and JSONL files.
-**Tickets:** epic and work packages in section 18.
+**Tickets:** epic #4272; work packages in section 18.
 
 **What changed in version 2.** Seven reviewers (product manager, UX designer, UI designer, iHub administrator, senior software engineer, senior architect, senior security engineer) ran a premortem against version 1 and checked every claim against the code at commit `8c46f63`. Their findings changed the layout (tenants beside `contents/`, not inside it), the registry (one file per tenant plus claim files), identity (globally unique user ids, a signing key and issuer per tenant), the security model (no environment placeholders in tenant files, SSRF trust split from the TLS whitelist, a sandbox for code that tenants run), operations (single host, migrations run by the primary process, tenant-scoped backup) and sign-in (every tenant has its own host, discovery answers per domain). Appendix A lists the premortem stories that drove each change.
 
@@ -540,16 +540,16 @@ Every package sits behind `IHUB_MULTI_TENANCY` (off by default; with it off the 
 | MT-2 | Tenant-scoped paths and storage | Two path APIs, import-time paths, writers resolve at enqueue, provider per tenant, `getTenantRepo`, tenant-aware `ConfigStore` | 6.5 | #2392 |
 | MT-3 | Per-tenant configuration cache | Cache per tenant, one sweep, shared locales, `tid` in config sync and reload hooks | 5 | #2393 |
 | MT-4 | Process and tenant settings | Schema split, environment rules, path settings, route classification, per-tenant rate limiters, body limits, OIDC strategies (with `unuse`), LDAP, NTLM | 5 | #2397 |
-| MT-5 | Tenant-scoped module state and background jobs | `scopedKey()`, the cases in 6.5, integration singletons, MCP and A2A managers, `forEachActiveTenant`, scheduler and trigger indexes | 13 | new |
-| MT-6 | Tenant identity and keys | Unique user ids, `tid`/`gen`/`iss` in tokens, per-tenant keys and JWKS, one verification helper, OAuth clients and API keys per tenant, `TokenStorageService` per tenant, `email_verified` | 5 | new |
-| MT-7 | Outbound and header trust per tenant | `httpConfig` per tenant, SSRF split from TLS whitelist, root grants, proxyAuth shared secret, throttler keys | 2.5 | new |
-| MT-8 | Sandbox for tenant-run code | Sandboxed runner for stdio MCP and script connectors, capability detection, off where unavailable | 6 | new |
-| MT-9 | Tenant registry, lifecycle and seeding | Registry files and claims, generation, tombstones, seeding without demo users, migrations by the primary with quarantine | 3 | new |
+| MT-5 | Tenant-scoped module state and background jobs | `scopedKey()`, the cases in 6.5, integration singletons, MCP and A2A managers, `forEachActiveTenant`, scheduler and trigger indexes | 13 | #4273 |
+| MT-6 | Tenant identity and keys | Unique user ids, `tid`/`gen`/`iss` in tokens, per-tenant keys and JWKS, one verification helper, OAuth clients and API keys per tenant, `TokenStorageService` per tenant, `email_verified` | 5 | #4274 |
+| MT-7 | Outbound and header trust per tenant | `httpConfig` per tenant, SSRF split from TLS whitelist, root grants, proxyAuth shared secret, throttler keys | 2.5 | #4275 |
+| MT-8 | Sandbox for tenant-run code | Sandboxed runner for stdio MCP and script connectors, capability detection, off where unavailable | 6 | #4276 |
+| MT-9 | Tenant registry, lifecycle and seeding | Registry files and claims, generation, tombstones, seeding without demo users, migrations by the primary with quarantine | 3 | #4277 |
 | MT-10 | Tenant management API and admin UI | API (create, edit, suspend, delete, export, move), tenant list and detail, wizard, `disabledFeatures`, templates via private registry, inherited models, admin page visibility | 5 | #2395 |
-| MT-11 | Delegated admin sessions | Section 10.3 | 2 | new |
-| MT-12 | Tenant-aware sign-in | Discovery, domain verification, e-mail claims, remembered-tenant cookie, refusal states, `login_hint`, `prompt=none` fallback, logout hop | 4 | new |
-| MT-13 | Partner branding and usage | White-label per tenant, branding inheritance, partner usage report, support contact | 3 | new |
-| MT-14 | Operator tooling and documentation | CLI, tenant health, backup scope, export/import/adopt/standalone, operations docs, release notes | 3 | new |
+| MT-11 | Delegated admin sessions | Section 10.3 | 2 | #4278 |
+| MT-12 | Tenant-aware sign-in | Discovery, domain verification, e-mail claims, remembered-tenant cookie, refusal states, `login_hint`, `prompt=none` fallback, logout hop | 4 | #4279 |
+| MT-13 | Partner branding and usage | White-label per tenant, branding inheritance, partner usage report, support contact | 3 | #4280 |
+| MT-14 | Operator tooling and documentation | CLI, tenant health, backup scope, export/import/adopt/standalone, operations docs, release notes | 3 | #4281 |
 | MT-15 | Tenant on every signal | `tenant.id` on spans, logs, audit and usage | 1 | #2394 |
 
 Total: about 72 pw including the sandbox. Sequence: MT-0 → MT-1 → MT-2 → MT-3 → MT-4, MT-15 → MT-5, MT-6, MT-7, MT-8 (parallel) → MT-9 → MT-10, MT-11, MT-12, MT-13, MT-14.
