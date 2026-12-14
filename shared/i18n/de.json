@@ -5707,6 +5707,7 @@
           },
           "baseUrlRequired": "Geben Sie die iFinder-Basis-URL ein.",
           "oidcKeyPairNeedsIssuer": "Signieren mit dem OIDC-Schlüsselpaar braucht eine OAuth-Aussteller-URL. Sie wird aus der URL Ihres Servers erkannt, oder Sie setzen sie unter Admin → Authentifizierung → OAuth-Server.",
+          "searchUiConfigInvalid": "Die Konfiguration der iFinder-Weboberfläche muss ein JSON-Objekt sein, wie in einer config.json. {{error}}",
           "searchUiConfigOverridesInvalid": "Schreiben Sie jede Einstellung der iFinder-Weboberfläche als Schlüssel=Wert, zum Beispiel defaultI18nPath=https://ifinder.example.com/i18n/. Ungültig: {{line}}"
         },
         "nameSection": "Name",

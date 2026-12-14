@@ -112,6 +112,7 @@ Advanced fields are folded away in the wizard.
 | Colours of the search page | `searchUiColors` | `ihub` | `ihub` gives the search page iHub's colours, font and corners; `ifinder` keeps iFinder's own theme, see [Colours of the search page](#colours-of-the-search-page) |
 | iFinder web UI address | `searchUiUrl` | the base URL | Where iFinder serves its web UI, if not at the base URL (advanced) |
 | iFinder web UI configuration | `searchUiConfigUrl` | `/configs/config.json` at the web UI address | The config.json the search page starts iFinder's web UI with (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
+| Complete iFinder web UI configuration | `searchUiConfig` | empty | The whole config.json of the search page, as JSON; used instead of loading one from iFinder (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 | iFinder web UI settings | `searchUiConfigOverrides` | `[]` | Settings that override that config.json, one `key=value` per line (advanced), see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 | Search profile application | `searchProfileApplication` | `ifinder` | The iFinder application whose profile assignments are read for a user (advanced) |
 | Request timeout (ms) | `timeout` | `30000` | Bounds every iFinder request; reading a document's text gets 30 seconds more. The iFinder browser of a project waits at most 10 seconds whatever the value (advanced) |
@@ -821,10 +822,12 @@ sign-in.
 | iFinder accepts iHub's tokens from the browser | The OAuth2 resource server, see [Set up iFinder](#set-up-ifinder) | Always |
 | **Admin → Groups** → a group → Integrations | Grant the iFinder installation to the groups that may search | Always |
 | **iFinder web UI address** (`searchUiUrl`) | Where iFinder serves its web UI | Only if not at the iFinder base URL |
-| **iFinder web UI configuration** and **iFinder web UI settings** | Another config.json, or single settings of it | Only to change iFinder's web UI for iHub, see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
+| **iFinder web UI configuration**, **Complete iFinder web UI configuration** and **iFinder web UI settings** | Another config.json, the whole config.json kept in iHub, or single settings of it | Only to change iFinder's web UI for iHub, see [Settings of iFinder's web UI](#settings-of-ifinders-web-ui) |
 
 How it works:
 
+- iFinder's app bar, buttons and panels stay in the page area next to the iHub sidebar, also when
+  the sidebar is collapsed. Only iFinder's dialogs cover the whole window.
 - The page loads the web UI from iFinder (`/js/entrypoint.js` and `/configs/config.json`). It
   always matches the iFinder version you run, and iFinder's own configuration and roles apply.
 - The web UI calls iFinder's API and loads its translations (`/i18n/`) from the web UI address,
@@ -885,9 +888,13 @@ section of the iFinder installation, once the page is on.
 - **iFinder web UI configuration** (`searchUiConfigUrl`) loads another config.json, for example
   `https://ifinder.example.com/configs/ihub-config.json`. Empty loads `/configs/config.json` from
   the web UI address.
+- **Complete iFinder web UI configuration** (`searchUiConfig`) keeps the whole config.json in
+  iHub. Paste it as JSON, one object as in the file. When it is set, the page starts the web UI with
+  it and loads no config.json from iFinder or from the address above. **Save** names the problem
+  when the text is not one JSON object.
 - **iFinder web UI settings** (`searchUiConfigOverrides`) override single settings of that
   config.json. Write one `key=value` per line. The key is the setting's path in config.json, with
-  dots between the names.
+  dots between the names. They also apply on top of a complete configuration.
 
 ```text
 defaultI18nPath=https://ifinder.example.com/i18n/

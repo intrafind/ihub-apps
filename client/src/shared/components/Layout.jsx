@@ -106,8 +106,11 @@ function LayoutShell() {
   // fills the height like an app chat in every layout.
   const isHelpPage =
     pathnameEquals(location.pathname, '/help') || pathnameStartsWith(location.pathname, '/help/');
+  // iFinder's search page sizes itself to the window, as on iFinder's own
+  // page: with a footer below it, its bottom would be cut off.
+  const isSearchPage = pathnameEquals(location.pathname, '/search');
   // Pages that fill the shell's height and scroll inside themselves.
-  const fillsShell = isAppPage || isHelpPage;
+  const fillsShell = isAppPage || isHelpPage || isSearchPage;
   // Pages that bring their own full-height layout and padding; everything
   // else (prompts, CMS pages, workflows, settings) keeps the classic centered
   // container it had under the old header. All of them sit on the shell's
@@ -121,8 +124,7 @@ function LayoutShell() {
       pathnameEquals(location.pathname, '/apps/') ||
       pathnameStartsWith(location.pathname, '/chats') ||
       pathnameStartsWith(location.pathname, '/tasks') ||
-      pathnameStartsWith(location.pathname, '/projects') ||
-      pathnameEquals(location.pathname, '/search'),
+      pathnameStartsWith(location.pathname, '/projects'),
     [fillsShell, location.pathname]
   );
 

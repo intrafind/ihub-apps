@@ -6,8 +6,10 @@
  * same files the real one does and behaves like it at the edges iHub relies on.
  *
  * - `GET /js/entrypoint.js`: a script that defines `window.IFS.initClient` and
- *   the elements `<ifs-app-bar>` (a search field) and `<ifs-app-main>` (the
- *   results), as the iFinder searchbar bundle does. Each request asks the
+ *   the elements `<ifs-app-bar>` (the app buttons, fixed to the window's left
+ *   edge with `<body>` padded for it, as iFinder's stylesheet does) and
+ *   `<ifs-app-main>` (a search field and the results), as the iFinder
+ *   searchbar bundle does. Each request asks the
  *   `jwtTokenProvider` iHub passed for a token and sends it as a bearer token.
  * - `GET /js/entrypoint.css`, `GET /configs/config.json`.
  * - `GET /internal-api/v2/search?query=…`: checks the bearer token the way
@@ -56,8 +58,26 @@ const ENTRYPOINT = `
     return node;
   }
 
+  // Like iFinder's app bar: a column of app buttons, fixed at the window's
+  // left edge (along the bottom on a phone); see STYLES.
   class AppBar extends HTMLElement {
     connectedCallback() {
+      this.replaceChildren();
+      var nav = el('nav', 'ifs-stub-apps');
+      nav.setAttribute('aria-label', 'iFinder apps');
+      var home = el('a', 'ifs-stub-app', 'iF');
+      home.href = window.location.pathname;
+      home.setAttribute('aria-label', 'iFinder home');
+      home.setAttribute('data-testid', 'ifinder-app-bar-home');
+      nav.append(home);
+      this.append(nav);
+    }
+  }
+
+  // The search field and the results, as iFinder's main view holds them.
+  class AppMain extends HTMLElement {
+    connectedCallback() {
+      var self = this;
       this.replaceChildren();
       var form = el('form', 'ifs-stub-bar');
       form.setAttribute('role', 'search');
@@ -78,13 +98,8 @@ const ENTRYPOINT = `
           encodeURIComponent(input.value));
         listeners.forEach(function (listener) { listener(input.value); });
       });
-      this.append(form);
-    }
-  }
-
-  class AppMain extends HTMLElement {
-    connectedCallback() {
-      var self = this;
+      this.results = el('div', 'ifs-stub-results');
+      this.append(form, this.results);
       this.listener = function (term) { self.show(term); };
       listeners.push(this.listener);
       this.show(query());
@@ -93,8 +108,8 @@ const ENTRYPOINT = `
       listeners = listeners.filter(function (listener) { return listener !== this.listener; }, this);
     }
     show(term) {
-      var self = this;
-      self.replaceChildren(el('p', 'ifs-stub-status', 'Searching…'));
+      var results = this.results;
+      results.replaceChildren(el('p', 'ifs-stub-status', 'Searching…'));
       search(term).then(function (result) {
         var who = el('p', 'ifs-stub-user', 'Signed in to iFinder as ' + result.user);
         who.setAttribute('data-testid', 'ifinder-user');
@@ -105,9 +120,9 @@ const ENTRYPOINT = `
           item.append(el('strong', '', hit.title), el('span', '', hit.source), el('p', '', hit.snippet));
           list.append(item);
         });
-        self.replaceChildren(who, heading, list);
+        results.replaceChildren(who, heading, list);
       }, function (error) {
-        self.replaceChildren(el('p', 'ifs-stub-error', 'iFinder refused the request: ' + error.message));
+        results.replaceChildren(el('p', 'ifs-stub-error', 'iFinder refused the request: ' + error.message));
       });
     }
   }
@@ -136,12 +151,23 @@ const STYLES = `
   --ifs-font__standard: system-ui, sans-serif;
   --ifs-border-radius: 6px;
   --ifs-stub-button-color: var(--ifs-primary-color);
+  --ifs-app-bar-width: 72px;
 }
+/* iFinder's app bar rules, which assume a page of iFinder's own: fixed to the
+   window, and <body> padded to make room for it. */
+ifs-app-bar { position: fixed; left: 0; bottom: 0; z-index: 5; width: 100vw; height: 56px; background: #f3f4f6; border-top: 1px solid var(--ifs-border-color); }
+@media (min-width: 480px) {
+  body:has(ifs-app-bar) { padding-left: var(--ifs-app-bar-width); }
+  ifs-app-bar { top: 0; height: 100vh; width: var(--ifs-app-bar-width); border-top: 0; border-right: 1px solid var(--ifs-border-color); }
+}
+.ifs-stub-apps { display: flex; justify-content: center; padding: 8px; }
+.ifs-stub-app { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--ifs-primary-color); color: #fff; font: 700 14px var(--ifs-font__standard); text-decoration: none; }
 .ifs-stub-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--ifs-border-color); font-family: var(--ifs-font__standard); background: var(--ifs-page-color-background); }
 .ifs-stub-brand { font-weight: 700; color: var(--ifs-primary-color); font-size: 18px; }
 .ifs-stub-input { flex: 1; min-width: 0; max-width: 640px; padding: 8px 12px; border: 1px solid var(--ifs-control-border-color); border-radius: var(--ifs-border-radius); font-size: 15px; }
 .ifs-stub-button { padding: 8px 16px; background: var(--ifs-stub-button-color); color: #fff; border: 0; border-radius: var(--ifs-border-radius); font-size: 15px; }
-ifs-app-main { display: block; padding: 16px 24px; font-family: var(--ifs-font__standard); color: var(--ifs-font-color__standard); background: var(--ifs-page-color-background); }
+ifs-app-main { display: block; min-height: 100vh; font-family: var(--ifs-font__standard); color: var(--ifs-font-color__standard); background: var(--ifs-page-color-background); }
+.ifs-stub-results { padding: 16px 24px; }
 .ifs-stub-user { font-size: 13px; color: var(--ifs-font-color__light); margin: 0 0 12px; }
 .ifs-stub-heading { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
 .ifs-stub-hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; max-width: 760px; }
