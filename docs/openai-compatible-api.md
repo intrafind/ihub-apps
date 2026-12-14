@@ -141,6 +141,17 @@ App ids and model ids cannot contain `:` or `/`, so the form is unambiguous.
   a group applies from the next turn on, not to one that is already running. A caller whose
   permissions cannot be resolved is refused before anything runs (`403`, `permission_denied`).
   Errors keep the formats below.
+- An app turn ends at the [time limit of an answer](usage-limits.md#the-time-limit-of-an-answer)
+  (`runs.interactive.maxWallClockMinutes`, 60 minutes by default). It is not an error: the answer
+  is what the app wrote until then, cut short, and carries the top-level member
+  `ihub_stop_reason: "time_limit"`. `/chat/completions` answers `200` with
+  `finish_reason: "length"` (streamed: the rest of the kept text, the final chunk with
+  `finish_reason: "length"`, then `[DONE]`); `/responses` answers `200` with
+  `status: "incomplete"` and `incomplete_details: { "reason": "max_output_tokens" }` (streamed:
+  `response.incomplete`). The OpenAI formats have no reason for a time limit, so the one of a
+  cut-off answer is used; read `ihub_stop_reason` to tell the two apart. A turn stopped any other
+  way (Stop in the iHub UI, a newer message in the same conversation) is still `409
+  turn_aborted`.
 
 ### App variables: `prompt.variables`
 
@@ -285,7 +296,8 @@ Streaming (`stream: true`) sends `event:`/`data:` pairs with a `sequence_number`
 `response.content_part.added`, `response.output_text.delta`, …, `response.output_text.done`,
 `response.content_part.done`, `response.output_item.done`, and finally `response.completed`
 (carrying the final, validated response — the OpenAI SDKs take it as the final response) or
-`response.failed` (with `response.error`).
+`response.failed` (with `response.error`). An app turn stopped at the time limit of an answer
+ends with `response.incomplete` instead (see [Models and apps](#models-and-apps-the-model-field)).
 
 ### Documents
 

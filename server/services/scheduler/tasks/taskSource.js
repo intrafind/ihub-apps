@@ -95,7 +95,8 @@ export class ScheduledTaskSource {
     this.index.set(task.id, {
       nextRunAt: Number.isFinite(nextRunAt) ? nextRunAt : null,
       queuedRunId,
-      ownerId: task.ownerId
+      ownerId: task.ownerId,
+      ownerGroups: Array.isArray(task.owner?.groups) ? task.owner.groups : []
     });
   }
 
@@ -213,7 +214,12 @@ export class ScheduledTaskSource {
     if (!this.active) return;
     for (const [taskId, entry] of [...this.index]) {
       if (entry.queuedRunId && !this.runner.has(entry.queuedRunId)) {
-        this.runner.enqueue({ taskId, runId: entry.queuedRunId, ownerId: entry.ownerId });
+        this.runner.enqueue({
+          taskId,
+          runId: entry.queuedRunId,
+          ownerId: entry.ownerId,
+          ownerGroups: entry.ownerGroups
+        });
       }
       if (entry.nextRunAt !== null && entry.nextRunAt <= now) {
         try {
@@ -263,7 +269,12 @@ export class ScheduledTaskSource {
     }
     this._indexTask(task);
     if (plan?.queued) {
-      this.runner.enqueue({ taskId, runId: plan.queued.id, ownerId: task.ownerId });
+      this.runner.enqueue({
+        taskId,
+        runId: plan.queued.id,
+        ownerId: task.ownerId,
+        ownerGroups: task.owner?.groups
+      });
     }
   }
 

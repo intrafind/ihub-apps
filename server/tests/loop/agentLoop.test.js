@@ -609,6 +609,44 @@ test('abort between iterations → aborted with partial content preserved', asyn
   assert.equal(requests.length, 1);
 });
 
+test('abort while the answer streams → the text already streamed is kept', async () => {
+  // A stop (Stop, a newer message, the time limit of an answer) in the middle of a
+  // model call: what the reader saw is part of the stopped answer, after the text of
+  // earlier steps.
+  const controller = new AbortController();
+  const streaming = [
+    { choices: [{ index: 0, delta: { role: 'assistant', content: '' }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { content: 'Half of ' }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { content: 'the answer' }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: { content: ' never seen' }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+    '[DONE]'
+  ];
+  const { loop } = makeLoop([
+    toolTurn([{ name: 'webSearch', args: {} }], { content: 'Searching. ' }),
+    streaming
+  ]);
+  let seen = '';
+  const result = await loop.run({
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    signal: controller.signal,
+    seams: [
+      {
+        onChunk: (ctx, chunk) => {
+          seen += (chunk.content || []).join('');
+          if (seen.endsWith('the answer')) controller.abort();
+        }
+      }
+    ],
+    executeTool: okTool
+  });
+  assert.equal(result.status, 'aborted');
+  assert.equal(result.content, 'Searching. Half of the answer');
+  assert.equal(result.answerText, 'Half of the answer');
+});
+
 // ── compaction ──────────────────────────────────────────────────────────────
 
 test('wall clock: the deadline aborts an in-flight tool and a hanging model call', async () => {

@@ -333,6 +333,22 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "limit": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["key", "value"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["kind", "message", "at", "actor", "origin"],
@@ -4972,6 +4988,22 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "limit": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["key", "value"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["kind", "message", "at", "actor", "origin"],

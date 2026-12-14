@@ -306,7 +306,21 @@ export async function executeAppTurn({
 }
 
 /**
- * The error of an app turn that did not complete.
+ * Whether an app turn was stopped at the time limit of an answer
+ * (`runs.interactive.maxWallClockMinutes`). Such a turn is not a failure:
+ * it ends like a press of Stop and keeps what it wrote, so the API answers
+ * with that text as an answer cut short, not with {@link appTurnError}.
+ *
+ * @param {Object} outcome - `runTurn`'s summary.
+ * @returns {boolean}
+ */
+export function stoppedAtTimeLimit(outcome) {
+  return outcome?.status === 'aborted' && outcome.abortCause?.kind === 'time_limit';
+}
+
+/**
+ * The error of an app turn that did not complete (other than
+ * {@link stoppedAtTimeLimit}: that one answers with what it kept).
  *
  * @param {Object} outcome - `runTurn`'s summary.
  * @returns {InferenceApiError}

@@ -396,10 +396,10 @@ Chat policies:
 
 | Policy                   | Value                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------- |
-| `budgets.maxToolRounds`  | 50 (`CHAT_MAX_TOOL_ROUNDS`); the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
+| `budgets.maxToolRounds`  | a turn a person waits for: `platform.runs.interactive.maxToolRounds` (50, `CHAT_MAX_TOOL_ROUNDS`); a scheduled run: 50; the last round is a forced tool-less final answer (a cap of 1 gets one extra tool-less call)         |
 | `tools.parallel`         | **false**: one call at a time. With the feature `parallelToolCalls` on and a model that does not opt out (`parallelToolCalls: false` in the model file): **true** with `parallelMode: 'readOnly'` and `maxParallel: 4` (`chatToolPolicies`), for a chat turn and for an app that a client runs over MCP or A2A. See [Read-only tool calls side by side](tool-calling.md#read-only-tool-calls-side-by-side-preview) |
 | `tools.choice`           | the app's `toolChoice` (default `auto`) |
-| `budgets.maxWallClockMs` | a stored turn: 30 min (`DURABLE_TURN_WALL_CLOCK_MS`), or a scheduled task's `maxRunMinutes` when lower; an app without a client: 180 s |
+| `budgets.maxWallClockMs` | a turn a person waits for: none — it ends at `platform.runs.interactive.maxWallClockMinutes` (60 min) through the stop path, with the abort cause `time_limit`, and keeps what it wrote; a scheduled run: the lower of the task's `maxRunMinutes` and `runs.unattended.maxWallClockMinutes` (30 min); an app without a client: 180 s |
 | `timeoutMs`              | hard timeout per model call (the chat route's `DEFAULT_TIMEOUT`)                      |
 | `context`                | `chatContextPolicies(model)`: threshold at 50 % of the model's `contextWindow` (at least 16,000), `strategy: 'digest'` |
 
@@ -541,12 +541,14 @@ turn's caller as `details.origin` and `source`: `chat` / `web`, `schedule` / `sc
 | `/v1/chat/completions`, `/v1/responses` with `model: "app:<id>"` (`inference/appTurn.js`) | `turn` | `person` | `deny` | chat host, headless, the API's emitter | `chat` |
 | MCP `tools/call` and A2A of an app (`mcp/appInvoker.js`) | `app` | `person` | nobody answers (`HeadlessHost`) | `HeadlessHost` | `subagent` |
 
-**Limits.**
+**Limits.** The limits of a turn are read from `platform.runs` when it starts and lowered by
+the groups of its principal (`services/run/limits.js`, `resolve(origin, principal, model)`; see
+[Run limits](usage-limits.md#run-limits)).
 
 | Limit | Chat turn | Scheduled run | `/v1` app turn | App without a client |
 | --- | --- | --- | --- | --- |
-| Tool rounds | 50 | 50 | 50 | 50, or the context's `budget.maxToolRounds` |
-| Wall clock | 30 min for a stored turn; none for an unstored one (its client ends it) | the task's `maxRunMinutes`, at most 30 min | 30 min when stored | 180 s, or `budget.maxWallClockMs` |
+| Tool rounds | `runs.interactive.maxToolRounds` (50) | 50 | `runs.interactive.maxToolRounds` (50) | 50, or the context's `budget.maxToolRounds` |
+| Wall clock | `runs.interactive.maxWallClockMinutes` (60 min), stored or not; ends as a stopped answer | the task's `maxRunMinutes`, at most `runs.unattended.maxWallClockMinutes` (30 min) | as the chat turn | 180 s, or `budget.maxWallClockMs` |
 | Per model call | the route's timeout | `REQUEST_TIMEOUT` | the API's timeout | 120 s, or `budget.timeoutMs` (MCP: 60 s) |
 
 **Result.** An app spec: a `kind: 'subagent'` segment; the host returns

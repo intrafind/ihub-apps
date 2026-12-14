@@ -28,6 +28,7 @@ import {
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from './UnsavedChangesDialog';
 import { useSaveSection } from './SaveSections';
+import RunLimitsCard from './RunLimitsCard';
 
 const WINDOWS = ['day', 'week', 'month'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -847,6 +848,7 @@ function UsageQuotasPanel() {
     <div className="space-y-6" data-testid="usage-quotas-panel">
       <NearLimitCard />
       <SettingsCard />
+      <RunLimitsCard />
       <div className="flex gap-2" role="tablist">
         {views.map(([id, label]) => (
           <button
