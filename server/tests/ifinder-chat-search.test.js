@@ -23,8 +23,13 @@ const { default: iFinderSearchProfiles } =
   await import('../services/integrations/iFinderSearchProfiles.js');
 const { resetFieldCatalog } = await import('../services/integrations/ifinder/profileConfig.js');
 const { default: iFinderTool, zeroHitHint } = await import('../tools/iFinder.js');
-const { queryAsFilter, describeChatSearchForModel, chatSearchOf, withSearchFilters } =
-  await import('../services/integrations/ifinder/chatSearch.js');
+const {
+  queryAsFilter,
+  describeChatSearchForModel,
+  chatSearchOf,
+  withSearchFilters,
+  MAX_CHAT_SEARCH_NAME_LENGTH
+} = await import('../services/integrations/ifinder/chatSearch.js');
 const { default: iFinderScopes } = await import('../services/integrations/scopes/iFinderScopes.js');
 const { registerScopeProvider, unregisterScopeProvider, resolveChatSearches } =
   await import('../services/integrations/scopes/index.js');
@@ -219,6 +224,24 @@ describe('Checking an attached search', () => {
     expect(result).toMatchObject({
       ok: false,
       integrationId: 'ifinder',
+      code: 'INVALID_INTEGRATION_SCOPE'
+    });
+  });
+
+  test('Given a name as long as the browser allows, then it is kept; a longer one is refused', async () => {
+    const named = name =>
+      resolveChatSearches({
+        requested: { ifinder: { ...SEARCH, name } },
+        user,
+        app: APP
+      });
+    const longest = 'a'.repeat(MAX_CHAT_SEARCH_NAME_LENGTH);
+    expect(await named(longest)).toMatchObject({
+      ok: true,
+      searches: { ifinder: { name: longest } }
+    });
+    expect(await named(`${longest}a`)).toMatchObject({
+      ok: false,
       code: 'INVALID_INTEGRATION_SCOPE'
     });
   });

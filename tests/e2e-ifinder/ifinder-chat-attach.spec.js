@@ -150,4 +150,45 @@ test.describe('Attach from iFinder in a chat', () => {
     await chip.getByRole('button', { name: 'Remove the search Framework contracts' }).click();
     await expect(chip).toHaveCount(0);
   });
+  test('a new chat starts without the search the previous chat had', async ({ page }, testInfo) => {
+    const base = basePathOf(testInfo);
+    await signIn(page, base, ADA);
+    await page.goto(`${base}${APP_PATH}`);
+    const dialog = await openAttachDialog(page);
+    await search(dialog);
+    await expect(resultRow(dialog, doc(1).title)).toHaveCount(1);
+    await dialog.getByRole('button', { name: 'Attach this search' }).first().click();
+    await dialog.getByRole('textbox', { name: 'Name in the chat' }).fill('Framework contracts');
+    await dialog.getByRole('button', { name: 'Attach this search', exact: true }).last().click();
+    const chip = page.locator('[data-chip="search-ifinder"]').filter({ visible: true });
+    await expect(chip).toContainText('Framework contracts');
+
+    // Start the chat, so the tab holds no stored settings to reset from.
+    const composer = page.locator('textarea.chat-input-textarea:visible').first();
+    const first = page.waitForRequest(
+      request =>
+        request.method() === 'POST' && (request.postData() || '').includes('"integrationSearches"')
+    );
+    await composer.fill('Which notice periods do these contracts have?');
+    await composer.press('Enter');
+    expect((await first).postDataJSON().integrationSearches.ifinder.name).toBe(
+      'Framework contracts'
+    );
+
+    // The header's "New Chat" starts the next chat in place, without loading the page again
+    // (the sidebar's link loads it, which resets every setting anyway).
+    page.once('dialog', confirm => confirm.accept());
+    await page.getByRole('button', { name: 'More chat actions' }).click();
+    await page.getByRole('menuitem', { name: 'New Chat' }).click();
+    await expect(chip).toHaveCount(0);
+
+    // The new chat's first message names no search.
+    const next = page.waitForRequest(
+      request =>
+        request.method() === 'POST' && (request.postData() || '').includes('"Any contracts?"')
+    );
+    await composer.fill('Any contracts?');
+    await composer.press('Enter');
+    expect((await next).postDataJSON().integrationSearches).toBeUndefined();
+  });
 });

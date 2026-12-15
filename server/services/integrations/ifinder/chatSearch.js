@@ -29,12 +29,19 @@ import { ifinderFiltersSchema, strictObject } from '../../../validators/ifinderB
 const CHAT_SEARCH_FILTERS_PATH = Object.freeze(['integrationSearches', 'ifinder', 'filters']);
 
 /**
+ * The longest name of an attached search: the browser's limit for a search name
+ * (`MAX_SEARCH_NAME_LENGTH` in `client/src/features/ifinder-browser/review/savedSearch.js`),
+ * which its default name, built from the filters, can reach on its own.
+ */
+export const MAX_CHAT_SEARCH_NAME_LENGTH = 300;
+
+/**
  * The attached search of a chat as a turn sends it and the chat stores it.
  * `name` is what the composer shows; it never holds the query unless the user
  * named it so.
  */
 export const chatSearchSchema = strictObject({
-  name: z.string().trim().max(200).optional(),
+  name: z.string().trim().max(MAX_CHAT_SEARCH_NAME_LENGTH).optional(),
   query: z.string().trim().max(1000).prefault(''),
   searchProfile: z.string().trim().min(1).max(200),
   filters: ifinderFiltersSchema.optional()

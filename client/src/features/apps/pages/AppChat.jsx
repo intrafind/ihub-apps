@@ -1332,6 +1332,11 @@ function AppChat({
     setChatProjectId(null);
     setStoredTemporary(null);
     setPendingConnect(null);
+    // The attached search belongs to the chat it was attached in. A stored chat
+    // brings its own back with its settings; a chat this tab started never
+    // loads settings, so the reset of useAppSettings would not run for it.
+    setIntegrationSearches({});
+    searchesTouchedRef.current = false;
     // A stored chat brings its own list when it loads below.
     setAttachedProjectIds(
       embedded

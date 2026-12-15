@@ -14,6 +14,7 @@ import {
 import { buildChatDestination } from '../../ifinder-browser/destinations/chatDestination';
 import { modelTakesFileKind } from '../../../shared/utils/modelInputCapabilities';
 import { uploadErrorCode } from '../utils/chatFileUpload';
+import { MAX_SEARCH_NAME_LENGTH } from '../../ifinder-browser/review/savedSearch';
 
 /** The installation the iFinder browser and its routes use (`/api/integrations/ifinder/*`). */
 export const IFINDER_INTEGRATION = 'ifinder';
@@ -81,8 +82,10 @@ export function chatSearchOf({ ref, name } = {}, fallbackProfile = null) {
   const searchProfile = ref?.searchProfile || fallbackProfile;
   if (!searchProfile) throw new Error('The search has no search profile');
   const filters = Array.isArray(ref?.filters) && ref.filters.length > 0 ? ref.filters : null;
+  // The server takes names up to the browser's limit; a longer one would refuse every turn.
+  const shown = typeof name === 'string' ? name.trim().slice(0, MAX_SEARCH_NAME_LENGTH) : '';
   return {
-    ...(name ? { name } : {}),
+    ...(shown ? { name: shown } : {}),
     query: typeof ref?.query === 'string' ? ref.query : '',
     searchProfile,
     ...(filters ? { filters } : {})

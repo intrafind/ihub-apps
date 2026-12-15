@@ -374,6 +374,14 @@ describe('useIFinderChatAttach', () => {
     expect(() => chatSearchOf({ ref: { query: 'x' } }, null)).toThrow();
   });
 
+  test('a search keeps at most the 300 characters of a name the server takes', () => {
+    const search = chatSearchOf({ ref: { query: 'x' }, name: ` ${'a'.repeat(320)} ` }, 'standard');
+    expect(search.name).toBe('a'.repeat(300));
+    expect(chatSearchOf({ ref: { query: 'x' }, name: '   ' }, 'standard')).not.toHaveProperty(
+      'name'
+    );
+  });
+
   test('a chip names the search by its name, else its words, else its filters', () => {
     const t = (key, options) => `${key}${options?.count ? `:${options.count}` : ''}`;
     expect(attachedSearchLabel({ name: 'SLA', query: 'sla' }, t)).toBe('SLA');
