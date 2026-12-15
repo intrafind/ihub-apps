@@ -64,6 +64,8 @@ import { getChatRunClaims } from '../chat/chatRunClaim.js';
 import { getEventQueue } from '../run/events/EventQueue.js';
 import { getWakeCounter, wakeLimitsOf } from '../run/events/wakeLimits.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
+import { recordChatEvent } from '../../telemetry/metrics.js';
+import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { EVENT_TURN_SOURCE } from '../run/jobs/recipes.js';
 import { areFollowUpsConfigured, followUpSettings } from './followUpSettings.js';
 import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
@@ -81,9 +83,6 @@ export const FOLLOWUP_JOB_KIND = 'chat';
 
 /** Who the server's own decisions on an event are recorded as. */
 export const FOLLOWUP_ACTOR = 'system:followups';
-
-/** How often the source lists the stored follow-ups again. */
-export const SCAN_MS = 60_000;
 
 /** How old a `fire` claim without `done` must be before another process completes it. */
 export const STALE_CLAIM_MS = 60_000;
@@ -131,7 +130,8 @@ function attemptMark(n) {
  */
 export async function currentAttempt(queue, event, claim) {
   let current = { n: 1, runId: claim.runId };
-  for (let n = 2; n <= MAX_ATTEMPTS; n += 1) {
+  // Through MAX_ATTEMPTS + 1: the mark past the last attempt can only hold a lapse.
+  for (let n = 2; n <= MAX_ATTEMPTS + 1; n += 1) {
     const mark = await queue.readMark(event, attemptMark(n));
     if (!mark) break;
     current = mark.lapsed ? { n, lapsed: mark.lapsed } : { n, runId: mark.runId };
@@ -257,7 +257,6 @@ export class FollowUpSource {
     this._platform = deps.platform || null;
     this._poke = deps.poke || null;
     this._entries = null;
-    this._scannedAt = 0;
   }
 
   get queue() {
@@ -304,8 +303,23 @@ export class FollowUpSource {
   /** A follow-up was scheduled in this process: look at it without waiting for the next list. */
   note(event) {
     if (event?.type !== FOLLOWUP_EVENT_TYPE) return;
-    if (this._entries) this._entries.push({ event, claim: null, state: 'pending' });
+    if (this._entries && !this._entries.some(entry => entry.event.id === event.id)) {
+      this._entries.push({ event, claim: null, state: 'pending' });
+    }
     if (this._poke) Promise.resolve(this._poke()).catch(() => {});
+  }
+
+  /**
+   * A follow-up was written on some worker (`eventAnnounce.js`): read it from
+   * the queue and look at it. Until the first list there is nothing to add it to.
+   *
+   * @param {{chatId: string, eventId: string, type: string}} written
+   */
+  async noteWritten({ chatId, eventId, type }) {
+    if (type !== FOLLOWUP_EVENT_TYPE || !this._entries) return;
+    if (this._entries.some(entry => entry.event.id === eventId)) return;
+    const found = await this.queue.find(chatId, eventId);
+    if (found?.state === 'pending') this.note(found.event);
   }
 
   /** What the source has scheduled (the scheduler's admin view): counts only. */
@@ -326,11 +340,13 @@ export class FollowUpSource {
    */
   async runDue({ now }) {
     if (!this.queue.available || !this.configured()) return;
-    if (!this._entries || now - this._scannedAt >= SCAN_MS) {
+    // Every stored event is listed only at the first look and at the scheduler's
+    // rebuild (every 10 minutes, and when this process takes the lock); new
+    // follow-ups come in through `note` and `noteWritten`.
+    if (!this._entries) {
       this._entries = (await this.queue.scan({ type: FOLLOWUP_EVENT_TYPE })).filter(
         entry => entry.state === 'pending' || entry.state === 'claimed'
       );
-      this._scannedAt = now;
     }
     const kept = [];
     for (const entry of this._entries) {
@@ -486,7 +502,8 @@ export class FollowUpSource {
     const late = now - Date.parse(event.dueAt) > this._latenessMs();
     let decision;
     if (late || n > MAX_ATTEMPTS) {
-      decision = await queue.mark(event, attemptMark(Math.min(n, MAX_ATTEMPTS)), {
+      // A mark of its own, past the last attempt's: never one that holds a run id.
+      decision = await queue.mark(event, attemptMark(n), {
         lapsed: late ? FOLLOWUP_END_CODES.LATE : FOLLOWUP_END_CODES.NOT_ADMITTED
       });
     } else {
@@ -542,6 +559,7 @@ export class FollowUpSource {
   /** End a fired follow-up that could not start, and let go of its chat. */
   async _endCancelled(event, claim, code, runId) {
     await this.queue.markDone(claim, { endedAs: { state: 'cancelled', code } });
+    recordChatEvent(FOLLOWUP_EVENT_TYPE, 'cancel');
     await this._endChatClaim(event, runId);
     logger.info('Follow-up ended without a run', { component: COMPONENT, reason: code });
   }
@@ -571,13 +589,15 @@ export function setFollowUpSource(next) {
 }
 
 /**
- * A follow-up was scheduled in this process: the source looks at it now
- * rather than at its next list (another process finds it then).
+ * A follow-up was scheduled in this process: the source of this process
+ * looks at it now, and the other workers are told, so the one that holds the
+ * scheduler lock looks at it too.
  *
  * @param {Object} event
  */
 export function noteFollowUpScheduled(event) {
   source?.note(event);
+  announceEventWritten(event);
 }
 
 export default FollowUpSource;
