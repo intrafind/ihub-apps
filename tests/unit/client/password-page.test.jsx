@@ -34,6 +34,12 @@ jest.mock('../../../client/src/api', () => ({
   changeOwnPassword: (...args) => mockChange(...args)
 }));
 
+const mockAnnounce = jest.fn();
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  __esModule: true,
+  useAnnounce: () => mockAnnounce
+}));
+
 const mockAuth = { user: { id: 'ada', canChangePassword: true } };
 jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
   __esModule: true,
@@ -51,6 +57,7 @@ function fill(current, next, repeat) {
 
 beforeEach(() => {
   mockChange.mockReset();
+  mockAnnounce.mockReset();
   mockAuth.user = { id: 'ada', canChangePassword: true };
 });
 
@@ -59,7 +66,10 @@ test('sends the passwords and confirms the change', async () => {
   render(<PasswordPage />);
   fill('old-password', 'new-password', 'new-password');
 
-  await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByTestId('password-change-done')).toBeInTheDocument());
+  expect(mockAnnounce).toHaveBeenCalledWith(
+    'Your password was changed. You were signed out on all other devices.'
+  );
   expect(mockChange).toHaveBeenCalledWith({
     currentPassword: 'old-password',
     newPassword: 'new-password'
@@ -70,7 +80,10 @@ test('sends the passwords and confirms the change', async () => {
 test('does not send when the repeated password differs', () => {
   render(<PasswordPage />);
   fill('old-password', 'new-password', 'other-password');
-  expect(screen.getByRole('alert')).toHaveTextContent('The two new passwords are not the same.');
+  expect(screen.getByTestId('password-change-error')).toHaveTextContent(
+    'The two new passwords are not the same.'
+  );
+  expect(mockAnnounce).toHaveBeenCalledWith('The two new passwords are not the same.');
   expect(mockChange).not.toHaveBeenCalled();
 });
 
@@ -81,7 +94,9 @@ test('shows a wrong current password by its code', async () => {
   render(<PasswordPage />);
   fill('wrong', 'new-password', 'new-password');
   await waitFor(() =>
-    expect(screen.getByRole('alert')).toHaveTextContent('The current password is not correct.')
+    expect(screen.getByTestId('password-change-error')).toHaveTextContent(
+      'The current password is not correct.'
+    )
   );
 });
 
