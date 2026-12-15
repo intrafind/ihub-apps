@@ -13,7 +13,15 @@ import ProjectInputField from './ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
-import { offersModelChoice, startDataOf, startFieldsOf, stepCountOf } from '../utils/workflowStart';
+import useFocusTrap from '../../../shared/hooks/useFocusTrap';
+import {
+  missingFieldsOf,
+  offersModelChoice,
+  startDataOf,
+  startFieldsOf,
+  startValuesOf,
+  stepCountOf
+} from '../utils/workflowStart';
 
 /**
  * Renders a form field based on variable type
@@ -202,7 +210,20 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fieldElementsRef = useRef({});
+  const dialogRef = useRef(null);
   const [showTechnical] = useTechnicalDetailsToggle();
+
+  // Focus moves into the dialog, stays there, and goes back to the Start button on close
+  useFocusTrap(dialogRef, { isActive: Boolean(isOpen && workflow), returnFocusOnDeactivate: true });
+
+  // A checkbox starts as the run would take it, the default of its input: the
+  // values are seeded each time the dialog opens for a workflow
+  const openFor = isOpen ? workflow : null;
+  const [seededFor, setSeededFor] = useState(null);
+  if (openFor !== seededFor) {
+    setSeededFor(openFor);
+    if (openFor) setInitialData(startValuesOf(openFor));
+  }
 
   // The fields of the start node (legacy) or of the Start step (version 2)
   const inputVariables = useMemo(() => startFieldsOf(workflow), [workflow]);
@@ -249,13 +270,11 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   }, [isOpen, hasAgentNodes, availableModels.length, workflow?.preferredModel]);
 
   // Check if any required fields are missing
-  const missingRequired = useMemo(() => {
-    return inputVariables
-      .filter(v => v.required)
-      .filter(
-        v => !initialData[v.name] && initialData[v.name] !== 0 && initialData[v.name] !== false
-      );
-  }, [inputVariables, initialData]);
+  // judged on the data as it is sent: a blank text or blank lines count as missing
+  const missingRequired = useMemo(
+    () => missingFieldsOf(inputVariables, startDataOf(workflow, initialData)),
+    [inputVariables, workflow, initialData]
+  );
 
   if (!isOpen || !workflow) return null;
 
@@ -359,6 +378,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
       {/* Modal */}
       <div className="flex min-h-full items-center justify-center p-4">
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="start-workflow-title"

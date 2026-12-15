@@ -101,6 +101,7 @@ const TYPE_BY_EXTENSION = {
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  msg: 'application/vnd.ms-outlook',
   zip: 'application/zip',
   png: 'image/png',
   jpg: 'image/jpeg',
@@ -112,6 +113,20 @@ const TYPE_BY_EXTENSION = {
   mp4: 'video/mp4',
   webm: 'video/webm'
 };
+
+/**
+ * The type a file extension stands for, such as `application/pdf` for `pdf`.
+ *
+ * @param {string} extension - With or without its dot, in any case.
+ * @returns {string|undefined} Undefined for an extension this module does not know.
+ */
+export function mimeTypeOfExtension(extension) {
+  return TYPE_BY_EXTENSION[
+    String(extension || '')
+      .replace(/^\./, '')
+      .toLowerCase()
+  ];
+}
 
 /**
  * The type a file is judged by: its reported type without parameters, an alias
