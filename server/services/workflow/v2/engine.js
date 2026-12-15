@@ -128,6 +128,18 @@ export class WorkflowEngineV2 {
         'The new workflow engine runs only workflows with schemaVersion 2'
       );
     }
+    // A file that skipped the save (copied in by hand, or written by a later
+    // version) is refused here: this engine runs no nodes, and no steps yet.
+    if (
+      workflow.nodes !== undefined ||
+      workflow.edges !== undefined ||
+      (Array.isArray(workflow.steps) && workflow.steps.length > 0)
+    ) {
+      throw codedError(
+        'WORKFLOW_FORMAT_UNSUPPORTED',
+        'This workflow cannot run: a version 2 workflow has steps and no nodes, and this server runs no steps yet'
+      );
+    }
     if (options.executionId !== undefined && !isValidId(options.executionId)) {
       throw codedError(
         'INVALID_EXECUTION_ID',
@@ -160,6 +172,8 @@ export class WorkflowEngineV2 {
       data: {
         ...data,
         _workflow: {
+          // The page heading: the name as the workflow had it at the start.
+          name: workflow.name ?? null,
           startedBy: options.user?.id || 'anonymous',
           startedAt,
           actor: actorSnapshot(options.user)
