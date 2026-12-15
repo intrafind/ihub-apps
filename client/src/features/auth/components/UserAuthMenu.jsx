@@ -331,6 +331,27 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                   {t('auth.menu.usage', 'Usage')}
                 </Link>
 
+                {/* Password: local accounts, when the admin allows it */}
+                {user?.canChangePassword === true && (
+                  <Link
+                    to="/settings/password"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    onClick={() => {
+                      setShowDropdown(false);
+                      setShowAllGroups(false);
+                    }}
+                  >
+                    <Icon
+                      name="lock-closed"
+                      size="sm"
+                      className="mr-3 text-gray-500 dark:text-gray-400"
+                    />
+                    {t('auth.menu.changePassword', 'Change password')}
+                  </Link>
+                )}
+
                 {/* Integrations */}
                 {featureFlags.isEnabled('integrations', true) &&
                   (platformConfig?.cloudStorage?.enabled || platformConfig?.jira?.enabled) && (
