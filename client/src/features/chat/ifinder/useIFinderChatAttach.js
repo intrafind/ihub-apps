@@ -91,7 +91,10 @@ export function searchErrorMessage(error, t) {
  *
  * **Offered** to a signed-in user in a chat app that binds iFinder, when iFinder hands documents
  * to this user (`GET /api/integrations/ifinder/files`, asked once per page) and the model takes
- * documents: the same rule as a document handed over from iFinder by a link.
+ * documents: the same rule as a document handed over from iFinder by a link. The probe is asked
+ * only when the server lists iFinder among the chat's integrations (`GET
+ * /api/integrations/scopes`, which does so when iFinder is configured, bound to the app and
+ * granted to the user): an app without iFinder sends no request that would answer 404.
  *
  * **Documents** are attached one by one, as a link's documents are
  * (`attachIntegrationDocument`): by reference on the server where the chat keeps its files there,
@@ -108,6 +111,8 @@ export function searchErrorMessage(error, t) {
  * @param {Object|null} options.currentModel - the selected model object
  * @param {Object} options.fileUploadHandler - `useFileUploadHandler()`
  * @param {{enabled: boolean, ephemeral?: boolean}} options.serverFiles
+ * @param {Array<{id: string}>} [options.scopeIntegrations] - The chat's integrations as
+ *   `useIntegrationScopes` lists them
  * @returns {{available: boolean, mounted: boolean, open: () => void, close: () => void,
  *   isOpen: boolean,
  *   destination: import('../../ifinder-browser/destinations/chatDestination').ChatDestination|null,
@@ -118,7 +123,8 @@ export default function useIFinderChatAttach({
   chatId,
   currentModel,
   fileUploadHandler,
-  serverFiles
+  serverFiles,
+  scopeIntegrations
 }) {
   const { t, i18n } = useTranslation();
   const auth = useOptionalAuth();
@@ -131,9 +137,10 @@ export default function useIFinderChatAttach({
   // The dialog (and the browser's chunk) is loaded the first time it opens, then kept.
   const [mounted, setMounted] = useState(false);
 
-  // Only an app that has bindings at all can bind iFinder: no request for the others.
+  // Only where the server lists iFinder for this app and user: no request for the others.
   const mayBind = Boolean(
-    app?.integrations && typeof app.integrations === 'object' && !Array.isArray(app.integrations)
+    Array.isArray(scopeIntegrations) &&
+    scopeIntegrations.some(integration => integration?.id === IFINDER_INTEGRATION)
   );
   useEffect(() => {
     if (!signedIn || !mayBind) return undefined;

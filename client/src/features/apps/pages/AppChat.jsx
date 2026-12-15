@@ -1031,7 +1031,8 @@ function AppChat({
     chatId,
     currentModel: currentModelObject,
     fileUploadHandler,
-    serverFiles: { enabled: chatFileUploads.enabled, ephemeral }
+    serverFiles: { enabled: chatFileUploads.enabled, ephemeral },
+    scopeIntegrations: integrationScopeOptions
   });
   const variablesPanel = useVariablesPanel({ app, appId, chatId });
   // Whether the user may pick the model: in the composer, or on the start form.

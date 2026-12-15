@@ -200,6 +200,7 @@ describe('useIFinderChatAttach', () => {
         currentModel: MODEL,
         fileUploadHandler: handler,
         serverFiles: { enabled: true },
+        scopeIntegrations: [{ id: 'ifinder' }],
         ...overrides
       }
     });
@@ -226,7 +227,11 @@ describe('useIFinderChatAttach', () => {
     const anonymous = renderAttach();
     expect(fetchIntegrationFilesProbe).not.toHaveBeenCalled();
     mockUser = { id: 'user-ada' };
-    const plain = renderAttach({ app: { id: 'plain', type: 'chat' } });
+    const plain = renderAttach({ app: { id: 'plain', type: 'chat' }, scopeIntegrations: [] });
+    // The server does not list iFinder for the app (not configured, not bound, not granted):
+    // no probe, so a chat without iFinder sends no request that answers 404.
+    const unlisted = renderAttach({ scopeIntegrations: [{ id: 'iassistant' }] });
+    const loading = renderAttach({ scopeIntegrations: undefined });
     expect(fetchIntegrationFilesProbe).not.toHaveBeenCalled();
     const unbound = renderAttach({ app: { ...APP, integrations: { jira: {} } } });
     await waitFor(() => expect(fetchIntegrationFilesProbe).toHaveBeenCalled());
@@ -234,6 +239,8 @@ describe('useIFinderChatAttach', () => {
     expect(anonymous.result.current.available).toBe(false);
     expect(unbound.result.current.available).toBe(false);
     expect(plain.result.current.available).toBe(false);
+    expect(unlisted.result.current.available).toBe(false);
+    expect(loading.result.current.available).toBe(false);
   });
 
   test('is not offered when iFinder does not hand documents to the user', async () => {
