@@ -5,7 +5,11 @@ import { useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { useCanCreateScheduledTasks, useNow } from '../../tasks/hooks/useScheduledTasks';
+import {
+  useCanCreateScheduledTasks,
+  useNow,
+  useScheduledTasksAvailable
+} from '../../tasks/hooks/useScheduledTasks';
 import ActivityRow from '../components/ActivityRow';
 import ScheduledSection from '../components/ScheduledSection';
 import { markStopping, PAGE_POLL_MS, useMyActivity } from '../hooks/useMyActivity';
@@ -65,7 +69,11 @@ export default function ActivityPage() {
   const announce = useAnnounce();
   const now = useNow(30_000);
   const { items, loaded, error, refresh } = useMyActivity({ pollMs: PAGE_POLL_MS });
-  const canUseTasks = useCanCreateScheduledTasks();
+  // Scheduled tasks are switched on and the viewer may create them: without
+  // both the tasks page answers Not found, and no follow-up can exist either.
+  const tasksAvailable = useScheduledTasksAvailable();
+  const canCreateTasks = useCanCreateScheduledTasks();
+  const canUseTasks = tasksAvailable && canCreateTasks;
   const needsYou = rowsOf(items, 'needs_you');
   const running = rowsOf(items, 'running');
 
