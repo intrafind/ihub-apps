@@ -766,7 +766,9 @@ export class WorkflowEngineV2 {
    * @param {unknown} [params.answer] - Becomes the step's output (`{ answer }`).
    * @returns {Promise<Object>} The state after the step was answered.
    */
-  async resume(executionId, { stepId, loopId = null, index = null, answer = null } = {}) {
+  async resume(executionId, { stepId, loopId, index = null, answer = null } = {}) {
+    // A step at the top level, or one inside a For each.
+    const inLoop = typeof loopId === 'string' && loopId !== '';
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) {
       throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
@@ -780,7 +782,7 @@ export class WorkflowEngineV2 {
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => {
-        if (loopId === null) {
+        if (!inLoop) {
           if (steps[stepId]?.status !== STEP_STATUS.WAITING) throw notWaiting();
           return {
             ...steps,
@@ -828,7 +830,7 @@ export class WorkflowEngineV2 {
       },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
-    const done = loopId === null ? stepId : null;
+    const done = inLoop ? null : stepId;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       steps: written.steps,
