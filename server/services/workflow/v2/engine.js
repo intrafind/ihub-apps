@@ -38,6 +38,9 @@ export const ENGINE_V2 = 'v2';
 export const SCHEMA_VERSION_V2 = 2;
 
 /** Statuses after which an execution does not change any more. */
+/** How long to wait before each new try to end an execution whose storage could not be read. */
+const FINISH_RETRY_DELAYS_MS = [1000, 5000, 30000];
+
 const TERMINAL = new Set([
   WorkflowStatus.COMPLETED,
   WorkflowStatus.FAILED,
@@ -95,6 +98,8 @@ export class WorkflowEngineV2 {
    * @param {() => Object} [options.registry] - The execution registry (default the shared one).
    * @param {(fn: Function) => void} [options.defer] - Runs the end of a start after the caller
    *   got the started state (default `setImmediate`).
+   * @param {number[]} [options.finishRetryDelaysMs] - Waits before each new try to end an
+   *   execution whose stored state could not be read.
    */
   constructor(options = {}) {
     this.stateManager = options.stateManager || getStateManager();
@@ -104,6 +109,7 @@ export class WorkflowEngineV2 {
     this.defer = options.defer || (fn => setImmediate(fn));
     /** Executions this process ends; a cancel that arrives first wins. @type {Set<string>} */
     this.pending = new Set();
+    this.finishRetryDelaysMs = options.finishRetryDelaysMs || FINISH_RETRY_DELAYS_MS;
   }
 
   /**
@@ -263,6 +269,9 @@ export class WorkflowEngineV2 {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
+    // Checked with no await before the write: an execution that ended
+    // meanwhile keeps its end.
+    if (!this._openInMemory(executionId)) return this.stateManager.get(executionId);
 
     this.pending.delete(executionId);
     const completedAt = new Date().toISOString();
@@ -316,14 +325,29 @@ export class WorkflowEngineV2 {
    * End an execution as `completed`, unless it was cancelled meanwhile.
    * @private
    */
-  async _finish(executionId) {
-    if (!this.pending.delete(executionId)) return;
+  async _finish(executionId, attempt = 0) {
+    if (!this.pending.has(executionId)) return;
     const state = await this.stateManager.get(executionId);
-    if (!state || TERMINAL.has(state.status)) return;
+    if (!state || TERMINAL.has(state.status)) {
+      this.pending.delete(executionId);
+      return;
+    }
     // Never write an execution back that was removed meanwhile (a user
     // deletion) or ended elsewhere: the stored state decides, not the copy
-    // in memory.
-    if (!(await this._stillStoredAndOpen(executionId))) return;
+    // in memory. A storage that cannot be read decides nothing: try again.
+    let open;
+    try {
+      open = await this._stillStoredAndOpen(executionId);
+    } catch (error) {
+      this._retryFinish(executionId, attempt, error);
+      return;
+    }
+    // Checked with no await before the write: a cancel that came meanwhile
+    // keeps its end.
+    if (!open || !this.pending.delete(executionId) || !this._openInMemory(executionId)) {
+      this.pending.delete(executionId);
+      return;
+    }
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.COMPLETED,
       completedAt: new Date().toISOString()
@@ -348,8 +372,51 @@ export class WorkflowEngineV2 {
   async _stillStoredAndOpen(executionId) {
     const repository = this.stateManager.repository;
     if (!repository?.read) return true;
-    const stored = await repository.read(executionId);
+    const stored = await repository.read(executionId, { strict: true });
     return Boolean(stored) && !TERMINAL.has(stored.status);
+  }
+
+  /**
+   * Whether the state in memory of an execution has not ended. Read with no
+   * await before a terminal write, so a completion and a cancel cannot both
+   * write their end.
+   * @private
+   */
+  _openInMemory(executionId) {
+    const cached = this.stateManager.activeStates?.get?.(executionId);
+    return !cached || !TERMINAL.has(cached.status);
+  }
+
+  /**
+   * The storage could not be read when an execution was to end: end it a
+   * little later, a few times, rather than leave it running for good.
+   * @private
+   */
+  _retryFinish(executionId, attempt, error) {
+    if (attempt >= this.finishRetryDelaysMs.length) {
+      this.pending.delete(executionId);
+      logger.error('Workflow execution on the new engine could not end: storage unreadable', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+      return;
+    }
+    logger.warn('Storage unreadable when ending a workflow execution; trying again', {
+      component: COMPONENT,
+      executionId,
+      attempt: attempt + 1
+    });
+    const timer = setTimeout(() => {
+      this._finish(executionId, attempt + 1).catch(retryError => {
+        logger.error('Workflow execution on the new engine could not end', {
+          component: COMPONENT,
+          executionId,
+          error: retryError
+        });
+      });
+    }, this.finishRetryDelaysMs[attempt]);
+    timer.unref?.();
   }
 
   /**
