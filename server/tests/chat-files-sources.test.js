@@ -731,6 +731,38 @@ describe('iFinder searches', () => {
     assert.equal(stored.source.refreshOnRun, undefined);
   });
 
+  it('asks iFinder afresh within a minute, and a task refresh of the same documents is "unchanged"', async () => {
+    const user = granted();
+    const task = await tasks.createTask(user, taskInput());
+    const taskScope = { type: 'task', id: task.id };
+    await ingestFromSource({
+      source: { ...SEARCH, refreshOnRun: true },
+      user,
+      scope: taskScope,
+      ownerId: task.ownerId
+    });
+    assert.equal(searches[0].cacheTtlSeconds, 60);
+
+    // The same documents: the same bytes (no run time in the text), so nothing is stored again.
+    let results = await refreshTaskFiles(task.id, user, { ownerId: task.ownerId });
+    assert.deepEqual(
+      results.map(r => [r.name, r.status]),
+      [['SLA contracts.txt', 'unchanged']]
+    );
+
+    // A document more: the file is stored again under the name it was attached with.
+    answer = {
+      ...twoDocuments(),
+      content: `${twoDocuments().content}\n\n<document id="d3" title="SLA C">99%</document>`
+    };
+    results = await refreshTaskFiles(task.id, user, { ownerId: task.ownerId });
+    assert.deepEqual(
+      results.map(r => [r.name, r.status]),
+      [['SLA contracts.txt', 'refreshed']]
+    );
+    await cleanup(user);
+  });
+
   it('refuses a search that finds nothing to keep', async () => {
     answer = { content: '', metadata: { loadedDocuments: 0, totalFound: 0 } };
     await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), {

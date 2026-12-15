@@ -319,6 +319,10 @@ function searchFailureOf(error) {
  * The text of a stored iFinder search: one line that says what it is, then each document as the
  * project's saved search hands it to the model (`<document id title link>…</document>`).
  *
+ * No time goes into the text: the same documents give the same bytes, so a task file's refresh
+ * reports "unchanged" when the search found nothing new ({@link refreshTaskFiles} compares
+ * hashes). The file's own dates say when it was stored.
+ *
  * @param {Object} ref - The checked search.
  * @param {string} name - The file's name without `.txt`.
  * @param {{content?: unknown, metadata?: Object}} result - The handler's answer.
@@ -342,13 +346,18 @@ function searchFileText(ref, name, result) {
       : []),
     ...(loaded !== null
       ? [`the best ${loaded}${total !== null ? ` of ${total}` : ''} documents found`]
-      : []),
-    `as of ${new Date().toISOString()}`
+      : [])
   ];
   const content =
     typeof result?.content === 'string' ? result.content : String(result?.content || '');
   return `${parts.join(' · ')}\n\n${content}\n`;
 }
+
+/**
+ * How old an iFinder answer a stored search may reuse, in seconds: the handler caches a read for
+ * an hour, and "Attach this search" promises the documents as the search finds them now.
+ */
+const SEARCH_FILE_CACHE_TTL_SECONDS = 60;
 
 /**
  * Run an iFinder search and keep the text of its best documents as one file: what the chat's
@@ -391,7 +400,8 @@ async function fetchIfinderSearch({ ref, name, user, maxBytes, definition, signa
       sort: checked.sort,
       user,
       signal,
-      chatId: 'chat-file'
+      chatId: 'chat-file',
+      cacheTtlSeconds: SEARCH_FILE_CACHE_TTL_SECONDS
     });
   } catch (error) {
     throw searchFailureOf(error);

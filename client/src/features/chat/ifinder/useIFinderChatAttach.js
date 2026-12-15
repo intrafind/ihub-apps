@@ -25,7 +25,9 @@ const BUSY_ID = 'ifinder-browser';
 /**
  * The probe's answer per user, for the life of the page: one request however
  * often a chat opens. `null` when iFinder does not hand documents to the user
- * (not installed, not configured, not granted) or could not be asked.
+ * or could not be asked. A failed probe is not kept: the next chat asks again,
+ * so a moment without the server (a network blip, a session being renewed)
+ * does not hide the entry until the page is reloaded.
  */
 const probes = new Map();
 
@@ -33,7 +35,10 @@ function probeFor(userId) {
   if (!probes.has(userId)) {
     probes.set(
       userId,
-      fetchIntegrationFilesProbe({ integration: IFINDER_INTEGRATION }).catch(() => null)
+      fetchIntegrationFilesProbe({ integration: IFINDER_INTEGRATION }).catch(() => {
+        probes.delete(userId);
+        return null;
+      })
     );
   }
   return probes.get(userId);

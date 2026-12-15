@@ -209,7 +209,7 @@ an optional `name`:
 ```
 
 - The server runs the search as the user and stores one text file, `<name>.txt`: a header line
-  (the search, its profile and filters, how many documents it found, when) and the text of the best
+  (the search, its profile and filters, how many documents it found) and the text of the best
   `maxResults` documents. Without `name` the file is named after the search.
 - It needs the iFinder grant (`SOURCE_FORBIDDEN`, 403, otherwise). A search that finds nothing the
   user may read is `SOURCE_GONE` (404); filters that no longer fit the profile `SOURCE_INVALID`

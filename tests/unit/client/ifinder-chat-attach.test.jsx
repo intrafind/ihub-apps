@@ -243,6 +243,24 @@ describe('useIFinderChatAttach', () => {
     expect(loading.result.current.available).toBe(false);
   });
 
+  test('asks again in the next chat after a failed probe, and keeps an answer', async () => {
+    fetchIntegrationFilesProbe.mockRejectedValueOnce(refusal(503, 'UPSTREAM_ERROR'));
+    const first = renderAttach();
+    await waitFor(() => expect(fetchIntegrationFilesProbe).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(first.result.current.available).toBe(false);
+    first.unmount();
+
+    const second = renderAttach();
+    await waitFor(() => expect(second.result.current.available).toBe(true));
+    expect(fetchIntegrationFilesProbe).toHaveBeenCalledTimes(2);
+    second.unmount();
+
+    const third = renderAttach();
+    await waitFor(() => expect(third.result.current.available).toBe(true));
+    expect(fetchIntegrationFilesProbe).toHaveBeenCalledTimes(2);
+  });
+
   test('is not offered when iFinder does not hand documents to the user', async () => {
     fetchIntegrationFilesProbe.mockRejectedValue(refusal(403, 'INTEGRATION_NOT_GRANTED'));
     const { result } = renderAttach();
