@@ -33,6 +33,7 @@ jest.unstable_mockModule('../middleware/localAuth.js', () => ({
   hasAnyUsers: () => false,
   changeOwnPassword: jest.fn(),
   renewLocalSession: jest.fn(),
+  MAX_PASSWORD_LENGTH: 1024,
   isPasswordChangeAllowed: () => false
 }));
 jest.unstable_mockModule('../middleware/ldapAuth.js', () => ({

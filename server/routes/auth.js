@@ -5,6 +5,7 @@ import {
   changeOwnPassword,
   isPasswordChangeAllowed,
   loginUser,
+  MAX_PASSWORD_LENGTH,
   renewLocalSession
 } from '../middleware/localAuth.js';
 import {
@@ -153,7 +154,10 @@ function sanitizeAuthInput(value, fieldName, maxLength = 255) {
  */
 function asSignInPassword(value) {
   if (typeof value !== 'string') return value;
-  return sanitizeAuthInput(value, 'Password', Number.MAX_SAFE_INTEGER) ?? '';
+  // The sign-in refuses a password over the limit before it removes control
+  // characters: passed on whole, such a password is refused as too long here too.
+  if (value.trim().length > MAX_PASSWORD_LENGTH) return value;
+  return sanitizeAuthInput(value, 'Password', MAX_PASSWORD_LENGTH) ?? '';
 }
 
 /**
