@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Agent step**, **Find documents**, **Extract data**, **For each** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You can save a version 2 workflow through the admin API today. Every step runs except **Action**, which arrives in a later release: a run that reaches it fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -68,7 +68,7 @@ A reference names a value. It is a dotted path from one of these roots:
 | Reference | What it reads | Where |
 | --- | --- | --- |
 | `input.<name>` | a workflow input declared by the Start step | anywhere |
-| `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body |
+| `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body; a For each reads its own body in `collect` and `repeat.until` |
 | `item.<field>`, `index`, `number`, `total` | the current item, its position from 0, from 1, and the item count | inside a For each body |
 | `round`, `previous.<id>.output.<field>` | the round, and last round's output of a body step | inside a For each in repeat mode |
 
@@ -101,8 +101,8 @@ Conditions nest at most eight levels deep.
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
-| For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
-| Check | `check` | `verdict`, `criteria` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
+| For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
+| Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
 | Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
@@ -178,7 +178,58 @@ The output is `items`, `failed`, `count` and `coverage`:
 
 The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
 
-An Agent step inside a For each always starts with a fresh context for each item. Ask a person inside a For each and the repeat mode (`repeat`) come in a later version: such a step fails with `STEP_NOT_AVAILABLE`.
+An Agent step inside a For each always starts with a fresh context for each item.
+
+A Branch inside the body routes per item: for each item, the steps of the arm it did not take are skipped.
+
+When a body step asks a person, that item waits for the answer and the other items go on. When no other item can go on, the run pauses until the person answers. The answer continues that item after the question; items that finished are not run again.
+
+**Repeat mode.** With `repeat`, each item runs the body again, round by round:
+
+- **`until`** is a [condition](#conditions), checked after each round. It reads the body steps of this round, `round` and `previous`.
+- **`maxRounds`** (1 to 20) ends the item after that many rounds, even when `until` never holds.
+- A round reads the round before as `previous.<id>.output`, and its own number as `round`.
+- The output adds `rounds`: how many rounds each item took, in item order. `items` holds what the last round of each item gave.
+
+A question asked in a round continues in that round after the answer.
+
+### Check
+
+Check lets a model grade a value against your criteria. It answers once, without tools.
+
+- **`target`** names the value, such as `steps.draft.output.text`.
+- **`criteria`** is a list of texts, or of `{ "id", "text" }`. A criterion without an id gets `c1`, `c2`, … by position.
+- **`instructions`** adds to what the grader is told.
+- **`rounds`** (0 to 2, default 0): after a failed grading, the model revises the text so that it meets the failed criteria, and the revision is graded again. Only a text is revised. There are never more than two rounds.
+
+The output:
+
+- `verdict`: `pass` when every criterion is met, else `fail`. A criterion the grading leaves out counts as not met.
+- `criteria`: `{ id, text, met, reason }` for each criterion, in order.
+- `value`: what was graded last: the target, or its last revision. `revised` says which.
+- `rounds`: the verdict and criteria of every grading.
+
+Read the revision as `steps.<id>.output.value`. Route on the verdict with a Branch: `{ "equals": [{ "ref": "steps.check.output.verdict" }, "pass"] }`.
+
+### Ask a person
+
+Ask a person stops the run and asks the person who started it. Nobody else can answer: the question has no approver groups.
+
+- **`question`** is a template. It sees only its `variables`, such as `{ "title": { "ref": "item.title" } }`.
+- **`answer`**: `text` (default), `choice` with `options` (`value` and `label`), or `confirm`.
+
+The question appears on the run's page, and in the chat when a chat started the run. The answer becomes the output `answer`: the text, the chosen option's `value`, or the confirmation. A question that was skipped gives `null`.
+
+The run pauses while it waits. A server restart does not lose the question, and the step does not ask again.
+
+### Branch
+
+Branch picks one of two lists of steps.
+
+- **`when`** is a [condition](#conditions).
+- **`ifTrue`** names the steps that run when it holds, **`ifFalse`** the steps that run when it does not.
+
+The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. A step that only waits for a skipped step (`after`) still runs: that is how the two arms join again.
 
 ### Write result
 

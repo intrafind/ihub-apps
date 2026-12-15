@@ -25,7 +25,7 @@ import {
   MAX_FOR_EACH_ITEMS,
   dependenciesOfStep
 } from '../../../validators/workflowStepSchemaV2.js';
-import { STEP_STATUS } from './plan.js';
+import { STEP_STATUS, branchMapOf } from './plan.js';
 import { resolveReference } from './references.js';
 
 /** The statuses of an item. */
@@ -33,7 +33,9 @@ export const ITEM_STATUS = Object.freeze({
   RUNNING: 'running',
   COMPLETED: 'completed',
   FAILED: 'failed',
-  UNKNOWN: 'unknown'
+  UNKNOWN: 'unknown',
+  /** A body step asked a person and waits for the answer. */
+  WAITING: 'waiting'
 });
 
 /** The default number of items that run at once. */
@@ -58,10 +60,12 @@ function codedError(code, message) {
 export function bodyOf(definition, loopId) {
   const body = (definition?.steps || []).filter(step => step.parent === loopId);
   const ids = new Set(body.map(step => step.id));
+  // A step in the arm of a Branch comes after the Branch.
+  const branchOf = branchMapOf(body);
   const deps = new Map(
     body.map(step => [
       step.id,
-      [...dependenciesOfStep(step, new Map())].filter(id => ids.has(id) && id !== step.id)
+      [...dependenciesOfStep(step, branchOf)].filter(id => ids.has(id) && id !== step.id)
     ])
   );
   const placed = new Set();
@@ -103,34 +107,54 @@ export function itemsOf(step, scope) {
 }
 
 /**
- * What a body step reads for one item: the inputs and the top-level outputs,
- * the outputs of the body steps this item finished, and the item itself.
+ * The outputs of the finished steps among some step entries, by id.
  *
- * @param {Object} scope - The scope of the top-level steps.
- * @param {{item: unknown, index: number, total: number, steps: Object}} at
- * @returns {Object}
+ * @param {Object<string, Object>} steps
+ * @returns {Object<string, {output: unknown}>}
  */
-export function itemScopeOf(scope, { item, index, total, steps = {} }) {
-  const outputs = { ...scope.steps };
-  for (const [id, entry] of Object.entries(steps)) {
+export function outputsOf(steps = {}) {
+  const outputs = {};
+  for (const [id, entry] of Object.entries(steps || {})) {
     if (entry?.status === STEP_STATUS.COMPLETED) outputs[id] = { output: entry.output ?? null };
   }
-  return { ...scope, steps: outputs, item, index, number: index + 1, total };
+  return outputs;
+}
+
+/**
+ * What a body step reads for one item: the inputs and the top-level outputs,
+ * the outputs of the body steps this item finished, and the item itself. In
+ * repeat mode also the round (from 1) and last round's outputs (`previous`).
+ *
+ * @param {Object} scope - The scope of the top-level steps.
+ * @param {{item: unknown, index: number, total: number, steps: Object, round?: number, previous?: Object}} at
+ * @returns {Object}
+ */
+export function itemScopeOf(scope, { item, index, total, steps = {}, round, previous }) {
+  return {
+    ...scope,
+    steps: { ...scope.steps, ...outputsOf(steps) },
+    item,
+    index,
+    number: index + 1,
+    total,
+    ...(round !== undefined ? { round, previous: previous || {} } : {})
+  };
 }
 
 /**
  * The call id of one attempt of a body step that may change something: the
- * For each, the item's number and the body step, so two items never share
- * one.
+ * For each, the item's number, the round after the first in repeat mode and
+ * the body step, so two items or two rounds never share one.
  *
  * @param {string} loopId
  * @param {number} index - The item position, from 0.
  * @param {string} stepId
  * @param {number} attempt
+ * @param {number} [round] - The round of a repeating For each, from 1.
  * @returns {string}
  */
-export function itemCallIdOf(loopId, index, stepId, attempt) {
-  return `${loopId}.${index + 1}.${stepId}.${attempt}`;
+export function itemCallIdOf(loopId, index, stepId, attempt, round = 1) {
+  return `${loopId}.${index + 1}.${round > 1 ? `r${round}.` : ''}${stepId}.${attempt}`;
 }
 
 /** Add the numbers of one coverage object to a sum, field by field. */
@@ -165,6 +189,7 @@ export function loopOutputOf(step, body, items, entries, { scope, cut = 0 }) {
   const failed = [];
   const coverage = {};
   let coverageSeen = false;
+  const rounds = [];
   const last = body.at(-1);
   items.forEach((item, index) => {
     const entry = entries[String(index)];
@@ -180,10 +205,17 @@ export function loopOutputOf(step, body, items, entries, { scope, cut = 0 }) {
         addCoverage(coverage, output.coverage);
       }
     }
+    if (step.repeat) rounds.push(entry.rounds ?? entry.round ?? 1);
     if (step.collect) {
       const value = resolveReference(
         step.collect,
-        itemScopeOf(scope, { item, index, total: items.length, steps: entry.steps })
+        itemScopeOf(scope, {
+          item,
+          index,
+          total: items.length,
+          steps: entry.steps,
+          ...(step.repeat ? { round: entry.round ?? 1, previous: entry.previous } : {})
+        })
       );
       if (Array.isArray(value)) out.push(...value);
       else if (value !== undefined) out.push(value);
@@ -198,6 +230,7 @@ export function loopOutputOf(step, body, items, entries, { scope, cut = 0 }) {
     items: out,
     failed,
     count: { total: items.length + cut, processed, failed: failed.length, skipped: cut },
+    ...(step.repeat ? { rounds } : {}),
     ...(coverageSeen ? { coverage } : {})
   };
 }
@@ -241,7 +274,8 @@ export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
           index: Number(key),
           stepId: id,
           kind: kinds.get(id) || 'unknown',
-          callId: stepEntry.callId || itemCallIdOf(loopId, Number(key), id, attempt)
+          callId:
+            stepEntry.callId || itemCallIdOf(loopId, Number(key), id, attempt, item.round ?? 1)
         });
       }
     }

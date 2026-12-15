@@ -315,7 +315,7 @@ describe('For each runs its body once per item', () => {
     });
   });
 
-  it('a list it cannot find fails the step; repeat mode is not available yet', async () => {
+  it('a list it cannot find fails the step', async () => {
     await withStorage(async provider => {
       const { engine, repository } = processOver(provider, {
         executors: { extract: fakeExtract().run }
@@ -326,16 +326,6 @@ describe('For each runs its body once per item', () => {
       const first = await repository.read(one.executionId);
       assert.equal(first.status, WorkflowStatus.FAILED);
       assert.equal(first.steps.each.error.code, 'STEP_INPUT_MISSING');
-
-      const repeating = looping({
-        loop: {
-          repeat: { maxRounds: 2, until: { equals: [{ ref: 'round' }, 2] } }
-        }
-      });
-      const two = await engine.start(repeating, { topic: 'claims' }, { user: USER });
-      await engine.settled(two.executionId);
-      const second = await repository.read(two.executionId);
-      assert.equal(second.steps.each.error.code, 'STEP_NOT_AVAILABLE');
     });
   });
 });

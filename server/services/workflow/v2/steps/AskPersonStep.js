@@ -1,0 +1,70 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Ask a person step (#3774): the run asks the person it runs for a
+ * question and waits for the answer. The step itself only says what to ask;
+ * the engine raises the question as an interaction of the run (answered on
+ * the run's page through the one answer endpoint), pauses the execution and
+ * continues it with the answer, which becomes the step's output `{ answer }`.
+ *
+ * The question is a template: it sees only the step's `variables`, and a
+ * value that holds `{{…}}` is shown as it is. Only the owner of the run
+ * answers: the interaction carries no approver groups.
+ *
+ * @module services/workflow/v2/steps/AskPersonStep
+ */
+import { renderTemplate } from '../../../templating/renderTemplate.js';
+import { valuesOf } from './AgentStep.js';
+
+/** How the answer is given, as the interaction names its input. */
+const INPUT_TYPES = Object.freeze({
+  text: 'text',
+  choice: 'single_select',
+  confirm: 'confirm'
+});
+
+/** A label in the run's language: the text itself, or the entry of a language map. */
+export function labelOf(label, language = 'en') {
+  if (typeof label === 'string') return label;
+  if (!label || typeof label !== 'object') return '';
+  return label[language] ?? label.en ?? Object.values(label)[0] ?? '';
+}
+
+/**
+ * What the person is asked: the interaction prompt of the step.
+ *
+ * @param {Object} step - The Ask a person step.
+ * @param {import('../references.js').ReferenceScope} scope
+ * @param {string} [language]
+ * @returns {{message: string, inputType: string, options?: Array<{value: string, label: string}>}}
+ */
+export function promptOf(step, scope, language = 'en') {
+  const message = renderTemplate(step.question, valuesOf(step.variables, scope), {
+    opaqueValues: true
+  });
+  const answer = step.answer || 'text';
+  return {
+    message,
+    inputType: INPUT_TYPES[answer] || 'text',
+    ...(answer === 'choice'
+      ? {
+          options: (step.options || []).map(option => ({
+            value: option.value,
+            label: labelOf(option.label, language) || option.value
+          }))
+        }
+      : {})
+  };
+}
+
+/**
+ * @param {Object} params
+ * @param {Object} params.step
+ * @param {import('../references.js').ReferenceScope} params.scope
+ * @param {string} [params.language]
+ * @returns {Promise<{wait: {kind: 'question', prompt: Object}}>}
+ */
+export async function runAskPersonStep({ step, scope, language = 'en' }) {
+  return { wait: { kind: 'question', prompt: promptOf(step, scope, language) } };
+}

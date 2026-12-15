@@ -74,12 +74,21 @@ import {
   itemScopeOf,
   itemsOf,
   loopOutputOf,
+  outputsOf,
   recoverLoopEntry,
   rerunLoopEntry
 } from './forEach.js';
 import { STEP_STATUS, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
-import { allSettled, readySteps, skippedSteps } from './scheduler.js';
+import { evaluateCondition } from './conditions.js';
+import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
+import {
+  allSettled,
+  dependencyMapAmong,
+  readySteps,
+  skippedAmong,
+  skippedSteps
+} from './scheduler.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
@@ -173,6 +182,12 @@ async function defaultJobs() {
   return getRunExecutor();
 }
 
+/** The interaction service (the questions of Ask a person), loaded on demand. */
+async function defaultInteractions() {
+  const { default: interactionService } = await import('../../loop/InteractionService.js');
+  return interactionService;
+}
+
 /** The run summaries, loaded on demand. */
 async function defaultSummaries() {
   const { getRunSummaryRepository } = await import('../../runtime/RunSummaryRepository.js');
@@ -243,23 +258,39 @@ function nextItemCallId(callId) {
   return `${callId.slice(0, at)}.${Number(callId.slice(at + 1)) + 1}`;
 }
 
+/**
+ * What a body step of one item reads (`forEach.js#itemScopeOf`), with the
+ * round and last round's outputs in repeat mode.
+ *
+ * @param {Object} loop - The loop of `_runForEach`.
+ * @param {number} index
+ * @returns {Object}
+ */
+function scopeOfItem(loop, index) {
+  const entry = loop.entries[String(index)] || {};
+  return itemScopeOf(loop.scope, {
+    item: loop.listing.items[index],
+    index,
+    total: loop.listing.total,
+    steps: entry.steps || {},
+    ...(loop.step.repeat ? { round: entry.round ?? 1, previous: entry.previous } : {})
+  });
+}
+
 /** What a For each says while it runs, in the run's language. */
 const LOOP_MESSAGES = Object.freeze({
   en: {
     progress: (done, total, failed) =>
       `${done} of ${total} done${failed > 0 ? `, ${failed} failed` : ''}`,
     itemFailed: (number, title, message) => `Item ${number} failed at "${title}": ${message}`,
-    waits: 'A step that waits for an answer cannot run inside a For each yet',
-    repeat: 'The repeat mode of For each is not available in this version'
+    itemQuestion: (title, number, total) => `${title} (item ${number} of ${total})`
   },
   de: {
     progress: (done, total, failed) =>
       `${done} von ${total} erledigt${failed > 0 ? `, ${failed} fehlgeschlagen` : ''}`,
     itemFailed: (number, title, message) =>
       `Eintrag ${number} ist bei „${title}“ fehlgeschlagen: ${message}`,
-    waits:
-      'Ein Schritt, der auf eine Antwort wartet, kann noch nicht in einem „Für jedes Element“ laufen',
-    repeat: 'Der Wiederholmodus von „Für jedes Element“ ist in dieser Version nicht verfügbar'
+    itemQuestion: (title, number, total) => `${title} (Eintrag ${number} von ${total})`
   }
 });
 
@@ -416,6 +447,8 @@ export class WorkflowEngineV2 {
    *   (default `recordRunEvidence`).
    * @param {() => Promise<Object|null>} [options.jobs] - The run executor of this process, or
    *   null when executions run in process (default the process-wide executor).
+   * @param {() => Promise<Object>} [options.interactions] - The interaction service, where an
+   *   Ask a person step raises its question (default the shared one).
    * @param {() => Promise<Object>} [options.summaries] - The run summaries (default
    *   `RunSummaryRepository`), for the choice about a step whose outcome is unknown.
    */
@@ -432,6 +465,7 @@ export class WorkflowEngineV2 {
     this.evidence = options.evidence || defaultEvidence;
     this.jobs = options.jobs || defaultJobs;
     this.summaries = options.summaries || defaultSummaries;
+    this.interactions = options.interactions || defaultInteractions;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
     /**
@@ -720,46 +754,92 @@ export class WorkflowEngineV2 {
 
   /**
    * Continue an execution that waits at a step, with the answer to the step.
+   * Inside a For each the step is a body step of one item: that item goes on,
+   * and the For each runs again for the items that did not finish (an item
+   * whose question is still open keeps waiting).
    *
    * @param {string} executionId
    * @param {Object} params
    * @param {string} params.stepId - The step that waits.
+   * @param {string} [params.loopId] - The For each the step is in.
+   * @param {number} [params.index] - The item, from 0.
    * @param {unknown} [params.answer] - Becomes the step's output (`{ answer }`).
    * @returns {Promise<Object>} The state after the step was answered.
    */
-  async resume(executionId, { stepId, answer = null } = {}) {
+  async resume(executionId, { stepId, loopId = null, index = null, answer = null } = {}) {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) {
       throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     }
-    if (
-      state.status !== WorkflowStatus.PAUSED ||
-      state.steps?.[stepId]?.status !== STEP_STATUS.WAITING
-    ) {
-      throw codedError('INVALID_STATE_FOR_RESUME', `Step "${stepId}" does not wait for an answer`);
-    }
-    const answered = {
-      status: STEP_STATUS.COMPLETED,
-      output: { answer },
-      startedAt: state.steps[stepId].startedAt,
-      completedAt: new Date().toISOString()
-    };
+    const notWaiting = () =>
+      codedError('INVALID_STATE_FOR_RESUME', `Step "${stepId}" does not wait for an answer`);
+    if (state.status !== WorkflowStatus.PAUSED) throw notWaiting();
+    const completedAt = new Date().toISOString();
     // Nobody holds a waiting execution: the answer goes into the highest epoch,
     // from which the next holder copies.
     const written = await this.stepStates.changeLatest(
       executionId,
-      steps => ({ ...steps, [stepId]: answered }),
+      steps => {
+        if (loopId === null) {
+          if (steps[stepId]?.status !== STEP_STATUS.WAITING) throw notWaiting();
+          return {
+            ...steps,
+            [stepId]: {
+              status: STEP_STATUS.COMPLETED,
+              output: { answer },
+              startedAt: steps[stepId].startedAt,
+              completedAt
+            }
+          };
+        }
+        const loop = steps[loopId];
+        const key = String(index);
+        const item = loop?.items?.[key];
+        if (
+          loop?.status !== STEP_STATUS.WAITING ||
+          item?.steps?.[stepId]?.status !== STEP_STATUS.WAITING
+        ) {
+          throw notWaiting();
+        }
+        // The For each runs again: finished items stay, this one goes on.
+        return {
+          ...steps,
+          [loopId]: {
+            ...loop,
+            status: STEP_STATUS.PENDING,
+            items: {
+              ...loop.items,
+              [key]: {
+                ...item,
+                status: ITEM_STATUS.RUNNING,
+                steps: {
+                  ...item.steps,
+                  [stepId]: {
+                    status: STEP_STATUS.COMPLETED,
+                    output: { answer },
+                    startedAt: item.steps[stepId].startedAt,
+                    completedAt
+                  }
+                }
+              }
+            }
+          }
+        };
+      },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
+    const done = loopId === null ? stepId : null;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       steps: written.steps,
-      completedNodes: [...new Set([...(state.completedNodes || []), stepId])],
+      completedNodes: done
+        ? [...new Set([...(state.completedNodes || []), done])]
+        : state.completedNodes || [],
       currentNodes: []
     });
     await this.stateManager.checkpoint(executionId, 'workflow_resumed');
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
-    await this._reopenLedgerRun(executionId, { interactionId: stepId });
+    await this._reopenLedgerRun(executionId, { interactionId: loopId ?? stepId });
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
     await this._continue(executionId, state);
     return this.stateManager.get(executionId);
@@ -1423,7 +1503,33 @@ export class WorkflowEngineV2 {
     if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
 
     if (result?.wait) {
-      await this._wait(ctx, current, step, result.wait, startedAt);
+      let wait = result.wait;
+      if (wait.prompt) {
+        try {
+          const question = await raiseQuestion({
+            interactions: await this.interactions(),
+            ledger: this.ledger,
+            executionId,
+            at: { stepId: step.id },
+            title,
+            prompt: wait.prompt
+          });
+          wait = { kind: wait.kind || 'question', interactionId: question.id };
+          this._emit('workflow.human.asked', { executionId, interaction: question });
+        } catch (error) {
+          await this._fail(
+            ctx,
+            current,
+            step,
+            codedError(
+              'STEP_QUESTION_NOT_RAISED',
+              `The question could not be asked: ${error.message}`
+            )
+          );
+          return STEP_STATUS.FAILED;
+        }
+      }
+      await this._wait(ctx, current, step, wait, startedAt);
       return STEP_STATUS.WAITING;
     }
 
@@ -1465,6 +1571,11 @@ export class WorkflowEngineV2 {
    * keeping the state of every item in the For each's own step entry. A
    * restart, a takeover or "Run again" goes on with the items that did not
    * finish; a finished item is never run again.
+   *
+   * An item whose body step asks a person waits; the other items go on. When
+   * no item can go on and one waits, the For each waits and the execution
+   * pauses; an answer given meanwhile is taken first. In repeat mode each
+   * item runs its body round by round (`_runItem`).
    * @private
    * @returns {Promise<string>} The step's status after it ran, or `stopped`.
    */
@@ -1473,10 +1584,6 @@ export class WorkflowEngineV2 {
     const language = state.data?.language || 'en';
     const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
     const title = stepTitleOf(step, language);
-    if (step.repeat) {
-      await this._fail(ctx, state, step, codedError('STEP_NOT_AVAILABLE', say.repeat));
-      return STEP_STATUS.FAILED;
-    }
     const scope = scopeOf(record.definition, state, ctx.steps);
     let body;
     let listing;
@@ -1490,9 +1597,18 @@ export class WorkflowEngineV2 {
     const previous = ctx.steps?.[step.id] || {};
     const startedAt = previous.startedAt || new Date().toISOString();
     const entries = structuredClone(previous.items || {});
-    const loop = { step, body, listing, entries, scope, title, language };
-    const entryNow = () => ({
-      status: STEP_STATUS.RUNNING,
+    const loop = {
+      step,
+      body,
+      deps: dependencyMapAmong(body),
+      listing,
+      entries,
+      scope,
+      title,
+      language
+    };
+    const entryNow = (status = STEP_STATUS.RUNNING) => ({
+      status,
       startedAt,
       total: listing.total,
       items: entries
@@ -1531,33 +1647,49 @@ export class WorkflowEngineV2 {
     };
     report();
 
-    const todo = listing.items.map((_, index) => index).filter(i => !settled(entries[String(i)]));
-    const parallel = Math.max(
-      1,
-      Math.min(step.parallel ?? DEFAULT_PARALLEL, MAX_FOR_EACH_PARALLEL, todo.length || 1)
-    );
     let stop = null;
-    let next = 0;
-    const worker = async () => {
-      while (!stop && next < todo.length) {
-        if (ctx.signal?.aborted || !this._openInMemory(executionId)) {
-          stop = stop || { stopped: true };
-          return;
+    for (;;) {
+      const todo = listing.items.map((_, index) => index).filter(i => !settled(entries[String(i)]));
+      const parallel = Math.max(
+        1,
+        Math.min(step.parallel ?? DEFAULT_PARALLEL, MAX_FOR_EACH_PARALLEL, todo.length || 1)
+      );
+      let next = 0;
+      const worker = async () => {
+        while (!stop && next < todo.length) {
+          if (ctx.signal?.aborted || !this._openInMemory(executionId)) {
+            stop = stop || { stopped: true };
+            return;
+          }
+          const index = todo[next];
+          next += 1;
+          const outcome = await this._runItem(ctx, record, loop, index);
+          if (outcome.stopped) stop = stop || { stopped: true };
+          else if (outcome.error && (step.onItemError || 'fail') === 'fail') {
+            stop = stop || { error: outcome.error };
+          }
+          report();
         }
-        const index = todo[next];
-        next += 1;
-        const outcome = await this._runItem(ctx, record, loop, index);
-        if (outcome.stopped) stop = stop || { stopped: true };
-        else if (outcome.error && (step.onItemError || 'fail') === 'fail') {
-          stop = stop || { error: outcome.error };
-        }
-        report();
+      };
+      try {
+        await Promise.all(Array.from({ length: parallel }, worker));
+      } finally {
+        await saving;
       }
-    };
-    try {
-      await Promise.all(Array.from({ length: parallel }, worker));
-    } finally {
-      await saving;
+      if (stop) break;
+      // An item that waits goes on when its question was answered while the
+      // other items ran; otherwise the For each waits.
+      const asking = waitingQuestionsOf({
+        [step.id]: { status: STEP_STATUS.WAITING, items: entries }
+      });
+      let answered = false;
+      for (const question of asking) {
+        if (await this._answeredQuestion(question.interactionId)) {
+          answered = true;
+          break;
+        }
+      }
+      if (!answered) break;
     }
 
     const current = await this.stateManager.get(executionId);
@@ -1567,6 +1699,15 @@ export class WorkflowEngineV2 {
     if (stop?.error) {
       await this._fail(ctx, current, step, stop.error);
       return STEP_STATUS.FAILED;
+    }
+    if (Object.values(entries).some(entry => entry?.status === ITEM_STATUS.WAITING)) {
+      await this._saveSteps(
+        ctx,
+        { ...ctx.steps, [step.id]: structuredClone(entryNow(STEP_STATUS.WAITING)) },
+        { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+      );
+      await this._paused(ctx, step);
+      return STEP_STATUS.WAITING;
     }
 
     const output = loopOutputOf(step, body, listing.items, entries, { scope, cut: listing.cut });
@@ -1600,55 +1741,115 @@ export class WorkflowEngineV2 {
 
   /**
    * Run the body of a For each for one item, from the first body step that
-   * has not finished. A failed item is tried again `retries` times from the
-   * step that failed.
+   * has not finished. A step in the arm a Branch did not take is skipped. A
+   * failed item is tried again `retries` times from the step that failed. A
+   * step that asks a person leaves the item waiting; once answered, the item
+   * goes on after it.
+   *
+   * In repeat mode the body runs again, round by round, until `repeat.until`
+   * holds after a round or `maxRounds` rounds ran. A round reads the one
+   * before as `previous`; the item keeps the round it is in, so a restart or
+   * an answer goes on in that round.
    * @private
-   * @returns {Promise<{done?: true, error?: Error, stopped?: true}>}
+   * @returns {Promise<{done?: true, error?: Error, stopped?: true, waiting?: true}>}
    */
   async _runItem(ctx, record, loop, index) {
     const { executionId } = ctx;
-    const { step, body, entries, language } = loop;
+    const { step, body, deps, entries, language } = loop;
     const key = String(index);
     const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
     const retries = step.retries ?? 0;
     entries[key] = {
       steps: {},
       tries: 0,
+      ...(step.repeat ? { round: 1 } : {}),
       ...entries[key],
       status: ITEM_STATUS.RUNNING
     };
+    const waits = async () => {
+      entries[key] = { ...entries[key], status: ITEM_STATUS.WAITING };
+      await loop.save();
+      return { waiting: true };
+    };
 
-    for (const bodyStep of body) {
-      if (entries[key].steps[bodyStep.id]?.status === STEP_STATUS.COMPLETED) continue;
-      for (;;) {
-        const outcome = await this._runItemStep(ctx, record, loop, index, bodyStep);
-        if (outcome.stopped) return outcome;
-        if (!outcome.error) break;
-        if (entries[key].tries < retries) {
-          entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
+    for (;;) {
+      for (const bodyStep of body) {
+        const current = entries[key].steps[bodyStep.id];
+        if (current?.status === STEP_STATUS.COMPLETED || current?.status === STEP_STATUS.SKIPPED) {
           continue;
         }
-        const stepTitle = stepTitleOf(bodyStep, language);
-        const error = codedError(
-          outcome.error.code || 'STEP_FAILED',
-          say.itemFailed(index + 1, stepTitle, outcome.error.message || 'The step failed')
-        );
-        entries[key] = {
-          ...entries[key],
-          status: ITEM_STATUS.FAILED,
-          step: bodyStep.id,
-          error: stepErrorOf(outcome.error)
-        };
-        await loop.save();
-        logger.info('An item of a For each failed', {
-          component: COMPONENT,
-          executionId,
-          stepId: step.id,
-          item: index + 1,
-          code: entries[key].error.code
-        });
-        return { error };
+        if (current?.status === STEP_STATUS.WAITING) {
+          const answered = await this._answeredQuestion(current.wait?.interactionId);
+          if (!answered) return waits();
+          entries[key].steps = {
+            ...entries[key].steps,
+            [bodyStep.id]: {
+              status: STEP_STATUS.COMPLETED,
+              output: { answer: answerOf(answered) },
+              startedAt: current.startedAt,
+              completedAt: new Date().toISOString()
+            }
+          };
+          await loop.save();
+          continue;
+        }
+        if (skippedAmong(body, entries[key].steps, deps).includes(bodyStep.id)) {
+          entries[key].steps = {
+            ...entries[key].steps,
+            [bodyStep.id]: { status: STEP_STATUS.SKIPPED }
+          };
+          await loop.save();
+          continue;
+        }
+        for (;;) {
+          const outcome = await this._runItemStep(ctx, record, loop, index, bodyStep);
+          if (outcome.stopped) return outcome;
+          if (outcome.waiting) return waits();
+          if (!outcome.error) break;
+          if (entries[key].tries < retries) {
+            entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
+            continue;
+          }
+          const stepTitle = stepTitleOf(bodyStep, language);
+          const error = codedError(
+            outcome.error.code || 'STEP_FAILED',
+            say.itemFailed(index + 1, stepTitle, outcome.error.message || 'The step failed')
+          );
+          entries[key] = {
+            ...entries[key],
+            status: ITEM_STATUS.FAILED,
+            step: bodyStep.id,
+            error: stepErrorOf(outcome.error)
+          };
+          await loop.save();
+          logger.info('An item of a For each failed', {
+            component: COMPONENT,
+            executionId,
+            stepId: step.id,
+            item: index + 1,
+            code: entries[key].error.code
+          });
+          return { error };
+        }
       }
+      if (!step.repeat) break;
+      const round = entries[key].round ?? 1;
+      if (
+        round >= step.repeat.maxRounds ||
+        evaluateCondition(step.repeat.until, scopeOfItem(loop, index))
+      ) {
+        entries[key] = { ...entries[key], rounds: round };
+        break;
+      }
+      // The next round reads this one as `previous`.
+      entries[key] = {
+        ...entries[key],
+        previous: outputsOf(entries[key].steps),
+        steps: {},
+        round: round + 1,
+        tries: 0
+      };
+      await loop.save();
     }
     entries[key] = { ...entries[key], status: ITEM_STATUS.COMPLETED };
     await loop.save();
@@ -1658,14 +1859,15 @@ export class WorkflowEngineV2 {
   /**
    * Run one body step for one item: the item's own scope, its own call id
    * when the step may change something, and the same durable start as a
-   * top-level step.
+   * top-level step. A step that asks a person raises its question and waits.
    * @private
-   * @returns {Promise<{done?: true, error?: Error, stopped?: true}>}
+   * @returns {Promise<{done?: true, error?: Error, stopped?: true, waiting?: true}>}
    */
   async _runItemStep(ctx, record, loop, index, bodyStep) {
     const { executionId } = ctx;
-    const { step, listing, entries, scope, language } = loop;
+    const { step, listing, entries, language } = loop;
     const key = String(index);
+    const round = step.repeat ? (entries[key].round ?? 1) : null;
     const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
     const readOnly = isReadOnlyKind(bodyStep.kind);
     const executor = this.executorFor(bodyStep.kind);
@@ -1683,7 +1885,7 @@ export class WorkflowEngineV2 {
     let callId = null;
     if (!readOnly) {
       const attempt = (before?.attempt || 0) + 1;
-      callId = itemCallIdOf(step.id, index, bodyStep.id, attempt);
+      callId = itemCallIdOf(step.id, index, bodyStep.id, attempt, round ?? 1);
       Object.assign(entry, { callId, attempt });
     }
     entries[key].steps = { ...entries[key].steps, [bodyStep.id]: entry };
@@ -1715,15 +1917,10 @@ export class WorkflowEngineV2 {
       result = await executor({
         step: bodyStep,
         startData: startDataOf(await this.stateManager.get(executionId)),
-        scope: itemScopeOf(scope, {
-          item: listing.items[index],
-          index,
-          total: listing.total,
-          steps: entries[key].steps
-        }),
+        scope: scopeOfItem(loop, index),
         definition: record.definition,
         // The item the step runs for: a model step names its segment after it.
-        loop: { id: step.id, index },
+        loop: { id: step.id, index, ...(round ? { round } : {}) },
         executionId,
         language,
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
@@ -1731,7 +1928,6 @@ export class WorkflowEngineV2 {
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
-      if (result?.wait) throw codedError('STEP_NOT_AVAILABLE', say.waits);
     } catch (error) {
       if (!this._openInMemory(executionId) || ctx.signal?.aborted) return { stopped: true };
       if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, error);
@@ -1746,6 +1942,46 @@ export class WorkflowEngineV2 {
       };
       await loop.save();
       return { error };
+    }
+    if (result?.wait) {
+      if (!this._openInMemory(executionId)) return { stopped: true };
+      const wait = { kind: result.wait.kind || 'question' };
+      if (result.wait.prompt) {
+        try {
+          const question = await raiseQuestion({
+            interactions: await this.interactions(),
+            ledger: this.ledger,
+            executionId,
+            at: { stepId: bodyStep.id, loopId: step.id, index, round },
+            title: say.itemQuestion(stepTitleOf(bodyStep, language), index + 1, listing.total),
+            prompt: result.wait.prompt
+          });
+          wait.interactionId = question.id;
+          this._emit('workflow.human.asked', { executionId, interaction: question });
+        } catch (error) {
+          const failed = codedError(
+            'STEP_QUESTION_NOT_RAISED',
+            `The question could not be asked: ${error.message}`
+          );
+          entries[key].steps = {
+            ...entries[key].steps,
+            [bodyStep.id]: {
+              ...entry,
+              status: STEP_STATUS.FAILED,
+              error: stepErrorOf(failed),
+              completedAt: new Date().toISOString()
+            }
+          };
+          await loop.save();
+          return { error: failed };
+        }
+      }
+      entries[key].steps = {
+        ...entries[key].steps,
+        [bodyStep.id]: { status: STEP_STATUS.WAITING, startedAt, wait }
+      };
+      await loop.save();
+      return { waiting: true };
     }
     if (!readOnly) killPoint('workflow-item-step-done');
     // A cancel that came while the step ran wins: its output is not kept.
@@ -1790,12 +2026,23 @@ export class WorkflowEngineV2 {
    * @private
    */
   async _wait(ctx, state, step, wait, startedAt) {
-    const { executionId } = ctx;
     await this._saveSteps(
       ctx,
       { ...ctx.steps, [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait } },
       { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
     );
+    await this._paused(ctx, step);
+  }
+
+  /**
+   * The execution was written paused at a step (a question, or a For each
+   * whose items ask): tell the registry, the ledger and the page. An answer
+   * that comes while the pause is being written waits for it
+   * (`questions.js#continueWithAnswer`).
+   * @private
+   */
+  async _paused(ctx, step) {
+    const { executionId } = ctx;
     await this.stateManager.checkpoint(executionId, 'workflow_paused');
     this.registry().updateStatus(executionId, WorkflowStatus.PAUSED, { currentNode: step.id });
     this._ledgerAppend(executionId, RUN_LOG_EVENTS.RUN_PAUSED, {
@@ -1807,6 +2054,20 @@ export class WorkflowEngineV2 {
       nodeId: step.id,
       checkpoint: { id: step.id, type: step.kind }
     });
+  }
+
+  /**
+   * The interaction of a question when it was answered, else null. A service
+   * that cannot be read answers nothing: the question keeps waiting.
+   * @private
+   */
+  async _answeredQuestion(interactionId) {
+    try {
+      const interaction = await (await this.interactions()).get(interactionId);
+      return interaction?.status === 'answered' ? interaction : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

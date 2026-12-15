@@ -22,7 +22,7 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 | The workflow file | Engine | What runs |
 | --- | --- | --- |
 | has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
-| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today **Start**, **Agent step**, **Find documents**, **Extract data**, **For each** and **Write result** run, and a run that reaches another step fails with `STEP_NOT_AVAILABLE` |
+| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today every step runs except **Action**: a run that reaches it fails with `STEP_NOT_AVAILABLE` |
 
 - A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
 - The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.

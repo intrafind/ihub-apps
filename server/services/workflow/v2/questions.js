@@ -1,0 +1,252 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The questions of the Ask a person step (#3774) on the new engine. A step
+ * that waits raises one interaction of the run (`InteractionService`), kind
+ * `question`, with `source.workflowStep` naming the step, and inside a For
+ * each the loop, the item and the round. The interaction is answered through
+ * the one answer endpoint by the owner of the run; the answer becomes the
+ * step's output `{ answer }`.
+ *
+ * The interaction id follows from the execution, the step, the item and the
+ * round, so a step that runs again after a restart finds its question instead
+ * of asking twice. The answer is read from the interaction: an answered
+ * question continues its execution once it is paused (`registerStepAnswers`);
+ * inside a For each whose other items still run, the loop takes the answer
+ * itself before it pauses.
+ *
+ * The legacy checkpoint resume (`../checkpointResume.js`) answers only
+ * interactions with a `checkpointId`; these have none.
+ *
+ * @module services/workflow/v2/questions
+ */
+import crypto from 'node:crypto';
+import logger from '../../../utils/logger.js';
+import { ITEM_STATUS } from './forEach.js';
+import { STEP_STATUS } from './plan.js';
+
+/**
+ * The id of the question a step asks.
+ *
+ * @param {string} executionId
+ * @param {{stepId: string, loopId?: string|null, index?: number|null, round?: number|null}} at
+ * @returns {string}
+ */
+export function questionIdOf(executionId, { stepId, loopId = null, index = null, round = null }) {
+  const key = [executionId, stepId, loopId ?? '', index ?? '', round ?? ''].join('\u0000');
+  return `int-wfq-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 40)}`;
+}
+
+/**
+ * Whether an interaction is the question of a step of this engine.
+ *
+ * @param {Object|null} interaction
+ * @returns {boolean}
+ */
+export function isStepQuestion(interaction) {
+  const at = interaction?.source?.workflowStep;
+  return (
+    !!at &&
+    typeof at.stepId === 'string' &&
+    typeof interaction.source.executionId === 'string' &&
+    interaction.source.executionId.length > 0
+  );
+}
+
+/**
+ * The value of an answered question: the chosen option, the text, or the
+ * confirmation. A skipped question is null.
+ *
+ * @param {Object} interaction
+ * @returns {unknown}
+ */
+export function answerOf(interaction) {
+  const answer = interaction?.answer || {};
+  if (answer.skipped) return null;
+  return answer.value ?? answer.decision ?? null;
+}
+
+/**
+ * The questions the steps of an execution wait for: top-level steps and the
+ * body steps of the items of a For each (also while its other items run).
+ *
+ * @param {Object<string, Object>} steps - The state entry of each step.
+ * @returns {Array<{stepId: string, loopId?: string, index?: number, interactionId: string}>}
+ */
+export function waitingQuestionsOf(steps = {}) {
+  const waiting = [];
+  for (const [id, entry] of Object.entries(steps || {})) {
+    if (entry?.status === STEP_STATUS.WAITING && entry.wait?.interactionId) {
+      waiting.push({ stepId: id, interactionId: entry.wait.interactionId });
+    }
+    // An item of a For each waits while the other items may still run.
+    if (entry?.status !== STEP_STATUS.WAITING && entry?.status !== STEP_STATUS.RUNNING) continue;
+    for (const [key, item] of Object.entries(entry.items || {})) {
+      if (item?.status !== ITEM_STATUS.WAITING) continue;
+      for (const [bodyId, bodyEntry] of Object.entries(item.steps || {})) {
+        if (bodyEntry?.status === STEP_STATUS.WAITING && bodyEntry.wait?.interactionId) {
+          waiting.push({
+            stepId: bodyId,
+            loopId: id,
+            index: Number(key),
+            interactionId: bodyEntry.wait.interactionId
+          });
+        }
+      }
+    }
+  }
+  return waiting;
+}
+
+/**
+ * The question a paused execution shows on its page, in the shape of a
+ * legacy checkpoint (what the run page renders): the first open question of
+ * its steps, or null.
+ *
+ * @param {Object} state - The execution state.
+ * @param {Object} interactions - The interaction service (`get`).
+ * @returns {Promise<Object|null>}
+ */
+export async function pendingQuestionOf(state, interactions) {
+  for (const waiting of waitingQuestionsOf(state?.steps)) {
+    const interaction = await interactions.get(waiting.interactionId);
+    if (interaction?.status !== 'pending') continue;
+    return checkpointOfQuestion(interaction);
+  }
+  return null;
+}
+
+/**
+ * A question as the run page's checkpoint.
+ *
+ * @param {Object} interaction
+ * @returns {Object}
+ */
+export function checkpointOfQuestion(interaction) {
+  const prompt = interaction.prompt || {};
+  return {
+    id: interaction.id,
+    nodeId: interaction.source?.nodeId,
+    ...(interaction.source?.nodeName ? { nodeName: interaction.source.nodeName } : {}),
+    type: 'input',
+    message: prompt.message,
+    inputType: prompt.inputType || 'text',
+    ...(prompt.options ? { options: prompt.options } : {}),
+    ...(prompt.title ? { title: prompt.title } : {}),
+    inputSchema: null,
+    showData: null,
+    expiresAt: interaction.policy?.expiresAt ?? null,
+    timeout: null,
+    createdAt: interaction.createdAt
+  };
+}
+
+/**
+ * Raise the question of a step, or find the one it raised before.
+ *
+ * @param {Object} params
+ * @param {Object} params.interactions - The interaction service (`get`, `raise`).
+ * @param {Object} params.ledger - The run ledger (`getRunMeta`, optional).
+ * @param {string} params.executionId
+ * @param {{stepId: string, loopId?: string|null, index?: number|null, round?: number|null}} params.at
+ * @param {string} params.title - The step's title (the item's number added inside a For each).
+ * @param {Object} params.prompt - What the step asks (`AskPersonStep.promptOf`).
+ * @returns {Promise<Object>} The interaction.
+ */
+export async function raiseQuestion({ interactions, ledger, executionId, at, title, prompt }) {
+  const id = questionIdOf(executionId, at);
+  const existing = await interactions.get(id);
+  if (existing) return existing;
+  const meta = ledger?.getRunMeta?.(executionId) || null;
+  return interactions.raise({
+    id,
+    runId: executionId,
+    kind: 'question',
+    origin: 'node',
+    prompt: { ...prompt, title },
+    source: {
+      executionId,
+      // The run page marks this step (a For each for a question of an item).
+      nodeId: at.loopId ?? at.stepId,
+      nodeName: title,
+      workflowStep: {
+        stepId: at.stepId,
+        ...(at.loopId ? { loopId: at.loopId, index: at.index } : {}),
+        ...(at.round ? { round: at.round } : {})
+      },
+      ...(meta?.principalId ? { principalId: String(meta.principalId) } : {}),
+      ...(meta?.identityMode ? { identityMode: meta.identityMode } : {}),
+      ...(meta?.anonymous ? { anonymous: true } : {})
+    }
+  });
+}
+
+/**
+ * How long an answer waits for the execution to be written paused: a step
+ * raises its question just before the pause is written, so an answer that
+ * comes at once can find the execution still running.
+ */
+export const PAUSE_SETTLE_MS = 1500;
+const PAUSE_SETTLE_INTERVAL_MS = 50;
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Continue the execution an answered question belongs to, once it is paused.
+ * An execution that keeps running (the other items of its For each) takes
+ * the answer itself before it pauses (`engine.js#_runForEach`).
+ *
+ * @param {Object} engine - The new engine (`getState`, `resume`).
+ * @param {Object} interaction - The answered interaction.
+ * @param {{settleMs?: number}} [options]
+ * @returns {Promise<void>}
+ */
+export async function continueWithAnswer(engine, interaction, { settleMs = PAUSE_SETTLE_MS } = {}) {
+  if (!isStepQuestion(interaction) || interaction.status !== 'answered') return;
+  const { executionId, workflowStep: at } = interaction.source;
+  const deadline = Date.now() + settleMs;
+  let state = await engine.getState(executionId);
+  while (state?.status === 'running' && Date.now() < deadline) {
+    await sleep(PAUSE_SETTLE_INTERVAL_MS);
+    state = await engine.getState(executionId);
+  }
+  if (state?.status !== 'paused') return;
+  try {
+    await engine.resume(executionId, {
+      stepId: at.stepId,
+      ...(at.loopId ? { loopId: at.loopId, index: at.index } : {}),
+      answer: answerOf(interaction)
+    });
+  } catch (error) {
+    // Another path took the answer first, or the run ended meanwhile.
+    if (error?.code === 'INVALID_STATE_FOR_RESUME' || error?.code === 'EXECUTION_NOT_FOUND') {
+      return;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Wire the answers to step questions into the interaction service: an
+ * answered question continues its paused execution.
+ *
+ * @param {Object} service - The interaction service (an EventEmitter).
+ * @param {() => Object} getEngine - The new engine.
+ * @param {{settleMs?: number}} [options]
+ * @returns {() => void} unregister
+ */
+export function registerStepAnswers(service, getEngine, options = {}) {
+  const onAnswered = interaction => {
+    if (!isStepQuestion(interaction)) return;
+    continueWithAnswer(getEngine(), interaction, options).catch(error => {
+      logger.warn('A workflow could not continue with an answer', {
+        component: 'WorkflowEngineV2',
+        executionId: interaction.source.executionId,
+        code: error?.code || 'RESUME_FAILED'
+      });
+    });
+  };
+  service.on('answered', onAnswered);
+  return () => service.off('answered', onAnswered);
+}

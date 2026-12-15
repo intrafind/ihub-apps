@@ -518,8 +518,12 @@ export function checkStepGraph(workflow, ctx) {
         continue;
       }
       if (target.parent !== undefined) {
+        // A For each reads its own body in `collect` and in `repeat.until`
+        // (after each round, for each item).
         const readsOwnBody =
-          step.kind === 'for-each' && target.parent === step.id && path[0] === 'collect';
+          step.kind === 'for-each' &&
+          target.parent === step.id &&
+          (path[0] === 'collect' || path[0] === 'repeat');
         const sameBody = step.parent === target.parent;
         if (!readsOwnBody && !sameBody) {
           issue(where, `"${ref}" is inside a For each; read the For each's output instead`);
