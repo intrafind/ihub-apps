@@ -447,7 +447,7 @@ export class WorkflowEngineV2 {
     if (asJob) {
       state = await this._submitJob(executionId, options.user, state);
     } else {
-      this._schedule(executionId);
+      void this._schedule(executionId);
     }
     return state;
   }
@@ -488,7 +488,7 @@ export class WorkflowEngineV2 {
         error: error?.code || error?.message
       });
       await this.stateManager.update(executionId, { job: false });
-      this._schedule(executionId);
+      void this._schedule(executionId);
       return this.stateManager.get(executionId);
     }
   }
@@ -651,7 +651,7 @@ export class WorkflowEngineV2 {
     const recovered = await this._recover(ctx, state);
     if (recovered) return this.stateManager.get(executionId);
     await this.stateManager.checkpoint(executionId, 'workflow_recovered');
-    this._schedule(executionId);
+    void this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
 
@@ -807,7 +807,7 @@ export class WorkflowEngineV2 {
       completedNodes: state.completedNodes || [],
       currentNodes: []
     });
-    this._schedule(executionId);
+    void this._schedule(executionId);
   }
 
   /**
@@ -926,7 +926,7 @@ export class WorkflowEngineV2 {
         return;
       }
     }
-    this._schedule(executionId);
+    void this._schedule(executionId);
   }
 
   /**
