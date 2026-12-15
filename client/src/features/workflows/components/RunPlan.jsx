@@ -8,12 +8,12 @@ import Icon from '../../../shared/components/Icon';
 
 /** Icon and colours per step status; the status is always written out too (a11y). */
 const STEP_STATUS = {
-  pending: { icon: 'clock', className: 'text-gray-500 dark:text-gray-400' },
-  running: { icon: 'arrow-path', className: 'text-blue-700 dark:text-blue-300', animate: true },
-  waiting: { icon: 'pause', className: 'text-yellow-700 dark:text-yellow-300' },
-  completed: { icon: 'check-circle', className: 'text-green-700 dark:text-green-300' },
-  failed: { icon: 'x-circle', className: 'text-red-700 dark:text-red-300' },
-  skipped: { icon: 'minus-circle', className: 'text-gray-500 dark:text-gray-400' }
+  pending: { icon: 'clock', className: 'text-fg-muted' },
+  running: { icon: 'arrow-path', className: 'text-info', animate: true },
+  waiting: { icon: 'pause', className: 'text-warning' },
+  completed: { icon: 'check-circle', className: 'text-success' },
+  failed: { icon: 'x-circle', className: 'text-danger' },
+  skipped: { icon: 'minus-circle', className: 'text-fg-muted' }
 };
 
 const STATUS_FALLBACK = {
@@ -60,8 +60,8 @@ function RunPlan({ runId, version }) {
 
   if (failed && !plan) {
     return (
-      <section className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4">
-        <p className="text-sm text-gray-600 dark:text-gray-300">
+      <section className="bg-surface rounded-lg shadow-md p-4">
+        <p className="text-sm text-fg-muted-strong">
           {t('workflows.plan.unavailable', 'The steps of this run cannot be shown.')}
         </p>
       </section>
@@ -71,19 +71,13 @@ function RunPlan({ runId, version }) {
 
   const topLevel = plan.steps.filter(step => !step.parent);
   return (
-    <section
-      className="bg-white dark:bg-gray-800 rounded-lg shadow-md p-4"
-      aria-labelledby="run-plan-heading"
-    >
+    <section className="bg-surface rounded-lg shadow-md p-4" aria-labelledby="run-plan-heading">
       <div className="flex items-baseline justify-between gap-2 flex-wrap mb-3">
-        <h2
-          id="run-plan-heading"
-          className="text-base font-semibold text-gray-900 dark:text-gray-100"
-        >
+        <h2 id="run-plan-heading" className="text-base font-semibold text-fg">
           {t('workflows.plan.title', 'Steps')}
         </h2>
         <span
-          className="text-xs text-gray-500 dark:text-gray-400 font-mono"
+          className="text-xs text-fg-muted font-mono"
           title={t(
             'workflows.plan.definitionHint',
             'The version of the workflow this run started with. Changes to the workflow apply to new runs only.'
@@ -103,17 +97,13 @@ function RunPlan({ runId, version }) {
           return (
             <li key={step.id} className="text-sm">
               <div className="flex items-center gap-3">
-                <span className="w-6 text-right text-gray-400 dark:text-gray-500 tabular-nums">
-                  {index + 1}.
-                </span>
+                <span className="w-6 text-right text-fg-subtle tabular-nums">{index + 1}.</span>
                 <Icon
                   name={look.icon}
                   className={`w-4 h-4 shrink-0 ${look.className} ${look.animate ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span className="flex-1 min-w-0 truncate text-gray-900 dark:text-gray-100">
-                  {step.title}
-                </span>
+                <span className="flex-1 min-w-0 truncate text-fg">{step.title}</span>
                 <span className={`text-xs ${look.className}`}>
                   {t(
                     `workflows.plan.status.${step.status}`,
@@ -124,7 +114,7 @@ function RunPlan({ runId, version }) {
               {children.length > 0 && (
                 <ul className="ml-12 mt-1 space-y-1">
                   {children.map(child => (
-                    <li key={child.id} className="text-xs text-gray-600 dark:text-gray-300">
+                    <li key={child.id} className="text-xs text-fg-muted-strong">
                       {child.title}
                     </li>
                   ))}
