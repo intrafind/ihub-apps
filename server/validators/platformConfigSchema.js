@@ -417,6 +417,9 @@ export const platformConfigSchema = z
         usersFile: z.string().optional(),
         sessionTimeoutMinutes: z.number().min(1).prefault(480),
         showDemoAccounts: z.boolean().prefault(true),
+        // Local users may change their own password (Settings → Password).
+        // Off by default; see changeOwnPassword() in middleware/localAuth.js.
+        allowPasswordChange: z.boolean().prefault(false),
         // Repeated failed sign-ins lock the account for a while; see
         // utils/loginLockout.js.
         lockout: lockoutSchema

@@ -361,7 +361,12 @@ function toChat(doc) {
  * integration searches or whom it asks, `{ ifinder: 'contracts' }`. Keys are
  * integration ids, values scope ids; the route stores only scopes it checked.
  *
- * @type {Readonly<Object<string, 'string'|'boolean'|'stringArray'|'scopeMap'>>}
+ * `integrationSearches` is the search attached per integration: the iFinder
+ * search the chat's iFinder tools search inside, `{ ifinder: { name, query,
+ * searchProfile, filters } }` (`integrations/ifinder/chatSearch.js`). An empty
+ * map is stored as it is: it is how a turn says the search was removed.
+ *
+ * @type {Readonly<Object<string, 'string'|'boolean'|'stringArray'|'scopeMap'|'searchMap'>>}
  */
 const CHAT_SETTING_TYPES = Object.freeze({
   style: 'string',
@@ -374,7 +379,8 @@ const CHAT_SETTING_TYPES = Object.freeze({
   websearchEnabled: 'boolean',
   imageAspectRatio: 'string',
   imageQuality: 'string',
-  integrationScopes: 'scopeMap'
+  integrationScopes: 'scopeMap',
+  integrationSearches: 'searchMap'
 });
 
 /** Longest string a single setting may be, and the cap on `enabledTools`. */
@@ -425,6 +431,35 @@ function normalizeScopeMap(value) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** Most bytes one stored search may take, serialized (20 filters fit with room to spare). */
+const MAX_SEARCH_JSON_BYTES = 16 * 1024;
+
+/**
+ * The storable entries of a search map: plain objects under valid integration
+ * ids, each within {@link MAX_SEARCH_JSON_BYTES}. Their shape is the
+ * integration's to check (`resolveChatSearches`); an empty map stays empty.
+ * @param {unknown} value
+ * @returns {Object<string, Object>|null} null when the value is no map at all
+ */
+function normalizeSearchMap(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const [integrationId, search] of Object.entries(value)) {
+    if (Object.keys(out).length >= MAX_INTEGRATION_SCOPES) break;
+    if (!INTEGRATION_ID_PATTERN.test(integrationId)) continue;
+    if (!search || typeof search !== 'object' || Array.isArray(search)) continue;
+    let json;
+    try {
+      json = JSON.stringify(search);
+    } catch {
+      continue;
+    }
+    if (Buffer.byteLength(json, 'utf8') > MAX_SEARCH_JSON_BYTES) continue;
+    out[integrationId] = JSON.parse(json);
+  }
+  return out;
+}
+
 /**
  * The storable subset of a turn's settings.
  *
@@ -455,6 +490,9 @@ export function normalizeChatSettings(settings) {
     } else if (kind === 'scopeMap') {
       const scopes = normalizeScopeMap(value);
       if (scopes) out[key] = scopes;
+    } else if (kind === 'searchMap') {
+      const searches = normalizeSearchMap(value);
+      if (searches) out[key] = searches;
     }
   }
   return Object.keys(out).length > 0 ? out : null;

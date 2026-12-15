@@ -112,9 +112,11 @@ export function appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled
  * @param {Array} llmMessages - Prepared messages (mutated in place)
  * @param {Array} tools - The turn's tools
  * @param {Object<string, string>} integrationScopes - `{ [integrationId]: scopeId }`
+ * @param {Object<string, Object>} [integrationSearches] - The search attached per
+ *   integration: its note replaces the scope's, since it names the scope too.
  * @returns {Array} the tools to send
  */
-export function applyIntegrationScopes(llmMessages, tools, integrationScopes) {
+export function applyIntegrationScopes(llmMessages, tools, integrationScopes, integrationSearches) {
   if (!integrationScopes || typeof integrationScopes !== 'object') return tools;
   const hidden = new Set();
   const notes = [];
@@ -122,8 +124,12 @@ export function applyIntegrationScopes(llmMessages, tools, integrationScopes) {
     const provider = getScopeProvider(integrationId);
     if (!provider || !scopeId) continue;
     for (const toolId of provider.hiddenToolsWhenScoped || []) hidden.add(toolId);
-    if (typeof provider.describeForModel === 'function')
+    const search = integrationSearches?.[integrationId];
+    if (search && typeof provider.describeSearchForModel === 'function') {
+      notes.push(provider.describeSearchForModel(search));
+    } else if (typeof provider.describeForModel === 'function') {
       notes.push(provider.describeForModel(scopeId));
+    }
   }
   const scopedTools = hidden.size ? tools.filter(tool => !hidden.has(tool.id)) : tools;
   // Only for a turn that can use the integration's tools at all.
@@ -430,6 +436,7 @@ class RequestBuilder {
     preparationId = null,
     projectId = null,
     integrationScopes = null,
+    integrationSearches = null,
     attachedProjectIds = [],
     testProjectId = null,
     resolvedApp = null,
@@ -785,7 +792,8 @@ class RequestBuilder {
       const offeredTools = applyIntegrationScopes(
         llmMessages,
         await getToolsForApp(app, language, context),
-        integrationScopes
+        integrationScopes,
+        integrationSearches
       );
       // An app with more integration tools than fit its budget sends the
       // biggest integrations as a list and a search (`search_tools`, which
@@ -918,6 +926,7 @@ class RequestBuilder {
           llmOptions,
           userFileData,
           integrationScopes: integrationScopes || {},
+          integrationSearches: integrationSearches || {},
           // What the user switched on for this chat, as sent: the scheduling
           // tools copy it to a task proposed here (null: the app's defaults).
           toolSelection: {

@@ -71,15 +71,19 @@ export default function registerSkillRoutes(app) {
       const { data: skills, etag } = await configCache.getSkillsForUser(req.user, platformConfig);
 
       // Return only safe metadata (no paths). Global skills go by name.
-      const safeSkills = skills.map(({ name, displayName, description, metadata, isSystem }) => ({
-        id: name,
-        name,
-        displayName,
-        description,
-        metadata,
-        scope: 'global',
-        isSystem: isSystem === true
-      }));
+      // `availableInAllApps`: offered in every app that turned skills on, listed or not.
+      const safeSkills = skills.map(
+        ({ name, displayName, description, metadata, isSystem, availableInAllApps }) => ({
+          id: name,
+          name,
+          displayName,
+          description,
+          metadata,
+          scope: 'global',
+          isSystem: isSystem === true,
+          availableInAllApps: availableInAllApps === true
+        })
+      );
 
       // The skills the MCP servers of the app ship, once approved.
       const appId = typeof req.query.appId === 'string' ? req.query.appId : '';

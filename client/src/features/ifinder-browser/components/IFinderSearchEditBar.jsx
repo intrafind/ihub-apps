@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import {
   CONTROL_HEIGHT_CLASS,
   PRIMARY_BUTTON_CLASS,
@@ -41,7 +41,7 @@ const ACTION_CLASS = `inline-flex items-center px-4 max-sm:px-3 ${CONTROL_HEIGHT
  * />
  */
 export default function IFinderSearchEditBar({ usage, onSave, onCancel, saveButtonRef }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   if (!usage && !onSave && !onCancel) return null;
 
   return (

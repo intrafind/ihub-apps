@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import IFinderResultRow, { RESULT_CARD_CLASS } from './IFinderResultRow';
 import { SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { BUSY_TEXT_AFTER_MS, MAX_RESULTS, PAGE_SIZE } from '../config';
@@ -115,7 +115,7 @@ export default function IFinderResultList({
   selectable = true,
   scrollContainerRef
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const hintId = useId();
   const busy = status === 'loading' || status === 'loadingMore';
   const [showBusyText, setShowBusyText] = useState(false);

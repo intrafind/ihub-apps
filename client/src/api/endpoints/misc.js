@@ -100,3 +100,15 @@ export const fetchAuthStatus = async (options = {}) => {
  * @returns {number} How many cache entries were dropped
  */
 export const invalidateAuthStatusCache = () => cache.invalidateByPattern(CACHE_KEYS.AUTH_STATUS);
+
+/**
+ * Change the signed-in local user's own password. Resolves with nothing (204);
+ * the server sets a new session cookie, since the change ends every older session.
+ * Rejects with the axios error; read it with `apiErrorMessage`.
+ *
+ * @param {{currentPassword: string, newPassword: string}} passwords
+ * @returns {Promise<void>}
+ */
+export const changeOwnPassword = async ({ currentPassword, newPassword }) => {
+  await apiClient.post('/auth/user/_change-password', { currentPassword, newPassword });
+};
