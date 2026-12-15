@@ -34,6 +34,7 @@ import { FilesystemAppendLog } from '../../storage/providers/filesystem/Filesyst
 import { Hold, dropLateRecords, runWithHold } from '../../services/run/jobs/fencing.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { abortCause } from '../../services/chat/abortCause.js';
+import { childRunIdOf } from '../../services/delegation/childRunIds.js';
 import { makeClient, sseResponse, MODELS } from './helpers/llmFixtures.js';
 import { stalledWriter } from '../helpers/stalledWriter.js';
 
@@ -98,7 +99,7 @@ function textTurn(content) {
   ];
 }
 
-function toolTurn(args) {
+function toolTurn(args, name = WRITE_TOOL.id) {
   return [
     {
       choices: [
@@ -110,7 +111,7 @@ function toolTurn(args) {
                 index: 0,
                 id: 'call_1',
                 type: 'function',
-                function: { name: WRITE_TOOL.id, arguments: JSON.stringify(args) }
+                function: { name, arguments: JSON.stringify(args) }
               }
             ]
           },
@@ -537,6 +538,55 @@ test('a hold that cannot be read at the tool check fails the run: the tool does 
   assert.equal(callWithoutResult(journal), false, 'the call has its result');
   const [toolResult] = ofType(journal, RUN_LOG_EVENTS.TOOL_RESULT);
   assert.equal(toolResult.data.error?.code, 'NOT_RUN');
+});
+
+test('a delegate call not run because the hold cannot be read ends its sub-agent row as failed', async t => {
+  const { runLog, onDisk } = await ledger(t);
+  const runId = nextRunId();
+  let checks = 0;
+  const store = {
+    async highestEpoch() {
+      checks += 1;
+      if (checks >= 2 && checks <= 4) throw new Error('listing unavailable');
+      return 1;
+    }
+  };
+  const hold = new Hold({ runId, epoch: 1, store, retryMs: 0 });
+  const delegateTool = {
+    id: 'delegate',
+    name: 'delegate',
+    _shipped: true,
+    description: 'delegate',
+    parameters: { type: 'object', properties: { task: { type: 'string' } } }
+  };
+  const task = 'Find the open claims';
+  const { loop } = loopWith([toolTurn({ task }, 'delegate'), textTurn('never')], { runLog });
+  await runWithHold(hold, () =>
+    runLog.startRun({
+      runId,
+      kind: 'chat',
+      principal: { id: 'ada', anonymous: false, mode: 'full' }
+    })
+  );
+  const result = await runWithHold(hold, () =>
+    loop.run({
+      runId,
+      kind: 'chat',
+      model: MODELS.openai,
+      messages: baseMessages,
+      tools: [delegateTool],
+      executeTool: async () => 'report'
+    })
+  );
+  assert.equal(result.error?.code, 'HOLDER_UNKNOWN');
+  await runLog.flushRun(runId);
+  const journal = await onDisk(runId);
+  const [toolCall] = ofType(journal, RUN_LOG_EVENTS.TOOL_CALL);
+  const [toolResult] = ofType(journal, RUN_LOG_EVENTS.TOOL_RESULT);
+  const childRunId = childRunIdOf(runId, 'call_1');
+  assert.deepEqual(toolCall.data.child, { runId: childRunId, title: task, state: 'running' });
+  assert.equal(toolResult.data.error?.code, 'NOT_RUN');
+  assert.deepEqual(toolResult.data.child, { runId: childRunId, title: task, state: 'failed' });
 });
 
 test('a child run that ends after its parent holder was taken over still sets its summary', async t => {
