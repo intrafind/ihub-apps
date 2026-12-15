@@ -11,10 +11,15 @@
  * `config/skills.json`:
  *
  * ```json
- * { "skills": { "my-skill": { "enabled": false, "configOverrides": { "description": "…" } } } }
+ * { "skills": { "my-skill": { "enabled": false, "availableInAllApps": true, "configOverrides": { "description": "…" } } } }
  * ```
  *
- * A skill without an entry is enabled and unchanged. System skills ignore
+ * `availableInAllApps: true` assigns the skill to every app that turned skills
+ * on (`skillSettings.enabled`), whether or not the app lists it (see
+ * `services/skillAccess.js`).
+ *
+ * A skill without an entry is enabled, assigned only where an app lists it,
+ * and unchanged. System skills ignore
  * entries: they are always on and keep their own description.
  */
 
@@ -40,6 +45,7 @@ export function normalizeSkillOverrides(raw) {
     if (!entry || typeof entry !== 'object') continue;
     const clean = {};
     if (typeof entry.enabled === 'boolean') clean.enabled = entry.enabled;
+    if (entry.availableInAllApps === true) clean.availableInAllApps = true;
     const description = entry.configOverrides?.description;
     if (typeof description === 'string' && description.trim()) {
       clean.configOverrides = {
@@ -57,8 +63,9 @@ export async function readSkillOverrides() {
 }
 
 /**
- * Lay the overrides over the discovered skills. `enabled` is always set;
- * `configOverrides` and the description shown follow an override that exists.
+ * Lay the overrides over the discovered skills. `enabled` and
+ * `availableInAllApps` are always set; `configOverrides` and the description
+ * shown follow an override that exists.
  *
  * @param {Array<object>} skills - From `loadSkillsMetadata`
  * @param {ReturnType<typeof normalizeSkillOverrides>} overrides
@@ -67,10 +74,11 @@ export async function readSkillOverrides() {
 export function applySkillOverrides(skills, overrides) {
   return skills.map(skill => {
     const override = skill.isSystem ? undefined : overrides[skill.name];
-    if (!override) return { ...skill, enabled: true };
+    if (!override) return { ...skill, enabled: true, availableInAllApps: false };
     return {
       ...skill,
       enabled: override.enabled !== false,
+      availableInAllApps: override.availableInAllApps === true,
       ...(override.configOverrides
         ? {
             configOverrides: override.configOverrides,
@@ -83,11 +91,11 @@ export function applySkillOverrides(skills, overrides) {
 
 /**
  * Change one skill's entry and save the file. An entry that ends up as the
- * default (enabled, no description override) is removed.
+ * default (enabled, not in all apps, no description override) is removed.
  *
  * @param {string} name - Skill name
- * @param {{ enabled?: boolean, description?: string|null }} change - `description`
- *   of '' or null removes the override
+ * @param {{ enabled?: boolean, availableInAllApps?: boolean, description?: string|null }} change
+ *   - `description` of '' or null removes the override
  */
 export async function updateSkillOverride(name, change) {
   // Strict read: a file that exists but cannot be parsed must not be replaced
@@ -97,6 +105,8 @@ export async function updateSkillOverride(name, change) {
   const next = { ...(all[name] || {}) };
 
   if (change.enabled !== undefined) next.enabled = change.enabled;
+  if (change.availableInAllApps === true) next.availableInAllApps = true;
+  else if (change.availableInAllApps === false) delete next.availableInAllApps;
   if (change.description !== undefined) {
     const description = typeof change.description === 'string' ? change.description.trim() : '';
     if (description) next.configOverrides = { description };

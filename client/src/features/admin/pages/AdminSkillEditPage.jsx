@@ -55,7 +55,8 @@ function AdminSkillEditPage() {
 
   /** Local overrides the admin can change (e.g. custom description). */
   const [overrides, setOverrides] = useState({
-    description: ''
+    description: '',
+    availableInAllApps: false
   });
   const [initialOverrides, setInitialOverrides] = useState(null);
 
@@ -84,7 +85,8 @@ function AdminSkillEditPage() {
 
       // Pre-populate override fields from existing config overrides
       const loadedOverrides = {
-        description: data.configOverrides?.description || data.description || ''
+        description: data.configOverrides?.description || data.description || '',
+        availableInAllApps: data.availableInAllApps === true
       };
       setOverrides(loadedOverrides);
       setInitialOverrides(loadedOverrides);
@@ -121,7 +123,14 @@ function AdminSkillEditPage() {
       setSaving(true);
       setError(null);
       setSuccessMessage(null);
-      await updateSkill(skillName, { configOverrides: overrides });
+      // The description only when it changed: the field starts with the skill's
+      // own description, which must not turn into an override by saving.
+      await updateSkill(skillName, {
+        ...(overrides.description !== initialOverrides?.description
+          ? { configOverrides: { description: overrides.description } }
+          : {}),
+        availableInAllApps: overrides.availableInAllApps
+      });
       markSaved();
       setSuccessMessage(t('admin.skills.saveSuccess', 'Skill configuration saved successfully'));
       await loadSkill();
@@ -661,6 +670,37 @@ function AdminSkillEditPage() {
                 </p>
               </div>
               <div className="px-6 py-4 space-y-4">
+                {/* Assigned to every app that turned skills on */}
+                <div className="flex items-start">
+                  <input
+                    id="override-all-apps"
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 text-indigo-600 border-gray-300 dark:border-gray-600 rounded-sm focus:ring-indigo-500"
+                    checked={overrides.availableInAllApps}
+                    aria-describedby="override-all-apps-help"
+                    onChange={e =>
+                      setOverrides(prev => ({ ...prev, availableInAllApps: e.target.checked }))
+                    }
+                  />
+                  <div className="ml-3">
+                    <label
+                      htmlFor="override-all-apps"
+                      className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                    >
+                      {t('admin.skills.field.availableInAllApps', 'Available in all apps')}
+                    </label>
+                    <p
+                      id="override-all-apps-help"
+                      className="text-sm text-gray-500 dark:text-gray-400"
+                    >
+                      {t(
+                        'admin.skills.field.availableInAllAppsHelp',
+                        'Every app that has skills turned on offers this skill, even if the app does not list it. The skill’s group access still decides who can use it.'
+                      )}
+                    </p>
+                  </div>
+                </div>
+
                 {/* Custom description */}
                 <div>
                   <label
