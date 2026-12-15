@@ -3302,7 +3302,9 @@
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",
-        "lockoutDuration": "Dauer der Sperre (Minuten)"
+        "lockoutDuration": "Dauer der Sperre (Minuten)",
+        "allowPasswordChange": "Benutzer können ihr eigenes Passwort ändern",
+        "allowPasswordChangeHelp": "Fügt „Passwort ändern“ zum Benutzermenü hinzu. Benutzer müssen ihr aktuelles Passwort eingeben. Nach einer Änderung werden sie auf allen anderen Geräten abgemeldet."
       },
       "sessionTimeout": "Sitzungsdauer (Minuten)",
       "ntlm": {
@@ -10842,7 +10844,8 @@
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
       "integrations": "Integrationen",
-      "help": "Hilfe"
+      "help": "Hilfe",
+      "changePassword": "Passwort ändern"
     },
     "userMenu": "Benutzermenü"
   },
@@ -14501,7 +14504,12 @@
     "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
-    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden."
+    "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
+    "PASSWORD_CHANGE_DISABLED": "Das Ändern des Passworts ist für Ihr Konto nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
+    "CURRENT_PASSWORD_INVALID": "Das aktuelle Passwort ist nicht korrekt.",
+    "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
+    "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
+    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -15351,5 +15359,19 @@
     "more": "Weitere Chat-Aktionen",
     "deleteChat": "Chat löschen",
     "parameters": "Parameter"
+  },
+  "passwordChange": {
+    "title": "Passwort ändern",
+    "subtitle": "Wählen Sie ein neues Passwort für Ihr Konto. Hier bleiben Sie angemeldet, auf allen anderen Geräten werden Sie abgemeldet.",
+    "unavailable": "Sie können Ihr Passwort hier nicht ändern. Wenden Sie sich an Ihren Administrator.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "hint": "Mindestens {{minLength}} Zeichen.",
+    "confirm": "Neues Passwort wiederholen",
+    "mismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
+    "failed": "Ihr Passwort konnte nicht geändert werden.",
+    "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
+    "saving": "Wird geändert…",
+    "submit": "Passwort ändern"
   }
 }

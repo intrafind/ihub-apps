@@ -809,7 +809,9 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
  * @param {string} event - 'login_success' | 'login_failure' | 'token_validated' |
  *                         'token_invalid' | 'token_expired' | 'logout' |
  *                         'token_issued' | 'token_issue_failed' (a token iHub hands out,
- *                         e.g. to the iFinder search page)
+ *                         e.g. to the iFinder search page) |
+ *                         'password_change' | 'password_change_failure' (a local user
+ *                         changing their own password)
  */
 export function recordAuthEvent(provider, event) {
   if (!authEventCounter) return;
@@ -850,7 +852,9 @@ const AUTH_EVENTS = new Set([
   'embed_login_success',
   'token_issued',
   'token_issue_failed',
-  'token_denied'
+  'token_denied',
+  'password_change',
+  'password_change_failure'
 ]);
 
 /**
