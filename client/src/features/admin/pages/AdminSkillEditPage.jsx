@@ -25,6 +25,7 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
+import { CHECKBOX_CLASS } from '../components/formStyles';
 /**
  * AdminSkillEditPage - Detail / edit page for a single installed skill.
  *
@@ -675,7 +676,7 @@ function AdminSkillEditPage() {
                   <input
                     id="override-all-apps"
                     type="checkbox"
-                    className="mt-1 h-4 w-4 text-indigo-600 border-gray-300 dark:border-gray-600 rounded-sm focus:ring-indigo-500"
+                    className={`mt-1 ${CHECKBOX_CLASS}`}
                     checked={overrides.availableInAllApps}
                     aria-describedby="override-all-apps-help"
                     onChange={e =>
@@ -685,13 +686,13 @@ function AdminSkillEditPage() {
                   <div className="ml-3">
                     <label
                       htmlFor="override-all-apps"
-                      className="block text-sm font-medium text-gray-700 dark:text-gray-300"
+                      className="block text-sm font-medium text-admin-fg-body dark:text-admin-fg-body-dark"
                     >
                       {t('admin.skills.field.availableInAllApps', 'Available in all apps')}
                     </label>
                     <p
                       id="override-all-apps-help"
-                      className="text-sm text-gray-500 dark:text-gray-400"
+                      className="text-sm text-admin-fg-muted dark:text-admin-fg-muted-dark"
                     >
                       {t(
                         'admin.skills.field.availableInAllAppsHelp',
