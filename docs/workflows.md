@@ -52,7 +52,7 @@ A **Branch** step chooses an arm: the steps of the other arm, and every step tha
 A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.
 
 - A step that only reads (**Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person**) runs again.
-- A step that may change something (**Write result**, **Action**, **Agent step**) is never run twice by the server. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**.
+- A step that may change something (**Write result**, **Action**, **Agent step**) is never run twice by the server. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**. This also holds when the run cannot continue at all, for example because the server was down too long. If such a run already shows as failed, **Resume from last step** does not run the step again: the run switches to **Needs attention** instead.
 
 The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
 

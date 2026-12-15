@@ -393,6 +393,78 @@ describe('a write step in flight is never run twice', () => {
     assert.equal(job.latest.endState.code, 'UNKNOWN_OUTCOME');
   });
 
+  it('a job that ends while a write step runs needs attention, decided on the fenced step state', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('report.1'); // never let go: the worker dies inside the step
+    await a.engine.start(WRITING, { topic: 'Expired' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+    kill(a);
+
+    // The executor gives up on the run (too old to resume, or past the pickup limit).
+    const b = workerOf(B, w);
+    await b.engine.jobEnded(id, { state: 'failed', code: 'EXPIRED', message: 'too old' });
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.FAILED);
+    assert.equal(state.attention.code, 'UNKNOWN_OUTCOME');
+    assert.equal(state.steps.report.status, 'unknown');
+    assert.equal((await b.stepStates.latest(id)).record.steps.report.status, 'unknown');
+    assert.equal(w.attention.get(id).needs[0].callId, 'report.1');
+    await assert.rejects(b.engine.resumeFromTerminated(id), { code: 'INVALID_STATE_FOR_RESUME' });
+
+    // A stalled holder's late write puts `running` back into the mirror: the
+    // fenced step state still decides.
+    await b.stateManager.update(id, {
+      steps: { ...state.steps, report: { status: 'running', callId: 'report.1' } }
+    });
+    await assert.rejects(b.engine.resumeFromTerminated(id), { code: 'INVALID_STATE_FOR_RESUME' });
+    const again = await b.engine.runAgain(id, { callId: 'report.1' });
+    assert.equal(again.callId, 'report.2');
+    await b.engine.settled(id);
+    assert.deepEqual(w.calls, ['report.2'], 'the step ran exactly once more');
+    assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
+  });
+
+  it('a system stop of the job while a write step runs needs attention too, not a restartable cancel', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('report.1');
+    await a.engine.start(WRITING, { topic: 'Stop' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+    kill(a);
+    const b = workerOf(B, w);
+    await b.engine.jobEnded(id, { state: 'cancelled', code: 'AUTH_REQUIRED' });
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.FAILED);
+    assert.equal(state.attention.code, 'UNKNOWN_OUTCOME');
+    assert.deepEqual(w.calls, []);
+  });
+
+  it('Restart of an in-process run that ended while a write step ran asks its owner instead', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('report.1');
+    await a.engine.start(
+      WRITING,
+      { topic: 'Swept' },
+      { user: USER, executionId: id, triggeredBy: 'schedule' }
+    );
+    await w.reached.get('report.1');
+    // The orphan sweep of another process marks the run failed; the step stays `running`.
+    const b = workerOf(B, w);
+    await a.stateManager.update(id, { status: WorkflowStatus.FAILED, currentNodes: ['report'] });
+    await a.stateManager.checkpoint(id, 'orphan_swept');
+    assert.equal((await storedState(id)).steps.report.status, 'running');
+    await assert.rejects(b.engine.resumeFromTerminated(id), { code: 'INVALID_STATE_FOR_RESUME' });
+    const state = await storedState(id);
+    assert.equal(state.attention.code, 'UNKNOWN_OUTCOME');
+    assert.equal(state.steps.report.status, 'unknown');
+    assert.deepEqual(w.calls, [], 'the write step was not run a second time');
+  });
+
   it('restarted at a read-only step: the step runs again and the run ends', async () => {
     const w = world();
     const a = workerOf(A, w);

@@ -360,6 +360,53 @@ describe('the new engine runs a version 2 workflow', () => {
     });
   });
 
+  it('writes an input that holds {{…}} as it is: the value is not rendered again', async () => {
+    await withStorage(async provider => {
+      const { engine, repository } = processOver(provider);
+      const started = await engine.start(
+        TWO_STEPS,
+        { topic: '{{topic}} and {{secret}}' },
+        { user: USER }
+      );
+      await engine.settled(started.executionId);
+      const stored = await repository.read(started.executionId);
+      assert.equal(stored.status, WorkflowStatus.COMPLETED);
+      assert.equal(stored.steps.report.output.artifact.text, '# {{topic}} and {{secret}}');
+    });
+  });
+
+  it('keeps a definition in memory only while its run goes on', async () => {
+    await withStorage(async provider => {
+      const { engine, definitions } = processOver(provider);
+      const done = await engine.start(TWO_STEPS, { topic: 'a' }, { user: USER });
+      await engine.settled(done.executionId);
+      assert.equal(definitions._cache.has(done.executionId), false);
+
+      const failing = processOver(provider, {
+        executors: {
+          'write-result': async () => {
+            throw Object.assign(new Error('no'), { code: 'STEP_FAILED' });
+          }
+        }
+      });
+      const failed = await failing.engine.start(TWO_STEPS, { topic: 'b' }, { user: USER });
+      await failing.engine.settled(failed.executionId);
+      assert.equal(failing.definitions._cache.has(failed.executionId), false);
+
+      const waiting = processOver(provider, { executors: { 'ask-person': waitForAnswer } });
+      const paused = await waiting.engine.start(ASKING, { topic: 'c' }, { user: USER });
+      await waiting.engine.settled(paused.executionId);
+      assert.equal(waiting.definitions._cache.has(paused.executionId), true);
+      await waiting.engine.cancel(paused.executionId);
+      assert.equal(waiting.definitions._cache.has(paused.executionId), false);
+
+      // A read for a page does not fill the cache.
+      const record = await definitions.get(paused.executionId, { cache: false });
+      assert.equal(record.executionId, paused.executionId);
+      assert.equal(definitions._cache.has(paused.executionId), false);
+    });
+  });
+
   it('deletes an ended execution together with its definition', async () => {
     await withStorage(async provider => {
       const { engine, repository, definitions } = processOver(provider);
