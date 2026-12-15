@@ -1079,7 +1079,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           ? {
               definitionHash: state.definitionHash || null,
               steps: state.steps || {},
-              results: state.results ?? null
+              results: state.results ?? null,
+              // A step may have taken effect before its server stopped: the run
+              // needs its owner (ids only; the card is `GET /api/runs/{runId}`).
+              needsAttention: Boolean(state.attention?.needs?.length)
             }
           : {})
       });

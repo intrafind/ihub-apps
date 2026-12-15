@@ -19,50 +19,84 @@
  * @property {{en: string, de: string}} title - Its name in the editor and on the run page.
  * @property {boolean} model - Whether the step calls a model (it may name one).
  * @property {boolean} loopBody - Whether the step may sit inside a For each.
+ * @property {boolean} readOnly - Whether running the step changes nothing outside the run.
+ *   A step that is not read-only (it acts on another system or delivers a result) is
+ *   started durably and never run twice by the engine: one in flight when its server
+ *   stopped makes the run "needs attention", and only its owner runs it again.
  */
 
 /** @type {ReadonlyArray<StepKind>} */
 const KINDS = Object.freeze(
   [
-    { kind: 'start', title: { en: 'Start', de: 'Start' }, model: false, loopBody: false },
+    {
+      kind: 'start',
+      title: { en: 'Start', de: 'Start' },
+      model: false,
+      loopBody: false,
+      readOnly: true
+    },
     {
       kind: 'agent-step',
       title: { en: 'Agent step', de: 'Agentenschritt' },
       model: true,
-      loopBody: true
+      loopBody: true,
+      readOnly: false
     },
     {
       kind: 'find-documents',
       title: { en: 'Find documents', de: 'Dokumente finden' },
       model: true,
-      loopBody: true
+      loopBody: true,
+      readOnly: true
     },
     {
       kind: 'extract',
       title: { en: 'Extract data', de: 'Daten extrahieren' },
       model: true,
-      loopBody: true
+      loopBody: true,
+      readOnly: true
     },
     {
       kind: 'for-each',
       title: { en: 'For each', de: 'Für jedes Element' },
       model: false,
-      loopBody: false
+      loopBody: false,
+      readOnly: true
     },
-    { kind: 'check', title: { en: 'Check', de: 'Prüfen' }, model: true, loopBody: true },
+    {
+      kind: 'check',
+      title: { en: 'Check', de: 'Prüfen' },
+      model: true,
+      loopBody: true,
+      readOnly: true
+    },
     {
       kind: 'ask-person',
       title: { en: 'Ask a person', de: 'Person fragen' },
       model: false,
-      loopBody: true
+      loopBody: true,
+      readOnly: true
     },
-    { kind: 'branch', title: { en: 'Branch', de: 'Verzweigung' }, model: false, loopBody: true },
-    { kind: 'action', title: { en: 'Action', de: 'Aktion' }, model: false, loopBody: true },
+    {
+      kind: 'branch',
+      title: { en: 'Branch', de: 'Verzweigung' },
+      model: false,
+      loopBody: true,
+      readOnly: true
+    },
+    {
+      kind: 'action',
+      title: { en: 'Action', de: 'Aktion' },
+      model: false,
+      loopBody: true,
+      readOnly: false
+    },
     {
       kind: 'write-result',
       title: { en: 'Write result', de: 'Ergebnis schreiben' },
       model: false,
-      loopBody: true
+      loopBody: true,
+      readOnly: false
     }
   ].map(Object.freeze)
 );
@@ -90,6 +124,17 @@ export function isStepKind(kind) {
  */
 export function getStepKind(kind) {
   return BY_KIND.get(kind) || null;
+}
+
+/**
+ * Whether a step kind changes nothing outside the run. An unknown kind counts
+ * as one that may change something.
+ *
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export function isReadOnlyKind(kind) {
+  return BY_KIND.get(kind)?.readOnly === true;
 }
 
 /** Every registry entry, in editor order. */

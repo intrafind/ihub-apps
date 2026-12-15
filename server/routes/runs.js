@@ -118,6 +118,40 @@ async function attentionCards(runId, user) {
   return cards.length > 0 ? cards : null;
 }
 
+/**
+ * "Run again" for a run of the new workflow engine: the step whose outcome is
+ * unknown runs once more in the same run (`WorkflowEngineV2.runAgain`). Null
+ * for any other run.
+ *
+ * @param {string} runId
+ * @param {string} callId
+ * @param {Object} deps
+ * @returns {Promise<{runId: string, chatId: string|null}|null>}
+ */
+async function workflowRunAgain(runId, callId, deps) {
+  const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
+  const state = await engine.getState(runId).catch(() => null);
+  if (!isV2State(state)) return null;
+  try {
+    await engine.runAgain(runId, { callId });
+  } catch (error) {
+    if (error?.code === 'RUN_AGAIN_NOT_AVAILABLE') {
+      throw new ServiceError('RUN_AGAIN_NOT_AVAILABLE', error.message);
+    }
+    if (error?.code === 'WORKFLOW_DEFINITION_MISSING') {
+      throw new ServiceError(
+        'WORKFLOW_DEFINITION_MISSING',
+        'The definition of this run is missing'
+      );
+    }
+    throw error;
+  }
+  return {
+    runId,
+    chatId: typeof state.data?._chatId === 'string' ? state.data._chatId : null
+  };
+}
+
 /** The call id of a "Run again" request body, or a 400. */
 function callIdOf(body) {
   const callId = body?.callId;
@@ -352,7 +386,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *       id: the call passes the approval like any other call, and the new run's evidence
    *       record links both calls (`reruns`). The choice is made once; the run's owner
    *       only (an admin who is not the owner gets 403). The new run's frames come over the
-   *       chat's stream.
+   *       chat's stream. For a run of a version 2 workflow, the step whose outcome is
+   *       unknown runs once more in the same run, under a new call id, and the workflow
+   *       goes on from there: `runId` is the run itself.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -396,6 +432,15 @@ export default function registerRunRoutes(app, deps = {}) {
     assertValidId(runId, 'run');
     await requireRunAccess(runId, req.user, 'rerun');
     const callId = callIdOf(req.body);
+    // A run of the new workflow engine runs its step again itself, in the same run.
+    const workflowRun = await workflowRunAgain(runId, callId, deps);
+    if (workflowRun) {
+      res
+        .status(202)
+        .location(buildServerPath(`/api/runs/${encodeURIComponent(workflowRun.runId)}`))
+        .json(workflowRun);
+      return;
+    }
     const started = await runAgain({
       runId,
       callId,
@@ -640,7 +685,13 @@ export default function registerRunRoutes(app, deps = {}) {
     }
     const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
     const language = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang) ? lang.slice(0, 2) : 'en';
-    res.json({ runId, status: state.status, ...planOf(record, state, { language }) });
+    // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
+    const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+    res.json({
+      runId,
+      status: state.status,
+      ...planOf(record, { ...state, steps }, { language })
+    });
   });
 
   app.get(buildServerPath('/api/runs/:runId/interactions'), authRequired, async (req, res) => {

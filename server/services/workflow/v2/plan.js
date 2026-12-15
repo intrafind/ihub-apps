@@ -18,7 +18,12 @@ export const STEP_STATUS = Object.freeze({
   WAITING: 'waiting',
   COMPLETED: 'completed',
   FAILED: 'failed',
-  SKIPPED: 'skipped'
+  SKIPPED: 'skipped',
+  /**
+   * A step that may change something was in flight when its server stopped:
+   * whether it took effect is not known, and the engine does not run it again.
+   */
+  UNKNOWN: 'unknown'
 });
 
 /**

@@ -40,6 +40,21 @@ A run of a version 2 workflow keeps a copy of the workflow as it was when the ru
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
 - If the copy is missing, the run cannot continue: it fails, and the plan returns `409 WORKFLOW_DEFINITION_MISSING`. Start the workflow again.
 
+### The order of the steps
+
+A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.
+
+A **Branch** step chooses an arm: the steps of the other arm, and every step that reads from them, are skipped. The execution page shows them as **Skipped**.
+
+### When the server stops during a run
+
+A run that a signed-in person started continues from the step it was at: on another server when one is running, otherwise when the server starts again. A run started by a schedule, a webhook or an anonymous visitor continues only when the server starts again.
+
+- A step that only reads (**Start**, **Find documents**, **Extract**, **Check**, **Branch**, **For each**, **Ask a person**) runs again.
+- A step that may change something (**Write result**, **Action**, **Agent step**) is never run twice by the server. If the server stopped while it ran, whether it took effect is not known. This holds for every run, however it was started. The run stops with **Needs attention**, and the step shows **Outcome unknown**.
+
+The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
+
 ## Loop containers (iterate over results)
 
 A `loop` node repeats a body of nodes. Since the introduction of visual loop containers, the loop body can be built directly on the canvas: the loop node is rendered as a resizable container, and any node dragged inside it becomes part of the loop body.

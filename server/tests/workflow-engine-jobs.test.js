@@ -1,0 +1,421 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A new-engine workflow execution as a job of the run executor, with durable
+ * step start (#3788 PR 4, #3777): over the real job store, admission, claim
+ * and fencing, with two "workers" (an executor and an engine each) on one
+ * storage.
+ *
+ * - A person's execution is a job and ends with it.
+ * - **Killed at a write step.** The holder died after the step's state
+ *   `running` and its call were on disk: the worker that picks the job up does
+ *   not run the step again, the run ends as needs attention, and "Run again"
+ *   runs the step exactly once more.
+ * - **Stalled at a write step** (a pause after `assertHolder`, past
+ *   `takeoverMs` on the fake clock): the new holder ends the run as needs
+ *   attention, the step ran once (the old holder's call), the old holder
+ *   writes nothing once it continues, and a late write into its own epoch
+ *   changes nothing the new holder reads.
+ * - **Restarted at a read-only step:** the step runs again and the run ends.
+ * - An execution of a trigger runs in process, without a job.
+ *
+ * Run: node --test server/tests/workflow-engine-jobs.test.js
+ */
+import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+// The harness first: it isolates the contents directory before the server loads.
+import { startGoldenEnv } from './golden/harness.js';
+import { JobStore } from '../services/run/jobs/JobStore.js';
+import { createJobSeal } from '../services/run/jobs/jobSeal.js';
+import { Admission, AdmissionStore } from '../services/run/jobs/admission.js';
+import { RunExecutor } from '../services/run/jobs/RunExecutor.js';
+import { WORKFLOW_SOURCE, createWorkflowHost } from '../services/run/jobs/recipes.js';
+import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
+import { StateManager, WorkflowStatus } from '../services/workflow/StateManager.js';
+import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
+import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { StepStateStore } from '../services/workflow/v2/stepState.js';
+import { executorFor as defaultExecutorFor } from '../services/workflow/v2/steps/executors.js';
+import { createFakeClock } from './helpers/fakeClock.js';
+
+const KEY = '9a'.repeat(32);
+const BOOT = 'wfjob';
+const A = `${BOOT}:0:7101`;
+const B = `${BOOT}:1:7102`;
+const TAKEOVER_MS = 180_000;
+const PAST_TAKEOVER = TAKEOVER_MS + 60_000;
+const USER = Object.freeze({ id: 'ada', groups: ['users'], authMode: 'local' });
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** Start, then a report written from the input: the report is a write step. */
+const WRITING = Object.freeze({
+  id: 'writing',
+  name: { en: 'Writing' },
+  schemaVersion: 2,
+  steps: [
+    { id: 'start', kind: 'start', inputs: { topic: { type: 'text' } } },
+    {
+      id: 'report',
+      kind: 'write-result',
+      name: 'r.md',
+      template: '# {{topic}}',
+      variables: { topic: 'input.topic' }
+    }
+  ],
+  results: { text: 'steps.report.output.artifact.text' }
+});
+
+/** Start, a read-only search, then the report. */
+const READING = Object.freeze({
+  ...WRITING,
+  id: 'reading',
+  steps: [
+    WRITING.steps[0],
+    { id: 'find', kind: 'find-documents', queries: ['input.topic'] },
+    { ...WRITING.steps[1], variables: { topic: 'steps.find.output.text' } }
+  ]
+});
+
+let env;
+let documents;
+let locks;
+let platform;
+const lookupUser = userId =>
+  userId === USER.id
+    ? { found: true, record: { id: USER.id, active: true, internalGroups: ['users'] } }
+    : { found: false };
+
+before(async () => {
+  env = await startGoldenEnv({
+    groups: {
+      groups: { users: { id: 'users', permissions: { apps: [], models: [], prompts: [] } } }
+    }
+  });
+  documents = env.storage.provider.documents;
+  locks = env.storage.provider.locks;
+});
+
+after(async () => {
+  await env?.stop();
+});
+
+beforeEach(async () => {
+  platform = {
+    runs: {
+      maxQueuedPerUser: 50,
+      interactive: { maxConcurrent: 10, maxConcurrentPerUser: 10 },
+      unattended: { maxConcurrent: 10, maxConcurrentPerUser: 10 }
+    }
+  };
+  for (const namespace of ['run-admission', 'run-pools']) {
+    const page = await documents.list(namespace, { limit: 1000 });
+    for (const item of page.items) await documents.delete(namespace, item.key);
+  }
+});
+
+const created = [];
+afterEach(async () => {
+  for (const executor of created.splice(0)) await executor.shutdown({ graceMs: 50 });
+});
+
+function busOf() {
+  return {
+    publish: () => true,
+    subscribe: () => () => {},
+    request: async () => null
+  };
+}
+
+/**
+ * What the steps did, shared by the workers: the report's calls by call id,
+ * the search's calls, and gates that hold a call until the test lets it go.
+ */
+function world() {
+  const calls = [];
+  const reads = [];
+  let searches = 0;
+  const gates = new Map();
+  const reached = new Map();
+  /** The ledger and the run summaries as the real ones keep them, in memory. */
+  const ledger = [];
+  const attention = new Map();
+  const gate = key => {
+    let release;
+    const promise = new Promise(resolve => (release = resolve));
+    let arrive;
+    reached.set(key, new Promise(resolve => (arrive = resolve)));
+    gates.set(key, { promise, arrive });
+    return release;
+  };
+  const pass = async key => {
+    const held = gates.get(key);
+    if (!held) return;
+    held.arrive();
+    await held.promise;
+  };
+  const executors = {
+    'write-result': async ({ step, scope, callId }) => {
+      await pass(callId);
+      calls.push(callId);
+      const result = await defaultExecutorFor('write-result')({ step, scope });
+      return result;
+    },
+    'find-documents': async ({ executionId }) => {
+      searches += 1;
+      await pass(`find#${searches}`);
+      reads.push(executionId);
+      return { output: { text: 'found' } };
+    }
+  };
+  const summaries = {
+    async changeAttention(runId, change) {
+      const next = change(attention.get(runId) ?? null);
+      if (next === undefined) return { changed: false, attention: attention.get(runId) ?? null };
+      attention.set(runId, next);
+      return { changed: true, attention: next };
+    }
+  };
+  const fakeLedger = {
+    append: (runId, type, data) => ledger.push({ op: 'append', runId, type, data }),
+    endRun: (runId, end) => {
+      ledger.push({ op: 'end', runId, end });
+      if (end.attention) attention.set(runId, end.attention);
+    },
+    flushRun: async runId => ledger.push({ op: 'flush', runId }),
+    resumeRun: async () => null,
+    resumeAfterRestart: async () => null
+  };
+  return { calls, reads, gate, reached, ledger, attention, executors, summaries, fakeLedger };
+}
+
+/** One worker: an executor and an engine of its own, on the shared storage. */
+function workerOf(workerId, w, { clock, pause, groundOf } = {}) {
+  const now = clock?.now || Date.now;
+  const repository = new WorkflowStateRepository({ documents, locks, logger: quiet });
+  const stateManager = new StateManager({ repository });
+  const stepStates = new StepStateStore({ documents: () => documents });
+  let executor = null;
+  const engine = new WorkflowEngineV2({
+    stateManager,
+    definitions: new DefinitionStore({ documents: () => documents }),
+    stepStates,
+    events: { emit() {} },
+    ledger: w.fakeLedger,
+    registry: () => ({ updateStatus() {} }),
+    controller: async () => ({ startControllerRun: async () => null }),
+    executorFor: kind => w.executors[kind] ?? defaultExecutorFor(kind),
+    evidence: async () => null,
+    jobs: async () => executor,
+    summaries: async () => w.summaries
+  });
+  const host = createWorkflowHost({ engine: async () => engine });
+  executor = new RunExecutor({
+    store: new JobStore({
+      documents,
+      seal: createJobSeal({ keySource: () => KEY }),
+      now,
+      onIntegrity: () => {}
+    }),
+    admission: new Admission({ store: new AdmissionStore({ documents, now }), now }),
+    recipeFor: head => (head?.recipe?.source === WORKFLOW_SOURCE ? host : null),
+    workerId,
+    now,
+    platform: () => platform,
+    claimOptions: { lookupUser, documents },
+    groundOf: groundOf || (async () => null),
+    bus: busOf(),
+    pause
+  });
+  created.push(executor);
+  return { engine, executor, stateManager, stepStates };
+}
+
+/** A worker that died: nothing it holds returns, and it writes nothing more. */
+function kill(worker) {
+  worker.executor._stopping = true;
+  created.splice(created.indexOf(worker.executor), 1);
+}
+
+async function until(check, what) {
+  for (let round = 0; round < 200_000; round += 1) {
+    if (await check()) return;
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.fail(`expected ${what}`);
+}
+
+const storedState = async id =>
+  new WorkflowStateRepository({ documents, locks, logger: quiet }).read(id);
+
+let sequence = 0;
+const nextId = () => `wf-exec-job-${(sequence += 1)}-${Date.now().toString(36)}`;
+
+describe('a person’s execution runs as a job', () => {
+  it('is admitted, claimed and ended with the job; the step state is kept per epoch', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const started = await a.engine.start(
+      WRITING,
+      { topic: 'Jobs' },
+      { user: USER, executionId: id }
+    );
+    assert.equal(started.job, true);
+    await until(async () => (await a.executor.store.read(id))?.state === 'done', 'the job to end');
+    const job = await a.executor.store.read(id);
+    assert.deepEqual(job.head.recipe, { source: WORKFLOW_SOURCE, executionId: id });
+    assert.equal(job.head.kind, 'workflow');
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.COMPLETED);
+    assert.equal(state.results.text, '# Jobs');
+    assert.deepEqual(w.calls, ['report.1']);
+    const latest = await a.stepStates.latest(id);
+    assert.equal(latest.epoch, 1);
+    assert.equal(latest.record.copiedFrom, 0);
+    assert.equal(latest.record.steps.report.status, 'completed');
+    // The durable start: the call was flushed to the ledger before the step ran.
+    const ops = w.ledger.filter(entry => entry.runId === id).map(e => e.type || e.op);
+    assert.ok(ops.indexOf('tool/call') < ops.indexOf('flush'));
+    assert.ok(ops.indexOf('flush') < ops.indexOf('tool/result'));
+  });
+
+  it('an execution of a trigger runs in process, without a job', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const started = await a.engine.start(
+      WRITING,
+      { topic: 'Cron' },
+      { user: USER, executionId: id, triggeredBy: 'schedule' }
+    );
+    assert.equal(started.job, false);
+    await a.engine.settled(id);
+    assert.equal((await storedState(id)).status, WorkflowStatus.COMPLETED);
+    assert.equal(await a.executor.store.read(id), null);
+  });
+});
+
+describe('a write step in flight is never run twice', () => {
+  it('killed at the step: the pickup does not run it, the run needs attention, Run again runs it once more', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('report.1'); // never let go: the worker dies inside the step
+    await a.engine.start(WRITING, { topic: 'Kill' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+    assert.equal((await a.stepStates.latest(id)).record.steps.report.callId, 'report.1');
+    kill(a);
+
+    const b = workerOf(B, w, { groundOf: async workerId => (workerId === A ? 'exited' : null) });
+    const report = await b.executor.sweep();
+    assert.deepEqual(report.pickedUp, [id]);
+    await until(async () => (await b.executor.store.read(id))?.state === 'failed', 'the end');
+
+    const job = await b.executor.store.read(id);
+    assert.equal(job.latest.endState.code, 'UNKNOWN_OUTCOME');
+    assert.deepEqual(job.latest.needs, [
+      {
+        kind: 'unknown_outcome',
+        callId: 'report.1',
+        toolId: 'workflow-step.write-result',
+        action: 'report'
+      }
+    ]);
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.FAILED);
+    assert.equal(state.attention.code, 'UNKNOWN_OUTCOME');
+    assert.equal(state.steps.report.status, 'unknown');
+    assert.deepEqual(w.calls, [], 'the step was not run again');
+    const latest = await b.stepStates.latest(id);
+    assert.equal(latest.epoch, 2);
+    assert.equal(latest.record.steps.report.status, 'unknown');
+    // The run's end names what it needs: the card of the run offers the choice.
+    assert.equal(w.attention.get(id).needs[0].callId, 'report.1');
+    await assert.rejects(b.engine.resumeFromTerminated(id), { code: 'INVALID_STATE_FOR_RESUME' });
+
+    const again = await b.engine.runAgain(id, { callId: 'report.1' });
+    assert.equal(again.callId, 'report.2');
+    await b.engine.settled(id);
+    assert.deepEqual(w.calls, ['report.2'], 'run again ran the step exactly once more');
+    const ended = await storedState(id);
+    assert.equal(ended.status, WorkflowStatus.COMPLETED);
+    assert.equal(ended.results.text, '# Kill');
+    assert.equal(w.attention.get(id).resolution, 'rerun');
+    await assert.rejects(b.engine.runAgain(id, { callId: 'report.1' }), {
+      code: 'RUN_AGAIN_NOT_AVAILABLE'
+    });
+  });
+
+  it('stalled past the takeover after assertHolder: the new holder ends it as needs attention; the step ran once; the late write changes nothing', async () => {
+    const w = world();
+    const clock = createFakeClock();
+    let releaseStall;
+    const stalled = new Promise(resolve => (releaseStall = resolve));
+    let arrived;
+    const atStall = new Promise(resolve => (arrived = resolve));
+    const pause = async point => {
+      if (point !== 'step.started') return;
+      arrived();
+      await stalled;
+    };
+    const a = workerOf(A, w, { clock, pause });
+    const b = workerOf(B, w, { clock });
+    const id = nextId();
+    await a.engine.start(WRITING, { topic: 'Stall' }, { user: USER, executionId: id });
+    await atStall;
+
+    await b.executor.sweep();
+    clock.advance(PAST_TAKEOVER);
+    const report = await b.executor.sweep();
+    assert.deepEqual(report.takenOver, [id]);
+    await until(async () => (await b.executor.store.read(id))?.state === 'failed', 'the end');
+    assert.equal((await storedState(id)).attention.code, 'UNKNOWN_OUTCOME');
+    assert.deepEqual(w.calls, []);
+
+    // The old holder goes on: its step runs (the effect the check cannot
+    // exclude), then its next check fails and it writes nothing.
+    releaseStall();
+    await until(() => a.executor.describe().held.length === 0, 'A to return');
+    assert.deepEqual(w.calls, ['report.1'], 'the step counter is 1');
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.FAILED, 'A did not write its result');
+    assert.equal(state.steps.report.status, 'unknown');
+    assert.equal((await a.stepStates.latest(id)).epoch, 2);
+
+    // A late write of the old holder lands in its own epoch: the new holder's is unchanged.
+    await a.stepStates.write(id, 1, { report: { status: 'completed', output: 'late' } });
+    const latest = await b.stepStates.latest(id);
+    assert.equal(latest.epoch, 2);
+    assert.equal(latest.record.steps.report.status, 'unknown');
+    const job = await b.executor.store.read(id);
+    assert.equal(job.latestEpoch, 2);
+    assert.equal(job.latest.endState.code, 'UNKNOWN_OUTCOME');
+  });
+
+  it('restarted at a read-only step: the step runs again and the run ends', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    w.gate('find#1');
+    await a.engine.start(READING, { topic: 'Read' }, { user: USER, executionId: id });
+    await w.reached.get('find#1');
+    kill(a);
+
+    const b = workerOf(B, w, { groundOf: async workerId => (workerId === A ? 'exited' : null) });
+    assert.deepEqual((await b.executor.sweep()).pickedUp, [id]);
+    await until(async () => (await b.executor.store.read(id))?.state === 'done', 'the end');
+    assert.equal(w.reads.length, 1, 'the search ran (again) in the new holder');
+    assert.deepEqual(w.calls, ['report.1']);
+    const state = await storedState(id);
+    assert.equal(state.status, WorkflowStatus.COMPLETED);
+    assert.equal(state.results.text, '# found');
+    assert.ok(
+      w.ledger.some(
+        entry =>
+          entry.runId === id && entry.type === 'run/resumed' && entry.data.reason === 'pickup'
+      ),
+      'the ledger says the run continues'
+    );
+  });
+});

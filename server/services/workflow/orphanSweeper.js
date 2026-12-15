@@ -132,6 +132,11 @@ export async function sweepOrphanedExecutions({
     // and is left alone however old it is.
     if (!ORPHAN_STATUSES.has(state.status)) continue;
 
+    // An execution of the new engine that runs as a job is continued after the
+    // restart by the run executor, or settled by it when it cannot be
+    // (`services/workflow/v2/engine.js`, `services/run/jobs/recipes.js`).
+    if (state.engine === 'v2' && state.job === true) continue;
+
     // A chat's workflow runs on the worker that took the chat's request, not
     // on this one: `activeStates` above cannot see it. Its bridge announces
     // itself by chat id, and its ledger run by execution id.

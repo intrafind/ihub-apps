@@ -147,6 +147,7 @@ describe('closed label sets', () => {
     recordRunJobEvent('admitted', 'scheduled');
     recordRunJobEvent('interrupted', 'scheduled');
     recordRunJobEvent('done', 'chat');
+    recordRunJobEvent('claimed', 'workflow');
     recordRunJobEvent('st-1.r2', 'ada');
     recordRunJobSweep('ok', 0.2);
     recordRunJobSweep('alice', 0.1);
@@ -154,6 +155,7 @@ describe('closed label sets', () => {
       { 'ihub.run_job.event': 'admitted', 'run.kind': 'scheduled' },
       { 'ihub.run_job.event': 'interrupted', 'run.kind': 'scheduled' },
       { 'ihub.run_job.event': 'done', 'run.kind': 'chat' },
+      { 'ihub.run_job.event': 'claimed', 'run.kind': 'workflow' },
       { 'ihub.run_job.event': 'other', 'run.kind': 'other' }
     ]);
     expect(labelsOf('ihub.run_job.sweep.duration')).toEqual([

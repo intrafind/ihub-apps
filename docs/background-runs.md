@@ -34,6 +34,8 @@ changed something is never repeated ([below](#a-run-that-stopped-during-a-write)
 | The rest of an answer after a person answered its approval or question in the chat | ends as interrupted; an approval or question that is still open stays open after a restart |
 | A call through the OpenAI-compatible API (`/v1`), an app called by an MCP client or an A2A agent, a program with an API key | not continued: the caller's connection ended with the server, and the caller asks again |
 | A legacy workflow | does not continue as a run; a workflow that waits for a person still waits |
+| A version 2 workflow that a signed-in person started | continues at the step it was at, also on another server ([Workflows](workflows.md#when-the-server-stops-during-a-run)) |
+| A version 2 workflow started by a schedule, a webhook or an anonymous visitor | continues at the step it was at when the server starts again |
 
 An answer or a run continues only when:
 
@@ -189,8 +191,8 @@ simply try again, and the card says that a message was written instead and no lo
 
 ### Who may choose
 
-Only the person the run belongs to: the owner of the chat, or for a scheduled run the owner of the
-task. Only they see the card. An administrator can read the same fields through
+Only the person the run belongs to: the owner of the chat, for a scheduled run the owner of the
+task, and for a workflow run the person who started it. Only they see the card. An administrator can read the same fields through
 `GET /api/runs/{runId}` (`attention[]`): without actions, with the line "Only the person this run
 belongs to can choose what happens next.", and with passwords, keys and tokens removed from the
 action's details, also a token in a link. No admin screen shows the card. "Run again" and "Leave as
@@ -218,6 +220,9 @@ deleted). The new answer checks
 once more when it starts, and also needs the app to still offer the action's tool: when it does
 not, the new answer ends with `RUN_AGAIN_NOT_AVAILABLE` before anything ran, and the choice is
 offered again.
+
+For a version 2 workflow run, **Run again** runs the step again in the same run: `Location` names
+the same run, and the workflow's execution page shows its progress.
 
 The run's summary records the choice as `attention.resolution`: `left`, `rerun` (with the new run
 as `rerunRunId`) or `continued` (a message was written instead).

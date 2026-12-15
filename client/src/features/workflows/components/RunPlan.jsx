@@ -13,7 +13,8 @@ const STEP_STATUS = {
   waiting: { icon: 'pause', className: 'text-warning' },
   completed: { icon: 'check-circle', className: 'text-success' },
   failed: { icon: 'x-circle', className: 'text-danger' },
-  skipped: { icon: 'minus-circle', className: 'text-fg-muted' }
+  skipped: { icon: 'minus-circle', className: 'text-fg-muted' },
+  unknown: { icon: 'exclamation-triangle', className: 'text-warning' }
 };
 
 const STATUS_FALLBACK = {
@@ -22,7 +23,8 @@ const STATUS_FALLBACK = {
   waiting: 'Waiting',
   completed: 'Done',
   failed: 'Failed',
-  skipped: 'Skipped'
+  skipped: 'Skipped',
+  unknown: 'Outcome unknown'
 };
 
 /**

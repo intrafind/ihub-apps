@@ -34,6 +34,7 @@ import {
   definitionOf,
   hashOf
 } from '../services/workflow/v2/DefinitionStore.js';
+import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { planOf } from '../services/workflow/v2/plan.js';
 import { buildEvidence } from '../services/chat/evidenceRecord.js';
@@ -110,9 +111,12 @@ function processOver(provider, { executors = {} } = {}) {
   });
   const stateManager = new StateManager({ repository });
   const definitions = new DefinitionStore({ documents: () => provider.documents });
+  const stepStates = new StepStateStore({ documents: () => provider.documents });
   const engine = new WorkflowEngineV2({
     stateManager,
     definitions,
+    stepStates,
+    jobs: async () => null,
     events: { emit: (_channel, payload) => events.push(payload) },
     ledger: {
       startRun: async run => ledger.push({ op: 'start', run }),
@@ -124,7 +128,7 @@ function processOver(provider, { executors = {} } = {}) {
     executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
     evidence: async params => evidence.push(params)
   });
-  return { engine, events, ledger, evidence, repository, definitions, stateManager };
+  return { engine, events, ledger, evidence, repository, definitions, stepStates, stateManager };
 }
 
 /** An Ask a person stand-in: it waits for an answer. */

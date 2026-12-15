@@ -24,6 +24,7 @@ import {
 } from '../components';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import RunPlan from '../components/RunPlan';
+import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import MarkdownDownloadMenu from '../../../shared/components/MarkdownDownloadMenu';
@@ -801,6 +802,19 @@ function WorkflowExecutionPage() {
         </div>
       )}
 
+      {/* A step may have taken effect before the server stopped: its owner chooses what happens. */}
+      {state.engine === 'v2' && state.needsAttention && (
+        <div className="mb-6">
+          <NeedsAttentionCard
+            runId={executionId}
+            headingLevel={2}
+            takeFocus
+            onRunAgain={refetch}
+            revision={`${state.status}:${state.updatedAt || ''}`}
+          />
+        </div>
+      )}
+
       {/* A version 2 run: the steps of the definition it started with, beside the progress below. */}
       {state.engine === 'v2' && (
         <div className="mb-6">
@@ -1017,8 +1031,8 @@ function WorkflowExecutionPage() {
                 </div>
               )}
 
-              {/* Failed message */}
-              {state.status === 'failed' && (
+              {/* Failed message: a run that needs attention shows its card instead */}
+              {state.status === 'failed' && !state.needsAttention && (
                 <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-200 dark:border-red-800">
                   <div className="flex items-center gap-2 text-red-700 dark:text-red-300">
                     <Icon name="x-circle" className="w-5 h-5" aria-hidden="true" />

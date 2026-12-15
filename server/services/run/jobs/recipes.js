@@ -22,9 +22,10 @@
  * `{ wait: { kind, id } }` for a run that waits (an approval). `signal`
  * aborts the run: a stop request, or the server shutting down.
  *
- * Two sources exist: a scheduled run (`scheduledTask`) and the turn of a
- * kept chat (`app`, `services/chat/chatTurnJob.js`). Event wakes, sub-agents
- * and workflow steps follow.
+ * Three sources exist: a scheduled run (`scheduledTask`), the turn of a
+ * kept chat (`app`, `services/chat/chatTurnJob.js`) and an execution of the
+ * new workflow engine (`workflow`, `services/workflow/v2/engine.js`). Event
+ * wakes and sub-agents follow.
  *
  * @module services/run/jobs/recipes
  */
@@ -208,6 +209,65 @@ export const appTurnHost = Object.freeze({
 });
 
 registerRecipe(APP_TURN_SOURCE, appTurnHost);
+
+/** The source of a new-engine workflow execution's recipe: `{ source: 'workflow', executionId }`. */
+export const WORKFLOW_SOURCE = 'workflow';
+
+/** The kind of a new-engine workflow execution's job. */
+export const WORKFLOW_JOB_KIND = 'workflow';
+
+/** The engine that runs a workflow job, loaded on demand (it is not loaded by a process that runs none). */
+async function defaultWorkflowEngine() {
+  const { getWorkflowEngineV2 } = await import('../../workflow/v2/engine.js');
+  return getWorkflowEngineV2();
+}
+
+/**
+ * The host of a new-engine workflow execution: the engine runs the execution
+ * as the holder of its job, with the step state of the holder's epoch
+ * (`services/workflow/v2/stepState.js`). A pickup or a takeover continues it;
+ * a step that may have changed something and was in flight ends it as needs
+ * attention.
+ *
+ * @param {Object} [options]
+ * @param {() => Promise<Object>} [options.engine] - The engine (tests pass one per worker)
+ * @returns {Object} The host
+ */
+export function createWorkflowHost({ engine = defaultWorkflowEngine } = {}) {
+  return Object.freeze({
+    async execute({ head, handle, signal, resume }) {
+      const { currentHold } = await import('./fencing.js');
+      return (await engine()).runJob(head.recipe.executionId, {
+        epoch: handle.epoch,
+        hold: currentHold(),
+        signal,
+        resume: resume ?? null
+      });
+    },
+
+    async onEnded(head, end) {
+      await (await engine()).jobEnded(head.recipe.executionId, end);
+    },
+
+    async onPaused(head, { code, message }, executor) {
+      // A person's workflow does not wait for a sign-in: the run ends instead,
+      // as a chat turn does.
+      await executor.cancel(head.runId, { by: 'system', code });
+      await (
+        await engine()
+      ).jobEnded(head.recipe.executionId, {
+        state: 'cancelled',
+        code,
+        message
+      });
+    }
+  });
+}
+
+/** The host every new-engine workflow execution's job runs with. */
+export const workflowHost = createWorkflowHost();
+
+registerRecipe(WORKFLOW_SOURCE, workflowHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from

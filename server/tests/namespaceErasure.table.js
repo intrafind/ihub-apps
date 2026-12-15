@@ -92,6 +92,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   interactions: { filedUnder: 'user', step: 'interactions' },
   'workflow-state': { filedUnder: 'user', step: 'workflowState' },
   'workflow-definitions': { filedUnder: 'user', step: 'workflowState' },
+  'workflow-step-states': { filedUnder: 'user', step: 'workflowState' },
   // Keyed by execution id; removed with the state of the execution.
   'workflow-active': { filedUnder: 'workflow-state', step: 'workflowState' },
   'integration-conversations': { filedUnder: 'user', step: 'conversationState' },

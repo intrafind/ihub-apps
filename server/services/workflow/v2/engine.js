@@ -14,14 +14,35 @@
  * changes new runs, never one that started. The execution state keeps one
  * entry per step (`state.steps[id]`: status, output, error).
  *
- * The loop runs the top-level steps in the order of the definition. A step
- * kind without an executor (`steps/executors.js`) fails the run with
- * `STEP_NOT_AVAILABLE`; the derived order and the other kinds come in the
- * later pull requests of slice F. An executor may ask to wait (a question to
- * a person): the execution pauses, and `resume` continues it with the answer.
+ * The order of the steps is derived from the references between them
+ * (`scheduler.js`): a step runs once every step it reads, waits for or is
+ * routed by has completed or was skipped. A step kind without an executor
+ * (`steps/executors.js`) fails the run with `STEP_NOT_AVAILABLE`. An executor
+ * may ask to wait (a question to a person): the execution pauses, and
+ * `resume` continues it with the answer.
  *
  * Every execution is one run on the ledger from its first event (run id ===
  * execution id), started through `RunService.startControllerRun`.
+ *
+ * **Jobs.** An execution a signed-in person starts runs as a job of the run
+ * executor (recipe `{ source: 'workflow', executionId }`, `jobHost.js`): it
+ * restarts through the executor after a server restart and is taken over
+ * when its server process stands still. The state of the steps is kept per
+ * epoch of that job (`stepState.js`): a holder writes only the document of its
+ * epoch, and a new holder starts from a copy of the one before. Every write a
+ * holder makes is preceded by `assertHolder` (the chokepoint `step`). An
+ * execution without a person (a trigger, an anonymous caller) runs in the
+ * process that starts it, as the legacy engine's do.
+ *
+ * **Durable step start.** A step that may change something (not `readOnly`
+ * in `steps/index.js`) is started in this order: its state `running` with a
+ * call id is written, its `tool/call` is flushed to the ledger, the holder is
+ * checked, and only then the step runs. The engine never runs such a step
+ * twice: one found `running` after a restart or a takeover gets the status
+ * `unknown`, and the run ends as "needs attention" (`UNKNOWN_OUTCOME`), with
+ * the choices of `services/run/needsAttention.js`. "Run again" runs the step
+ * once more under a new call id; a read-only step found `running` simply runs
+ * again.
  *
  * It shares the storage layer with the legacy engine and calls the state
  * manager as a library; it changes nothing in the frozen files.
@@ -33,7 +54,12 @@ import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { actionTracker } from '../../../actionTracker.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
+import { killPoint } from '../../../utils/killPoint.js';
 import runLog from '../../loop/RunLog.js';
+import { isAnonymousUser } from '../../loop/runIdentity.js';
+import { principalTypeOf } from '../../run/principalTypes.js';
+import { releasesRun } from '../../run/jobs/abortCodes.js';
+import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { actorSnapshot } from '../executionActor.js';
@@ -41,7 +67,10 @@ import { getStateManager, WorkflowStatus } from '../StateManager.js';
 import { getDefinitionStore } from './DefinitionStore.js';
 import { STEP_STATUS, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
+import { allSettled, readySteps, skippedSteps } from './scheduler.js';
+import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
+import { isReadOnlyKind } from './steps/index.js';
 
 const COMPONENT = 'WorkflowEngineV2';
 
@@ -120,6 +149,21 @@ async function defaultEvidence(params) {
   return recordRunEvidence(params);
 }
 
+/**
+ * The run executor of this process, loaded on demand; null before it started
+ * (a test, a process that runs no jobs).
+ */
+async function defaultJobs() {
+  const { getRunExecutor } = await import('../../run/jobs/RunExecutor.js');
+  return getRunExecutor();
+}
+
+/** The run summaries, loaded on demand. */
+async function defaultSummaries() {
+  const { getRunSummaryRepository } = await import('../../runtime/RunSummaryRepository.js');
+  return getRunSummaryRepository();
+}
+
 /** The start data without the server's own entries (`_workflow`, `_chatId`, …). */
 function startDataOf(state) {
   const data = {};
@@ -140,26 +184,14 @@ function initialStepsOf(definition) {
  * What references of a top-level step can read: the workflow inputs (the
  * Start step's output) and the outputs of the finished steps.
  */
-function scopeOf(definition, state) {
-  const steps = {};
-  for (const [id, entry] of Object.entries(state.steps || {})) {
-    if (entry?.status === STEP_STATUS.COMPLETED) steps[id] = { output: entry.output ?? null };
+function scopeOf(definition, state, steps = state?.steps) {
+  const outputs = {};
+  for (const [id, entry] of Object.entries(steps || {})) {
+    if (entry?.status === STEP_STATUS.COMPLETED) outputs[id] = { output: entry.output ?? null };
   }
   const start = (definition.steps || []).find(step => step.kind === 'start');
-  const input = start ? steps[start.id]?.output : undefined;
-  return { input: input ?? startDataOf(state), steps };
-}
-
-/**
- * The next step to run: the first top-level step of the definition that has
- * not run. The order derived from the references comes with PR 60.
- */
-function nextStepOf(definition, state) {
-  return (definition.steps || []).find(
-    step =>
-      step.parent === undefined &&
-      (state.steps?.[step.id]?.status ?? STEP_STATUS.PENDING) === STEP_STATUS.PENDING
-  );
+  const input = start ? outputs[start.id]?.output : undefined;
+  return { input: input ?? startDataOf(state), steps: outputs };
 }
 
 /** The error of a step as it is stored and sent: a code and a message, nothing else. */
@@ -168,6 +200,110 @@ function stepErrorOf(error) {
     code: String(error?.code || 'STEP_FAILED'),
     message: String(error?.message || 'The step failed')
   };
+}
+
+/** The code of a run whose step may have taken effect before its server stopped. */
+export const UNKNOWN_OUTCOME = 'UNKNOWN_OUTCOME';
+
+/** The `toolId` a step's call carries on the ledger and in what the run needs. */
+export function stepToolIdOf(step) {
+  return `workflow-step.${step.kind}`;
+}
+
+/**
+ * The call id of one attempt of a step that may change something: the step id
+ * and the attempt, so "Run again" gets a new one.
+ */
+export function stepCallIdOf(stepId, attempt) {
+  return `${stepId}.${attempt}`;
+}
+
+/**
+ * Whether an execution a user starts runs as a job: a signed-in person, whom
+ * the executor can rebuild at its claim. A trigger, an anonymous caller and a
+ * program run in the process that starts them.
+ *
+ * @param {Object|undefined} user
+ * @returns {boolean}
+ */
+export function runsAsJob(user) {
+  if (!user || typeof user.id !== 'string' || !user.id || user.id === 'system') return false;
+  if (isAnonymousUser(user)) return false;
+  return principalTypeOf(user) === 'user';
+}
+
+/**
+ * Steps found `running` when a holder takes an execution up (a pickup after a
+ * restart, a takeover, a recovery in process): a read-only one runs again, a
+ * step that may change something gets the status `unknown`.
+ *
+ * @param {Object} definition
+ * @param {Object<string, Object>} steps
+ * @returns {{steps: Object<string, Object>, unknown: Object[]}} `unknown`: the needs, ids only
+ */
+export function recoverSteps(definition, steps) {
+  const byId = new Map((definition?.steps || []).map(step => [step.id, step]));
+  const out = {};
+  const unknown = [];
+  for (const [id, entry] of Object.entries(steps || {})) {
+    if (entry?.status !== STEP_STATUS.RUNNING) {
+      out[id] = entry;
+      continue;
+    }
+    const step = byId.get(id);
+    if (step && isReadOnlyKind(step.kind)) {
+      out[id] = {
+        status: STEP_STATUS.PENDING,
+        ...(entry.attempt ? { attempt: entry.attempt } : {})
+      };
+      continue;
+    }
+    out[id] = { ...entry, status: STEP_STATUS.UNKNOWN };
+    unknown.push({
+      kind: 'unknown_outcome',
+      callId: entry.callId || stepCallIdOf(id, entry.attempt || 1),
+      toolId: stepToolIdOf(step || { kind: 'unknown' }),
+      action: id
+    });
+  }
+  return { steps: out, unknown };
+}
+
+/** Raised inside a loop whose holder lost its job: the loop stops and writes nothing more. */
+class HoldLost extends Error {
+  constructor(cause) {
+    super('This process no longer holds the execution');
+    this.cause = cause;
+  }
+}
+
+/** The job outcome of an execution state the loop stopped on. */
+function outcomeOfState(state) {
+  if (!state || !isV2State(state)) return { state: 'cancelled', code: 'EXECUTION_GONE' };
+  switch (state.status) {
+    case WorkflowStatus.COMPLETED:
+      return { state: 'done', code: 'DONE' };
+    case WorkflowStatus.CANCELLED:
+      return { state: 'cancelled', code: 'CANCELLED' };
+    case WorkflowStatus.FAILED: {
+      const code = state.attention?.code || state.errors?.at(-1)?.code || 'WORKFLOW_FAILED';
+      return {
+        state: 'failed',
+        code: /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : 'WORKFLOW_FAILED',
+        ...(Array.isArray(state.attention?.needs) && state.attention.needs.length > 0
+          ? { needs: state.attention.needs }
+          : {})
+      };
+    }
+    case WorkflowStatus.PAUSED: {
+      const waiting = Object.entries(state.steps || {}).find(
+        ([, entry]) => entry?.status === STEP_STATUS.WAITING
+      );
+      return { wait: { kind: 'interaction', ...(waiting ? { id: waiting[0] } : {}) } };
+    }
+    default:
+      return { state: 'cancelled', code: 'CANCELLED' };
+  }
 }
 
 export class WorkflowEngineV2 {
@@ -182,11 +318,17 @@ export class WorkflowEngineV2 {
    *   got the started state (default `setImmediate`); `fn` returns the loop's promise.
    * @param {import('./DefinitionStore.js').DefinitionStore} [options.definitions] - Where the
    *   definition of each execution is kept (default the shared store).
+   * @param {import('./stepState.js').StepStateStore} [options.stepStates] - Where the state of
+   *   the steps is kept per epoch (default the shared store).
    * @param {() => Promise<{startControllerRun: Function}>} [options.controller] - The run
    *   service that starts the controlling run (default `RunService`).
    * @param {(kind: string) => Function|null} [options.executorFor] - The executor of a step kind.
    * @param {Function} [options.evidence] - Records the evidence of an ended run
    *   (default `recordRunEvidence`).
+   * @param {() => Promise<Object|null>} [options.jobs] - The run executor of this process, or
+   *   null when executions run in process (default the process-wide executor).
+   * @param {() => Promise<Object>} [options.summaries] - The run summaries (default
+   *   `RunSummaryRepository`), for the choice about a step whose outcome is unknown.
    */
   constructor(options = {}) {
     this.stateManager = options.stateManager || getStateManager();
@@ -195,9 +337,12 @@ export class WorkflowEngineV2 {
     this.registry = options.registry || getExecutionRegistry;
     this.defer = options.defer || (fn => setImmediate(fn));
     this.definitions = options.definitions || getDefinitionStore();
+    this.stepStates = options.stepStates || getStepStateStore();
     this.controller = options.controller || defaultController;
     this.executorFor = options.executorFor || defaultExecutorFor;
     this.evidence = options.evidence || defaultEvidence;
+    this.jobs = options.jobs || defaultJobs;
+    this.summaries = options.summaries || defaultSummaries;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
   }
@@ -205,10 +350,11 @@ export class WorkflowEngineV2 {
   /**
    * Start an execution of a version 2 workflow.
    *
-   * Stores the definition first, then the state, then starts the controlling
-   * run, and returns the started state; the loop runs right after, so a
-   * caller that listens for `workflow.complete` after this returns does not
-   * miss it.
+   * Stores the definition first, then the state and the state of its steps,
+   * then starts the controlling run, and returns the started state. The loop
+   * runs right after: as a job of the run executor when a signed-in person
+   * starts it ({@link runsAsJob}), else in this process. A caller that listens
+   * for `workflow.complete` after this returns does not miss it.
    *
    * @param {Object} workflow - The stored workflow definition (`schemaVersion: 2`).
    * @param {Object} [initialData] - Start data.
@@ -235,6 +381,7 @@ export class WorkflowEngineV2 {
     const executionId = options.executionId || `wf-exec-${uuidv4()}`;
     const workflowId = workflow.id || 'unknown';
     const startedBy = options.user?.id || 'anonymous';
+    const ownerId = startedBy === 'anonymous' ? null : startedBy;
 
     // The new engine never reads a definition from the start data: the copy a
     // legacy caller puts there is dropped, and so are chat refs a caller
@@ -254,9 +401,9 @@ export class WorkflowEngineV2 {
     const startedAt = new Date().toISOString();
 
     // The definition first: an execution never exists without the one it runs on.
-    const record = await this.definitions.create(executionId, workflow, {
-      ownerId: startedBy === 'anonymous' ? null : startedBy
-    });
+    const record = await this.definitions.create(executionId, workflow, { ownerId });
+    const steps = initialStepsOf(record.definition);
+    const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
 
     await this.stateManager.create({
       executionId,
@@ -267,15 +414,18 @@ export class WorkflowEngineV2 {
       },
       currentNodes: []
     });
-    const state = await this.stateManager.update(executionId, {
+    await this.stepStates.create(executionId, steps, { ownerId });
+    let state = await this.stateManager.update(executionId, {
       engine: ENGINE_V2,
       schemaVersion: SCHEMA_VERSION_V2,
       status: WorkflowStatus.RUNNING,
       startedAt,
       definitionHash: record.definitionHash,
       definitionRevision: record.revision,
-      steps: initialStepsOf(record.definition),
-      results: null
+      steps,
+      results: null,
+      // Restarts and takeovers go through the run executor (`jobHost.js`).
+      job: asJob
     });
     await this.stateManager.checkpoint(executionId, 'workflow_start');
 
@@ -284,7 +434,8 @@ export class WorkflowEngineV2 {
     logger.info('Workflow execution started on the new engine', {
       component: COMPONENT,
       executionId,
-      workflowId
+      workflowId,
+      job: asJob
     });
     this._emit('workflow.start', {
       executionId,
@@ -293,8 +444,53 @@ export class WorkflowEngineV2 {
       definitionHash: record.definitionHash
     });
 
-    this._schedule(executionId);
+    if (asJob) {
+      state = await this._submitJob(executionId, options.user, state);
+    } else {
+      this._schedule(executionId);
+    }
     return state;
+  }
+
+  /**
+   * Admit the execution as a job; the executor claims it at once. A job that
+   * cannot be admitted (over the user's quota) fails the execution with the
+   * refusal's code; any other failure runs it in this process instead.
+   * @private
+   */
+  async _submitJob(executionId, user, state) {
+    const executor = await this.jobs();
+    try {
+      await executor.submit({
+        runId: executionId,
+        kind: WORKFLOW_JOB_KIND,
+        origin: 'person',
+        recipe: { source: WORKFLOW_SOURCE, executionId },
+        principalRef: personPrincipalRefOf(user),
+        principal: user,
+        pool: 'interactive',
+        resumable: true
+      });
+      return state;
+    } catch (error) {
+      if (error?.code === 'RUN_QUEUE_FULL') {
+        await this._fail(
+          this._contextOf(executionId),
+          await this.stateManager.get(executionId),
+          null,
+          error
+        );
+        return this.stateManager.get(executionId);
+      }
+      logger.warn('A workflow execution could not be admitted as a job; it runs in process', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+      await this.stateManager.update(executionId, { job: false });
+      this._schedule(executionId);
+      return this.stateManager.get(executionId);
+    }
   }
 
   /**
@@ -306,6 +502,81 @@ export class WorkflowEngineV2 {
    */
   settled(executionId) {
     return this.loops.get(executionId) || Promise.resolve();
+  }
+
+  /**
+   * Run an execution as the holder of its job (`jobHost.js`). Opens the step
+   * state of the holder's epoch (a copy of the one before), takes over the
+   * run on the ledger, and runs the loop. Steps found `running` are recovered
+   * first ({@link recoverSteps}): one that may have changed something ends the
+   * run as "needs attention".
+   *
+   * @param {string} executionId
+   * @param {Object} params
+   * @param {number} params.epoch - The epoch of the job this process holds.
+   * @param {Object|null} [params.hold] - The hold (`fencing.js`); null in tests without one.
+   * @param {AbortSignal} [params.signal] - Aborts the run (a stop, a shutdown, a lost hold).
+   * @param {{attempt: number, reason: string}|null} [params.resume] - A pickup or a takeover.
+   * @returns {Promise<Object>} The job outcome.
+   */
+  async runJob(executionId, { epoch, hold = null, signal, resume = null } = {}) {
+    const state = await this.stateManager.get(executionId);
+    if (!state || !isV2State(state)) return { state: 'cancelled', code: 'EXECUTION_GONE' };
+    if (TERMINAL.has(state.status) || state.status === WorkflowStatus.PAUSED) {
+      return outcomeOfState(state);
+    }
+    const ctx = this._contextOf(executionId, { epoch, hold, signal, job: true });
+    let finish;
+    const loop = new Promise(resolve => (finish = resolve));
+    // `settled()` waits for the loop; a holder that was taken over in this
+    // process keeps its own entry until it returns.
+    const tracked = !this.loops.has(executionId);
+    if (tracked) this.loops.set(executionId, loop);
+    try {
+      this.definitions.forget(executionId);
+      const opened = await this.stepStates.open(executionId, epoch, {
+        fallback: state.steps || {},
+        ownerId: ownerOf(state)
+      });
+      ctx.steps = opened.steps;
+      await this._takeOverLedgerRun(executionId, resume);
+      const recovered = await this._recover(ctx, state);
+      if (recovered) return recovered;
+      return await this._drive(ctx);
+    } catch (error) {
+      if (error instanceof HoldLost) return { state: 'cancelled', code: 'LEASE_LOST' };
+      throw error;
+    } finally {
+      if (tracked) this.loops.delete(executionId);
+      finish();
+    }
+  }
+
+  /**
+   * The job of an execution ended without its host having ended the
+   * execution (the executor settled it: the process stopped and the run could
+   * not be continued, the principal could not be rebuilt, a stop while it
+   * waited). The execution ends with the job's code.
+   *
+   * @param {string} executionId
+   * @param {{state: string, code?: string, message?: string}} end
+   * @returns {Promise<void>}
+   */
+  async jobEnded(executionId, { state: jobState, code, message } = {}) {
+    const state = await this.stateManager.get(executionId);
+    if (!state || !isV2State(state) || TERMINAL.has(state.status)) return;
+    const ctx = this._contextOf(executionId);
+    if (jobState === 'cancelled') {
+      await this.cancel(executionId, code === 'CANCELLED' ? 'user_cancelled' : 'system');
+      return;
+    }
+    if (jobState === 'done') return;
+    await this._fail(
+      ctx,
+      state,
+      null,
+      codedError(code || 'WORKFLOW_FAILED', message || 'The run ended')
+    );
   }
 
   /**
@@ -328,17 +599,22 @@ export class WorkflowEngineV2 {
     ) {
       throw codedError('INVALID_STATE_FOR_RESUME', `Step "${stepId}" does not wait for an answer`);
     }
+    const answered = {
+      status: STEP_STATUS.COMPLETED,
+      output: { answer },
+      startedAt: state.steps[stepId].startedAt,
+      completedAt: new Date().toISOString()
+    };
+    // Nobody holds a waiting execution: the answer goes into the highest epoch,
+    // from which the next holder copies.
+    const written = await this.stepStates.changeLatest(
+      executionId,
+      steps => ({ ...steps, [stepId]: answered }),
+      { fallback: state.steps || {}, ownerId: ownerOf(state) }
+    );
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
-      steps: {
-        ...state.steps,
-        [stepId]: {
-          status: STEP_STATUS.COMPLETED,
-          output: { answer },
-          startedAt: state.steps[stepId].startedAt,
-          completedAt: new Date().toISOString()
-        }
-      },
+      steps: written.steps,
       completedNodes: [...new Set([...(state.completedNodes || []), stepId])],
       currentNodes: []
     });
@@ -346,15 +622,16 @@ export class WorkflowEngineV2 {
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
     await this._reopenLedgerRun(executionId, { interactionId: stepId });
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
-    this._schedule(executionId);
+    await this._continue(executionId, state);
     return this.stateManager.get(executionId);
   }
 
   /**
-   * Bring an execution of this engine back after a restart of the server. A
-   * step that was running starts again; a waiting execution keeps waiting.
-   * The loop reads the definition the execution started with, never the
-   * workflow file.
+   * Bring an execution of this engine back after a restart of the server,
+   * when it runs in process (an execution that runs as a job is picked up by
+   * the run executor and is left alone here). A read-only step that was
+   * running starts again; one that may have changed something ends the run as
+   * "needs attention". A waiting execution keeps waiting.
    *
    * @param {Object|null} _definition - Unused: the new engine reads its own copy.
    * @param {string} executionId
@@ -364,19 +641,16 @@ export class WorkflowEngineV2 {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) return null;
     if (TERMINAL.has(state.status) || state.status === WorkflowStatus.PAUSED) return state;
+    if (state.job === true) return state;
     if (this.loops.has(executionId)) return state;
     this.definitions.forget(executionId);
-    const steps = {};
-    for (const [id, entry] of Object.entries(state.steps || {})) {
-      steps[id] = entry?.status === STEP_STATUS.RUNNING ? { status: STEP_STATUS.PENDING } : entry;
-    }
-    await this.stateManager.update(executionId, {
-      status: WorkflowStatus.RUNNING,
-      steps,
-      currentNodes: []
-    });
-    await this.stateManager.checkpoint(executionId, 'workflow_recovered');
+    const latest = await this.stepStates.latest(executionId);
+    const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
+    ctx.steps = latest?.record.steps ?? structuredClone(state.steps || {});
     await this._reopenLedgerRun(executionId, null);
+    const recovered = await this._recover(ctx, state);
+    if (recovered) return this.stateManager.get(executionId);
+    await this.stateManager.checkpoint(executionId, 'workflow_recovered');
     this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
@@ -384,7 +658,9 @@ export class WorkflowEngineV2 {
   /**
    * Start an execution that failed or was cancelled again, from the step that
    * did not finish. Finished steps keep their output. A run a person stopped
-   * is not started again.
+   * is not started again, and neither is one with a step whose outcome is
+   * unknown: its owner chooses "Run again" or "Leave as is" for that step.
+   * The restart runs in this process.
    *
    * @param {string} executionId
    * @returns {Promise<Object>} The state after the restart.
@@ -404,35 +680,126 @@ export class WorkflowEngineV2 {
         'Cannot resume a workflow that was cancelled by the user.'
       );
     }
+    if (hasUnknownStep(state.steps)) {
+      throw codedError(
+        'INVALID_STATE_FOR_RESUME',
+        'A step of this run may have taken effect before the server stopped. Choose "Run again" or "Leave as is" for it.'
+      );
+    }
     // The definition must still be there: a run never continues on another one.
     await this.definitions.get(executionId);
-    const steps = {};
     let restartable = false;
-    for (const [id, entry] of Object.entries(state.steps || {})) {
-      if (entry?.status === STEP_STATUS.COMPLETED || entry?.status === STEP_STATUS.SKIPPED) {
-        steps[id] = entry;
-      } else {
-        steps[id] = { status: STEP_STATUS.PENDING };
-        restartable = true;
-      }
-    }
+    const written = await this.stepStates.changeLatest(
+      executionId,
+      steps => {
+        const out = {};
+        for (const [id, entry] of Object.entries(steps)) {
+          if (entry?.status === STEP_STATUS.COMPLETED || entry?.status === STEP_STATUS.SKIPPED) {
+            out[id] = entry;
+          } else {
+            out[id] = {
+              status: STEP_STATUS.PENDING,
+              ...(entry?.attempt ? { attempt: entry.attempt } : {})
+            };
+            restartable = true;
+          }
+        }
+        return out;
+      },
+      { fallback: state.steps || {}, ownerId: ownerOf(state) }
+    );
     if (!restartable) {
       throw codedError('NO_RESUME_POINT', 'This execution has no step to start again from');
     }
+    await this._restartInProcess(executionId, state, written.steps, 'workflow_restarted');
+    return this.stateManager.get(executionId);
+  }
+
+  /**
+   * "Run again" for a step whose outcome is unknown: the owner chose to run
+   * it once more. The step runs under a new call id, and the execution goes
+   * on from there, in this process. The choice is recorded on the run's
+   * summary once; a second choice is refused.
+   *
+   * @param {string} executionId
+   * @param {Object} params
+   * @param {string} params.callId - The call id of the step's attempt that is unknown.
+   * @returns {Promise<{runId: string, stepId: string, callId: string}>}
+   * @throws {Error} `RUN_AGAIN_NOT_AVAILABLE` when nothing waits for this choice
+   */
+  async runAgain(executionId, { callId } = {}) {
+    const state = await this.stateManager.get(executionId);
+    if (!state || !isV2State(state)) {
+      throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
+    }
+    const need = (state.attention?.needs || []).find(item => String(item.callId) === callId);
+    const stepId = need?.action;
+    if (!need || state.steps?.[stepId]?.status !== STEP_STATUS.UNKNOWN) {
+      throw codedError(
+        'RUN_AGAIN_NOT_AVAILABLE',
+        'This run has no step whose outcome is unknown under this id'
+      );
+    }
+    await this.definitions.get(executionId);
+    const summaries = await this.summaries();
+    const decided = await summaries.changeAttention(executionId, attention =>
+      !attention || attention.resolution
+        ? undefined
+        : {
+            ...attention,
+            resolution: 'rerun',
+            resolvedAt: new Date().toISOString(),
+            rerunRunId: executionId
+          }
+    );
+    if (!decided?.changed) {
+      throw codedError('RUN_AGAIN_NOT_AVAILABLE', 'What to do about this run was decided already');
+    }
+    const latest = await this.stepStates.latest(executionId);
+    const attempt = latest?.record.steps?.[stepId]?.attempt || 1;
+    const written = await this.stepStates.changeLatest(
+      executionId,
+      steps => ({ ...steps, [stepId]: { status: STEP_STATUS.PENDING, attempt } }),
+      { fallback: state.steps || {}, ownerId: ownerOf(state) }
+    );
+    await this._restartInProcess(executionId, state, written.steps, 'workflow_run_again', {
+      rerun: {
+        callId: stepCallIdOf(stepId, attempt + 1),
+        toolId: need.toolId,
+        of: { runId: executionId, callId }
+      }
+    });
+    logger.info('A step whose outcome was unknown runs again', {
+      component: COMPONENT,
+      executionId,
+      stepId
+    });
+    return { runId: executionId, stepId, callId: stepCallIdOf(stepId, attempt + 1) };
+  }
+
+  /**
+   * Run an execution that ended again in this process, with the steps given.
+   * @private
+   */
+  async _restartInProcess(executionId, state, steps, checkpoint, { rerun = null } = {}) {
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       steps,
       completedAt: null,
       cancelReason: null,
+      attention: null,
       failedNodes: [],
       currentNodes: [],
-      errors: []
+      errors: [],
+      // A restart runs here; the job of the execution ended.
+      job: false
     });
-    await this.stateManager.checkpoint(executionId, 'workflow_restarted');
+    await this.stateManager.checkpoint(executionId, checkpoint);
     // The run ended on the ledger, and a ledger run ends once: the restart
     // takes the run over in this process; its frames go to the execution's
-    // listeners. Restarting through the run executor comes with PR 60.
+    // listeners.
     await this._reopenLedgerRun(executionId, null);
+    if (rerun) this._ledgerAppend(executionId, RUN_LOG_EVENTS.RUN_RERUN, rerun);
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
     this._emit('workflow.resumed', {
       executionId,
@@ -441,12 +808,12 @@ export class WorkflowEngineV2 {
       currentNodes: []
     });
     this._schedule(executionId);
-    return this.stateManager.get(executionId);
   }
 
   /**
    * Cancel an execution. One that has ended stays as it is. A step that runs
-   * finishes, and its output is not kept.
+   * finishes, and its output is not kept. The job of an execution that runs
+   * as one is stopped too.
    *
    * @param {string} executionId
    * @param {string} [reason]
@@ -467,12 +834,27 @@ export class WorkflowEngineV2 {
     await this.stateManager.checkpoint(executionId, 'workflow_cancelled');
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
     this._emit('workflow.cancelled', { executionId, reason });
+    if (state.job === true) await this._cancelJob(executionId);
     return this.stateManager.get(executionId);
   }
 
+  /** Stop the job of an execution, wherever it is held. Never throws. @private */
+  async _cancelJob(executionId) {
+    try {
+      const executor = await this.jobs();
+      await executor?.cancel(executionId, { by: 'owner', code: 'CANCELLED' });
+    } catch (error) {
+      logger.warn('The job of a cancelled workflow execution could not be stopped', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+    }
+  }
+
   /**
-   * Cancel an execution wherever it runs. Nothing of this engine runs on
-   * another worker yet (jobs come with PR 60), so this cancels here.
+   * Cancel an execution wherever it runs: the stop of its job reaches the
+   * process that holds it.
    *
    * @param {string} executionId
    * @param {string} [reason]
@@ -491,8 +873,29 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * The state of the steps as the newest holder keeps it, or the state's own
+   * copy when no step state is stored.
+   *
+   * @param {string} executionId
+   * @returns {Promise<Object<string, Object>|null>}
+   */
+  async stepsOf(executionId) {
+    try {
+      const latest = await this.stepStates.latest(executionId);
+      if (latest) return latest.record.steps;
+    } catch (error) {
+      logger.debug('The step state of an execution could not be read', {
+        component: COMPONENT,
+        executionId,
+        error: error.message
+      });
+    }
+    return (await this.stateManager.get(executionId))?.steps ?? null;
+  }
+
+  /**
    * Delete the stored state of an execution that has ended, with the
-   * definition it ran on.
+   * definition it ran on and the state of its steps.
    *
    * @param {string} executionId
    * @returns {Promise<void>}
@@ -507,18 +910,35 @@ export class WorkflowEngineV2 {
     }
     await this.stateManager.cleanup(executionId, false);
     await this.definitions.remove(executionId);
+    await this.stepStates.removeAll(executionId);
   }
 
   /**
-   * Run the loop of an execution once, after the caller's turn. A second call
-   * while it runs joins it.
+   * Go on with an execution that was answered: its job is woken (a claim in
+   * any process), or its loop runs here.
+   * @private
+   */
+  async _continue(executionId, state) {
+    if (state.job === true) {
+      const executor = await this.jobs();
+      if (executor) {
+        await executor.wake(executionId);
+        return;
+      }
+    }
+    this._schedule(executionId);
+  }
+
+  /**
+   * Run the loop of an execution in this process, after the caller's turn. A
+   * second call while it runs joins it.
    * @private
    */
   _schedule(executionId) {
     if (this.loops.has(executionId)) return this.loops.get(executionId);
     const loop = new Promise(resolve => {
       this.defer(() =>
-        this._run(executionId)
+        this._runInProcess(executionId)
           .catch(error => {
             logger.error('Workflow execution on the new engine stopped unexpectedly', {
               component: COMPONENT,
@@ -536,38 +956,157 @@ export class WorkflowEngineV2 {
     return loop;
   }
 
+  /** The loop of an execution without a job, on the highest step state. @private */
+  async _runInProcess(executionId) {
+    const state = await this.stateManager.get(executionId);
+    if (!state || !isV2State(state)) return;
+    const latest = await this.stepStates.latest(executionId);
+    const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
+    ctx.steps = latest?.record.steps ?? structuredClone(state.steps || {});
+    await this._drive(ctx);
+  }
+
+  /** The context of one loop. @private */
+  _contextOf(executionId, { epoch = 0, hold = null, signal = null, job = false } = {}) {
+    return { executionId, epoch, hold, signal, job, steps: null };
+  }
+
   /**
-   * The loop: read the stored definition, run the next step, keep its
-   * outcome, until no step is left, a step waits, a step fails, or the
-   * execution was cancelled.
+   * Recover the steps found `running` when an execution is taken up. Returns
+   * the outcome when the run ended as "needs attention", else null.
    * @private
    */
-  async _run(executionId) {
-    for (;;) {
-      const state = await this.stateManager.get(executionId);
-      if (!state || !isV2State(state) || state.status !== WorkflowStatus.RUNNING) return;
-      // Never write an execution back that was removed meanwhile (a user
-      // deletion) or ended elsewhere: the stored state decides, not the copy
-      // in memory. Fencing by the holder of the run's job replaces this (PR 60).
-      if (!(await this._stillStoredAndOpen(executionId))) return;
-
-      let record;
-      try {
-        record = await this.definitions.get(executionId);
-      } catch (error) {
-        if (error.code !== 'WORKFLOW_DEFINITION_MISSING') throw error;
-        await this._fail(executionId, state, null, error);
-        return;
-      }
-
-      const step = nextStepOf(record.definition, state);
-      if (!step) {
-        await this._complete(executionId, record, state);
-        return;
-      }
-      const outcome = await this._runStep(executionId, record, state, step);
-      if (outcome !== STEP_STATUS.COMPLETED) return;
+  async _recover(ctx, state) {
+    const running = Object.values(ctx.steps || {}).some(
+      entry => entry?.status === STEP_STATUS.RUNNING
+    );
+    if (!running) return null;
+    let record;
+    try {
+      record = await this.definitions.get(ctx.executionId);
+    } catch (error) {
+      if (error.code !== 'WORKFLOW_DEFINITION_MISSING') throw error;
+      await this._fail(ctx, state, null, error);
+      return outcomeOfState(await this.stateManager.get(ctx.executionId));
     }
+    const { steps, unknown } = recoverSteps(record.definition, ctx.steps);
+    await this._saveSteps(ctx, steps, { currentNodes: [] });
+    if (unknown.length === 0) return null;
+    await this._needsAttention(ctx, await this.stateManager.get(ctx.executionId), unknown);
+    return outcomeOfState(await this.stateManager.get(ctx.executionId));
+  }
+
+  /**
+   * The loop: read the stored definition, skip what is to be skipped, run the
+   * next ready step, keep its outcome, until every step is settled, a step
+   * waits or fails, or the execution was cancelled or stopped.
+   * @private
+   * @returns {Promise<Object>} The job outcome.
+   */
+  async _drive(ctx) {
+    const { executionId } = ctx;
+    try {
+      for (;;) {
+        if (ctx.signal?.aborted) return await this._aborted(ctx);
+        const state = await this.stateManager.get(executionId);
+        if (!state || !isV2State(state) || state.status !== WorkflowStatus.RUNNING) {
+          return outcomeOfState(state);
+        }
+        // Never write an execution back that was removed meanwhile (a user
+        // deletion) or ended elsewhere: the stored state decides, not the copy
+        // in memory.
+        if (!(await this._stillStoredAndOpen(executionId))) {
+          return { state: 'cancelled', code: 'EXECUTION_GONE' };
+        }
+
+        let record;
+        try {
+          record = await this.definitions.get(executionId);
+        } catch (error) {
+          if (error.code !== 'WORKFLOW_DEFINITION_MISSING') throw error;
+          await this._fail(ctx, state, null, error);
+          return outcomeOfState(await this.stateManager.get(executionId));
+        }
+
+        const skipped = skippedSteps(record.definition, ctx.steps);
+        if (skipped.length > 0) {
+          const steps = { ...ctx.steps };
+          for (const id of skipped) steps[id] = { status: STEP_STATUS.SKIPPED };
+          await this._saveSteps(ctx, steps);
+          continue;
+        }
+
+        const [nextId] = readySteps(record.definition, ctx.steps);
+        if (!nextId) {
+          if (allSettled(record.definition, ctx.steps)) {
+            await this._complete(ctx, record, state);
+          } else {
+            await this._fail(
+              ctx,
+              state,
+              null,
+              codedError('STEP_ORDER_BLOCKED', 'No step of this workflow can run next')
+            );
+          }
+          return outcomeOfState(await this.stateManager.get(executionId));
+        }
+        const step = record.definition.steps.find(entry => entry.id === nextId);
+        const outcome = await this._runStep(ctx, record, state, step);
+        if (outcome !== STEP_STATUS.COMPLETED) {
+          if (ctx.signal?.aborted) return await this._aborted(ctx);
+          return outcomeOfState(await this.stateManager.get(executionId));
+        }
+      }
+    } catch (error) {
+      if (error instanceof HoldLost) return { state: 'cancelled', code: 'LEASE_LOST' };
+      throw error;
+    }
+  }
+
+  /**
+   * The run's signal aborted between two steps: a shutdown puts the job back
+   * (the next process continues it), a stop cancels the execution.
+   * @private
+   */
+  async _aborted(ctx) {
+    const reason = ctx.signal?.reason;
+    if (releasesRun(reason)) return { release: true };
+    if (reason?.code === 'LEASE_LOST' || reason?.code === 'JOB_GONE') {
+      return { state: 'cancelled', code: reason.code };
+    }
+    const state = await this.stateManager.get(ctx.executionId);
+    if (state && !TERMINAL.has(state.status)) {
+      await this.cancel(ctx.executionId, 'user_cancelled');
+    }
+    return { state: 'cancelled', code: 'CANCELLED' };
+  }
+
+  /**
+   * Check that this process still holds the execution's job; nothing outside
+   * a job. A holder that lost it stops and writes nothing more.
+   * @private
+   */
+  async _check(ctx, point = 'step') {
+    if (!ctx.hold) return;
+    try {
+      await ctx.hold.check(point);
+    } catch (error) {
+      // A lost hold, or one that could not be read: either way nothing more
+      // is written (the check fails closed).
+      throw new HoldLost(error);
+    }
+  }
+
+  /**
+   * Write the steps: the document of this loop's epoch first (what the next
+   * holder copies), then the execution state that pages and routes read.
+   * @private
+   */
+  async _saveSteps(ctx, steps, extra = {}) {
+    await this._check(ctx);
+    ctx.steps = steps;
+    await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
+    await this.stateManager.update(ctx.executionId, { ...extra, steps });
   }
 
   /**
@@ -575,16 +1114,56 @@ export class WorkflowEngineV2 {
    * @private
    * @returns {Promise<string>} The step's status after it ran, or `stopped`.
    */
-  async _runStep(executionId, record, state, step) {
+  async _runStep(ctx, record, state, step) {
+    const { executionId } = ctx;
     const language = state.data?.language || 'en';
     const title = stepTitleOf(step, language);
+    const readOnly = isReadOnlyKind(step.kind);
+
+    const executor = this.executorFor(step.kind);
+    if (!executor) {
+      const error = codedError(
+        'STEP_NOT_AVAILABLE',
+        `The step "${title}" cannot run yet: its kind is not available in this version`
+      );
+      await this._fail(ctx, await this.stateManager.get(executionId), step, error);
+      return STEP_STATUS.FAILED;
+    }
+
     const startedAt = new Date().toISOString();
-    await this._updateStep(
-      executionId,
-      step.id,
-      { status: STEP_STATUS.RUNNING, startedAt },
-      { currentNodes: [step.id] }
-    );
+    const entry = { status: STEP_STATUS.RUNNING, startedAt };
+    let callId = null;
+    if (!readOnly) {
+      const attempt = (ctx.steps?.[step.id]?.attempt || 0) + 1;
+      callId = stepCallIdOf(step.id, attempt);
+      Object.assign(entry, { callId, attempt });
+    }
+    // The state says the step runs before it does: what a holder that comes
+    // after reads.
+    await this._saveSteps(ctx, { ...ctx.steps, [step.id]: entry }, { currentNodes: [step.id] });
+    await this.stateManager.checkpoint(executionId, 'step_running');
+    if (!readOnly) {
+      // The durable start: the call on the ledger's disk, then the holder, then the step.
+      this._ledgerAppend(executionId, RUN_LOG_EVENTS.TOOL_CALL, {
+        step: 0,
+        callId,
+        toolId: stepToolIdOf(step),
+        name: step.id,
+        title,
+        args: {}
+      });
+      if (!(await this._flushLedger(executionId))) {
+        const error = codedError(
+          'STEP_NOT_RECORDED',
+          `The step "${title}" was not started: its start could not be recorded`
+        );
+        await this._fail(ctx, await this.stateManager.get(executionId), step, error);
+        return STEP_STATUS.FAILED;
+      }
+      await this._check(ctx);
+      await ctx.hold?.stall('step.started', { stepId: step.id, callId });
+      killPoint('workflow-write-step-started');
+    }
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: step.id });
     this._emit('workflow.node.start', {
       executionId,
@@ -593,51 +1172,55 @@ export class WorkflowEngineV2 {
       title
     });
 
-    const executor = this.executorFor(step.kind);
-    if (!executor) {
-      const error = codedError(
-        'STEP_NOT_AVAILABLE',
-        `The step "${title}" cannot run yet: its kind is not available in this version`
-      );
-      await this._fail(executionId, await this.stateManager.get(executionId), step, error);
-      return STEP_STATUS.FAILED;
-    }
-
     let result;
     try {
       result = await executor({
         step,
         startData: startDataOf(state),
-        scope: scopeOf(record.definition, state),
+        scope: scopeOf(record.definition, state, ctx.steps),
         executionId,
-        language
+        language,
+        ...(callId ? { callId } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {})
       });
     } catch (error) {
       const current = await this.stateManager.get(executionId);
       if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
-      await this._fail(executionId, current, step, error);
+      if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, error);
+      await this._fail(ctx, current, step, error);
       return STEP_STATUS.FAILED;
     }
+    if (!readOnly) killPoint('workflow-write-step-done');
 
     // A cancel that came while the step ran wins: its output is not kept.
     const current = await this.stateManager.get(executionId);
     if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
 
     if (result?.wait) {
-      await this._wait(executionId, current, step, result.wait, startedAt);
+      await this._wait(ctx, current, step, result.wait, startedAt);
       return STEP_STATUS.WAITING;
     }
 
     const output = result?.output ?? null;
-    await this._updateStep(
-      executionId,
-      step.id,
-      { status: STEP_STATUS.COMPLETED, output, startedAt, completedAt: new Date().toISOString() },
+    await this._saveSteps(
+      ctx,
+      {
+        ...ctx.steps,
+        [step.id]: {
+          status: STEP_STATUS.COMPLETED,
+          output,
+          startedAt,
+          completedAt: new Date().toISOString(),
+          ...(callId ? { callId, attempt: entry.attempt } : {})
+        }
+      },
       {
         currentNodes: [],
         completedNodes: [...new Set([...(current.completedNodes || []), step.id])]
       }
     );
+    await this.stateManager.checkpoint(executionId, 'step_completed');
+    if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, null);
     this._emit('workflow.node.complete', {
       executionId,
       nodeId: step.id,
@@ -649,31 +1232,16 @@ export class WorkflowEngineV2 {
   }
 
   /**
-   * Change the state entry of one step and checkpoint.
-   * @private
-   */
-  async _updateStep(executionId, stepId, entry, extra = {}) {
-    const state = await this.stateManager.get(executionId);
-    await this.stateManager.update(executionId, {
-      ...extra,
-      steps: { ...(state?.steps || {}), [stepId]: entry }
-    });
-    await this.stateManager.checkpoint(executionId, `step_${entry.status}`);
-  }
-
-  /**
    * A step waits for an answer: the execution pauses.
    * @private
    */
-  async _wait(executionId, state, step, wait, startedAt) {
-    await this.stateManager.update(executionId, {
-      status: WorkflowStatus.PAUSED,
-      steps: {
-        ...state.steps,
-        [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait }
-      },
-      currentNodes: [step.id]
-    });
+  async _wait(ctx, state, step, wait, startedAt) {
+    const { executionId } = ctx;
+    await this._saveSteps(
+      ctx,
+      { ...ctx.steps, [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait } },
+      { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+    );
     await this.stateManager.checkpoint(executionId, 'workflow_paused');
     this.registry().updateStatus(executionId, WorkflowStatus.PAUSED, { currentNode: step.id });
     this._ledgerAppend(executionId, RUN_LOG_EVENTS.RUN_PAUSED, {
@@ -691,25 +1259,33 @@ export class WorkflowEngineV2 {
    * The execution fails: at a step, or before one (its definition is gone).
    * @private
    */
-  async _fail(executionId, state, step, error) {
+  async _fail(ctx, state, step, error) {
+    const { executionId } = ctx;
+    await this._check(ctx, 'runEnd');
     const stepError = stepErrorOf(error);
     const language = state?.data?.language || 'en';
+    const completedAt = new Date().toISOString();
     const updates = {
       status: WorkflowStatus.FAILED,
-      completedAt: new Date().toISOString(),
+      completedAt,
       currentNodes: [],
       errors: [...(state?.errors || []), { ...stepError, stepId: step?.id ?? null }]
     };
     if (step) {
-      updates.steps = {
-        ...(state?.steps || {}),
+      const steps = {
+        ...(ctx.steps || state?.steps || {}),
         [step.id]: {
-          ...(state?.steps?.[step.id] || {}),
+          ...(ctx.steps?.[step.id] || state?.steps?.[step.id] || {}),
           status: STEP_STATUS.FAILED,
           error: stepError,
-          completedAt: updates.completedAt
+          completedAt
         }
       };
+      if (ctx.steps) {
+        ctx.steps = steps;
+        await this.stepStates.write(executionId, ctx.epoch, steps);
+      }
+      updates.steps = steps;
       updates.failedNodes = [...new Set([...(state?.failedNodes || []), step.id])];
     }
     await this.stateManager.update(executionId, updates);
@@ -737,12 +1313,51 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * A step that may have changed something was in flight when its server
+   * stopped: the run ends as "needs attention". Nothing is repeated; the
+   * owner chooses on the run's card.
+   * @private
+   */
+  async _needsAttention(ctx, state, needs) {
+    const { executionId } = ctx;
+    await this._check(ctx, 'runEnd');
+    const message =
+      'The server stopped while a step that may change something was in progress. Whether it took effect is not known, so it was not repeated.';
+    const completedAt = new Date().toISOString();
+    const attention = { code: UNKNOWN_OUTCOME, needs };
+    await this.stateManager.update(executionId, {
+      status: WorkflowStatus.FAILED,
+      completedAt,
+      currentNodes: [],
+      attention,
+      errors: [
+        ...(state?.errors || []),
+        ...needs.map(need => ({ code: UNKNOWN_OUTCOME, message, stepId: need.action }))
+      ]
+    });
+    await this.stateManager.checkpoint(executionId, 'workflow_needs_attention');
+    this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
+    logger.warn('Workflow execution needs attention: a step may have taken effect', {
+      component: COMPONENT,
+      executionId,
+      steps: needs.map(need => need.action)
+    });
+    this._emit('workflow.failed', {
+      executionId,
+      error: { message, nodeId: needs[0]?.action ?? null, code: UNKNOWN_OUTCOME },
+      attention
+    });
+  }
+
+  /**
    * Every step ran: resolve the results, end the execution and record the
    * evidence, which names the definition the run executed.
    * @private
    */
-  async _complete(executionId, record, state) {
-    const scope = scopeOf(record.definition, state);
+  async _complete(ctx, record, state) {
+    const { executionId } = ctx;
+    await this._check(ctx, 'runEnd');
+    const scope = scopeOf(record.definition, state, ctx.steps);
     const results = {};
     for (const [name, reference] of Object.entries(record.definition.results || {})) {
       results[name] = resolveReference(reference, scope) ?? null;
@@ -751,6 +1366,7 @@ export class WorkflowEngineV2 {
       status: WorkflowStatus.COMPLETED,
       completedAt: new Date().toISOString(),
       currentNodes: [],
+      steps: ctx.steps,
       results
     });
     await this.stateManager.checkpoint(executionId, 'workflow_complete');
@@ -841,6 +1457,76 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * The holder of a job takes the run's sequence on the ledger over: the
+   * process that started it may be gone (a pickup, a takeover), or it may be
+   * this one. A pickup or a takeover records that the run continues
+   * (`run/resumed` with the attempt and the reason). Never throws.
+   * @private
+   */
+  async _takeOverLedgerRun(executionId, resume) {
+    if (!resume) {
+      await this._reopenLedgerRun(executionId, null);
+      return;
+    }
+    const reason = resume.reason === 'takeover' ? 'takeover' : 'pickup';
+    let continued = null;
+    try {
+      continued = await this.ledger.resumeAfterRestart?.(executionId, {
+        attempt: resume.attempt,
+        reason
+      });
+    } catch (error) {
+      logger.debug('Ledger resumeAfterRestart failed', {
+        component: COMPONENT,
+        executionId,
+        error: error.message
+      });
+    }
+    // This process owned the run already, or the ledger is off: the marker is
+    // written as on any continue.
+    if (!continued) {
+      await this._reopenLedgerRun(executionId, {
+        ...(Number.isInteger(resume.attempt) ? { attempt: resume.attempt } : {}),
+        reason
+      });
+    }
+    logger.info('A workflow execution continues in this process', {
+      component: COMPONENT,
+      executionId,
+      reason
+    });
+  }
+
+  /** Write the run's events to disk now; false when they could not be written. @private */
+  async _flushLedger(executionId) {
+    if (typeof this.ledger.flushRun !== 'function') return true;
+    try {
+      await this.ledger.flushRun(executionId);
+      return true;
+    } catch (error) {
+      logger.warn('The start of a step could not be recorded', {
+        component: COMPONENT,
+        executionId,
+        error: error.message
+      });
+      return false;
+    }
+  }
+
+  /** The end of a step that may change something, on the ledger. Never throws. @private */
+  _ledgerResult(executionId, step, callId, startedAt, error) {
+    this._ledgerAppend(executionId, RUN_LOG_EVENTS.TOOL_RESULT, {
+      step: 0,
+      callId,
+      toolId: stepToolIdOf(step),
+      name: step.id,
+      resultPreview: null,
+      durationMs: Math.max(0, Date.now() - Date.parse(startedAt)),
+      ...(error ? { error: stepErrorOf(error) } : {})
+    });
+  }
+
+  /**
    * Whether the stored state of an execution still exists and has not ended.
    * @private
    */
@@ -871,26 +1557,29 @@ export class WorkflowEngineV2 {
    * @private
    */
   _emit(eventType, data) {
-    this.events.emit('fire-sse', { event: eventType, chatId: data.executionId, ...data });
+    const { attention, ...frame } = data;
+    this.events.emit('fire-sse', { event: eventType, chatId: frame.executionId, ...frame });
     try {
       if (eventType === 'workflow.complete') {
-        this.ledger.endRun(data.executionId, { status: 'completed', finishReason: null });
+        this.ledger.endRun(frame.executionId, { status: 'completed', finishReason: null });
       } else if (eventType === 'workflow.failed') {
-        this.ledger.endRun(data.executionId, {
+        this.ledger.endRun(frame.executionId, {
           status: 'error',
           finishReason: 'error',
           error: {
-            code: String(data.error?.code || 'WORKFLOW_FAILED'),
-            message: data.error?.message
-          }
+            code: String(frame.error?.code || 'WORKFLOW_FAILED'),
+            message: frame.error?.message
+          },
+          // What the run needs from its owner (`services/run/needsAttention.js`).
+          ...(attention ? { attention } : {})
         });
       } else if (eventType === 'workflow.cancelled') {
-        this.ledger.endRun(data.executionId, { status: 'aborted', finishReason: 'cancelled' });
+        this.ledger.endRun(frame.executionId, { status: 'aborted', finishReason: 'cancelled' });
       }
     } catch (error) {
       logger.debug('Ledger mirror failed', {
         component: COMPONENT,
-        executionId: data.executionId,
+        executionId: frame.executionId,
         eventType,
         error: error.message
       });
@@ -900,9 +1589,32 @@ export class WorkflowEngineV2 {
       eventType === 'workflow.failed' ||
       eventType === 'workflow.cancelled'
     ) {
-      resetStream(data.executionId);
+      resetStream(frame.executionId);
     }
   }
+}
+
+/** Whether a step of an execution has the status `unknown`. */
+function hasUnknownStep(steps) {
+  return Object.values(steps || {}).some(entry => entry?.status === STEP_STATUS.UNKNOWN);
+}
+
+/** Whom an execution's records are filed under. */
+function ownerOf(state) {
+  const startedBy = state?.data?._workflow?.startedBy;
+  return startedBy && startedBy !== 'anonymous' ? String(startedBy) : null;
+}
+
+/** The principal reference a person's workflow job is claimed as (no name, no email). */
+function personPrincipalRefOf(user, now = Date.now()) {
+  return {
+    type: 'user',
+    id: String(user.id),
+    authMode: user.authMode || null,
+    provider: user.provider || null,
+    groups: Array.isArray(user.groups) ? user.groups.map(String) : [],
+    capturedAt: new Date(now).toISOString()
+  };
 }
 
 let instance = null;

@@ -265,6 +265,15 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   workflowDefinitions: 'workflow-definitions',
   /**
+   * The state of each step of a new-engine workflow execution (#3788), one
+   * document per holder of the execution's job (`<executionId>__<epoch>`,
+   * epoch 0 before any job held it), filed under the execution's owner. A
+   * holder writes only its own; a new holder starts from a copy of the one
+   * before, so a holder that was taken over cannot change what the next one
+   * reads. Deleted with the state.
+   */
+  workflowStepStates: 'workflow-step-states',
+  /**
    * The workflow executions whose last stored state is not terminal, one tiny
    * document per execution (its status), kept by `WorkflowStateRepository` on
    * every state write. Lets the boot jobs that look for unfinished runs read a

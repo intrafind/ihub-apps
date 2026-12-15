@@ -11268,7 +11268,8 @@
         "waiting": "Waiting",
         "completed": "Done",
         "failed": "Failed",
-        "skipped": "Skipped"
+        "skipped": "Skipped",
+        "unknown": "Outcome unknown"
       }
     },
     "checkpointNeedsInput": "This workflow needs your input",

@@ -486,16 +486,18 @@ export const USER_CLEANUP_STEPS = [
   {
     // The state of every workflow execution the user started (cancelled
     // above), with its entry in the index of unfinished executions and, for
-    // the new engine, the definition it ran on.
+    // the new engine, the definition it ran on and the state of its steps.
     name: 'workflowState',
     kind: 'content',
     run: async userId => {
       const [
         { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE },
-        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE }
+        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE },
+        { WORKFLOW_STEP_STATES_NAMESPACE, executionIdOfKey }
       ] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
-        import('./workflow/v2/DefinitionStore.js')
+        import('./workflow/v2/DefinitionStore.js'),
+        import('./workflow/v2/stepState.js')
       ]);
       const owners = await ownerIdsOf(userId);
       const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, owners);
@@ -514,6 +516,16 @@ export const USER_CLEANUP_STEPS = [
         async executionId => definitions.remove(executionId),
         'workflow definition deletions'
       );
+      // The state of their steps, one document per holder of the execution.
+      const stepStateKeys = await keysFiledUnder(WORKFLOW_STEP_STATES_NAMESPACE, owners);
+      const documents = getStorage()?.documents;
+      if (documents) {
+        await forEachSettled(
+          stepStateKeys.filter(key => !deferred.includes(executionIdOfKey(key))),
+          async key => documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, key),
+          'workflow step state deletions'
+        );
+      }
       throwIfDeferred(deferred, 'workflow states');
       return { removed };
     }
