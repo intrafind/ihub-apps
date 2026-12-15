@@ -6588,6 +6588,9 @@
   "GET /api/runs/:runId/interactions": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/runs/:runId/plan": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/scheduled-tasks": {
     "status": 200,
     "shape": {
