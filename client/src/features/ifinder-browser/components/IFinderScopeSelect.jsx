@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import { PRIMARY_TINT_CLASS } from './toneClasses';
@@ -72,7 +72,7 @@ export default function IFinderScopeSelect({
   selectionCount,
   buttonRef: givenButtonRef
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
   const [active, setActive] = useState(0);

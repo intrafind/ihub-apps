@@ -323,7 +323,8 @@ async function storeReport({ parentChatId, childRunId, title, report }) {
  * Run one `delegate` call.
  *
  * @param {Object} params - the tool's params: `task`, `context`, `files`, and
- *   iHub's own `user`, `chatId`, `appConfig`, `language`, `integrationScopes`
+ *   iHub's own `user`, `chatId`, `appConfig`, `language`, `integrationScopes`,
+ *   `integrationSearches`
  * @param {Object} options - the tool runner's: `run` (the parent's run
  *   context), `signal`, `idempotencyKey`
  * @param {Object} [deps] - collaborators, for tests
@@ -791,6 +792,7 @@ async function runChild({
         language: params.language,
         websearchEnabled: params.chatToolSelection?.websearchEnabled ?? undefined,
         integrationScopes: params.integrationScopes || {},
+        integrationSearches: params.integrationSearches || {},
         budget: {
           ...(limits.maxToolRounds ? { maxToolRounds: limits.maxToolRounds } : {}),
           ...(minutesToMs(limits.maxWallClockMinutes)

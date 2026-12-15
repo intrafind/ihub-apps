@@ -152,8 +152,10 @@ To enable HTTPS you must provide certificate files via environment variables:
 | `SSL_KEY`  | Path to the private key file       |
 | `SSL_CERT` | Path to the certificate file       |
 | `SSL_CA`   | Path to an optional CA certificate |
+| `SSL_PFX`  | Path to a PKCS#12 (`.pfx` / `.p12`) bundle, as an alternative to `SSL_KEY` and `SSL_CERT` |
+| `SSL_PFX_PASSPHRASE` | Passphrase of the PFX file, if it has one |
 
-When `SSL_KEY` and `SSL_CERT` are set the server starts in HTTPS mode. For a complete walkthrough of serving iHub Apps over HTTPS — native TLS, reverse proxy termination, secure cookies, Docker, and troubleshooting — see [Running with SSL/HTTPS](ssl-https-setup.md).
+When `SSL_KEY` and `SSL_CERT` (or `SSL_PFX`) are set the server starts in HTTPS mode. If both a PEM pair and `SSL_PFX` are set, the PEM files are used. For a complete walkthrough of serving iHub Apps over HTTPS — native TLS, reverse proxy termination, secure cookies, Docker, and troubleshooting — see [Running with SSL/HTTPS](ssl-https-setup.md).
 
 ### External Services with Self-Signed Certificates
 

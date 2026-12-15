@@ -8,7 +8,12 @@
  */
 
 import configCache from '../../configCache.js';
-import { describeSkillCatalog, getUsableSkills, skillsEnabledIn } from '../skillAccess.js';
+import {
+  describeSkillCatalog,
+  getAssignedSkillIds,
+  getUsableSkills,
+  skillsEnabledIn
+} from '../skillAccess.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isInteractiveTool, isToolSelected } from '../../utils/toolSelection.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
@@ -470,7 +475,10 @@ async function offeredTools(app, language, context, nodeTools) {
       }
     }
 
-    const appSkills = await getUsableSkills({ skillIds: app.skills, user: context.user });
+    const appSkills = await getUsableSkills({
+      skillIds: getAssignedSkillIds(app),
+      user: context.user
+    });
     // The document skills' tools follow the app's document template.
     const templates = usesDocumentTemplates(appSkills)
       ? await (

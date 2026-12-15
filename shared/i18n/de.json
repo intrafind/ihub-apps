@@ -3089,7 +3089,9 @@
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",
-        "lockoutDuration": "Dauer der Sperre (Minuten)"
+        "lockoutDuration": "Dauer der Sperre (Minuten)",
+        "allowPasswordChange": "Benutzer können ihr eigenes Passwort ändern",
+        "allowPasswordChangeHelp": "Fügt „Passwort ändern“ zum Benutzermenü hinzu. Benutzer müssen ihr aktuelles Passwort eingeben. Nach einer Änderung werden sie auf allen anderen Geräten abgemeldet."
       },
       "sessionTimeout": "Sitzungsdauer (Minuten)",
       "ntlm": {
@@ -7966,6 +7968,8 @@
         "minVersion": "Min.",
         "maxVersion": "Max.",
         "customDescription": "Eigene Beschreibung",
+        "availableInAllApps": "In allen Apps verfügbar",
+        "availableInAllAppsHelp": "Jede App, in der Skills eingeschaltet sind, bietet diesen Skill an, auch wenn die App ihn nicht auflistet. Wer ihn nutzen kann, bestimmt weiterhin der Gruppenzugriff des Skills.",
         "customDescriptionPlaceholder": "Eigene Beschreibung eingeben, um die Standardbeschreibung zu überschreiben…"
       },
       "documentation": "Dokumentation (SKILL.md)",
@@ -10780,7 +10784,8 @@
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
       "integrations": "Integrationen",
-      "help": "Hilfe"
+      "help": "Hilfe",
+      "changePassword": "Passwort ändern"
     },
     "userMenu": "Benutzermenü"
   },
@@ -14464,7 +14469,12 @@
     "DELEGATION_DEPTH_EXCEEDED": "Ein Sub-Agent kann keinen eigenen Sub-Agenten starten.",
     "DELEGATION_LIMIT_REACHED": "Es können gerade keine weiteren Sub-Agenten starten. Die Antwort geht ohne ihn weiter.",
     "DELEGATION_FILE_NOT_ALLOWED": "Ein Sub-Agent wurde nicht gestartet: Sie dürfen eine der Dateien, die er erhalten sollte, nicht lesen.",
-    "DELEGATION_BRIEF_REJECTED": "Ein Sub-Agent wurde nicht gestartet: Seine Aufgabe war zu kurz oder wiederholte eine frühere."
+    "DELEGATION_BRIEF_REJECTED": "Ein Sub-Agent wurde nicht gestartet: Seine Aufgabe war zu kurz oder wiederholte eine frühere.",
+    "PASSWORD_CHANGE_DISABLED": "Das Ändern des Passworts ist für Ihr Konto nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
+    "CURRENT_PASSWORD_INVALID": "Das aktuelle Passwort ist nicht korrekt.",
+    "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
+    "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
+    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -15265,7 +15275,8 @@
       "searchNameWithout": "ohne {{value}}",
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
-      "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+      "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+      "scopeHint": "Suchen laufen nur innerhalb dieser Suche: mit ihren Wörtern, Filtern und ihrem Suchprofil. Es werden keine Dokumente kopiert."
     },
     "editSearch": {
       "save": "Suche speichern"
@@ -15284,11 +15295,69 @@
         "PROFILE": "Dieses Suchprofil steht Ihnen nicht mehr zur Verfügung.",
         "UPSTREAM": "iFinder hat nicht geantwortet.",
         "BUSY": "Die Sammlung wird gerade geändert; bitte erneut versuchen.",
-        "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        "other": "Dieses Dokument konnte nicht hinzugefügt werden.",
+        "MODEL": "Das gewählte Modell kann diese Art von Datei nicht verarbeiten."
       },
       "searchKept": "Suche im Projekt behalten.",
       "searchSaved": "Suche gespeichert.",
       "searchUnchanged": "Nichts geändert."
+    },
+    "chat": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal anhängen",
+        "notSelectable": "Dieses Dokument kann nicht an einen Chat angehängt werden.",
+        "keepSearch": "Diese Suche anhängen"
+      },
+      "selection": {
+        "review": "Prüfen und anhängen ({{count}})",
+        "addNow": "Jetzt anhängen",
+        "fastPathHint": "Strg+Eingabe hängt 1–3 Dokumente sofort an",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal anhängen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal anhängen.",
+        "nudge": "Viele Dokumente? Hängen Sie stattdessen diese Suche an: Der Chat sucht dann darin.",
+        "discardTitle": "Dokumente anhängen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr anhängen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr anhängen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder Cloud-Speicher nutzen."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird als Datei angehängt, aus iFinder mit Ihren Rechten gelesen. Es geht mit Ihrer nächsten Nachricht mit.",
+        "searchLink": "Stattdessen diese Suche anhängen",
+        "over": "Sie können noch {{room}} auf einmal anhängen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits angehängt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits angehängt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument anhängen",
+        "submitDocuments_other": "{{count}} Dokumente anhängen",
+        "search": "Diese Suche, in der der Chat sucht",
+        "countFailed": "Die Dokumente konnten gerade nicht gezählt werden. Sie können die Suche trotzdem anhängen.",
+        "nameLabel": "Name im Chat",
+        "nameHint": "Der Chat zeigt die Suche unter diesem Namen.",
+        "submitSearch": "Suche anhängen",
+        "saveFailed": "Die Suche konnte nicht angehängt werden. Bitte versuchen Sie es erneut.",
+        "scopeHint": "Der Chat erhält keine Dokumente aus dieser Suche. Wenn er in iFinder sucht, sucht er nur innerhalb dieser Suche: mit diesen Wörtern, Filtern und diesem Suchprofil."
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} angehängt. {{failed}} konnten nicht angehängt werden.",
+        "added_one": "{{count}} Dokument angehängt.",
+        "added_other": "{{count}} Dokumente angehängt.",
+        "reason": {
+          "QUOTA": "In diesem Chat ist kein Platz für weitere Dateien.",
+          "other": "Dieses Dokument konnte nicht angehängt werden."
+        },
+        "searchKept": "Suche angehängt. Der Chat sucht jetzt nur noch darin."
+      }
+    },
+    "chatAttach": {
+      "menu": "iFinder-Dokumente…",
+      "title": "Aus iFinder anhängen",
+      "searchChip": "Suche in:",
+      "searchChipTitle": "Die iFinder-Suchen des Chats laufen nur innerhalb von „{{name}}“.",
+      "removeSearch": "Suche {{name}} entfernen",
+      "searchUnnamed": "iFinder-Suche",
+      "searchUnnamedFilters_one": "iFinder-Suche, {{count}} Filter",
+      "searchUnnamedFilters_other": "iFinder-Suche, {{count}} Filter"
     }
   },
   "ifinder": {
@@ -15378,5 +15447,19 @@
     },
     "started": "Die Aktion wird erneut ausgeführt. Die neue Antwort folgt in diesem Chat.",
     "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht."
+  },
+  "passwordChange": {
+    "title": "Passwort ändern",
+    "subtitle": "Wählen Sie ein neues Passwort für Ihr Konto. Hier bleiben Sie angemeldet, auf allen anderen Geräten werden Sie abgemeldet.",
+    "unavailable": "Sie können Ihr Passwort hier nicht ändern. Wenden Sie sich an Ihren Administrator.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "hint": "Mindestens {{minLength}} Zeichen.",
+    "confirm": "Neues Passwort wiederholen",
+    "mismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
+    "failed": "Ihr Passwort konnte nicht geändert werden.",
+    "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
+    "saving": "Wird geändert…",
+    "submit": "Passwort ändern"
   }
 }

@@ -46,7 +46,7 @@ import { RunStreamEmitter, buildEnvelope } from '../loop/RunStream.js';
 import runLog, { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
-import { resolveChatScopes } from '../integrations/scopes/index.js';
+import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
@@ -174,6 +174,9 @@ const COMPONENT = 'chatTurnStart';
  * @property {string} [imageAspectRatio]
  * @property {string} [imageQuality]
  * @property {Object<string, string>} [integrationScopes] - The scope picked per integration.
+ * @property {Object<string, Object>} [integrationSearches] - The search attached per
+ *   integration, which its tools search inside (`integrations/ifinder/chatSearch.js`);
+ *   an empty map removes the chat's.
  * @property {string} [language] - The language the sender works in; the
  *   platform's default language when left out.
  * @property {string|null} [clientTimezone] - The sender's IANA time zone, handed to the
@@ -844,7 +847,32 @@ async function resolveVariablesAndScopes(draft) {
       details: { integrationId: scopeResolution.integrationId }
     });
   }
-  draft.integrationScopes = scopeResolution.scopes;
+  // The search attached to the chat (an iFinder search's query, filters and
+  // profile): its integration's tools search only inside it, so its profile
+  // is the chat's scope for that integration.
+  const searchResolution = chatApp
+    ? await resolveChatSearches({
+        requested: settings.integrationSearches,
+        user: draft.user,
+        app: chatApp,
+        model: findByIdCaseInsensitive(
+          configCache.getModels()?.data || [],
+          settings.modelId || chatApp.preferredModel
+        )
+      })
+    : { ok: true, searches: {}, scopes: {} };
+  if (!searchResolution.ok) {
+    return refused(
+      searchResolution.code === 'INVALID_INTEGRATION_SCOPE' ? 400 : 403,
+      searchResolution.message,
+      {
+        code: searchResolution.code,
+        details: { integrationId: searchResolution.integrationId }
+      }
+    );
+  }
+  draft.integrationScopes = { ...scopeResolution.scopes, ...searchResolution.scopes };
+  draft.integrationSearches = searchResolution.searches;
   return null;
 }
 
@@ -1074,7 +1102,12 @@ function describePersistence(draft) {
       websearchEnabled: settings.websearchEnabled,
       imageAspectRatio: settings.imageAspectRatio,
       imageQuality: settings.imageQuality,
-      integrationScopes: draft.integrationScopes
+      integrationScopes: draft.integrationScopes,
+      // Only when the turn or the chat named searches: an empty map is how
+      // a removed search is stored.
+      ...(settings.integrationSearches !== undefined
+        ? { integrationSearches: draft.integrationSearches }
+        : {})
     })
   };
   return null;
@@ -1177,6 +1210,7 @@ function preparedTurnOf(draft) {
       attachedProjectIds: chatProjects.attachedIds,
       ...(projectTest ? { testProjectId: projectTest.projectId } : {}),
       integrationScopes: draft.integrationScopes,
+      integrationSearches: draft.integrationSearches,
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp
