@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 
 const CHIP =
-  'flex min-w-0 shrink items-center gap-1 rounded-full bg-indigo-50 py-1 pl-2 pr-1 text-xs font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300';
+  'flex min-w-0 shrink items-center gap-1 rounded-full bg-primary-subtle py-1 pl-2 pr-1 text-xs font-medium text-primary-fg';
 
 /**
  * The name a chip shows for a search: the name the user gave it, else its words, else the
@@ -59,7 +59,7 @@ export default function AttachedSearchChips({ searches = [], onRemove, disabled 
                 onClick={() => onRemove(search.integrationId)}
                 disabled={disabled}
                 aria-label={t('ifinderBrowser.chatAttach.removeSearch', { name: label })}
-                className="ml-0.5 rounded-full p-0.5 hover:bg-indigo-100 disabled:opacity-50 dark:hover:bg-indigo-900/60"
+                className="ml-0.5 rounded-full p-0.5 hover:bg-primary-subtle-strong disabled:opacity-50"
               >
                 <Icon name="x" size="xs" aria-hidden="true" />
               </button>
