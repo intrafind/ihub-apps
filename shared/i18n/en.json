@@ -865,7 +865,8 @@
       "closeLogin": "Close login dialog",
       "usage": "Usage",
       "integrations": "Integrations",
-      "help": "Help"
+      "help": "Help",
+      "changePassword": "Change password"
     },
     "userMenu": "User menu"
   },
@@ -2540,7 +2541,9 @@
         "lockout": "Lock accounts after repeated failed sign-ins",
         "lockoutHelp": "While an account is locked, sign-in is refused without checking the password",
         "lockoutMaxAttempts": "Failed Sign-ins Before Lockout",
-        "lockoutDuration": "Lockout Duration (minutes)"
+        "lockoutDuration": "Lockout Duration (minutes)",
+        "allowPasswordChange": "Users can change their own password",
+        "allowPasswordChangeHelp": "Adds \"Change password\" to the user menu. Users must enter their current password. A change signs them out on all other devices."
       },
       "sessionTimeout": "Session Timeout (minutes)",
       "ntlm": {
@@ -14428,7 +14431,12 @@
     "DELEGATION_DEPTH_EXCEEDED": "A sub-agent cannot start a sub-agent of its own.",
     "DELEGATION_LIMIT_REACHED": "No more sub-agents can start now. The answer goes on without one.",
     "DELEGATION_FILE_NOT_ALLOWED": "A sub-agent was not started: you cannot read one of the files it was given.",
-    "DELEGATION_BRIEF_REJECTED": "A sub-agent was not started: its task was too short or repeated an earlier one."
+    "DELEGATION_BRIEF_REJECTED": "A sub-agent was not started: its task was too short or repeated an earlier one.",
+    "PASSWORD_CHANGE_DISABLED": "Changing your password is not enabled for your account. Ask your administrator.",
+    "CURRENT_PASSWORD_INVALID": "The current password is not correct.",
+    "PASSWORD_TOO_SHORT": "The new password must have at least {{minLength}} characters.",
+    "PASSWORD_TOO_LONG": "The password can have at most {{maxLength}} characters.",
+    "PASSWORD_UNCHANGED": "The new password must be different from the current one."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -15342,5 +15350,19 @@
     },
     "started": "Running it again. The new answer follows in this chat.",
     "notOwner": "Only the person this run belongs to can choose what happens next."
+  },
+  "passwordChange": {
+    "title": "Change password",
+    "subtitle": "Choose a new password for your account. You stay signed in here and are signed out on all other devices.",
+    "unavailable": "You cannot change your password here. Ask your administrator.",
+    "current": "Current password",
+    "new": "New password",
+    "hint": "At least {{minLength}} characters.",
+    "confirm": "Repeat new password",
+    "mismatch": "The two new passwords are not the same.",
+    "failed": "Could not change your password.",
+    "done": "Your password was changed. You were signed out on all other devices.",
+    "saving": "Changing…",
+    "submit": "Change password"
   }
 }
