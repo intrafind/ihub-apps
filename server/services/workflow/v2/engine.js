@@ -618,6 +618,8 @@ export class WorkflowEngineV2 {
         error: error?.code || error?.message
       });
       await this.stateManager.update(executionId, { job: false });
+      // The run goes on in this process, still for the person who started it
+      this._actFor(executionId, user);
       void this._schedule(executionId);
       return this.stateManager.get(executionId);
     }

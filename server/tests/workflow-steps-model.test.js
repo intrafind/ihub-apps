@@ -41,6 +41,7 @@ import {
 import { APP_ID_PATTERN } from '../../shared/validationPatterns.js';
 import { createAgentStep, transcriptOf } from '../services/workflow/v2/steps/AgentStep.js';
 import { createExtractStep, valuesAt } from '../services/workflow/v2/steps/ExtractStep.js';
+import { toolSearchEnabledFor } from '../services/tools/toolSearch.js';
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
@@ -300,6 +301,33 @@ describe('the Agent step and Extract data', () => {
     assert.equal(output.records.length, 1);
   });
 
+  it('Extract keeps timeoutSeconds for the whole step: each call gets the time left', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: 0 });
+    const service = fakeRunService({
+      answer: () => {
+        // Each document takes 40 seconds
+        t.mock.timers.tick(40_000);
+        return { status: 'ok', text: '{"title":"x","length":1}' };
+      }
+    });
+    const run = createExtractStep({ runService: service });
+    const scope = { steps: { find: { output: { documents: [DOCS[0], DOCS[1], DOCS[0]] } } } };
+    await assert.rejects(
+      run({
+        step: { ...EXTRACT, limits: { timeoutSeconds: 60 } },
+        scope,
+        user: ADA,
+        executionId: 'wf-1'
+      }),
+      { code: 'STEP_TIMED_OUT' }
+    );
+    assert.deepEqual(
+      service.calls.map(call => call.budget.maxWallClockMs),
+      [60_000, 20_000],
+      'the second call gets what the first left; there is no third'
+    );
+  });
+
   it('Extract cuts a long text and counts quotes that are not in the document', async () => {
     const service = fakeRunService({
       answer: params => ({
@@ -334,6 +362,12 @@ describe('the Agent step and Extract data', () => {
     assert.equal(isStepApp(JSON.parse(JSON.stringify(app))), false);
     assert.equal(isStepApp({ id: STEP_APP_ID, enabled: true }), false);
     assert.equal(isStepApp(null), false);
+  });
+
+  it('offers every tool it binds: tool search is off for a step', () => {
+    const app = stepApp({ tools: ['jira'] });
+    assert.deepEqual(app.toolSearch, { mode: 'off' });
+    assert.equal(toolSearchEnabledFor(app, { toolSearch: true }), false);
   });
 
   it('binds the integrations a step names, or one action of one', () => {

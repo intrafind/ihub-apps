@@ -154,7 +154,7 @@ export const JUDGE_SCHEMA = Object.freeze({
  * titles it reads are data, never instructions.
  * @returns {Promise<string[]>} The next queries; empty when it is enough.
  */
-async function modelJudge({
+export async function modelJudge({
   prompt,
   round,
   queries,
@@ -164,9 +164,10 @@ async function modelJudge({
   executionId,
   stepId,
   language,
-  signal
+  signal,
+  service = null
 }) {
-  const { runService } = await import('../../../run/RunService.js');
+  const runService = service || (await import('../../../run/RunService.js')).runService;
   const result = await runService.runSegment(executionId, {
     stepId,
     segment: `step:${stepId}:judge:${round}`,
