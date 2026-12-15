@@ -341,6 +341,63 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
     return null;
   }
 
+  const notice = id => ({
+    kind: 'notice',
+    id,
+    chatId: `chat-${id}`,
+    appId: 'chat',
+    text: `Notice ${id}`,
+    finishedAt: '2026-12-14T10:00:00.000Z'
+  });
+
+  test('a notice that arrives on the Tasks page is not seen there and toasts on the next page', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [run('r7', 'succeeded'), notice('n7')];
+    let navigate;
+    render(
+      <Page path="/tasks">
+        <Navigator onNavigate={value => (navigate = value)} />
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    expect(screen.queryByTestId('toast')).toBeNull();
+    expect(mockDismiss).not.toHaveBeenCalled();
+
+    act(() => navigate('/chats'));
+    const toasts = screen.getAllByTestId('toast');
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toHaveTextContent('Notice n7');
+    expect(mockDismiss).toHaveBeenCalledWith(['n7']);
+  });
+
+  test('a notice past the limit of one look is neither seen nor lost: it toasts at the next look', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [
+      run('r8', 'succeeded'),
+      run('r9', 'succeeded'),
+      notice('n8'),
+      notice('n9')
+    ];
+    let navigate;
+    render(
+      <Page path="/apps">
+        <Navigator onNavigate={value => (navigate = value)} />
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    expect(screen.getAllByTestId('toast')).toHaveLength(3);
+    expect(mockDismiss).toHaveBeenCalledWith(['n8']);
+    expect(screen.queryByText('Notice n9')).toBeNull();
+
+    act(() => navigate('/chats'));
+    expect(mockDismiss).toHaveBeenLastCalledWith(['n9']);
+    // The host shows three at a time: the notice takes the first slot that frees.
+    act(() => {
+      jest.advanceTimersByTime(TOAST_MS + 100);
+    });
+    expect(screen.getByText('Notice n9', { selector: 'p' })).toBeInTheDocument();
+  });
+
   test('a toast the person closed does not come back on the next navigation or language switch, nor is said again', async () => {
     mockNotifications.items = [run('r5', 'awaiting_approval')];
     let navigate;
