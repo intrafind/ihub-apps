@@ -389,9 +389,9 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
 
 **Learn more:** [Projects](../../projects.md)
 
-## HTTPS with a PFX certificate file
+## Server: HTTPS with a PFX certificate file
 
-**For:** operators · **Available:** when you set `SSL_PFX`
+**For:** operators · **Available:** off by default
 
 iHub can now serve HTTPS straight from a PFX file (`.pfx` / `.p12`), the format Windows uses to
 export certificates. You no longer need OpenSSL to convert it to PEM files first.
