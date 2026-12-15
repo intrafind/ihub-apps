@@ -197,6 +197,19 @@ describe('workflow execution routes', () => {
     expect(engine.resumeFromTerminated).toHaveBeenCalledTimes(1);
   });
 
+  it('answers a restart of a run whose definition is gone with WORKFLOW_DEFINITION_MISSING', async () => {
+    executions.set('run1', { executionId: 'run1', userId: 'ada', status: 'failed' });
+    engine.getState.mockResolvedValue({ executionId: 'run1', status: 'failed', data: {} });
+    engine.resumeFromTerminated.mockRejectedValue(
+      Object.assign(new Error('The definition of execution run1 is missing'), {
+        code: 'WORKFLOW_DEFINITION_MISSING'
+      })
+    );
+    const res = await request(app).post('/api/workflows/executions/run1/_restart').expect(409);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.body.code).toBe('WORKFLOW_DEFINITION_MISSING');
+  });
+
   it('answers an archive request without a boolean with BAD_REQUEST', async () => {
     const res = await request(app)
       .patch('/api/workflows/executions/run1')

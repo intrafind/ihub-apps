@@ -477,6 +477,7 @@ export class WorkflowEngineV2 {
       currentNodes: []
     });
     await this.stateManager.checkpoint(executionId, 'workflow_cancelled');
+    this.definitions.forget(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
     this._emit('workflow.cancelled', { executionId, reason });
     return this.stateManager.get(executionId);
@@ -726,6 +727,7 @@ export class WorkflowEngineV2 {
     }
     await this.stateManager.update(executionId, updates);
     await this.stateManager.checkpoint(executionId, 'workflow_failed');
+    this.definitions.forget(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution failed on the new engine', {
       component: COMPONENT,
@@ -766,6 +768,7 @@ export class WorkflowEngineV2 {
       results
     });
     await this.stateManager.checkpoint(executionId, 'workflow_complete');
+    this.definitions.forget(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, { currentNode: null });
     logger.info('Workflow execution completed on the new engine', {
       component: COMPONENT,

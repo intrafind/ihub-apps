@@ -1266,6 +1266,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         if (error.code === 'EXECUTION_NOT_FOUND') {
           throw new ServiceError('NOT_FOUND', 'Execution not found', { cause: error });
         }
+        if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
+          throw new ServiceError('WORKFLOW_DEFINITION_MISSING', error.message, { cause: error });
+        }
         if (
           error.code === 'INVALID_STATE_FOR_RESUME' ||
           error.code === 'WORKFLOW_NOT_AVAILABLE' ||

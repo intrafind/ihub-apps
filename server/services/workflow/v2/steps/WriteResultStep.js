@@ -24,7 +24,7 @@ export async function runWriteResultStep({ step, scope }) {
   for (const [name, reference] of Object.entries(step.variables || {})) {
     variables[name] = resolveReference(reference, scope);
   }
-  const text = renderTemplate(step.template, variables);
+  const text = renderTemplate(step.template, variables, { opaqueValues: true });
   return {
     output: {
       artifact: { name: step.name, text, bytes: Buffer.byteLength(text, 'utf8') }

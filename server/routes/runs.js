@@ -628,7 +628,7 @@ export default function registerRunRoutes(app, deps = {}) {
     const definitions = deps.workflowDefinitions || getDefinitionStore();
     let record;
     try {
-      record = await definitions.get(runId);
+      record = await definitions.get(runId, { cache: false });
     } catch (error) {
       if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
         throw new ServiceError(

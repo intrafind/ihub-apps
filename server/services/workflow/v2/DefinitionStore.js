@@ -88,7 +88,11 @@ export class DefinitionStore {
    */
   constructor({ documents } = {}) {
     this._documents = documents || (() => getStorage()?.documents);
-    /** The records of executions this process ran or read. @type {Map<string, Object>} */
+    /**
+     * The records of the executions this process is running. An entry is
+     * dropped when the run ends; reads with `{ cache: false }` never add one.
+     * @type {Map<string, Object>}
+     */
     this._cache = new Map();
   }
 
@@ -160,16 +164,19 @@ export class DefinitionStore {
    * The definition record of an execution.
    *
    * @param {string} executionId
+   * @param {Object} [options]
+   * @param {boolean} [options.cache=true] - Keep the record for later reads.
+   *   A read for a page passes false, so the cache holds only running executions.
    * @returns {Promise<Object>} A copy of the record.
    * @throws {Error} `WORKFLOW_DEFINITION_MISSING` when the execution has none.
    */
-  async get(executionId) {
+  async get(executionId, { cache = true } = {}) {
     this._assertId(executionId);
     let record = this._cache.get(executionId);
     if (!record) {
       const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
       record = doc?.data && doc.data.v === 1 ? doc.data : null;
-      if (record) this._cache.set(executionId, record);
+      if (record && cache) this._cache.set(executionId, record);
     }
     if (!record) {
       throw codedError(
@@ -181,8 +188,8 @@ export class DefinitionStore {
   }
 
   /**
-   * Forget the cached record, so the next read goes to storage (a worker that
-   * does not own the execution any more).
+   * Forget the cached record, so the next read goes to storage: the run ended,
+   * or a worker does not own the execution any more.
    *
    * @param {string} executionId
    */
