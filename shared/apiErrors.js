@@ -541,6 +541,20 @@ export const USER_APP_ERROR_CODES = Object.freeze({
   USER_APP_ACCESS_CHANGED: 403
 });
 
+/** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
+export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
+  /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
+  PASSWORD_CHANGE_DISABLED: 403,
+  /** The current password typed does not match. Not 401: the session itself is fine. */
+  CURRENT_PASSWORD_INVALID: 400,
+  /** Shorter than `details.minLength`. */
+  PASSWORD_TOO_SHORT: 400,
+  /** Longer than `details.maxLength`. */
+  PASSWORD_TOO_LONG: 400,
+  /** The new password is the current one. */
+  PASSWORD_UNCHANGED: 400
+});
+
 /** Codes of the sign-in for iHub in a frame of another site (`server/routes/embedAuth.js`). */
 export const EMBED_AUTH_ERROR_CODES = Object.freeze({
   /** No host origin is allowed in `embedAuth.allowedHostOrigins`, so the feature is off. */
@@ -568,6 +582,7 @@ export const DELEGATION_ERROR_CODES = Object.freeze({
 export const API_ERROR_CODES = Object.freeze({
   ...DELEGATION_ERROR_CODES,
   ...EMBED_AUTH_ERROR_CODES,
+  ...PASSWORD_CHANGE_ERROR_CODES,
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,

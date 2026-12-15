@@ -9,18 +9,22 @@ import {
   equalsIgnoreCase,
   hashPasswordWithUserId,
   loadUsers,
-  saveUsers
+  saveUsers,
+  updateUsersFile
 } from '../utils/userManager.js';
 import configCache from '../configCache.js';
 import { ensureFirstUserIsAdmin } from '../utils/adminRescue.js';
 import { localUsersFile } from '../utils/contentsPath.js';
 import {
   LoginLockedError,
+  clearFailedLogins,
   lockoutKey,
   reserveLoginAttempt,
   resolveLockoutConfig,
   settleLoginAttempt
 } from '../utils/loginLockout.js';
+import { recordSessionGeneration } from '../utils/localSessionGeneration.js';
+import { ServiceError } from '../utils/ServiceError.js';
 
 const DUMMY_USER_ID = 'nonexistent-user';
 const DUMMY_PASSWORD_HASH = '$2a$12$n6wyln4ERyOHBD6UAx2fAOkt0F7nX0x6X2ZiYAbBVvK7i7diOaJjG';
@@ -138,6 +142,18 @@ export async function loginUser(username, password, localAuthConfig) {
     if (reservation) await settleLoginAttempt(key, lockout, signedIn, reservation.shared);
   }
 
+  return issueLocalSession(user, localAuthConfig);
+}
+
+/**
+ * A new session for a local user: the user as the client sees it and a signed
+ * token for the `authToken` cookie.
+ *
+ * @param {Object} user - The user's record in users.json
+ * @param {Object} localAuthConfig - `platform.localAuth`
+ * @returns {Promise<{user: Object, token: string, expiresIn: number}>}
+ */
+export async function issueLocalSession(user, localAuthConfig) {
   // Create user response object (without sensitive information)
   let userResponse = {
     id: user.id,
@@ -159,11 +175,13 @@ export async function loginUser(username, password, localAuthConfig) {
   const usersFilePath = localUsersFile(localAuthConfig);
   userResponse = await ensureFirstUserIsAdmin(userResponse, 'local', usersFilePath);
 
-  // Create JWT token using centralized token service
+  // Create JWT token using centralized token service. The session generation
+  // ends this session when the user changes their password elsewhere.
   const sessionTimeoutMinutes = localAuthConfig.sessionTimeoutMinutes || 480;
   const { token, expiresIn: sessionTimeoutSeconds } = generateJwt(userResponse, {
     authMode: 'local',
-    expiresInMinutes: sessionTimeoutMinutes
+    expiresInMinutes: sessionTimeoutMinutes,
+    additionalClaims: { sessionGeneration: recordSessionGeneration(user) }
   });
 
   return {
@@ -171,6 +189,146 @@ export async function loginUser(username, password, localAuthConfig) {
     token: token,
     expiresIn: sessionTimeoutSeconds
   };
+}
+
+/** Shortest password a local user may choose; the admin user editor asks the same. */
+export const MIN_PASSWORD_LENGTH = 6;
+/** Longest password accepted, as at sign-in. */
+export const MAX_PASSWORD_LENGTH = 1024;
+
+/**
+ * Whether local users may change their own password (`localAuth.allowPasswordChange`).
+ * Off unless the admin turned it on.
+ *
+ * @param {Object} [localAuthConfig] - `platform.localAuth`
+ * @returns {boolean}
+ */
+export function isPasswordChangeAllowed(localAuthConfig) {
+  return localAuthConfig?.enabled === true && localAuthConfig.allowPasswordChange === true;
+}
+
+/**
+ * Change a local user's own password.
+ *
+ * The current password is checked like a sign-in: a wrong one counts towards
+ * the account lockout (`localAuth.lockout`), so a session left open cannot be
+ * used to guess the password. The new password ends every other session of
+ * the user (see utils/localSessionGeneration.js), the one that made the change
+ * included: give it a new one with {@link renewLocalSession}.
+ *
+ * @param {string} userId - The signed-in user's id
+ * @param {unknown} currentPassword - As typed
+ * @param {unknown} newPassword - As typed
+ * @param {Object} localAuthConfig - `platform.localAuth`
+ * @returns {Promise<void>}
+ * @throws {ServiceError} `CURRENT_PASSWORD_INVALID`, `PASSWORD_TOO_SHORT`,
+ *   `PASSWORD_TOO_LONG`, `PASSWORD_UNCHANGED`, `BAD_REQUEST`, `FORBIDDEN`, `CONFLICT`
+ * @throws {LoginLockedError} While the account is locked after repeated failures
+ */
+export async function changeOwnPassword(userId, currentPassword, newPassword, localAuthConfig) {
+  if (typeof currentPassword !== 'string' || currentPassword.length === 0) {
+    throw new ServiceError('BAD_REQUEST', 'currentPassword is required');
+  }
+  if (typeof newPassword !== 'string' || newPassword.length === 0) {
+    throw new ServiceError('BAD_REQUEST', 'newPassword is required');
+  }
+  if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new ServiceError(
+      'PASSWORD_TOO_SHORT',
+      `The new password must be at least ${MIN_PASSWORD_LENGTH} characters long`,
+      { details: { minLength: MIN_PASSWORD_LENGTH } }
+    );
+  }
+  if (newPassword.length > MAX_PASSWORD_LENGTH || currentPassword.length > MAX_PASSWORD_LENGTH) {
+    throw new ServiceError(
+      'PASSWORD_TOO_LONG',
+      `A password can be at most ${MAX_PASSWORD_LENGTH} characters long`,
+      { details: { maxLength: MAX_PASSWORD_LENGTH } }
+    );
+  }
+  if (newPassword === currentPassword) {
+    throw new ServiceError(
+      'PASSWORD_UNCHANGED',
+      'The new password must differ from the current one'
+    );
+  }
+
+  const usersFilePath = localUsersFile(localAuthConfig);
+  const users = loadUsers(usersFilePath).users || {};
+  const user = Object.hasOwn(users, userId) ? users[userId] : undefined;
+  // Only an active local account with a password of its own: an OIDC or LDAP
+  // user recorded in users.json has none to change here.
+  if (!user?.passwordHash || user.active === false) {
+    throw new ServiceError('FORBIDDEN', 'This account has no password that can be changed here');
+  }
+
+  const lockout = resolveLockoutConfig(localAuthConfig);
+  const key = lockoutKey(user);
+  let reservation = null;
+  if (lockout.enabled) {
+    reservation = await reserveLoginAttempt(key, lockout);
+    if (reservation.waitMs > 0) throw new LoginLockedError(Math.ceil(reservation.waitMs / 1000));
+  }
+  let valid = false;
+  try {
+    valid = await verifyPasswordWithUserId(currentPassword, user.id, user.passwordHash);
+  } finally {
+    if (reservation) await settleLoginAttempt(key, lockout, valid, reservation.shared);
+  }
+  if (!valid) {
+    throw new ServiceError('CURRENT_PASSWORD_INVALID', 'The current password is not correct');
+  }
+  // Equal in effect, not only in text: bcrypt reads the first 72 bytes, so a
+  // longer password that differs only after them would leave the old one valid.
+  if (await verifyPasswordWithUserId(newPassword, user.id, user.passwordHash)) {
+    throw new ServiceError(
+      'PASSWORD_UNCHANGED',
+      'The new password must differ from the current one'
+    );
+  }
+
+  // Hashed before the write (slow); the salt is the user id.
+  const newPasswordHash = await hashPasswordWithUserId(newPassword, user.id);
+  let updated = false;
+  let changedMeanwhile = false;
+  await updateUsersFile(usersFilePath, usersConfig => {
+    const target = Object.hasOwn(usersConfig.users, userId) ? usersConfig.users[userId] : null;
+    // The password was checked against what was read above: if an admin set a
+    // new one (or removed the account) in between, the check no longer holds.
+    if (!target || target.passwordHash !== user.passwordHash || target.active === false) {
+      changedMeanwhile = true;
+      return false;
+    }
+    changedMeanwhile = false;
+    target.passwordHash = newPasswordHash;
+    target.sessionGeneration = recordSessionGeneration(target) + 1;
+    target.updatedAt = new Date().toISOString();
+    updated = true;
+    return true;
+  });
+  if (changedMeanwhile || !updated) {
+    throw new ServiceError('CONFLICT', 'The account was changed in the meantime. Try again.');
+  }
+
+  await clearFailedLogins(key);
+}
+
+/**
+ * A new session for a local user, from their record as stored now: after a
+ * password change, whose new session generation ended the one they had.
+ *
+ * @param {string} userId - The user's id
+ * @param {Object} localAuthConfig - `platform.localAuth`
+ * @returns {Promise<{user: Object, token: string, expiresIn: number}>}
+ * @throws {ServiceError} `FORBIDDEN` when the account is gone or disabled
+ */
+export async function renewLocalSession(userId, localAuthConfig) {
+  const users = loadUsers(localUsersFile(localAuthConfig)).users || {};
+  const user = Object.hasOwn(users, userId) ? users[userId] : undefined;
+  if (!user || user.active === false) {
+    throw new ServiceError('FORBIDDEN', 'The account is no longer available');
+  }
+  return issueLocalSession(user, localAuthConfig);
 }
 
 /**
