@@ -280,6 +280,31 @@ describe('a person’s execution runs as a job', () => {
     assert.ok(ops.indexOf('flush') < ops.indexOf('tool/result'));
   });
 
+  it('a stored state that cannot be read fails the job; the run is not cancelled', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const repository = a.engine.stateManager.repository;
+    const read = repository.read.bind(repository);
+    repository.read = async (executionId, options) => {
+      if (executionId === id && options?.strict) {
+        repository.read = read;
+        throw new Error('storage unreachable');
+      }
+      return read(executionId, options);
+    };
+    await a.engine.start(WRITING, { topic: 'Unreadable' }, { user: USER, executionId: id });
+    await until(
+      async () => (await a.executor.store.read(id))?.state === 'failed',
+      'the job to fail'
+    );
+    await until(
+      async () => (await storedState(id))?.status === WorkflowStatus.FAILED,
+      'the run to fail'
+    );
+    assert.deepEqual(w.calls, []);
+  });
+
   it('an execution of a trigger runs in process, without a job', async () => {
     const w = world();
     const a = workerOf(A, w);
