@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { ERROR_TEXT_CLASS } from './toneClasses';
@@ -22,7 +22,7 @@ import { noticeKindOf, noticeTitleOf } from '../errorStates';
  * @returns {JSX.Element}
  */
 export function FacetCheckbox({ value, checked, onChange }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const counted = typeof value.count === 'number';
   return (
     <li>
@@ -94,7 +94,7 @@ export default function IFinderFacetValues({
   onToggle,
   onShowLess
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const announce = useAnnounce();
   const inputId = useId();
   const inputRef = useRef(null);

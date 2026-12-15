@@ -123,6 +123,7 @@ export function turnRequestOf(req) {
     imageAspectRatio: req.body.imageAspectRatio,
     imageQuality: req.body.imageQuality,
     integrationScopes: req.body.integrationScopes,
+    integrationSearches: req.body.integrationSearches,
     language: req.body.language || req.headers['accept-language']?.split(',')[0],
     // The chat POST carries no time zone.
     clientTimezone: null,
@@ -340,6 +341,17 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
    *             integration offers the user; it binds the integration's tools,
    *             whatever the model asks for. Left out, the chat's stored scopes
    *             apply.
+   *         integrationSearches:
+   *           type: object
+   *           additionalProperties:
+   *             type: object
+   *           description: |
+   *             The search attached per integration, which its tools search
+   *             inside, e.g. `{ "ifinder": { "name": "iFinder search, 1 filter",
+   *             "query": "rahmenvertrag", "searchProfile": "contracts",
+   *             "filters": [{ "facet": "application.keyword", "values": ["PDF"] }] } }`.
+   *             The search's profile becomes the integration's scope. `{}`
+   *             removes the chat's search; left out, the chat's stored one applies.
    *         imageAspectRatio:
    *           type: string
    *           description: Aspect ratio for image generation (e.g. "16:9")

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
@@ -80,7 +80,7 @@ function FacetGroup({
  * @returns {JSX.Element}
  */
 function ExcludeSwitch({ facetLabel, exclude, onChange }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const radioNameId = useId();
   const options = [
     { exclude: false, label: t('ifinderBrowser.facets.mode.include') },
@@ -132,7 +132,7 @@ function ExcludeSwitch({ facetLabel, exclude, onChange }) {
  * @param {Array<{value: string, label: string}>} props.chosen - The group's ticked values.
  */
 function TermsFacet({ facet, block, filters, chosen, isChecked, onToggle, valuesContext }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const [expanded, setExpanded] = useState(false);
   const showMoreRef = useRef(null);
   const focusShowMoreRef = useRef(false);
@@ -210,7 +210,7 @@ function TermsFacet({ facet, block, filters, chosen, isChecked, onToggle, values
  * @returns {JSX.Element}
  */
 function TreeFacet({ facet, tree, selectedNode, onSelect, open, focusLostRef, onFocusLost }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const captionId = useId();
   const bodyRef = useRef(null);
   const { activate, deactivate } = tree;
@@ -254,7 +254,7 @@ function TreeFacet({ facet, tree, selectedNode, onSelect, open, focusLostRef, on
  * into a range are left out.
  */
 function DateFacet({ facet, preset, onPreset }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const radioNameId = useId();
   const presets = (facet.presets ?? []).filter(isKnownDatePreset);
   const options = [{ id: null, label: t('ifinderBrowser.facets.date.any') }].concat(
@@ -336,7 +336,7 @@ export default function IFinderFacetPanel({
   folder = null,
   titleRef
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const announce = useAnnounce();
   const headingId = useId();
   const ownHeadingRef = useRef(null);

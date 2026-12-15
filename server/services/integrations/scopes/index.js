@@ -139,6 +139,44 @@ export async function resolveChatScopes({ requested, user, app, model, language,
 }
 
 /**
+ * The searches attached to a chat, checked against what each integration
+ * offers the user: a search the integration narrows its tools to (an iFinder
+ * search's query, filters and profile, `ifinder/chatSearch.js`).
+ *
+ * Only integrations the app uses and that take a search
+ * (`provider.validateSearch`) are looked at; anything else is dropped. An
+ * integration without a search, or with an empty entry, is left out. A search
+ * the user may not use refuses the turn, as a scope does.
+ *
+ * @param {Object} params
+ * @param {unknown} params.requested - `{ [integrationId]: search }` from the
+ *   request body, or the chat's stored settings
+ * @param {Object} params.user
+ * @param {Object} params.app
+ * @param {Object} [params.model]
+ * @param {AbortSignal} [params.signal]
+ * @returns {Promise<{ ok: true, searches: Object<string, Object>, scopes: Object<string, string> } |
+ *   { ok: false, integrationId: string, code: string, message: string }>} `scopes`
+ *   holds the scope each search fixes for its integration.
+ */
+export async function resolveChatSearches({ requested, user, app, model, signal }) {
+  const asked =
+    requested && typeof requested === 'object' && !Array.isArray(requested) ? requested : {};
+  const searches = {};
+  const scopes = {};
+  for (const provider of applicableScopeProviders({ app, model, user })) {
+    if (typeof provider.validateSearch !== 'function') continue;
+    const search = Object.hasOwn(asked, provider.id) ? asked[provider.id] : null;
+    if (!search || (typeof search === 'object' && Object.keys(search).length === 0)) continue;
+    const result = await provider.validateSearch({ search, user, app, model, signal });
+    if (!result.ok) return { ...result, integrationId: provider.id };
+    searches[provider.id] = result.search;
+    scopes[provider.id] = result.scopeId;
+  }
+  return { ok: true, searches, scopes };
+}
+
+/**
  * The scopes a workflow node binds its tool calls to (#3057), checked against
  * what each integration offers the user running it.
  *
