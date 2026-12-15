@@ -213,14 +213,14 @@ export function isPasswordChangeAllowed(localAuthConfig) {
  * The current password is checked like a sign-in: a wrong one counts towards
  * the account lockout (`localAuth.lockout`), so a session left open cannot be
  * used to guess the password. The new password ends every other session of
- * the user (see utils/localSessionGeneration.js); the caller gets a new
- * session for the one that made the change.
+ * the user (see utils/localSessionGeneration.js), the one that made the change
+ * included: give it a new one with {@link renewLocalSession}.
  *
  * @param {string} userId - The signed-in user's id
  * @param {unknown} currentPassword - As typed
  * @param {unknown} newPassword - As typed
  * @param {Object} localAuthConfig - `platform.localAuth`
- * @returns {Promise<{user: Object, token: string, expiresIn: number}>} The new session
+ * @returns {Promise<void>}
  * @throws {ServiceError} `CURRENT_PASSWORD_INVALID`, `PASSWORD_TOO_SHORT`,
  *   `PASSWORD_TOO_LONG`, `PASSWORD_UNCHANGED`, `BAD_REQUEST`, `FORBIDDEN`, `CONFLICT`
  * @throws {LoginLockedError} While the account is locked after repeated failures
@@ -281,7 +281,7 @@ export async function changeOwnPassword(userId, currentPassword, newPassword, lo
 
   // Hashed before the write (slow); the salt is the user id.
   const newPasswordHash = await hashPasswordWithUserId(newPassword, user.id);
-  let updated;
+  let updated = false;
   let changedMeanwhile = false;
   await updateUsersFile(usersFilePath, usersConfig => {
     const target = Object.hasOwn(usersConfig.users, userId) ? usersConfig.users[userId] : null;
@@ -295,7 +295,7 @@ export async function changeOwnPassword(userId, currentPassword, newPassword, lo
     target.passwordHash = newPasswordHash;
     target.sessionGeneration = recordSessionGeneration(target) + 1;
     target.updatedAt = new Date().toISOString();
-    updated = { ...target };
+    updated = true;
     return true;
   });
   if (changedMeanwhile || !updated) {
@@ -303,7 +303,24 @@ export async function changeOwnPassword(userId, currentPassword, newPassword, lo
   }
 
   await clearFailedLogins(key);
-  return issueLocalSession(updated, localAuthConfig);
+}
+
+/**
+ * A new session for a local user, from their record as stored now: after a
+ * password change, whose new session generation ended the one they had.
+ *
+ * @param {string} userId - The user's id
+ * @param {Object} localAuthConfig - `platform.localAuth`
+ * @returns {Promise<{user: Object, token: string, expiresIn: number}>}
+ * @throws {ServiceError} `FORBIDDEN` when the account is gone or disabled
+ */
+export async function renewLocalSession(userId, localAuthConfig) {
+  const users = loadUsers(localUsersFile(localAuthConfig)).users || {};
+  const user = Object.hasOwn(users, userId) ? users[userId] : undefined;
+  if (!user || user.active === false) {
+    throw new ServiceError('FORBIDDEN', 'The account is no longer available');
+  }
+  return issueLocalSession(user, localAuthConfig);
 }
 
 /**
