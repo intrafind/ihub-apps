@@ -1,5 +1,18 @@
 # Features — Unreleased
 
+## Make a Skill Available in All Apps
+
+**For:** admins · **Available:** with skills switched on
+
+You can now add a skill to every app at once, instead of listing it in each app. Open the skill in
+**Admin → Skills**, go to **Configuration** and check **Available in all apps**.
+
+- Every app that has skills switched on offers the skill, also apps added later.
+- Apps with skills switched off do not get it.
+- The skill's group access still decides who can use it.
+
+**Learn more:** [Skills → Admin](../../skills.md#admin)
+
 ## Chats Delegate Work to Sub-Agents (Preview)
 
 **For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**

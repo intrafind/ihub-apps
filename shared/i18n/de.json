@@ -7936,6 +7936,8 @@
         "minVersion": "Min.",
         "maxVersion": "Max.",
         "customDescription": "Eigene Beschreibung",
+        "availableInAllApps": "In allen Apps verfügbar",
+        "availableInAllAppsHelp": "Jede App, in der Skills eingeschaltet sind, bietet diesen Skill an, auch wenn die App ihn nicht auflistet. Wer ihn nutzen kann, bestimmt weiterhin der Gruppenzugriff des Skills.",
         "customDescriptionPlaceholder": "Eigene Beschreibung eingeben, um die Standardbeschreibung zu überschreiben…"
       },
       "documentation": "Dokumentation (SKILL.md)",

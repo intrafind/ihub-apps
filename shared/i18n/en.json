@@ -7420,6 +7420,8 @@
         "minVersion": "Min",
         "maxVersion": "Max",
         "customDescription": "Custom Description",
+        "availableInAllApps": "Available in all apps",
+        "availableInAllAppsHelp": "Every app that has skills turned on offers this skill, even if the app does not list it. The skill’s group access still decides who can use it.",
         "customDescriptionPlaceholder": "Enter a custom description to override the default..."
       },
       "documentation": "Documentation (SKILL.md)",
