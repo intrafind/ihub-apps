@@ -59,8 +59,14 @@ const skillSettingsBodySchema = z
     configOverrides: z
       .object({ description: z.string().max(MAX_SKILL_DESCRIPTION_LENGTH).optional() })
       .strict()
+      .optional(),
+    // true assigns the skill to every app that turned skills on
+    availableInAllApps: z.boolean().optional()
   })
-  .strict();
+  .strict()
+  .refine(body => body.configOverrides || body.availableInAllApps !== undefined, {
+    message: 'Give configOverrides or availableInAllApps'
+  });
 
 const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
 /** What a skill zip may unpack to: a small upload can expand to gigabytes. */
@@ -411,8 +417,11 @@ export default function registerAdminSkillsRoutes(app) {
    *     summary: Change the settings of an installed skill
    *     description: |
    *       Sets the description shown for the skill (`configOverrides.description`;
-   *       an empty string removes the override). The skill's own files are not
-   *       touched. System skills cannot be changed. Answers the skill.
+   *       an empty string removes the override) and whether the skill is available
+   *       in all apps (`availableInAllApps`: assigned to every app that turned skills
+   *       on, for the users whose groups grant it). A field left out stays as it is.
+   *       The skill's own files are not touched. System skills cannot be changed.
+   *       Answers the skill.
    *     tags:
    *       - Admin - Skills
    *     parameters:
@@ -427,13 +436,14 @@ export default function registerAdminSkillsRoutes(app) {
    *         application/json:
    *           schema:
    *             type: object
-   *             required: [configOverrides]
    *             properties:
    *               configOverrides:
    *                 type: object
    *                 properties:
    *                   description:
    *                     type: string
+   *               availableInAllApps:
+   *                 type: boolean
    *     responses:
    *       200:
    *         description: The skill with its settings applied
@@ -453,7 +463,10 @@ export default function registerAdminSkillsRoutes(app) {
       const body = skillSettingsBodySchema.parse(req.body ?? {});
 
       await updateSkillOverride(skill.name, {
-        description: body.configOverrides.description ?? ''
+        ...(body.configOverrides ? { description: body.configOverrides.description ?? '' } : {}),
+        ...(body.availableInAllApps !== undefined
+          ? { availableInAllApps: body.availableInAllApps }
+          : {})
       });
       await configCache.refreshSkillsCache();
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import IFinderFacetValues, { FacetCheckbox } from './IFinderFacetValues';
@@ -73,7 +73,7 @@ export const EXCLUDE_ANNOUNCEMENT_KEYS = Object.freeze({
  * @returns {JSX.Element}
  */
 function ExcludeToggle({ pressed, label, describedBy, onToggle }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   return (
     <button
       type="button"
@@ -100,7 +100,7 @@ function ExcludeToggle({ pressed, label, describedBy, onToggle }) {
  * @returns {JSX.Element}
  */
 function ExcludedBadge() {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   return (
     <span
       data-testid="ifinder-excluded-badge"
@@ -236,7 +236,7 @@ function TermsFacet({
   onUnlistedUntick,
   valuesContext
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const [expanded, setExpanded] = useState(false);
   const showMoreRef = useRef(null);
   const focusShowMoreRef = useRef(false);
@@ -330,7 +330,7 @@ function TreeFacet({
   focusLostRef,
   onFocusLost
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const captionId = useId();
   const bodyRef = useRef(null);
   const { activate, deactivate } = tree;
@@ -391,7 +391,7 @@ const CUSTOM_RANGE = 'custom';
  * @returns {JSX.Element}
  */
 function DateFacet({ facet, filter, onPreset }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const radioNameId = useId();
   const presets = (facet.presets ?? []).filter(isKnownDatePreset);
   const preset = filter?.preset ?? null;
@@ -526,7 +526,7 @@ export default function IFinderFacetPanel({
   onAddFacet,
   onRemoveFacet
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const announce = useAnnounce();
   const headingId = useId();
   const ownHeadingRef = useRef(null);

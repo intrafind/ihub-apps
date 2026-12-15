@@ -18,9 +18,7 @@ import {
   ACTIVITY_ORIGINS,
   PENDING_MESSAGE_KINDS,
   STEER_DROP_REASONS,
-  TOOL_ROW_KINDS,
-  CHILD_RUN_STATES,
-  CHILD_END_STATES
+  TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import {
   usageSchema,
@@ -31,7 +29,9 @@ import {
   limitReachedInSchema,
   abortCauseSchema,
   placeSchema,
-  compactionKindsSchema
+  compactionKindsSchema,
+  childStartedSchema,
+  childEndedSchema
 } from './runLogEvents.js';
 import { MAX_PLACES } from '../../../../shared/run/places.js';
 import { interactionSchema, interactionAnswerSchema } from './interaction.js';
@@ -340,13 +340,7 @@ export const toolStartedData = z.object({
    * A `delegate` call: the sub-agent it starts, by the run id the call gives
    * it (`delegation/childRunIds.js`), a short title of its task and its state.
    */
-  child: z
-    .object({
-      runId: z.string(),
-      title: z.string(),
-      state: z.enum(CHILD_RUN_STATES)
-    })
-    .optional()
+  child: childStartedSchema.optional()
 });
 
 export const toolProgressData = z.object({
@@ -384,16 +378,7 @@ export const toolCompletedData = z.object({
    * the items under its "Open questions"; `refusal` the reason a call started
    * no sub-agent, with the title the chat shows for it.
    */
-  child: z
-    .object({
-      runId: z.string(),
-      title: z.string(),
-      state: z.enum(CHILD_END_STATES),
-      report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
-      openQuestions: z.number().int().nonnegative().optional(),
-      refusal: z.object({ code: z.string(), title: z.string() }).optional()
-    })
-    .optional(),
+  child: childEndedSchema.optional(),
   /**
    * The call's integration needs the caller to connect (or reconnect) first
    * (`INTEGRATION_AUTH_REQUIRED`, returned before the call ran): the chat

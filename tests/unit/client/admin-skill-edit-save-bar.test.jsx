@@ -100,7 +100,20 @@ describe('AdminSkillEditPage save bar', () => {
     });
 
     expect(mockUpdateSkill).toHaveBeenCalledWith('summarizer', {
-      configOverrides: { description: 'Custom text' }
+      configOverrides: { description: 'Custom text' },
+      availableInAllApps: false
     });
+  });
+
+  it('Save sends "Available in all apps" without turning the description into an override', async () => {
+    renderPage();
+    await openConfigTab();
+    fireEvent.click(screen.getByLabelText('Available in all apps'));
+
+    await act(async () => {
+      fireEvent.click(saveButton());
+    });
+
+    expect(mockUpdateSkill).toHaveBeenCalledWith('summarizer', { availableInAllApps: true });
   });
 });

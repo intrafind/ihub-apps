@@ -7,6 +7,11 @@ import iFinderScopes, {
   searchProfileNames
 } from '../services/integrations/scopes/iFinderScopes.js';
 import { reportToolCallPlaces } from '../services/sources/toolCallScope.js';
+import {
+  chatSearchFilters,
+  chatSearchOf,
+  withSearchFilters
+} from '../services/integrations/ifinder/chatSearch.js';
 
 /**
  * The call's params with the search profile it may search in: the chat's
@@ -22,6 +27,31 @@ async function withSearchProfile(params = {}) {
 async function resolveScopedParams(params = {}) {
   const { searchProfile, fixed } = await resolveToolSearchProfile(params);
   return { scoped: { ...params, searchProfile }, fixed: Boolean(fixed) };
+}
+
+/**
+ * The call's params inside the search attached to the chat, if it has one
+ * (`chatSearch.js`): its profile, and its query and filters in front of the
+ * model's own filters, compiled for the caller now. The model's `filter` may
+ * narrow further; nothing it passes widens the set.
+ *
+ * @param {Object} scoped - the call's params with its search profile
+ * @returns {Promise<{scoped: Object, searched: boolean}>} `searched` when the
+ *   chat's search applies
+ * @throws {ServiceError|Error} when the search's profile or filters can no
+ *   longer be used: the call fails rather than search outside the set
+ */
+async function withChatSearch(scoped) {
+  const search = chatSearchOf(scoped.integrationSearches);
+  if (!search) return { scoped, searched: false };
+  const { searchProfile, filter } = await chatSearchFilters(search, {
+    user: scoped.user,
+    signal: scoped.signal
+  });
+  return {
+    scoped: { ...scoped, searchProfile, filter: withSearchFilters(scoped.filter, filter) },
+    searched: true
+  };
 }
 
 /**
@@ -75,11 +105,16 @@ function matchesEverything(query) {
  * `minimum_should_match` does not apply to. It does not suggest another
  * search profile when the chat fixed the profile.
  *
- * @param {Object} params - the search call's params (`query`, `filter`)
- * @param {{fixed?: boolean}} [scope] - whether the chat fixed the profile
+ * In a chat with an attached search, the search's own query and filters are
+ * not the model's to drop: the hint says that nothing in that set matched.
+ *
+ * @param {Object} params - the search call's params (`query`, `filter`), the
+ *   model's own: without the attached search's filters
+ * @param {{fixed?: boolean, searched?: boolean}} [scope] - whether the chat
+ *   fixed the profile, and whether it searches inside an attached search
  * @returns {string} the hint
  */
-export function zeroHitHint({ query, filter } = {}, { fixed = false } = {}) {
+export function zeroHitHint({ query, filter } = {}, { fixed = false, searched = false } = {}) {
   const filters = Array.isArray(filter) ? filter.filter(Boolean) : [];
   const steps = [];
   // `field:Jira Work Item` binds only `Jira` to the field; the rest becomes loose terms.
@@ -112,6 +147,12 @@ export function zeroHitHint({ query, filter } = {}, { fixed = false } = {}) {
       );
     }
   }
+  if (searched) {
+    steps.push(
+      'This chat searches only inside the search the user attached. If a broader query also finds nothing, tell the user that their attached search holds no such document; do not claim that iFinder has none.'
+    );
+    return steps.join(' ');
+  }
   if (!fixed) {
     steps.push(
       'If a broader query also finds nothing, check the search profile with iFinder_listProfiles.'
@@ -131,13 +172,14 @@ export function zeroHitHint({ query, filter } = {}, { fixed = false } = {}) {
  */
 export async function search(params) {
   return withSearchProfileName(params, async (scoped, scope) => {
+    const { scoped: inSearch, searched } = await withChatSearch(scoped);
     // A search the AI runs is what iFinder's query log is for, so the model
     // cannot switch the log off: a `queryLogging` among its arguments is dropped
     // and the search keeps the default.
-    const { queryLogging: _ignoredQueryLogging, ...searchParams } = scoped;
+    const { queryLogging: _ignoredQueryLogging, ...searchParams } = inSearch;
     const result = await iFinderService.search(searchParams);
     if (result && typeof result === 'object' && !result.error && result.totalFound === 0) {
-      return { ...result, hint: zeroHitHint(scoped, scope) };
+      return { ...result, hint: zeroHitHint(scoped, { ...scope, searched }) };
     }
     return result;
   });
@@ -173,7 +215,8 @@ export async function getMetadata(params) {
  * @returns {Promise<Object>} Discovery result including `markdown` field
  */
 export async function discover(params) {
-  return iFinderService.discover(await withSearchProfile(params));
+  const { scoped } = await withChatSearch(await withSearchProfile(params));
+  return iFinderService.discover(scoped);
 }
 
 /**
@@ -197,7 +240,8 @@ export async function getFields(params) {
  * @returns {Promise<Object>} Facet values with counts
  */
 export async function getFacetValues(params) {
-  return iFinderService.getFacetValues(await withSearchProfile(params));
+  const { scoped } = await withChatSearch(await withSearchProfile(params));
+  return iFinderService.getFacetValues(scoped);
 }
 
 /**
