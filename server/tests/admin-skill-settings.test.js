@@ -137,6 +137,17 @@ describe('skill overrides file', () => {
     assert.equal(skill.enabled, true);
     assert.equal(skill.description, 'Own');
   });
+
+  it('keeps availableInAllApps only when it is true', () => {
+    const overrides = normalizeSkillOverrides({
+      skills: { a: { availableInAllApps: true }, b: { availableInAllApps: 'yes' } }
+    });
+    assert.deepEqual({ ...overrides.a }, { availableInAllApps: true });
+    assert.equal(overrides.b, undefined);
+    const [a, b] = applySkillOverrides([{ name: 'a' }, { name: 'b' }], overrides);
+    assert.equal(a.availableInAllApps, true);
+    assert.equal(b.availableInAllApps, false);
+  });
 });
 
 describe('POST /api/admin/skills/:name/_toggle', () => {
@@ -214,6 +225,31 @@ describe('PUT /api/admin/skills/:name', () => {
     });
   });
 
+  it('makes a skill available in all apps, and keeps its other settings', async () => {
+    await drive(route.update, {
+      params: { name: 'brand-voice' },
+      body: { configOverrides: { description: 'Custom' } }
+    });
+    const on = await drive(route.update, {
+      params: { name: 'brand-voice' },
+      body: { availableInAllApps: true }
+    });
+    assert.equal(on.statusCode, 200, JSON.stringify(on.body));
+    assert.equal(on.body.availableInAllApps, true);
+    assert.equal(skillOf().availableInAllApps, true);
+    assert.deepEqual((await savedFile()).skills['brand-voice'], {
+      availableInAllApps: true,
+      configOverrides: { description: 'Custom' }
+    });
+
+    const off = await drive(route.update, {
+      params: { name: 'brand-voice' },
+      body: { configOverrides: { description: '' }, availableInAllApps: false }
+    });
+    assert.equal(off.body.availableInAllApps, false);
+    assert.deepEqual((await savedFile()).skills, {}, 'the default leaves no entry behind');
+  });
+
   it('refuses a body with other fields or an overlong description', async () => {
     const extra = await drive(route.update, {
       params: { name: 'brand-voice' },
@@ -226,5 +262,10 @@ describe('PUT /api/admin/skills/:name', () => {
     });
     assert.equal(long.statusCode, 400);
     assert.equal((await drive(route.update, { params: { name: 'brand-voice' } })).statusCode, 400);
+    const notBoolean = await drive(route.update, {
+      params: { name: 'brand-voice' },
+      body: { availableInAllApps: 'yes' }
+    });
+    assert.equal(notBoolean.statusCode, 400);
   });
 });

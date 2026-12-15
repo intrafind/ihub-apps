@@ -154,6 +154,7 @@ export function messageTurnRequestOf(req) {
     imageAspectRatio: body.imageAspectRatio,
     imageQuality: body.imageQuality,
     integrationScopes: body.integrationScopes,
+    integrationSearches: body.integrationSearches,
     language: body.language || req.headers['accept-language']?.split(',')[0],
     clientTimezone: body.clientTimezone || null,
     toolApprovalCapable: body.toolApprovalCapable,

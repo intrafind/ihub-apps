@@ -3532,6 +3532,7 @@
       "skills": [
         {
           "allowedTools": "null|string",
+          "availableInAllApps": "boolean",
           "compatibility": "null",
           "description": "string",
           "displayName": "string",
@@ -3552,6 +3553,7 @@
     "shape": {
       "allowedTools": "string",
       "assets": ["string"],
+      "availableInAllApps": "boolean",
       "body": "string",
       "compatibility": "null",
       "description": "string",
@@ -4633,6 +4635,7 @@
           "providers": []
         },
         "local": {
+          "allowPasswordChange": "boolean",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },
@@ -4672,6 +4675,7 @@
         "disabled": "boolean"
       },
       "user": {
+        "canChangePassword": "boolean",
         "email": "string",
         "groups": ["string"],
         "id": "string",
@@ -6816,6 +6820,7 @@
     "status": 200,
     "shape": [
       {
+        "availableInAllApps?": "boolean",
         "description": "string",
         "displayName": "string",
         "id": "string",

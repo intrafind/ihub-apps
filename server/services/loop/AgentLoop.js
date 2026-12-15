@@ -109,6 +109,7 @@ import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
+import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -1606,6 +1607,9 @@ export class AgentLoop {
     }
 
     const callId = call.id || `${call.index}`;
+    // A `delegate` call: its sub-agent, kept so a chat rebuilt from the log
+    // shows the row the live stream did (`delegation/childRows.js`).
+    const startedChild = startedChildOf(ctx.runId, info);
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
       step: iteration,
       callId,
@@ -1616,7 +1620,8 @@ export class AgentLoop {
       argsRepaired,
       execution: toolExecution,
       parallelGroup: groupIndex,
-      ...(sideBySide ? { callIndex: position } : {})
+      ...(sideBySide ? { callIndex: position } : {}),
+      ...(startedChild ? { child: startedChild } : {})
     });
     // The flush rule (docs/run-ledger.md): a call that may change something is
     // on disk before it runs, and so is the call an approval allowed (the
@@ -1645,7 +1650,10 @@ export class AgentLoop {
             name,
             resultPreview: { error: true, reason: 'not_run' },
             error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
-            durationMs: 0
+            durationMs: 0,
+            // A sub-agent that never started ends here too, or a rebuilt
+            // chat keeps its row running.
+            ...(startedChild ? { child: endedChildOf(ctx.runId, info) } : {})
           });
         }
         throw error;
@@ -1829,6 +1837,7 @@ export class AgentLoop {
       call,
       iteration
     });
+    const endedChild = startedChild ? endedChildOf(ctx.runId, info) : null;
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
       step: iteration,
       callId,
@@ -1845,6 +1854,7 @@ export class AgentLoop {
       hasImage: !!outcome.message.imageData,
       knowledgeSource: outcome.knowledgeSource,
       ...(outcome.activityOrigin ? { activityOrigin: outcome.activityOrigin } : {}),
+      ...(endedChild ? { child: endedChild } : {}),
       ...(Number.isInteger(outcome.resultCount) ? { resultCount: outcome.resultCount } : {}),
       ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
       ...(outcome.places?.length ? { places: outcome.places } : {})
