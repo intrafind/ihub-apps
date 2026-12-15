@@ -539,14 +539,15 @@ async function recoverWorkflowsAndStartScheduler() {
     });
 
     // Name the workflows that still run on the old engine, so an operator
-    // sees what the announced removal affects.
+    // sees what the announced removal affects. Once per cluster.
+    const ownsClusterSingletons = !cluster.isWorker || process.env.WORKER_INDEX === '0';
     const { isLegacyWorkflow } = await import('../services/workflow/legacyInventory.js');
     const legacyIds = (await loadWorkflows(true))
       .filter(isLegacyWorkflow)
       .map(w => w.id)
       .filter(id => typeof id === 'string')
       .sort();
-    if (legacyIds.length > 0) {
+    if (ownsClusterSingletons && legacyIds.length > 0) {
       logger.warn({
         component: 'Server',
         message:
