@@ -308,6 +308,13 @@ test('startup/worker.js cancels before it resumes and never resolves an Agent Fa
   const resumeAt = source.indexOf('await resumeInterruptedRuns({');
   assert.ok(cancelAt > 0, 'worker.js cancels the Agent Factory runs');
   assert.ok(resumeAt > cancelAt, 'the cancel comes before the resume');
-  assert.match(source, /if \(isAgentFactoryExecution\(state\)\) return null;/);
+  // The resume resolves no definition for an Agent Factory run: worker.js
+  // hands the check to the boot resume, which returns null for one.
+  assert.match(source, /createBootResume\(\{[^}]*isAgentFactoryExecution[^}]*\}\)/);
+  const bootResume = fs.readFileSync(
+    path.join(REPO_ROOT, 'server/services/workflow/bootResume.js'),
+    'utf8'
+  );
+  assert.match(bootResume, /if \(isAgentFactoryExecution\(state\)\) return null;/);
   assert.doesNotMatch(source, /routes\/agents\//);
 });
