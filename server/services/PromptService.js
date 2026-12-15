@@ -347,9 +347,6 @@ class PromptService {
       }
     }
 
-    // Add processed platform_context to global vars
-    globalPromptVars.platform_context = platformContext;
-
     // Add custom variables from platform config
     const customVariables = platformConfig.globalPromptVariables?.variables || {};
     for (const [key, value] of Object.entries(customVariables)) {
@@ -358,6 +355,21 @@ class PromptService {
         globalPromptVars[key] = value;
       }
     }
+
+    // The context may use the custom variables too: it is prepended to the
+    // system prompt after that prompt's own substitution, so they are
+    // resolved here, not later.
+    if (platformContext) {
+      for (const [key, value] of Object.entries(customVariables)) {
+        if (Object.hasOwn(globalPromptVars, key) && globalPromptVars[key] !== value) continue;
+        if (value === null || value === undefined || value === '' || typeof value === 'object')
+          continue;
+        platformContext = replaceTemplateVar(platformContext, key, String(value));
+      }
+    }
+
+    // Add processed platform_context to global vars
+    globalPromptVars.platform_context = platformContext;
 
     // Filter out empty values to avoid replacing with empty strings unintentionally
     const filteredVars = {};

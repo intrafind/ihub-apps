@@ -36,11 +36,11 @@ function check(label, cond, details) {
 const YEAR = String(new Date().getFullYear());
 const CONTEXT = 'The current date is {{date}}. Timezone {{timezone}}.';
 
-function setPlatform(context) {
+function setPlatform(context, variables = {}) {
   Object.assign(configCache, {
     getPlatform: () => ({
       defaultLanguage: 'en',
-      globalPromptVariables: context === null ? {} : { context, variables: {} }
+      globalPromptVariables: context === null ? {} : { context, variables }
     })
   });
 }
@@ -111,6 +111,25 @@ async function run() {
         system
       );
     }
+  }
+
+  {
+    // A custom variable in the context is resolved whether the context is
+    // prepended or placed with {{platform_context}}.
+    setPlatform('Work for {{company}}. The current date is {{date}}.', {
+      company: 'Acme',
+      year: 'not the year'
+    });
+    for (const own of ['Today is {{date}}.', 'You are a bot.', '{{platform_context}} Hi.']) {
+      const system = await systemPromptFor({ system: { en: own } });
+      check(
+        `custom variables in the context are resolved (${own})`,
+        system.includes('Work for Acme.') && !system.includes('{{company}}'),
+        system
+      );
+    }
+    const vars = PromptService.resolveGlobalPromptVariables(null, null, 'en', null);
+    check('a built-in variable keeps precedence over a custom one', vars.year === YEAR, vars.year);
   }
 
   {

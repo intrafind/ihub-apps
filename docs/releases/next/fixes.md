@@ -1,8 +1,8 @@
 # Fixes — Unreleased
 
-## Apps: the global prompt context reaches apps that use {{date}} in their own prompt
+## Apps: the global prompt context reaches apps that show the date
 
-**For:** admins · **Available:** on by default
+**For:** admins
 
 An app whose system prompt used `{{date}}`, `{{year}}` or `{{day_of_week}}` did not get the global
 context from **Admin → Prompts → Variables** (`globalPromptVariables.context`), only the date it
