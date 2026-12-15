@@ -104,7 +104,7 @@ Conditions nest at most eight levels deep.
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
-| Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `then`, `else` (step ids) |
+| Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
 | Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 

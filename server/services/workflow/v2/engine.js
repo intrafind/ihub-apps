@@ -546,6 +546,10 @@ export class WorkflowEngineV2 {
     for (;;) {
       const state = await this.stateManager.get(executionId);
       if (!state || !isV2State(state) || state.status !== WorkflowStatus.RUNNING) return;
+      // Never write an execution back that was removed meanwhile (a user
+      // deletion) or ended elsewhere: the stored state decides, not the copy
+      // in memory. Fencing by the holder of the run's job replaces this (PR 60).
+      if (!(await this._stillStoredAndOpen(executionId))) return;
 
       let record;
       try {
@@ -834,6 +838,17 @@ export class WorkflowEngineV2 {
       });
     }
     if (resumed) this._ledgerAppend(executionId, RUN_LOG_EVENTS.RUN_RESUMED, resumed);
+  }
+
+  /**
+   * Whether the stored state of an execution still exists and has not ended.
+   * @private
+   */
+  async _stillStoredAndOpen(executionId) {
+    const repository = this.stateManager.repository;
+    if (!repository?.read) return true;
+    const stored = await repository.read(executionId);
+    return Boolean(stored) && !TERMINAL.has(stored.status);
   }
 
   /** Append an event to the execution's run on the ledger. Never throws. @private */

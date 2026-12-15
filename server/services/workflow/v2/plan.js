@@ -31,7 +31,7 @@ export function branchMapOf(steps = []) {
   const branchOf = new Map();
   for (const step of steps) {
     if (step.kind !== 'branch') continue;
-    for (const target of [...(step.then || []), ...(step.else || [])]) {
+    for (const target of [...(step.ifTrue || []), ...(step.ifFalse || [])]) {
       if (!branchOf.has(target)) branchOf.set(target, step.id);
     }
   }

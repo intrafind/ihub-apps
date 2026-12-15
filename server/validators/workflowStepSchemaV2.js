@@ -283,10 +283,13 @@ const branchStep = z
     ...common,
     kind: z.literal('branch'),
     when: conditionSchema,
-    /** The steps that run when the condition holds. */
-    then: z.array(nameSchema).min(1).max(MAX_STEPS),
+    /**
+     * The steps that run when the condition holds. Not `then`: an object
+     * with a `then` key reads like a promise.
+     */
+    ifTrue: z.array(nameSchema).min(1).max(MAX_STEPS),
     /** The steps that run when it does not. */
-    else: z.array(nameSchema).max(MAX_STEPS).optional()
+    ifFalse: z.array(nameSchema).max(MAX_STEPS).optional()
   })
   .strict();
 
@@ -428,7 +431,7 @@ export function checkStepGraph(workflow, ctx) {
   const branchOf = new Map();
   steps.forEach((step, index) => {
     if (step.kind !== 'branch') return;
-    for (const arm of ['then', 'else']) {
+    for (const arm of ['ifTrue', 'ifFalse']) {
       (step[arm] || []).forEach((target, at) => {
         const entry = byId.get(target);
         const path = ['steps', index, arm, at];
@@ -452,7 +455,7 @@ export function checkStepGraph(workflow, ctx) {
     const loop = step.parent ? byId.get(step.parent)?.step : null;
 
     if (step.parent !== undefined) {
-      if (!loop || loop.kind !== 'for-each') {
+      if (loop?.kind !== 'for-each') {
         issue(at(['parent']), `"parent" names no For each: "${step.parent}"`);
       } else if (loop.parent !== undefined) {
         issue(at(['parent']), 'A For each cannot sit inside another For each');
@@ -484,7 +487,7 @@ export function checkStepGraph(workflow, ctx) {
         // and `repeat.until`; every other loop value needs a body step.
         const ownLoop =
           step.kind === 'for-each' && (path[0] === 'collect' || path[0] === 'repeat') ? step : loop;
-        if (!ownLoop || ownLoop.kind !== 'for-each') {
+        if (ownLoop?.kind !== 'for-each') {
           issue(where, `"${ref}" exists only inside a For each`);
         } else if (REPEAT_ROOTS.includes(parsed.root) && !ownLoop.repeat) {
           issue(where, `"${ref}" exists only inside a For each in repeat mode`);

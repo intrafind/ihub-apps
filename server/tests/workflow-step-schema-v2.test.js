@@ -190,7 +190,7 @@ describe('the step registry', () => {
       'for-each': { items: 'input.files' },
       check: { target: 'input.files', criteria: ['complete'] },
       'ask-person': { question: 'Go on?' },
-      branch: { when: { exists: { ref: 'input.files' } }, then: ['b'] },
+      branch: { when: { exists: { ref: 'input.files' } }, ifTrue: ['b'] },
       action: { action: 'x_y' },
       'write-result': { name: 'r.md', template: 't' }
     };
@@ -306,7 +306,7 @@ describe('a version 2 workflow', () => {
       [
         steps => [
           ...steps,
-          { id: 'b', kind: 'branch', when: { exists: { ref: 'input.focus' } }, then: ['nowhere'] }
+          { id: 'b', kind: 'branch', when: { exists: { ref: 'input.focus' } }, ifTrue: ['nowhere'] }
         ],
         'does not exist'
       ]
@@ -362,8 +362,8 @@ describe('a version 2 workflow', () => {
           id: 'route',
           kind: 'branch',
           when: { equals: [{ ref: 'steps.grade.output.verdict' }, 'pass'] },
-          then: ['publish'],
-          else: ['ask']
+          ifTrue: ['publish'],
+          ifFalse: ['ask']
         },
         { id: 'ask', kind: 'ask-person', question: 'Publish anyway?', answer: 'confirm' },
         {
