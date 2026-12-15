@@ -1,3 +1,4 @@
+import { configure } from '@testing-library/dom';
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { TextEncoder, TextDecoder } from 'node:util';
@@ -30,6 +31,15 @@ if (typeof globalThis.clearImmediate === 'undefined') {
 if (typeof globalThis.structuredClone === 'undefined') {
   globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
 }
+
+// How long `findBy*` and `waitFor` wait before they give up (the library's
+// default is 1000 ms). The first render of a large page — an admin page of
+// some 2,000 lines, its form and its save bar — takes 1.5 to 3 s on a loaded CI
+// runner, so a test that waits for the loaded page saw it still "Loading..."
+// (CI job 144658555823). A wait that succeeds returns as soon as it does; only
+// a failing one now takes longer to report. `@testing-library/react` reads this
+// same configuration (one copy of `@testing-library/dom` is installed).
+configure({ asyncUtilTimeout: 5000 });
 
 // Load test environment variables
 dotenv.config({ path: path.resolve('.env.test') });
