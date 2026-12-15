@@ -63,91 +63,91 @@ const NOT_A_MODEL_KEY = /(name|type|label|types)$/i;
 
 const isPlainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
 
-async function readJsonSafe(ctx, path) {
+/** The parsed JSON object at `path`, or null (with a warning when it cannot be read). */
+async function loadObject(ctx, path) {
+  let data = null;
   try {
-    return await ctx.readJson(path);
+    data = await ctx.readJson(path);
   } catch (error) {
     ctx.warn(`Skipped ${path}: ${error.message}`);
-    return null;
   }
+  return isPlainObject(data) ? data : null;
 }
 
-/** Every `*.json` document of a folder, as `{ file, path, data }`. */
-async function readDocuments(ctx, dir) {
-  const files = (await ctx.listFiles(dir, '*.json')).sort();
-  const documents = [];
-  for (const file of files) {
+/** The JSON objects of a folder, in file name order, as `{ file, path, data }`. */
+async function* jsonObjects(ctx, dir) {
+  for (const file of (await ctx.listFiles(dir, '*.json')).sort()) {
     const path = `${dir}/${file}`;
-    const data = await readJsonSafe(ctx, path);
-    if (isPlainObject(data)) documents.push({ file, path, data });
+    const data = await loadObject(ctx, path);
+    if (data) yield { file, path, data };
   }
-  return documents;
 }
 
 /**
- * Rename `from` to `to` inside `dir` through a temporary name. Returns false,
- * changing nothing, when another entry already has the name `to`.
+ * Give `dir/from` the name `to`, via a temporary name so that a change of case
+ * alone also works on a case-insensitive file system. False when `to` is taken.
  */
-async function renameEntry(ctx, dir, from, to) {
-  if (from === to) return false;
-  const entries = await ctx.listFiles(dir);
-  if (entries.includes(to)) return false;
-  const temp = `${from}${TEMP_SUFFIX}`;
-  await ctx.moveFile(`${dir}/${from}`, `${dir}/${temp}`);
-  await ctx.moveFile(`${dir}/${temp}`, `${dir}/${to}`);
+async function renameInDir(ctx, dir, from, to) {
+  const taken = await ctx.listFiles(dir);
+  if (from === to || taken.includes(to)) return false;
+  const steps = [from, `${from}${TEMP_SUFFIX}`, to];
+  for (let i = 1; i < steps.length; i++) {
+    await ctx.moveFile(`${dir}/${steps[i - 1]}`, `${dir}/${steps[i]}`);
+  }
   return true;
 }
 
+/** Why the model `doc` keeps its ID, or null when it can take the lowercase one. */
+function keepReason(doc, sameIdIgnoringCase) {
+  const id = doc.data.id;
+  const lower = id.toLowerCase();
+  if (sameIdIgnoringCase.length > 1) {
+    return sameIdIgnoringCase.every(other => other.data.id === lower)
+      ? 'none'
+      : `Left the models in ${sameIdIgnoringCase.map(other => other.path).join(', ')} unchanged: their IDs only differ in case. Rename or delete all but one of them.`;
+  }
+  if (id === lower) return 'none';
+  if (!ID_PATTERN.test(lower) || UNSAFE_ID_NAMES.has(lower)) {
+    return `Left the model ${id} in ${doc.path} unchanged: its ID is not valid in lowercase either.`;
+  }
+  return null;
+}
+
 /**
- * Lowercase the model IDs. Returns the set of the new IDs of the models whose
- * ID changed, as a map lowercased ID → ID.
+ * Lowercase the model IDs. Returns the new IDs of the models whose ID changed,
+ * as a map lowercased ID → ID.
  */
 async function lowercaseModelIds(ctx) {
-  const documents = (await readDocuments(ctx, MODELS_DIR)).filter(
-    doc => typeof doc.data.id === 'string'
-  );
-
-  const byLower = new Map();
-  for (const doc of documents) {
-    const lower = doc.data.id.toLowerCase();
-    if (!byLower.has(lower)) byLower.set(lower, []);
-    byLower.get(lower).push(doc);
+  const models = [];
+  for await (const doc of jsonObjects(ctx, MODELS_DIR)) {
+    if (typeof doc.data.id === 'string') models.push(doc);
   }
+  const sameLower = doc =>
+    models.filter(other => other.data.id.toLowerCase() === doc.data.id.toLowerCase());
 
   const renamed = new Map();
-  for (const [lower, docs] of byLower) {
-    if (docs.length > 1) {
-      if (!docs.every(doc => doc.data.id === lower)) {
-        ctx.warn(
-          `Left the models in ${docs.map(doc => doc.path).join(', ')} unchanged: their IDs only differ in case. Rename or delete all but one of them.`
-        );
-      }
+  const warned = new Set();
+  for (const doc of models) {
+    const reason = keepReason(doc, sameLower(doc));
+    if (reason) {
+      if (reason !== 'none' && !warned.has(reason)) ctx.warn(reason);
+      warned.add(reason);
       continue;
     }
-    const [doc] = docs;
     const oldId = doc.data.id;
-    if (oldId === lower) continue;
-    if (!ID_PATTERN.test(lower) || UNSAFE_ID_NAMES.has(lower)) {
-      ctx.warn(
-        `Left the model ${oldId} in ${doc.path} unchanged: its ID is not valid in lowercase either.`
-      );
-      continue;
-    }
+    const newId = oldId.toLowerCase();
+    await ctx.writeJson(doc.path, { ...doc.data, id: newId });
 
-    doc.data.id = lower;
-    await ctx.writeJson(doc.path, doc.data);
-
-    let where = doc.path;
+    let location = doc.path;
     if (doc.file === `${oldId}.json`) {
-      const target = `${lower}.json`;
-      if (await renameEntry(ctx, MODELS_DIR, doc.file, target)) {
-        where = `${MODELS_DIR}/${target}`;
+      if (await renameInDir(ctx, MODELS_DIR, doc.file, `${newId}.json`)) {
+        location = `${MODELS_DIR}/${newId}.json`;
       } else {
-        ctx.warn(`Kept the file name ${doc.path}: ${MODELS_DIR}/${target} already exists.`);
+        ctx.warn(`Kept the file name ${doc.path}: ${MODELS_DIR}/${newId}.json already exists.`);
       }
     }
-    ctx.log(`Changed the model ID ${oldId} to ${lower} (${where})`);
-    renamed.set(lower, lower);
+    ctx.log(`Changed the model ID ${oldId} to ${newId} (${location})`);
+    renamed.set(newId, newId);
   }
   return renamed;
 }
@@ -192,7 +192,7 @@ function rewriteModelRefs(value, renamed, underModelKey = false) {
 
 async function updateDocuments(ctx, dir, renamed) {
   let count = 0;
-  for (const doc of await readDocuments(ctx, dir)) {
+  for await (const doc of jsonObjects(ctx, dir)) {
     if (rewriteModelRefs(doc.data, renamed)) {
       await ctx.writeJson(doc.path, doc.data);
       count++;
@@ -203,8 +203,8 @@ async function updateDocuments(ctx, dir, renamed) {
 
 async function updateFile(ctx, path, change) {
   if (!(await ctx.fileExists(path))) return;
-  const data = await readJsonSafe(ctx, path);
-  if (!isPlainObject(data)) return;
+  const data = await loadObject(ctx, path);
+  if (!data) return;
   if (change(data)) {
     await ctx.writeJson(path, data);
     ctx.log(`Updated model references in ${path}`);
@@ -258,7 +258,7 @@ export async function up(ctx) {
   for (const entry of await ctx.listFiles(HISTORY_DIR)) {
     const target = renamed.get(entry.toLowerCase());
     if (!target || target === entry) continue;
-    if (await renameEntry(ctx, HISTORY_DIR, entry, target)) {
+    if (await renameInDir(ctx, HISTORY_DIR, entry, target)) {
       ctx.log(`Moved the change history ${HISTORY_DIR}/${entry} to ${HISTORY_DIR}/${target}`);
     } else {
       ctx.warn(

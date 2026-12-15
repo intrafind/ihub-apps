@@ -12,60 +12,16 @@ import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { up, version } from '../migrations/V281__lowercase_model_ids.js';
+import {
+  list,
+  makeCtx,
+  read,
+  runTwice as runTwiceWith,
+  snapshot,
+  write
+} from './helpers/migrationFsContext.js';
 
 let baseDir;
-
-function makeCtx(dir) {
-  const warnings = [];
-  const ctx = {
-    warnings,
-    fileExists: async rel =>
-      fs
-        .stat(path.join(dir, rel))
-        .then(() => true)
-        .catch(() => false),
-    readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
-    writeJson: async (rel, data) => {
-      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
-      await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
-    },
-    moveFile: async (from, to) => fs.rename(path.join(dir, from), path.join(dir, to)),
-    listFiles: async (rel, pattern) => {
-      let entries;
-      try {
-        entries = await fs.readdir(path.join(dir, rel));
-      } catch (error) {
-        if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return [];
-        throw error;
-      }
-      if (!pattern) return entries;
-      const regex = new RegExp(`^${pattern.replaceAll('.', '\\.').replaceAll('*', '.*')}$`);
-      return entries.filter(entry => regex.test(entry));
-    },
-    log: () => {},
-    warn: message => warnings.push(message)
-  };
-  return ctx;
-}
-
-async function write(dir, rel, data) {
-  await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
-  await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
-}
-
-const read = async (dir, rel) => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8'));
-const list = async (dir, rel) => (await fs.readdir(path.join(dir, rel))).sort();
-
-/** A snapshot of every file below `dir`, to prove a second run changes nothing. */
-async function snapshot(dir) {
-  const out = {};
-  for (const entry of await fs.readdir(dir, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const full = path.join(entry.parentPath, entry.name);
-    out[path.relative(dir, full)] = await fs.readFile(full, 'utf8');
-  }
-  return out;
-}
 
 /** An install with an uppercase model and references to it everywhere. */
 async function seed(dir) {
@@ -110,14 +66,7 @@ async function seed(dir) {
   await write(dir, 'data/change-history/model/GPT-Custom/1.json', { before: {}, after: {} });
 }
 
-async function runTwice(dir) {
-  const ctx = makeCtx(dir);
-  await up(ctx);
-  const first = await snapshot(dir);
-  await up(makeCtx(dir));
-  assert.deepEqual(await snapshot(dir), first, 'a second run changes nothing');
-  return ctx;
-}
+const runTwice = dir => runTwiceWith(up, dir);
 
 describe('migration V281 — models get lowercase IDs', () => {
   before(async () => {
