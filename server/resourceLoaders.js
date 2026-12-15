@@ -65,14 +65,6 @@ function ensureOneDefaultModel(models) {
 }
 
 /**
- * - `resourceName`: the name in log lines
- * - `directory`: under `contents/`
- * - `validateItem(item, source)`: returns the item, as validated or parsed
- * - `postProcess(items)`: over the whole list, before sorting
- * - `sortComparator`: default is `order`, then name
- * - `inspect(items)`: a diagnostic over every item read, disabled ones too
- */
-/**
  * A workflow in a format this server cannot run (an unknown step kind, a file
  * that mixes steps and nodes) is loaded as disabled: listed for admins, who
  * can fix it, and never offered or started.
@@ -93,6 +85,14 @@ function refuseUnsupportedWorkflow(validate) {
   };
 }
 
+/**
+ * - `resourceName`: the name in log lines
+ * - `directory`: under `contents/`
+ * - `validateItem(item, source)`: returns the item, as validated or parsed
+ * - `postProcess(items)`: over the whole list, before sorting
+ * - `sortComparator`: default is `order`, then name
+ * - `inspect(items)`: a diagnostic over every item read, disabled ones too
+ */
 export const RESOURCE_LOADERS = {
   apps: {
     resourceName: 'Apps',
