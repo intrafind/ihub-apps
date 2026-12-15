@@ -21,12 +21,14 @@ import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
 import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
+import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
 
 let initialized = false;
 let unregisterAnswer = null;
 let expiredListener = null;
+let unwatchEvents = null;
 
 /**
  * Start the scheduler in this process. Idempotent.
@@ -59,6 +61,19 @@ export function initScheduler() {
   setReportWakeSource(reports);
   scheduler.registerSource(reports);
 
+  // Events written on another worker reach the source that holds the lock.
+  unwatchEvents = onEventWritten(written => {
+    for (const source of [followUps, reports]) {
+      source.noteWritten(written).catch(error =>
+        logger.warn('An event written elsewhere could not be looked at', {
+          component: COMPONENT,
+          source: source.id,
+          error: error.code || error.message
+        })
+      );
+    }
+  });
+
   // An approval of a scheduled run is answered on whichever worker got the
   // request (the run page, the chat, the generic answer endpoint): apply it
   // there, before the answer is stored, so a refused state change refuses
@@ -90,6 +105,8 @@ export function stopScheduler() {
   if (expiredListener) interactionService.off?.('expired', expiredListener);
   unregisterAnswer = null;
   expiredListener = null;
+  unwatchEvents?.();
+  unwatchEvents = null;
   setFollowUpSource(null);
   setReportWakeSource(null);
   resetScheduler();

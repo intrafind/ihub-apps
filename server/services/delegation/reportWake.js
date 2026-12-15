@@ -42,7 +42,8 @@
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { wakeLimitsOf } from '../run/events/wakeLimits.js';
-import { EventWakeSource, SCAN_MS, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
+import { EventWakeSource, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
+import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { resolve as resolveLimits } from '../run/limits.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
 
@@ -59,9 +60,6 @@ export const REPORT_WAKE_SOURCE_ID = 'sub-agent-reports';
 
 /** Who the server's own decisions on a report are recorded as. */
 export const REPORT_ACTOR = 'system:sub-agents';
-
-/** How often the source lists the stored events again. */
-export { SCAN_MS };
 
 /** How old a `fire` claim without `done` must be before another process admits it again. */
 export const STALE_CLAIM_MS = 60_000;
@@ -139,7 +137,7 @@ export class ReportWakeSource extends EventWakeSource {
    */
   async runDue({ now }) {
     if (!this.queue.available || !this.configured()) return;
-    const listed = await this.entries(now);
+    const listed = await this.entries();
     const chats = new Map();
     for (const entry of listed) {
       const list = chats.get(entry.event.chatId) || [];
@@ -343,13 +341,15 @@ export function setReportWakeSource(next) {
 }
 
 /**
- * A report was written in this process: the source looks at it now rather
- * than at its next list (another process finds it then).
+ * A report was written in this process: the source of this process looks at
+ * it now, and the other workers are told, so the one that holds the
+ * scheduler lock looks at it too.
  *
  * @param {Object} event
  */
 export function noteReportWritten(event) {
   source?.note(event);
+  announceEventWritten(event);
 }
 
 export default ReportWakeSource;

@@ -17,9 +17,6 @@ import { getEventQueue } from './EventQueue.js';
 import { getWakeCounter } from './wakeLimits.js';
 import { EVENT_TURN_SOURCE } from '../jobs/recipes.js';
 
-/** How often a source lists the stored events again. */
-export const SCAN_MS = 60_000;
-
 /**
  * The spec the job of a woken chat turn is submitted with: it runs as the
  * owner recorded on the event, in the unattended pool.
@@ -94,7 +91,6 @@ export class EventWakeSource {
     this._platform = deps.platform || null;
     this._poke = deps.poke || null;
     this._entries = null;
-    this._scannedAt = 0;
   }
 
   get queue() {
@@ -152,8 +148,23 @@ export class EventWakeSource {
   /** An event was written in this process: look at it without waiting for the next list. */
   note(event) {
     if (event?.type !== this._eventType) return;
-    if (this._entries) this._entries.push({ event, claim: null, state: 'pending' });
+    if (this._entries && !this._entries.some(entry => entry.event.id === event.id)) {
+      this._entries.push({ event, claim: null, state: 'pending' });
+    }
     if (this._poke) Promise.resolve(this._poke()).catch(() => {});
+  }
+
+  /**
+   * An event was written on some worker (`eventAnnounce.js`): read it from
+   * the queue and look at it. Until the first list there is nothing to add it to.
+   *
+   * @param {{chatId: string, eventId: string, type: string}} written
+   */
+  async noteWritten({ chatId, eventId, type }) {
+    if (type !== this._eventType || !this._entries) return;
+    if (this._entries.some(entry => entry.event.id === eventId)) return;
+    const found = await this.queue.find(chatId, eventId);
+    if (found?.state === 'pending') this.note(found.event);
   }
 
   /** What the source has scheduled (the scheduler's admin view): counts only. */
@@ -168,18 +179,18 @@ export class EventWakeSource {
   }
 
   /**
-   * The pending and claimed events of the type, listed again every
-   * {@link SCAN_MS} and kept between looks.
+   * The pending and claimed events of the type. Every stored event is listed
+   * only at the first look and after the scheduler's rebuild (every 10
+   * minutes, and when this process takes the lock); new events come in
+   * through `note` and `noteWritten`.
    *
-   * @param {number} now
    * @returns {Promise<Array<Object>>}
    */
-  async entries(now) {
-    if (!this._entries || now - this._scannedAt >= SCAN_MS) {
+  async entries() {
+    if (!this._entries) {
       this._entries = (await this.queue.scan({ type: this._eventType })).filter(
         entry => entry.state === 'pending' || entry.state === 'claimed'
       );
-      this._scannedAt = now;
     }
     return this._entries;
   }

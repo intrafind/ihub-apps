@@ -59,8 +59,10 @@
  */
 import logger from '../../utils/logger.js';
 import { wakeLimitsOf } from '../run/events/wakeLimits.js';
-import { EventWakeSource, SCAN_MS, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
+import { EventWakeSource, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
+import { recordChatEvent } from '../../telemetry/metrics.js';
+import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { EVENT_TURN_SOURCE } from '../run/jobs/recipes.js';
 import { areFollowUpsConfigured, followUpSettings } from './followUpSettings.js';
 import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
@@ -78,9 +80,6 @@ export const FOLLOWUP_JOB_KIND = 'chat';
 
 /** Who the server's own decisions on an event are recorded as. */
 export const FOLLOWUP_ACTOR = 'system:followups';
-
-/** How often the source lists the stored events again. */
-export { SCAN_MS };
 
 /** How old a `fire` claim without `done` must be before another process completes it. */
 export const STALE_CLAIM_MS = 60_000;
@@ -128,7 +127,8 @@ function attemptMark(n) {
  */
 export async function currentAttempt(queue, event, claim) {
   let current = { n: 1, runId: claim.runId };
-  for (let n = 2; n <= MAX_ATTEMPTS; n += 1) {
+  // Through MAX_ATTEMPTS + 1: the mark past the last attempt can only hold a lapse.
+  for (let n = 2; n <= MAX_ATTEMPTS + 1; n += 1) {
     const mark = await queue.readMark(event, attemptMark(n));
     if (!mark) break;
     current = mark.lapsed ? { n, lapsed: mark.lapsed } : { n, runId: mark.runId };
@@ -221,7 +221,7 @@ export class FollowUpSource extends EventWakeSource {
    */
   async runDue({ now }) {
     if (!this.queue.available || !this.configured()) return;
-    const listed = await this.entries(now);
+    const listed = await this.entries();
     const kept = [];
     for (const entry of listed) {
       let keep = true;
@@ -376,7 +376,8 @@ export class FollowUpSource extends EventWakeSource {
     const late = now - Date.parse(event.dueAt) > this._latenessMs();
     let decision;
     if (late || n > MAX_ATTEMPTS) {
-      decision = await queue.mark(event, attemptMark(Math.min(n, MAX_ATTEMPTS)), {
+      // A mark of its own, past the last attempt's: never one that holds a run id.
+      decision = await queue.mark(event, attemptMark(n), {
         lapsed: late ? FOLLOWUP_END_CODES.LATE : FOLLOWUP_END_CODES.NOT_ADMITTED
       });
     } else {
@@ -432,6 +433,7 @@ export class FollowUpSource extends EventWakeSource {
   /** End a fired follow-up that could not start, and let go of its chat. */
   async _endCancelled(event, claim, code, runId) {
     await this.queue.markDone(claim, { endedAs: { state: 'cancelled', code } });
+    recordChatEvent(FOLLOWUP_EVENT_TYPE, 'cancel');
     await this._endChatClaim(event, runId);
     logger.info('Follow-up ended without a run', { component: COMPONENT, reason: code });
   }
@@ -461,13 +463,15 @@ export function setFollowUpSource(next) {
 }
 
 /**
- * A follow-up was scheduled in this process: the source looks at it now
- * rather than at its next list (another process finds it then).
+ * A follow-up was scheduled in this process: the source of this process
+ * looks at it now, and the other workers are told, so the one that holds the
+ * scheduler lock looks at it too.
  *
  * @param {Object} event
  */
 export function noteFollowUpScheduled(event) {
   source?.note(event);
+  announceEventWritten(event);
 }
 
 export default FollowUpSource;

@@ -16,8 +16,14 @@ import { EVENT_SEAL_INFO, EventQueue } from '../../services/run/events/EventQueu
 import { WakeCounter } from '../../services/run/events/wakeLimits.js';
 import { ChatRunClaims } from '../../services/chat/chatRunClaim.js';
 import {
+  announceEventWritten,
+  onEventWritten,
+  resetEventAnnounceForTests
+} from '../../services/run/events/eventAnnounce.js';
+import {
   FOLLOWUP_END_CODES,
   FollowUpSource,
+  MAX_ATTEMPTS,
   STALE_CLAIM_MS,
   followUpJobSpec,
   followUpRunId,
@@ -298,6 +304,28 @@ describe('completing a fire claim its holder left', () => {
     assert.equal((await claims.highest(chat.id)).data.runId, followUpRunId(event.id, 1, 2));
   });
 
+  it('ends NOT_ADMITTED after the last attempt, and lets go of the chat', async () => {
+    const { chat, event } = await followUp();
+    executor.refuse = true;
+    // Never late: only the attempt limit can end it.
+    const platform = { ...PLATFORM, followUps: { maxLatenessMinutes: 24 * 60 } };
+    await source({ platform }).runDue({ now: clock });
+    for (let tick = 0; tick < MAX_ATTEMPTS + 3; tick += 1) {
+      clock += STALE_CLAIM_MS + 1_000;
+      await source({ platform }).runDue({ now: clock });
+    }
+    const [entry] = await queue.entries(chat.id);
+    assert.equal(entry.claim.endedAs?.code, FOLLOWUP_END_CODES.NOT_ADMITTED);
+    assert.equal(executor.submits.length, MAX_ATTEMPTS);
+    assert.equal(
+      new Set(executor.submits.map(spec => spec.runId)).size,
+      MAX_ATTEMPTS,
+      'each attempt is admitted once, under its own run id'
+    );
+    assert.equal(await runOfEvent(queue, event, entry.claim), null);
+    assert.equal((await claims.state(chat.id)).busy, false);
+  });
+
   it('only sets done when the admission of attempt 1 was confirmed', async () => {
     const { chat, event } = await followUp();
     const runId = followUpRunId(event.id, 1, 1);
@@ -386,6 +414,59 @@ describe('completing a fire claim its holder left', () => {
     await source().runDue({ now: clock });
     assert.equal(executor.submits.length, 0);
     assert.equal(await queue.readMark(event, 'admit2'), null);
+  });
+});
+
+describe('how the source learns of follow-ups', () => {
+  it('lists the stored events only at the first look and after a rebuild', async () => {
+    await followUp({ dueAt: new Date(DUE + 3_600_000).toISOString() });
+    let scans = 0;
+    const scan = queue.scan.bind(queue);
+    queue.scan = async options => {
+      scans += 1;
+      return scan(options);
+    };
+    const fire = source();
+    await fire.runDue({ now: clock });
+    clock += 5 * 60_000;
+    await fire.runDue({ now: clock });
+    assert.equal(scans, 1);
+    await fire.rebuild();
+    await fire.runDue({ now: clock });
+    assert.equal(scans, 2);
+  });
+
+  it('fires a follow-up written on another worker once it is announced', async () => {
+    const fire = source();
+    await fire.runDue({ now: clock });
+    const { chat, event } = await followUp();
+    await fire.runDue({ now: clock });
+    assert.equal(executor.submits.length, 0, 'not listed again: it waits for the announcement');
+    await fire.noteWritten({ chatId: chat.id, eventId: event.id, type: 'followup' });
+    await fire.noteWritten({ chatId: chat.id, eventId: event.id, type: 'followup' });
+    await fire.runDue({ now: clock });
+    assert.deepEqual(
+      executor.submits.map(spec => spec.runId),
+      [followUpRunId(event.id, 1, 1)]
+    );
+  });
+
+  it('an announcement carries ids and the type only, and reaches local listeners', () => {
+    const heard = [];
+    const stop = onEventWritten(written => heard.push(written));
+    try {
+      announceEventWritten({
+        chatId: 'c1',
+        id: 'e1',
+        type: 'followup',
+        payload: { text: 'secret' }
+      });
+      announceEventWritten({ chatId: 'c1', type: 'followup' });
+    } finally {
+      stop();
+      resetEventAnnounceForTests();
+    }
+    assert.deepEqual(heard, [{ chatId: 'c1', eventId: 'e1', type: 'followup' }]);
   });
 });
 
