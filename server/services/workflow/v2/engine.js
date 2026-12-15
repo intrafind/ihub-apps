@@ -203,6 +203,10 @@ function stepErrorOf(error) {
   };
 }
 
+/** Why a run with a step whose outcome is unknown is not restarted. */
+const UNKNOWN_STEP_RESTART_MESSAGE =
+  'A step of this run may have taken effect before the server stopped. Choose "Run again" or "Leave as is" for it.';
+
 /** The code of a run whose step may have taken effect before its server stopped. */
 export const UNKNOWN_OUTCOME = 'UNKNOWN_OUTCOME';
 
@@ -578,11 +582,15 @@ export class WorkflowEngineV2 {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state) || TERMINAL.has(state.status)) return;
     const ctx = this._contextOf(executionId);
+    if (jobState === 'done') return;
+    const userStop = jobState === 'cancelled' && code === 'CANCELLED';
+    // A step that may change something and was running when the job ended
+    // has an unknown outcome: the owner decides, nothing repeats it.
+    if (!userStop && (await this._endWithUnknownSteps(executionId, state))) return;
     if (jobState === 'cancelled') {
-      await this.cancel(executionId, code === 'CANCELLED' ? 'user_cancelled' : 'system');
+      await this.cancel(executionId, userStop ? 'user_cancelled' : 'system');
       return;
     }
-    if (jobState === 'done') return;
     await this._fail(
       ctx,
       state,
@@ -692,14 +700,19 @@ export class WorkflowEngineV2 {
         'Cannot resume a workflow that was cancelled by the user.'
       );
     }
-    if (hasUnknownStep(state.steps)) {
-      throw codedError(
-        'INVALID_STATE_FOR_RESUME',
-        'A step of this run may have taken effect before the server stopped. Choose "Run again" or "Leave as is" for it.'
-      );
+    // The fenced step state decides, not the mirror in the execution state,
+    // which a stalled holder may still have written to.
+    const latest = await this.stepStates.latest(executionId);
+    if (hasUnknownStep(latest?.record.steps ?? state.steps)) {
+      throw codedError('INVALID_STATE_FOR_RESUME', UNKNOWN_STEP_RESTART_MESSAGE);
     }
     // The definition must still be there: a run never continues on another one.
     await this.definitions.get(executionId);
+    // A run that ended while a step that may change something was running (the
+    // orphan sweep, a job that could not be picked up) needs its owner first.
+    if (await this._endWithUnknownSteps(executionId, state, { reopen: true })) {
+      throw codedError('INVALID_STATE_FOR_RESUME', UNKNOWN_STEP_RESTART_MESSAGE);
+    }
     let restartable = false;
     const written = await this.stepStates.changeLatest(
       executionId,
@@ -746,7 +759,10 @@ export class WorkflowEngineV2 {
     }
     const need = (state.attention?.needs || []).find(item => String(item.callId) === callId);
     const stepId = need?.action;
-    if (!need || state.steps?.[stepId]?.status !== STEP_STATUS.UNKNOWN) {
+    // The fenced step state decides, not the mirror (see resumeFromTerminated).
+    const latest = await this.stepStates.latest(executionId);
+    const steps = latest?.record.steps ?? state.steps;
+    if (!need || steps?.[stepId]?.status !== STEP_STATUS.UNKNOWN) {
       throw codedError(
         'RUN_AGAIN_NOT_AVAILABLE',
         'This run has no step whose outcome is unknown under this id'
@@ -767,8 +783,7 @@ export class WorkflowEngineV2 {
     if (!decided?.changed) {
       throw codedError('RUN_AGAIN_NOT_AVAILABLE', 'What to do about this run was decided already');
     }
-    const latest = await this.stepStates.latest(executionId);
-    const attempt = latest?.record.steps?.[stepId]?.attempt || 1;
+    const attempt = steps?.[stepId]?.attempt || 1;
     const written = await this.stepStates.changeLatest(
       executionId,
       steps => ({ ...steps, [stepId]: { status: STEP_STATUS.PENDING, attempt } }),
@@ -977,6 +992,48 @@ export class WorkflowEngineV2 {
     const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
     ctx.steps = latest?.record.steps ?? structuredClone(state.steps || {});
     await this._drive(ctx);
+  }
+
+  /**
+   * An execution nobody holds (its job ended, or it ended in process) that
+   * has a step found `running` which may change something: the step becomes
+   * `unknown` and the run ends as "needs attention". Read-only running steps
+   * become pending on the way. Decided on the fenced step state.
+   * @private
+   * @param {string} executionId
+   * @param {Object} state - The execution state.
+   * @param {{reopen?: boolean}} [options] - Reopen the ledger run first (it had ended).
+   * @returns {Promise<boolean>} Whether the run now needs attention.
+   */
+  async _endWithUnknownSteps(executionId, state, { reopen = false } = {}) {
+    const latest = await this.stepStates.latest(executionId);
+    const current = latest?.record.steps ?? state.steps ?? {};
+    if (!Object.values(current).some(entry => entry?.status === STEP_STATUS.RUNNING)) return false;
+    let record;
+    try {
+      record = await this.definitions.get(executionId, { cache: false });
+    } catch (error) {
+      if (error.code === 'WORKFLOW_DEFINITION_MISSING') return false;
+      throw error;
+    }
+    if (recoverSteps(record.definition, current).unknown.length === 0) return false;
+    let unknown = [];
+    const written = await this.stepStates.changeLatest(
+      executionId,
+      steps => {
+        const recovered = recoverSteps(record.definition, steps);
+        unknown = recovered.unknown;
+        return recovered.steps;
+      },
+      { fallback: state.steps || {}, ownerId: ownerOf(state) }
+    );
+    if (unknown.length === 0) return false;
+    await this.stateManager.update(executionId, { steps: written.steps, currentNodes: [] });
+    if (reopen) await this._reopenLedgerRun(executionId, null);
+    const ctx = this._contextOf(executionId, { epoch: latest?.epoch ?? 0 });
+    ctx.steps = written.steps;
+    await this._needsAttention(ctx, await this.stateManager.get(executionId), unknown);
+    return true;
   }
 
   /** The context of one loop. @private */
@@ -1350,6 +1407,7 @@ export class WorkflowEngineV2 {
       ]
     });
     await this.stateManager.checkpoint(executionId, 'workflow_needs_attention');
+    this.definitions.forget(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution needs attention: a step may have taken effect', {
       component: COMPONENT,
