@@ -50,3 +50,12 @@ test('shows the demo accounts option as on when it is not set, like the server',
   renderSection(undefined);
   expect(screen.getByRole('checkbox', { name: /Show Demo Accounts in Login Form/ })).toBeChecked();
 });
+
+test('the password change option is off until the admin turns it on', () => {
+  const onChange = renderSection(undefined);
+  const checkbox = screen.getByRole('checkbox', { name: /Users can change their own password/ });
+  expect(checkbox).not.toBeChecked();
+
+  fireEvent.click(checkbox);
+  expect(onChange.mock.calls.at(-1)[0].localAuth.allowPasswordChange).toBe(true);
+});

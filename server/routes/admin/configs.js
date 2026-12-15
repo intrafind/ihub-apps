@@ -348,6 +348,13 @@ function validatePlatformSections(newConfig) {
     }
   }
 
+  // Read as "on" only when it is `true`: a string such as "true" would be
+  // stored and then silently read as off.
+  const allowPasswordChange = newConfig.localAuth?.allowPasswordChange;
+  if (allowPasswordChange !== undefined && typeof allowPasswordChange !== 'boolean') {
+    throw new ServiceError('BAD_REQUEST', 'localAuth.allowPasswordChange must be true or false');
+  }
+
   // The shared secret header is removed from every request, so it must not
   // be one that sign-in or request handling reads.
   const secretHeaderProblem = newConfig.proxyAuth && sharedSecretHeaderProblem(newConfig.proxyAuth);

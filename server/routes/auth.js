@@ -1,7 +1,13 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { loginUser } from '../middleware/localAuth.js';
+import {
+  changeOwnPassword,
+  isPasswordChangeAllowed,
+  loginUser,
+  MAX_PASSWORD_LENGTH,
+  renewLocalSession
+} from '../middleware/localAuth.js';
 import {
   getConfiguredProviders,
   createOidcAuthHandler,
@@ -39,7 +45,14 @@ import {
   settleLoginAttempt
 } from '../utils/loginLockout.js';
 import { pickRequestLanguage, productName, resolveUiText } from '../utils/uiTextRefs.js';
-import { isEmbedAuthEnabled, serializeClearEmbedSessionCookie } from '../utils/embedAuth.js';
+import {
+  EMBED_SESSION_COOKIE,
+  isEmbedAuthEnabled,
+  isSameOriginRequest,
+  serializeClearEmbedSessionCookie,
+  serializeEmbedSessionCookie
+} from '../utils/embedAuth.js';
+import { createOriginGuard } from '../middleware/requestOrigin.js';
 
 /**
  * Reduce a client-supplied `returnUrl` to a same-origin path (with query and
@@ -131,6 +144,33 @@ function sanitizeAuthInput(value, fieldName, maxLength = 255) {
  * @param {{code?: string, details?: object}} [options] - A registry `code` other than the status default, `details`
  * @returns {ServiceError}
  */
+/**
+ * A password as the sign-in will see it when it is typed again: trimmed and
+ * without control characters (`sanitizeAuthInput`). A value that is not a
+ * string is passed on for the caller to refuse.
+ *
+ * @param {*} value - The password from the request body
+ * @returns {*} The normalized password, `''` when nothing is left
+ */
+function asSignInPassword(value) {
+  if (typeof value !== 'string') return value;
+  // The sign-in refuses a password over the limit before it removes control
+  // characters: passed on whole, such a password is refused as too long here too.
+  if (value.trim().length > MAX_PASSWORD_LENGTH) return value;
+  return sanitizeAuthInput(value, 'Password', MAX_PASSWORD_LENGTH) ?? '';
+}
+
+/**
+ * Refuses a password change that another site's page sent with the user's
+ * cookie: a stream of wrong current passwords would lock the account.
+ */
+const changePasswordOriginGuard = createOriginGuard({
+  action: 'update',
+  resource: 'auth',
+  resourceIdOf: req => req.user?.id,
+  summary: 'Password change refused: request from another origin'
+});
+
 function refusal(status, message, { code, details } = {}) {
   return new ServiceError(code ?? codeOfStatus(status), message, { status, details });
 }
@@ -632,6 +672,122 @@ export default function registerAuthRoutes(app) {
   });
 
   /**
+   * @swagger
+   * /auth/user/_change-password:
+   *   post:
+   *     summary: Change the signed-in local user's own password
+   *     description: |
+   *       Only for users who signed in with a local account, and only while
+   *       `localAuth.allowPasswordChange` is on (Admin → Authentication → Local
+   *       Authentication). A wrong current password counts towards the account
+   *       lockout. The new password ends every other session of the user; this
+   *       session gets a new `authToken` cookie.
+   *     tags:
+   *       - Authentication
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required:
+   *               - currentPassword
+   *               - newPassword
+   *             properties:
+   *               currentPassword:
+   *                 type: string
+   *               newPassword:
+   *                 type: string
+   *                 minLength: 6
+   *     responses:
+   *       204:
+   *         description: Password changed
+   *       400:
+   *         description: |
+   *           `CURRENT_PASSWORD_INVALID`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_LONG`,
+   *           `PASSWORD_UNCHANGED` or `BAD_REQUEST`
+   *       401:
+   *         description: Not signed in
+   *       403:
+   *         description: |
+   *           `PASSWORD_CHANGE_DISABLED` (the setting is off or the session is not a
+   *           local one) or `FORBIDDEN` (the account has no local password)
+   *       409:
+   *         description: The account was changed in the meantime
+   *       429:
+   *         description: Locked after too many wrong passwords
+   */
+  app.post(
+    buildServerPath('/api/auth/user/_change-password'),
+    changePasswordOriginGuard,
+    async (req, res) => {
+      if (!req.user || req.user.id === 'anonymous') {
+        throw new ServiceError('AUTH_REQUIRED', 'Authentication required');
+      }
+      const platform = configCache.getPlatform() || {};
+      const localAuthConfig = platform.localAuth || {};
+      if (!isPasswordChangeAllowed(localAuthConfig) || req.user.authMode !== 'local') {
+        throw new ServiceError(
+          'PASSWORD_CHANGE_DISABLED',
+          'Changing your password is not enabled for this account'
+        );
+      }
+
+      const { currentPassword, newPassword } = req.body || {};
+      try {
+        // Stored as the sign-in will compare it: a space at either end would
+        // otherwise make the new password one that can never be typed in.
+        await changeOwnPassword(
+          req.user.id,
+          asSignInPassword(currentPassword),
+          asSignInPassword(newPassword),
+          localAuthConfig
+        );
+      } catch (error) {
+        const locked = error instanceof LoginLockedError;
+        const wrongPassword =
+          error instanceof ServiceError && error.code === 'CURRENT_PASSWORD_INVALID';
+        if (locked || wrongPassword) {
+          recordAuthEvent('local', 'password_change_failure');
+          logAudit({
+            req,
+            action: 'update',
+            resource: 'auth',
+            resourceId: req.user.id,
+            result: 'failure',
+            summary: locked
+              ? 'Password change refused: too many failed attempts'
+              : 'Password change failed: wrong current password',
+            source: 'web'
+          });
+        }
+        if (locked) throw lockedRefusal(error.retryAfterSeconds);
+        throw error;
+      }
+
+      recordAuthEvent('local', 'password_change');
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'auth',
+        resourceId: req.user.id,
+        summary: 'Changed own password',
+        source: 'web'
+      });
+      logger.info('Local user changed their password', { component: 'Auth' });
+
+      // The change ended every older session, this one included: carry on with a new one.
+      const session = await renewLocalSession(req.user.id, localAuthConfig);
+      setAuthCookie(req, res, session.token, session.expiresIn);
+      // In a framed iHub the framed-session cookie is read first; it ended too.
+      if (req.cookies?.[EMBED_SESSION_COOKIE] && isSameOriginRequest(req)) {
+        res.append('Set-Cookie', serializeEmbedSessionCookie(session.token, session.expiresIn));
+      }
+      res.status(204).end();
+    }
+  );
+
+  /**
    * Logout (clear cookies and track logout)
    */
   app.post(buildServerPath('/api/auth/logout'), (req, res) => {
@@ -779,7 +935,11 @@ export default function registerAuthRoutes(app) {
               // content-admin-only users (issue #1923). Mirrors /api/auth/user.
               permissions: req.user.permissions,
               isAdmin: req.user.isAdmin,
-              authMethod: req.user.authMethod
+              authMethod: req.user.authMethod,
+              // Whether this user may change their own password (a local
+              // session while `localAuth.allowPasswordChange` is on).
+              canChangePassword:
+                req.user.authMode === 'local' && isPasswordChangeAllowed(localAuthConfig)
             }
           : null,
       authMethods: {
@@ -789,7 +949,9 @@ export default function registerAuthRoutes(app) {
         },
         local: {
           enabled: localAuthConfig.enabled ?? false,
-          showDemoAccounts: localAuthConfig.showDemoAccounts ?? true
+          showDemoAccounts: localAuthConfig.showDemoAccounts ?? true,
+          // Whether a local user may change their own password (settings page).
+          allowPasswordChange: isPasswordChangeAllowed(localAuthConfig)
         },
         oidc: {
           enabled: oidcAuthConfig.enabled ?? false,
