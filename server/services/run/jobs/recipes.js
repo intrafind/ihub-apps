@@ -235,13 +235,16 @@ async function defaultWorkflowEngine() {
  */
 export function createWorkflowHost({ engine = defaultWorkflowEngine } = {}) {
   return Object.freeze({
-    async execute({ head, handle, signal, resume }) {
+    async execute({ head, handle, principal, signal, resume }) {
       const { currentHold } = await import('./fencing.js');
       return (await engine()).runJob(head.recipe.executionId, {
         epoch: handle.epoch,
         hold: currentHold(),
         signal,
-        resume: resume ?? null
+        resume: resume ?? null,
+        // Rebuilt by the executor against today's groups: a step that reads
+        // or changes another system acts with these rights.
+        principal: principal ?? null
       });
     },
 

@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You can save a version 2 workflow through the admin API today. **Start** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Find documents** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -109,6 +109,34 @@ Conditions nest at most eight levels deep.
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 
 A step holds no credentials. An Action uses the stored credentials of its integration.
+
+### Start
+
+The output holds each declared input in its type. Nothing else from the start data reaches the steps.
+
+- `number` takes a number or a text that is one, such as `"7"`.
+- `boolean` takes `true`, `false`, or the texts `"true"` and `"false"`.
+- `select` takes one of its `options`. The text `"2"` picks the option `2`.
+- `lines` is a list of non-empty lines. A text is split at its line breaks.
+- `files` is always a list, with at most `maxFiles` entries.
+
+An empty value takes the `default`. A required input without a value fails the run with `STEP_INPUT_MISSING`. A value of the wrong type fails it with `STEP_INPUT_INVALID`.
+
+### Find documents
+
+Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
+
+- **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
+- **`limit`** caps the documents over all queries (default 500).
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
+- **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
+- **`refine`** lets a model judge what was found. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
+
+### Write result
+
+The template sees only its `variables`. A value that holds `{{…}}` is written as it is. The output is `artifact`: `name`, `text`, `bytes`, and `format` when the step sets one.
+
+The workflow's `results` decide what its caller gets: the run page, the API, MCP and A2A. With one result, the caller gets that result, and an artifact as its text. With several results, the caller gets all of them by name.
 
 ## Rules for the whole workflow
 

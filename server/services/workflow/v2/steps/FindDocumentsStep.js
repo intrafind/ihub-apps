@@ -1,0 +1,364 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Find documents step (#3774): runs its queries against a document
+ * source with the rights of the person the run acts for, and returns the
+ * documents in the order they were first seen, each once, with a `coverage`
+ * that says how far the search went.
+ *
+ * - Each query pages through its hits until it has `perQueryLimit` of them
+ *   (default 100, `none` for all) or the source has no more.
+ * - The step stops at `limit` documents (default 500) over all queries.
+ * - With `refine`, a judge (a model) reads what was found and either names
+ *   more queries or says it is enough; at most `refine.maxRounds` more rounds
+ *   run. Each round is an activity of the step and an entry of its evidence.
+ *
+ * Only the `ifinder` source exists so far. A user who may not see a document
+ * never gets it: the source answers with that user's rights, and nothing here
+ * widens them.
+ *
+ * @module services/workflow/v2/steps/FindDocumentsStep
+ */
+import { resolveValue } from '../references.js';
+
+/** The largest page the iFinder search returns. */
+export const PAGE_SIZE = 100;
+
+/** Documents over all queries when the step sets no `limit`. */
+export const DEFAULT_LIMIT = 500;
+
+/** Hits per query when the step sets no `perQueryLimit`. */
+export const DEFAULT_PER_QUERY_LIMIT = 100;
+
+/** The most queries a judge may add in one round. */
+export const MAX_QUERIES_PER_ROUND = 10;
+
+/** The most characters of a snippet. */
+const MAX_SNIPPET_CHARS = 2000;
+
+/** The most characters of a document's text with `content: full`. */
+const MAX_FULL_CHARS = 50000;
+
+/** What a round of the step tells the run page, in the run's language. */
+const MESSAGES = Object.freeze({
+  en: {
+    search: (queries, documents) => `${queries} searches, ${documents} documents`,
+    refine: (round, queries, documents) =>
+      `Round ${round}: ${queries} more searches, ${documents} documents`,
+    enough: round => `Round ${round}: the documents found are enough`
+  },
+  de: {
+    search: (queries, documents) => `${queries} Suchen, ${documents} Dokumente`,
+    refine: (round, queries, documents) =>
+      `Runde ${round}: ${queries} weitere Suchen, ${documents} Dokumente`,
+    enough: round => `Runde ${round}: die gefundenen Dokumente reichen aus`
+  }
+});
+
+/** An error with a code. */
+function stepError(code, message) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
+/** The queries of a resolved value: strings, trimmed, empty ones left out. */
+function queriesOf(value) {
+  const list = Array.isArray(value) ? value.flat(2) : [value];
+  return list
+    .filter(entry => typeof entry === 'string' || typeof entry === 'number')
+    .map(entry => String(entry).trim())
+    .filter(Boolean);
+}
+
+/** The filters of a resolved value: a list, or a text with one filter per line. */
+function filtersOf(value) {
+  if (value === undefined || value === null) return [];
+  const list =
+    typeof value === 'string' ? value.split(/\r?\n/) : Array.isArray(value) ? value.flat(2) : [];
+  return [...new Set(list.filter(f => typeof f === 'string' && f.trim()).map(f => f.trim()))];
+}
+
+/** A hit as the step returns it; null when it has no id. */
+function documentOf(hit, query, content) {
+  const id = hit?.id;
+  if (!id) return null;
+  const title =
+    (typeof hit.title === 'string' && hit.title.trim()) ||
+    (typeof hit.filename === 'string' && hit.filename.trim()) ||
+    String(id);
+  const document = { id: String(id), title, query };
+  const url = hit.deepLink || hit.url;
+  if (typeof url === 'string' && url) document.url = url;
+  if (typeof hit.mediaType === 'string') document.mediaType = hit.mediaType;
+  if (typeof hit.lastModified === 'string') document.lastModified = hit.lastModified;
+  if (content === 'snippet') {
+    const teasers = Array.isArray(hit.teasers)
+      ? hit.teasers.filter(t => typeof t === 'string')
+      : [];
+    document.snippet = teasers.join(' … ').slice(0, MAX_SNIPPET_CHARS);
+  }
+  return document;
+}
+
+/**
+ * The iFinder search, with the rights of `user`.
+ * @param {Object} params
+ * @returns {Promise<{results: Object[], totalFound: number}>}
+ */
+async function ifinderSearch({ query, user, chatId, profile, filters, from, size, signal }) {
+  const { default: iFinderService } = await import('../../../integrations/iFinderService.js');
+  return iFinderService.search({
+    query,
+    user,
+    chatId,
+    maxResults: size,
+    from,
+    ...(profile ? { searchProfile: profile } : {}),
+    ...(filters.length ? { filter: filters } : {}),
+    signal
+  });
+}
+
+/** The text of a document from iFinder, with the rights of `user`. */
+async function ifinderContent({ documentId, user, chatId, profile, signal }) {
+  const { default: iFinderService } = await import('../../../integrations/iFinderService.js');
+  const result = await iFinderService.getContent({
+    documentId,
+    user,
+    chatId,
+    maxLength: MAX_FULL_CHARS,
+    ...(profile ? { searchProfile: profile } : {}),
+    signal
+  });
+  return typeof result?.content === 'string' ? result.content : '';
+}
+
+/**
+ * The judge of a refine round: a model reads the queries so far and the
+ * titles found, and answers with more queries or with none (enough).
+ * @returns {Promise<string[]>} The next queries; empty when it is enough.
+ */
+async function modelJudge({ prompt, queries, documents, model, signal }) {
+  const [{ default: llmClient }, { resolveModelId }] = await Promise.all([
+    import('../../../loop/LLMClient.js'),
+    import('../../../../utils.js')
+  ]);
+  const modelId = resolveModelId(model || null, 'workflow-find-documents');
+  const found = documents
+    .slice(0, 200)
+    .map(doc => `- ${doc.title}`)
+    .join('\n');
+  const result = await llmClient.complete({
+    modelId,
+    messages: [
+      {
+        role: 'system',
+        content: `${prompt}\n\nAnswer with JSON only: {"queries": ["…"]} with up to ${MAX_QUERIES_PER_ROUND} new search queries, or {"queries": []} when the documents found are enough.`
+      },
+      {
+        role: 'user',
+        content: `Queries so far:\n${queries.map(q => `- ${q}`).join('\n')}\n\nDocuments found (${documents.length}):\n${found}`
+      }
+    ],
+    options: { maxTokens: 1000 },
+    signal
+  });
+  const text = String(result?.content || '');
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) return [];
+  try {
+    const parsed = JSON.parse(match[0]);
+    return Array.isArray(parsed?.queries) ? parsed.queries : [];
+  } catch {
+    return [];
+  }
+}
+
+/** The sources the step can search. */
+const SOURCES = Object.freeze({
+  ifinder: { search: ifinderSearch, content: ifinderContent }
+});
+
+/**
+ * Make the step with its source and its judge (tests pass their own).
+ *
+ * @param {Object} [deps]
+ * @param {Object<string, {search: Function, content?: Function}>} [deps.sources]
+ * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, signal}) => string[]`
+ * @returns {Function} The executor of `find-documents`
+ */
+export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge } = {}) {
+  return async function runFindDocumentsStep({
+    step,
+    scope,
+    user,
+    executionId,
+    signal,
+    language = 'en',
+    activity = () => {}
+  }) {
+    const say = Object.hasOwn(MESSAGES, language) ? MESSAGES[language] : MESSAGES.en;
+    const source = Object.hasOwn(sources, step.source) ? sources[step.source] : null;
+    if (!source) {
+      throw stepError(
+        'STEP_SOURCE_NOT_AVAILABLE',
+        `The document source "${step.source}" is not available`
+      );
+    }
+    if (!user || typeof user.id !== 'string' || user.id === 'anonymous' || user.id === 'system') {
+      throw stepError(
+        'STEP_NEEDS_SIGNED_IN_USER',
+        'Find documents searches with the rights of a signed-in person'
+      );
+    }
+    const profileValue = resolveValue(step.profile, scope);
+    const profile = typeof profileValue === 'string' && profileValue.trim() ? profileValue : null;
+    const filters = filtersOf(resolveValue(step.filters, scope));
+    const limit = step.limit ?? DEFAULT_LIMIT;
+    const perQueryLimit =
+      step.perQueryLimit === 'none' ? Infinity : (step.perQueryLimit ?? DEFAULT_PER_QUERY_LIMIT);
+    const content = step.content || 'snippet';
+
+    const seen = new Map();
+    const ran = new Set();
+    const perQuery = [];
+    const rounds = [];
+    let truncated = false;
+
+    const runQueries = async queries => {
+      const ranNow = [];
+      for (const query of queries) {
+        if (ran.has(query)) continue;
+        if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+        if (seen.size >= limit) {
+          truncated = true;
+          break;
+        }
+        ran.add(query);
+        ranNow.push(query);
+        let from = 0;
+        let hits = 0;
+        let total = null;
+        let added = 0;
+        for (;;) {
+          const want = Math.min(PAGE_SIZE, perQueryLimit - hits);
+          if (want <= 0) break;
+          const page = await source.search({
+            query,
+            user,
+            chatId: executionId,
+            profile,
+            filters,
+            from,
+            size: want,
+            signal
+          });
+          const results = Array.isArray(page?.results) ? page.results : [];
+          if (typeof page?.totalFound === 'number') total = page.totalFound;
+          for (const hit of results) {
+            hits += 1;
+            const document = documentOf(hit, query, content);
+            if (!document || seen.has(document.id)) continue;
+            if (seen.size >= limit) {
+              truncated = true;
+              break;
+            }
+            seen.set(document.id, document);
+            added += 1;
+          }
+          from += results.length;
+          if (truncated || results.length < want) break;
+          if (total !== null && from >= total) break;
+        }
+        perQuery.push({ query, hits, total, added });
+      }
+      return ranNow;
+    };
+
+    const first = queriesOf(resolveValue(step.queries, scope));
+    if (first.length === 0) {
+      throw stepError('STEP_INPUT_MISSING', 'Find documents has no query to run');
+    }
+    const firstRan = await runQueries([...new Set(first)]);
+    activity({
+      kind: 'search',
+      round: 0,
+      queries: firstRan.length,
+      documents: seen.size,
+      message: say.search(firstRan.length, seen.size)
+    });
+
+    const maxRounds = step.refine?.maxRounds ?? 0;
+    for (let round = 1; round <= maxRounds && !truncated; round += 1) {
+      if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+      const proposed = await judge({
+        prompt: step.refine.judge,
+        round,
+        queries: [...ran],
+        documents: [...seen.values()],
+        model: step.model,
+        user,
+        signal
+      });
+      const next = [...new Set(queriesOf(proposed))]
+        .filter(query => !ran.has(query))
+        .slice(0, MAX_QUERIES_PER_ROUND);
+      if (next.length === 0) {
+        rounds.push({ round, queries: 0, added: 0, enough: true });
+        activity({
+          kind: 'refine',
+          round,
+          queries: 0,
+          documents: seen.size,
+          enough: true,
+          message: say.enough(round)
+        });
+        break;
+      }
+      const before = seen.size;
+      const ranNow = await runQueries(next);
+      rounds.push({ round, queries: ranNow.length, added: seen.size - before, enough: false });
+      activity({
+        kind: 'refine',
+        round,
+        queries: ranNow.length,
+        documents: seen.size,
+        message: say.refine(round, ranNow.length, seen.size)
+      });
+    }
+
+    const documents = [...seen.values()];
+    if (content === 'full' && typeof source.content === 'function') {
+      for (const document of documents) {
+        if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+        document.text = await source.content({
+          documentId: document.id,
+          user,
+          chatId: executionId,
+          profile,
+          signal
+        });
+      }
+    }
+
+    return {
+      output: {
+        documents,
+        coverage: {
+          documents: documents.length,
+          queries: perQuery.length,
+          rounds: rounds.length,
+          limit,
+          truncated,
+          perQuery: perQuery.map(({ hits, total, added }) => ({ hits, total, added }))
+        }
+      },
+      evidence: { rounds }
+    };
+  };
+}
+
+/** The executor of `find-documents`, on iFinder with a model judge. */
+export const runFindDocumentsStep = createFindDocumentsStep();

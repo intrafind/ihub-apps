@@ -133,6 +133,7 @@ function busOf() {
  */
 function world() {
   const calls = [];
+  const actors = [];
   const reads = [];
   let searches = 0;
   const gates = new Map();
@@ -155,9 +156,10 @@ function world() {
     await held.promise;
   };
   const executors = {
-    'write-result': async ({ step, scope, callId }) => {
+    'write-result': async ({ step, scope, callId, user }) => {
       await pass(callId);
       calls.push(callId);
+      actors.push(user?.id ?? null);
       const result = await defaultExecutorFor('write-result')({ step, scope });
       return result;
     },
@@ -186,7 +188,18 @@ function world() {
     resumeRun: async () => null,
     resumeAfterRestart: async () => null
   };
-  return { calls, reads, gate, reached, ledger, attention, executors, summaries, fakeLedger };
+  return {
+    calls,
+    reads,
+    actors,
+    gate,
+    reached,
+    ledger,
+    attention,
+    executors,
+    summaries,
+    fakeLedger
+  };
 }
 
 /** One worker: an executor and an engine of its own, on the shared storage. */
@@ -270,6 +283,8 @@ describe('a person’s execution runs as a job', () => {
     assert.equal(state.status, WorkflowStatus.COMPLETED);
     assert.equal(state.results.text, '# Jobs');
     assert.deepEqual(w.calls, ['report.1']);
+    // The step acted for the principal the executor rebuilt for the job.
+    assert.deepEqual(w.actors, [USER.id]);
     const latest = await a.stepStates.latest(id);
     assert.equal(latest.epoch, 1);
     assert.equal(latest.record.copiedFrom, 0);

@@ -128,12 +128,12 @@ async function attentionCards(runId, user) {
  * @param {Object} deps
  * @returns {Promise<{runId: string, chatId: string|null}|null>}
  */
-async function workflowRunAgain(runId, callId, deps) {
+async function workflowRunAgain(runId, callId, deps, user = null) {
   const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
   const state = await engine.getState(runId).catch(() => null);
   if (!isV2State(state)) return null;
   try {
-    await engine.runAgain(runId, { callId });
+    await engine.runAgain(runId, { callId, user });
   } catch (error) {
     if (error?.code === 'RUN_AGAIN_NOT_AVAILABLE') {
       throw new ServiceError('RUN_AGAIN_NOT_AVAILABLE', error.message);
@@ -433,7 +433,7 @@ export default function registerRunRoutes(app, deps = {}) {
     await requireRunAccess(runId, req.user, 'rerun');
     const callId = callIdOf(req.body);
     // A run of the new workflow engine runs its step again itself, in the same run.
-    const workflowRun = await workflowRunAgain(runId, callId, deps);
+    const workflowRun = await workflowRunAgain(runId, callId, deps, req.user);
     if (workflowRun) {
       res
         .status(202)

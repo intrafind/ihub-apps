@@ -332,6 +332,82 @@ describe('the new engine runs a version 2 workflow', () => {
     });
   });
 
+  it('a step acts for the person who started the run, and reports its activity', async () => {
+    await withStorage(async provider => {
+      const seen = [];
+      let calls = 0;
+      const writer = async params => {
+        calls += 1;
+        seen.push(params.user?.id ?? null);
+        params.activity({ message: '3 searches, 12 documents' });
+        if (calls === 1) throw Object.assign(new Error('disk full'), { code: 'WRITE_FAILED' });
+        return executorFor('write-result')(params);
+      };
+      const { engine, events } = processOver(provider, {
+        executors: { 'write-result': writer }
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Ink' }, { user: USER });
+      await engine.settled(started.executionId);
+      assert.deepEqual(seen, ['ada']);
+      assert.equal(engine.principals.has(started.executionId), false, 'released at the end');
+      const note = events.find(event => event.event === 'workflow.node.progress');
+      assert.deepEqual(
+        {
+          nodeId: note.nodeId,
+          stepType: note.stepType,
+          title: note.title,
+          message: note.message
+        },
+        {
+          nodeId: 'report',
+          stepType: 'write-result',
+          title: 'Write result',
+          message: '3 searches, 12 documents'
+        }
+      );
+      assert.equal(events.find(event => event.event === 'workflow.node.start').stepType, 'start');
+
+      // An admin who restarts someone else's run does not lend it their rights.
+      await engine.resumeFromTerminated(started.executionId, {
+        user: { id: 'root', groups: ['admins'] }
+      });
+      await engine.settled(started.executionId);
+      assert.deepEqual(seen, ['ada', null]);
+    });
+  });
+
+  it('a restart by the person who started the run acts for them again', async () => {
+    await withStorage(async provider => {
+      const seen = [];
+      const failing = async params => {
+        seen.push(params.user?.id ?? null);
+        throw Object.assign(new Error('disk full'), { code: 'WRITE_FAILED' });
+      };
+      const { engine } = processOver(provider, { executors: { 'write-result': failing } });
+      const started = await engine.start(TWO_STEPS, { topic: 'Ink' }, { user: USER });
+      await engine.settled(started.executionId);
+      await engine.resumeFromTerminated(started.executionId, { user: USER });
+      await engine.settled(started.executionId);
+      assert.deepEqual(seen, ['ada', 'ada']);
+    });
+  });
+
+  it('hands the answer and every named result to the caller at the end', async () => {
+    await withStorage(async provider => {
+      const { engine, events } = processOver(provider);
+      const started = await engine.start(
+        { ...TWO_STEPS, results: { report: 'steps.report.output.artifact', topic: 'input.topic' } },
+        { topic: 'Rivers' },
+        { user: USER }
+      );
+      await engine.settled(started.executionId);
+      const done = events.find(event => event.event === 'workflow.complete');
+      assert.deepEqual(done.output.results.topic, 'Rivers');
+      assert.equal(done.output.results.report.text, '# Rivers');
+      assert.deepEqual(done.output.output, done.output.results);
+    });
+  });
+
   it('a cancel while a step runs wins: the output is not kept and nothing runs after', async () => {
     await withStorage(async provider => {
       let release;

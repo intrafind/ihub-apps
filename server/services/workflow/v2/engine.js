@@ -274,6 +274,34 @@ export function recoverSteps(definition, steps) {
   return { steps: out, unknown };
 }
 
+/** Whether a value is the artifact of a Write result step. */
+function isArtifact(value) {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    typeof value.name === 'string' &&
+    typeof value.text === 'string'
+  );
+}
+
+/**
+ * The answer of a finished run, from its named results: the one result as it
+ * is (an artifact as its text), or every result by name when there are
+ * several. Null when the workflow names none.
+ *
+ * @param {Object<string, unknown>} results
+ * @returns {unknown}
+ */
+export function answerOfResults(results) {
+  const names = Object.keys(results || {});
+  if (names.length === 0) return null;
+  if (names.length === 1) {
+    const value = results[names[0]];
+    return isArtifact(value) ? value.text : (value ?? null);
+  }
+  return results;
+}
+
 /** Raised inside a loop whose holder lost its job: the loop stops and writes nothing more. */
 class HoldLost extends Error {
   constructor(cause) {
@@ -350,6 +378,32 @@ export class WorkflowEngineV2 {
     this.summaries = options.summaries || defaultSummaries;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
+    /**
+     * Who the executions running in this process act for: the person who
+     * started, restarted or answered one that runs here. A job's holder gets
+     * its principal from the run executor, rebuilt against today's groups.
+     * @type {Map<string, Object>}
+     */
+    this.principals = new Map();
+  }
+
+  /** Forget what this process keeps for an execution that ended here. @private */
+  _release(executionId) {
+    this.definitions.forget(executionId);
+    this.principals.delete(executionId);
+  }
+
+  /**
+   * Remember who an execution that runs in this process acts for. On a
+   * restart, only the person who started it: an admin who restarts someone
+   * else's run does not lend it their rights.
+   * @private
+   */
+  _actFor(executionId, user, state = null) {
+    if (!user || typeof user.id !== 'string' || !user.id) return;
+    const startedBy = state?.data?._workflow?.startedBy;
+    if (state && startedBy !== user.id) return;
+    this.principals.set(executionId, user);
   }
 
   /**
@@ -463,6 +517,7 @@ export class WorkflowEngineV2 {
     if (asJob) {
       state = await this._submitJob(executionId, options.user, state);
     } else {
+      this._actFor(executionId, options.user);
       void this._schedule(executionId);
     }
     return state;
@@ -535,13 +590,13 @@ export class WorkflowEngineV2 {
    * @param {{attempt: number, reason: string}|null} [params.resume] - A pickup or a takeover.
    * @returns {Promise<Object>} The job outcome.
    */
-  async runJob(executionId, { epoch, hold = null, signal, resume = null } = {}) {
+  async runJob(executionId, { epoch, hold = null, signal, resume = null, principal = null } = {}) {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) return { state: 'cancelled', code: 'EXECUTION_GONE' };
     if (TERMINAL.has(state.status) || state.status === WorkflowStatus.PAUSED) {
       return outcomeOfState(state);
     }
-    const ctx = this._contextOf(executionId, { epoch, hold, signal, job: true });
+    const ctx = this._contextOf(executionId, { epoch, hold, signal, job: true, principal });
     let finish;
     const loop = new Promise(resolve => (finish = resolve));
     // `settled()` waits for the loop; a holder that was taken over in this
@@ -683,9 +738,11 @@ export class WorkflowEngineV2 {
    * The restart runs in this process.
    *
    * @param {string} executionId
+   * @param {Object} [options]
+   * @param {Object} [options.user] - Who asks; the run acts for them only if they started it.
    * @returns {Promise<Object>} The state after the restart.
    */
-  async resumeFromTerminated(executionId) {
+  async resumeFromTerminated(executionId, { user = null } = {}) {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (!RESTARTABLE.has(state.status)) {
@@ -736,6 +793,7 @@ export class WorkflowEngineV2 {
     if (!restartable) {
       throw codedError('NO_RESUME_POINT', 'This execution has no step to start again from');
     }
+    this._actFor(executionId, user, state);
     await this._restartInProcess(executionId, state, written.steps, 'workflow_restarted');
     return this.stateManager.get(executionId);
   }
@@ -749,10 +807,11 @@ export class WorkflowEngineV2 {
    * @param {string} executionId
    * @param {Object} params
    * @param {string} params.callId - The call id of the step's attempt that is unknown.
+   * @param {Object} [params.user] - Who asks; the run acts for them only if they started it.
    * @returns {Promise<{runId: string, stepId: string, callId: string}>}
    * @throws {Error} `RUN_AGAIN_NOT_AVAILABLE` when nothing waits for this choice
    */
-  async runAgain(executionId, { callId } = {}) {
+  async runAgain(executionId, { callId, user = null } = {}) {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) {
       throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
@@ -789,6 +848,7 @@ export class WorkflowEngineV2 {
       steps => ({ ...steps, [stepId]: { status: STEP_STATUS.PENDING, attempt } }),
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
+    this._actFor(executionId, user, state);
     await this._restartInProcess(executionId, state, written.steps, 'workflow_run_again', {
       rerun: {
         callId: stepCallIdOf(stepId, attempt + 1),
@@ -859,7 +919,7 @@ export class WorkflowEngineV2 {
       currentNodes: []
     });
     await this.stateManager.checkpoint(executionId, 'workflow_cancelled');
-    this.definitions.forget(executionId);
+    this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
     this._emit('workflow.cancelled', { executionId, reason });
     if (state.job === true) await this._cancelJob(executionId);
@@ -1037,8 +1097,11 @@ export class WorkflowEngineV2 {
   }
 
   /** The context of one loop. @private */
-  _contextOf(executionId, { epoch = 0, hold = null, signal = null, job = false } = {}) {
-    return { executionId, epoch, hold, signal, job, steps: null };
+  _contextOf(
+    executionId,
+    { epoch = 0, hold = null, signal = null, job = false, principal = null } = {}
+  ) {
+    return { executionId, epoch, hold, signal, job, principal, steps: null };
   }
 
   /**
@@ -1239,6 +1302,7 @@ export class WorkflowEngineV2 {
       executionId,
       nodeId: step.id,
       nodeType: step.kind,
+      stepType: step.kind,
       title
     });
 
@@ -1250,6 +1314,11 @@ export class WorkflowEngineV2 {
         scope: scopeOf(record.definition, state, ctx.steps),
         executionId,
         language,
+        // Who the step acts for: a step that reads or changes another system
+        // does so with this person's rights, never more. None for a run whose
+        // person this process does not know (one it picked up in process).
+        user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        activity: note => this._stepActivity(executionId, step, title, note),
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
@@ -1272,6 +1341,7 @@ export class WorkflowEngineV2 {
     }
 
     const output = result?.output ?? null;
+    const evidence = result?.evidence ?? null;
     await this._saveSteps(
       ctx,
       {
@@ -1281,6 +1351,7 @@ export class WorkflowEngineV2 {
           output,
           startedAt,
           completedAt: new Date().toISOString(),
+          ...(evidence ? { evidence } : {}),
           ...(callId ? { callId, attempt: entry.attempt } : {})
         }
       },
@@ -1295,10 +1366,30 @@ export class WorkflowEngineV2 {
       executionId,
       nodeId: step.id,
       nodeType: step.kind,
+      stepType: step.kind,
       title,
       result: output
     });
     return STEP_STATUS.COMPLETED;
+  }
+
+  /**
+   * What a running step reports: a note for the run page, with the step's
+   * title and kind from here. The note's `message` is the step's own text in
+   * the run's language; it names counts, never what was searched for.
+   * @private
+   */
+  _stepActivity(executionId, step, title, note) {
+    if (!note || typeof note.message !== 'string') return;
+    this._emit('workflow.node.progress', {
+      executionId,
+      nodeId: step.id,
+      nodeType: step.kind,
+      stepType: step.kind,
+      title,
+      status: 'running',
+      message: note.message
+    });
   }
 
   /**
@@ -1360,7 +1451,7 @@ export class WorkflowEngineV2 {
     }
     await this.stateManager.update(executionId, updates);
     await this.stateManager.checkpoint(executionId, 'workflow_failed');
-    this.definitions.forget(executionId);
+    this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution failed on the new engine', {
       component: COMPONENT,
@@ -1407,7 +1498,7 @@ export class WorkflowEngineV2 {
       ]
     });
     await this.stateManager.checkpoint(executionId, 'workflow_needs_attention');
-    this.definitions.forget(executionId);
+    this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution needs attention: a step may have taken effect', {
       component: COMPONENT,
@@ -1442,7 +1533,7 @@ export class WorkflowEngineV2 {
       results
     });
     await this.stateManager.checkpoint(executionId, 'workflow_complete');
-    this.definitions.forget(executionId);
+    this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, { currentNode: null });
     logger.info('Workflow execution completed on the new engine', {
       component: COMPONENT,
@@ -1451,7 +1542,9 @@ export class WorkflowEngineV2 {
     this._emit('workflow.complete', {
       executionId,
       status: WorkflowStatus.COMPLETED,
-      output: results
+      // In the shape callers read an answer from (`shared/workflowChatOutput.js`):
+      // the chat, the API, MCP and A2A get the answer; `results` keeps each by name.
+      output: { output: answerOfResults(results), results }
     });
 
     const startedBy = state.data?._workflow?.startedBy;
