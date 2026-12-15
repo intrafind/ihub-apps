@@ -1709,6 +1709,31 @@
                       "checkpointId": {
                         "type": "string"
                       },
+                      "workflowStep": {
+                        "type": "object",
+                        "properties": {
+                          "stepId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "loopId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "round": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": ["stepId"],
+                        "additionalProperties": false
+                      },
                       "viewCall": {
                         "type": "object",
                         "properties": {
@@ -3184,6 +3209,31 @@
           "checkpointId": {
             "type": "string"
           },
+          "workflowStep": {
+            "type": "object",
+            "properties": {
+              "stepId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "loopId": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "round": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["stepId"],
+            "additionalProperties": false
+          },
           "viewCall": {
             "type": "object",
             "properties": {
@@ -4505,6 +4555,31 @@
               },
               "checkpointId": {
                 "type": "string"
+              },
+              "workflowStep": {
+                "type": "object",
+                "properties": {
+                  "stepId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "loopId": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "round": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["stepId"],
+                "additionalProperties": false
               },
               "viewCall": {
                 "type": "object",
@@ -7056,6 +7131,31 @@
                       },
                       "checkpointId": {
                         "type": "string"
+                      },
+                      "workflowStep": {
+                        "type": "object",
+                        "properties": {
+                          "stepId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "loopId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "round": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": ["stepId"],
+                        "additionalProperties": false
                       },
                       "viewCall": {
                         "type": "object",
