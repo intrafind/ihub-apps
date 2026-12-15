@@ -100,6 +100,25 @@ function replaceTemplateVar(text, key, value) {
  * @returns {string} e.g. "2026-09-03"
  */
 /**
+ * Replace the variables a platform context uses with their values. Empty
+ * values and objects are left as placeholders.
+ *
+ * @param {string} context - The admin-defined platform context.
+ * @param {Object} variables - The built-in and custom global variables.
+ * @returns {string} The context with its variables resolved.
+ */
+function resolveContextVariables(context, variables) {
+  let out = context;
+  if (!out) return out;
+  for (const [key, value] of Object.entries(variables)) {
+    if (value === null || value === undefined || value === '' || typeof value === 'object')
+      continue;
+    out = replaceTemplateVar(out, key, String(value));
+  }
+  return out;
+}
+
+/**
  * Pick a locale Intl accepts for date/time formatting. Falls back to
  * `fallback` when `language` is missing, not a BCP 47 tag (`*`), or unknown.
  */
@@ -336,17 +355,6 @@ class PromptService {
       location: user?.location || user?.settings?.location || ''
     };
 
-    // Process platform context to resolve nested variables
-    let platformContext = platformConfig.globalPromptVariables?.context || '';
-    if (platformContext) {
-      // Replace variables in platform_context with their resolved values
-      for (const [key, value] of Object.entries(globalPromptVars)) {
-        if (value !== null && value !== undefined && value !== '') {
-          platformContext = replaceTemplateVar(platformContext, key, String(value));
-        }
-      }
-    }
-
     // Add custom variables from platform config
     const customVariables = platformConfig.globalPromptVariables?.variables || {};
     for (const [key, value] of Object.entries(customVariables)) {
@@ -356,19 +364,14 @@ class PromptService {
       }
     }
 
-    // The context may use the custom variables too: it is prepended to the
-    // system prompt after that prompt's own substitution, so they are
-    // resolved here, not later.
-    if (platformContext) {
-      for (const [key, value] of Object.entries(customVariables)) {
-        if (Object.hasOwn(globalPromptVars, key) && globalPromptVars[key] !== value) continue;
-        if (value === null || value === undefined || value === '' || typeof value === 'object')
-          continue;
-        platformContext = replaceTemplateVar(platformContext, key, String(value));
-      }
-    }
+    // Resolve the context against the built-in and the custom variables: it is
+    // prepended to the system prompt after that prompt's own substitution, so
+    // a variable it uses is resolved here, not later.
+    const platformContext = resolveContextVariables(
+      platformConfig.globalPromptVariables?.context || '',
+      globalPromptVars
+    );
 
-    // Add processed platform_context to global vars
     globalPromptVars.platform_context = platformContext;
 
     // Filter out empty values to avoid replacing with empty strings unintentionally
