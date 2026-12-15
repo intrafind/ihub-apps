@@ -522,13 +522,13 @@ export class EventQueue {
    *
    * @param {Object} claim
    * @param {string} code - The reason
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} whether this call wrote the mark
    */
   async markEndedAs(claim, code) {
-    if (!claim?.key || !REASON_CODE.test(String(code))) return;
+    if (!claim?.key || !REASON_CODE.test(String(code))) return false;
     const doc = await this.documents.get(CHAT_EVENT_CLAIMS_NAMESPACE, claim.key);
     const stored = this._verifiedClaim(doc);
-    if (!stored || stored.outcome !== 'fire' || stored.endedAs) return;
+    if (!stored || stored.outcome !== 'fire' || stored.endedAs) return false;
     await this.documents.put(
       CHAT_EVENT_CLAIMS_NAMESPACE,
       claim.key,
@@ -539,6 +539,7 @@ export class EventQueue {
       },
       { ownerId: doc.ownerId ?? null }
     );
+    return true;
   }
 
   /**
