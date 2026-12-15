@@ -231,6 +231,14 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
       .filter(id => typeof storedScopes[id] === 'string')
       .map(id => [id, storedScopes[id]])
   );
+  // The search the chat's integrations search inside, as stored with the chat.
+  const storedSearches = chat?.settings?.integrationSearches;
+  const integrationSearches =
+    storedSearches && typeof storedSearches === 'object'
+      ? Object.fromEntries(
+          integrationIds.filter(id => storedSearches[id]).map(id => [id, storedSearches[id]])
+        )
+      : null;
   return {
     chatId: recipe.chatId,
     appId: recipe.appId,
@@ -255,6 +263,7 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     clientTimezone: snapshot.clientTimezone ?? null,
     toolApprovalCapable: snapshot.toolApprovalCapable === true,
     ...(integrationIds.length > 0 ? { integrationScopes } : {}),
+    ...(integrationSearches ? { integrationSearches } : {}),
     origin: 'person',
     ...(snapshot.requestedSkills ? { requestedSkills: snapshot.requestedSkills } : {}),
     ...(snapshot.documentIds ? { documentIds: snapshot.documentIds } : {}),

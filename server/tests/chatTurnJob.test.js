@@ -427,13 +427,20 @@ test('the turn request of a stored question names the stored files and leaves th
         promptTemplate: 'app'
       }
     },
-    chat: { settings: { integrationScopes: { lookup: 'contracts', other: 'x' } } },
+    chat: {
+      settings: {
+        integrationScopes: { lookup: 'contracts', other: 'x' },
+        integrationSearches: { lookup: { q: 'net 30' }, other: { q: 'x' } }
+      }
+    },
     user,
     app: DESK
   });
   assert.equal(request.storedQuestion.id, 'm1');
   assert.deepEqual(request.message.fileIds, ['file_1']);
   assert.deepEqual(request.integrationScopes, { lookup: 'contracts' });
+  // The chat's attached search, for the integrations the question ran with.
+  assert.deepEqual(request.integrationSearches, { lookup: { q: 'net 30' } });
   assert.equal(request.language, 'de');
   assert.equal(request.modelId, 'golden-model-2');
   assert.equal(request.outputFormat, 'json');

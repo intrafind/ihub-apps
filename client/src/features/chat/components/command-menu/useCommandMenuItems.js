@@ -101,7 +101,7 @@ export function filterRows(rows, query) {
  * without React: attach actions, the integrations picker, prompts and skills,
  * in one list.
  *
- * 1. **Attach**: upload, the storage integrations, magic prompt and its undo;
+ * 1. **Attach**: upload, the storage integrations, iFinder documents, magic prompt and its undo;
  * 2. **Tools and integrations**: web search and every integration as an on/off
  *    row (`Connect …` where one must be connected first), then a drill-in to
  *    the full picker (scopes, image generation, default, manage);
@@ -117,7 +117,7 @@ export function filterRows(rows, query) {
  * @param {(key: string, fallback: string|Object, options?: Object) => string} input.t
  * @param {string} [input.query=''] - The filter text
  * @param {Object} [input.attach] - `{ localUploadEnabled, onUpload, cloudProviders, onCloudProviderSelect,
- *   magicPromptEnabled, onMagicPrompt, magicPromptLoading, showUndoMagicPrompt, onUndoMagicPrompt }`
+ *   onIFinder, magicPromptEnabled, onMagicPrompt, magicPromptLoading, showUndoMagicPrompt, onUndoMagicPrompt }`
  * @param {Object} [input.tools] - `{ rows, enabledTools, onEnabledToolsChange, websearch, onConnect, hasMore }`
  * @param {Array<{key: string, label: string, description?: string, enabled: boolean, onChange: Function}>} [input.context]
  * @param {Object[]} [input.prompts] - Prompt items (`_type: 'prompt'`), ordered
@@ -160,6 +160,17 @@ export function buildCommandMenuSections({
       kind: 'action',
       disabled,
       run: () => attach.onCloudProviderSelect?.(provider)
+    });
+  }
+  // "iFinder documents…": the iFinder browser, attaching to this chat.
+  if (typeof attach?.onIFinder === 'function') {
+    attachRows.push({
+      id: 'attach-ifinder',
+      label: t('ifinderBrowser.chatAttach.menu', 'iFinder documents…'),
+      icon: 'magnifying-glass',
+      kind: 'action',
+      disabled,
+      run: () => attach.onIFinder()
     });
   }
   if (attach?.magicPromptEnabled && !attach?.showUndoMagicPrompt) {

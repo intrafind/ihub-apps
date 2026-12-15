@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../../wording';
 import { PRIMARY_NOTE_CLASS } from '../toneClasses';
 import ReviewEntryList from './ReviewEntryList';
 import { ReviewChecks, ReviewSubmit } from './ReviewChecks';
@@ -37,7 +37,7 @@ export default function CollectionReview({
   onRemoveMany,
   fallbackFocusRef
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const count = checks.addable.length;
   const duplicateIds = new Set(checks.duplicates.map(entry => entry.documentId));
   return (
