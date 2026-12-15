@@ -52,7 +52,7 @@ export async function readShippedWorkflowIds({ dir } = {}) {
       // workflow tests catch; here it is simply not counted.
     }
   }
-  ids.sort();
+  ids.sort((a, b) => a.localeCompare(b));
   if (!dir) cached = ids;
   return ids;
 }

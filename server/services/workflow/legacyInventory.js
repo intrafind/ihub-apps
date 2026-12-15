@@ -137,12 +137,14 @@ export function legacyNodeTypesOf(workflow) {
   const nodes = Array.isArray(workflow?.nodes) ? workflow.nodes : [];
   return [
     ...new Set(nodes.map(node => node?.type).filter(type => typeof type === 'string' && type))
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
 }
 
 /** Unique, sorted strings of a list. */
 function uniqueSorted(values) {
-  return [...new Set(values.filter(value => typeof value === 'string' && value))].sort();
+  return [...new Set(values.filter(value => typeof value === 'string' && value))].sort((a, b) =>
+    a.localeCompare(b)
+  );
 }
 
 /**

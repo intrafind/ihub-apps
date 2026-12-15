@@ -546,7 +546,7 @@ async function recoverWorkflowsAndStartScheduler() {
       .filter(isLegacyWorkflow)
       .map(w => w.id)
       .filter(id => typeof id === 'string')
-      .sort();
+      .sort((a, b) => a.localeCompare(b));
     if (ownsClusterSingletons && legacyIds.length > 0) {
       logger.warn({
         component: 'Server',
