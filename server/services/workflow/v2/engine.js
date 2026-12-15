@@ -33,6 +33,7 @@ import { RUN_LOG_EVENTS } from '../../../../shared/runEvents.js';
 import { actionTracker } from '../../../actionTracker.js';
 import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
+import { workflowFormatProblem } from '../../../validators/workflowConfigSchema.js';
 import runLog from '../../loop/RunLog.js';
 import { resetStream } from '../../loop/RunStream.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
@@ -226,6 +227,11 @@ export class WorkflowEngineV2 {
         'The new workflow engine runs only workflows with schemaVersion 2'
       );
     }
+    // A file that skipped the save (copied in by hand, or written by a later
+    // version) is refused here when it is in a format this engine cannot run:
+    // nodes or edges, or a step kind it does not know.
+    const formatProblem = workflowFormatProblem(workflow);
+    if (formatProblem) throw codedError('WORKFLOW_FORMAT_UNSUPPORTED', formatProblem);
     if (options.executionId !== undefined && !isValidId(options.executionId)) {
       throw codedError(
         'INVALID_EXECUTION_ID',
@@ -263,7 +269,13 @@ export class WorkflowEngineV2 {
       workflowId,
       data: {
         ...data,
-        _workflow: { startedBy, startedAt, actor: actorSnapshot(options.user) }
+        _workflow: {
+          // The page heading: the name as the workflow had it at the start.
+          name: workflow.name ?? null,
+          startedBy,
+          startedAt,
+          actor: actorSnapshot(options.user)
+        }
       },
       currentNodes: []
     });

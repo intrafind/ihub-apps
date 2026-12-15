@@ -975,7 +975,11 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
       } catch (error) {
         // Handle specific workflow errors
-        if (error.code === 'WORKFLOW_CYCLE_DETECTED' || error.code === 'WORKFLOW_NO_START_NODE') {
+        if (
+          error.code === 'WORKFLOW_CYCLE_DETECTED' ||
+          error.code === 'WORKFLOW_NO_START_NODE' ||
+          error.code === 'WORKFLOW_FORMAT_UNSUPPORTED'
+        ) {
           throw new ServiceError('BAD_REQUEST', error.message, { cause: error });
         }
         throw error;
@@ -1046,7 +1050,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
             .catch(() => null)
         : null;
       const workflowName = v2
-        ? v2Definition?.definition?.name || null
+        ? v2Definition?.definition?.name || state.data?._workflow?.name || null
         : state.data?._workflowDefinition?.name || null;
 
       // Return state with reconnection info
