@@ -106,11 +106,11 @@ function LocalAuthSection({ config, onChange }) {
               onChange={e => updateLocalAuth('allowPasswordChange', e.target.checked)}
               className={`${CHECKBOX_CLASS} mr-2`}
             />
-            <span className="text-sm font-medium text-fg-secondary">
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
               {t('admin.auth.local.allowPasswordChange', 'Users can change their own password')}
             </span>
           </label>
-          <p className="text-xs text-fg-muted mt-1">
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {t(
               'admin.auth.local.allowPasswordChangeHelp',
               'Adds "Change password" to the user menu. Users must enter their current password. A change signs them out on all other devices.'

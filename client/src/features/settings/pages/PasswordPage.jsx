@@ -13,12 +13,15 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 const MIN_PASSWORD_LENGTH = 6;
 
 const INPUT_CLASS =
-  'block w-full rounded-md border border-line-control bg-control px-3 py-2 text-sm text-fg shadow-xs focus:outline-hidden focus:ring-2 focus:ring-focus';
+  'block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-indigo-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
 
 function PasswordField({ id, label, value, onChange, autoComplete, describedBy }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-fg-secondary">
+      <label
+        htmlFor={id}
+        className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+      >
         {label}
       </label>
       <input
@@ -102,8 +105,10 @@ export default function PasswordPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-bold text-fg">{t('passwordChange.title', 'Change password')}</h1>
-      <p className="mt-1 mb-6 text-sm text-fg-tertiary">
+      <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+        {t('passwordChange.title', 'Change password')}
+      </h1>
+      <p className="mt-1 mb-6 text-sm text-gray-600 dark:text-gray-400">
         {t(
           'passwordChange.subtitle',
           'Choose a new password for your account. You stay signed in here and are signed out on all other devices.'
@@ -112,7 +117,7 @@ export default function PasswordPage() {
 
       {!allowed ? (
         <div
-          className="rounded-lg border border-line bg-surface p-5 text-sm text-fg-secondary"
+          className="rounded-lg border border-gray-200 bg-white p-5 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300"
           data-testid="password-change-unavailable"
         >
           {t(
@@ -123,7 +128,7 @@ export default function PasswordPage() {
       ) : (
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-lg border border-line bg-surface p-5 shadow-sm"
+          className="space-y-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-800"
           data-testid="password-change-form"
           noValidate
         >
@@ -142,7 +147,7 @@ export default function PasswordPage() {
             autoComplete="new-password"
             describedBy={`${fieldId}-hint`}
           />
-          <p id={`${fieldId}-hint`} className="-mt-2 text-xs text-fg-muted">
+          <p id={`${fieldId}-hint`} className="-mt-2 text-xs text-gray-500 dark:text-gray-400">
             {t('passwordChange.hint', 'At least {{minLength}} characters.', {
               minLength: MIN_PASSWORD_LENGTH
             })}
@@ -157,7 +162,7 @@ export default function PasswordPage() {
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded-md bg-danger-subtle p-3 text-sm text-danger"
+              className="flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"
               data-testid="password-change-error"
             >
               <Icon name="exclamation-circle" size="sm" className="mt-0.5 flex-none" />
@@ -166,7 +171,7 @@ export default function PasswordPage() {
           )}
           {done && (
             <div
-              className="flex items-start gap-2 rounded-md bg-success-subtle p-3 text-sm text-success"
+              className="flex items-start gap-2 rounded-md bg-green-50 p-3 text-sm text-green-700 dark:bg-green-900/30 dark:text-green-300"
               data-testid="password-change-done"
             >
               <Icon name="check-circle" size="sm" className="mt-0.5 flex-none" />
@@ -183,7 +188,7 @@ export default function PasswordPage() {
             <button
               type="submit"
               disabled={saving || !currentPassword || !newPassword || !confirmPassword}
-              className="inline-flex items-center rounded-md bg-action px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-action-hover focus:outline-hidden focus:ring-2 focus:ring-action-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving
                 ? t('passwordChange.saving', 'Changing…')
