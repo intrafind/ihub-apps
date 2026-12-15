@@ -121,7 +121,7 @@ export function scriptedRunService(answers) {
         chars: spec.documents?.[0]?.text.length
       });
       const answer = byTitle ? answers[title] : answers[calls.length - 1];
-      if (answer === undefined) {
+      if (typeof answer !== 'string') {
         throw new Error(`The script has no answer for call ${calls.length} (${title})`);
       }
       return { status: 'ok', runId, text: answer };
