@@ -3,14 +3,7 @@
 
 import SourceHandler from './SourceHandler.js';
 import iFinder from '../tools/iFinder.js';
-import { resolveBrowserProfile } from '../services/integrations/ifinder/browserProfile.js';
-import { getProfileConfig } from '../services/integrations/ifinder/profileConfig.js';
-import { addedFacetsFor, facetIdsOf } from '../services/integrations/ifinder/addedFields.js';
-import {
-  compileSearchFilters,
-  compileSort,
-  resolveSearchFilters
-} from '../services/integrations/ifinder/filterCompiler.js';
+import { resolveSavedSearchScope } from '../services/integrations/ifinder/savedSearchScope.js';
 
 /** What a document's text is cut to when the item names no length (the source schema default). */
 export const DEFAULT_MAX_LENGTH = 10000;
@@ -19,36 +12,11 @@ export const DEFAULT_MAX_LENGTH = 10000;
 export const DEFAULT_MAX_RESULTS = 10;
 
 /**
- * Where a saved search's stored filters sit in the item, for the issues of a
- * filter that no longer fits its profile.
+ * Where a saved search's stored filters and sort sit in the item, for the
+ * issues of a filter that no longer fits its profile.
  */
 const STORED_FILTERS_PATH = Object.freeze(['ref', 'filters']);
-
-/**
- * Whether a saved search carries filters to compile.
- *
- * @param {unknown} filters
- * @returns {boolean}
- */
-function hasFilters(filters) {
-  return Array.isArray(filters) && filters.length > 0;
-}
-
-/**
- * The error of a saved search whose stored filters no longer fit the search
- * profile it is read in (a facet the profile dropped, a value it can no longer
- * take): code `INVALID_REF`, which a reader reports as a broken item, never as
- * iFinder's failure. The message and the issues name no value (C37).
- *
- * @param {Array<Object>} issues - `resolveSearchFilters` issues: path and code, no value.
- * @returns {Error}
- */
-function storedFiltersError(issues) {
-  const error = new Error('The filters of this saved iFinder search no longer fit its profile');
-  error.code = 'INVALID_REF';
-  error.issues = issues.map(({ path, code }) => ({ path, code }));
-  return error;
-}
+const STORED_SORT_PATH = Object.freeze(['ref', 'sort']);
 
 /**
  * The first non-empty value of a field iFinder returned with several values
@@ -99,25 +67,9 @@ class IFinderHandler extends SourceHandler {
 
   /**
    * The search a saved search runs, decided for the reader before every read
-   * and before the cache is asked (security controls C37, C38, K8):
-   *
-   * - **With stored filters**, the profile is the reader's own: the one the
-   *   item names, or the reader's default, and only one of the reader's list
-   *   (`resolveBrowserProfile`, as the browser's search E3), else
-   *   `INTEGRATION_SCOPE_NOT_ALLOWED` and no search. The filters are then
-   *   compiled against that profile's facets (`getProfileConfig`, the same
-   *   facets E3 judges a request by, fallback set included) and the fields of
-   *   its "+ Add filter" list (`addedFields.js`, plan S14) by the same
-   *   compiler as E3, never taken as stored strings. A filter that no longer
-   *   fits throws `INVALID_REF`; while iFinder cannot tell the profile's
-   *   facets (`fallbackReason: 'unavailable'`) or its field list, such a
-   *   filter is a failed read instead, since the profile may still take it.
-   * - **Without filters** the read is what it always was: the tool's profile
-   *   rule (`resolveToolSearchProfile`) runs inside the search itself.
-   * - **The sort** is compiled as E3 compiles it; none is iFinder's relevance.
-   *
-   * The profile list and the configuration are cached per user for minutes
-   * (`iFinderSearchProfiles`), so this costs no iFinder request on most reads.
+   * and before the cache is asked (security controls C37, C38, K8): the
+   * reader's own profile and the stored filters compiled for it
+   * (`resolveSavedSearchScope`, which a chat's attached search shares).
    *
    * @param {Object} params
    * @param {Array<Object>} [params.filters] - The item's stored `ref.filters`.
@@ -139,43 +91,15 @@ class IFinderHandler extends SourceHandler {
    * //   sort: ['modificationDate:desc'] }
    */
   async resolveQueryScope({ filters, sort, searchProfile, user, signal }) {
-    const sortParams = compileSort(sort, { path: ['ref', 'sort'] });
-    if (!hasFilters(filters)) return { filter: [], sort: sortParams };
-    const { profile, listing } = await resolveBrowserProfile({
+    return resolveSavedSearchScope({
+      filters,
+      sort,
+      searchProfile,
       user,
-      requested: searchProfile || undefined,
-      signal
-    });
-    const config = await getProfileConfig({
-      user,
-      profile,
-      listing,
       signal,
-      // Read on every read of the item: a fallback is counted where the
-      // browser shows it (E2), not once per read.
-      countFallback: false
+      path: STORED_FILTERS_PATH,
+      sortPath: STORED_SORT_PATH
     });
-    // A filter may name a field of the profile's "+ Add filter" list (S14), as in E3.
-    const { addedFacets, catalogKnown } = await addedFacetsFor({
-      user,
-      config,
-      listing,
-      ids: facetIdsOf(filters),
-      signal
-    });
-    const options = { facets: config.facets, addedFacets, path: STORED_FILTERS_PATH };
-    const { issues } = resolveSearchFilters(filters, options);
-    if (issues.length > 0) {
-      if (config.fallbackReason === 'unavailable' || !catalogKnown) {
-        throw new Error('iFinder could not tell the facets of the search profile');
-      }
-      throw storedFiltersError(issues);
-    }
-    return {
-      searchProfile: profile.id,
-      filter: compileSearchFilters(filters, options),
-      sort: sortParams
-    };
   }
 
   /**

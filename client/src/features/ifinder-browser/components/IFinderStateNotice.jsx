@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 import { ERROR_TEXT_CLASS, WARNING_EDGE_CLASS, WARNING_ICON_CLASS } from './toneClasses';
@@ -87,7 +87,7 @@ export default function IFinderStateNotice({
   onUploadInstead,
   onAction
 }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const shownKind = knownNoticeKind(kind);
   const notice = NOTICES[shownKind];
   const tone = TONES[notice.tone];

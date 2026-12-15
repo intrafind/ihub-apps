@@ -42,7 +42,8 @@ export function pickerSkillToken(skill) {
  * Which skills the `/` picker offers in an app, ready for the search list.
  *
  * - A **global** skill is offered only when the app lists it in `app.skills`
- *   (`"*"` lists every skill).
+ *   (`"*"` lists every skill), or when an admin made it available in all apps
+ *   (`availableInAllApps`).
  * - A **personal** skill (the caller's own, or shared with them) is offered
  *   unless the app sets `skillSettings.allowPersonal: false`.
  * - A **server** skill (an MCP server's, approved) is offered as the server
@@ -72,7 +73,13 @@ export function selectPickerSkills(rawSkills, { appSkills = [], allowPersonal = 
   for (const skill of Array.isArray(rawSkills) ? rawSkills : []) {
     if (!skill?.name) continue;
     const scope = pickerSkillScope(skill);
-    if (scope === 'global' && !isSkillAssigned(appSkills, skill.name)) continue;
+    if (
+      scope === 'global' &&
+      skill.availableInAllApps !== true &&
+      !isSkillAssigned(appSkills, skill.name)
+    ) {
+      continue;
+    }
     if ((scope === 'mine' || scope === 'shared') && !allowPersonal) continue;
     result.push({
       ...skill,

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
@@ -55,7 +55,7 @@ export function matchingFieldsOf(fields, text = '') {
  * @returns {JSX.Element|null}
  */
 export default function IFinderAddFilter({ fields, onAdd, limitReached, max, buttonRef }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [active, setActive] = useState(0);
