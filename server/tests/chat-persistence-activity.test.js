@@ -1117,6 +1117,53 @@ describe('rebuilding the activity from the ledger', () => {
     ]);
   });
 
+  it('keeps the row of a sub-agent, with how it ended and its report', async () => {
+    const child = { runId: `${RUN_ID}~sub~abc`, title: 'Find the open claims' };
+    const report = { id: 'art-1', name: 'Report.md', mimeType: 'text/markdown' };
+    const events = [
+      {
+        seq: 1,
+        runId: RUN_ID,
+        ts: 't1',
+        type: RUN_LOG_EVENTS.TOOL_CALL,
+        data: {
+          step: 0,
+          callId: 'd1',
+          toolId: 'delegate',
+          name: 'delegate',
+          activityKind: 'delegate',
+          args: { task: child.title },
+          child: { ...child, state: 'running' }
+        }
+      },
+      {
+        seq: 2,
+        runId: RUN_ID,
+        ts: 't2',
+        type: RUN_LOG_EVENTS.TOOL_RESULT,
+        data: {
+          step: 0,
+          callId: 'd1',
+          toolId: 'delegate',
+          name: 'delegate',
+          resultPreview: '…',
+          durationMs: 10,
+          child: { ...child, state: 'completed', report, openQuestions: 1 }
+        }
+      }
+    ];
+    const activity = await rebuildRunActivity(fakeRunLog({ events }), RUN_ID);
+    const [item] = activity.toolActivity.items;
+    assert.equal(item.kind, 'delegate');
+    assert.deepEqual(item.child, {
+      ...child,
+      state: 'completed',
+      report,
+      openQuestions: 1,
+      startedAt: 't1'
+    });
+  });
+
   it('is nothing for an empty ledger', async () => {
     assert.equal(await rebuildRunActivity(fakeRunLog(), RUN_ID), null);
   });

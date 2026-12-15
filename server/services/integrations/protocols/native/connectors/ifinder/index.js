@@ -48,6 +48,8 @@ function toolParams(args, ctx) {
     chatId: ctx.chatId ?? params.chatId,
     appConfig: params.appConfig,
     integrationScopes: params.integrationScopes,
+    // The search attached to the chat, which every search runs inside.
+    integrationSearches: params.integrationSearches,
     language: params.language,
     signal: params.signal
   };

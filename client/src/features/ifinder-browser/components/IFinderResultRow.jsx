@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { Fragment, memo } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import FileTypeTile, { fileTypeLabelOf } from './FileTypeTile';
 import SnippetText from './SnippetText';
@@ -64,7 +64,7 @@ const EMPTY_BOX_CLASS = 'border-line-control bg-surface';
  * @returns {JSX.Element}
  */
 export function InProjectBadge() {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   return (
     <span
       className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-success-subtle px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${IN_PROJECT_TEXT_CLASS}`}
@@ -192,7 +192,7 @@ function IFinderResultRow({
   tileSize = 'md',
   selectable = true
 }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const title = displayTitleOf(hit, t);
   const path = shortPathOf(hit.path);
   const meta = metaLineOf(hit, i18n.language);
