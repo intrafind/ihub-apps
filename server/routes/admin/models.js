@@ -10,6 +10,7 @@ import { responseEtag } from '../../utils/etag.js';
 import { assertValidId, assertValidIds } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { isApiErrorCode } from '../../../shared/apiErrors.js';
+import { MODEL_ID_PATTERN } from '../../../shared/validationPatterns.js';
 import tokenStorageService from '../../services/TokenStorageService.js';
 import logger from '../../utils/logger.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
@@ -711,6 +712,14 @@ export default function registerAdminModelsRoutes(app) {
 
     // Validate newModel.id for security
     assertValidId(newModel.id, 'model');
+    // A model ID with an uppercase letter would load without its schema
+    // defaults (the schema accepts lowercase only), so it is refused here too.
+    if (!MODEL_ID_PATTERN.test(newModel.id)) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        'ID must contain only lowercase letters, numbers, underscores, dots, and hyphens'
+      );
+    }
     const limitsError = normalizeModelUsageLimits(newModel);
     if (limitsError) throw new ServiceError('BAD_REQUEST', limitsError);
     const regionError = normalizeBedrockModelRegion(newModel);
