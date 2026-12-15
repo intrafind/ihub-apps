@@ -856,6 +856,7 @@ export class ChatHost {
       promptSources = [],
       knowledgeScope = null,
       integrationScopes = {},
+      integrationSearches = {},
       toolSelection = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
@@ -919,6 +920,7 @@ export class ChatHost {
       promptSources,
       knowledgeScope,
       integrationScopes,
+      integrationSearches,
       toolSelection,
       loopTools: markInteractiveTools(tools),
       startedAt: Date.now(),
@@ -1354,6 +1356,7 @@ export class ChatHost {
       appConfig: turn.app,
       language: turn.language,
       integrationScopes: turn.integrationScopes,
+      integrationSearches: turn.integrationSearches,
       turnSkills: parts.turnSkills,
       // What the user switched on for the chat: a task the scheduling tools
       // propose from it starts with these tools and web search.
