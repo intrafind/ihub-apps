@@ -247,6 +247,23 @@ describe('POST /api/admin/configs/platform lockout guard', () => {
     expect(JSON.parse(await readText('platform.json')).defaultLanguage).toBe('de');
   });
 
+  test('localAuth.allowPasswordChange is saved as a boolean and refused as anything else', async () => {
+    const before = await readText('platform.json');
+    const refused = await save(LOCAL_ADMIN, {
+      ...BASE_PLATFORM,
+      localAuth: { ...BASE_PLATFORM.localAuth, allowPasswordChange: 'true' }
+    });
+    expect(refused.status).toBe(400);
+    expect(await readText('platform.json')).toBe(before);
+
+    const saved = await save(LOCAL_ADMIN, {
+      ...BASE_PLATFORM,
+      localAuth: { ...BASE_PLATFORM.localAuth, allowPasswordChange: true }
+    });
+    expect(saved.status).toBe(200);
+    expect(JSON.parse(await readText('platform.json')).localAuth.allowPasswordChange).toBe(true);
+  });
+
   test('a body without auth blocks is saved and keeps them', async () => {
     const res = await save(LOCAL_ADMIN, { defaultLanguage: 'de' });
 

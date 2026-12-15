@@ -778,7 +778,9 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
  * Record an authentication event.
  * @param {string} provider - 'oidc' | 'local' | 'jwt' | 'proxy' | 'ldap' | 'ntlm' | ...
  * @param {string} event - 'login_success' | 'login_failure' | 'token_validated' |
- *                         'token_invalid' | 'token_expired' | 'logout'
+ *                         'token_invalid' | 'token_expired' | 'logout' |
+ *                         'password_change' | 'password_change_failure' (a local user
+ *                         changing their own password)
  */
 export function recordAuthEvent(provider, event) {
   if (!authEventCounter) return;
@@ -815,7 +817,9 @@ const AUTH_EVENTS = new Set([
   'token_validated',
   'token_invalid',
   'token_expired',
-  'embed_login_success'
+  'embed_login_success',
+  'password_change',
+  'password_change_failure'
 ]);
 
 /**

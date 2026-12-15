@@ -11,6 +11,7 @@ import { isClientIdUrl } from '../utils/clientIdMetadata.js';
 import { isPersonalKeyExpired, isPersonalKeysEnabled } from '../utils/personalApiKeyManager.js';
 import { isCurrentKeyGeneration } from '../utils/oauthTokenService.js';
 import { ownerUserState, resolveTokenUser, userRecordState } from '../utils/tokenUser.js';
+import { isCurrentSessionGeneration } from '../utils/localSessionGeneration.js';
 import { verifyJwt, decodeJwt } from '../utils/tokenService.js';
 import { recordAuthEvent } from '../telemetry/metrics.js';
 import configCache from '../configCache.js';
@@ -685,6 +686,24 @@ async function authenticateToken(req, res, next, token, { fromHeader, cookieFall
 
           if (userRecordState(userRecord) !== 'active') {
             return refuseUser(userRecord, 'local', userId);
+          }
+
+          // The user changed their password since this session began: it ended.
+          if (!isCurrentSessionGeneration(decoded, userRecord)) {
+            logger.info('JWT Auth token rejected: session ended by a password change', {
+              component: 'JwtAuth',
+              userId
+            });
+            return unusable(() => {
+              dropCookie();
+              if (req.path.startsWith('/api/auth/') || req.path.startsWith('/embed-auth/')) {
+                return next(); // where a person signs in again
+              }
+              return res.status(401).json({
+                error: 'invalid_token',
+                error_description: 'The session ended because the password was changed'
+              });
+            });
           }
 
           // User exists and is active, create user object from token

@@ -19,3 +19,18 @@ with a switch, what it can do and whether you are connected, and a **Web search*
 - A run that needs an integration you are not connected to stops and says which one.
 
 **Learn more:** [Scheduled tasks](../../scheduled-tasks.md#tools-and-web-search)
+
+## Authentication: local users can change their own password
+
+**For:** admins · **Available:** off by default
+
+Users with a local account can now change their password themselves, so they no longer need an
+admin for it. Turn on **Users can change their own password** under **Admin → Authentication →
+Local Authentication** (`localAuth.allowPasswordChange`). Users who signed in with a local account
+then find **Change password** in the user menu.
+
+- Users must enter their current password. Wrong entries count towards the account lockout.
+- After a change, the user stays signed in on that device and is signed out on all other devices.
+- Accounts from single sign-on, LDAP, Windows or proxy sign-in are not affected.
+
+**Learn more:** [Local authentication](../../platform.md#localauth)
