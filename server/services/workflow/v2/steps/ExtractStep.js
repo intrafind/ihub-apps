@@ -109,10 +109,13 @@ export function createExtractStep({ runService = null } = {}) {
     scope,
     user,
     executionId,
+    loop = null,
     language = 'en',
     signal
   }) {
     const principal = stepPrincipal(user, 'Extract data');
+    // Inside a For each the segments carry the item, so two items never share one.
+    const segmentOf = loop ? `${loop.id}:${loop.index + 1}:${step.id}` : step.id;
     const service = runService ?? (await import('../../../run/RunService.js')).runService;
     const documents = asList(resolveReference(step.documents, scope));
     const content = step.content ? resolveReference(step.content, scope) : undefined;
@@ -146,7 +149,7 @@ export function createExtractStep({ runService = null } = {}) {
       for (let attempt = 0; attempt <= retries; attempt += 1) {
         const result = await service.runSegment(executionId, {
           stepId: step.id,
-          segment: `step:${step.id}:${index + 1}${attempt ? `:${attempt + 1}` : ''}`,
+          segment: `step:${segmentOf}:${index + 1}${attempt ? `:${attempt + 1}` : ''}`,
           principal,
           mode: 'structured',
           instructions: step.instructions,
