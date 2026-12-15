@@ -160,7 +160,7 @@ const agentStep = z
     variables: variablesSchema.optional(),
     /** With it the step also returns `data` of this shape. */
     outputSchema: jsonSchemaSchema.optional(),
-    /** Tool ids the step may use, within the run's grant. */
+    /** Integrations the step may use (`lookup`), or one action of one (`ihub:ask_user`). */
     tools: z.array(z.string().min(1).max(200)).max(100).optional(),
     /** Run as a sub-agent with a fresh context instead of a segment of the run. */
     freshContext: z.boolean().optional()

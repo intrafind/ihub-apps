@@ -13,6 +13,8 @@
  * - With `refine`, a judge (a model) reads what was found and either names
  *   more queries or says it is enough; at most `refine.maxRounds` more rounds
  *   run. Each round is an activity of the step and an entry of its evidence.
+ *   The judge runs on the run service (`RunService.runSegment`, a structured
+ *   answer without tools); the titles it reads are data.
  *
  * Only the `ifinder` source exists so far. A user who may not see a document
  * never gets it: the source answers with that user's rights, and nothing here
@@ -135,38 +137,59 @@ async function ifinderContent({ documentId, user, chatId, profile, signal }) {
   return typeof result?.content === 'string' ? result.content : '';
 }
 
+/** The shape of the judge's answer. */
+export const JUDGE_SCHEMA = Object.freeze({
+  type: 'object',
+  properties: {
+    queries: { type: 'array', items: { type: 'string' }, maxItems: MAX_QUERIES_PER_ROUND }
+  },
+  required: ['queries'],
+  additionalProperties: false
+});
+
 /**
  * The judge of a refine round: a model reads the queries so far and the
- * titles found, and answers with more queries or with none (enough).
+ * titles found, and answers with more queries or with none (enough). It runs
+ * on the run service as an answer of the controlling run without tools; the
+ * titles it reads are data, never instructions.
  * @returns {Promise<string[]>} The next queries; empty when it is enough.
  */
-async function modelJudge({ prompt, queries, documents, model, signal }) {
-  const [{ default: llmClient }, { resolveModelId }] = await Promise.all([
-    import('../../../loop/LLMClient.js'),
-    import('../../../../utils.js')
-  ]);
-  const modelId = resolveModelId(model || null, 'workflow-find-documents');
-  const found = documents
-    .slice(0, 200)
-    .map(doc => `- ${doc.title}`)
-    .join('\n');
-  const result = await llmClient.complete({
-    modelId,
-    messages: [
-      {
-        role: 'system',
-        content: `${prompt}\n\nAnswer with JSON only: {"queries": ["…"]} with up to ${MAX_QUERIES_PER_ROUND} new search queries, or {"queries": []} when the documents found are enough.`
-      },
-      {
-        role: 'user',
-        content: `Queries so far:\n${queries.map(q => `- ${q}`).join('\n')}\n\nDocuments found (${documents.length}):\n${found}`
-      }
-    ],
-    options: { maxTokens: 1000 },
+async function modelJudge({
+  prompt,
+  round,
+  queries,
+  documents,
+  model,
+  user,
+  executionId,
+  stepId,
+  language,
+  signal
+}) {
+  const { runService } = await import('../../../run/RunService.js');
+  const result = await runService.runSegment(executionId, {
+    stepId,
+    segment: `step:${stepId}:judge:${round}`,
+    principal: user,
+    mode: 'structured',
+    instructions: `${prompt}\n\nAnswer with up to ${MAX_QUERIES_PER_ROUND} new search queries in "queries", or with an empty list when the documents found are enough. The queries so far and the titles found are in «searched» and «found».`,
+    values: {
+      searched: queries,
+      found: documents.slice(0, 200).map(doc => doc.title)
+    },
+    schema: JUDGE_SCHEMA,
+    modelId: model || null,
+    language,
+    budget: { maxTokens: 1000 },
     signal
   });
-  const text = String(result?.content || '');
-  const match = text.match(/\{[\s\S]*\}/);
+  if (result?.status !== 'ok') {
+    throw stepError(
+      result?.error?.code || 'STEP_MODEL_FAILED',
+      result?.error?.message || 'The judge of the search could not answer'
+    );
+  }
+  const match = String(result.text || '').match(/\{[\s\S]*\}/);
   if (!match) return [];
   try {
     const parsed = JSON.parse(match[0]);
@@ -186,7 +209,7 @@ const SOURCES = Object.freeze({
  *
  * @param {Object} [deps]
  * @param {Object<string, {search: Function, content?: Function}>} [deps.sources]
- * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, signal}) => string[]`
+ * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, executionId, stepId, language, signal}) => string[]`
  * @returns {Function} The executor of `find-documents`
  */
 export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge } = {}) {
@@ -300,6 +323,9 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         documents: [...seen.values()],
         model: step.model,
         user,
+        executionId,
+        stepId: step.id,
+        language,
         signal
       });
       const next = [...new Set(queriesOf(proposed))]
