@@ -37,6 +37,7 @@ import config from '../config.js';
 import { describeWorkerSizing } from '../utils/workerSizing.js';
 import { registerAllRoutes } from './routes.js';
 import { shutdown } from './shutdown.js';
+import { buildHttpsOptions, httpsCertificateSource } from './httpsOptions.js';
 import { prepareContents, bootstrapStorageOrExit } from './bootstrap.js';
 
 // Enable port reuse to avoid EADDRINUSE errors on quick restarts.
@@ -320,7 +321,7 @@ async function startBackgroundServices(ownsClusterSingletons) {
 }
 
 /**
- * Create the HTTP (or HTTPS, when `SSL_KEY` and `SSL_CERT` are set) server,
+ * Create the HTTP (or HTTPS, when `SSL_KEY` and `SSL_CERT`, or `SSL_PFX`, are set) server,
  * attach the realtime transcription socket and start listening, or hand
  * connections over from a sticky-routing primary.
  *
@@ -333,30 +334,28 @@ async function createAndListen(app, { stickyRouting }) {
   const HOST = config.HOST;
   // Check for SSL configuration
   let server;
-  if (config.SSL_KEY && config.SSL_CERT) {
+  if (httpsCertificateSource(config)) {
     try {
       // Import synchronous file system operations for SSL cert loading
       const fsSync = await import('node:fs');
 
-      // SSL configuration
+      // PEM files or a PKCS#12 (PFX) bundle, plus the optional CA certificate
+      const { options: tlsOptions, certPath } = buildHttpsOptions(config, {
+        readFile: path => fsSync.readFileSync(path),
+        logger
+      });
       const httpsOptions = {
-        key: fsSync.readFileSync(config.SSL_KEY),
-        cert: fsSync.readFileSync(config.SSL_CERT),
+        ...tlsOptions,
         // Add macOS-specific options for socket reuse
         ...(process.platform === 'darwin' ? serverOptions : {})
       };
-
-      // Add CA certificate if provided
-      if (config.SSL_CA) {
-        httpsOptions.ca = fsSync.readFileSync(config.SSL_CA);
-      }
 
       // Create HTTPS server
       server = https.createServer(httpsOptions, app);
       logger.info({
         component: 'Server',
         message: 'Starting HTTPS server',
-        certPath: config.SSL_CERT
+        certPath
       });
     } catch (error) {
       logger.error({

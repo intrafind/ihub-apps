@@ -21,7 +21,7 @@ export const AUTH_METHOD_DEFAULTS = Object.freeze({
     trustedProxies: ['loopback'],
     jwtProviders: []
   },
-  localAuth: { sessionTimeoutMinutes: 480, showDemoAccounts: false },
+  localAuth: { sessionTimeoutMinutes: 480, showDemoAccounts: false, allowPasswordChange: false },
   oidcAuth: { allowSelfSignup: false, providers: [] },
   ldapAuth: { allowSelfSignup: true, providers: [] },
   ntlmAuth: {

@@ -16,6 +16,7 @@
 import { loadUsers, loadUsersFresh, isUserActive } from './userManager.js';
 import { localUsersFile } from './contentsPath.js';
 import logger from './logger.js';
+import { isCurrentSessionGeneration } from './localSessionGeneration.js';
 
 /**
  * Tokens that stand for a person with a record in users.json. Anything else
@@ -186,11 +187,12 @@ async function settleState(read, what) {
  * to refuse and counts as usable.
  *
  * `'unavailable'` means the users configuration could not be read, which says
- * nothing about the user: it is not "deleted".
+ * nothing about the user: it is not "deleted". `'ended'` means a local session
+ * that the user's password change ended (utils/localSessionGeneration.js).
  *
  * @param {Object} platform - Platform configuration
  * @param {Object} claims - Decoded token payload
- * @returns {Promise<'active'|'missing'|'disabled'|'unavailable'>}
+ * @returns {Promise<'active'|'missing'|'disabled'|'ended'|'unavailable'>}
  */
 export async function tokenUserState(platform, claims) {
   return (await tokenUser(platform, claims)).state;
@@ -201,16 +203,29 @@ export async function tokenUserState(platform, claims) {
  * and their record, from which the token's groups are brought up to date (see
  * utils/sessionGroups.js).
  *
+ * Every reader of a session token outside jwtAuth (the dictation socket, the
+ * OAuth consent pages) goes through here, so a local session that a password
+ * change ended is refused here as well as in jwtAuth.
+ *
  * @param {Object} platform - Platform configuration
  * @param {Object} claims - Decoded token payload
- * @returns {Promise<{state: ('active'|'missing'|'disabled'|'unavailable'), record: (Object|undefined)}>}
+ * @returns {Promise<{state: ('active'|'missing'|'disabled'|'ended'|'unavailable'), record: (Object|undefined)}>}
  */
 export async function tokenUser(platform, claims) {
   let record;
   const state = await settleState(async () => {
     const resolved = await resolveTokenUser(platform, claims);
     record = resolved?.record;
-    return resolved ? userRecordState(resolved.record) : 'active';
+    if (!resolved) return 'active';
+    const recordState = userRecordState(resolved.record);
+    if (
+      recordState === 'active' &&
+      claims?.authMode === 'local' &&
+      !isCurrentSessionGeneration(claims, resolved.record)
+    ) {
+      return 'ended';
+    }
+    return recordState;
   }, 'the user behind a token');
   return { state, record };
 }
