@@ -252,3 +252,9 @@ test('a marketplace workflow outside the server version range is refused; one wi
     assertCompatible('workflow', 'approval-workflow', { compatibility: { ihub: '>=1.0.0' } })
   );
 });
+
+test('the tool prefix matches the tool catalog', async () => {
+  const { WORKFLOW_TOOL_ID_PREFIX } = await import('../services/tools/catalog.js');
+  const { apps } = referencesTo({ id: 'x' }, [{ id: 'a', tools: [`${WORKFLOW_TOOL_ID_PREFIX}x`] }]);
+  assert.deepEqual(apps, [{ id: 'a', via: ['tool'] }]);
+});

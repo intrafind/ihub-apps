@@ -26,7 +26,13 @@
  */
 
 import { workflowFormatProblem } from '../../validators/workflowConfigSchema.js';
-import { WORKFLOW_TOOL_ID_PREFIX } from '../tools/catalog.js';
+
+/**
+ * Prefix of the tool a workflow with chat integration becomes in an app
+ * (`WORKFLOW_TOOL_ID_PREFIX` of `tools/catalog.js`, kept here so the
+ * marketplace can use this module without the tool catalog).
+ */
+const WORKFLOW_TOOL_ID_PREFIX = 'workflow_';
 
 /** The format version of a steps workflow (as `v2/engine.js` reads it). */
 const STEPS_SCHEMA_VERSION = 2;
