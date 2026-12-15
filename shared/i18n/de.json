@@ -11542,7 +11542,17 @@
     "showMoreChars": "{{count}} weitere anzeigen",
     "downloadAllJson": "Gesamte Ausgabe als JSON herunterladen",
     "downloadJson": "JSON herunterladen",
-    "loading": "Workflows werden geladen..."
+    "loading": "Workflows werden geladen...",
+    "statusLabel": {
+      "pending": "Ausstehend",
+      "running": "Läuft",
+      "paused": "Pausiert",
+      "completed": "Abgeschlossen",
+      "approved": "Genehmigt",
+      "rejected": "Abgelehnt",
+      "failed": "Fehlgeschlagen",
+      "cancelled": "Abgebrochen"
+    }
   },
   "documentTitle": {
     "admin": "Admin",

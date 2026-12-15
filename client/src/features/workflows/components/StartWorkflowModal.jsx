@@ -13,6 +13,7 @@ import ProjectInputField from './ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
+import { offersModelChoice, startDataOf, startFieldsOf, stepCountOf } from '../utils/workflowStart';
 
 /**
  * Renders a form field based on variable type
@@ -27,10 +28,16 @@ function FormField({ variable, value, onChange, disabled, language, error, field
   }`;
 
   const errorId = error ? `field-error-${variable.name}` : undefined;
+  // The id that ties the label to its control, for every control that is a form element
+  const inputId = `workflow-input-${variable.name}`;
+  const labelled = !['file', 'image', PROJECT_INPUT_TYPE].includes(variable.type);
 
   return (
     <div className="mb-4" ref={fieldRef}>
-      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+      <label
+        htmlFor={labelled ? inputId : undefined}
+        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+      >
         {label}
         {variable.required && (
           <span className="text-red-500 ml-1" aria-hidden="true">
@@ -79,6 +86,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       ) : variable.type === 'select' && variable.options ? (
         <select
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           className={baseInputClasses}
@@ -93,6 +102,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       ) : variable.type === 'textarea' ? (
         <textarea
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           placeholder={placeholder}
@@ -103,6 +114,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="number"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value ? Number(e.target.value) : '')}
           disabled={disabled}
           placeholder={placeholder}
@@ -115,6 +128,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="date"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           className={baseInputClasses}
@@ -124,6 +139,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
           <input
             type="checkbox"
             checked={value || false}
+            id={inputId}
+            aria-describedby={errorId}
             onChange={e => onChange(variable.name, e.target.checked)}
             disabled={disabled}
             className="w-4 h-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
@@ -135,6 +152,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="text"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           placeholder={placeholder}
@@ -185,18 +204,11 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   const fieldElementsRef = useRef({});
   const [showTechnical] = useTechnicalDetailsToggle();
 
-  // Extract input variables from start node config
-  const inputVariables = useMemo(() => {
-    if (!workflow?.nodes) return [];
-    const startNode = workflow.nodes.find(n => n.type === 'start');
-    return startNode?.config?.inputVariables || [];
-  }, [workflow]);
+  // The fields of the start node (legacy) or of the Start step (version 2)
+  const inputVariables = useMemo(() => startFieldsOf(workflow), [workflow]);
 
-  // Check if workflow has prompt nodes (needs model selection)
-  const hasAgentNodes = useMemo(() => {
-    if (!workflow?.nodes) return false;
-    return workflow.nodes.some(n => n.type === 'prompt');
-  }, [workflow]);
+  // Only a legacy workflow with prompt nodes reads a chosen model
+  const hasAgentNodes = useMemo(() => offersModelChoice(workflow), [workflow]);
 
   // Get allowed models from workflow config or use all available
   const allowedModels = useMemo(() => {
@@ -293,9 +305,8 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
 
     try {
       // Include model selection in initial data if selected
-      const dataToSend = selectedModel
-        ? { ...initialData, _modelOverride: selectedModel }
-        : initialData;
+      const values = startDataOf(workflow, initialData);
+      const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>
         apiClient.post(`/workflows/${workflow.id}/execute`, {
@@ -334,7 +345,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
     }
   };
 
-  const stepCount = workflow.nodes?.length || 0;
+  const stepCount = stepCountOf(workflow);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -347,7 +358,12 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
 
       {/* Modal */}
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="start-workflow-title"
+          className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col"
+        >
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center gap-3">
@@ -355,7 +371,10 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
                 <Icon name="play" className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2
+                  id="start-workflow-title"
+                  className="text-lg font-semibold text-gray-900 dark:text-white"
+                >
                   {t('workflows.startModal.title', 'Start Workflow')}
                 </h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400">{name}</p>
