@@ -1865,7 +1865,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         .map(key => key.slice('workflow:'.length));
       const { items, totals } = buildLegacyInventory({
         entries,
-        apps: configCache.getApps(true)?.data || [],
+        // Every app file, disabled and unpublished ones too: only their
+        // `tools` and `workflows` lists are read, to name what points here.
+        apps: (await configStore.listDocuments('apps')).map(doc => doc.data),
         defaultIds: await readShippedWorkflowIds(),
         marketplaceIds
       });

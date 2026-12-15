@@ -42,8 +42,8 @@
       "personal": "Not a lookup by ID. A personal app adds no voices."
     },
     "server/routes/workflow/workflowRoutes.js": {
-      "calls": 2,
-      "why": "The workflow chat route. Not converted on purpose (plan 5.4): it answers for an unpublished app as for an unknown id. And getApps(true) in GET /api/admin/legacy-workflows: an admin-only inventory reads every app's tools and workflows lists to name the apps that point at a legacy workflow; it runs no app.",
+      "calls": 1,
+      "why": "The workflow chat route. Not converted on purpose (plan 5.4): it answers for an unpublished app as for an unknown id.",
       "personal": "Answers as for an unknown ID (design 7.5; user-apps-run-paths.test.js)."
     },
     "server/services/chat/RequestBuilder.js": {
