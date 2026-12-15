@@ -52,6 +52,13 @@ jest.unstable_mockModule('../middleware/aiAcknowledgementRequired.js', () => ({
   aiAcknowledgementRequired: (req, res, next) => next(),
   default: (req, res, next) => next()
 }));
+const realDefinitions = await import('../services/workflow/v2/DefinitionStore.js');
+jest.unstable_mockModule('../services/workflow/v2/DefinitionStore.js', () => ({
+  ...realDefinitions,
+  getDefinitionStore: () => ({
+    get: async id => ({ executionId: id, definition: { name: { en: 'New as started' } } })
+  })
+}));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
@@ -164,6 +171,28 @@ describe('acting on an execution', () => {
     executions.set('new', { executionId: 'new', userId: 'ada', status: 'completed' });
     states.set('old', { executionId: 'old', status: 'paused' });
     states.set('new', { executionId: 'new', status: 'completed', engine: 'v2' });
+  });
+
+  it('returns the steps and the definition of a version 2 execution', async () => {
+    states.set('new', {
+      executionId: 'new',
+      status: 'completed',
+      engine: 'v2',
+      definitionHash: 'sha256:abc',
+      steps: { start: { status: 'completed', output: { topic: 'x' } } },
+      results: { report: 'done' }
+    });
+    const fresh = await request(app).get('/api/workflows/executions/new').expect(200);
+    expect(fresh.body).toMatchObject({
+      engine: 'v2',
+      workflowName: { en: 'New as started' },
+      definitionHash: 'sha256:abc',
+      steps: { start: { status: 'completed', output: { topic: 'x' } } },
+      results: { report: 'done' }
+    });
+    const old = await request(app).get('/api/workflows/executions/old').expect(200);
+    expect(old.body.engine).toBe('legacy');
+    expect('steps' in old.body).toBe(false);
   });
 
   it('cancels on the engine that started the execution', async () => {

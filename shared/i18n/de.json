@@ -11256,6 +11256,20 @@
       "noResultToDownload": "Diese Ausführung hat noch kein Ergebnis zum Herunterladen."
     },
     "sofar": "Bisher",
+    "plan": {
+      "title": "Schritte",
+      "definition": "Version {{hash}}",
+      "definitionHint": "Die Version des Workflows, mit der dieser Lauf gestartet wurde. Änderungen am Workflow gelten nur für neue Läufe.",
+      "unavailable": "Die Schritte dieses Laufs können nicht angezeigt werden.",
+      "status": {
+        "pending": "Nicht gestartet",
+        "running": "Läuft",
+        "waiting": "Wartet",
+        "completed": "Fertig",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Übersprungen"
+      }
+    },
     "checkpointNeedsInput": "Dieser Workflow benötigt Ihre Eingabe",
     "live": "Live",
     "reconnecting": "Verbindung wird hergestellt…",
@@ -14248,6 +14262,7 @@
     "EXECUTION_NOT_FINISHED": "Die Workflow-Ausführung ist noch nicht abgeschlossen.",
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
+    "WORKFLOW_DEFINITION_MISSING": "Die Definition, mit der dieser Workflow-Lauf gestartet wurde, fehlt. Starten Sie den Workflow neu.",
     "IMPORT_IN_PROGRESS": "Es läuft bereits ein Konfigurationsimport. Versuchen Sie es erneut, sobald dieser beendet ist.",
     "IMPORT_FAILED": "Die Konfiguration konnte nicht importiert werden.",
     "CONTENT_VALIDATION_FAILED": "Der Inhalt des Eintrags ist ungültig.",

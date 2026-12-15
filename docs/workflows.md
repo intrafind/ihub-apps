@@ -22,13 +22,23 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 | The workflow file | Engine | What runs |
 | --- | --- | --- |
 | has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
-| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); until they run, a run ends at once |
+| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today **Start** and **Write result** run, and a run that reaches another step fails with `STEP_NOT_AVAILABLE` |
 
 - A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
 - The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
 - Every later action on a run (cancel, restart, delete, recovery after a server restart) goes to the engine that started it. The execution record says which one in `engine` (`legacy` or `v2`).
 - Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
 
+
+### The definition a run executes
+
+A run of a version 2 workflow keeps a copy of the workflow as it was when the run started. The run reads only that copy: at every step, while it waits for an answer, and after a server restart. When you edit or delete the workflow, new runs use the new version; runs that already started finish on the version they started with.
+
+- The execution page shows the run's steps with their status under **Steps**, and the short form of the version the run started with (**Version** followed by twelve characters). The same list comes from `GET /api/runs/{runId}/plan`, with the full hash in `definitionHash`.
+- The [evidence record](chat-evidence.md) of the run names the same hash in `workflow.definition`.
+- The copy is deleted with the run: by [retention](#execution-records-and-retention), when the run is deleted, and when its user is deleted.
+- A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
+- If the copy is missing, the run cannot continue: it fails, and the plan returns `409 WORKFLOW_DEFINITION_MISSING`. Start the workflow again.
 
 ## Loop containers (iterate over results)
 

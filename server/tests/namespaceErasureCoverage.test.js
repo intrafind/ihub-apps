@@ -448,6 +448,14 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
+    defineSeed('workflow-definitions', async owner => {
+      await documents.put(
+        RUNTIME_NAMESPACES.workflowDefinitions,
+        `wf-${owner}-def`,
+        { v: 1, executionId: `wf-${owner}-def`, revision: 1, definition: { steps: [] } },
+        { ownerId: owner }
+      );
+    });
     defineSeed('integration-conversations', async owner => {
       await documents.put(
         RUNTIME_NAMESPACES.integrationConversations,

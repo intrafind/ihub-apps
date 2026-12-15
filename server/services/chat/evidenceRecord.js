@@ -206,7 +206,8 @@ function toolMessageFor(messages, callId) {
  * @param {Array<Object>} [params.artifacts] - Stored artifact descriptors of the answer.
  * @param {number} [params.maxContentBytes] - Cap of one item.
  * @returns {Promise<{record: Object, items: Map<string, string>}|null>} Null
- *   when the journal has no model call (the ledger was off).
+ *   when the journal has no model call (the ledger was off), unless the
+ *   summary names the workflow definition the run executed (`summary.workflow`).
  */
 export async function buildEvidence({
   runLog,
@@ -433,7 +434,17 @@ export async function buildEvidence({
     }
   }
 
-  if (calls.length === 0) return null;
+  // A workflow run of the new engine is recorded even before it made a model
+  // call: its record names the definition it ran on.
+  const workflow =
+    summary?.workflow && typeof summary.workflow.definition === 'string'
+      ? compact({
+          id: summary.workflow.id,
+          definition: summary.workflow.definition,
+          revision: summary.workflow.revision
+        })
+      : undefined;
+  if (calls.length === 0 && !workflow) return null;
 
   const toolCallRecords = [];
   for (const { call, result, message, startedAt, endedAt } of toolCalls.values()) {
@@ -500,12 +511,15 @@ export async function buildEvidence({
     app: resolvedAppId
       ? compact({ id: resolvedAppId, config: appConfig ? collector.ref(appConfig) : undefined })
       : undefined,
-    model: compact({
-      id: first.model,
-      provider: first.provider,
-      modelId: first.modelId,
-      settings: first.settings
-    }),
+    model: first
+      ? compact({
+          id: first.model,
+          provider: first.provider,
+          modelId: first.modelId,
+          settings: first.settings
+        })
+      : undefined,
+    workflow,
     status: summary?.status ?? endData.status,
     output: compact({
       provenanceId: summary?.provenance?.output_id ?? endData.provenance?.output_id,

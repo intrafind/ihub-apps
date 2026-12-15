@@ -32,6 +32,8 @@ import {
   engineKindOf,
   startWorkflow
 } from '../../services/workflow/startWorkflow.js';
+import { isV2State } from '../../services/workflow/v2/engine.js';
+import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
 import {
@@ -1035,8 +1037,17 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Get pending human checkpoint if any
       const pendingCheckpoint = state.data?.pendingCheckpoint || null;
 
-      // Get workflow name if available
-      const workflowName = state.data?._workflowDefinition?.name || null;
+      // Get workflow name if available: a version 2 run names it in the
+      // definition it started with, a legacy run in its start data.
+      const v2 = isV2State(state);
+      const v2Definition = v2
+        ? await getDefinitionStore()
+            .get(executionId)
+            .catch(() => null)
+        : null;
+      const workflowName = v2
+        ? v2Definition?.definition?.name || null
+        : state.data?._workflowDefinition?.name || null;
 
       // Return state with reconnection info
       res.json({
@@ -1062,7 +1073,15 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         data: state.data,
         // Reconnection info
         canReconnect,
-        pendingCheckpoint
+        pendingCheckpoint,
+        // A version 2 run: its steps, its results and the definition it runs on.
+        ...(v2
+          ? {
+              definitionHash: state.definitionHash || null,
+              steps: state.steps || {},
+              results: state.results ?? null
+            }
+          : {})
       });
     }
   );

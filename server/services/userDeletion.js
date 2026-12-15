@@ -485,19 +485,34 @@ export const USER_CLEANUP_STEPS = [
   },
   {
     // The state of every workflow execution the user started (cancelled
-    // above), with its entry in the index of unfinished executions.
+    // above), with its entry in the index of unfinished executions and, for
+    // the new engine, the definition it ran on.
     name: 'workflowState',
     kind: 'content',
     run: async userId => {
-      const { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE } =
-        await import('./workflow/WorkflowStateRepository.js');
-      const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId));
+      const [
+        { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE },
+        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE }
+      ] = await Promise.all([
+        import('./workflow/WorkflowStateRepository.js'),
+        import('./workflow/v2/DefinitionStore.js')
+      ]);
+      const owners = await ownerIdsOf(userId);
+      const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, owners);
       const repository = getWorkflowStateRepository();
       const { due, deferred } = await splitRunningElsewhere(executionIds);
       const removed = await forEachSettled(
         due,
         async executionId => repository.remove(executionId),
         'workflow state deletions'
+      );
+      // The definitions new-engine executions ran on, filed under the same owner.
+      const definitionIds = await keysFiledUnder(WORKFLOW_DEFINITIONS_NAMESPACE, owners);
+      const definitions = getDefinitionStore();
+      await forEachSettled(
+        definitionIds.filter(id => !deferred.includes(id)),
+        async executionId => definitions.remove(executionId),
+        'workflow definition deletions'
       );
       throwIfDeferred(deferred, 'workflow states');
       return { removed };

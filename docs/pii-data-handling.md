@@ -423,6 +423,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `a2a-tasks`, `a2a-contexts`, `mcp-tasks` | Tasks the A2A endpoint and the MCP gateway ran for the user (cancelled first), and their A2A conversations | Up to 7 days |
 | `interactions` | The user's pending approvals and questions (cancelled first, which ends a run waiting on one), and settled ones | Until answered and swept |
 | `workflow-state`, `workflow-active` | Workflow runs the user started (a running or paused one is cancelled first) | Until workflow retention |
+| `workflow-definitions` | The definition each workflow run the user started executes on (steps, prompts, templates) | Until workflow retention, deleted with the run |
 | `run-jobs`, `run-claims`, `run-admission` | Runs of the user that wait to start or to continue (ids only: what to run, whom it runs as, its limits; never a message or a key), each claim of them, and the user's place in the run queue. A run that is still running is stopped first: it stops at its next step and writes nothing more | Until the user is deleted (ended runs are not removed yet) |
 | `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
 | `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |

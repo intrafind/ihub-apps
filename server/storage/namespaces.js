@@ -258,6 +258,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
   /** Workflow execution state and checkpoints. */
   workflowState: 'workflow-state',
   /**
+   * The definition a new-engine workflow execution runs on (#3788), one
+   * document per execution keyed by its id and filed under the execution's
+   * owner: written once at start, read by the engine loop at every step, so an
+   * admin edit of the workflow applies to new runs only. Deleted with the state.
+   */
+  workflowDefinitions: 'workflow-definitions',
+  /**
    * The workflow executions whose last stored state is not terminal, one tiny
    * document per execution (its status), kept by `WorkflowStateRepository` on
    * every state write. Lets the boot jobs that look for unfinished runs read a
