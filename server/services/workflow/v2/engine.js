@@ -293,7 +293,7 @@ export class WorkflowEngineV2 {
       definitionHash: record.definitionHash
     });
 
-    this._schedule(executionId);
+    void this._schedule(executionId);
     return state;
   }
 
@@ -346,7 +346,7 @@ export class WorkflowEngineV2 {
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
     await this._reopenLedgerRun(executionId, { interactionId: stepId });
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
-    this._schedule(executionId);
+    void this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
 
@@ -377,7 +377,7 @@ export class WorkflowEngineV2 {
     });
     await this.stateManager.checkpoint(executionId, 'workflow_recovered');
     await this._reopenLedgerRun(executionId, null);
-    this._schedule(executionId);
+    void this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
 
@@ -440,7 +440,7 @@ export class WorkflowEngineV2 {
       completedNodes: state.completedNodes || [],
       currentNodes: []
     });
-    this._schedule(executionId);
+    void this._schedule(executionId);
     return this.stateManager.get(executionId);
   }
 
