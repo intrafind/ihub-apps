@@ -3057,7 +3057,9 @@
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",
-        "lockoutDuration": "Dauer der Sperre (Minuten)"
+        "lockoutDuration": "Dauer der Sperre (Minuten)",
+        "allowPasswordChange": "Benutzer können ihr eigenes Passwort ändern",
+        "allowPasswordChangeHelp": "Fügt „Passwort ändern“ zum Benutzermenü hinzu. Benutzer müssen ihr aktuelles Passwort eingeben. Nach einer Änderung werden sie auf allen anderen Geräten abgemeldet."
       },
       "sessionTimeout": "Sitzungsdauer (Minuten)",
       "ntlm": {
@@ -7934,6 +7936,8 @@
         "minVersion": "Min.",
         "maxVersion": "Max.",
         "customDescription": "Eigene Beschreibung",
+        "availableInAllApps": "In allen Apps verfügbar",
+        "availableInAllAppsHelp": "Jede App, in der Skills eingeschaltet sind, bietet diesen Skill an, auch wenn die App ihn nicht auflistet. Wer ihn nutzen kann, bestimmt weiterhin der Gruppenzugriff des Skills.",
         "customDescriptionPlaceholder": "Eigene Beschreibung eingeben, um die Standardbeschreibung zu überschreiben…"
       },
       "documentation": "Dokumentation (SKILL.md)",
@@ -10748,7 +10752,8 @@
       "closeLogin": "Anmeldedialog schließen",
       "usage": "Nutzung",
       "integrations": "Integrationen",
-      "help": "Hilfe"
+      "help": "Hilfe",
+      "changePassword": "Passwort ändern"
     },
     "userMenu": "Benutzermenü"
   },
@@ -14427,7 +14432,12 @@
     "DELEGATION_DEPTH_EXCEEDED": "Ein Sub-Agent kann keinen eigenen Sub-Agenten starten.",
     "DELEGATION_LIMIT_REACHED": "Es können gerade keine weiteren Sub-Agenten starten. Die Antwort geht ohne ihn weiter.",
     "DELEGATION_FILE_NOT_ALLOWED": "Ein Sub-Agent wurde nicht gestartet: Sie dürfen eine der Dateien, die er erhalten sollte, nicht lesen.",
-    "DELEGATION_BRIEF_REJECTED": "Ein Sub-Agent wurde nicht gestartet: Seine Aufgabe war zu kurz oder wiederholte eine frühere."
+    "DELEGATION_BRIEF_REJECTED": "Ein Sub-Agent wurde nicht gestartet: Seine Aufgabe war zu kurz oder wiederholte eine frühere.",
+    "PASSWORD_CHANGE_DISABLED": "Das Ändern des Passworts ist für Ihr Konto nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
+    "CURRENT_PASSWORD_INVALID": "Das aktuelle Passwort ist nicht korrekt.",
+    "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
+    "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
+    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -15341,5 +15351,19 @@
     },
     "started": "Die Aktion wird erneut ausgeführt. Die neue Antwort folgt in diesem Chat.",
     "notOwner": "Nur die Person, der dieser Lauf gehört, kann entscheiden, wie es weitergeht."
+  },
+  "passwordChange": {
+    "title": "Passwort ändern",
+    "subtitle": "Wählen Sie ein neues Passwort für Ihr Konto. Hier bleiben Sie angemeldet, auf allen anderen Geräten werden Sie abgemeldet.",
+    "unavailable": "Sie können Ihr Passwort hier nicht ändern. Wenden Sie sich an Ihren Administrator.",
+    "current": "Aktuelles Passwort",
+    "new": "Neues Passwort",
+    "hint": "Mindestens {{minLength}} Zeichen.",
+    "confirm": "Neues Passwort wiederholen",
+    "mismatch": "Die beiden neuen Passwörter stimmen nicht überein.",
+    "failed": "Ihr Passwort konnte nicht geändert werden.",
+    "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
+    "saving": "Wird geändert…",
+    "submit": "Passwort ändern"
   }
 }

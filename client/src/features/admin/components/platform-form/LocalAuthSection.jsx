@@ -102,6 +102,25 @@ function LocalAuthSection({ config, onChange }) {
           <label className="flex items-center">
             <input
               type="checkbox"
+              checked={config.localAuth?.allowPasswordChange === true}
+              onChange={e => updateLocalAuth('allowPasswordChange', e.target.checked)}
+              className={`${CHECKBOX_CLASS} mr-2`}
+            />
+            <span className="text-sm font-medium text-fg-secondary">
+              {t('admin.auth.local.allowPasswordChange', 'Users can change their own password')}
+            </span>
+          </label>
+          <p className="text-xs text-fg-muted mt-1">
+            {t(
+              'admin.auth.local.allowPasswordChangeHelp',
+              'Adds "Change password" to the user menu. Users must enter their current password. A change signs them out on all other devices.'
+            )}
+          </p>
+        </div>
+        <div className="md:col-span-2">
+          <label className="flex items-center">
+            <input
+              type="checkbox"
               checked={lockout.enabled !== false}
               onChange={e => updateLockout('enabled', e.target.checked)}
               className={`${CHECKBOX_CLASS} mr-2`}

@@ -28,6 +28,7 @@ const { default: configCache } = await import('../configCache.js');
 const { default: tokenStorageService } = await import('../services/TokenStorageService.js');
 const { default: registerBrowserExtensionRoutes } =
   await import('../routes/admin/browserExtension.js');
+const { default: registerNextcloudEmbedRoutes } = await import('../routes/admin/nextcloudEmbed.js');
 
 const PLATFORM_FILE = path.join(contentsDir, 'config', 'platform.json');
 const KEY = 'azure-subscription-key-plain';
@@ -84,28 +85,58 @@ describe('saving platform.json', () => {
     assert.equal(other.speech.azure.subscriptionKey, KEY);
   });
 
-  it('keeps the key encrypted when a route saves the config it read from the cache', async () => {
-    // What the server holds at run time: the key decrypted.
-    const encrypted = tokenStorageService.encryptString(KEY);
-    await fs.writeFile(PLATFORM_FILE, JSON.stringify(withKey(encrypted)));
-    configCache.setCacheEntry('config/platform.json', withKey(KEY));
-
-    const routes = [];
-    registerBrowserExtensionRoutes({
-      get: () => {},
-      post: (routePath, ...handlers) => routes.push({ routePath, handlers }),
-      put: () => {},
-      delete: () => {},
-      use: () => {}
-    });
-    const disable = routes.find(route => route.routePath.endsWith('/browser-extension/_disable'));
-    assert.ok(disable, '_disable must be registered');
-    const res = { status: () => res, end: () => res, json: () => res };
-    await disable.handlers.at(-1)({ body: {}, params: {}, query: {} }, res);
-
-    const onDisk = await stored();
-    assert.equal(onDisk.browserExtension.enabled, false, 'the route did save');
-    assert.ok(tokenStorageService.isEncrypted(onDisk.speech.azure.subscriptionKey));
-    assert.ok(!(await fs.readFile(PLATFORM_FILE, 'utf8')).includes(KEY));
+  // The two routes the original report named: each merges its section from the
+  // decrypted cache into the save. Every secret platform.json keeps encrypted at
+  // rest (the Azure Speech key and the OTLP exporter headers) must stay so.
+  const HEADER = 'Bearer otlp-token-plain';
+  const withSecrets = (key, header) => ({
+    ...withKey(key),
+    telemetry: { exporters: { otlp: { headers: { Authorization: header } } } }
   });
+
+  for (const { name, register, path: routeSuffix, section } of [
+    {
+      name: 'browser extension',
+      register: registerBrowserExtensionRoutes,
+      path: '/browser-extension/_disable',
+      section: 'browserExtension'
+    },
+    {
+      name: 'Nextcloud embed',
+      register: registerNextcloudEmbedRoutes,
+      path: '/nextcloud-embed/_disable',
+      section: 'nextcloudEmbed'
+    }
+  ]) {
+    it(`keeps the secrets encrypted when the ${name} route saves the config it read from the cache`, async () => {
+      const encryptedKey = tokenStorageService.encryptString(KEY);
+      const encryptedHeader = tokenStorageService.encryptString(HEADER);
+      await fs.writeFile(PLATFORM_FILE, JSON.stringify(withSecrets(encryptedKey, encryptedHeader)));
+      // What the server holds at run time: the secrets decrypted.
+      configCache.setCacheEntry('config/platform.json', withSecrets(KEY, HEADER));
+
+      const routes = [];
+      register({
+        get: () => {},
+        post: (routePath, ...handlers) => routes.push({ routePath, handlers }),
+        put: () => {},
+        delete: () => {},
+        use: () => {}
+      });
+      const disable = routes.find(route => route.routePath.endsWith(routeSuffix));
+      assert.ok(disable, `${routeSuffix} must be registered`);
+      const res = { status: () => res, end: () => res, json: () => res };
+      await disable.handlers.at(-1)({ body: {}, params: {}, query: {} }, res);
+
+      const onDisk = await stored();
+      assert.equal(onDisk[section].enabled, false, 'the route did save');
+      assert.ok(tokenStorageService.isEncrypted(onDisk.speech.azure.subscriptionKey));
+      assert.ok(
+        tokenStorageService.isEncrypted(onDisk.telemetry.exporters.otlp.headers.Authorization)
+      );
+      const raw = await fs.readFile(PLATFORM_FILE, 'utf8');
+      assert.ok(!raw.includes(KEY), 'no plain-text speech key on disk');
+      assert.ok(!raw.includes(HEADER), 'no plain-text OTLP header on disk');
+    });
+  }
 });
