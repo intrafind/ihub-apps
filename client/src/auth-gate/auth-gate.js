@@ -9,6 +9,11 @@
  *
  * Depends on:
  * - window.__BASE_PATH__ (set by inline script in index.html)
+ * - or, for <ihub-app api-base> in a host page (src/embed/authGate.js):
+ *   window.__IHUB_SERVER_URL__, the absolute address of the iHub server, and
+ *   window.__AUTH_GATE_ELEMENT__ (the app is already loaded, like in dev mode)
+ *   and window.__IHUB_PACKAGE_ASSET_URL__ (path => URL of one of the
+ *   package's static files, or null)
  * - __authGateI18n.t() (inlined by Vite plugin from i18n.js)
  * - #auth-gate-root (div in index.html)
  * - #auth-gate-data (JSON element injected by Vite plugin in production)
@@ -22,10 +27,21 @@
   'use strict';
 
   var t = __authGateI18n.t;
-  var API_BASE = (window.__BASE_PATH__ || '') + '/api';
+  // Where the iHub server is: its own base path on a page it delivered, its
+  // absolute address when the app is embedded as <ihub-app api-base> elsewhere.
+  var SERVER_BASE = window.__IHUB_SERVER_URL__ || window.__BASE_PATH__ || '';
+  var API_BASE = SERVER_BASE + '/api';
+  // The client's own files (icons, logos): from the server on its own page, part
+  // of the host's build for <ihub-app>. Uploads always come from the server.
+  function packageAssetUrl(path) {
+    var resolve = window.__IHUB_PACKAGE_ASSET_URL__;
+    return resolve ? resolve(path) : null;
+  }
   var ROOT_ID = 'auth-gate-root';
   var DATA_ID = 'auth-gate-data';
-  var IS_DEV = !!window.__AUTH_GATE_DEV_MODE__;
+  // In dev mode and in an element embed the app's code is already loaded:
+  // after sign-in the gate only hides itself.
+  var IS_DEV = !!window.__AUTH_GATE_DEV_MODE__ || !!window.__AUTH_GATE_ELEMENT__;
 
   // localStorage key for the last successfully logged-in username, used to
   // pre-fill the field when the user opted into "Remember me".
@@ -154,7 +170,14 @@
           isFramed() &&
           data.autoRedirect &&
           data.autoRedirect.provider !== 'ntlm';
-        if (data.autoRedirect && !isLogoutPage && !signInFailed && !framedProviderRedirect) {
+        // Embedded as <ihub-app> in a host page: never send the host's page to the provider.
+        if (
+          data.autoRedirect &&
+          !isLogoutPage &&
+          !signInFailed &&
+          !framedProviderRedirect &&
+          !window.__AUTH_GATE_ELEMENT__
+        ) {
           if (shouldAutoRedirect(autoRedirectKey(data.autoRedirect.provider))) {
             markAutoRedirectAttempt(autoRedirectKey(data.autoRedirect.provider));
             var returnUrl = getEffectiveReturnUrl();
@@ -561,15 +584,21 @@
     // Logo — use configured logo or fall back to app icon
     // Prepend base path for root-relative logo URLs so they work behind a subpath proxy,
     // unless the URL already starts with it (same rule as utils/assetUrl.js).
-    var gateBase = window.__BASE_PATH__ || '';
+    var packagedLogo = logoUrl ? packageAssetUrl(logoUrl) : null;
     var hasBase =
-      gateBase !== '' && (logoUrl === gateBase || (logoUrl || '').indexOf(gateBase + '/') === 0);
-    if (logoUrl && logoUrl.charAt(0) === '/' && logoUrl.charAt(1) !== '/' && !hasBase) {
-      logoUrl = gateBase + logoUrl;
+      SERVER_BASE !== '' &&
+      (logoUrl === SERVER_BASE || (logoUrl || '').indexOf(SERVER_BASE + '/') === 0);
+    if (packagedLogo) {
+      logoUrl = packagedLogo;
+    } else if (logoUrl && logoUrl.charAt(0) === '/' && logoUrl.charAt(1) !== '/' && !hasBase) {
+      logoUrl = SERVER_BASE + logoUrl;
     }
     var logoDiv = createElement('div', 'ag-logo');
     var img = document.createElement('img');
-    img.src = logoUrl || (window.__BASE_PATH__ || '') + '/icons/apps-svg-logo.svg';
+    img.src =
+      logoUrl ||
+      packageAssetUrl('/icons/apps-svg-logo.svg') ||
+      SERVER_BASE + '/icons/apps-svg-logo.svg';
     img.alt = '';
     logoDiv.appendChild(img);
     header.appendChild(logoDiv);
@@ -1107,7 +1136,7 @@
 
   function openFramedPopup(prepared, providerName, auto) {
     var url =
-      (window.__BASE_PATH__ || '') +
+      SERVER_BASE +
       '/embed-auth/complete?challenge=' +
       encodeURIComponent(prepared.challenge) +
       (providerName ? '&provider=' + encodeURIComponent(providerName) : '');

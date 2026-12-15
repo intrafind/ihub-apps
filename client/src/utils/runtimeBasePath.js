@@ -10,6 +10,8 @@
  */
 
 import { isCompleteAssetUrl, resolveAssetUrl } from './assetUrl';
+import { isElementEmbed } from './elementEmbed';
+import { getPackageAssetUrl } from './packageAssets';
 
 /**
  * Known top-level React Router routes — these are app routes, not deployment subpaths.
@@ -109,6 +111,13 @@ export const detectBasePath = () => {
  * @returns {string} The base path
  */
 export const getBasePath = () => {
+  // Embedded in a host page (`<ihub-app api-base>`): the page's path is the
+  // host's, never an iHub deployment prefix; the API address comes from
+  // setApiBaseUrlOverride instead.
+  if (isElementEmbed()) {
+    return '';
+  }
+
   // The server-injected base path is authoritative and cannot be stale (it is
   // set fresh on every index.html render), so short-circuit before touching the
   // sessionStorage cache or URL heuristics. This is what fixes 404 URLs like
@@ -280,6 +289,10 @@ export const buildWsUrl = endpoint => {
 export const buildAssetUrl = asset => {
   // A complete URL (another origin, `data:image/…`, `blob:…`) is used as it is.
   if (isCompleteAssetUrl(asset)) return asset;
+
+  // From the npm package: the client's own files are part of the host's build.
+  const packageAsset = getPackageAssetUrl(asset);
+  if (packageAsset) return packageAsset;
 
   // When the host has set an absolute API base URL (e.g. the browser
   // extension's side panel running from chrome-extension://<id>), assets

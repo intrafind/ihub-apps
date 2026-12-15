@@ -16,6 +16,8 @@
     "client": "cd client && npm run dev",
     "start": "cd server && node --env-file-if-exists=../.env --import ./instrumentation.mjs server.js",
     "// === INSTALLATION & CLEANUP ===": "",
+    "build:embed": "cd client && npx vite build --config vite.embed.config.js",
+    "pack:embed": "npm run build:embed && cd packages/ihub-app && npm pack",
     "install:all": "npm install && cd client && npm install && cd ../server && npm install",
     "prepare": "husky || true",
     "clean": "npm run build:clean && rm -rf node_modules client/node_modules server/node_modules",

@@ -1,0 +1,60 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Build of the npm package `@intrafind/ihub-app` (packages/ihub-app/): the app
+ * as `<ihub-app api-base="…">` for host pages that talk to an iHub server
+ * elsewhere. Entry: src/embed/index.js.
+ *
+ *   npm run build:embed        (from the repository root)
+ *
+ * The main build (vite.config.js) with a JavaScript entry instead of the HTML
+ * pages:
+ * - `dist/ihub-app.js` has a fixed name, the package's main module; the app
+ *   itself is a lazy chunk under `assets/`, loaded when the first element
+ *   connects.
+ * - Consumable by the host's bundler (vite-plugin-bundler-friendly.js): a host
+ *   that imports the package gets every chunk and file of it in its own build
+ *   output. CSS is injected by the chunks, there is no module preload, and
+ *   chunks and files are referenced only as `import('./…')` and
+ *   `new URL('./…', import.meta.url)`; the build fails on anything else.
+ * - The static files (fonts, icons, logos, voice-mode files) are imported by
+ *   src/embed/packageAssets.js instead of copied from `public/`: nothing comes
+ *   from the iHub server but its API, its theme and uploads.
+ * - React and all other dependencies are bundled: a host may use another React
+ *   version, or none.
+ */
+import { resolve } from 'node:path';
+import { defineConfig } from 'vite';
+import baseConfig from './vite.config.js';
+import bundlerFriendlyPlugin from './vite-plugins/vite-plugin-bundler-friendly.js';
+
+// The voice-mode files come from src/embed/packageAssets.js, not from `vad/`.
+const EXCLUDED_PLUGINS = new Set(['vite-plugin-vad-assets']);
+
+export default defineConfig({
+  ...baseConfig,
+  plugins: [
+    ...baseConfig.plugins.flat().filter(plugin => !EXCLUDED_PLUGINS.has(plugin?.name)),
+    bundlerFriendlyPlugin()
+  ],
+  base: './',
+  publicDir: false,
+  build: {
+    ...baseConfig.build,
+    modulePreload: false,
+    // Every file a file of its own: whether to inline small ones is the host's
+    // bundler's decision.
+    assetsInlineLimit: 0,
+    outDir: resolve(__dirname, '../packages/ihub-app/dist'),
+    emptyOutDir: true,
+    rollupOptions: {
+      ...baseConfig.build.rollupOptions,
+      input: { 'ihub-app': resolve(__dirname, 'src/embed/index.js') },
+      output: {
+        ...baseConfig.build.rollupOptions.output,
+        entryFileNames: '[name].js'
+      }
+    }
+  }
+});

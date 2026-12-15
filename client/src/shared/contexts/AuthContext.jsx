@@ -14,6 +14,7 @@ import {
 import { getSafeReturnPath } from '../../utils/safeUrl';
 import { bindChatIdsToUser } from '../../utils/chatId';
 import { clearSessionStorageKeepingEmbed } from '../../utils/embedMode';
+import { isElementEmbed } from '../../utils/elementEmbed';
 
 // Auth action types
 const AUTH_ACTIONS = {
@@ -101,6 +102,8 @@ function redirectToReturnUrl(logContext) {
   if (!returnUrl) return;
 
   sessionStorage.removeItem('authReturnUrl');
+  // Embedded as <ihub-app>, the page is the host's: the app stays on its route.
+  if (isElementEmbed()) return;
   const safeReturnPath = getSafeReturnPath(returnUrl);
   const currentPath = window.location.pathname;
   const returnPath = new URL(safeReturnPath, window.location.origin).pathname;
@@ -214,7 +217,8 @@ export function AuthProvider({ children }) {
           }
 
           // Skip the OIDC auto-redirect when the app is iframed (e.g. the
-          // Nextcloud embed). An iframe can't complete an IdP redirect —
+          // Nextcloud embed) or embedded as <ihub-app> (the page is the host's).
+          // An iframe can't complete an IdP redirect —
           // most IdPs serve X-Frame-Options: DENY — and our embed entries
           // run their own OAuth-popup flow before mounting <App />.
           const isIframed = typeof window !== 'undefined' && window.self !== window.top;
@@ -228,6 +232,7 @@ export function AuthProvider({ children }) {
             !data.authenticated &&
             !isLogoutPage &&
             !isIframed &&
+            !isElementEmbed() &&
             !isSharedChatPath()
           ) {
             // Prevent infinite redirect loops by checking if we've already attempted a redirect
@@ -424,7 +429,7 @@ export function AuthProvider({ children }) {
           const data = await fetchAuthStatus();
 
           // If auto-redirect is configured, redirect to the auth provider
-          if (data.autoRedirect && !isLogoutPage) {
+          if (data.autoRedirect && !isLogoutPage && !isElementEmbed()) {
             const redirectAttemptKey = `autoRedirect_${data.autoRedirect.provider}`;
             const lastRedirectAttempt = sessionStorage.getItem(redirectAttemptKey);
             const now = Date.now();
@@ -627,12 +632,19 @@ export function AuthProvider({ children }) {
       const isEmbeddedHost =
         (typeof window !== 'undefined' && window.self !== window.top) || !!getApiBaseUrlOverride();
 
-      // Redirect to apps home page with logout parameter to prevent auto redirect
-      // This ensures users don't remain on admin or other protected pages after logout
-      window.location.href =
-        oidcLogoutRequired && !isEmbeddedHost
-          ? buildApiUrl('auth/oidc-logout')
-          : buildPath('/?logout=true');
+      // Embedded as <ihub-app>: the page is the host's. Back to the start,
+      // with the sign-in dialog.
+      if (isElementEmbed()) {
+        window.location.hash = '#/';
+        window.__authGate?.show();
+      } else {
+        // Redirect to apps home page with logout parameter to prevent auto redirect
+        // This ensures users don't remain on admin or other protected pages after logout
+        window.location.href =
+          oidcLogoutRequired && !isEmbeddedHost
+            ? buildApiUrl('auth/oidc-logout')
+            : buildPath('/?logout=true');
+      }
     }
   };
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useState, useSyncExternalStore, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
@@ -397,7 +397,14 @@ function HomeRoute() {
   return <Navigate to={resolveHomePath(uiConfig)} replace />;
 }
 
-function App() {
+/**
+ * @param {Object} props
+ * @param {'browser'|'hash'} [props.router] - `browser` (default): routes are
+ *   paths under the deployment base path. `hash`: routes live in the URL hash
+ *   (`#/apps/…`), for `<ihub-app>` embedded in a host page whose path belongs
+ *   to the host (src/embed/index.js).
+ */
+function App({ router = 'browser' } = {}) {
   // Use the custom hook for session management
   useSessionManagement();
   const { uiConfig } = useUIConfig();
@@ -431,6 +438,9 @@ function App() {
 
   // Get base path for React Router
   const basename = getBasePath();
+  // A hash router has no base path: the hash belongs to the app alone.
+  const Router = router === 'hash' ? HashRouter : BrowserRouter;
+  const routerProps = router === 'hash' ? {} : { basename };
 
   const loadingSpinner = (
     <div className="flex items-center justify-center min-h-screen">
@@ -440,7 +450,7 @@ function App() {
 
   // Router content shared between Teams and non-Teams paths
   const routerContent = (
-    <BrowserRouter basename={basename}>
+    <Router {...routerProps}>
       {/* Global markdown renderer for Mermaid diagrams and other markdown features */}
       <MarkdownRenderer />
       {/* Document title management - must be inside Router for useLocation/useParams */}
@@ -954,7 +964,7 @@ function App() {
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+    </Router>
   );
 
   return (

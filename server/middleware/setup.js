@@ -317,7 +317,9 @@ export function setupMiddleware(app, platformConfig = {}) {
     }
 
     // Request headers the iHub Axios client sends, always or on some requests
-    // (If-Match: on a guarded platform or UI config save). Unioned with the
+    // (If-Match: on a guarded platform or UI config save; If-None-Match: the
+    // ETag revalidation of cached lists such as models and prompts, which a
+    // UI on another origin, <ihub-app api-base>, sends too). Unioned with the
     // admin's saved allowedHeaders so that a config saved before a new client
     // header landed (e.g. X-Session-ID, If-Match) doesn't break cross-origin
     // requests until an admin re-saves the page. Compared case-insensitively
@@ -334,6 +336,7 @@ export function setupMiddleware(app, platformConfig = {}) {
       'Cache-Control',
       'X-File-Name',
       'If-Match',
+      'If-None-Match',
       // W3C trace context: a caller (Office add-in, browser extension, API
       // client) may continue its own trace into the server.
       'traceparent',
@@ -343,7 +346,11 @@ export function setupMiddleware(app, platformConfig = {}) {
       'Content-Disposition',
       'ETag',
       'Default-Model-Assigned',
-      'X-Request-Id'
+      'X-Request-Id',
+      'Retry-After',
+      'X-Item-Chars',
+      'X-Item-Truncated',
+      'X-Audio-Sample-Rate'
     ];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
@@ -368,7 +375,10 @@ export function setupMiddleware(app, platformConfig = {}) {
       // must send back as If-Match. Without Default-Model-Assigned it cannot
       // tell the admin that saving a model made another one the default.
       // Without X-Request-Id it cannot name the request a failure belongs to
-      // when the body is not a problem document.
+      // when the body is not a problem document. The rest the client reads as
+      // well: Retry-After (when to retry a busy request), X-Item-Chars and
+      // X-Item-Truncated (size of a project or admin item's text) and
+      // X-Audio-Sample-Rate (the rate of streamed speech).
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,
