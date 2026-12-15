@@ -71,6 +71,8 @@ defineWalkthrough({
 
     // 2 · The account menu of a local user has "Change password".
     await page.goto('/');
+    // The start page re-renders while its apps and status load; open the menu after that.
+    await page.waitForLoadState('networkidle');
     await d.step(2, 'Open "Change password" in the account menu');
     let menuScope = page;
     if (look.isMobile) {
