@@ -524,6 +524,19 @@ async function recoverWorkflowsAndStartScheduler() {
       const workflows = await loadWorkflows(false);
       const definition = findByIdCaseInsensitive(workflows, state.workflowId);
       if (!definition) return null;
+      // The file was replaced by a version 2 workflow (or lost its nodes)
+      // while the run was interrupted: the legacy loop cannot run on it. The
+      // run is not resumed; the orphan sweep ends it as failed.
+      if (definition.schemaVersion === 2 || !Array.isArray(definition.nodes)) {
+        logger.warn({
+          component: 'Server',
+          message:
+            'Not resuming a workflow run: its workflow is no longer in the format it started with',
+          executionId: state.executionId,
+          workflowId: state.workflowId
+        });
+        return null;
+      }
       return {
         definition,
         options: {

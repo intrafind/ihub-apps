@@ -209,6 +209,17 @@ export class WorkflowEngineV2 {
     const state = await this.stateManager.get(executionId);
     if (!state || !isV2State(state)) return null;
     if (TERMINAL.has(state.status)) return state;
+    // This process takes the run over on the ledger, so its sequence goes on
+    // from what the last process wrote.
+    try {
+      await this.ledger.resumeRun?.(executionId, { kind: 'workflow' });
+    } catch (error) {
+      logger.debug('Ledger resumeRun failed', {
+        component: COMPONENT,
+        executionId,
+        error: error.message
+      });
+    }
     this.pending.add(executionId);
     await this._finish(executionId);
     return this.stateManager.get(executionId);
@@ -295,6 +306,10 @@ export class WorkflowEngineV2 {
     if (!this.pending.delete(executionId)) return;
     const state = await this.stateManager.get(executionId);
     if (!state || TERMINAL.has(state.status)) return;
+    // Never write an execution back that was removed meanwhile (a user
+    // deletion) or ended elsewhere: the stored state decides, not the copy
+    // in memory.
+    if (!(await this._stillStoredAndOpen(executionId))) return;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.COMPLETED,
       completedAt: new Date().toISOString()
@@ -310,6 +325,17 @@ export class WorkflowEngineV2 {
       status: WorkflowStatus.COMPLETED,
       output: null
     });
+  }
+
+  /**
+   * Whether the stored state of an execution still exists and has not ended.
+   * @private
+   */
+  async _stillStoredAndOpen(executionId) {
+    const repository = this.stateManager.repository;
+    if (!repository?.read) return true;
+    const stored = await repository.read(executionId);
+    return Boolean(stored) && !TERMINAL.has(stored.status);
   }
 
   /**
