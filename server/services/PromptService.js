@@ -532,11 +532,12 @@ class PromptService {
         typeof app.system === 'object' ? getLocalizedContent(app.system, lang) : app.system || '';
       if (typeof systemPrompt !== 'string') systemPrompt = String(systemPrompt || '');
 
-      // Does the app place the temporal context itself? Checked on the RAW
-      // template, before substitution replaces the placeholders away.
-      const placesTemporalContext = /\{\{(platform_context|date|year|day_of_week)\}\}/.test(
-        systemPrompt
-      );
+      // Does the app place the platform context itself? Checked on the RAW
+      // template, before substitution replaces the placeholder away. Only
+      // {{platform_context}} counts: an app that writes {{date}} or {{year}}
+      // still gets the whole admin-defined context, which says more than the
+      // date (the language rule, for one).
+      const placesPlatformContext = systemPrompt.includes('{{platform_context}}');
 
       // Combine user variables with global prompt variables for system prompt processing
       const allVariables = { ...globalPromptVariables, ...userVariables };
@@ -549,8 +550,8 @@ class PromptService {
         }
       }
 
-      // Temporal grounding. An app that does not position the context itself
-      // gets it prepended, so every chat app knows the current date instead of
+      // Temporal grounding. An app that does not place {{platform_context}}
+      // itself gets it prepended, so every chat app knows the current date instead of
       // falling back to training-era "today" - the same grounding workflow
       // nodes get from BaseNodeExecutor.buildTemporalContextBlock. Mirrors the
       // {{sources}} pattern below: honour an explicit placeholder, otherwise
@@ -560,7 +561,7 @@ class PromptService {
         typeof globalPromptVariables.platform_context === 'string'
           ? globalPromptVariables.platform_context.trim()
           : '';
-      if (!placesTemporalContext && temporalContext) {
+      if (!placesPlatformContext && temporalContext) {
         systemPrompt = systemPrompt.trim()
           ? `${temporalContext}\n\n${systemPrompt}`
           : temporalContext;

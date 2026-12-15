@@ -16,7 +16,7 @@
  * These tests lock in:
  *   - the resolved platform context is prepended when the app does not place it
  *   - an app that positions {{platform_context}} itself is not double-injected
- *   - an app using a bare {{date}} placeholder is likewise left alone
+ *   - an app using a bare {{date}} placeholder still gets the platform context
  *   - clearing platform.globalPromptVariables.context disables injection
  *   - the injected block carries the real current year
  *
@@ -94,9 +94,23 @@ async function run() {
   }
 
   {
-    const system = await systemPromptFor({ system: { en: 'Today is {{date}}. You are a bot.' } });
-    const occurrences = system.split(YEAR).length - 1;
-    check('an app using a bare {{date}} is not additionally prefixed', occurrences === 1, system);
+    // {{date}} or {{year}} in an app's own prompt is not the platform context:
+    // the admin's context says more than the date, so it is still prepended.
+    for (const placeholder of ['{{date}}', '{{year}}', '{{day_of_week}}']) {
+      const system = await systemPromptFor({
+        system: { en: `Today is ${placeholder}. You are a bot.` }
+      });
+      check(
+        `an app using a bare ${placeholder} still gets the platform context`,
+        system.startsWith('The current date is') && system.includes('Timezone'),
+        system
+      );
+      check(
+        `the app's own ${placeholder} is resolved`,
+        !system.includes(placeholder) && system.includes('You are a bot.'),
+        system
+      );
+    }
   }
 
   {
