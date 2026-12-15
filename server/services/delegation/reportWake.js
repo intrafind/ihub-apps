@@ -39,16 +39,12 @@
  *
  * @module services/delegation/reportWake
  */
-import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
-import { getChatRepository } from '../chat/ChatRepository.js';
-import { getChatRunClaims } from '../chat/chatRunClaim.js';
-import { getEventQueue } from '../run/events/EventQueue.js';
-import { getWakeCounter, wakeLimitsOf } from '../run/events/wakeLimits.js';
+import { wakeLimitsOf } from '../run/events/wakeLimits.js';
+import { EventWakeSource, SCAN_MS, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
 import { resolve as resolveLimits } from '../run/limits.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
-import { EVENT_TURN_SOURCE } from '../run/jobs/recipes.js';
 
 const COMPONENT = 'ReportWake';
 
@@ -64,8 +60,8 @@ export const REPORT_WAKE_SOURCE_ID = 'sub-agent-reports';
 /** Who the server's own decisions on a report are recorded as. */
 export const REPORT_ACTOR = 'system:sub-agents';
 
-/** How often the source lists the stored reports again. */
-export const SCAN_MS = 60_000;
+/** How often the source lists the stored events again. */
+export { SCAN_MS };
 
 /** How old a `fire` claim without `done` must be before another process admits it again. */
 export const STALE_CLAIM_MS = 60_000;
@@ -117,125 +113,23 @@ export function areBackgroundSubAgentsConfigured(features, platform) {
  * @returns {Object} for `RunExecutor.submit`
  */
 export function reportWakeJobSpec(event, chat, runId) {
-  const owner = event.payload?.owner || {};
-  const groups = Array.isArray(owner.groups) ? owner.groups.map(String) : [];
-  const modelId = typeof chat.modelId === 'string' && chat.modelId ? chat.modelId : null;
-  return {
-    runId,
-    kind: 'chat',
-    origin: REPORT_ORIGIN,
-    recipe: {
-      source: EVENT_TURN_SOURCE,
-      appId: chat.appId,
-      chatId: chat.id,
-      eventId: event.id,
-      ...(modelId ? { modelId } : {})
-    },
-    principalRef: {
-      type: 'user',
-      id: String(owner.id || event.ownerId),
-      authMode: owner.authMode || null,
-      provider: owner.provider || null,
-      groups,
-      recorded: owner.recorded === true,
-      capturedAt: owner.capturedAt || event.createdAt
-    },
-    principal: { id: String(owner.id || event.ownerId), groups },
-    ownerId: event.ownerId,
-    chatId: chat.id,
-    pool: 'unattended',
-    model: modelId,
-    resumable: false
-  };
+  return eventTurnJobSpec(event, chat, runId, { kind: 'chat', origin: REPORT_ORIGIN });
 }
 
 /**
  * Wake parent chats with the reports of their background sub-agents. One per
  * process; it acts only while its process holds the scheduler lock.
  */
-export class ReportWakeSource {
+export class ReportWakeSource extends EventWakeSource {
   /**
-   * @param {Object} [deps]
-   * @param {Object} [deps.queue]
-   * @param {Object} [deps.claims] - the chats' run claims
-   * @param {Object} [deps.chats] - the chat repository
-   * @param {() => Object|null} [deps.executor] - the run executor of this process
-   * @param {Object} [deps.wakes] - the wake counter
-   * @param {() => boolean} [deps.configured]
-   * @param {() => Object} [deps.platform]
-   * @param {() => (void|Promise<void>)} [deps.poke] - ask the scheduler to look now
+   * @param {Object} [deps] - see `EventWakeSource`
    */
   constructor(deps = {}) {
-    this.id = REPORT_WAKE_SOURCE_ID;
-    this._queue = deps.queue || null;
-    this._claims = deps.claims || null;
-    this._chats = deps.chats || null;
-    this._executor = deps.executor || null;
-    this._wakes = deps.wakes || null;
-    this._configured = deps.configured || null;
-    this._platform = deps.platform || null;
-    this._poke = deps.poke || null;
-    this._entries = null;
-    this._scannedAt = 0;
+    super(REPORT_WAKE_SOURCE_ID, REPORT_EVENT_TYPE, deps);
   }
 
-  get queue() {
-    return this._queue || getEventQueue();
-  }
-
-  get claims() {
-    return this._claims || getChatRunClaims();
-  }
-
-  get chats() {
-    return this._chats || getChatRepository();
-  }
-
-  get wakes() {
-    return this._wakes || getWakeCounter();
-  }
-
-  platform() {
-    return this._platform ? this._platform() : configCache.getPlatform?.() || {};
-  }
-
-  async executor() {
-    if (this._executor) return this._executor();
-    const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
-    return getRunExecutor();
-  }
-
-  configured() {
-    if (this._configured) return this._configured();
-    return areBackgroundSubAgentsConfigured(configCache.getFeatures?.() || {}, this.platform());
-  }
-
-  /** The scheduler's rebuild: list again at the next look. */
-  async rebuild() {
-    this._entries = null;
-  }
-
-  /** This process lost the lock. */
-  clear() {
-    this._entries = null;
-  }
-
-  /** A report was written in this process: look at it without waiting for the next list. */
-  note(event) {
-    if (event?.type !== REPORT_EVENT_TYPE) return;
-    if (this._entries) this._entries.push({ event, claim: null, state: 'pending' });
-    if (this._poke) Promise.resolve(this._poke()).catch(() => {});
-  }
-
-  /** What the source has scheduled (the scheduler's admin view): counts only. */
-  describe() {
-    const entries = this._entries || [];
-    return [
-      {
-        pending: entries.filter(entry => entry.state === 'pending').length,
-        claimed: entries.filter(entry => entry.state === 'claimed').length
-      }
-    ];
+  defaultConfigured(features, platform) {
+    return areBackgroundSubAgentsConfigured(features, platform);
   }
 
   /**
@@ -245,14 +139,9 @@ export class ReportWakeSource {
    */
   async runDue({ now }) {
     if (!this.queue.available || !this.configured()) return;
-    if (!this._entries || now - this._scannedAt >= SCAN_MS) {
-      this._entries = (await this.queue.scan({ type: REPORT_EVENT_TYPE })).filter(
-        entry => entry.state === 'pending' || entry.state === 'claimed'
-      );
-      this._scannedAt = now;
-    }
+    const listed = await this.entries(now);
     const chats = new Map();
-    for (const entry of this._entries) {
+    for (const entry of listed) {
       const list = chats.get(entry.event.chatId) || [];
       list.push(entry);
       chats.set(entry.event.chatId, list);
