@@ -44,6 +44,8 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { resetLoginLockouts } = await import('../utils/loginLockout.js');
 const { isCurrentSessionGeneration, recordSessionGeneration } =
   await import('../utils/localSessionGeneration.js');
+const { tokenUserState } = await import('../utils/tokenUser.js');
+const { decodeJwt } = await import('../utils/tokenService.js');
 
 const USER_ID = 'user_1';
 const OLD_PASSWORD = 'old-password';
@@ -155,6 +157,17 @@ describe('POST /api/auth/user/_change-password', () => {
     expect(
       (await request(app).get('/api/test/me').set('Cookie', sessionCookie(fresh))).body.id
     ).toBe(USER_ID);
+  });
+
+  test('the session readers outside jwtAuth see an ended session as ended', async () => {
+    const before = sessionCookie(await login(OLD_PASSWORD));
+    const res = await change(before, { currentPassword: OLD_PASSWORD, newPassword: NEW_PASSWORD });
+    expect(res.status).toBe(204);
+
+    // The dictation socket and the OAuth consent pages ask tokenUserState().
+    const claimsOf = cookie => decodeJwt(cookie.split('=')[1]).payload;
+    expect(await tokenUserState(platform, claimsOf(before))).toBe('ended');
+    expect(await tokenUserState(platform, claimsOf(sessionCookie(res)))).toBe('active');
   });
 
   test('refuses a wrong current password with 400, not 401, and counts it towards the lockout', async () => {
