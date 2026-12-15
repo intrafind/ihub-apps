@@ -11199,6 +11199,9 @@
       "aboutSteps": "{{count}} Schritte",
       "aboutSteps_one": "{{count}} Schritt",
       "fieldRequired": "Dieses Feld ist erforderlich",
+      "chooseFiles": "Dateien auswählen",
+      "chooseFile": "Datei auswählen",
+      "removeFile": "{{name}} entfernen",
       "project": {
         "choose": "Projekt auswählen…",
         "loading": "Projekte werden geladen...",
