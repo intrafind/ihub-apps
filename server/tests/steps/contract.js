@@ -41,7 +41,7 @@ const throughJson = value => JSON.parse(JSON.stringify(value));
  *   scope or params, and what the output shows of it (the step read its input).
  * @param {Object} spec.option - `{ step, check(output) }`: the step with an option
  *   set, and what that changes.
- * @param {(params: Object) => Object} [spec.cancelParams] - Params of a run that was
+ * @param {((params: Object) => Object)|null} [spec.cancelParams] - Params of a run that was
  *   stopped (default: an aborted `signal`); `null` for a kind that finishes at once
  *   and has nothing to stop.
  */

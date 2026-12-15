@@ -1,0 +1,92 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { describe, it, expect } from '@jest/globals';
+import {
+  offersModelChoice,
+  startDataOf,
+  startFieldsOf,
+  stepCountOf
+} from '../../../client/src/features/workflows/utils/workflowStart.js';
+
+/**
+ * The Workflows page reads a version 2 workflow (`schemaVersion: 2`, steps)
+ * as it reads a legacy one (nodes): its number of steps, the fields of its
+ * start dialog from the inputs of its Start step, and the start data it sends.
+ */
+
+const STEPS = {
+  id: 'brief',
+  schemaVersion: 2,
+  steps: [
+    {
+      id: 'start',
+      kind: 'start',
+      inputs: {
+        topic: { type: 'text', required: true, label: { en: 'Topic', de: 'Thema' } },
+        tone: { type: 'select', options: ['short', 'long', 3], default: 'short', required: true },
+        sources: { type: 'lines', default: ['a', 'b'] },
+        files: { type: 'files', accept: ['pdf'], maxSizeMB: 5 },
+        pages: { type: 'number' }
+      }
+    },
+    { id: 'each', kind: 'for-each', items: 'input.sources' },
+    { id: 'inside', kind: 'write-result', parent: 'each', name: 'x.md', template: 'x' },
+    { id: 'report', kind: 'write-result', name: 'r.md', template: 'r' }
+  ]
+};
+
+const LEGACY = {
+  id: 'old',
+  nodes: [
+    { id: 'start', type: 'start', config: { inputVariables: [{ name: 'q', type: 'text' }] } },
+    { id: 'ask', type: 'prompt' },
+    { id: 'end', type: 'end' }
+  ]
+};
+
+describe('a workflow on the Workflows page', () => {
+  it('counts the top-level steps of a version 2 workflow and the nodes of a legacy one', () => {
+    expect(stepCountOf(STEPS)).toBe(3);
+    expect(stepCountOf(LEGACY)).toBe(3);
+    expect(stepCountOf({})).toBe(0);
+  });
+
+  it('asks for the inputs of the Start step', () => {
+    const fields = startFieldsOf(STEPS);
+    expect(fields.map(field => [field.name, field.type, field.required])).toEqual([
+      ['topic', 'text', true],
+      // A required input with a default can be left empty: the step takes the default.
+      ['tone', 'select', false],
+      ['sources', 'textarea', false],
+      ['files', 'file', false],
+      ['pages', 'number', false]
+    ]);
+    expect(fields[0].label).toEqual({ en: 'Topic', de: 'Thema' });
+    expect(fields[1].options).toEqual([
+      { value: 'short', label: 'short' },
+      { value: 'long', label: 'long' },
+      { value: '3', label: '3' }
+    ]);
+    expect(fields[1].placeholder).toBe('short');
+    expect(fields[2].placeholder).toBe('a\nb');
+    expect(fields[3]).toMatchObject({ multiple: true, accept: ['pdf'], maxSizeMB: 5 });
+  });
+
+  it('keeps the input variables of a legacy start node', () => {
+    expect(startFieldsOf(LEGACY)).toEqual([{ name: 'q', type: 'text' }]);
+  });
+
+  it('sends lines as a list and a select choice with its own type', () => {
+    expect(
+      startDataOf(STEPS, { topic: 'Rivers', sources: ' a \n\n b\n', tone: '3', pages: 4 })
+    ).toEqual({ topic: 'Rivers', sources: ['a', 'b'], tone: 3, pages: 4 });
+    const legacyValues = { q: 'x\ny' };
+    expect(startDataOf(LEGACY, legacyValues)).toBe(legacyValues);
+  });
+
+  it('offers a choice of model only for a legacy workflow with a prompt node', () => {
+    expect(offersModelChoice(LEGACY)).toBe(true);
+    expect(offersModelChoice(STEPS)).toBe(false);
+  });
+});

@@ -242,6 +242,12 @@
       "removal": null
     },
     {
+      "path": "services/workflow/v2/steps/FindDocumentsStep.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the judge of a Find documents step reads the queries and the titles found so far and answers only with more search queries, which the step caps.",
+      "removal": null
+    },
+    {
       "path": "telemetry/contentCapture.js",
       "rules": ["role user"],
       "reason": "Not a message to a model: the opt-in OpenTelemetry content event names a plain string input with the semantic-convention role.",

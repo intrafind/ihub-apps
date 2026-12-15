@@ -825,10 +825,15 @@ function WorkflowExecutionPage() {
         </div>
       )}
 
-      {/* Main content grid */}
-      <div className={hasCheckpoint ? 'space-y-6' : 'grid gap-6 lg:grid-cols-2'}>
+      {/* Main content grid. A run of the new engine shows its progress under Steps
+          (RunPlan): the node panel reads legacy node events only. */}
+      <div
+        className={
+          hasCheckpoint || state.engine === 'v2' ? 'space-y-6' : 'grid gap-6 lg:grid-cols-2'
+        }
+      >
         {/* Progress panel (collapsed under "So far" when checkpoint is pending) */}
-        {hasCheckpoint ? (
+        {state.engine === 'v2' ? null : hasCheckpoint ? (
           <details className="bg-white dark:bg-gray-800 rounded-lg shadow-md group" open={false}>
             <summary className="cursor-pointer p-4 font-medium text-gray-700 dark:text-gray-200 flex items-center gap-2 list-none">
               <Icon
@@ -884,7 +889,7 @@ function WorkflowExecutionPage() {
                   }`}
                 />
                 <span className="text-xl font-medium capitalize text-gray-900 dark:text-white">
-                  {state.status}
+                  {t(`workflows.statusLabel.${state.status}`, state.status)}
                 </span>
               </div>
 

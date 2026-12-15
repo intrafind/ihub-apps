@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
+import { stepCountOf } from '../utils/workflowStart';
 
 /**
  * Card component displaying a workflow definition.
@@ -22,13 +23,14 @@ function WorkflowCard({ workflow, onStart, onEdit }) {
   const name = getLocalizedContent(workflow.name, currentLanguage) || workflow.id;
   const description = getLocalizedContent(workflow.description, currentLanguage) || '';
 
+  // The node types of a legacy workflow; a version 2 workflow has steps and no badges
   const nodeTypes =
     workflow.nodes?.reduce((acc, node) => {
       acc[node.type] = (acc[node.type] || 0) + 1;
       return acc;
     }, {}) || {};
 
-  const stepCount = workflow.nodes?.length || 0;
+  const stepCount = stepCountOf(workflow);
 
   return (
     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-md hover:shadow-lg transition-shadow duration-200 overflow-hidden border-l-4 border-indigo-500 flex flex-col">
