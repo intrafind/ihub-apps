@@ -281,6 +281,38 @@ describe('a version 2 workflow', () => {
         "read the For each's output instead"
       ],
       [steps => steps.map(s => (s.id === 'plan' ? { ...s, after: ['report'] } : s)), 'in a circle'],
+      // A body step that reads its own For each: the For each ends after its body.
+      [
+        steps => [
+          ...steps,
+          {
+            id: 'note',
+            kind: 'agent-step',
+            parent: 'analyse',
+            instructions: 'x',
+            variables: { n: { ref: 'steps.analyse.output.count' } }
+          }
+        ],
+        'in a circle'
+      ],
+      [
+        steps => [
+          ...steps,
+          {
+            id: 'note',
+            kind: 'agent-step',
+            parent: 'analyse',
+            instructions: 'x',
+            after: ['analyse']
+          }
+        ],
+        'in a circle'
+      ],
+      // A step outside a body cannot wait for a step that runs once per item.
+      [
+        steps => steps.map(s => (s.id === 'report' ? { ...s, after: ['fetch'] } : s)),
+        'wait for the For each instead'
+      ],
       [
         steps => steps.map(s => (s.id === 'fetch' ? { ...s, parent: 'plan' } : s)),
         'names no For each'
