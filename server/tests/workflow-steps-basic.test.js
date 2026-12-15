@@ -22,6 +22,7 @@ import { runStartStep } from '../services/workflow/v2/steps/StartStep.js';
 import { runWriteResultStep } from '../services/workflow/v2/steps/WriteResultStep.js';
 import {
   createFindDocumentsStep,
+  modelJudge,
   DEFAULT_PER_QUERY_LIMIT,
   PAGE_SIZE
 } from '../services/workflow/v2/steps/FindDocumentsStep.js';
@@ -314,6 +315,35 @@ describe('Find documents', () => {
     });
     assert.deepEqual(evidence.rounds, [{ round: 1, queries: 0, added: 0, enough: true }]);
     assert.equal(notes.at(-1).message, 'Runde 1: die gefundenen Dokumente reichen aus');
+  });
+});
+
+describe('the judge of a refine round', () => {
+  it('calls the model for the person, under the run, within their usage limit', async () => {
+    const calls = [];
+    const client = {
+      complete: async params => {
+        calls.push(params);
+        return { content: '{"queries": ["lakes"]}' };
+      }
+    };
+    const queries = await modelJudge({
+      prompt: 'Enough?',
+      queries: ['rivers'],
+      documents: [{ title: 'River 1' }],
+      model: 'any-model',
+      user: ADA,
+      executionId: 'wf-1',
+      client
+    });
+    assert.deepEqual(queries, ['lakes']);
+    assert.equal(calls[0].options.user, ADA);
+    assert.deepEqual(calls[0].telemetry, {
+      kind: 'utility',
+      purpose: 'workflow-find-documents',
+      user: ADA,
+      parentRunId: 'wf-1'
+    });
   });
 });
 

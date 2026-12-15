@@ -140,9 +140,18 @@ async function ifinderContent({ documentId, user, chatId, profile, signal }) {
  * titles found, and answers with more queries or with none (enough).
  * @returns {Promise<string[]>} The next queries; empty when it is enough.
  */
-async function modelJudge({ prompt, queries, documents, model, signal }) {
-  const [{ default: llmClient }, { resolveModelId }] = await Promise.all([
-    import('../../../loop/LLMClient.js'),
+export async function modelJudge({
+  prompt,
+  queries,
+  documents,
+  model,
+  user,
+  executionId,
+  signal,
+  client = null
+}) {
+  const [llmClient, { resolveModelId }] = await Promise.all([
+    client || import('../../../loop/LLMClient.js').then(module => module.default),
     import('../../../../utils.js')
   ]);
   const modelId = resolveModelId(model || null, 'workflow-find-documents');
@@ -162,7 +171,14 @@ async function modelJudge({ prompt, queries, documents, model, signal }) {
         content: `Queries so far:\n${queries.map(q => `- ${q}`).join('\n')}\n\nDocuments found (${documents.length}):\n${found}`
       }
     ],
-    options: { maxTokens: 1000 },
+    // The person's usage limit applies, and the call is filed under the run
+    options: { maxTokens: 1000, user },
+    telemetry: {
+      kind: 'utility',
+      purpose: 'workflow-find-documents',
+      user,
+      parentRunId: executionId
+    },
     signal
   });
   const text = String(result?.content || '');
@@ -186,7 +202,7 @@ const SOURCES = Object.freeze({
  *
  * @param {Object} [deps]
  * @param {Object<string, {search: Function, content?: Function}>} [deps.sources]
- * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, signal}) => string[]`
+ * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, executionId, signal}) => string[]`
  * @returns {Function} The executor of `find-documents`
  */
 export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge } = {}) {
@@ -300,6 +316,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         documents: [...seen.values()],
         model: step.model,
         user,
+        executionId,
         signal
       });
       const next = [...new Set(queriesOf(proposed))]

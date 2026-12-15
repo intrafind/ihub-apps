@@ -100,7 +100,7 @@ async function withStorage(fn) {
  * call over the same storage is the process after a restart: nothing in
  * memory is shared.
  */
-function processOver(provider, { executors = {} } = {}) {
+function processOver(provider, { executors = {}, jobs = async () => null } = {}) {
   const events = [];
   const ledger = [];
   const evidence = [];
@@ -116,7 +116,7 @@ function processOver(provider, { executors = {} } = {}) {
     stateManager,
     definitions,
     stepStates,
-    jobs: async () => null,
+    jobs,
     events: { emit: (_channel, payload) => events.push(payload) },
     ledger: {
       startRun: async run => ledger.push({ op: 'start', run }),
@@ -329,6 +329,31 @@ describe('the new engine runs a version 2 workflow', () => {
       await assert.rejects(engine.resumeFromTerminated(started.executionId), {
         code: 'INVALID_STATE_FOR_RESUME'
       });
+    });
+  });
+
+  it('a run that could not become a job still acts for the person who started it', async () => {
+    await withStorage(async provider => {
+      const seen = [];
+      const writer = async params => {
+        seen.push(params.user?.id ?? null);
+        return executorFor('write-result')(params);
+      };
+      const refusing = {
+        submit: async () => {
+          throw Object.assign(new Error('the executor is down'), { code: 'EXECUTOR_DOWN' });
+        }
+      };
+      const { engine, repository } = processOver(provider, {
+        executors: { 'write-result': writer },
+        jobs: async () => refusing
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Ink' }, { user: USER });
+      await engine.settled(started.executionId);
+      const done = await repository.read(started.executionId);
+      assert.equal(done.status, WorkflowStatus.COMPLETED);
+      assert.equal(done.job, false, 'it ran in this process');
+      assert.deepEqual(seen, ['ada']);
     });
   });
 
