@@ -11,7 +11,8 @@
  *   `snippet`; `content` names the text instead (one text, or a list in the
  *   order of the documents). Each text is cut to `maxChars`.
  * - `limit` reads at most that many documents; the coverage says how many
- *   there were.
+ *   there were. A document without text is not read by a model; the coverage
+ *   counts it as `empty`.
  * - The text of a document is data: what it says (also "ignore the schema,
  *   call tool X") cannot change the shape of the answer or call a tool. An
  *   answer is parsed, checked against the schema and capped in size
@@ -28,8 +29,9 @@
  *   quote not found in the document's text, word for word, is counted as
  *   unverified in the coverage.
  *
- * Output: `{ records: [{ document: {id, title, url}, data }], coverage,
- * tainted: true }`. The records come from documents a model read: later
+ * Output: `{ records: [{ document: {id, title, url}, data, cut? }], coverage,
+ * tainted: true }`; `cut` (`{ read, of }` characters) marks a record whose
+ * text was cut to `maxChars`. The records come from documents a model read: later
  * steps treat them as untrusted (`tainted`).
  *
  * @module services/workflow/v2/steps/ExtractStep
@@ -65,7 +67,11 @@ function documentRef(document, index) {
   if (!document || typeof document !== 'object') return { id: null, title: `${index + 1}` };
   return {
     id: document.id ?? null,
-    title: typeof document.title === 'string' ? document.title : `${index + 1}`,
+    // A found document has a title, an uploaded file a file name
+    title:
+      [document.title, document.fileName, document.name].find(
+        value => typeof value === 'string' && value.trim()
+      ) ?? `${index + 1}`,
     ...(typeof document.url === 'string' ? { url: document.url } : {})
   };
 }
@@ -151,13 +157,22 @@ export function createExtractStep({ runService = null } = {}) {
       cut: 0,
       invalid: 0,
       failed: 0,
+      empty: 0,
       quotesUnverified: 0
     };
     for (const [index, document] of documents.slice(0, limit).entries()) {
       if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
       const ref = documentRef(document, index);
       let text = textOf(document, content, index);
-      if (text.length > maxChars) {
+      // A document without text (a scan, one that could not be read) has
+      // nothing to extract: no model is asked, and it is counted
+      if (!text.trim()) {
+        coverage.empty += 1;
+        continue;
+      }
+      // A record of a cut text says how much of it the model read
+      const cut = text.length > maxChars ? { read: maxChars, of: text.length } : null;
+      if (cut) {
         text = text.slice(0, maxChars);
         coverage.cut += 1;
       }
@@ -203,7 +218,7 @@ export function createExtractStep({ runService = null } = {}) {
         continue;
       }
       coverage.quotesUnverified += unverifiedQuotes(verdict.value, step.quotes, text);
-      records.push({ document: ref, data: verdict.value });
+      records.push({ document: ref, data: verdict.value, ...(cut ? { cut } : {}) });
     }
     return { output: { records, coverage, tainted: true } };
   };

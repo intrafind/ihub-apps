@@ -357,16 +357,27 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
     }
 
     const documents = [...seen.values()];
+    let unreadable = 0;
     if (content === 'full' && typeof source.content === 'function') {
       for (const document of documents) {
         if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-        document.text = await source.content({
-          documentId: document.id,
-          user,
-          chatId: executionId,
-          profile,
-          signal
-        });
+        // One document that cannot be read (removed since the search, no
+        // longer readable for the person) does not fail the step: it comes
+        // back without text and is counted.
+        try {
+          document.text = await source.content({
+            documentId: document.id,
+            user,
+            chatId: executionId,
+            profile,
+            signal
+          });
+        } catch {
+          if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+          document.text = '';
+          document.unreadable = true;
+          unreadable += 1;
+        }
       }
     }
 
@@ -379,6 +390,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
           rounds: rounds.length,
           limit,
           truncated,
+          ...(content === 'full' ? { unreadable } : {}),
           perQuery: perQuery.map(({ hits, total, added }) => ({ hits, total, added }))
         }
       },

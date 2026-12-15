@@ -65,7 +65,8 @@ async function loadSide(spec) {
     const goldenCase = findCase(spec.slice('case:'.length));
     return async () => {
       const record = comparable(await recordCase(goldenCase));
-      const answer = record.result?.content ?? '';
+      // A chat answers with `content`; a legacy workflow writes its report into `finalReport`
+      const answer = record.result?.content ?? record.result?.state?.data?.finalReport ?? '';
       return { report: `# ${goldenCase.id}\n\n${goldenCase.title}\n\n${answer}\n`, record };
     };
   }

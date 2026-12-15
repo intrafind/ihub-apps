@@ -1,5 +1,19 @@
 # Features — Unreleased
 
+## Workflows Are Built from Ten Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now be a list of steps instead of a graph of nodes. The first two such workflows
+ship with this release: **Law consultation: review statements** reads uploaded statements on a draft
+law, **Law consultation: review statements in iFinder** finds them in iFinder.
+
+- Each writes a report with one table of demanded changes per statement, with paragraph and quote.
+- The report says when a long statement was cut and which statements had no readable text.
+- The workflows they rebuild keep running unchanged next to them.
+
+**Learn more:** [Workflows → The law consultation on the new engine](../../workflows.md#the-law-consultation-on-the-new-engine)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on

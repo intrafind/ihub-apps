@@ -22,7 +22,7 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 | The workflow file | Engine | What runs |
 | --- | --- | --- |
 | has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
-| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today **Start** and **Write result** run, and a run that reaches another step fails with `STEP_NOT_AVAILABLE` |
+| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today **Start**, **Agent step**, **Find documents**, **Extract data**, **For each** and **Write result** run, and a run that reaches another step fails with `STEP_NOT_AVAILABLE` |
 
 - A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
 - The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
@@ -30,6 +30,22 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 - Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
 - On the **Workflows** page, a version 2 workflow is started like any other: **Start workflow** asks for the inputs its **Start** step declares. An input with a default can be left empty. The run's page shows its progress under **Steps**.
 
+
+### The law consultation on the new engine
+
+Two shipped workflows run on the new engine. They review statements on a draft law (Stellungnahmen) and ship next to the workflows they rebuild, which keep running as before:
+
+| Workflow | Reads | Rebuild of |
+| --- | --- | --- |
+| **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
+| **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
+
+- **Focus** names the law, paragraphs or topics. The report lists only the demanded changes on them, each with its paragraph and a verbatim quote, in one table per statement.
+- The report says how many statements were found and read, how many had no readable text, and how many quotes are not found word for word in their statement.
+- A statement longer than 50,000 characters is read up to there, and the report says so.
+- The iFinder variant searches with your focus, then lets a model propose up to two more rounds of queries. A hit that cannot be loaded is counted, not a failure.
+- Both start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
+- An installation that has updated gets both files at its next start; nothing replaces the old workflows.
 
 ### The definition a run executes
 
