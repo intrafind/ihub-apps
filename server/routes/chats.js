@@ -64,9 +64,8 @@ import { providerMarkingOfArtifact } from '../services/provenance/artifactProven
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { limitFrom } from '../utils/pagination.js';
-import { delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { backgroundMaxRunMs, delegatesOfChat } from '../services/delegation/chatDelegates.js';
 import { isBackgroundRunning, stopBackground } from '../services/delegation/background.js';
-import { resolve as resolveRunLimits, minutesToMs } from '../services/run/limits.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
@@ -640,9 +639,6 @@ export default function registerChatRoutes(app, deps = {}) {
     const access = await loadOwnedChat(chatId, req.user, repository, 'read');
     if (!access) throw notFound('Chat');
     const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
-    // A background sub-agent runs at most its time limit (and a little for its report).
-    const maxMinutes = resolveRunLimits('subAgent', req.user).maxWallClockMinutes;
-    const maxRunMs = minutesToMs(maxMinutes) ? minutesToMs(maxMinutes) + 5 * 60_000 : undefined;
     res.json(
       await delegatesOfChat(access.chat, {
         repository,
@@ -651,7 +647,7 @@ export default function registerChatRoutes(app, deps = {}) {
         cursor: req.query.cursor,
         owner: access.nonOwner !== true,
         isRunning: isBackgroundRunning,
-        maxRunMs
+        maxRunMs: backgroundMaxRunMs(req.user)
       })
     );
   });

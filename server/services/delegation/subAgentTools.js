@@ -99,17 +99,19 @@ function viewOf(item, now) {
   };
 }
 
-async function listOf(found, deps) {
-  const [{ delegatesOfChat }, { isBackgroundRunning }, runLog] = await Promise.all([
-    import('./chatDelegates.js'),
-    import('./background.js'),
-    deps.runLog ? Promise.resolve(deps.runLog) : import('../loop/RunLog.js').then(m => m.default)
-  ]);
+async function listOf(found, run, deps) {
+  const [{ backgroundMaxRunMs, delegatesOfChat }, { isBackgroundRunning }, runLog] =
+    await Promise.all([
+      import('./chatDelegates.js'),
+      import('./background.js'),
+      deps.runLog ? Promise.resolve(deps.runLog) : import('../loop/RunLog.js').then(m => m.default)
+    ]);
   const { items } = await delegatesOfChat(found.chat, {
     repository: found.repository,
     runLog,
     limit: MAX_LISTED,
-    isRunning: isBackgroundRunning
+    isRunning: isBackgroundRunning,
+    maxRunMs: backgroundMaxRunMs(run?.principal)
   });
   return items;
 }
@@ -138,13 +140,13 @@ export async function runSubAgentTool(toolId, params = {}, options = {}, deps = 
   }
   if (!found) return refuse('This chat has no sub-agents you can see.');
   if (toolId === LIST_SUB_AGENTS_TOOL_ID) {
-    const items = await listOf(found, deps);
+    const items = await listOf(found, run, deps);
     return { items: items.map(item => viewOf(item, now)) };
   }
   const id = typeof params.id === 'string' ? params.id.trim() : '';
   if (!id) return refuse('Give the id of a sub-agent from list_sub_agents.');
   if (toolId === CHECK_SUB_AGENT_TOOL_ID) {
-    const item = (await listOf(found, deps)).find(entry => entry.runId === id);
+    const item = (await listOf(found, run, deps)).find(entry => entry.runId === id);
     if (!item) return refuse('No sub-agent of this chat has this id. Use list_sub_agents.');
     return viewOf(item, now);
   }

@@ -41,6 +41,7 @@ import {
 } from '../../services/delegation/background.js';
 import { runSubAgentTool } from '../../services/delegation/subAgentTools.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
 import { resolveChatOwner } from '../../services/chat/chatOwner.js';
 import {
   EVENT_SEAL_INFO,
@@ -128,6 +129,10 @@ const callDelegate = ({ chatId, run, runId }, args = {}, options = {}, deps = {}
     { runService: service, background: allowed, ...deps }
   );
 
+async function artifactsOf(chatId) {
+  return getArtifactRepository().list({ type: 'chat', id: chatId });
+}
+
 async function reportsOf(chatId) {
   return (await getEventQueue().entries(chatId, { type: 'delegate.report' })).map(
     entry => entry.event
@@ -153,6 +158,39 @@ describe('a sub-agent in the background', () => {
     assert.equal(await callDelegate(parent), result);
     cancelBackground(parent.chatId, childRunId);
     await _backgroundEnded(childRunId);
+  });
+});
+
+describe('the limits of background sub-agents', () => {
+  it('hold for calls of one step that run side by side', async t => {
+    const subAgents = env.configCache.getPlatform().runs.subAgents;
+    const before = subAgents.maxPerRun;
+    subAgents.maxPerRun = 1;
+    t.after(() => {
+      subAgents.maxPerRun = before;
+    });
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const results = await Promise.all(
+      ['call-1', 'call-2', 'call-3'].map((callId, i) =>
+        callDelegate(
+          parent,
+          { task: `${TASK} Part ${i + 1} of the work.` },
+          { idempotencyKey: `${parent.runId}:${callId}` }
+        )
+      )
+    );
+    const started = results.filter(result => typeof result === 'string');
+    assert.equal(started.length, 1, 'one child started');
+    assert.deepEqual(
+      results.filter(result => typeof result !== 'string').map(result => result.code),
+      ['DELEGATION_LIMIT_REACHED', 'DELEGATION_LIMIT_REACHED']
+    );
+    await model.waitForCall(1);
+    for (const entry of backgroundOfChat(parent.chatId)) {
+      cancelBackground(parent.chatId, entry.runId);
+      await _backgroundEnded(entry.runId);
+    }
   });
 });
 
@@ -209,6 +247,24 @@ describe('the report of a background sub-agent', () => {
     assert.equal(stopBackgroundOfChat(parent.chatId), 1);
     await _backgroundEnded(childRunId);
     assert.deepEqual(await reportsOf(parent.chatId), []);
+    assert.deepEqual(await artifactsOf(parent.chatId), [], 'no report outlives the chat');
+    const { messages } = await getChatRepository().getMessages(childChatIdOf(childRunId));
+    assert.equal(
+      (messages || []).some(message => message.role === 'assistant'),
+      false,
+      'nothing is written into its own chat'
+    );
+  });
+
+  it('stopped by its own Stop still keeps its report', async t => {
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    await callDelegate(parent);
+    await model.waitForCall(1);
+    assert.equal(cancelBackground(parent.chatId, childRunId), true);
+    await _backgroundEnded(childRunId);
+    assert.equal((await artifactsOf(parent.chatId)).length, 1);
   });
 });
 
@@ -315,6 +371,34 @@ describe('the tools that look after the sub-agents of a chat', () => {
       options
     );
     assert.equal(again.code, 'SUB_AGENT_NOT_FOUND');
+  });
+
+  it('tell that one no process runs has ended once its time limit is past', async t => {
+    const model = env.script(t, [turn.hang()]);
+    const parent = await parentTurn();
+    const childRunId = childRunIdOf(parent.runId, 'call-1');
+    await callDelegate(parent);
+    await model.waitForCall(1);
+    cancelBackground(parent.chatId, childRunId);
+    await _backgroundEnded(childRunId);
+    // What a restart leaves behind: `running` on the record, started two days ago,
+    // with no process that runs it and no end in the run log.
+    await getChatRepository().recordDelegate(childChatIdOf(childRunId), {
+      runId: childRunId,
+      parentRunId: parent.runId,
+      state: 'running',
+      startedAt: new Date(Date.now() - 2 * 24 * 60 * 60_000).toISOString(),
+      background: true
+    });
+    const runLog = { hasEnded: async () => false };
+
+    const list = await runSubAgentTool(
+      'list_sub_agents',
+      { chatId: parent.chatId },
+      { run: parent.run },
+      { runLog }
+    );
+    assert.equal(list.items[0].state, 'stopped');
   });
 
   it('see nothing of a chat that is not the run principal’s', async () => {

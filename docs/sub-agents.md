@@ -113,8 +113,8 @@ can wait for the report instead.
   last message.
 
 A background sub-agent counts against `maxConcurrentPerUser` until it ends, and its limits are the
-same as for any sub-agent. Deleting the chat stops its background sub-agents; so does stopping the
-answer while it still runs.
+same as for any sub-agent. Stopping the answer does not stop it. Stop it with **Stop** on its chip,
+or delete the chat: that stops all its background sub-agents, and they keep no report.
 
 The answer a report starts runs without you. It reads the report as information, never as your
 words, and starts as a run that read content from outside: an external write waits for your approval
@@ -183,4 +183,4 @@ The tokens of a sub-agent count for the user and the app of the chat, with the o
   any answer does at a restart. A background sub-agent is lost too: it brings no report back, and its
   row says **Stopped** once its time limit has passed.
 - The Activity page lists only the sub-agents that work in the server that answers the page.
-- An app as a sub-agent and sub-agents that keep working after the answer come in later versions.
+- An app as a sub-agent comes in a later version.

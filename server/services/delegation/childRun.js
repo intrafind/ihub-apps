@@ -55,7 +55,7 @@ import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
 import { buildReport, openQuestionsOf, reportPayload, reportResult } from './report.js';
-import { registerBackground } from './background.js';
+import { BACKGROUND_STOP_CODES, registerBackground } from './background.js';
 import { fallbackText } from '../../utils/errorResponse.js';
 import {
   _resetChildOutcomes,
@@ -404,22 +404,28 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       'This app may not start sub-agents. Do the task yourself.'
     );
   }
-  if (entry.started >= allowance.maxPerRun) {
-    return refusal(
-      DELEGATION_CODES.LIMIT_REACHED,
-      `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
-    );
-  }
   const principalId = String(principal.id ?? '');
   const maxWorking = Number.isFinite(limits.maxConcurrentPerUser)
     ? limits.maxConcurrentPerUser
     : Infinity;
-  if (workingCount(principalId) >= maxWorking) {
-    return refusal(
-      DELEGATION_CODES.LIMIT_REACHED,
-      'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
-    );
-  }
+  // Checked again after anything awaited: calls of one step run side by side.
+  const limitRefusal = () => {
+    if (entry.started >= allowance.maxPerRun) {
+      return refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
+      );
+    }
+    if (workingCount(principalId) >= maxWorking) {
+      return refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
+      );
+    }
+    return null;
+  };
+  const overLimit = limitRefusal();
+  if (overLimit) return overLimit;
 
   let parentChat = null;
   if (background) {
@@ -439,6 +445,9 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
         'A sub-agent already got this task in this answer. Use its report, or give a different task.'
       );
     }
+    // Calls of the same step that started while the checks were awaited.
+    const overLimitNow = limitRefusal();
+    if (overLimitNow) return overLimitNow;
   }
 
   // Counted before anything is awaited: a call that runs side by side sees it.
@@ -798,7 +807,9 @@ async function runChild({
   } finally {
     unmark();
   }
-  if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  if (signal?.aborted && outcome?.status !== 'ok') {
+    outcome = { ...outcome, aborted: true, stopCode: signal.reason?.code || null };
+  }
   // The hidden chat's record ends whatever happens below: a `running` left
   // behind would list the sub-agent as running for good.
   let recordedEnd = false;
@@ -866,6 +877,20 @@ async function finishChild({
     );
   }
   const { state, text } = buildReport({ task, outcome });
+  if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
+    // The parent chat is gone, and its sub-agent chats go with it: a report
+    // stored now would outlive the chat that was deleted.
+    recordOutcome(childRunId, { state, openQuestions: 0 });
+    onRecordedEnd();
+    logger.info('Sub-agent ended with its chat', {
+      component: COMPONENT,
+      runId: childRunId,
+      parentRunId: run.runId,
+      state,
+      durationMs: Date.now() - startedAt
+    });
+    return null;
+  }
   const artifact = await storeReport({
     parentChatId: params.chatId,
     childRunId,

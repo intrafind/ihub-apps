@@ -13,6 +13,7 @@
 import { isDelegateChat } from '../chat/chatKinds.js';
 import logger from '../../utils/logger.js';
 import { nextOffsetCursor, offsetFromCursor } from '../../utils/pagination.js';
+import { minutesToMs, resolve as resolveRunLimits } from '../run/limits.js';
 
 /** Hidden chats read at once. */
 const READ_BATCH = 10;
@@ -22,6 +23,22 @@ const REPORT_MIME_TYPE = 'text/markdown';
 
 function textOrNull(value) {
   return typeof value === 'string' && value ? value : null;
+}
+
+/** Time a background sub-agent's report may take past its time limit. */
+const REPORT_GRACE_MS = 5 * 60_000;
+
+/**
+ * How long a background sub-agent of this user can run at most: its time limit
+ * and a little for its report. Past it, one that no process runs has ended,
+ * whatever its record says (a restart leaves `running` behind).
+ *
+ * @param {Object} principal - the user whose sub-agents are listed
+ * @returns {number|undefined} undefined when there is no time limit
+ */
+export function backgroundMaxRunMs(principal) {
+  const limitMs = minutesToMs(resolveRunLimits('subAgent', principal).maxWallClockMinutes);
+  return limitMs ? limitMs + REPORT_GRACE_MS : undefined;
 }
 
 /**
