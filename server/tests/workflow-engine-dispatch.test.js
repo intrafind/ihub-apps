@@ -324,6 +324,80 @@ describe('the empty new engine', () => {
     });
   });
 
+  it('keeps a cancel that arrives while the end reads the storage', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      // The end reads the stored state, still running; a cancel lands before
+      // the end writes.
+      const read = repository.read.bind(repository);
+      repository.read = async (id, options) => {
+        const stored = await read(id, options);
+        repository.read = read;
+        await engine.cancel(executionId);
+        return stored;
+      };
+      await finish();
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.CANCELLED);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start', 'workflow.cancelled']
+      );
+    });
+  });
+
+  it('ends an execution once the storage can be read again', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        ...deps,
+        defer: fn => (finish = fn),
+        finishRetryDelaysMs: [5]
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      const read = repository.documents.get.bind(repository.documents);
+      let failures = 1;
+      repository.documents.get = async (...args) => {
+        if (failures-- > 0) throw new Error('storage unreachable');
+        return read(...args);
+      };
+      await finish();
+      assert.equal(engine.pending.has(executionId), true, 'the end is tried again');
+      await new Promise(resolve => setTimeout(resolve, 50));
+      repository.documents.get = read;
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start', 'workflow.complete']
+      );
+    });
+  });
+
+  it('gives up on the end after its last try and leaves the execution running', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        ...recorders().deps,
+        defer: fn => (finish = fn),
+        finishRetryDelaysMs: []
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      const read = repository.documents.get.bind(repository.documents);
+      repository.documents.get = async () => {
+        throw new Error('storage unreachable');
+      };
+      await finish();
+      repository.documents.get = read;
+      assert.equal(engine.pending.has(executionId), false);
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.RUNNING);
+    });
+  });
+
   it('refuses to delete an execution it still has to end', async () => {
     await withStore(async ({ repository, stateManager }) => {
       let finish = null;
