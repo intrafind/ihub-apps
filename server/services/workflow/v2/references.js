@@ -30,13 +30,13 @@ const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 
 const NAME = '[A-Za-z_][A-Za-z0-9_-]*';
 const SEGMENT = `(?:${NAME}|0|[1-9][0-9]*)`;
-const PATH = `(?:\\.${SEGMENT})*`;
+const PATH = String.raw`(?:\.${SEGMENT})*`;
 
 /** A reference, as a whole string. */
 const REFERENCE_PATTERN = new RegExp(
-  `^(?:input\\.${NAME}${PATH}` +
-    `|steps\\.${NAME}\\.output${PATH}` +
-    `|previous\\.${NAME}\\.output${PATH}` +
+  String.raw`^(?:input\.${NAME}${PATH}` +
+    String.raw`|steps\.${NAME}\.output${PATH}` +
+    String.raw`|previous\.${NAME}\.output${PATH}` +
     `|item${PATH}` +
     `|index|number|total|round)$`
 );
@@ -113,7 +113,7 @@ export function isRefObject(value) {
 function stepInto(value, segment) {
   if (value === null || value === undefined) return undefined;
   if (Array.isArray(value)) {
-    if (!/^(?:0|[1-9][0-9]*)$/.test(segment)) return undefined;
+    if (!/^(?:0|[1-9]\d*)$/.test(segment)) return undefined;
     return value[Number(segment)];
   }
   if (typeof value !== 'object') return undefined;
