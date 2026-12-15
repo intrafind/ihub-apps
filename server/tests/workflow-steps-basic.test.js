@@ -22,6 +22,7 @@ import { runStartStep } from '../services/workflow/v2/steps/StartStep.js';
 import { runWriteResultStep } from '../services/workflow/v2/steps/WriteResultStep.js';
 import {
   createFindDocumentsStep,
+  modelJudge,
   DEFAULT_PER_QUERY_LIMIT,
   PAGE_SIZE
 } from '../services/workflow/v2/steps/FindDocumentsStep.js';
@@ -314,6 +315,35 @@ describe('Find documents', () => {
     });
     assert.deepEqual(evidence.rounds, [{ round: 1, queries: 0, added: 0, enough: true }]);
     assert.equal(notes.at(-1).message, 'Runde 1: die gefundenen Dokumente reichen aus');
+  });
+});
+
+describe('the judge of a refine round', () => {
+  it('runs on the run service for the person, under the run', async () => {
+    const calls = [];
+    const service = {
+      runSegment: async (runId, spec) => {
+        calls.push({ runId, spec });
+        return { status: 'ok', text: '{"queries": ["lakes"]}' };
+      }
+    };
+    const queries = await modelJudge({
+      prompt: 'Enough?',
+      round: 1,
+      queries: ['rivers'],
+      documents: [{ title: 'River 1' }],
+      model: 'any-model',
+      user: ADA,
+      executionId: 'wf-1',
+      stepId: 'find',
+      language: 'en',
+      service
+    });
+    assert.deepEqual(queries, ['lakes']);
+    // The run service applies the person's usage limit and files the call under the run
+    assert.equal(calls[0].runId, 'wf-1');
+    assert.equal(calls[0].spec.principal, ADA);
+    assert.equal(calls[0].spec.segment, 'step:find:judge:1');
   });
 });
 

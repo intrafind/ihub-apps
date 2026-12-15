@@ -3,10 +3,13 @@
 
 import { describe, it, expect } from '@jest/globals';
 import {
+  missingFieldsOf,
   offersModelChoice,
   startDataOf,
   startFieldsOf,
-  stepCountOf
+  startValuesOf,
+  stepCountOf,
+  uploadFormatsOf
 } from '../../../client/src/features/workflows/utils/workflowStart.js';
 
 /**
@@ -27,7 +30,10 @@ const STEPS = {
         tone: { type: 'select', options: ['short', 'long', 3], default: 'short', required: true },
         sources: { type: 'lines', default: ['a', 'b'] },
         files: { type: 'files', accept: ['pdf'], maxSizeMB: 5 },
-        pages: { type: 'number' }
+        pages: { type: 'number' },
+        note: { type: 'text', required: true, default: '' },
+        draft: { type: 'boolean', default: true },
+        strict: { type: 'boolean' }
       }
     },
     { id: 'each', kind: 'for-each', items: 'input.sources' },
@@ -60,7 +66,11 @@ describe('a workflow on the Workflows page', () => {
       ['tone', 'select', false],
       ['sources', 'textarea', false],
       ['files', 'file', false],
-      ['pages', 'number', false]
+      ['pages', 'number', false],
+      // An empty default leaves a required input required: the step would refuse it.
+      ['note', 'text', true],
+      ['draft', 'boolean', false],
+      ['strict', 'boolean', false]
     ]);
     expect(fields[0].label).toEqual({ en: 'Topic', de: 'Thema' });
     expect(fields[1].options).toEqual([
@@ -70,7 +80,12 @@ describe('a workflow on the Workflows page', () => {
     ]);
     expect(fields[1].placeholder).toBe('short');
     expect(fields[2].placeholder).toBe('a\nb');
-    expect(fields[3]).toMatchObject({ multiple: true, accept: ['pdf'], maxSizeMB: 5 });
+    // The uploader matches a file by MIME type or extension, not by a bare kind
+    expect(fields[3]).toMatchObject({
+      multiple: true,
+      accept: ['application/pdf', '.pdf'],
+      maxSizeMB: 5
+    });
   });
 
   it('keeps the input variables of a legacy start node', () => {
@@ -83,6 +98,39 @@ describe('a workflow on the Workflows page', () => {
     ).toEqual({ topic: 'Rivers', sources: ['a', 'b'], tone: 3, pages: 4 });
     const legacyValues = { q: 'x\ny' };
     expect(startDataOf(LEGACY, legacyValues)).toBe(legacyValues);
+  });
+
+  it('turns file kinds into the formats the uploader matches', () => {
+    expect(uploadFormatsOf(['pdf', '.DOCX', 'text/plain', 'xyz'])).toEqual([
+      'application/pdf',
+      '.pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.docx',
+      'text/plain',
+      '.xyz'
+    ]);
+  });
+
+  it('starts a checkbox as the run would take it', () => {
+    expect(startValuesOf(STEPS)).toEqual({ draft: true, strict: false });
+    expect(startValuesOf(LEGACY)).toEqual({});
+  });
+
+  it('finds a required field missing after its value is put in shape', () => {
+    const fields = startFieldsOf(STEPS);
+    const missing = values =>
+      missingFieldsOf(fields, startDataOf(STEPS, values)).map(field => field.name);
+    expect(missing({ topic: '   ', note: 'x' })).toEqual(['topic']);
+    expect(missing({ topic: 'Rivers' })).toEqual(['note']);
+    expect(missing({ topic: 'Rivers', note: 'x', draft: false })).toEqual([]);
+    // A required lines input of blank lines is an empty list: missing
+    const lines = {
+      schemaVersion: 2,
+      steps: [{ id: 'start', kind: 'start', inputs: { q: { type: 'lines', required: true } } }]
+    };
+    expect(
+      missingFieldsOf(startFieldsOf(lines), startDataOf(lines, { q: ' \n \n' })).map(f => f.name)
+    ).toEqual(['q']);
   });
 
   it('offers a choice of model only for a legacy workflow with a prompt node', () => {

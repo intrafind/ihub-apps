@@ -10,6 +10,8 @@
  * @module features/workflows/utils/workflowStart
  */
 
+import { mimeTypeOfExtension } from '../../upload/utils/uploadFormats.js';
+
 /** Whether a workflow is in the format of the new engine. */
 export function isStepWorkflow(workflow) {
   return workflow?.schemaVersion === 2 && Array.isArray(workflow.steps);
@@ -26,6 +28,43 @@ export function isStepWorkflow(workflow) {
 export function stepCountOf(workflow) {
   if (isStepWorkflow(workflow)) return workflow.steps.filter(step => !step.parent).length;
   return workflow?.nodes?.length || 0;
+}
+
+/**
+ * Whether a value counts as not given, by the rule of the Start step
+ * (`server/services/workflow/v2/steps/StartStep.js`): nothing, a blank text or
+ * an empty list.
+ */
+function isEmpty(value) {
+  return (
+    value === undefined ||
+    value === null ||
+    (typeof value === 'string' && value.trim() === '') ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+/**
+ * The formats the uploader takes for the file kinds of a `files` input: a kind
+ * such as `pdf` becomes its MIME type and its extension (`application/pdf`,
+ * `.pdf`), so the uploader matches a file by either; a MIME type stays as it is.
+ *
+ * @param {string[]} kinds - The input's `accept`.
+ * @returns {string[]}
+ */
+export function uploadFormatsOf(kinds) {
+  const formats = new Set();
+  for (const kind of kinds) {
+    if (kind.includes('/')) {
+      formats.add(kind);
+      continue;
+    }
+    const extension = kind.replace(/^\./, '').toLowerCase();
+    const mimeType = mimeTypeOfExtension(extension);
+    if (mimeType) formats.add(mimeType);
+    formats.add(`.${extension}`);
+  }
+  return [...formats];
 }
 
 /** The field type of the start dialog for an input type of a Start step. */
@@ -59,8 +98,8 @@ export function startFieldsOf(workflow) {
       label: input.label,
       description: input.description,
       // An empty field takes the default (`StartStep.js`): a required input
-      // with a default can be left empty.
-      required: input.required === true && input.default === undefined,
+      // can be left empty only when its default is not empty itself.
+      required: input.required === true && isEmpty(input.default),
       inputType: input.type
     };
     if (input.default !== undefined && !Array.isArray(input.default)) {
@@ -74,7 +113,7 @@ export function startFieldsOf(workflow) {
     }
     if (input.type === 'files') {
       field.multiple = true;
-      if (input.accept) field.accept = input.accept;
+      if (input.accept) field.accept = uploadFormatsOf(input.accept);
       if (input.maxSizeMB) field.maxSizeMB = input.maxSizeMB;
     }
     if (input.type === 'lines' && Array.isArray(input.default)) {
@@ -82,6 +121,36 @@ export function startFieldsOf(workflow) {
     }
     return field;
   });
+}
+
+/**
+ * The values the dialog starts with: a checkbox shows what the run would take
+ * when it is left alone, the default of its input or `false`.
+ *
+ * @param {Object} workflow
+ * @returns {Object} Values by field name.
+ */
+export function startValuesOf(workflow) {
+  if (!isStepWorkflow(workflow)) return {};
+  const start = workflow.steps.find(step => step.kind === 'start');
+  const values = {};
+  for (const [name, input] of Object.entries(start?.inputs || {})) {
+    if (input.type === 'boolean') values[name] = input.default === true;
+  }
+  return values;
+}
+
+/**
+ * The fields that are required and have no value in the start data, judged
+ * after the data is put in the form the Start step reads (`startDataOf`): a
+ * blank text or a list of blank lines is missing.
+ *
+ * @param {Array<Object>} fields - From `startFieldsOf`.
+ * @param {Object} data - From `startDataOf`.
+ * @returns {Array<Object>}
+ */
+export function missingFieldsOf(fields, data) {
+  return fields.filter(field => field.required && isEmpty(data[field.name]));
 }
 
 /**
