@@ -219,14 +219,15 @@ function unreadable(query) {
 
 /**
  * The text a download of a document serves: its content, or, for a corpus
- * document without one, its title and the plain text of its teasers.
+ * document without one, its title and the text of its teasers with every
+ * angle bracket dropped (so no markup survives, hostile teasers included).
  */
 function downloadTextOf(document) {
   const content = contentOf(document);
   if (content) return content;
   const teasers = (document.teasers ?? [])
     .flatMap(teaser => Object.values(teaser).flat())
-    .map(fragment => String(fragment).replace(/<[^>]*>/g, ''));
+    .map(fragment => String(fragment).replace(/[<>]/g, ''));
   return [document.title ?? document.id, ...teasers].join('\n');
 }
 
