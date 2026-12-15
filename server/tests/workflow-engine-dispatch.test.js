@@ -295,6 +295,23 @@ describe('the empty new engine', () => {
     });
   });
 
+  it('does not write an execution back that was removed before it ended', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      // A user deletion removes the stored state while the end is pending.
+      await repository.remove(executionId);
+      await finish();
+      assert.equal(await repository.read(executionId), null);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start']
+      );
+    });
+  });
+
   it('refuses to delete an execution it still has to end', async () => {
     await withStore(async ({ repository, stateManager }) => {
       let finish = null;

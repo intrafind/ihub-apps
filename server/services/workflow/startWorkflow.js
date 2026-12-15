@@ -96,6 +96,6 @@ export async function engineForExecution(executionId, engines) {
  * @param {Engines} [engines]
  * @returns {Promise<Object>} The started execution state.
  */
-export function startWorkflow(workflow, initialData = {}, options = {}, engines) {
+export function startWorkflow(workflow, initialData = {}, options = {}, engines = {}) {
   return engineForWorkflow(workflow, engines).start(workflow, initialData, options);
 }
