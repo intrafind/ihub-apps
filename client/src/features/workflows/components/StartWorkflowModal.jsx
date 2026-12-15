@@ -23,6 +23,92 @@ import {
   stepCountOf
 } from '../utils/workflowStart';
 
+/** The files of a file field's value: one file or a list. */
+const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
+
+/**
+ * A file or image field: a button that opens the file dialog, and the files
+ * chosen, each with a button that removes it. The uploader reads the files;
+ * it shows nothing of its own.
+ */
+function FileField({ variable, value, onChange, disabled }) {
+  const { t } = useTranslation();
+  const openDialogRef = useRef(null);
+  const files = filesOf(value);
+  const multiple = variable.multiple || false;
+  const remove = index => {
+    const rest = files.filter((_file, i) => i !== index);
+    onChange(variable.name, multiple ? (rest.length ? rest : undefined) : undefined);
+  };
+  return (
+    <UnifiedUploader
+      onFileSelect={fileData => onChange(variable.name, fileData)}
+      disabled={disabled}
+      fileData={value}
+      openDialogRef={openDialogRef}
+      config={{
+        imageUpload: {
+          enabled: variable.type === 'image',
+          resizeImages: true,
+          maxResizeDimension: 1024,
+          supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
+          maxFileSizeMB: variable.maxSizeMB || 10
+        },
+        fileUpload: {
+          enabled: variable.type === 'file',
+          maxFileSizeMB: variable.maxSizeMB || 5,
+          supportedFormats: variable.accept || [
+            'application/pdf',
+            'text/plain',
+            'text/markdown',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-outlook'
+          ]
+        },
+        allowMultiple: multiple
+      }}
+    >
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          id={`workflow-input-${variable.name}`}
+          onClick={() => openDialogRef.current?.()}
+          disabled={disabled}
+          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+        >
+          <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
+          {multiple
+            ? t('workflows.startModal.chooseFiles', 'Choose files')
+            : t('workflows.startModal.chooseFile', 'Choose a file')}
+        </button>
+        {files.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {files.map((file, index) => (
+              <li
+                key={file.fileName}
+                className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-gray-50 dark:bg-gray-900/30 border border-gray-200 dark:border-gray-700 rounded-md"
+              >
+                <span className="truncate text-gray-700 dark:text-gray-200">{file.fileName}</span>
+                <button
+                  type="button"
+                  onClick={() => remove(index)}
+                  disabled={disabled}
+                  aria-label={t('workflows.startModal.removeFile', 'Remove {{name}}', {
+                    name: file.fileName
+                  })}
+                  className="text-gray-500 hover:text-red-600 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                >
+                  <Icon name="x" className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </UnifiedUploader>
+  );
+}
+
 /**
  * Renders a form field based on variable type
  */
@@ -38,7 +124,7 @@ function FormField({ variable, value, onChange, disabled, language, error, field
   const errorId = error ? `field-error-${variable.name}` : undefined;
   // The id that ties the label to its control, for every control that is a form element
   const inputId = `workflow-input-${variable.name}`;
-  const labelled = !['file', 'image', PROJECT_INPUT_TYPE].includes(variable.type);
+  const labelled = variable.type !== PROJECT_INPUT_TYPE;
 
   return (
     <div className="mb-4" ref={fieldRef}>
@@ -55,32 +141,7 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       </label>
 
       {variable.type === 'file' || variable.type === 'image' ? (
-        <UnifiedUploader
-          onFileSelect={fileData => onChange(variable.name, fileData)}
-          disabled={disabled}
-          fileData={value}
-          config={{
-            imageUpload: {
-              enabled: variable.type === 'image',
-              resizeImages: true,
-              maxResizeDimension: 1024,
-              supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
-              maxFileSizeMB: variable.maxSizeMB || 10
-            },
-            fileUpload: {
-              enabled: variable.type === 'file',
-              maxFileSizeMB: variable.maxSizeMB || 5,
-              supportedFormats: variable.accept || [
-                'application/pdf',
-                'text/plain',
-                'text/markdown',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/vnd.ms-outlook'
-              ]
-            },
-            allowMultiple: variable.multiple || false
-          }}
-        />
+        <FileField variable={variable} value={value} onChange={onChange} disabled={disabled} />
       ) : variable.type === PROJECT_INPUT_TYPE ? (
         <ProjectInputField
           name={variable.name}
