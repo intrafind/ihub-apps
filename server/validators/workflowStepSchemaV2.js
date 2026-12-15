@@ -469,6 +469,13 @@ export function checkStepGraph(workflow, ctx) {
       if (!byId.has(target))
         issue(at(['after']), `"after" names a step that does not exist: "${target}"`);
       else if (target === step.id) issue(at(['after']), 'A step cannot wait for itself');
+      else if (
+        byId.get(target).step.parent !== undefined &&
+        byId.get(target).step.parent !== step.parent
+      ) {
+        // A body step runs once per item: only a step of the same body can wait for it.
+        issue(at(['after']), `"${target}" is inside a For each; wait for the For each instead`);
+      }
     }
 
     for (const { ref, path } of referencesOfStep(step)) {
@@ -534,6 +541,11 @@ export function checkStepGraph(workflow, ctx) {
   const deps = new Map(
     steps.map(step => [step.id, [...dependenciesOfStep(step, branchOf)].filter(id => byId.has(id))])
   );
+  // A For each ends after the steps of its body: a body step that waits for
+  // its own For each, directly or through other steps, is a circle too.
+  for (const step of steps) {
+    if (step.parent !== undefined && deps.has(step.parent)) deps.get(step.parent).push(step.id);
+  }
   const state = new Map();
   const visit = id => {
     if (state.get(id) === 'done') return false;
