@@ -75,6 +75,17 @@ describe('selectPickerSkills', () => {
     ]);
   });
 
+  test('a skill available in all apps is offered without the app listing it', () => {
+    const picked = selectPickerSkills(
+      [
+        { name: 'house-style', scope: 'global', availableInAllApps: true },
+        { name: 'other', scope: 'global', availableInAllApps: false }
+      ],
+      { appSkills: [] }
+    );
+    expect(picked.map(item => item.name)).toEqual(['house-style']);
+  });
+
   test('"*" offers every global skill', () => {
     const result = selectPickerSkills(PICKER_LIST, { appSkills: ['*'], allowPersonal: false });
     expect(result.map(skill => skill.id)).toEqual(['brand-voice', 'legal-review', 'old-style']);

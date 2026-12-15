@@ -9,6 +9,8 @@
  * - A **global skill** (a folder under `contents/skills/`) is usable when it
  *   is installed, listed on the app (or the agent node) the request runs in —
  *   by name, or by `"*"` for every skill — and granted to the user's groups.
+ *   A skill an admin made available in all apps (`availableInAllApps` in
+ *   `config/skills.json`) counts as listed on every app that turned skills on.
  * - A **user skill** (`usk_…`, written by a user, see
  *   `services/skills/UserSkillRepository.js`) is usable when user skills are
  *   switched on, the app does not opt out (`skillSettings.allowPersonal:
@@ -43,7 +45,7 @@ import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { estimateTokensMemo } from '../../shared/tokenEstimator.js';
-import { ALL_SKILLS } from '../../shared/appWildcards.js';
+import { ALL_SKILLS, isSkillAssigned } from '../../shared/appWildcards.js';
 import { disablesModelInvocation, getSkillContent, getSkillResource } from './skillLoader.js';
 import { getUserSkillRepository, isUserSkillId } from './skills/UserSkillRepository.js';
 import { isUserSkillsConfigured } from './skills/userSkillSettings.js';
@@ -74,16 +76,36 @@ export function skillsEnabledIn(app) {
 
 /**
  * The skill ids assigned to the context a tool call runs in: an agent node's
- * own list (`_skillIds`, set by the prompt node executor) or the app's
- * `skills`.
+ * own list (`_skillIds`, set by the prompt node executor), or the app's
+ * `skills` plus, when the app turned skills on, the skills available in all
+ * apps ({@link getAllAppsSkillNames}).
  *
  * @param {Object} [appConfig] - App config handed to the tool call
  * @returns {string[]}
  */
 export function getAssignedSkillIds(appConfig) {
   if (Array.isArray(appConfig?._skillIds)) return appConfig._skillIds;
-  if (Array.isArray(appConfig?.skills)) return appConfig.skills;
-  return [];
+  const own = Array.isArray(appConfig?.skills) ? appConfig.skills : [];
+  if (!skillsEnabledIn(appConfig)) return own;
+  const extra = getAllAppsSkillNames().filter(name => !isSkillAssigned(own, name));
+  return extra.length > 0 ? [...own, ...extra] : own;
+}
+
+/**
+ * The names of the installed, switched-on global skills an admin made
+ * available in all apps (`availableInAllApps`). They are assigned to every app
+ * that turned skills on, next to the app's own `skills`; the user's groups
+ * still decide who may use them. Agent nodes list their skills themselves and
+ * do not get them.
+ *
+ * @returns {string[]}
+ */
+export function getAllAppsSkillNames() {
+  const skills = configCache.getSkills()?.data;
+  if (!Array.isArray(skills)) return [];
+  return skills
+    .filter(skill => skill?.availableInAllApps === true && skill.enabled !== false)
+    .map(skill => skill.name);
 }
 
 /**
@@ -642,7 +664,7 @@ export async function resolveSkillsForTurn({ requested = [], text = '', earlier 
     return [];
   }
 
-  const global = await getUsableSkills({ skillIds: app.skills, user });
+  const global = await getUsableSkills({ skillIds: getAssignedSkillIds(app), user });
   const globalByName = new Map(global.map(skill => [skill.name, skill]));
   const personal = await getUsablePersonalSkills({ app, user });
   const personalById = new Map(personal.map(skill => [skill.id, skill]));
@@ -836,7 +858,11 @@ export async function prepareActiveSkills({
   const skills = [];
   const blocks = [];
   for (const entry of entries) {
-    const skill = await loadUsableSkill(entry.name, { skillIds: app.skills, app, user });
+    const skill = await loadUsableSkill(entry.name, {
+      skillIds: getAssignedSkillIds(app),
+      app,
+      user
+    });
     if (!skill) continue;
     const tokens = estimateTokensMemo(skill.body);
     const full = tokens <= perSkill && used + tokens <= total;
