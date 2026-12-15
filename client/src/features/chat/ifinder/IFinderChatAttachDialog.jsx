@@ -66,7 +66,7 @@ export default function IFinderChatAttachDialog({ isOpen, onClose, destination, 
           >
             <h3
               id={TITLE_ID}
-              className={`min-w-0 truncate pr-10 font-medium text-gray-900 dark:text-gray-100 ${
+              className={`min-w-0 truncate pr-10 font-medium text-fg ${
                 layout.compact ? 'text-base' : 'text-lg'
               }`}
             >
@@ -78,7 +78,7 @@ export default function IFinderChatAttachDialog({ isOpen, onClose, destination, 
               aria-label={t('common.close', 'Close')}
               className={`${
                 layout.compact ? 'ml-auto shrink-0' : 'absolute top-4 right-4'
-              } inline-flex items-center justify-center rounded-md p-1.5 text-gray-600 dark:text-gray-400 hover:bg-subtle ${FOCUS_RING} pointer-coarse:min-h-11 pointer-coarse:min-w-11`}
+              } inline-flex items-center justify-center rounded-md p-1.5 text-fg-tertiary hover:bg-subtle ${FOCUS_RING} pointer-coarse:min-h-11 pointer-coarse:min-w-11`}
               data-testid="ifinder-chat-attach-close"
             >
               <Icon name="x-mark" size="sm" aria-hidden="true" />
