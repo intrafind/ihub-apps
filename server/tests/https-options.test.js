@@ -150,7 +150,9 @@ describe(
           '-days',
           '1',
           '-subj',
-          '/CN=localhost'
+          '/CN=localhost',
+          '-addext',
+          'subjectAltName=DNS:localhost'
         ],
         { stdio: 'ignore' }
       );
@@ -184,7 +186,14 @@ describe(
         const { body, subject } = await new Promise((resolve, reject) => {
           https
             .get(
-              { host: '127.0.0.1', port: server.address().port, rejectUnauthorized: false },
+              {
+                host: '127.0.0.1',
+                servername: 'localhost',
+                port: server.address().port,
+                // Trust only the certificate the bundle was made from: the
+                // handshake proves the server presents it, with full validation
+                ca: fs.readFileSync(path.join(dir, 'cert.pem'))
+              },
               res => {
                 const subject = res.socket.getPeerCertificate().subject;
                 let body = '';
