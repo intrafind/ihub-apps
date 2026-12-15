@@ -22,7 +22,10 @@ jest.unstable_mockModule('../configCache.js', () => ({
 }));
 jest.unstable_mockModule('../middleware/localAuth.js', () => ({
   loginUser: jest.fn(),
-  hasAnyUsers: () => false
+  hasAnyUsers: () => false,
+  changeOwnPassword: jest.fn(),
+  renewLocalSession: jest.fn(),
+  isPasswordChangeAllowed: () => false
 }));
 jest.unstable_mockModule('../middleware/ldapAuth.js', () => ({
   loginLdapUser: jest.fn(),
