@@ -755,8 +755,25 @@ describe('RequestBuilder.prepareChatRequest', () => {
     // The chat route hands its turn to the turn start, which resolves the app.
     assert.deepEqual(users, [
       'server/services/chat/RequestBuilder.js',
-      'server/services/chat/chatTurnStart.js'
+      'server/services/chat/chatTurnStart.js',
+      'server/services/run/assemble/fromBrief.js',
+      'server/services/run/assemble/fromStep.js'
     ]);
+    // A workflow step hands in only the app it made itself (`stepApp`), which
+    // carries a marker no configured app can have; a sub-agent of the step
+    // hands that same app on.
+    const fromStep = fsSync.readFileSync(
+      path.join(repoRoot, 'server/services/run/assemble/fromStep.js'),
+      'utf8'
+    );
+    assert.deepEqual(fromStep.match(/\bresolvedApp\b.*/g), ['resolvedApp: app,']);
+    assert.match(fromStep, /const app = stepApp\(\{/);
+    const fromBrief = fsSync.readFileSync(
+      path.join(repoRoot, 'server/services/run/assemble/fromBrief.js'),
+      'utf8'
+    );
+    assert.deepEqual(fromBrief.match(/\bresolvedApp\b.*/g), ['resolvedApp: app } : {}),']);
+    assert.match(fromBrief, /\.\.\.\(isStepApp\(app\) \? \{ resolvedApp: app \} : \{\}\)/);
     const route = fsSync.readFileSync(
       path.join(repoRoot, 'server/services/chat/chatTurnStart.js'),
       'utf8'

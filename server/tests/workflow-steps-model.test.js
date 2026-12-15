@@ -30,7 +30,15 @@ import { stepContract } from './steps/contract.js';
 import { RunService, RUN_REFUSAL_CODES } from '../services/run/RunService.js';
 import { startControllerRun } from '../services/run/controllerRun.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
-import { bindingsOf, STEP_MODES, stepMessages } from '../services/run/assemble/fromStep.js';
+import {
+  bindingsOf,
+  isStepApp,
+  STEP_APP_ID,
+  STEP_MODES,
+  stepApp,
+  stepMessages
+} from '../services/run/assemble/fromStep.js';
+import { APP_ID_PATTERN } from '../../shared/validationPatterns.js';
 import { createAgentStep, transcriptOf } from '../services/workflow/v2/steps/AgentStep.js';
 import { createExtractStep, valuesAt } from '../services/workflow/v2/steps/ExtractStep.js';
 import { createFindDocumentsStep } from '../services/workflow/v2/steps/FindDocumentsStep.js';
@@ -316,6 +324,16 @@ describe('the Agent step and Extract data', () => {
     assert.equal(output.coverage.cut, 1);
     assert.equal(output.coverage.quotesUnverified, 1);
     assert.deepEqual(valuesAt({ a: [{ b: 1 }, { b: 2 }] }, 'a[].b'), [1, 2]);
+  });
+
+  it('runs as an app no configuration can name or copy', () => {
+    assert.equal(APP_ID_PATTERN.test(STEP_APP_ID), false);
+    const app = stepApp({ tools: ['lookup'] });
+    assert.equal(isStepApp(app), true);
+    assert.equal(isStepApp({ ...app }), true);
+    assert.equal(isStepApp(JSON.parse(JSON.stringify(app))), false);
+    assert.equal(isStepApp({ id: STEP_APP_ID, enabled: true }), false);
+    assert.equal(isStepApp(null), false);
   });
 
   it('binds the integrations a step names, or one action of one', () => {

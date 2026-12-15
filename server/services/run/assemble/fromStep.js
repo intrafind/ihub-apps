@@ -33,8 +33,27 @@ import { renderTemplate } from '../../templating/renderTemplate.js';
 import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
 
-/** The id of the app a step runs as. Never a configured app. */
-export const STEP_APP_ID = 'workflow-step';
+/**
+ * The id of the app a step runs as. The colon keeps it out of the ids a
+ * configured app can have (`APP_ID_PATTERN`).
+ */
+export const STEP_APP_ID = 'workflow:step';
+
+/**
+ * Marks an app made by {@link stepApp}. A symbol survives a spread but not a
+ * configuration file, so no configured app can pass for a step's app.
+ */
+const STEP_APP = Symbol('workflow step app');
+
+/**
+ * Whether an app is one {@link stepApp} made, not one of the configuration.
+ *
+ * @param {Object|null|undefined} app
+ * @returns {boolean}
+ */
+export function isStepApp(app) {
+  return app?.[STEP_APP] === true && app.id === STEP_APP_ID;
+}
 
 /** The most characters of data one step hands its model. */
 export const MAX_STEP_DATA_CHARS = 400_000;
@@ -114,7 +133,8 @@ export function stepApp({
     delegation,
     sendChatHistory: false,
     ...(modelId ? { preferredModel: modelId } : {}),
-    ...(outputSchema ? { outputSchema } : {})
+    ...(outputSchema ? { outputSchema } : {}),
+    [STEP_APP]: true
   };
 }
 

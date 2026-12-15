@@ -35,7 +35,7 @@ import { isInteractiveTool } from '../../../utils/toolSelection.js';
 import { installedIntegrationById } from '../../integrations/installedRefs.js';
 import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
-import { STEP_APP_ID } from './fromStep.js';
+import { isStepApp } from './fromStep.js';
 
 /** Tools a child is never given, read-only or not. */
 export const CHILD_DENIED_TOOL_IDS = Object.freeze(['delegate']);
@@ -176,7 +176,7 @@ export async function assembleFromBrief({
   const prepared = await chatService.prepareChatRequest({
     appId: app.id,
     // A workflow step's app is made per step (`fromStep.js`), not configured.
-    ...(app.id === STEP_APP_ID ? { resolvedApp: app } : {}),
+    ...(isStepApp(app) ? { resolvedApp: app } : {}),
     modelId,
     messages: [{ role: 'user', content: brief.task }],
     language,

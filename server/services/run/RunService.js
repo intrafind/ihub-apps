@@ -84,7 +84,7 @@ import {
 import { build as buildSeams } from './seamProfiles.js';
 import { assembleFromApp } from './assemble/fromApp.js';
 import { assembleFromBrief } from './assemble/fromBrief.js';
-import { STEP_APP_ID, STEP_MODES, assembleFromStep } from './assemble/fromStep.js';
+import { STEP_APP_ID, STEP_MODES, assembleFromStep, isStepApp } from './assemble/fromStep.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
@@ -557,7 +557,9 @@ export class RunService {
     // A step runs as the step app, not as an app of the configuration: the
     // workflow it belongs to was checked when the person started it.
     // A sub-agent of a step runs as the step app too.
-    const stepApp = (spec.kind === 'step' || spec.kind === 'brief') && spec.appId === STEP_APP_ID;
+    const stepApp =
+      spec.appId === STEP_APP_ID &&
+      (spec.kind === 'step' || (spec.kind === 'brief' && spec.stepApp === true));
     if (!stepApp && !canUserAccessResource(spec.context.principal, 'apps', spec.appId)) {
       return this._refuse({
         host,
@@ -974,7 +976,14 @@ export class RunService {
     },
     host
   ) {
-    const spec = { kind: 'brief', appId: app?.id, runId, chatId, caller: 'subagent' };
+    const spec = {
+      kind: 'brief',
+      appId: app?.id,
+      runId,
+      chatId,
+      caller: 'subagent',
+      ...(isStepApp(app) ? { stepApp: true } : {})
+    };
     if (!isRunContext(parent)) {
       return this._refuse({
         host,
