@@ -4400,16 +4400,21 @@
           "de?": "string",
           "en": "string"
         },
-        "edges": ["object"],
+        "edges?": ["object"],
         "enabled": "boolean",
         "id": "string",
         "name": {
           "de?": "string",
           "en": "string"
         },
-        "nodes": ["object"],
+        "nodes?": ["object"],
         "projects?": ["object"],
+        "results?": {
+          "report": "string"
+        },
+        "schemaVersion?": "number",
         "status?": "string",
+        "steps?": ["object"],
         "version": "string"
       }
     ]
@@ -7108,13 +7113,16 @@
           "chatIntegration?": "object",
           "config?": "object",
           "description": "object",
-          "edges": "array",
+          "edges?": "array",
           "enabled": "boolean",
           "id": "string",
           "name": "object",
-          "nodes": "array",
+          "nodes?": "array",
           "projects?": "array",
+          "results?": "object",
+          "schemaVersion?": "number",
           "status?": "string",
+          "steps?": "array",
           "version": "string"
         }
       ]
