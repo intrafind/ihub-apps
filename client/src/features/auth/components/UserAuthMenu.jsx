@@ -337,17 +337,13 @@ export default function UserAuthMenu({ variant = 'header', className = '', colla
                     to="/settings/password"
                     role="menuitem"
                     tabIndex={-1}
-                    className="flex items-center px-4 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+                    className={`flex items-center px-4 py-2 text-sm text-fg-secondary ${MENU_ITEM_HOVER}`}
                     onClick={() => {
                       setShowDropdown(false);
                       setShowAllGroups(false);
                     }}
                   >
-                    <Icon
-                      name="lock-closed"
-                      size="sm"
-                      className="mr-3 text-gray-500 dark:text-gray-400"
-                    />
+                    <Icon name="lock-closed" size="sm" className="mr-3 text-fg-muted" />
                     {t('auth.menu.changePassword', 'Change password')}
                   </Link>
                 )}
