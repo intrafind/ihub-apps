@@ -229,7 +229,9 @@ export const INTEGRATION_ERROR_CODES = Object.freeze({
 /** Workflow executions (`server/routes/workflow/workflowRoutes.js`). */
 export const WORKFLOW_ERROR_CODES = Object.freeze({
   EXECUTION_NOT_FINISHED: 409,
-  EXECUTION_ACTIVE: 409
+  EXECUTION_ACTIVE: 409,
+  /** A workflow file in a format this server cannot run: an unknown version or step kind, or mixed. */
+  WORKFLOW_FORMAT_UNSUPPORTED: 400
 });
 
 /** Configuration backup and import (`server/routes/admin/backup.js`). */

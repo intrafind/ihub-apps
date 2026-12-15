@@ -22,14 +22,13 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 | The workflow file | Engine | What runs |
 | --- | --- | --- |
 | has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
-| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the new steps; for now the list of steps must be empty and the run ends at once |
+| has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); until they run, a run ends at once |
 
-- A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges` is refused when you save it, and so is any other `schemaVersion`.
+- A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
 - The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
 - Every later action on a run (cancel, restart, delete, recovery after a server restart) goes to the engine that started it. The execution record says which one in `engine` (`legacy` or `v2`).
 - Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
 
-The steps of the new engine are described as they arrive.
 
 ## Loop containers (iterate over results)
 

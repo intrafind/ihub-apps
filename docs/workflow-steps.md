@@ -1,0 +1,120 @@
+---
+description: "The ten steps of version 2 workflows: what each step reads, returns and can be set to."
+audience: admin
+type: reference
+adminPage: /admin/workflows
+---
+
+# Workflow steps (preview)
+
+Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
+
+> **Preview.** You can save a version 2 workflow through the admin API today. The steps run as they arrive in the next releases; until then a version 2 run ends at once. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+
+## The file
+
+```json
+{
+  "id": "summarise-documents",
+  "name": { "en": "Summarise documents" },
+  "description": { "en": "One summary per uploaded document" },
+  "version": "1.0.0",
+  "schemaVersion": 2,
+  "delegation": "normal",
+  "steps": [
+    { "id": "start", "kind": "start", "inputs": { "files": { "type": "files", "required": true } } },
+    { "id": "each", "kind": "for-each", "items": "input.files", "collect": "steps.summary.output.text" },
+    {
+      "id": "summary",
+      "kind": "agent-step",
+      "parent": "each",
+      "instructions": "Summarise {{name}} in five sentences.",
+      "variables": { "name": { "ref": "item.name" } }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "name": "summaries.md",
+      "template": "{{#each summaries}}- {{this}}\n{{/each}}",
+      "variables": { "summaries": "steps.each.output.items" }
+    }
+  ],
+  "results": { "report": "steps.report.output.artifact.text" }
+}
+```
+
+- **`steps`** holds the steps. There are no edges: a step runs when the steps it reads and the steps in its `after` list are done.
+- **`results`** names what the workflow returns. Each result reads one step output. A workflow may return several results.
+- **`delegation`** is `off`, `normal` (the default) or `extensive`, as for apps: how much its Agent steps may hand to sub-agents.
+- A file with `schemaVersion: 2` cannot also have `nodes` or `edges`. Saving such a file, or a step kind that is not one of the ten, is refused with `WORKFLOW_FORMAT_UNSUPPORTED`.
+
+## Fields every step has
+
+| Field | What it does |
+| --- | --- |
+| `id` | The step's name, used in references. Letters, digits, `_` and `-`. |
+| `kind` | One of the ten kinds below. |
+| `title`, `description` | Text for people: a string or `{ "en": "…", "de": "…" }`. |
+| `parent` | The For each whose body the step belongs to. |
+| `after` | Steps that must be done first, besides the ones the step reads. |
+| `progress` | A message shown while the step runs, or `{ "message", "when" }` with a [condition](#conditions). |
+| `limits` | `maxTokens` and `timeoutSeconds` for this step. |
+| `model` | The model of a step that calls one (Agent step, Find documents, Extract data, Check). |
+
+## References
+
+A reference names a value. It is a dotted path from one of these roots:
+
+| Reference | What it reads | Where |
+| --- | --- | --- |
+| `input.<name>` | a workflow input declared by the Start step | anywhere |
+| `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body |
+| `item.<field>`, `index`, `number`, `total` | the current item, its position from 0, from 1, and the item count | inside a For each body |
+| `round`, `previous.<id>.output.<field>` | the round, and last round's output of a body step | inside a For each in repeat mode |
+
+A list position is a number: `steps.find.output.documents.0.title`.
+
+- In a field that holds only a reference, write it as a string: `"items": "steps.find.output.documents"`.
+- In a field that takes a reference or a fixed value (`queries`, `variables`, `with`, condition operands), write a reference as `{ "ref": "input.focus" }`. Anything else is the fixed value.
+
+A step outside a For each reads the body through the For each's output, not through a body step.
+
+## Conditions
+
+A condition compares values. It is stored as JSON; there are no expressions.
+
+| Condition | True when |
+| --- | --- |
+| `{ "equals": [a, b] }`, `{ "notEquals": [a, b] }` | the two values are (not) the same text, number, true/false or null |
+| `{ "greater": [a, b] }`, `{ "less": [a, b] }` | both are numbers and a is greater (less) |
+| `{ "contains": [a, b] }` | a is a text that contains the text b, or a list that holds b |
+| `{ "exists": a }` | a has a value |
+| `{ "and": [...] }`, `{ "or": [...] }`, `{ "not": c }` | all, any, or not |
+
+Conditions nest at most eight levels deep.
+
+## The ten steps
+
+| Step | `kind` | Returns | Settings |
+| --- | --- | --- | --- |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
+| Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
+| For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
+| Check | `check` | `verdict`, `criteria` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
+| Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
+| Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `then`, `else` (step ids) |
+| Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
+| Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
+
+A step holds no credentials. An Action uses the stored credentials of its integration.
+
+## Rules for the whole workflow
+
+- Exactly one Start step, outside any For each.
+- Step ids are unique.
+- `input.<name>` names an input of the Start step.
+- A For each cannot sit inside another For each.
+- A Branch routes to steps of its own body (or of none), and each step is in the arm of at most one Branch.
+- The steps must not depend on each other in a circle.

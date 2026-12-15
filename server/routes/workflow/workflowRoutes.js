@@ -42,7 +42,10 @@ import { hasRemote } from '../../clusterBus.js';
 import { RUN_PRESENCE_KIND } from '../../services/loop/RunLog.js';
 import { actionTracker } from '../../actionTracker.js';
 import { createSseChannel, startInactiveClientSweep } from '../../utils/sseChannel.js';
-import { workflowConfigSchema } from '../../validators/workflowConfigSchema.js';
+import {
+  workflowConfigSchema,
+  workflowFormatProblem
+} from '../../validators/workflowConfigSchema.js';
 import { findUnanswerableHumanSteps } from '../../services/workflow/workflowSaveChecks.js';
 import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
@@ -231,6 +234,17 @@ async function loadWorkflows(includeDisabled = false) {
     // directory scan this replaced skipped those files too.
     if (!data || typeof data !== 'object') continue;
     if (!includeDisabled && data.enabled === false) continue;
+    // A file in a format this server cannot run (an unknown step kind, a
+    // mixed file) is left out like a disabled one: it is listed for admins,
+    // who can fix it, and never started.
+    if (!includeDisabled && workflowFormatProblem(data)) {
+      logger.warn('Workflow left out: its format is not supported', {
+        component: 'WorkflowRoutes',
+        workflowId: typeof data.id === 'string' ? data.id : null,
+        problem: workflowFormatProblem(data)
+      });
+      continue;
+    }
     workflows.push(data);
   }
 
@@ -259,12 +273,38 @@ async function findWorkflowFile(workflowId) {
 }
 
 /**
+ * The error a save answers with for a workflow that does not validate.
+ *
+ * @param {{unsupportedFormat?: boolean, errors: Object[]}} validation
+ * @returns {ServiceError}
+ */
+function invalidWorkflowError(validation) {
+  if (validation.unsupportedFormat) {
+    return new ServiceError('WORKFLOW_FORMAT_UNSUPPORTED', validation.errors[0].message, {
+      details: { issues: validation.errors }
+    });
+  }
+  return new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
+    details: { issues: validation.errors }
+  });
+}
+
+/**
  * Validates a workflow definition against the schema.
  *
  * @param {Object} workflow - Workflow definition to validate
  * @returns {{success: boolean, errors?: Object[]}} Validation result
  */
 function validateWorkflow(workflow) {
+  // A format this server cannot run is its own error (WORKFLOW_FORMAT_UNSUPPORTED).
+  const formatProblem = workflowFormatProblem(workflow);
+  if (formatProblem) {
+    return {
+      success: false,
+      unsupportedFormat: true,
+      errors: [{ path: '', message: formatProblem }]
+    };
+  }
   try {
     const result = workflowConfigSchema.safeParse(workflow);
     if (result.success) {
@@ -587,9 +627,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate workflow schema
       const validation = validateWorkflow(workflowData);
       if (!validation.success) {
-        throw new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
-          details: { issues: validation.errors }
-        });
+        throw invalidWorkflowError(validation);
       }
 
       // Validate ID for security
@@ -673,9 +711,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate workflow schema
       const validation = validateWorkflow(workflowData);
       if (!validation.success) {
-        throw new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
-          details: { issues: validation.errors }
-        });
+        throw invalidWorkflowError(validation);
       }
 
       // Ensure ID cannot be changed

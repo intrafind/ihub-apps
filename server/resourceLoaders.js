@@ -20,7 +20,11 @@ import {
 } from './utils/resourceLoader.js';
 import { appConfigSchema, knownAppKeys } from './validators/appConfigSchema.js';
 import { modelConfigSchema, knownModelKeys } from './validators/modelConfigSchema.js';
-import { workflowConfigSchema, knownWorkflowKeys } from './validators/workflowConfigSchema.js';
+import {
+  workflowConfigSchema,
+  knownWorkflowKeys,
+  workflowFormatProblem
+} from './validators/workflowConfigSchema.js';
 import { agentProfileSchema, knownAgentProfileKeys } from './validators/agentProfileSchema.js';
 import logger from './utils/logger.js';
 
@@ -68,6 +72,27 @@ function ensureOneDefaultModel(models) {
  * - `sortComparator`: default is `order`, then name
  * - `inspect(items)`: a diagnostic over every item read, disabled ones too
  */
+/**
+ * A workflow in a format this server cannot run (an unknown step kind, a file
+ * that mixes steps and nodes) is loaded as disabled: listed for admins, who
+ * can fix it, and never offered or started.
+ *
+ * @param {Function} validate - The schema validator of the loader.
+ * @returns {Function}
+ */
+function refuseUnsupportedWorkflow(validate) {
+  return (item, source) => {
+    const problem = workflowFormatProblem(item);
+    if (!problem) return validate(item, source);
+    logger.warn('Workflow loaded as disabled: its format is not supported', {
+      component: 'ResourceLoader',
+      workflowId: typeof item?.id === 'string' ? item.id : null,
+      problem
+    });
+    return { ...item, enabled: false };
+  };
+}
+
 export const RESOURCE_LOADERS = {
   apps: {
     resourceName: 'Apps',
@@ -88,7 +113,9 @@ export const RESOURCE_LOADERS = {
   workflows: {
     resourceName: 'Workflows',
     directory: 'workflows',
-    validateItem: createSchemaValidator(workflowConfigSchema, knownWorkflowKeys)
+    validateItem: refuseUnsupportedWorkflow(
+      createSchemaValidator(workflowConfigSchema, knownWorkflowKeys)
+    )
   },
   agents: {
     resourceName: 'Agent Profiles',

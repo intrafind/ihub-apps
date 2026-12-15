@@ -91,7 +91,7 @@ const V2 = {
   enabled: true,
   allowedGroups: ['*'],
   schemaVersion: 2,
-  steps: []
+  steps: [{ id: 'start', kind: 'start' }]
 };
 
 function fakeEngine(name) {
@@ -190,21 +190,36 @@ describe('acting on an execution', () => {
 });
 
 describe('the stored format', () => {
-  it('accepts a version 2 file with an empty step list and still accepts a legacy file', () => {
+  it('accepts a version 2 file and still accepts a legacy file', () => {
     expect(validateWorkflow(V2).success).toBe(true);
     expect(validateWorkflow(LEGACY).success).toBe(true);
   });
 
-  it('refuses a file that mixes the two formats', () => {
-    expect(validateWorkflow({ ...V2, nodes: LEGACY.nodes, edges: LEGACY.edges }).success).toBe(
-      false
-    );
-    expect(validateWorkflow({ ...LEGACY, steps: [] }).success).toBe(false);
+  it('refuses a mixed file, an unknown version and an unknown step kind as an unsupported format', () => {
+    for (const workflow of [
+      { ...V2, nodes: LEGACY.nodes, edges: LEGACY.edges },
+      { ...LEGACY, steps: [] },
+      { ...V2, schemaVersion: 3 },
+      { ...LEGACY, schemaVersion: 1 },
+      {
+        ...V2,
+        steps: [
+          { id: 'start', kind: 'start' },
+          { id: 'p', kind: 'prompt' }
+        ]
+      }
+    ]) {
+      const result = validateWorkflow(workflow);
+      expect(result.success).toBe(false);
+      expect(result.unsupportedFormat).toBe(true);
+    }
   });
 
-  it('refuses an unknown schema version and steps it does not know yet', () => {
-    expect(validateWorkflow({ ...V2, schemaVersion: 3 }).success).toBe(false);
-    expect(validateWorkflow({ ...LEGACY, schemaVersion: 1 }).success).toBe(false);
-    expect(validateWorkflow({ ...V2, steps: [{ id: 's1', type: 'start' }] }).success).toBe(false);
+  it('does not start a workflow in an unsupported format', async () => {
+    const broken = { ...V2, id: 'broken-wf', steps: [{ id: 'x', kind: 'teleport' }] };
+    configStore.listDocuments.mockResolvedValue([{ data: broken }]);
+    await request(app).post('/api/workflows/broken-wf/execute').send({}).expect(404);
+    expect(v2.start).not.toHaveBeenCalled();
+    expect(legacy.start).not.toHaveBeenCalled();
   });
 });

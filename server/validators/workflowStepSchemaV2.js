@@ -1,0 +1,551 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The steps of a version 2 workflow (#3774): a Zod discriminated union over
+ * exactly the ten kinds of the step registry
+ * (`server/services/workflow/v2/steps/index.js`), and the rules that span the
+ * whole step list.
+ *
+ * - Every step has an `id`, a `kind`, an optional `title` and the options of
+ *   its kind. Nothing else: no edges, no `assign`, no shared variables, no
+ *   credentials. The order of the steps follows from what they read
+ *   (references, `../services/workflow/v2/references.js`) and from `after`.
+ * - The body of a For each is stored as flat steps with `parent: <forEachId>`.
+ * - Conditions use the comparison grammar of `../services/workflow/v2/conditions.js`;
+ *   a raw expression is refused.
+ * - Steps that call a model may name a `model`; every step may set `limits`.
+ *
+ * @module validators/workflowStepSchemaV2
+ */
+import { z } from 'zod';
+import { conditionSchema, referencesOfCondition } from '../services/workflow/v2/conditions.js';
+import {
+  LOOP_ROOTS,
+  REPEAT_ROOTS,
+  isRefObject,
+  parseReference
+} from '../services/workflow/v2/references.js';
+import { STEP_KINDS } from '../services/workflow/v2/steps/index.js';
+
+/** A step id or an input name: usable as a reference segment. */
+const NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]*$/;
+
+/** The most steps a workflow may hold. */
+export const MAX_STEPS = 100;
+
+/** The most items a For each may take, and the most it may run at once. */
+export const MAX_FOR_EACH_ITEMS = 1000;
+export const MAX_FOR_EACH_PARALLEL = 8;
+
+/** The most check rounds (a revise and a new grading) a Check may ask for. */
+export const MAX_CHECK_ROUNDS = 2;
+
+const nameSchema = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(NAME_PATTERN, 'Use letters, digits, "_" and "-", starting with a letter or "_"');
+
+const localizedTextSchema = z.union([
+  z.string().min(1).max(500),
+  z.record(z.string().regex(/^[a-z]{2}(?:-[A-Z]{2})?$/), z.string().min(1).max(500))
+]);
+
+/** A field that holds only a reference, written as a plain string. */
+const referenceSchema = z
+  .string()
+  .refine(
+    text => parseReference(text) !== null,
+    'Not a reference (e.g. steps.find.output.documents)'
+  );
+
+const scalarSchema = z.union([z.string().max(10000), z.number().finite(), z.boolean(), z.null()]);
+
+/** A field that takes a reference `{ ref }` or a fixed value. */
+const valueSchema = z.union([
+  z.object({ ref: referenceSchema }).strict(),
+  scalarSchema,
+  z.array(z.union([z.object({ ref: referenceSchema }).strict(), scalarSchema])).max(100)
+]);
+
+/** Named values a prompt or a template sees. */
+const variablesSchema = z.record(nameSchema, valueSchema);
+
+/** A JSON schema for structured model output; checked further when the step runs. */
+const jsonSchemaSchema = z.record(z.string(), z.unknown());
+
+const modelSchema = z.string().min(1).max(200);
+
+const limitsSchema = z
+  .object({
+    /** The most tokens a model answer of the step may have. */
+    maxTokens: z.number().int().min(1).max(1000000).optional(),
+    /** How long the step may run, in seconds. */
+    timeoutSeconds: z.number().int().min(1).max(86400).optional()
+  })
+  .strict();
+
+const progressSchema = z.union([
+  z.string().min(1).max(500),
+  z.object({ message: z.string().min(1).max(500), when: conditionSchema.optional() }).strict()
+]);
+
+const onItemErrorSchema = z.enum(['fail', 'skip']);
+const retriesSchema = z.number().int().min(0).max(3);
+
+/** Fields every step has. */
+const common = {
+  id: nameSchema,
+  title: localizedTextSchema.optional(),
+  description: localizedTextSchema.optional(),
+  /** The For each whose body this step belongs to. */
+  parent: nameSchema.optional(),
+  /** Steps that must be done first, besides the ones this step reads. */
+  after: z.array(nameSchema).max(MAX_STEPS).optional(),
+  progress: progressSchema.optional(),
+  limits: limitsSchema.optional()
+};
+
+/** Fields every step that calls a model has. */
+const modelFields = {
+  model: modelSchema.optional()
+};
+
+const startInputSchema = z
+  .object({
+    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines']),
+    label: localizedTextSchema.optional(),
+    description: localizedTextSchema.optional(),
+    required: z.boolean().optional(),
+    /** Also applies to an empty value. */
+    default: z
+      .union([
+        scalarSchema,
+        z.array(z.union([z.string().max(10000), z.number().finite()])).max(100)
+      ])
+      .optional(),
+    /** The choices of a `select`. */
+    options: z
+      .array(z.union([z.string().min(1).max(200), z.number().finite()]))
+      .min(1)
+      .max(100)
+      .optional(),
+    /** File kinds a `files` input takes, such as `pdf`. */
+    accept: z.array(z.string().min(1).max(20)).max(50).optional(),
+    maxSizeMB: z.number().positive().max(1024).optional(),
+    maxFiles: z.number().int().min(1).max(500).optional()
+  })
+  .strict()
+  .refine(input => input.type !== 'select' || Array.isArray(input.options), {
+    message: 'A select input needs options',
+    path: ['options']
+  });
+
+const startStep = z
+  .object({
+    ...common,
+    kind: z.literal('start'),
+    inputs: z.record(nameSchema, startInputSchema).optional()
+  })
+  .strict();
+
+const agentStep = z
+  .object({
+    ...common,
+    ...modelFields,
+    kind: z.literal('agent-step'),
+    instructions: z.string().min(1).max(100000),
+    system: z.string().min(1).max(100000).optional(),
+    variables: variablesSchema.optional(),
+    /** With it the step also returns `data` of this shape. */
+    outputSchema: jsonSchemaSchema.optional(),
+    /** Tool ids the step may use, within the run's grant. */
+    tools: z.array(z.string().min(1).max(200)).max(100).optional(),
+    /** Run as a sub-agent with a fresh context instead of a segment of the run. */
+    freshContext: z.boolean().optional()
+  })
+  .strict();
+
+const findDocumentsStep = z
+  .object({
+    ...common,
+    ...modelFields,
+    kind: z.literal('find-documents'),
+    /** Where to search, such as `ifinder`. */
+    source: z.string().min(1).max(100),
+    profile: valueSchema.optional(),
+    /** Concatenated and de-duplicated, in this order. */
+    queries: z.array(valueSchema).min(1).max(50),
+    filters: valueSchema.optional(),
+    limit: z.number().int().min(1).max(10000).optional(),
+    perQueryLimit: z.union([z.number().int().min(1).max(10000), z.literal('none')]).optional(),
+    content: z.enum(['none', 'snippet', 'full']).optional(),
+    refine: z
+      .object({
+        maxRounds: z.number().int().min(1).max(5),
+        /** The prompt of the judge that decides whether another round helps. */
+        judge: z.string().min(1).max(100000)
+      })
+      .strict()
+      .optional()
+  })
+  .strict();
+
+const extractStep = z
+  .object({
+    ...common,
+    ...modelFields,
+    kind: z.literal('extract'),
+    /** A list of documents or one document. */
+    documents: referenceSchema,
+    /** The text to read, when it does not come with the documents. */
+    content: referenceSchema.optional(),
+    system: z.string().min(1).max(100000).optional(),
+    instructions: z.string().min(1).max(100000),
+    variables: variablesSchema.optional(),
+    schema: jsonSchemaSchema,
+    /** Where the quotes sit in a record, such as `quotes[].text`. */
+    quotes: z.string().min(1).max(200).optional(),
+    maxChars: z.number().int().min(1).max(10000000).optional(),
+    limit: z.number().int().min(1).max(MAX_FOR_EACH_ITEMS).optional(),
+    onItemError: onItemErrorSchema.optional(),
+    onInvalidOutput: z.enum(['record', 'fail']).optional(),
+    retries: retriesSchema.optional()
+  })
+  .strict();
+
+const forEachStep = z
+  .object({
+    ...common,
+    kind: z.literal('for-each'),
+    items: referenceSchema,
+    limit: z.number().int().min(1).max(MAX_FOR_EACH_ITEMS).optional(),
+    parallel: z.number().int().min(1).max(MAX_FOR_EACH_PARALLEL).optional(),
+    onItemError: onItemErrorSchema.optional(),
+    retries: retriesSchema.optional(),
+    /** A body step's output to gather from every item, flattened one level. */
+    collect: referenceSchema.optional(),
+    /** Repeat mode: run the body again, round by round, until the condition holds. */
+    repeat: z
+      .object({
+        maxRounds: z.number().int().min(1).max(20),
+        until: conditionSchema
+      })
+      .strict()
+      .optional()
+  })
+  .strict();
+
+const checkStep = z
+  .object({
+    ...common,
+    ...modelFields,
+    kind: z.literal('check'),
+    /** What to grade. */
+    target: referenceSchema,
+    criteria: z
+      .array(
+        z.union([
+          z.string().min(1).max(2000),
+          z.object({ id: nameSchema, text: z.string().min(1).max(2000) }).strict()
+        ])
+      )
+      .min(1)
+      .max(30),
+    instructions: z.string().min(1).max(100000).optional(),
+    /** How often the step that produced the target revises after a failed grading. */
+    rounds: z.number().int().min(0).max(MAX_CHECK_ROUNDS).optional()
+  })
+  .strict();
+
+const askPersonStep = z
+  .object({
+    ...common,
+    kind: z.literal('ask-person'),
+    question: z.string().min(1).max(10000),
+    variables: variablesSchema.optional(),
+    answer: z.enum(['text', 'choice', 'confirm']).optional(),
+    options: z
+      .array(z.object({ value: z.string().min(1).max(200), label: localizedTextSchema }).strict())
+      .min(1)
+      .max(20)
+      .optional()
+  })
+  .strict()
+  .refine(step => step.answer !== 'choice' || Array.isArray(step.options), {
+    message: 'A choice needs options',
+    path: ['options']
+  });
+
+const branchStep = z
+  .object({
+    ...common,
+    kind: z.literal('branch'),
+    when: conditionSchema,
+    /** The steps that run when the condition holds. */
+    then: z.array(nameSchema).min(1).max(MAX_STEPS),
+    /** The steps that run when it does not. */
+    else: z.array(nameSchema).max(MAX_STEPS).optional()
+  })
+  .strict();
+
+const actionStep = z
+  .object({
+    ...common,
+    kind: z.literal('action'),
+    /** An action of an installed integration, or a built-in such as `memory.read-section`. */
+    action: z.string().min(1).max(200),
+    with: variablesSchema.optional(),
+    onError: z.enum(['fail', 'empty']).optional()
+  })
+  .strict();
+
+const writeResultStep = z
+  .object({
+    ...common,
+    kind: z.literal('write-result'),
+    /** The file name of the result. */
+    name: z.string().min(1).max(200),
+    template: z.string().min(1).max(200000),
+    /** What the template sees, and nothing else: each a reference. */
+    variables: z.record(nameSchema, referenceSchema).optional(),
+    format: z.enum(['markdown', 'text', 'json']).optional()
+  })
+  .strict();
+
+/** One step of a version 2 workflow. */
+export const stepSchemaV2 = z.discriminatedUnion('kind', [
+  startStep,
+  agentStep,
+  findDocumentsStep,
+  extractStep,
+  forEachStep,
+  checkStep,
+  askPersonStep,
+  branchStep,
+  actionStep,
+  writeResultStep
+]);
+
+/** The kinds the union accepts: the registry's, and only those. */
+export const SCHEMA_STEP_KINDS = Object.freeze([...STEP_KINDS]);
+
+/** The named results of a workflow: each bound to a step output. */
+export const resultsSchemaV2 = z.record(nameSchema, referenceSchema);
+
+/** The fields of a step that hold a plain reference. */
+const REFERENCE_FIELDS = ['documents', 'content', 'items', 'collect', 'target'];
+
+/** Every reference a value holds: `{ ref }` objects, also inside lists and records. */
+function refsInValue(value) {
+  if (isRefObject(value)) return [value.ref];
+  if (Array.isArray(value)) return value.flatMap(refsInValue);
+  if (value && typeof value === 'object') return Object.values(value).flatMap(refsInValue);
+  return [];
+}
+
+/**
+ * Every reference a step reads, with where it sits.
+ *
+ * @param {Object} step - A step that passed {@link stepSchemaV2}.
+ * @returns {Array<{ref: string, path: Array<string|number>}>}
+ */
+export function referencesOfStep(step) {
+  const found = [];
+  const add = (refs, path) => refs.forEach(ref => found.push({ ref, path }));
+  for (const field of REFERENCE_FIELDS) {
+    // `content` of Find documents is a choice (`none`, `snippet`, `full`), not a reference.
+    if (field === 'content' && step.kind !== 'extract') continue;
+    if (typeof step[field] === 'string') add([step[field]], [field]);
+  }
+  for (const field of ['variables', 'with']) {
+    if (step[field] && typeof step[field] === 'object') {
+      for (const [name, value] of Object.entries(step[field])) {
+        // Write result binds each variable to a plain reference; elsewhere a
+        // string is a fixed value and a reference is `{ ref }`.
+        const refs =
+          step.kind === 'write-result' && typeof value === 'string' ? [value] : refsInValue(value);
+        add(refs, [field, name]);
+      }
+    }
+  }
+  for (const field of ['profile', 'filters']) {
+    if (step[field] !== undefined) add(refsInValue(step[field]), [field]);
+  }
+  if (Array.isArray(step.queries)) {
+    step.queries.forEach((query, index) => add(refsInValue(query), ['queries', index]));
+  }
+  if (step.when) add(referencesOfCondition(step.when), ['when']);
+  if (step.repeat?.until) add(referencesOfCondition(step.repeat.until), ['repeat', 'until']);
+  if (step.progress && typeof step.progress === 'object' && step.progress.when) {
+    add(referencesOfCondition(step.progress.when), ['progress', 'when']);
+  }
+  return found;
+}
+
+/**
+ * The steps a step depends on: those it reads, its `after` list, and the
+ * Branch whose arm it is in.
+ *
+ * @param {Object} step
+ * @param {Map<string, string>} branchOf - Step id to the id of the Branch that routes to it.
+ * @returns {Set<string>}
+ */
+export function dependenciesOfStep(step, branchOf = new Map()) {
+  const deps = new Set(step.after || []);
+  for (const { ref } of referencesOfStep(step)) {
+    const parsed = parseReference(ref);
+    if (parsed?.root === 'steps') deps.add(parsed.name);
+  }
+  if (branchOf.has(step.id)) deps.add(branchOf.get(step.id));
+  deps.delete(step.id);
+  return deps;
+}
+
+/**
+ * The rules that span the whole step list, as Zod issues: ids, the Start
+ * step, the For each bodies, the Branch arms, what each reference may name,
+ * the results and cycles.
+ *
+ * @param {{steps: Object[], results?: Object}} workflow
+ * @param {import('zod').RefinementCtx} ctx
+ */
+export function checkStepGraph(workflow, ctx) {
+  const steps = workflow.steps;
+  const issue = (path, message) => ctx.addIssue({ code: 'custom', path, message });
+  const byId = new Map();
+  steps.forEach((step, index) => {
+    if (byId.has(step.id)) issue(['steps', index, 'id'], `Step id "${step.id}" is used twice`);
+    else byId.set(step.id, { step, index });
+  });
+
+  const starts = steps.filter(step => step.kind === 'start');
+  if (starts.length !== 1) issue(['steps'], 'A workflow has exactly one Start step');
+  const inputs = new Set(Object.keys(starts[0]?.inputs || {}));
+
+  // Branch arms: each step is routed by at most one Branch.
+  const branchOf = new Map();
+  steps.forEach((step, index) => {
+    if (step.kind !== 'branch') return;
+    for (const arm of ['then', 'else']) {
+      (step[arm] || []).forEach((target, at) => {
+        const entry = byId.get(target);
+        const path = ['steps', index, arm, at];
+        if (!entry) return issue(path, `Branch names a step that does not exist: "${target}"`);
+        if (target === step.id || entry.step.kind === 'start') {
+          return issue(path, `A Branch cannot route to "${target}"`);
+        }
+        if ((entry.step.parent || null) !== (step.parent || null)) {
+          return issue(path, `A Branch routes only to steps in the same For each body`);
+        }
+        if (branchOf.has(target)) {
+          return issue(path, `Step "${target}" is in the arm of more than one Branch`);
+        }
+        branchOf.set(target, step.id);
+      });
+    }
+  });
+
+  steps.forEach((step, index) => {
+    const at = field => ['steps', index, ...field];
+    const loop = step.parent ? byId.get(step.parent)?.step : null;
+
+    if (step.parent !== undefined) {
+      if (!loop || loop.kind !== 'for-each') {
+        issue(at(['parent']), `"parent" names no For each: "${step.parent}"`);
+      } else if (loop.parent !== undefined) {
+        issue(at(['parent']), 'A For each cannot sit inside another For each');
+      }
+      if (step.kind === 'start' || step.kind === 'for-each') {
+        issue(at(['parent']), `A ${step.kind} step cannot sit inside a For each`);
+      }
+    }
+
+    for (const target of step.after || []) {
+      if (!byId.has(target))
+        issue(at(['after']), `"after" names a step that does not exist: "${target}"`);
+      else if (target === step.id) issue(at(['after']), 'A step cannot wait for itself');
+    }
+
+    for (const { ref, path } of referencesOfStep(step)) {
+      const parsed = parseReference(ref);
+      const where = at(path);
+      if (!parsed) {
+        issue(where, `Not a reference: "${ref}"`);
+        continue;
+      }
+      if (parsed.root === 'input') {
+        if (!inputs.has(parsed.name)) issue(where, `The Start step has no input "${parsed.name}"`);
+        continue;
+      }
+      if (LOOP_ROOTS.includes(parsed.root) || REPEAT_ROOTS.includes(parsed.root)) {
+        // A For each's own options read its body's scope only through `collect`
+        // and `repeat.until`; every other loop value needs a body step.
+        const ownLoop =
+          step.kind === 'for-each' && (path[0] === 'collect' || path[0] === 'repeat') ? step : loop;
+        if (!ownLoop || ownLoop.kind !== 'for-each') {
+          issue(where, `"${ref}" exists only inside a For each`);
+        } else if (REPEAT_ROOTS.includes(parsed.root) && !ownLoop.repeat) {
+          issue(where, `"${ref}" exists only inside a For each in repeat mode`);
+        }
+        if (parsed.root === 'previous') {
+          const target = byId.get(parsed.name)?.step;
+          if (!target || target.parent !== ownLoop?.id) {
+            issue(where, `"previous" reads only steps of the same For each body`);
+          }
+        }
+        continue;
+      }
+      // steps.<id>.output...
+      const target = byId.get(parsed.name)?.step;
+      if (!target) {
+        issue(where, `No step "${parsed.name}"`);
+        continue;
+      }
+      if (target.id === step.id) {
+        issue(where, 'A step cannot read its own output');
+        continue;
+      }
+      if (target.parent !== undefined) {
+        const readsOwnBody =
+          step.kind === 'for-each' && target.parent === step.id && path[0] === 'collect';
+        const sameBody = step.parent === target.parent;
+        if (!readsOwnBody && !sameBody) {
+          issue(where, `"${ref}" is inside a For each; read the For each's output instead`);
+        }
+      }
+    }
+  });
+
+  for (const [name, ref] of Object.entries(workflow.results || {})) {
+    const parsed = parseReference(ref);
+    const target = parsed?.root === 'steps' ? byId.get(parsed.name)?.step : null;
+    if (!target) issue(['results', name], `A result reads a step output: "${ref}" does not`);
+    else if (target.parent !== undefined) {
+      issue(['results', name], `"${ref}" is inside a For each; read the For each's output instead`);
+    }
+  }
+
+  // The order follows from the dependencies: they must not go round in a circle.
+  const deps = new Map(
+    steps.map(step => [step.id, [...dependenciesOfStep(step, branchOf)].filter(id => byId.has(id))])
+  );
+  const state = new Map();
+  const visit = id => {
+    if (state.get(id) === 'done') return false;
+    if (state.get(id) === 'active') return true;
+    state.set(id, 'active');
+    for (const dep of deps.get(id) || []) {
+      if (visit(dep)) return true;
+    }
+    state.set(id, 'done');
+    return false;
+  };
+  for (const id of deps.keys()) {
+    if (visit(id)) {
+      issue(['steps'], `The steps depend on each other in a circle (at "${id}")`);
+      break;
+    }
+  }
+}

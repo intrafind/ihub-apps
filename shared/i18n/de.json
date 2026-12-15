@@ -14247,6 +14247,7 @@
     "SKILL_NAME_RESERVED": "Dieser Name ist für einen System-Skill reserviert. Wählen Sie einen anderen Namen.",
     "EXECUTION_NOT_FINISHED": "Die Workflow-Ausführung ist noch nicht abgeschlossen.",
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
+    "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
     "IMPORT_IN_PROGRESS": "Es läuft bereits ein Konfigurationsimport. Versuchen Sie es erneut, sobald dieser beendet ist.",
     "IMPORT_FAILED": "Die Konfiguration konnte nicht importiert werden.",
     "CONTENT_VALIDATION_FAILED": "Der Inhalt des Eintrags ist ungültig.",
