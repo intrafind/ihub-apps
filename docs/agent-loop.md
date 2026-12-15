@@ -447,7 +447,7 @@ outside the run service and frozen until it is replaced (#3784).
 | --- | --- | --- |
 | `app` (`appRunSpec`) | the MCP and A2A app invoker | assembles the app's run (`assemble/fromApp.js`, `assembleFromApp`), opens and closes the ledger run (`kind: 'subagent'`) and runs the loop for a `HeadlessHost` |
 | `turn` (`turnRunSpec`, completed by the chat host with `turnLoopSpec`) | the chat route, the scheduler, the OpenAI-compatible API, through `assemble/fromApp.js` `assembleTurn` | runs the model part of a chat turn; the chat host opens the turn (ledger, stored question, `run/started`) and closes it (answer, terminal frames, title) |
-| `step` (`runSegment`) | the steps of the new workflow engine (`workflow/v2/steps/`) | assembles the step's work (`assemble/fromStep.js`) as the step app `workflow-step`, and runs it for a `StepHost`: as a segment of the execution's controlling run, as a sub-agent of it, or as a structured answer without tools |
+| `step` (`runSegment`) | the steps of the new workflow engine (`workflow/v2/steps/`) | assembles the step's work (`assemble/fromStep.js`) as the step app `workflow:step`, and runs it for a `StepHost`: as a segment of the execution's controlling run, as a sub-agent of it, or as a structured answer without tools |
 
 **Workflow segments.** `RunService.runSegment(controllerRunId, { stepId, mode, instructions, … })`
 is the only way a step of the new workflow engine reaches a model or a tool

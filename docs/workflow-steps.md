@@ -152,6 +152,7 @@ Extract data has a model read each document and answer in the shape of `schema`.
 - **`documents`** is a list of documents, such as the output of Find documents, or one document or text. The step reads each document's `text`, else its `snippet`. **`content`** names the text instead.
 - **`maxChars`** cuts each text (default 100,000 characters). **`limit`** reads at most that many documents.
 - **`retries`** asks again for an answer that does not match the schema (default 1). Then **`onInvalidOutput`** decides: `record` (the default) counts it and goes on, `fail` fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits.timeoutSeconds`** bounds the whole step, across all documents and retries. When the time is up, the step fails with `STEP_TIMED_OUT`.
 - **`onItemError`**: when the model fails on a document, `fail` (the default) fails the step and `skip` counts it and goes on.
 - **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
 

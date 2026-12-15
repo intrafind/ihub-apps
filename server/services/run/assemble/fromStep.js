@@ -132,6 +132,9 @@ export function stepApp({
     integrations: bindingsOf(tools),
     delegation,
     sendChatHistory: false,
+    // A step binds a few integrations and replaces the messages that would carry
+    // the tool index: every tool it binds is offered, none is deferred to a search
+    toolSearch: { mode: 'off' },
     ...(modelId ? { preferredModel: modelId } : {}),
     ...(outputSchema ? { outputSchema } : {}),
     [STEP_APP]: true

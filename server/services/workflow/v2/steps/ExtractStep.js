@@ -21,6 +21,9 @@
  *   with `STEP_OUTPUT_INVALID`.
  * - A document whose model call fails: `onItemError` `fail` (default) fails
  *   the step, `skip` counts it in the coverage and goes on.
+ * - `limits.timeoutSeconds` bounds the whole step, not each call: every call
+ *   gets the time that is left, and when none is left the step fails with
+ *   `STEP_TIMED_OUT`.
  * - `quotes` names where the quotes sit in a record (`quotes[].text`): each
  *   quote not found in the document's text, word for word, is counted as
  *   unverified in the coverage.
@@ -122,6 +125,19 @@ export function createExtractStep({ runService = null } = {}) {
     const check = structuredCheck(step.schema);
     const values = valuesOf(step.variables, scope);
     const budget = budgetOf(step);
+    // `timeoutSeconds` bounds the whole step: each call gets the time that is left
+    const deadline = budget.maxWallClockMs ? Date.now() + budget.maxWallClockMs : null;
+    const budgetLeft = () => {
+      if (deadline === null) return budget;
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        throw stepError(
+          'STEP_TIMED_OUT',
+          `Extract data ran longer than ${step.limits.timeoutSeconds} s`
+        );
+      }
+      return { ...budget, maxWallClockMs: left };
+    };
 
     const records = [];
     const coverage = {
@@ -156,7 +172,7 @@ export function createExtractStep({ runService = null } = {}) {
           schema: step.schema,
           modelId: step.model || null,
           language,
-          budget,
+          budget: budgetLeft(),
           signal
         });
         if (result?.status !== 'ok') {
