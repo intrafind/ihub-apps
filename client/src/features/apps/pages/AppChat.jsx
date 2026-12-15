@@ -56,6 +56,7 @@ import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import lazyWithRetry from '../../../utils/lazyWithRetry';
+import useIFinderChatAttach from '../../chat/ifinder/useIFinderChatAttach';
 
 // Import our custom hooks and components
 import useIntegrationDocumentAttachment from '../hooks/useIntegrationDocumentAttachment';
@@ -313,6 +314,10 @@ const SkillEditorModal = lazyWithRetry(() => import('../../skills/components/Ski
 // Loaded on first use too: the usage guide opens in it only from a start form
 // or compare mode.
 const UsageGuideDialog = lazyWithRetry(() => import('../../chat/components/UsageGuideDialog'));
+// "Attach from iFinder": the iFinder browser, loaded the first time it opens.
+const IFinderChatAttachDialog = lazyWithRetry(
+  () => import('../../chat/ifinder/IFinderChatAttachDialog')
+);
 
 /**
  * The chat page of an app.
@@ -1018,6 +1023,15 @@ function AppChat({
     setSelectedFile: fileUploadHandler.setSelectedFile,
     setAttachmentProcessing: fileUploadHandler.setAttachmentProcessing,
     ephemeral
+  });
+  // "iFinder documents…" in the composer's "+" menu: pick documents or a search in the iFinder
+  // browser and attach them to this chat.
+  const ifinderAttach = useIFinderChatAttach({
+    app,
+    chatId,
+    currentModel: currentModelObject,
+    fileUploadHandler,
+    serverFiles: { enabled: chatFileUploads.enabled, ephemeral }
   });
   const variablesPanel = useVariablesPanel({ app, appId, chatId });
   // Whether the user may pick the model: in the composer, or on the start form.
@@ -3278,6 +3292,7 @@ function AppChat({
       // only: all of them have to know that an attachment is being processed
       isAttachmentProcessing: fileUploadHandler.isAttachmentProcessing,
       onAttachmentProcessingChange: fileUploadHandler.setAttachmentProcessing,
+      onAttachIFinder: ifinderAttach.available ? ifinderAttach.open : undefined,
       // An image goes to the server for text recognition where the app's chats use it (#3986)
       uploadConfig: fileUploadHandler.createUploadConfig(app, currentModel, {
         recognizeImages: chatFileUploads.recognizesImages,
@@ -3934,6 +3949,16 @@ function AppChat({
           )}
           {/* Mounted while the app has a guide and opened by state, like the other
           dialogs, so its focus trap sees the open transition. */}
+          {ifinderAttach.mounted && (
+            <Suspense fallback={null}>
+              <IFinderChatAttachDialog
+                isOpen={ifinderAttach.isOpen}
+                onClose={ifinderAttach.close}
+                destination={ifinderAttach.destination}
+                userId={ifinderAttach.userId}
+              />
+            </Suspense>
+          )}
           {usageGuide.available && (
             <Suspense fallback={null}>
               <UsageGuideDialog

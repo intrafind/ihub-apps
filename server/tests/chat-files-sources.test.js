@@ -38,6 +38,8 @@ const {
   ingestFromSource,
   refreshTaskFiles,
   setIfinderProviderForTests,
+  setIfinderSearchHandlerForTests,
+  searchFileName,
   FILE_SOURCE_KINDS
 } = await import('../services/chatFiles/fileSources.js');
 const { chatFilePolicy } = await import('../services/chatFiles/chatFilePolicy.js');
@@ -133,10 +135,10 @@ function request(body) {
 }
 
 describe('server-side connector ingest', () => {
-  it('knows the four systems', () => {
+  it('knows the four systems and the iFinder search', () => {
     assert.deepEqual(
       [...FILE_SOURCE_KINDS],
-      ['nextcloud', 'office365', 'google-drive', 'ifinder-document']
+      ['nextcloud', 'office365', 'google-drive', 'ifinder-document', 'ifinder-query']
     );
   });
 
@@ -587,6 +589,201 @@ describe('iFinder documents', () => {
       { status: 400, code: 'SOURCE_INVALID' }
     );
     assert.deepEqual(calls, []);
+  });
+});
+
+describe('iFinder searches', () => {
+  const REF = {
+    query: 'service level',
+    searchProfile: 'contracts',
+    maxResults: 2,
+    filters: [{ facet: 'application.keyword', values: ['PDF'] }],
+    sort: 'relevance'
+  };
+  const SEARCH = { kind: 'ifinder-query', ref: REF, name: 'SLA contracts' };
+  const searches = [];
+  const prepared = [];
+  let answer;
+  let refusal;
+  let restoreKind;
+  let restoreIntegrations;
+
+  const granted = () => {
+    const user = ada();
+    user.permissions = { ...user.permissions, integrations: new Set(['ifinder']) };
+    return user;
+  };
+
+  const twoDocuments = () => ({
+    content:
+      '<document id="d1" title="SLA A">Availability 99.9%</document>\n\n' +
+      '<document id="d2" title="SLA B">Availability 99.5%</document>',
+    metadata: { loadedDocuments: 2, totalFound: 14, searchProfile: 'contracts' }
+  });
+
+  before(async () => {
+    const { default: configCache } = await import('../configCache.js');
+    const original = configCache.getIntegrations;
+    configCache.getIntegrations = () => ({
+      data: {
+        installed: [
+          { id: 'ifinder', definition: 'com.intrafind/ifinder', enabled: true, values: {} }
+        ]
+      },
+      etag: 'test'
+    });
+    restoreIntegrations = () => {
+      configCache.getIntegrations = original;
+    };
+    const originalKind = getItemKind('ifinder-query');
+    restoreKind = () => registerItemKind(originalKind);
+    registerItemKind({
+      ...originalKind,
+      enabled: () => true,
+      // The profile and filter checks of a project's saved search, faked: they ask iFinder.
+      async prepare(ref, ctx) {
+        prepared.push({ ref, userId: ctx.user?.id });
+        if (refusal) throw refusal;
+        return null;
+      }
+    });
+    setIfinderSearchHandlerForTests({
+      async getCachedContent(config) {
+        searches.push({ ...config, user: config.user?.id });
+        if (answer instanceof Error) throw answer;
+        return answer;
+      }
+    });
+  });
+  after(() => {
+    setIfinderSearchHandlerForTests(null);
+    restoreKind();
+    restoreIntegrations();
+  });
+  beforeEach(() => {
+    searches.length = 0;
+    prepared.length = 0;
+    answer = twoDocuments();
+    refusal = null;
+  });
+
+  it('refuses a user whose groups do not grant iFinder, without searching', async () => {
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: ada() }), {
+      status: 403,
+      code: 'SOURCE_FORBIDDEN'
+    });
+    assert.deepEqual(searches, []);
+  });
+
+  it('refuses a search without a query: a file cannot hold "the chat\'s question"', async () => {
+    await assert.rejects(
+      fetchSourceFile({ source: { ...SEARCH, ref: { query: '' } }, user: granted() }),
+      { status: 400, code: 'SOURCE_INVALID' }
+    );
+    assert.deepEqual(searches, []);
+  });
+
+  it('refuses a ref the saved-search schema refuses', async () => {
+    await assert.rejects(
+      fetchSourceFile({
+        source: { kind: 'ifinder-query', ref: { query: 'x', maxResults: 500 } },
+        user: granted()
+      }),
+      { status: 400, code: 'SOURCE_INVALID' }
+    );
+  });
+
+  it('checks the search like a project does, then runs it with the reading user', async () => {
+    const fetched = await fetchSourceFile({ source: SEARCH, user: granted() });
+    assert.deepEqual(prepared, [{ ref: REF, userId: 'user-ada' }]);
+    assert.equal(searches.length, 1);
+    const [search] = searches;
+    assert.equal(search.query, 'service level');
+    assert.equal(search.searchProfile, 'contracts');
+    assert.equal(search.maxResults, 2);
+    assert.deepEqual(search.filters, REF.filters);
+    assert.equal(search.sort, 'relevance');
+    assert.equal(search.user, 'user-ada');
+    assert.equal(fetched.name, 'SLA contracts.txt');
+    assert.equal(fetched.contentType, 'text/plain');
+    const text = fetched.bytes.toString('utf8');
+    assert.match(text, /^iFinder search "SLA contracts" · query: service level/);
+    assert.match(text, /search profile: contracts/);
+    assert.match(text, /filters: application\.keyword=PDF/);
+    assert.match(text, /the best 2 of 14 documents found/);
+    assert.match(text, /<document id="d1" title="SLA A">Availability 99\.9%<\/document>/);
+  });
+
+  it('stores the search as one connector file of the chat', async () => {
+    const stored = await ingestFromSource({
+      source: SEARCH,
+      user: granted(),
+      scope: { type: 'chat', id: 'chat-ifinder-search' },
+      ownerId: 'user-ada',
+      policy: chatFilePolicy(),
+      store: getChatFileRepository()
+    });
+    assert.equal(stored.origin, 'connector');
+    assert.equal(stored.source.kind, 'ifinder-query');
+    assert.equal(stored.source.ref.query, 'service level');
+    assert.equal(stored.name, 'SLA contracts.txt');
+    // A chat file is a snapshot: only a task keeps its files fresh.
+    assert.equal(stored.source.refreshOnRun, undefined);
+  });
+
+  it('refuses a search that finds nothing to keep', async () => {
+    answer = { content: '', metadata: { loadedDocuments: 0, totalFound: 0 } };
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), {
+      status: 404,
+      code: 'SOURCE_GONE'
+    });
+  });
+
+  it('tells a failure by its facts, never with the handler message (it can hold the terms)', async () => {
+    refusal = Object.assign(new Error('profile contracts refused'), {
+      code: 'SOURCE_FORBIDDEN'
+    });
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), error => {
+      assert.equal(error.status, 403);
+      assert.equal(error.code, 'SOURCE_FORBIDDEN');
+      return true;
+    });
+    refusal = null;
+    answer = Object.assign(new Error('Search for "service level" failed'), {
+      code: 'INTEGRATION_SCOPE_NOT_ALLOWED'
+    });
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), error => {
+      assert.equal(error.status, 403);
+      assert.equal(error.code, 'SOURCE_FORBIDDEN');
+      assert.doesNotMatch(error.message, /service level/);
+      return true;
+    });
+    answer = Object.assign(new Error('Search for "service level" timed out'), {
+      kind: 'timeout'
+    });
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), error => {
+      assert.equal(error.status, 504);
+      assert.equal(error.code, 'SOURCE_UNAVAILABLE');
+      assert.doesNotMatch(error.message, /service level/);
+      return true;
+    });
+    answer = Object.assign(new Error('filters for "service level" no longer fit'), {
+      code: 'INVALID_REF'
+    });
+    await assert.rejects(fetchSourceFile({ source: SEARCH, user: granted() }), {
+      status: 400,
+      code: 'SOURCE_INVALID'
+    });
+  });
+
+  it('names the file after the user, else by its filters, never by its query', () => {
+    assert.equal(searchFileName('Contracts 2026', { query: 'sla' }), 'Contracts 2026.txt');
+    assert.equal(searchFileName('a/b\\c\u0007.TXT', { query: 'sla' }), 'a b c.txt');
+    assert.equal(searchFileName('', { query: 'sla' }), 'iFinder search.txt');
+    assert.equal(
+      searchFileName(undefined, { query: 'sla', filters: [{}, {}] }),
+      'iFinder search, 2 filters.txt'
+    );
   });
 });
 

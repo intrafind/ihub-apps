@@ -7,14 +7,16 @@
  * credentials and passes them to `ingestChatFile`, so the original is kept (and
  * can serve as a template) without the file taking a detour through the browser.
  *
- *   { source: { kind: 'nextcloud' | 'office365' | 'google-drive' | 'ifinder-document',
- *               ref, refreshOnRun? } }
+ *   { source: { kind: 'nextcloud' | 'office365' | 'google-drive' | 'ifinder-document'
+ *                     | 'ifinder-query', ref, name?, refreshOnRun? } }
  *
  * The `ref` is the one the project item kinds use (`services/projects/kinds`):
  * `{providerId, path}` for Nextcloud, `{providerId, fileId, driveId?}` for
  * OneDrive/SharePoint, `{providerId, fileId}` for Google Drive (Docs, Sheets and
  * Slides are exported to `.docx`, `.xlsx`, `.pptx`), `{documentId, searchProfile?}`
- * for iFinder. The downloads go through the integration services, which honor the
+ * for an iFinder document, and the saved-search ref `{query, searchProfile?, maxResults?,
+ * filters?, sort?}` for an iFinder search: the server runs the search with the user's rights and
+ * stores the text of its best documents as one file ({@link fetchIfinderSearch}). The downloads go through the integration services, which honor the
  * SSL whitelist and proxy settings (`utils/httpConfig.js`).
  *
  * The `source` stays on the stored file. A task file with `refreshOnRun: true` is
@@ -28,7 +30,8 @@ import logger from '../../utils/logger.js';
 import { getItemKind, isItemKindEnabled } from '../projects/kinds/registry.js';
 import { IFINDER_NOT_GRANTED_MESSAGE, mayUseIFinder } from '../integrations/ifinderGrant.js';
 import '../projects/kinds/cloudKinds.js';
-import '../projects/kinds/linkKinds.js';
+import { savedSearchName } from '../projects/kinds/linkKinds.js';
+import { knowledgeCodeOf } from '../integrations/ifinder/IFinderError.js';
 import { chatFilePolicy } from './chatFilePolicy.js';
 import { ChatFileQuotaError, getChatFileRepository } from './ChatFileRepository.js';
 import { ChatFileError, ingestChatFile } from './ChatFileService.js';
@@ -40,7 +43,8 @@ export const FILE_SOURCE_KINDS = Object.freeze([
   'nextcloud',
   'office365',
   'google-drive',
-  'ifinder-document'
+  'ifinder-document',
+  'ifinder-query'
 ]);
 
 /**
@@ -232,6 +236,184 @@ async function fetchIfinderDocument({ ref, user, maxBytes, appId }) {
   };
 }
 
+let ifinderSearchOverride = null;
+
+/**
+ * Replace what runs an iFinder search for {@link fetchIfinderSearch}, or restore it (`null`). A
+ * seam for tests, which have no iFinder to search.
+ *
+ * @param {{getCachedContent: Function}|null} handler
+ */
+export function setIfinderSearchHandlerForTests(handler) {
+  ifinderSearchOverride = handler;
+}
+
+async function ifinderSearchHandler() {
+  if (ifinderSearchOverride) return ifinderSearchOverride;
+  const { createSourceManager } = await import('../../sources/index.js');
+  return createSourceManager().getHandler('ifinder');
+}
+
+/** The longest name a stored iFinder search takes (the browser's `MAX_SEARCH_NAME_LENGTH`). */
+const MAX_SEARCH_NAME_CHARS = 300;
+
+/**
+ * The file name of a stored iFinder search: the name the user gave it, without control
+ * characters, path separators or a `.txt` it already ends in, else the default name
+ * ("iFinder search, 2 filters"), which never holds the query. Always ends in `.txt`.
+ *
+ * @param {unknown} name - `source.name`.
+ * @param {Object} ref - The checked search.
+ * @returns {string}
+ *
+ * @example
+ * searchFileName('Contracts 2026', { query: 'sla' }); // 'Contracts 2026.txt'
+ * searchFileName('', { query: 'sla', filters: [{}] }); // 'iFinder search, 1 filter.txt'
+ */
+export function searchFileName(name, ref) {
+  const given =
+    typeof name === 'string'
+      ? name
+          .replace(/[\u0000-\u001f\u007f/\\]/g, ' ')
+          .replace(/\.txt$/i, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, MAX_SEARCH_NAME_CHARS)
+      : '';
+  return `${given || savedSearchName(ref, 'en')}.txt`;
+}
+
+/** What a failed iFinder search is told as, by code: ours, never the handler's message. */
+const SEARCH_FAILURES = Object.freeze({
+  SOURCE_FORBIDDEN: ['SOURCE_FORBIDDEN', 'iFinder refused this search for your account', 403],
+  SOURCE_GONE: ['SOURCE_GONE', 'The iFinder search found no documents you can read', 404],
+  INTEGRATION_SCOPE_NOT_ALLOWED: [
+    'SOURCE_FORBIDDEN',
+    'The search profile of this search is not available to you',
+    403
+  ],
+  INVALID_REF: ['SOURCE_INVALID', 'The filters of this search do not fit its search profile', 400],
+  SOURCE_TIMEOUT: ['SOURCE_UNAVAILABLE', 'iFinder did not answer in time', 504],
+  SOURCE_FAILED: ['SOURCE_FAILED', 'iFinder could not run this search right now', 502]
+});
+
+/**
+ * The error of a failed iFinder search, classified by the facts the error carries
+ * (`knowledgeCodeOf`), never by its message, which can hold the search terms.
+ *
+ * @param {Error} error
+ * @returns {ChatFileError}
+ */
+function searchFailureOf(error) {
+  if (error instanceof ChatFileError || error instanceof ChatFileQuotaError) return error;
+  // The project checks (`checkSearchProfile`) answer with codes of their own.
+  if (error?.code === 'INTEGRATION_NOT_GRANTED') {
+    return new ChatFileError('SOURCE_FORBIDDEN', IFINDER_NOT_GRANTED_MESSAGE, 403);
+  }
+  const code = error?.code === 'SOURCE_FORBIDDEN' ? 'SOURCE_FORBIDDEN' : knowledgeCodeOf(error);
+  const [chatCode, message, status] = SEARCH_FAILURES[code] || SEARCH_FAILURES.SOURCE_FAILED;
+  return new ChatFileError(chatCode, message, status);
+}
+
+/**
+ * The text of a stored iFinder search: one line that says what it is, then each document as the
+ * project's saved search hands it to the model (`<document id title link>…</document>`).
+ *
+ * @param {Object} ref - The checked search.
+ * @param {string} name - The file's name without `.txt`.
+ * @param {{content?: unknown, metadata?: Object}} result - The handler's answer.
+ * @returns {string}
+ */
+function searchFileText(ref, name, result) {
+  const metadata = result?.metadata || {};
+  const loaded = Number.isInteger(metadata.loadedDocuments) ? metadata.loadedDocuments : null;
+  const total = Number.isInteger(metadata.totalFound) ? metadata.totalFound : null;
+  const profile = metadata.searchProfile || ref.searchProfile;
+  const parts = [
+    `iFinder search "${name}"`,
+    `query: ${ref.query}`,
+    ...(profile ? [`search profile: ${profile}`] : []),
+    ...(Array.isArray(ref.filters) && ref.filters.length > 0
+      ? [
+          `filters: ${ref.filters
+            .map(filter => `${filter.facet}=${(filter.values || []).join('|')}`)
+            .join('; ')}`
+        ]
+      : []),
+    ...(loaded !== null
+      ? [`the best ${loaded}${total !== null ? ` of ${total}` : ''} documents found`]
+      : []),
+    `as of ${new Date().toISOString()}`
+  ];
+  const content =
+    typeof result?.content === 'string' ? result.content : String(result?.content || '');
+  return `${parts.join(' · ')}\n\n${content}\n`;
+}
+
+/**
+ * Run an iFinder search and keep the text of its best documents as one file: what the chat's
+ * "Attach this search" stores. A chat file is a snapshot of the search as it ran; a task file
+ * with `refreshOnRun` runs it again at the start of every run ({@link refreshTaskFiles}).
+ *
+ * The checks are those of a project's saved search: the iFinder grant, the search profile on the
+ * user's own list and the filters against that profile's facets (`ifinder-query`'s `prepare`),
+ * and the read itself compiles the filters for the reader again (`IFinderHandler`). A search
+ * needs a query: an empty one means "the chat's question" in a project, which a file cannot hold.
+ *
+ * @param {Object} params
+ * @param {Object} params.ref - The parsed `ifinder-query` ref.
+ * @param {unknown} [params.name] - The name the user gave the search.
+ * @param {Object} params.user
+ * @param {number} params.maxBytes
+ * @param {Object} params.definition - The `ifinder-query` item kind.
+ * @param {AbortSignal} [params.signal]
+ * @returns {Promise<{bytes: Buffer, contentType: string, name: string, lastModified: null, ref: Object}>}
+ */
+async function fetchIfinderSearch({ ref, name, user, maxBytes, definition, signal }) {
+  if (!mayUseIFinder(user)) {
+    throw new ChatFileError('SOURCE_FORBIDDEN', IFINDER_NOT_GRANTED_MESSAGE, 403);
+  }
+  if (!ref.query.trim()) {
+    throw new ChatFileError('SOURCE_INVALID', 'An iFinder search in a chat needs a query', 400);
+  }
+  let checked = ref;
+  let result;
+  try {
+    const prepared = await definition.prepare?.(ref, { user });
+    checked = prepared?.ref ?? ref;
+    const handler = await ifinderSearchHandler();
+    result = await handler.getCachedContent({
+      query: checked.query,
+      searchProfile: checked.searchProfile,
+      maxResults: checked.maxResults,
+      maxLength: checked.maxLength,
+      filters: checked.filters,
+      sort: checked.sort,
+      user,
+      signal,
+      chatId: 'chat-file'
+    });
+  } catch (error) {
+    throw searchFailureOf(error);
+  }
+  // Nothing to keep: a file of no documents would tell the model nothing.
+  if (!result?.content) {
+    const [code, message, status] = SEARCH_FAILURES.SOURCE_GONE;
+    throw new ChatFileError(code, message, status);
+  }
+  const fileName = searchFileName(name, checked);
+  const bytes = Buffer.from(searchFileText(checked, fileName.slice(0, -4), result), 'utf8');
+  if (maxBytes > 0 && bytes.length > maxBytes) {
+    throw new ChatFileQuotaError(
+      'QUOTA_FILE_BYTES',
+      `The file exceeds the maximum size of ${Math.floor(maxBytes / (1024 * 1024))} MB`,
+      { limit: maxBytes, size: bytes.length },
+      413
+    );
+  }
+  return { bytes, contentType: 'text/plain', name: fileName, lastModified: null, ref: checked };
+}
+
 /**
  * Read a file from inside iHub for a copy into a chat: a chat artifact or a
  * project document, with the user's own access to it.
@@ -352,6 +534,16 @@ export async function fetchSourceFile({ source, user, maxBytes = 0, signal, appI
   try {
     if (kind === 'ifinder-document') {
       return await fetchIfinderDocument({ ref, user, maxBytes, appId });
+    }
+    if (kind === 'ifinder-query') {
+      return await fetchIfinderSearch({
+        ref,
+        name: source.name,
+        user,
+        maxBytes,
+        definition,
+        signal
+      });
     }
     const fetched = await definition.fetch({ ref }, { user, signal });
     const bytes = Buffer.isBuffer(fetched.bytes) ? fetched.bytes : Buffer.from(fetched.bytes || []);
@@ -488,7 +680,9 @@ export async function refreshTaskFiles(
     try {
       const before = file.sha256;
       const fetched = await fetchSourceFile({
-        source: file.source,
+        // A stored search keeps the name it was attached under.
+        source:
+          file.source?.kind === 'ifinder-query' ? { ...file.source, name: file.name } : file.source,
         user,
         maxBytes: chatFilePolicy(appConfig).quotas.maxFileBytes,
         signal,

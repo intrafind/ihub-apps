@@ -472,6 +472,14 @@ this path (`server/services/chatFiles/fileSources.js:167`).
 **Not built yet (product owner, Q13):** a context budget or a "create a project instead" hint. The existing
 chat limits on attachments apply.
 
+**Built (2026-12-15):** "iFinder documents…" in the chat's "+" menu opens the browser in a dialog
+"Attach from iFinder" (`client/src/features/chat/ifinder/`, destination
+`destinations/chatDestination.js`). Documents attach by reference, up to 20 at once; the browser's
+texts take the chat's words through `destination.wording` (`ifinderBrowser.chat.*`). The search mode
+attaches a search as one text file of the best N documents' text (`source.kind` `ifinder-query`, a
+snapshot; `refreshOnRun` on a task file runs it again). The footer reads "Review and attach (N)",
+not "Attach 5 to this chat".
+
 ### 11.3 Explore this search
 
 A search step the model ran ("Searched Verträge (SharePoint) for „SLA Verfügbarkeit" · 12 hits") gets

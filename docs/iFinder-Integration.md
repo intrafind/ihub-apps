@@ -824,6 +824,25 @@ digits only (Unicode-normalised, case-insensitive):
 - Trailing punctuation is not highlighted.
 - A passage that is not in the generated PDF opens the preview with "Passage not found".
 
+### Attach from iFinder in a chat
+
+In an app that binds iFinder, **+ → iFinder documents…** opens the iFinder browser of projects over
+the chat, titled **Attach from iFinder**. Search a profile or browse its folders, filter, preview
+and tick documents, as in a project.
+
+- **Review and attach** lists the picked documents; **Attach n documents** puts them under the
+  message box as files. The server reads each original from iFinder with your rights. Up to 20 at
+  once; a document already under the message box is marked and left out.
+- **Attach this search** attaches the search itself as one text file: the text of its best
+  documents (20, or the number under **Documents the chat gets**) under a **File name** you
+  choose. The file holds what the search finds when you attach it.
+- The entry is shown to signed-in users when the app binds iFinder, iFinder is granted to them and
+  the selected model takes documents. Attaching a search needs a chat whose files the server stores.
+
+The search arrives as a file of kind `ifinder-query`; see
+[Chat and Task Files → Files from connected systems](chat-files.md#files-from-connected-systems).
+A scheduled task can attach the same file with `refreshOnRun` to run the search again on every run.
+
 ### Open in iHub
 
 A link such as `/apps?documentId=<id>&integration=ifinder` (the iFinder hit action) opens the app

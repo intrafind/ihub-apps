@@ -209,6 +209,10 @@ function ChatInput({
   // own uploader. Optional: without them the composer waits for its own uploader only.
   isAttachmentProcessing = false,
   onAttachmentProcessingChange = undefined,
+  // "iFinder documents…" in the "+" menu: opens the iFinder browser that
+  // attaches to this chat (`useIFinderChatAttach`). Omitted where the chat
+  // does not offer it.
+  onAttachIFinder = undefined,
   // Optional cap for the auto-grow textarea, in lines. Defaults to 5 lines in
   // single-line mode and 12 in multiline mode. The Outlook taskpane passes 3
   // so the input doesn't dominate the small task pane when the user pastes a
@@ -1292,6 +1296,7 @@ function ChatInput({
                   onUpload: handleAttachFile,
                   cloudProviders: cloudStorageProviders,
                   onCloudProviderSelect: handleCloudProviderSelect,
+                  onIFinder: onAttachIFinder || null,
                   magicPromptEnabled,
                   onMagicPrompt,
                   magicPromptLoading,

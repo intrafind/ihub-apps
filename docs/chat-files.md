@@ -39,6 +39,9 @@ optionally the original. Scopes:
   kept or the text was shortened. A file that came from a cloud storage or an integration (such as an
   iFinder document opened from a link) has buttons to **download the original** and, for a document,
   **the extracted text** as `<name>.txt`; a local file is the user's own already and has none.
+- **iFinder documents…** in the composer's **+** menu opens the iFinder browser over the chat, in
+  apps that bind iFinder: picked documents and whole searches are attached as files (see
+  [iFinder → Attach from iFinder in a chat](iFinder-Integration.md#attach-from-ifinder-in-a-chat)).
 - **Files in a message.** The files of a sent message are shown as cards above it, never as markup
   inside its text: a message's content is exactly the text that was typed. A card shows the name,
   the type and, while the original is kept, the size. For a message sent in the current session it
@@ -196,6 +199,23 @@ Zero or less switches a limit off. A refused upload answers `413` (`QUOTA_FILE_B
 `kind` is `nextcloud`, `office365`, `google-drive` or `ifinder-document`; `ref` is the one the
 project items use. The server downloads the file with the user's stored credentials. On a task file
 `refreshOnRun` fetches it again at the start of every run with the task owner's credentials.
+
+An iFinder search is a file too: `kind` `ifinder-query`, with the `ref` of a saved iFinder search in
+a project (`query`, `searchProfile`, `maxResults`, `maxLength`, optional `filters` and `sort`) and
+an optional `name`:
+
+```json
+{ "source": { "kind": "ifinder-query", "ref": { "query": "rahmenvertrag", "searchProfile": "contracts", "maxResults": 20 }, "name": "Framework contracts" } }
+```
+
+- The server runs the search as the user and stores one text file, `<name>.txt`: a header line
+  (the search, its profile and filters, how many documents it found, when) and the text of the best
+  `maxResults` documents. Without `name` the file is named after the search.
+- It needs the iFinder grant (`SOURCE_FORBIDDEN`, 403, otherwise). A search that finds nothing the
+  user may read is `SOURCE_GONE` (404); filters that no longer fit the profile `SOURCE_INVALID`
+  (400); iFinder not answering `SOURCE_UNAVAILABLE` (504).
+- In a chat the file is what the search found when it was attached. On a task file `refreshOnRun`
+  runs the search again at the start of every run.
 
 ### Files copied from iHub ("Use in app")
 

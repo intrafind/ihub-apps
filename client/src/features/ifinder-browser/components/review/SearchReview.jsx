@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../../wording';
 import Icon from '../../../../shared/components/Icon';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import useOverlayStack from '../../../../shared/hooks/useOverlayStack';
@@ -140,7 +140,7 @@ export default function SearchReview({
   onSaved,
   onBusyChange
 }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const announce = useAnnounce();
   const headingId = useId();
   const nameId = useId();

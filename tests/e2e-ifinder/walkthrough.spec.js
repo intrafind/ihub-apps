@@ -63,9 +63,13 @@ import {
  * 21): "+ Add filter" open and narrowed to "Media type", the added group with a
  * value ticked, and the group removed again; 32 the Folder group excluded
  * (step 22): the results lie outside the chosen folder, the chip reads
- * "Not in: …".
- * The videos: steps 1–8, a short Undo clip, the kept search and the folders
- * as clips of their own, so the main video stays about a minute.
+ * "Not in: …"; 33–38 the browser in a chat (steps 23–26,
+ * {@link attachInChat}): "+" → "iFinder documents…", two documents selected,
+ * their review, the composer holding them, a search reviewed under a file
+ * name, and the composer holding the search; 39–40 the chat's review in
+ * German and its selection at phone width.
+ * The videos: steps 1–8, a short Undo clip, the kept search, the folders and
+ * the chat as clips of their own, so the main video stays about a minute.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -658,6 +662,149 @@ async function browseFolders(page, d, projectId) {
   });
 }
 
+/** The chat app of the journey: the default iFinder Search app, which binds iFinder. */
+const CHAT_APP = '/apps/ifinder-search';
+/** What Ada attaches to the chat: two of the bid's documents. */
+const CHAT_CHOSEN = CHOSEN.slice(0, 2);
+/** The name Ada gives the attached search. */
+const CHAT_SEARCH_NAME = 'Framework contracts';
+
+/**
+ * "+" → "iFinder documents…" in the open chat; returns the dialog.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @param {{commands: string, menu: string, title: string, search: string}} [labels]
+ */
+async function openChatAttach(page, d, labels = CHAT_ENGLISH) {
+  const trigger = page
+    .getByRole('button', { name: labels.commands, exact: true })
+    .filter({ visible: true })
+    .first();
+  await d.click(trigger);
+  const row = page
+    .getByRole('dialog', { name: labels.commands })
+    .getByRole('option', { name: labels.menu });
+  await expect(row).toBeVisible();
+  return { row, dialog: page.getByRole('dialog', { name: labels.title }) };
+}
+
+/** The composer's visible count line, "2 file(s) attached" (the page keeps a hidden copy). */
+const attachedCount = (page, count) =>
+  page.getByText(`${count} file(s) attached`).filter({ visible: true });
+
+/**
+ * The journey of the chat, steps 23–26: "+" → "iFinder documents…" opens the
+ * browser over the chat; two documents are selected, reviewed and attached
+ * (the server reads them from iFinder with Ada's rights); then the search
+ * itself is attached as one file under a name of Ada's.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ */
+async function attachInChat(page, d) {
+  // 23 · "+" in the chat.
+  await page.goto(CHAT_APP);
+  await d.step(23, 'In a chat, "+" offers "iFinder documents…"');
+  const { row } = await openChatAttach(page, d);
+  await d.point(row, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '33-chat-attach-menu',
+    title: 'iFinder documents in the chat\'s "+" menu',
+    description:
+      'In the iFinder Search app, "+" lists "iFinder documents…" among the ways to add files to the message.'
+  });
+
+  // 24 · The browser over the chat: search and select.
+  await d.step(24, 'Search iFinder and select two documents');
+  await d.click(row);
+  const dialog = page.getByRole('dialog', { name: CHAT_ENGLISH.title });
+  const box = dialog.getByRole('searchbox', { name: ENGLISH.search });
+  await expect(box).toBeVisible();
+  await d.type(box, QUERY);
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultRow(dialog, CHAT_CHOSEN[0].title)).toHaveCount(1);
+  for (const hit of CHAT_CHOSEN) {
+    const result = resultRow(dialog, hit.title);
+    await d.click(result);
+    await expect(result).toHaveAttribute('aria-selected', 'true');
+  }
+  const review = dialog.getByRole('button', { name: CHAT_ENGLISH.review(2) });
+  await expect(review).toBeVisible();
+  await d.point(review, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '34-chat-selection',
+    title: 'The iFinder browser over a chat',
+    description:
+      'The dialog "Attach from iFinder" is the project browser with the chat\'s words: two documents are selected and the footer reads "Review and attach (2)"; there is no project meter.'
+  });
+
+  // 25 · Review and attach: the files arrive in the composer.
+  await d.step(25, 'Review and attach: the documents arrive as files in the message');
+  await d.click(review);
+  await expect(dialog.getByRole('heading', { name: ENGLISH.heading(2) })).toBeVisible();
+  const submit = dialog.getByRole('button', { name: 'Attach 2 documents', exact: true });
+  await d.point(submit, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '35-chat-review',
+    title: 'Reviewing documents for a chat',
+    description:
+      'The review says each document is attached as a file read from iFinder with the user\'s rights and goes with the next message; it offers "Attach this search instead" and "Attach 2 documents".'
+  });
+  await d.click(submit);
+  await expect(dialog).toBeHidden();
+  await expect(attachedCount(page, 2)).toBeVisible();
+  await expect(page.getByTestId('attached-file-stored').filter({ visible: true })).toHaveCount(2);
+  await d.pause();
+  await d.shot({
+    slug: '36-chat-composer-documents',
+    title: 'Two iFinder documents in the message',
+    description:
+      'The composer holds the two documents as files, each "Saved to this chat": the server read them from iFinder with the user\'s rights.'
+  });
+
+  // 26 · The search itself, as one file.
+  await d.step(26, 'Or attach the search itself: one file with its best documents');
+  const again = await openChatAttach(page, d);
+  await d.click(again.row);
+  const searchBox = again.dialog.getByRole('searchbox', { name: ENGLISH.search });
+  await d.type(searchBox, QUERY);
+  await d.click(again.dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultRow(again.dialog, CHAT_CHOSEN[0].title)).toHaveCount(1);
+  await d.click(again.dialog.getByRole('button', { name: 'Attach this search' }).first());
+  await expect(
+    again.dialog.getByRole('heading', { name: 'This search, as it finds documents now' })
+  ).toBeVisible();
+  const name = again.dialog.getByRole('textbox', { name: 'File name' });
+  await name.fill('');
+  await d.type(name, CHAT_SEARCH_NAME);
+  const attach = again.dialog
+    .getByRole('button', { name: 'Attach this search', exact: true })
+    .last();
+  await d.point(attach, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '37-chat-search-review',
+    title: 'Attaching a search to a chat',
+    description: `The search for "${QUERY}" reviewed for the chat: how many documents the chat gets, the file name "${CHAT_SEARCH_NAME}" and "Attach this search".`
+  });
+  await d.click(attach);
+  await expect(again.dialog).toBeHidden();
+  await expect(attachedCount(page, 3)).toBeVisible();
+  await expect(
+    page.getByText(`${CHAT_SEARCH_NAME}.txt`, { exact: true }).filter({ visible: true })
+  ).toBeVisible();
+  await d.pause();
+  await d.shot({
+    slug: '38-chat-composer-search',
+    title: 'A search in the message',
+    description: `The composer holds the two documents and "${CHAT_SEARCH_NAME}.txt": the server ran the search with the user's rights and kept the text of its best documents as one file.`
+  });
+}
+
 test.describe('walkthrough of the iFinder project browser', () => {
   // Each test seeds and removes its own project: one that fails does not stop the others.
   test.beforeEach(async () => {
@@ -1106,6 +1253,77 @@ test.describe('walkthrough of the iFinder project browser', () => {
     }
   });
 
+  test('screens: attach iFinder documents and a search to a chat (desktop)', async ({
+    browser
+  }) => {
+    const { context, page } = await openAs(browser, ADA);
+    try {
+      await attachInChat(page, new ScreensDirector(page));
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('screens for testers: the chat in German and at phone width', async ({ browser }) => {
+    {
+      const look = { theme: 'light', language: 'de' };
+      const { context, page } = await openAs(browser, ADA, { language: 'de' });
+      try {
+        const d = new ScreensDirector(page, look);
+        await d.step(25);
+        const labels = chatGermanLabels();
+        await page.goto(CHAT_APP);
+        const { row, dialog } = await openChatAttach(page, d, labels);
+        await row.click();
+        const box = dialog.getByRole('searchbox', { name: labels.search });
+        await box.fill(QUERY);
+        await box.press('Enter');
+        await selectRows(dialog, CHAT_CHOSEN);
+        await dialog.getByRole('button', { name: labels.review(2) }).click();
+        await expect(dialog.getByRole('heading', { name: labels.heading(2) })).toBeVisible();
+        await expect(
+          dialog.getByRole('button', { name: labels.submit(2), exact: true })
+        ).toBeVisible();
+        await d.pause();
+        await d.shot({
+          slug: '39-chat-review-german',
+          title: 'Reviewing documents for a chat, in German',
+          description: `The chat's review in German: "${labels.heading(2)}", "${labels.submit(2)}" and the hint that each document goes with the next message.`
+        });
+      } finally {
+        await context.close();
+      }
+    }
+    {
+      const { context, page } = await openAs(browser, ADA, {
+        viewport: PHONE,
+        isMobile: true,
+        hasTouch: true
+      });
+      try {
+        const d = new ScreensDirector(page);
+        await d.step(24);
+        await page.goto(CHAT_APP);
+        const { row, dialog } = await openChatAttach(page, d);
+        await row.click();
+        const box = dialog.getByRole('searchbox', { name: ENGLISH.search });
+        await box.fill(QUERY);
+        await box.press('Enter');
+        await selectRows(dialog, CHAT_CHOSEN);
+        await expect(dialog.getByRole('button', { name: CHAT_ENGLISH.review(2) })).toBeVisible();
+        await d.pause();
+        await d.shot({
+          slug: '40-chat-phone-selection',
+          title: 'The iFinder browser over a chat at phone width',
+          description:
+            'At 390 px the dialog fills the screen; two documents are selected and the footer reads "Review and attach (2)".'
+        });
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
   test('video: add documents from iFinder (steps 1–8)', async ({ browser }, testInfo) => {
     const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
     const d = new VideoDirector(page, startedAt);
@@ -1188,6 +1406,25 @@ test.describe('walkthrough of the iFinder project browser', () => {
     }
     await saveRecording(page.video(), 'ifinder-browser-folders', d, 'Browse iFinder by folder');
   });
+
+  // A short clip of its own, as the Undo clip.
+  test('video: attach from iFinder in a chat (steps 23–26)', async ({ browser }, testInfo) => {
+    const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
+    const d = new VideoDirector(page, startedAt);
+    try {
+      await attachInChat(page, d);
+      await d.pause(2500);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+    await saveRecording(
+      page.video(),
+      'ifinder-browser-chat',
+      d,
+      'Attach iFinder documents and a search to a chat'
+    );
+  });
 });
 
 /** The labels the tester screens click, in English. */
@@ -1207,6 +1444,34 @@ function germanLabels() {
     review: count => fill(GERMAN.ifinderBrowser.selection.review, count),
     heading: count =>
       fill(GERMAN.ifinderBrowser.review[count === 1 ? 'heading_one' : 'heading_other'], count)
+  };
+}
+
+/** The chat's labels the screens click, in English. */
+const CHAT_ENGLISH = {
+  commands: 'Commands',
+  menu: 'iFinder documents…',
+  title: 'Attach from iFinder',
+  search: ENGLISH.search,
+  review: count => `Review and attach (${count})`
+};
+
+/** The chat's labels in German, from `shared/i18n/de.json`. */
+function chatGermanLabels() {
+  const fill = (text, count) => text.replace('{{count}}', String(count));
+  const browser = GERMAN.ifinderBrowser;
+  return {
+    commands: GERMAN.commandMenu.label,
+    menu: browser.chatAttach.menu,
+    title: browser.chatAttach.title,
+    search: browser.query.label,
+    review: count => fill(browser.chat.selection.review, count),
+    heading: count => fill(browser.review[count === 1 ? 'heading_one' : 'heading_other'], count),
+    submit: count =>
+      fill(
+        browser.chat.review[count === 1 ? 'submitDocuments_one' : 'submitDocuments_other'],
+        count
+      )
   };
 }
 
