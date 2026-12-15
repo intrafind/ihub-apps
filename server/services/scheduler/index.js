@@ -20,12 +20,14 @@ import { WorkflowTriggerSource } from './workflowTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
+import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
 
 let initialized = false;
 let unregisterAnswer = null;
 let expiredListener = null;
+let unwatchEvents = null;
 
 /**
  * Start the scheduler in this process. Idempotent.
@@ -52,6 +54,15 @@ export function initScheduler() {
   const followUps = new FollowUpSource({ poke: () => scheduler.poke() });
   setFollowUpSource(followUps);
   scheduler.registerSource(followUps);
+  // Follow-ups scheduled on another worker reach the source that holds the lock.
+  unwatchEvents = onEventWritten(written => {
+    followUps.noteWritten(written).catch(error =>
+      logger.warn('A follow-up written elsewhere could not be looked at', {
+        component: COMPONENT,
+        error: error.code || error.message
+      })
+    );
+  });
 
   // An approval of a scheduled run is answered on whichever worker got the
   // request (the run page, the chat, the generic answer endpoint): apply it
@@ -84,6 +95,8 @@ export function stopScheduler() {
   if (expiredListener) interactionService.off?.('expired', expiredListener);
   unregisterAnswer = null;
   expiredListener = null;
+  unwatchEvents?.();
+  unwatchEvents = null;
   setFollowUpSource(null);
   resetScheduler();
 }

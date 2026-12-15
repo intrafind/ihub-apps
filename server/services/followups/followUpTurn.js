@@ -25,6 +25,7 @@
  * @module services/followups/followUpTurn
  */
 import logger from '../../utils/logger.js';
+import { recordChatEvent } from '../../telemetry/metrics.js';
 import runLog from '../loop/RunLog.js';
 import { hasChatClient } from '../../sse.js';
 import { abortReason } from '../chat/abortCause.js';
@@ -194,6 +195,8 @@ export async function executeFollowUpJob({ head, principal, signal, resume = nul
     // One run per event: the first job to create the start mark runs it.
     const start = await queue.mark(event, 'start', { runId });
     if (start.mark?.runId !== runId) {
+      // The chat claim is the running attempt's now: leave it to that job.
+      released = true;
       return { state: 'cancelled', code: FOLLOWUP_TURN_CODES.STARTED_ELSEWHERE };
     }
     await queue.markDone(claim, { runId });
@@ -279,7 +282,11 @@ export async function followUpJobEnded(head, { code }) {
     // A run that started ended through its host: its answer says how.
     const start = await queue.readMark(found.event, 'start');
     if (!start) {
-      await queue.markEndedAs(found.claim, /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED');
+      const ended = await queue.markEndedAs(
+        found.claim,
+        /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED'
+      );
+      if (ended) recordChatEvent(FOLLOWUP_EVENT_TYPE, 'cancel');
     }
     await getChatRunClaims().end(chatId, head.runId, {
       reason: 'job-final',

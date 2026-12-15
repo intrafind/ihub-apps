@@ -225,6 +225,8 @@ describe('one run per follow-up', () => {
   it('a job whose run does not hold the start mark runs nothing', async () => {
     const event = await followUp();
     const first = followUpRunId(event.id, 2, 1);
+    // The event's chat claim names the attempt that runs.
+    await claims.claim({ chatId: event.chatId, runId: first, ownerId: 'ada', eventKey: event.key });
     await queue.claim(event, { outcome: 'fire', runId: first, by: 'system:followups' });
     await queue.mark(event, 'start', { runId: first });
     const outcome = await executeFollowUpJob({
@@ -236,6 +238,8 @@ describe('one run per follow-up', () => {
       signal: new AbortController().signal
     });
     assert.deepEqual(outcome, { state: 'cancelled', code: FOLLOWUP_TURN_CODES.STARTED_ELSEWHERE });
+    // The losing job leaves the chat to the run that holds it.
+    assert.equal((await claims.state(event.chatId)).busy, true);
   });
 
   it('a job of a cancelled follow-up runs nothing', async () => {
