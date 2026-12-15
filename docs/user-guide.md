@@ -20,6 +20,15 @@ message you are also asked once to confirm a short notice about using AI. The sa
 web app, Teams, the Outlook add-in, the browser extension and Nextcloud; you can read it again later, in the
 Outlook and extension panes under the menu entry **AI-use notice**.
 
+### Changing your password
+
+If you sign in with a local account and your administrator allows it, you can change your password
+yourself. Open the user menu and choose **Change password**. Enter your current password, then the
+new one twice. The new password needs at least 6 characters. You stay signed in on this device and
+are signed out on all other devices. If you enter a wrong current password too often, your account
+is locked for a while, as with a wrong password at sign-in. Accounts from single sign-on or LDAP
+change their password where the organization manages it.
+
 ## The start page
 
 After signing in you land on the start page.

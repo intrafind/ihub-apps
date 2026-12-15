@@ -1,5 +1,18 @@
 # Features — Unreleased
 
+## Make a Skill Available in All Apps
+
+**For:** admins · **Available:** with skills switched on
+
+You can now add a skill to every app at once, instead of listing it in each app. Open the skill in
+**Admin → Skills**, go to **Configuration** and check **Available in all apps**.
+
+- Every app that has skills switched on offers the skill, also apps added later.
+- Apps with skills switched off do not get it.
+- The skill's group access still decides who can use it.
+
+**Learn more:** [Skills → Admin](../../skills.md#admin)
+
 ## Chats Delegate Work to Sub-Agents (Preview)
 
 **For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**
@@ -341,6 +354,21 @@ when it is collapsed.
 
 **Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
 
+## Authentication: local users can change their own password
+
+**For:** admins · **Available:** off by default
+
+Users with a local account can now change their password themselves, so they no longer need an
+admin for it. Turn on **Users can change their own password** under **Admin → Authentication →
+Local Authentication** (`localAuth.allowPasswordChange`). Users who signed in with a local account
+then find **Change password** in the user menu.
+
+- Users must enter their current password. Wrong entries count towards the account lockout.
+- After a change, the user stays signed in on that device and is signed out on all other devices.
+- Accounts from single sign-on, LDAP, Windows or proxy sign-in are not affected.
+
+**Learn more:** [Local authentication](../../platform.md#localauth)
+
 ## Deployment: switch features on or off with environment variables
 
 **For:** operators · **Available:** on by default
@@ -388,3 +416,16 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
+
+## Server: HTTPS with a PFX certificate file
+
+**For:** operators · **Available:** off by default
+
+iHub can now serve HTTPS straight from a PFX file (`.pfx` / `.p12`), the format Windows uses to
+export certificates. You no longer need OpenSSL to convert it to PEM files first.
+
+- Set `SSL_PFX` to the path of the file and, if it has one, `SSL_PFX_PASSPHRASE`.
+- Existing PEM setups keep working. If you set both, iHub uses the PEM files and logs a warning.
+- `SSL_CA` works with a PFX file too.
+
+**Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)

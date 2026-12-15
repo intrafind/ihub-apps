@@ -261,6 +261,15 @@ describe('authenticateUpgrade', () => {
 
       expect(await authenticateUpgrade(cookieFor('u_ws_2'), anonAllowed)).toBeNull();
     });
+
+    test('is refused once a password change ended the session', async () => {
+      // The token carries no generation (0); the record moved on to 1.
+      setUsers({
+        u_ws_3: { id: 'u_ws_3', active: true, authMethods: ['local'], sessionGeneration: 1 }
+      });
+
+      expect(await authenticateUpgrade(cookieFor('u_ws_3'), anonDenied)).toBeNull();
+    });
   });
 });
 
