@@ -52,7 +52,9 @@ export const ENGINE_V2 = 'v2';
 /** The `schemaVersion` of a workflow this engine runs. */
 export const SCHEMA_VERSION_V2 = 2;
 
-/** Statuses after which an execution does not change any more. */
+/** How long to wait before each new try of a loop whose stored state could not be read. */
+const READ_RETRY_DELAYS_MS = [1000, 5000, 30000];
+
 const TERMINAL = new Set([
   WorkflowStatus.COMPLETED,
   WorkflowStatus.FAILED,
@@ -188,6 +190,8 @@ export class WorkflowEngineV2 {
    * @param {(kind: string) => Function|null} [options.executorFor] - The executor of a step kind.
    * @param {Function} [options.evidence] - Records the evidence of an ended run
    *   (default `recordRunEvidence`).
+   * @param {number[]} [options.readRetryDelaysMs] - Waits before each new try of a loop whose
+   *   stored state could not be read.
    */
   constructor(options = {}) {
     this.stateManager = options.stateManager || getStateManager();
@@ -201,6 +205,9 @@ export class WorkflowEngineV2 {
     this.evidence = options.evidence || defaultEvidence;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
+    this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
+    /** Tries of a loop whose stored state could not be read, by execution id. @type {Map<string, number>} */
+    this.readRetries = new Map();
   }
 
   /**
@@ -468,6 +475,9 @@ export class WorkflowEngineV2 {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
+    // Checked with no await before the write: an execution that ended
+    // meanwhile keeps its end.
+    if (!this._openInMemory(executionId)) return this.stateManager.get(executionId);
 
     const completedAt = new Date().toISOString();
     await this.stateManager.update(executionId, {
@@ -562,7 +572,16 @@ export class WorkflowEngineV2 {
       // Never write an execution back that was removed meanwhile (a user
       // deletion) or ended elsewhere: the stored state decides, not the copy
       // in memory. Fencing by the holder of the run's job replaces this (PR 60).
-      if (!(await this._stillStoredAndOpen(executionId))) return;
+      // A storage that cannot be read decides nothing: try again later.
+      let open;
+      try {
+        open = await this._stillStoredAndOpen(executionId);
+      } catch (error) {
+        this._retryRun(executionId, error);
+        return;
+      }
+      this.readRetries.delete(executionId);
+      if (!open) return;
 
       let record;
       try {
@@ -705,6 +724,9 @@ export class WorkflowEngineV2 {
    * @private
    */
   async _fail(executionId, state, step, error) {
+    // Checked with no await before the write: a cancel that came meanwhile
+    // keeps its end.
+    if (!this._openInMemory(executionId)) return;
     const stepError = stepErrorOf(error);
     const language = state?.data?.language || 'en';
     const updates = {
@@ -756,6 +778,9 @@ export class WorkflowEngineV2 {
    * @private
    */
   async _complete(executionId, record, state) {
+    // Checked with no await before the write: a cancel that came meanwhile
+    // keeps its end.
+    if (!this._openInMemory(executionId)) return;
     const scope = scopeOf(record.definition, state);
     const results = {};
     for (const [name, reference] of Object.entries(record.definition.results || {})) {
@@ -862,8 +887,45 @@ export class WorkflowEngineV2 {
   async _stillStoredAndOpen(executionId) {
     const repository = this.stateManager.repository;
     if (!repository?.read) return true;
-    const stored = await repository.read(executionId);
+    const stored = await repository.read(executionId, { strict: true });
     return Boolean(stored) && !TERMINAL.has(stored.status);
+  }
+
+  /**
+   * Whether the state in memory of an execution has not ended. Read with no
+   * await before a terminal write, so a completion and a cancel cannot both
+   * write their end.
+   * @private
+   */
+  _openInMemory(executionId) {
+    const cached = this.stateManager.activeStates?.get?.(executionId);
+    return !cached || !TERMINAL.has(cached.status);
+  }
+
+  /**
+   * The stored state could not be read: run the loop again a little later, a
+   * few times, rather than leave the execution running for good.
+   * @private
+   */
+  _retryRun(executionId, error) {
+    const attempt = this.readRetries.get(executionId) ?? 0;
+    if (attempt >= this.readRetryDelaysMs.length) {
+      this.readRetries.delete(executionId);
+      logger.error('Workflow execution on the new engine stopped: storage unreadable', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+      return;
+    }
+    this.readRetries.set(executionId, attempt + 1);
+    logger.warn('Storage unreadable in a workflow execution; trying again', {
+      component: COMPONENT,
+      executionId,
+      attempt: attempt + 1
+    });
+    const timer = setTimeout(() => this._schedule(executionId), this.readRetryDelaysMs[attempt]);
+    timer.unref?.();
   }
 
   /** Append an event to the execution's run on the ledger. Never throws. @private */
