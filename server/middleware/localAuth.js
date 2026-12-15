@@ -258,7 +258,7 @@ export async function changeOwnPassword(userId, currentPassword, newPassword, lo
   const user = Object.hasOwn(users, userId) ? users[userId] : undefined;
   // Only an active local account with a password of its own: an OIDC or LDAP
   // user recorded in users.json has none to change here.
-  if (!user || !user.passwordHash || user.active === false) {
+  if (!user?.passwordHash || user.active === false) {
     throw new ServiceError('FORBIDDEN', 'This account has no password that can be changed here');
   }
 
