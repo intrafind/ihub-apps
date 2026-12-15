@@ -212,6 +212,18 @@ describe('POST /api/auth/user/_change-password', () => {
     expect((await login(`  ${NEW_PASSWORD}  `)).status).toBe(200);
   });
 
+  test('measures the length as the sign-in does: before control characters are removed', async () => {
+    // Without them it is 8 characters long, but the sign-in refuses it as typed.
+    const cookie = sessionCookie(await login(OLD_PASSWORD));
+    const res = await change(cookie, {
+      currentPassword: OLD_PASSWORD,
+      newPassword: `abcdefgh${'\u0001'.repeat(1017)}`
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PASSWORD_TOO_LONG');
+    expect((await readUser()).sessionGeneration).toBeUndefined();
+  });
+
   test('refuses a new password of spaces only', async () => {
     const cookie = sessionCookie(await login(OLD_PASSWORD));
     const res = await change(cookie, { currentPassword: OLD_PASSWORD, newPassword: ' '.repeat(8) });
