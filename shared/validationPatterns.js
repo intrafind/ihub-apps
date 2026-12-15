@@ -21,6 +21,9 @@ export const APP_ID_MAX_LENGTH = 50;
  */
 export const MODEL_ID_PATTERN = /^[a-z0-9._-]+$/;
 
+/** Prompt ID validation: the same rule as a model ID. */
+export const PROMPT_ID_PATTERN = /^[a-z0-9._-]+$/;
+
 /**
  * Names no ID may have, whatever its kind: used as a key they reach the
  * prototype chain of an object instead of an entry. The server's
