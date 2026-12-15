@@ -31,6 +31,7 @@ import { RunSummaryRepository } from '../services/runtime/RunSummaryRepository.j
 import { sweepWorkflowStates } from '../services/workflow/workflowRetention.js';
 import { sweepOrphanedExecutions } from '../services/workflow/orphanSweeper.js';
 import { resumeInterruptedRuns } from '../services/workflow/resumeManager.js';
+import { createBootResume } from '../services/workflow/bootResume.js';
 import {
   ENGINE_V2,
   WorkflowEngineV2,
@@ -220,6 +221,7 @@ describe('the empty new engine', () => {
       assert.equal('_workflowDefinition' in started.data, false);
       assert.equal('_chatId' in started.data, false);
       assert.equal(started.data._workflow.startedBy, OWNER);
+      assert.deepEqual(started.data._workflow.name, V2_WORKFLOW.name, 'the page heading');
       assert.deepEqual(
         events.map(e => e.event),
         ['workflow.start']
@@ -245,10 +247,20 @@ describe('the empty new engine', () => {
     });
   });
 
-  it('refuses a legacy workflow and an unsafe execution id', async () => {
+  it('refuses a legacy workflow, a file it cannot run and an unsafe execution id', async () => {
     await withStore(async ({ stateManager }) => {
       const engine = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
       await assert.rejects(engine.start(LEGACY_WORKFLOW), { code: 'WORKFLOW_ENGINE_MISMATCH' });
+      // A version 2 file that skipped the save: nodes, or steps this engine cannot run yet.
+      for (const extra of [
+        { nodes: LEGACY_WORKFLOW.nodes },
+        { edges: [] },
+        { steps: [{ id: 'start', kind: 'start' }] }
+      ]) {
+        await assert.rejects(engine.start({ ...V2_WORKFLOW, ...extra }), {
+          code: 'WORKFLOW_FORMAT_UNSUPPORTED'
+        });
+      }
       await assert.rejects(engine.start(V2_WORKFLOW, {}, { executionId: '../x' }), {
         code: 'INVALID_EXECUTION_ID'
       });
@@ -426,34 +438,43 @@ describe('executions of both engines coexist', () => {
         }),
         { ownerId: OWNER }
       );
+      await repository.write(
+        'wf-exec-replaced',
+        legacyState('wf-exec-replaced', WorkflowStatus.RUNNING, { workflowId: 'replaced' }),
+        { ownerId: OWNER }
+      );
       const resumedOnLegacy = [];
       const legacy = {
         getState: id => stateManager.get(id),
         resumeFromCheckpoint: async (_definition, id) => resumedOnLegacy.push(id)
       };
       const v2 = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
-      // As `startup/worker.js` wires it.
-      const resumingEngine = {
-        resumeFromCheckpoint: async (definition, id, options) =>
-          engineForState(await legacy.getState(id), { legacy, v2 }).resumeFromCheckpoint(
-            definition,
-            id,
-            options
-          )
-      };
+      // As `startup/worker.js` wires it. The file of `replaced` became a
+      // version 2 workflow while its legacy run was interrupted.
+      const files = [LEGACY_WORKFLOW, { ...V2_WORKFLOW, id: 'replaced' }];
+      let fileReads = 0;
+      const { resolveDefinition, resumingEngine } = createBootResume({
+        legacy,
+        v2,
+        loadWorkflows: async () => {
+          fileReads += 1;
+          return files;
+        }
+      });
       const result = await resumeInterruptedRuns({
         engine: resumingEngine,
-        resolveDefinition: async state =>
-          isV2State(state)
-            ? { definition: { id: state.workflowId, schemaVersion: 2 } }
-            : { definition: LEGACY_WORKFLOW },
+        resolveDefinition,
         requireSchedulerOwner: false,
         repository,
         heldByAnotherWorker: () => false
       });
       assert.deepEqual([...result.resumed].sort(), ['wf-exec-new', 'wf-exec-old']);
+      assert.deepEqual(result.skipped, ['wf-exec-replaced'], 'a replaced file is not resumed');
       assert.deepEqual(resumedOnLegacy, ['wf-exec-old']);
       assert.equal((await repository.read('wf-exec-new')).status, WorkflowStatus.COMPLETED);
+      assert.equal(fileReads, 2, 'only the legacy runs read the file');
+      const marker = await resolveDefinition(await stateManager.get('wf-exec-new'));
+      assert.deepEqual(marker.definition, { id: V2_WORKFLOW.id, schemaVersion: 2 });
     });
   });
 });

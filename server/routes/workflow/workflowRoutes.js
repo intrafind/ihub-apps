@@ -937,7 +937,11 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
       } catch (error) {
         // Handle specific workflow errors
-        if (error.code === 'WORKFLOW_CYCLE_DETECTED' || error.code === 'WORKFLOW_NO_START_NODE') {
+        if (
+          error.code === 'WORKFLOW_CYCLE_DETECTED' ||
+          error.code === 'WORKFLOW_NO_START_NODE' ||
+          error.code === 'WORKFLOW_FORMAT_UNSUPPORTED'
+        ) {
           throw new ServiceError('BAD_REQUEST', error.message, { cause: error });
         }
         throw error;
@@ -1000,7 +1004,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const pendingCheckpoint = state.data?.pendingCheckpoint || null;
 
       // Get workflow name if available
-      const workflowName = state.data?._workflowDefinition?.name || null;
+      // A version 2 run keeps no definition in its data, only the workflow's name.
+      const workflowName =
+        state.data?._workflowDefinition?.name || state.data?._workflow?.name || null;
 
       // Return state with reconnection info
       res.json({
