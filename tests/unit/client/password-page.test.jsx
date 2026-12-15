@@ -87,6 +87,19 @@ test('does not send when the repeated password differs', () => {
   expect(mockChange).not.toHaveBeenCalled();
 });
 
+test('marks the field an error is about, and clears the error when it is edited', () => {
+  render(<PasswordPage />);
+  fill('old-password', 'new-password', 'other-password');
+  const repeat = screen.getByLabelText('Repeat new password');
+  expect(repeat).toHaveAttribute('aria-invalid', 'true');
+  expect(repeat).toHaveAccessibleDescription('The two new passwords are not the same.');
+  expect(screen.getByLabelText('New password')).not.toHaveAttribute('aria-invalid');
+
+  fireEvent.change(repeat, { target: { value: 'new-password' } });
+  expect(screen.queryByTestId('password-change-error')).not.toBeInTheDocument();
+  expect(repeat).not.toHaveAttribute('aria-invalid');
+});
+
 test('shows a wrong current password by its code', async () => {
   mockChange.mockRejectedValue({
     response: { status: 400, data: { code: 'CURRENT_PASSWORD_INVALID', detail: 'x' } }
@@ -98,6 +111,7 @@ test('shows a wrong current password by its code', async () => {
       'The current password is not correct.'
     )
   );
+  expect(screen.getByLabelText('Current password')).toHaveAttribute('aria-invalid', 'true');
 });
 
 test('offers no form when the user may not change their password', () => {

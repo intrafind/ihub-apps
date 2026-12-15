@@ -43,7 +43,13 @@ import {
   settleLoginAttempt
 } from '../utils/loginLockout.js';
 import { pickRequestLanguage, productName, resolveUiText } from '../utils/uiTextRefs.js';
-import { isEmbedAuthEnabled, serializeClearEmbedSessionCookie } from '../utils/embedAuth.js';
+import {
+  EMBED_SESSION_COOKIE,
+  isEmbedAuthEnabled,
+  isSameOriginRequest,
+  serializeClearEmbedSessionCookie,
+  serializeEmbedSessionCookie
+} from '../utils/embedAuth.js';
 
 /**
  * Reduce a client-supplied `returnUrl` to a same-origin path (with query and
@@ -135,6 +141,43 @@ function sanitizeAuthInput(value, fieldName, maxLength = 255) {
  * @param {{code?: string, details?: object}} [options] - A registry `code` other than the status default, `details`
  * @returns {ServiceError}
  */
+/**
+ * A password as the sign-in will see it when it is typed again: trimmed and
+ * without control characters (`sanitizeAuthInput`). A value that is not a
+ * string is passed on for the caller to refuse.
+ *
+ * @param {*} value - The password from the request body
+ * @returns {*} The normalized password, `''` when nothing is left
+ */
+function asSignInPassword(value) {
+  if (typeof value !== 'string') return value;
+  return sanitizeAuthInput(value, 'Password', Number.MAX_SAFE_INTEGER) ?? '';
+}
+
+/**
+ * Refuses a password change that another site's page sent with the user's
+ * cookie: a stream of wrong current passwords would lock the account.
+ */
+function changePasswordOriginGuard(req, _res, next) {
+  const origin = req.get('origin');
+  const site = String(req.get('sec-fetch-site') ?? '')
+    .trim()
+    .toLowerCase();
+  const foreign = origin
+    ? !isSameOriginRequest(req)
+    : site === 'cross-site' || site === 'same-site';
+  if (!foreign) return next();
+  logAudit({
+    req,
+    action: 'update',
+    resource: 'auth',
+    resourceId: req.user?.id,
+    result: 'failure',
+    summary: 'Password change refused: request from another origin'
+  });
+  throw new ServiceError('FORBIDDEN', 'Requests from another origin are not allowed');
+}
+
 function refusal(status, message, { code, details } = {}) {
   return new ServiceError(code ?? codeOfStatus(status), message, { status, details });
 }
@@ -681,60 +724,75 @@ export default function registerAuthRoutes(app) {
    *       429:
    *         description: Locked after too many wrong passwords
    */
-  app.post(buildServerPath('/api/auth/user/_change-password'), async (req, res) => {
-    if (!req.user || req.user.id === 'anonymous') {
-      throw new ServiceError('AUTH_REQUIRED', 'Authentication required');
-    }
-    const platform = configCache.getPlatform() || {};
-    const localAuthConfig = platform.localAuth || {};
-    if (!isPasswordChangeAllowed(localAuthConfig) || req.user.authMode !== 'local') {
-      throw new ServiceError(
-        'PASSWORD_CHANGE_DISABLED',
-        'Changing your password is not enabled for this account'
-      );
-    }
-
-    const { currentPassword, newPassword } = req.body || {};
-    try {
-      await changeOwnPassword(req.user.id, currentPassword, newPassword, localAuthConfig);
-    } catch (error) {
-      const locked = error instanceof LoginLockedError;
-      const wrongPassword =
-        error instanceof ServiceError && error.code === 'CURRENT_PASSWORD_INVALID';
-      if (locked || wrongPassword) {
-        recordAuthEvent('local', 'password_change_failure');
-        logAudit({
-          req,
-          action: 'update',
-          resource: 'auth',
-          resourceId: req.user.id,
-          result: 'failure',
-          summary: locked
-            ? 'Password change refused: too many failed attempts'
-            : 'Password change failed: wrong current password',
-          source: 'web'
-        });
+  app.post(
+    buildServerPath('/api/auth/user/_change-password'),
+    changePasswordOriginGuard,
+    async (req, res) => {
+      if (!req.user || req.user.id === 'anonymous') {
+        throw new ServiceError('AUTH_REQUIRED', 'Authentication required');
       }
-      if (locked) throw lockedRefusal(error.retryAfterSeconds);
-      throw error;
+      const platform = configCache.getPlatform() || {};
+      const localAuthConfig = platform.localAuth || {};
+      if (!isPasswordChangeAllowed(localAuthConfig) || req.user.authMode !== 'local') {
+        throw new ServiceError(
+          'PASSWORD_CHANGE_DISABLED',
+          'Changing your password is not enabled for this account'
+        );
+      }
+
+      const { currentPassword, newPassword } = req.body || {};
+      try {
+        // Stored as the sign-in will compare it: a space at either end would
+        // otherwise make the new password one that can never be typed in.
+        await changeOwnPassword(
+          req.user.id,
+          asSignInPassword(currentPassword),
+          asSignInPassword(newPassword),
+          localAuthConfig
+        );
+      } catch (error) {
+        const locked = error instanceof LoginLockedError;
+        const wrongPassword =
+          error instanceof ServiceError && error.code === 'CURRENT_PASSWORD_INVALID';
+        if (locked || wrongPassword) {
+          recordAuthEvent('local', 'password_change_failure');
+          logAudit({
+            req,
+            action: 'update',
+            resource: 'auth',
+            resourceId: req.user.id,
+            result: 'failure',
+            summary: locked
+              ? 'Password change refused: too many failed attempts'
+              : 'Password change failed: wrong current password',
+            source: 'web'
+          });
+        }
+        if (locked) throw lockedRefusal(error.retryAfterSeconds);
+        throw error;
+      }
+
+      recordAuthEvent('local', 'password_change');
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'auth',
+        resourceId: req.user.id,
+        summary: 'Changed own password',
+        source: 'web'
+      });
+      logger.info('Local user changed their password', { component: 'Auth' });
+
+      // The change ended every older session, this one included: carry on with a new one.
+      const session = await renewLocalSession(req.user.id, localAuthConfig);
+      setAuthCookie(req, res, session.token, session.expiresIn);
+      // In a framed iHub the framed-session cookie is read first; it ended too.
+      if (req.cookies?.[EMBED_SESSION_COOKIE] && isSameOriginRequest(req)) {
+        res.append('Set-Cookie', serializeEmbedSessionCookie(session.token, session.expiresIn));
+      }
+      res.status(204).end();
     }
-
-    recordAuthEvent('local', 'password_change');
-    logAudit({
-      req,
-      action: 'update',
-      resource: 'auth',
-      resourceId: req.user.id,
-      summary: 'Changed own password',
-      source: 'web'
-    });
-    logger.info('Local user changed their password', { component: 'Auth' });
-
-    // The change ended every older session, this one included: carry on with a new one.
-    const session = await renewLocalSession(req.user.id, localAuthConfig);
-    setAuthCookie(req, res, session.token, session.expiresIn);
-    res.status(204).end();
-  });
+  );
 
   /**
    * Logout (clear cookies and track logout)

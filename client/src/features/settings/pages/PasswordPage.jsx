@@ -15,7 +15,15 @@ const MIN_PASSWORD_LENGTH = 6;
 const INPUT_CLASS =
   'block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-indigo-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
 
-function PasswordField({ id, label, value, onChange, autoComplete, describedBy }) {
+/** Which field a server error code is about, so the field can say it is invalid. */
+const FIELD_OF_CODE = {
+  CURRENT_PASSWORD_INVALID: 'current',
+  PASSWORD_TOO_SHORT: 'new',
+  PASSWORD_TOO_LONG: 'new',
+  PASSWORD_UNCHANGED: 'new'
+};
+
+function PasswordField({ id, label, value, onChange, autoComplete, describedBy, invalid }) {
   return (
     <div>
       <label
@@ -31,7 +39,8 @@ function PasswordField({ id, label, value, onChange, autoComplete, describedBy }
         value={value}
         onChange={e => onChange(e.target.value)}
         autoComplete={autoComplete}
-        aria-describedby={describedBy}
+        aria-describedby={describedBy || undefined}
+        aria-invalid={invalid || undefined}
         className={INPUT_CLASS}
       />
     </div>
@@ -44,7 +53,8 @@ function PasswordField({ id, label, value, onChange, autoComplete, describedBy }
  * Authentication). The change signs the user out everywhere else.
  *
  * The outcome is shown under the form and said to screen readers through the
- * page's one live region (`useAnnounce`).
+ * page's one live region (`useAnnounce`). An error about one field marks that
+ * field invalid and is part of its description; editing a field clears it.
  */
 export default function PasswordPage() {
   const { t } = useTranslation();
@@ -55,15 +65,26 @@ export default function PasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
+  // { text, field }: field is 'current', 'new', 'confirm' or null (the whole form).
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
 
   const allowed = user?.canChangePassword === true;
 
-  const fail = text => {
-    setError(text);
+  const fail = (text, field = null) => {
+    setError({ text, field });
     announce(text);
   };
+
+  const edit = setValue => value => {
+    setValue(value);
+    setError(null);
+  };
+
+  const errorId = `${fieldId}-error`;
+  const fieldError = field => error !== null && error.field === field;
+  const describe = (field, ...ids) =>
+    [...ids, fieldError(field) ? errorId : null].filter(Boolean).join(' ');
 
   const handleSubmit = async event => {
     event.preventDefault();
@@ -74,12 +95,13 @@ export default function PasswordPage() {
           'apiErrors.PASSWORD_TOO_SHORT',
           'The new password must have at least {{minLength}} characters.',
           { minLength: MIN_PASSWORD_LENGTH }
-        )
+        ),
+        'new'
       );
       return;
     }
     if (newPassword !== confirmPassword) {
-      fail(t('passwordChange.mismatch', 'The two new passwords are not the same.'));
+      fail(t('passwordChange.mismatch', 'The two new passwords are not the same.'), 'confirm');
       return;
     }
     setSaving(true);
@@ -97,7 +119,10 @@ export default function PasswordPage() {
         )
       );
     } catch (err) {
-      fail(apiErrorMessage(err, t, t('passwordChange.failed', 'Could not change your password.')));
+      fail(
+        apiErrorMessage(err, t, t('passwordChange.failed', 'Could not change your password.')),
+        FIELD_OF_CODE[err?.response?.data?.code] ?? null
+      );
     } finally {
       setSaving(false);
     }
@@ -136,16 +161,19 @@ export default function PasswordPage() {
             id={`${fieldId}-current`}
             label={t('passwordChange.current', 'Current password')}
             value={currentPassword}
-            onChange={setCurrentPassword}
+            onChange={edit(setCurrentPassword)}
             autoComplete="current-password"
+            describedBy={describe('current')}
+            invalid={fieldError('current')}
           />
           <PasswordField
             id={`${fieldId}-new`}
             label={t('passwordChange.new', 'New password')}
             value={newPassword}
-            onChange={setNewPassword}
+            onChange={edit(setNewPassword)}
             autoComplete="new-password"
-            describedBy={`${fieldId}-hint`}
+            describedBy={describe('new', `${fieldId}-hint`)}
+            invalid={fieldError('new')}
           />
           <p id={`${fieldId}-hint`} className="-mt-2 text-xs text-gray-500 dark:text-gray-400">
             {t('passwordChange.hint', 'At least {{minLength}} characters.', {
@@ -156,17 +184,20 @@ export default function PasswordPage() {
             id={`${fieldId}-confirm`}
             label={t('passwordChange.confirm', 'Repeat new password')}
             value={confirmPassword}
-            onChange={setConfirmPassword}
+            onChange={edit(setConfirmPassword)}
             autoComplete="new-password"
+            describedBy={describe('confirm')}
+            invalid={fieldError('confirm')}
           />
 
           {error && (
             <div
+              id={errorId}
               className="flex items-start gap-2 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-300"
               data-testid="password-change-error"
             >
               <Icon name="exclamation-circle" size="sm" className="mt-0.5 flex-none" />
-              <span>{error}</span>
+              <span>{error.text}</span>
             </div>
           )}
           {done && (

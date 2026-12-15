@@ -278,6 +278,14 @@ export async function changeOwnPassword(userId, currentPassword, newPassword, lo
   if (!valid) {
     throw new ServiceError('CURRENT_PASSWORD_INVALID', 'The current password is not correct');
   }
+  // Equal in effect, not only in text: bcrypt reads the first 72 bytes, so a
+  // longer password that differs only after them would leave the old one valid.
+  if (await verifyPasswordWithUserId(newPassword, user.id, user.passwordHash)) {
+    throw new ServiceError(
+      'PASSWORD_UNCHANGED',
+      'The new password must differ from the current one'
+    );
+  }
 
   // Hashed before the write (slow); the salt is the user id.
   const newPasswordHash = await hashPasswordWithUserId(newPassword, user.id);

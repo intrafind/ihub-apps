@@ -188,6 +188,73 @@ describe('POST /api/auth/user/_change-password', () => {
     expect(res.body.code).toBe(code);
   });
 
+  test('stores the password as the sign-in compares it: without spaces at the ends', async () => {
+    const cookie = sessionCookie(await login(OLD_PASSWORD));
+    const res = await change(cookie, {
+      currentPassword: ` ${OLD_PASSWORD} `,
+      newPassword: `  ${NEW_PASSWORD}  `
+    });
+    expect(res.status).toBe(204);
+    expect((await login(NEW_PASSWORD)).status).toBe(200);
+    expect((await login(`  ${NEW_PASSWORD}  `)).status).toBe(200);
+  });
+
+  test('refuses a new password of spaces only', async () => {
+    const cookie = sessionCookie(await login(OLD_PASSWORD));
+    const res = await change(cookie, { currentPassword: OLD_PASSWORD, newPassword: ' '.repeat(8) });
+    expect(res.status).toBe(400);
+    expect((await readUser()).sessionGeneration).toBeUndefined();
+  });
+
+  test('refuses a new password that bcrypt cannot tell from the current one', async () => {
+    // bcrypt reads 72 bytes of "<id>:<password>": these two differ only after them.
+    const longPassword = 'a'.repeat(80);
+    const data = JSON.parse(await fs.readFile(platform.localAuth.usersFile, 'utf8'));
+    data.users[USER_ID].passwordHash = await bcrypt.hash(`${USER_ID}:${longPassword}`, 4);
+    await fs.writeFile(platform.localAuth.usersFile, JSON.stringify(data), 'utf8');
+
+    const cookie = sessionCookie(await login(longPassword));
+    const res = await change(cookie, {
+      currentPassword: longPassword,
+      newPassword: `${longPassword}b`
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('PASSWORD_UNCHANGED');
+  });
+
+  test('refuses a request from another site before it checks the password', async () => {
+    const cookie = sessionCookie(await login(OLD_PASSWORD));
+    const res = await change(cookie, { currentPassword: 'nope', newPassword: NEW_PASSWORD })
+      .set('Origin', 'https://other.example.com')
+      .set('Sec-Fetch-Site', 'same-site');
+    expect(res.status).toBe(403);
+    // Not counted as a wrong password: the account is not on its way to a lockout.
+    for (let i = 0; i < 3; i++) {
+      await change(cookie, { currentPassword: 'nope', newPassword: NEW_PASSWORD })
+        .set('Origin', 'https://other.example.com')
+        .set('Sec-Fetch-Site', 'same-site');
+    }
+    expect((await login(OLD_PASSWORD)).status).toBe(200);
+  });
+
+  test('renews the framed-session cookie of a framed iHub as well', async () => {
+    const token = sessionCookie(await login(OLD_PASSWORD)).split('=')[1];
+    const res = await change(`authToken=${token}; authTokenEmbed=${token}`, {
+      currentPassword: OLD_PASSWORD,
+      newPassword: NEW_PASSWORD
+    }).set('Sec-Fetch-Site', 'same-origin');
+    expect(res.status).toBe(204);
+    const embed = (res.headers['set-cookie'] || []).find(c => c.startsWith('authTokenEmbed='));
+    expect(embed).toBeTruthy();
+    expect(embed).toContain(sessionCookie(res).split('=')[1]);
+
+    const next = await request(app)
+      .get('/api/test/me')
+      .set('Cookie', `${sessionCookie(res)}; ${embed.split(';')[0]}`)
+      .set('Sec-Fetch-Site', 'same-origin');
+    expect(next.body.id).toBe(USER_ID);
+  });
+
   test('refuses with 403 while the setting is off', async () => {
     const cookie = sessionCookie(await login(OLD_PASSWORD));
     platform.localAuth.allowPasswordChange = false;
