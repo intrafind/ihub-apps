@@ -4727,6 +4727,7 @@
           "providers": []
         },
         "local": {
+          "allowPasswordChange": "boolean",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },
@@ -4763,6 +4764,7 @@
         "disabled": "boolean"
       },
       "user": {
+        "canChangePassword": "boolean",
         "email": "string",
         "groups": ["string"],
         "id": "string",

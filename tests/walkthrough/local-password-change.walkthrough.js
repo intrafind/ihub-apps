@@ -116,9 +116,7 @@ defineWalkthrough({
     // 4 · Changed: this session goes on, the others ended.
     await d.step(4, 'Change the password');
     await d.click(page.getByRole('button', { name: t('passwordChange.submit'), exact: true }));
-    await expect(
-      page.getByRole('status').filter({ hasText: t('passwordChange.done') })
-    ).toBeVisible();
+    await expect(page.getByTestId('password-change-done')).toBeVisible();
     // Still signed in here: the server set a new session cookie.
     const status = await page.request.get('/api/auth/status');
     expect((await status.json()).authenticated, 'still signed in').toBe(true);
