@@ -59,8 +59,9 @@ function mountEmbeddedApp(element) {
   const container = document.createElement('div');
   container.className = 'ihub-app-root';
   element.append(container);
-  // Hash routes: the page's path belongs to the host.
-  const unmount = mountApp(container, { router: 'hash' });
+  // Hash routes: the page's path belongs to the host. Dialogs and menus render
+  // into the element, where the package's scoped CSS applies.
+  const unmount = mountApp(container, { router: 'hash', portalContainer: element });
   return () => {
     unmount();
     container.remove();

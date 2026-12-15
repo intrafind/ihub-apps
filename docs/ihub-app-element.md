@@ -97,15 +97,23 @@ on the iHub server's own page first; the session then applies to the element too
   runtime.
 - The element renders into the light DOM (no Shadow DOM). Removing it unmounts the app; moving it
   keeps the app and its state.
+- **Styles stay inside the element.** The package build
+  (`client/vite-plugins/postcss-scope-to-element.js`) rewrites every CSS rule, Tailwind's base
+  styles included, so that it only matches inside `<ihub-app>`: `input` becomes
+  `input:where(ihub-app *)`, and the tokens on `:root` are defined on the element. `:where()` keeps
+  the specificity, so iHub looks the same and the host page keeps its own look. Dialogs, drawers and
+  menus render into the element too (`PortalContainerContext`); they use `position: fixed`, so they
+  still cover the whole viewport.
 
 ## Limits
 
-- **Styles are shared with the host page.** iHub's CSS (Tailwind's base styles included) applies to
-  the whole page, and iHub sets attributes on `<html>`: `lang`, `data-theme`, `data-look`,
-  `data-surface`. A host whose styles depend on those, or that styles plain elements, can look
-  different.
-- Dialogs of the app (the disclaimer, confirmations, the admin's dialogs) cover the whole host page,
-  not just the element.
+- iHub still sets attributes on `<html>`: `lang`, `data-theme`, `data-look`, `data-surface`. A host
+  whose own styles depend on those follows iHub's dark mode and look.
+- Not scoped: the theme stylesheet and the admin's custom CSS from the iHub server (mostly `--ih-*`
+  variables), and the fonts and animations (`@font-face`, `@keyframes`), which are global by nature.
+- Dialogs cover the whole host page unless an element of the host around `<ihub-app>` has a
+  `transform`, `filter` or `contain`, which confines them to that element, or a `z-index` that puts
+  host content on top of them.
 - One iHub server and one app per page.
 - A host's build includes all of iHub, about 500 chunks plus fonts and the voice-mode files; users
   download only what they use. In a Vite host's development server, add

@@ -11,6 +11,7 @@ import {
   sanitizeMermaidSvg
 } from '../utils/mermaidSecurity';
 import { writeClipboardText } from '../shared/utils/clipboard';
+import { usePortalContainer } from '../shared/contexts/PortalContainerContext';
 
 // Loaded together with Mermaid, only once a diagram is on the page.
 let svgPanZoom = null;
@@ -155,6 +156,9 @@ export function diagramHeight(svg, host) {
 }
 
 export const useMermaidRenderer = ({ t }) => {
+  // The fullscreen view renders where dialogs do: inside `<ihub-app>` in a
+  // host page, where the package's scoped CSS applies.
+  const portalContainer = usePortalContainer();
   useEffect(() => {
     let mermaid;
     let mermaidLoading = false;
@@ -1110,7 +1114,7 @@ export const useMermaidRenderer = ({ t }) => {
           const maxAttempts = 10;
 
           const tryFit = () => {
-            if (!document.body.contains(modal)) return;
+            if (!portalContainer.contains(modal)) return;
             if (fitDiagram()) {
               diagramContent.style.opacity = '1';
               diagramContent.classList.add('transition-transform', 'duration-200');
@@ -1183,7 +1187,7 @@ export const useMermaidRenderer = ({ t }) => {
         document.addEventListener('keydown', escapeHandler);
 
         const closeModal = () => {
-          if (document.body.contains(modal)) {
+          if (portalContainer.contains(modal)) {
             // Clean up event listeners
             document.removeEventListener('mousemove', mouseMoveHandler);
             document.removeEventListener('mouseup', mouseUpHandler);
@@ -1199,7 +1203,7 @@ export const useMermaidRenderer = ({ t }) => {
 
         modal.querySelector('.close-fullscreen').addEventListener('click', closeModal);
 
-        document.body.appendChild(modal);
+        portalContainer.appendChild(modal);
 
         // Position only once the modal is in the document and measurable.
         requestAnimationFrame(initializePosition);
@@ -1228,5 +1232,5 @@ export const useMermaidRenderer = ({ t }) => {
       document.removeEventListener('keydown', handleKeyPress);
       document.removeEventListener('click', handleMermaidInteraction);
     };
-  }, [t]);
+  }, [t, portalContainer]);
 };

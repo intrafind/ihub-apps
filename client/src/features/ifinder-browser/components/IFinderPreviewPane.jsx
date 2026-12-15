@@ -14,6 +14,7 @@ import { PRIMARY_TINT_CLASS, WARNING_TEXT_CLASS } from './toneClasses';
 import { InProjectBadge } from './IFinderResultRow';
 import { SegmentText } from './SnippetText';
 import { displayTitleOf, formatBytes, formatDate, snippetTextOf } from '../format';
+import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
 
 /** The i18n keys of the preview's metadata rows (picked, so the i18n test checks them). */
 export const PREVIEW_META_KEYS = Object.freeze({
@@ -76,7 +77,8 @@ export function openableLinkOf(hit) {
  *   rendered and no inline frame points at the content (C34).
  * - The passages (the hit's snippets) are toggle chips (`aria-pressed`); the
  *   chosen one is the passage the full preview jumps to.
- * - The full preview is portalled to `document.body`, so its `aria-modal`
+ * - The full preview is portalled to the portal container (`document.body`, or
+ *   `<ihub-app>` in a host page), so its `aria-modal`
  *   dialog does not sit inside the add dialog's; Escape still reaches the
  *   topmost layer only, through the overlay stack. A click inside it does not
  *   reach a row below.
@@ -113,6 +115,7 @@ export default function IFinderPreviewPane({
   selectable = true,
   onClose
 }) {
+  const portalContainer = usePortalContainer();
   const { t, i18n } = useTranslation();
   const headingRef = useRef(null);
   const headingId = useId();
@@ -282,7 +285,7 @@ export default function IFinderPreviewPane({
               />
             </Suspense>
           </OverlayOwner>,
-          document.body
+          portalContainer
         )}
     </section>
   );

@@ -23,11 +23,16 @@
  *   from the iHub server but its API, its theme and uploads.
  * - React and all other dependencies are bundled: a host may use another React
  *   version, or none.
+ * - Every CSS rule matches only inside `<ihub-app>`
+ *   (vite-plugins/postcss-scope-to-element.js), so the host page keeps its own
+ *   look. This replaces postcss.config.js for this build only.
  */
 import { resolve } from 'node:path';
+import tailwindcss from '@tailwindcss/postcss';
 import { defineConfig } from 'vite';
 import baseConfig from './vite.config.js';
 import bundlerFriendlyPlugin from './vite-plugins/vite-plugin-bundler-friendly.js';
+import scopeToElement from './vite-plugins/postcss-scope-to-element.js';
 
 // The voice-mode files come from src/embed/packageAssets.js, not from `vad/`.
 const EXCLUDED_PLUGINS = new Set(['vite-plugin-vad-assets']);
@@ -38,6 +43,11 @@ export default defineConfig({
     ...baseConfig.plugins.flat().filter(plugin => !EXCLUDED_PLUGINS.has(plugin?.name)),
     bundlerFriendlyPlugin()
   ],
+  css: {
+    ...baseConfig.css,
+    // Tailwind first, so that its generated rules are scoped too.
+    postcss: { plugins: [tailwindcss(), scopeToElement({ element: 'ihub-app' })] }
+  },
   base: './',
   publicDir: false,
   build: {

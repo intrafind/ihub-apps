@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import useFocusTrap, { getFocusableElements } from '../hooks/useFocusTrap';
 import useOverlayStack, { OverlayOwner } from '../hooks/useOverlayStack';
+import { usePortalContainer } from '../contexts/PortalContainerContext';
 
 /** Panel width from the `sm` breakpoint up; below it the panel is full width. */
 const WIDTHS = {
@@ -89,7 +90,8 @@ function useScrollableBodyFocus(bodyRef, isActive) {
  *     can scroll it;
  *   - full width on phones, `size` from the `sm` breakpoint up.
  *
- * The drawer is rendered into `document.body` and stays mounted while closed
+ * The drawer is rendered into the portal container (`document.body`, or
+ * `<ihub-app>` in a host page) and stays mounted while closed
  * so it can slide out; closed, it is `inert`, hidden and off-screen. A parent
  * that mounts it only while open (`{item && <Drawer isOpen …>}`) still gets
  * the slide-in, through `@starting-style`.
@@ -141,6 +143,7 @@ function Drawer({
   bodyClassName = '',
   'data-testid': testId
 }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const panelRef = useRef(null);
   const bodyRef = useRef(null);
@@ -286,7 +289,7 @@ function Drawer({
         </div>
       </div>
     </OverlayOwner>,
-    document.body
+    portalContainer
   );
 }
 
