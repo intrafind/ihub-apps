@@ -66,7 +66,7 @@ test('sends the passwords and confirms the change', async () => {
   render(<PasswordPage />);
   fill('old-password', 'new-password', 'new-password');
 
-  await waitFor(() => expect(screen.getByTestId('password-change-done')).toBeInTheDocument());
+  expect(await screen.findByTestId('password-change-done')).toBeInTheDocument();
   expect(mockAnnounce).toHaveBeenCalledWith(
     'Your password was changed. You were signed out on all other devices.'
   );
