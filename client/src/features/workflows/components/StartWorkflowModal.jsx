@@ -74,7 +74,7 @@ function FileField({ variable, value, onChange, disabled }) {
           id={`workflow-input-${variable.name}`}
           onClick={() => openDialogRef.current?.()}
           disabled={disabled}
-          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-lg text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
         >
           <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
           {multiple
@@ -86,9 +86,9 @@ function FileField({ variable, value, onChange, disabled }) {
             {files.map((file, index) => (
               <li
                 key={file.fileName}
-                className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-gray-50 dark:bg-gray-900/30 border border-gray-200 dark:border-gray-700 rounded-md"
+                className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-surface-inset border border-line rounded-md"
               >
-                <span className="truncate text-gray-700 dark:text-gray-200">{file.fileName}</span>
+                <span className="truncate text-fg-secondary-strong">{file.fileName}</span>
                 <button
                   type="button"
                   onClick={() => remove(index)}
@@ -96,7 +96,7 @@ function FileField({ variable, value, onChange, disabled }) {
                   aria-label={t('workflows.startModal.removeFile', 'Remove {{name}}', {
                     name: file.fileName
                   })}
-                  className="text-gray-500 hover:text-red-600 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
+                  className="text-fg-muted hover:text-danger rounded-sm focus:outline-hidden focus:ring-2 focus:ring-focus"
                 >
                   <Icon name="x" className="w-4 h-4" aria-hidden="true" />
                 </button>
