@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 
 /**
  * The short label of each file type on its tile, as i18n keys (picked here,
@@ -71,7 +71,7 @@ const TILE_CLASSES = Object.freeze({
  * @returns {JSX.Element}
  */
 export default function FileTypeTile({ fileType, size = 'md' }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const type = Object.hasOwn(TILE_CLASSES, fileType) ? fileType : 'other';
   const box = size === 'sm' ? 'h-6 min-w-8 px-0.5' : 'h-9 min-w-9 px-0.5';
   return (

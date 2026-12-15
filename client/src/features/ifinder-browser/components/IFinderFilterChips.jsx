@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { PRIMARY_TINT_CLASS } from './toneClasses';
@@ -131,7 +131,7 @@ export default function IFinderFilterChips({
   onSwitchBack,
   onFocusQuery
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const listRef = useRef(null);
   const clearRef = useRef(null);
 

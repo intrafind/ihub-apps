@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useId } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import { CONTROL_HEIGHT_CLASS, SECONDARY_BUTTON_CLASS } from './buttonClasses';
 
 /**
@@ -93,7 +93,7 @@ export default function IFinderResultsHeader({
   keepSearchButtonRef,
   filtersButton
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const sortId = useId();
   const button = `inline-flex items-center px-3 ${CONTROL_HEIGHT_CLASS.toolbar} ${SECONDARY_BUTTON_CLASS}`;
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useId } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import IFinderScopeSelect from './IFinderScopeSelect';
 import { PRIMARY_BUTTON_CLASS } from './buttonClasses';
@@ -48,7 +48,7 @@ export default function IFinderQueryBar({
   scopeButtonRef,
   onArrowDown
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const errorId = useId();
   const hintId = useId();
   const inputId = useId();

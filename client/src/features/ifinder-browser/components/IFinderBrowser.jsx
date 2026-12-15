@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { BrowserWordingContext, useBrowserTranslation } from '../wording';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import useMediaQuery from '../../../shared/hooks/useMediaQuery';
 import Icon from '../../../shared/components/Icon';
@@ -157,7 +157,10 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * @property {string} key - Storage namespace of the selection: `project:<id>`, `adminProject:<id>`.
  * @property {string|null} [projectId] - Sent as `projectId`: hits already in it are marked.
  * @property {{used: number, limit: number|null, remaining: number}|null} [room] - Free places.
- * @property {'project'|'collection'} [kind] - Which review body the review step shows.
+ * @property {'project'|'collection'|'chat'} [kind] - Which review body the review step shows
+ *   (`collection`: the collection review; any other: the documents review).
+ * @property {string|null} [wording] - The texts of a destination that is not a project:
+ *   `'chat'` reads `ifinderBrowser.chat.*` first (`wording.js`).
  * @property {string} [name] - The destination's name (the collection review names it).
  * @property {{members: number}|null} [sharing] - Set for a shared destination: the review
  *   shows the sharing notice.
@@ -232,7 +235,11 @@ function layoutOf({ narrow, previewShown, previewOpen }) {
  * />
  */
 export default function IFinderBrowser(props) {
-  return <IFinderBrowserForUser key={String(props.userId ?? '')} {...props} />;
+  return (
+    <BrowserWordingContext value={props.destination?.wording ?? null}>
+      <IFinderBrowserForUser key={String(props.userId ?? '')} {...props} />
+    </BrowserWordingContext>
+  );
 }
 
 /**
@@ -280,7 +287,7 @@ function IFinderBrowserForUser({
   onSearchKept,
   onCancel
 }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const announce = useAnnounce();
   const lang = i18n.language;
   const headingId = useId();

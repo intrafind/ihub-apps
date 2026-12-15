@@ -765,6 +765,9 @@ class ChatService {
       promptSources = [],
       knowledgeScope = null,
       integrationScopes = {},
+      // The search attached per integration ("Attach this search"): the
+      // integration's tools search only inside it.
+      integrationSearches = {},
       toolSelection = null
     } = prep;
     const log = typeof buildLogData === 'function' ? buildLogData : () => ({});
@@ -1275,8 +1278,9 @@ class ChatService {
         channel,
         // `language` is a default the tool may use; explicit model-provided
         // args of the same name win, while chatId/user/appConfig — and the
-        // scopes the user picked for the chat (`integrationScopes`, #3050) —
-        // can never be overridden by the model.
+        // scopes the user picked for the chat (`integrationScopes`, #3050) and
+        // the search attached to it (`integrationSearches`) — can never be
+        // overridden by the model.
         //
         // An MCP tool of a server with MCP Apps enabled hands back its raw
         // result on the shared `info` object, where `chatToolSeam` builds the
@@ -1295,6 +1299,7 @@ class ChatService {
               user,
               appConfig: app,
               integrationScopes,
+              integrationSearches,
               turnSkills,
               // What the user switched on for the chat: a task the scheduling
               // tools propose from it starts with these tools and web search.
@@ -2350,6 +2355,7 @@ class ChatService {
               user,
               appConfig: app,
               integrationScopes: {},
+              integrationSearches: {},
               turnSkills,
               chatToolSelection: null
             },

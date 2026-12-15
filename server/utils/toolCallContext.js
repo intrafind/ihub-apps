@@ -34,6 +34,8 @@ export const RESERVED_TOOL_CONTEXT_KEYS = Object.freeze([
   '_chatHistory',
   // The scopes the user picked for the chat (#3050), which bind the tools.
   'integrationScopes',
+  // The search attached to the chat per integration, which its tools search inside.
+  'integrationSearches',
   // The skills the model loaded in this turn (`services/chat/turnSkillLog.js`).
   'turnSkills',
   // The tools and web search the user switched on for the chat, which a task

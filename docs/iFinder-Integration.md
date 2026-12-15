@@ -796,6 +796,39 @@ digits only (Unicode-normalised, case-insensitive):
 - Trailing punctuation is not highlighted.
 - A passage that is not in the generated PDF opens the preview with "Passage not found".
 
+### Attach from iFinder in a chat
+
+In an app that binds iFinder, **+ → iFinder documents…** opens the iFinder browser of projects over
+the chat, titled **Attach from iFinder**. Search a profile or browse its folders, filter, preview
+and tick documents, as in a project.
+
+- **Review and attach** lists the picked documents; **Attach n documents** puts them under the
+  message box as files. The server reads each original from iFinder with your rights. Up to 20 at
+  once; a document already under the message box is marked and left out.
+- **Attach this search** attaches no documents. The chat keeps the search itself: its words, its
+  filters and its search profile, under a **Name in the chat** you choose. From then on every
+  iFinder search of the chat runs only inside it, and the AI ranks inside it with its own words.
+  The message box shows the search as **Search in: <name>** and fixes the search profile; **✕**
+  on the chip removes it. A chat holds one search.
+- The entry is shown to signed-in users when the app binds iFinder, iFinder is granted to them and
+  the selected model takes documents.
+
+How the search narrows the chat:
+
+- The chat stores the search with its settings (`integrationSearches`), not its results. Every
+  iFinder search, facet listing and folder listing of the chat adds the search's words and filters
+  as filters, checked against the search profile when the AI searches. The search therefore always
+  finds what it finds now, with the user's rights.
+- One to three plain words must all occur in a document; other words, phrases and operators are
+  taken as written in iFinder's query syntax.
+- A filter that no longer fits the search profile makes the AI's search fail with a message; the
+  chat never searches outside the attached search.
+- An app that pins a search profile refuses a search from another profile (403).
+
+The message API takes the same field: `integrationSearches: { "ifinder": { "name": "Framework
+contracts", "query": "rahmenvertrag", "searchProfile": "contracts", "filters": [...] } }`, with
+`filters` as in a saved search of a project. An empty map `{}` removes the search from the chat.
+
 ### Open in iHub
 
 A link such as `/apps?documentId=<id>&integration=ifinder` (the iFinder hit action) opens the app
