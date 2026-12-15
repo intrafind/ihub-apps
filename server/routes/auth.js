@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { changeOwnPassword, isPasswordChangeAllowed, loginUser } from '../middleware/localAuth.js';
+import {
+  changeOwnPassword,
+  isPasswordChangeAllowed,
+  loginUser,
+  renewLocalSession
+} from '../middleware/localAuth.js';
 import {
   getConfiguredProviders,
   createOidcAuthHandler,
@@ -690,9 +695,8 @@ export default function registerAuthRoutes(app) {
     }
 
     const { currentPassword, newPassword } = req.body || {};
-    let session;
     try {
-      session = await changeOwnPassword(req.user.id, currentPassword, newPassword, localAuthConfig);
+      await changeOwnPassword(req.user.id, currentPassword, newPassword, localAuthConfig);
     } catch (error) {
       const locked = error instanceof LoginLockedError;
       const wrongPassword =
@@ -727,6 +731,7 @@ export default function registerAuthRoutes(app) {
     logger.info('Local user changed their password', { component: 'Auth' });
 
     // The change ended every older session, this one included: carry on with a new one.
+    const session = await renewLocalSession(req.user.id, localAuthConfig);
     setAuthCookie(req, res, session.token, session.expiresIn);
     res.status(204).end();
   });
