@@ -527,6 +527,7 @@ function AppChat({
     imageAspectRatio,
     imageQuality,
     integrationScopes: selectedIntegrationScopes,
+    integrationSearches,
     models,
     styles,
     setSelectedModel,
@@ -542,6 +543,7 @@ function AppChat({
     setImageAspectRatio,
     setImageQuality,
     setIntegrationScopes,
+    setIntegrationSearches,
     modelsLoading,
     settingsInitializedFor,
     chatSettingsApplied
@@ -561,6 +563,60 @@ function AppChat({
     selected: selectedIntegrationScopes,
     onChange: setIntegrationScopes
   });
+
+  // The search the chat's integrations search inside ("Attach this search" in
+  // the iFinder browser), `{ ifinder: { name, query, searchProfile, filters } }`.
+  // Every turn sends it once one was attached or removed here; before that a
+  // turn leaves the chat's stored one as it is.
+  const searchesTouchedRef = useRef(false);
+  const attachIntegrationSearch = useCallback(
+    (integrationId, search) => {
+      searchesTouchedRef.current = true;
+      setIntegrationSearches(current => ({ ...(current || {}), [integrationId]: search }));
+    },
+    [setIntegrationSearches]
+  );
+  const removeIntegrationSearch = useCallback(
+    integrationId => {
+      searchesTouchedRef.current = true;
+      setIntegrationSearches(current => {
+        const next = { ...(current || {}) };
+        delete next[integrationId];
+        return next;
+      });
+    },
+    [setIntegrationSearches]
+  );
+  const attachIFinderSearch = useCallback(
+    search => attachIntegrationSearch('ifinder', search),
+    [attachIntegrationSearch]
+  );
+  // An integration with an attached search searches its profile only: the
+  // composer shows that profile, fixed, until the search is removed.
+  const composerScopeOptions = useMemo(
+    () =>
+      integrationScopeOptions.map(integration => {
+        const profile = integrationSearches?.[integration.id]?.searchProfile;
+        if (!profile) return integration;
+        const scopes = integration.scopes?.some(scope => scope.id === profile)
+          ? integration.scopes
+          : [...(integration.scopes || []), { id: profile, name: profile }];
+        return { ...integration, scopes, current: profile, fixed: true };
+      }),
+    [integrationScopeOptions, integrationSearches]
+  );
+  const attachedSearchChips = useMemo(
+    () =>
+      Object.entries(integrationSearches || {})
+        .filter(([, search]) => search?.searchProfile)
+        .map(([integrationId, search]) => ({
+          integrationId,
+          name: search.name || '',
+          query: search.query || '',
+          filterCount: Array.isArray(search.filters) ? search.filters.length : 0
+        })),
+    [integrationSearches]
+  );
 
   // When tools feature is disabled platform-wide, hide tool UI entirely
   const toolsFeatureEnabled = featureFlags.isEnabled('tools', true);
@@ -1032,7 +1088,8 @@ function AppChat({
     currentModel: currentModelObject,
     fileUploadHandler,
     serverFiles: { enabled: chatFileUploads.enabled, ephemeral },
-    scopeIntegrations: integrationScopeOptions
+    scopeIntegrations: integrationScopeOptions,
+    onAttachSearch: attachIFinderSearch
   });
   const variablesPanel = useVariablesPanel({ app, appId, chatId });
   // Whether the user may pick the model: in the composer, or on the start form.
@@ -1728,6 +1785,9 @@ function AppChat({
           ...(imageAspectRatio ? { imageAspectRatio } : {}),
           ...(imageQuality ? { imageQuality } : {}),
           ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
+          ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
+            ? { integrationSearches: integrationSearches || {} }
+            : {}),
           ...(containerProjectId ? { projectId: containerProjectId } : {}),
           ...projectTestParams
         };
@@ -1806,6 +1866,7 @@ function AppChat({
     imageQuality,
     integrationScopes,
     integrationScopesLoading,
+    integrationSearches,
     sendChatMessage,
     getLocalizedContent,
     chatId,
@@ -2818,6 +2879,10 @@ function AppChat({
       ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
+      // The search the chat's integrations search inside, or `{}` once removed.
+      ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
+        ? { integrationSearches: integrationSearches || {} }
+        : {}),
       // The container project: accepted on the first turn and fixed for the
       // chat afterwards; the same id on later turns is accepted too, which
       // keeps a chat that is not stored server-side inside its project.
@@ -3319,8 +3384,10 @@ function AppChat({
       onEnabledToolsChange: toolsFeatureEnabled ? setEnabledTools : undefined,
       websearchEnabled,
       onWebsearchEnabledChange: app?.websearch?.enabled ? setWebsearchEnabled : undefined,
-      integrationScopes: integrationScopeOptions,
+      integrationScopes: composerScopeOptions,
       onIntegrationScopeChange: setIntegrationScope,
+      attachedSearches: attachedSearchChips,
+      onRemoveAttachedSearch: removeIntegrationSearch,
       // The project the chat runs in (started from the project page) and the
       // ones it draws on, chosen in the project picker. A chat is never moved into a
       // project once it exists.

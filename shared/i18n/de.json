@@ -15228,7 +15228,8 @@
       "searchNameWithout": "ohne {{value}}",
       "submitSearch": "Suche behalten",
       "saveSearch": "Suche speichern",
-      "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
+      "saveFailed": "Die Suche konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.",
+      "scopeHint": "Suchen laufen nur innerhalb dieser Suche: mit ihren Wörtern, Filtern und ihrem Suchprofil. Es werden keine Dokumente kopiert."
     },
     "editSearch": {
       "save": "Suche speichern"
@@ -15266,7 +15267,7 @@
         "fastPathHint": "Strg+Eingabe hängt 1–3 Dokumente sofort an",
         "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal anhängen.",
         "announceFull": "Mehr Dokumente lassen sich nicht auf einmal anhängen.",
-        "nudge": "Viele Dokumente? Hängen Sie stattdessen diese Suche an: Sie kommt als eine Datei.",
+        "nudge": "Viele Dokumente? Hängen Sie stattdessen diese Suche an: Der Chat sucht dann darin.",
         "discardTitle": "Dokumente anhängen",
         "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr anhängen und wurde ausgelassen.",
         "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr anhängen und wurden ausgelassen."
@@ -15282,17 +15283,13 @@
         "duplicates_other": "{{count}} sind bereits angehängt und werden ausgelassen.",
         "submitDocuments_one": "{{count}} Dokument anhängen",
         "submitDocuments_other": "{{count}} Dokumente anhängen",
-        "search": "Diese Suche, mit den Dokumenten, die sie jetzt findet",
+        "search": "Diese Suche, in der der Chat sucht",
         "countFailed": "Die Dokumente konnten gerade nicht gezählt werden. Sie können die Suche trotzdem anhängen.",
-        "bestLabel": "Dokumente, die der Chat erhält",
-        "usesBest_one": "Der Chat erhält den Text des besten Dokuments.",
-        "usesBest_other": "Der Chat erhält den Text der besten {{count}}.",
-        "searchCounts_one": "Es wird als eine Datei angehängt.",
-        "searchCounts_other": "Sie werden als eine Datei angehängt.",
-        "nameLabel": "Dateiname",
+        "nameLabel": "Name im Chat",
         "nameHint": "Der Chat zeigt die Suche unter diesem Namen.",
         "submitSearch": "Suche anhängen",
-        "saveFailed": "Die Suche konnte nicht angehängt werden. Bitte versuchen Sie es erneut."
+        "saveFailed": "Die Suche konnte nicht angehängt werden. Bitte versuchen Sie es erneut.",
+        "scopeHint": "Der Chat erhält keine Dokumente aus dieser Suche. Wenn er in iFinder sucht, sucht er nur innerhalb dieser Suche: mit diesen Wörtern, Filtern und diesem Suchprofil."
       },
       "outcome": {
         "partial": "{{added}} von {{total}} angehängt. {{failed}} konnten nicht angehängt werden.",
@@ -15302,19 +15299,18 @@
           "QUOTA": "In diesem Chat ist kein Platz für weitere Dateien.",
           "other": "Dieses Dokument konnte nicht angehängt werden."
         },
-        "searchKept": "Suche an den Chat angehängt."
+        "searchKept": "Suche angehängt. Der Chat sucht jetzt nur noch darin."
       }
     },
     "chatAttach": {
       "menu": "iFinder-Dokumente…",
       "title": "Aus iFinder anhängen",
-      "searchType": "{{name}}-Suche",
-      "errors": {
-        "forbidden": "iFinder hat diese Suche für Ihr Konto nicht erlaubt.",
-        "empty": "Die Suche hat keine Dokumente gefunden, die Sie öffnen können.",
-        "invalid": "Die Filter dieser Suche passen nicht mehr zu ihrem Suchprofil. Ändern Sie die Suche und versuchen Sie es erneut.",
-        "unavailable": "iFinder ist gerade nicht erreichbar. Bitte versuchen Sie es später erneut."
-      }
+      "searchChip": "Suche in:",
+      "searchChipTitle": "Die iFinder-Suchen des Chats laufen nur innerhalb von „{{name}}“.",
+      "removeSearch": "Suche {{name}} entfernen",
+      "searchUnnamed": "iFinder-Suche",
+      "searchUnnamedFilters_one": "iFinder-Suche, {{count}} Filter",
+      "searchUnnamedFilters_other": "iFinder-Suche, {{count}} Filter"
     }
   },
   "ifinder": {

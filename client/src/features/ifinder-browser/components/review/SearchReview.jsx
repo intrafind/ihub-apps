@@ -99,6 +99,9 @@ function useSearchSample(definition, { projectId, lang, skip }) {
  *   query (K4); the stored name when editing.
  * - **Keep / Save**: `destination.saveSearch`. An edit that changes nothing
  *   sends nothing (`kind: 'unchanged'`).
+ * - **A search that narrows** (`destination.searchUse: 'scope'`, a chat): the
+ *   destination searches inside the search and gets no documents from it, so
+ *   there is no best N, order or usage; one line says what attaching does.
  *
  * Focus goes to the heading when the step opens (as `IFinderReview`); Escape
  * and the back button leave it, except while the save runs. Everything said
@@ -206,6 +209,8 @@ export default function SearchReview({
     );
   }, [limitState, excess, announce, t]);
   const sharingMembers = destination.sharing?.members ?? 0;
+  // The destination searches inside the search: it takes no best N and no order.
+  const narrows = destination.searchUse === 'scope';
   const query = definition.query.trim();
 
   const save = async () => {
@@ -302,7 +307,7 @@ export default function SearchReview({
                 </dd>
               </>
             )}
-            {sortLabel && (
+            {sortLabel && !narrows && (
               <>
                 <dt className="text-fg-secondary">{t('ifinderBrowser.review.definitionSort')}</dt>
                 <dd className="text-fg">{sortLabel}</dd>
@@ -365,32 +370,38 @@ export default function SearchReview({
           </div>
         )}
 
-        <div className="space-y-1">
-          <label htmlFor={countId} className="block text-sm font-medium text-fg">
-            {t('ifinderBrowser.review.bestLabel')}
-          </label>
-          <select
-            id={countId}
-            value={maxResults}
-            disabled={saving}
-            aria-describedby={countHintId}
-            onChange={event => setMaxResults(Number(event.target.value))}
-            className={FIELD_CLASS}
-          >
-            {maxResultsChoicesOf(maxResults).map(choice => (
-              <option key={choice} value={choice}>
-                {choice}
-              </option>
-            ))}
-          </select>
-          <p id={countHintId} className="text-sm text-fg-secondary">
-            {t('ifinderBrowser.review.usesBest', { count: maxResults })}{' '}
-            {t('ifinderBrowser.review.searchCounts', { count: maxResults })}
-          </p>
-        </div>
+        {narrows ? (
+          <CheckLine tone="info" testId="ifinder-search-scope">
+            <span className="flex-1">{t('ifinderBrowser.review.scopeHint')}</span>
+          </CheckLine>
+        ) : (
+          <div className="space-y-1">
+            <label htmlFor={countId} className="block text-sm font-medium text-fg">
+              {t('ifinderBrowser.review.bestLabel')}
+            </label>
+            <select
+              id={countId}
+              value={maxResults}
+              disabled={saving}
+              aria-describedby={countHintId}
+              onChange={event => setMaxResults(Number(event.target.value))}
+              className={FIELD_CLASS}
+            >
+              {maxResultsChoicesOf(maxResults).map(choice => (
+                <option key={choice} value={choice}>
+                  {choice}
+                </option>
+              ))}
+            </select>
+            <p id={countHintId} className="text-sm text-fg-secondary">
+              {t('ifinderBrowser.review.usesBest', { count: maxResults })}{' '}
+              {t('ifinderBrowser.review.searchCounts', { count: maxResults })}
+            </p>
+          </div>
+        )}
 
         <div className="space-y-2">
-          {usage && <div data-testid="ifinder-review-usage">{usage}</div>}
+          {usage && !narrows && <div data-testid="ifinder-review-usage">{usage}</div>}
           {over && (
             <CheckLine tone="warning" testId="ifinder-search-over">
               <span className="flex-1">

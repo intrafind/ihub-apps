@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { fetchIntegrationFilesProbe } from '../../../api/endpoints/integrationFiles';
-import { uploadChatFile } from '../../../api';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { appCanTakeDocument } from '../../apps/utils/pendingDocument';
@@ -14,7 +13,7 @@ import {
 } from '../../apps/hooks/useIntegrationDocumentAttachment';
 import { buildChatDestination } from '../../ifinder-browser/destinations/chatDestination';
 import { modelTakesFileKind } from '../../../shared/utils/modelInputCapabilities';
-import { uploadErrorCode, withStoredFile } from '../utils/chatFileUpload';
+import { uploadErrorCode } from '../utils/chatFileUpload';
 
 /** The installation the iFinder browser and its routes use (`/api/integrations/ifinder/*`). */
 export const IFINDER_INTEGRATION = 'ifinder';
@@ -69,24 +68,25 @@ function skippedCodeOf(error) {
 }
 
 /**
- * The text of a search that could not be attached, by the server's code
- * (`ifinder-query` chat file source).
+ * The search a chat keeps from what the browser's "Attach this search" hands over: the query,
+ * the filters and the profile, under the name the user gave it. Nothing else: the chat searches
+ * inside it and takes no best N or order from it.
  *
- * @param {unknown} error
- * @param {Function} t
- * @returns {string}
+ * @param {{ref: Object, name?: string}} search - `destination.saveSearch`'s argument
+ * @param {string|null} [fallbackProfile] - The chat's iFinder profile, for a search without one
+ * @returns {{name?: string, query: string, searchProfile: string, filters?: Object[]}}
+ * @throws {Error} for a search without a profile
  */
-export function searchErrorMessage(error, t) {
-  const code = uploadErrorCode(error);
-  const known = {
-    SOURCE_FORBIDDEN: 'ifinderBrowser.chatAttach.errors.forbidden',
-    SOURCE_GONE: 'ifinderBrowser.chatAttach.errors.empty',
-    SOURCE_INVALID: 'ifinderBrowser.chatAttach.errors.invalid',
-    SOURCE_UNAVAILABLE: 'ifinderBrowser.chatAttach.errors.unavailable'
-  }[code];
-  if (known) return t(known);
-  if (/^QUOTA_/.test(code)) return t('ifinderBrowser.chat.outcome.reason.QUOTA');
-  return t('ifinderBrowser.chat.review.saveFailed');
+export function chatSearchOf({ ref, name } = {}, fallbackProfile = null) {
+  const searchProfile = ref?.searchProfile || fallbackProfile;
+  if (!searchProfile) throw new Error('The search has no search profile');
+  const filters = Array.isArray(ref?.filters) && ref.filters.length > 0 ? ref.filters : null;
+  return {
+    ...(name ? { name } : {}),
+    query: typeof ref?.query === 'string' ? ref.query : '',
+    searchProfile,
+    ...(filters ? { filters } : {})
+  };
 }
 
 /**
@@ -106,9 +106,9 @@ export function searchErrorMessage(error, t) {
  * else in the browser. The files go into the composer together once all are done; one that cannot
  * be attached is named in the browser's review with its reason, and the others are attached.
  *
- * **A search** is offered where the chat keeps its files on the server: the server runs it with
- * the user's rights and stores the text of its best documents as one file
- * (`{ source: { kind: 'ifinder-query', ref, name } }`).
+ * **A search** is kept with the chat, not read into it: its query, filters and profile go to
+ * `onAttachSearch`, and the chat sends them with every turn (`integrationSearches`), so each
+ * iFinder search of the chat runs only inside it. The composer shows it until it is removed.
  *
  * @param {Object} options
  * @param {Object|null} options.app
@@ -116,8 +116,10 @@ export function searchErrorMessage(error, t) {
  * @param {Object|null} options.currentModel - the selected model object
  * @param {Object} options.fileUploadHandler - `useFileUploadHandler()`
  * @param {{enabled: boolean, ephemeral?: boolean}} options.serverFiles
- * @param {Array<{id: string}>} [options.scopeIntegrations] - The chat's integrations as
- *   `useIntegrationScopes` lists them
+ * @param {Array<{id: string, current?: string}>} [options.scopeIntegrations] - The chat's
+ *   integrations as `useIntegrationScopes` lists them
+ * @param {(search: Object) => void} [options.onAttachSearch] - Keeps a search with the chat
+ *   ({@link chatSearchOf}); without it the browser offers documents only
  * @returns {{available: boolean, mounted: boolean, open: () => void, close: () => void,
  *   isOpen: boolean,
  *   destination: import('../../ifinder-browser/destinations/chatDestination').ChatDestination|null,
@@ -129,7 +131,8 @@ export default function useIFinderChatAttach({
   currentModel,
   fileUploadHandler,
   serverFiles,
-  scopeIntegrations
+  scopeIntegrations,
+  onAttachSearch
 }) {
   const { t, i18n } = useTranslation();
   const auth = useOptionalAuth();
@@ -171,7 +174,20 @@ export default function useIFinderChatAttach({
   // browser does not start over; an attach reads the chat as it is when it runs.
   const liveRef = useRef({});
   useEffect(() => {
-    liveRef.current = { app, chatId, currentModel, fileUploadHandler, serverFiles, info, t, i18n };
+    liveRef.current = {
+      app,
+      chatId,
+      currentModel,
+      fileUploadHandler,
+      serverFiles,
+      info,
+      t,
+      i18n,
+      onAttachSearch,
+      ifinderProfile:
+        scopeIntegrations?.find(integration => integration?.id === IFINDER_INTEGRATION)?.current ??
+        null
+    };
   });
 
   const addToComposer = useCallback(files => {
@@ -245,45 +261,14 @@ export default function useIFinderChatAttach({
     [addToComposer]
   );
 
-  const attachSearch = useCallback(
-    async ({ ref, name }) => {
-      const live = liveRef.current;
-      const stored = await uploadChatFile(
-        live.chatId,
-        { source: { kind: 'ifinder-query', ref, name } },
-        {
-          fields: {
-            ...(live.app?.id ? { appId: live.app.id } : {}),
-            ...(live.serverFiles?.ephemeral ? { ephemeral: true } : {})
-          }
-        }
-      );
-      // The route answers with the stored file itself (`201` + `Location`).
-      const descriptor = stored?.file || stored;
-      if (!descriptor?.id) throw new Error('No file in the response');
-      const label = getLocalizedContent(live.info?.name, live.i18n?.language);
-      const file = withStoredFile(
-        {
-          type: 'document',
-          source: IFINDER_INTEGRATION,
-          integration: IFINDER_INTEGRATION,
-          chatId: live.chatId,
-          fileName: descriptor.name || name,
-          fileSize: descriptor.originalBytes || descriptor.bytes || 0,
-          fileType: descriptor.mimeType || 'text/plain',
-          displayType: live.t('ifinderBrowser.chatAttach.searchType', {
-            name: label || 'iFinder'
-          })
-        },
-        descriptor
-      );
-      addToComposer([file]);
-      return file;
-    },
-    [addToComposer]
-  );
+  const attachSearch = useCallback(async ({ ref, name }) => {
+    const live = liveRef.current;
+    const search = chatSearchOf({ ref, name }, live.ifinderProfile);
+    live.onAttachSearch(search);
+    return { id: 'chat-search', ref, name: search.name || name };
+  }, []);
 
-  const searches = Boolean(serverFiles?.enabled && chatId);
+  const searches = typeof onAttachSearch === 'function';
   const selected = fileUploadHandler?.selectedFile;
   const attachedIds = useMemo(
     () =>
@@ -304,7 +289,6 @@ export default function useIFinderChatAttach({
             attachDocuments,
             attachSearch: searches ? attachSearch : undefined,
             existingDocumentIds: attachedKey ? attachedKey.split('\u0000') : [],
-            errorMessage: error => searchErrorMessage(error, liveRef.current.t),
             name: appName
           })
         : null,

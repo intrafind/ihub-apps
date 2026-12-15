@@ -475,10 +475,17 @@ chat limits on attachments apply.
 **Built (2026-12-15):** "iFinder documents…" in the chat's "+" menu opens the browser in a dialog
 "Attach from iFinder" (`client/src/features/chat/ifinder/`, destination
 `destinations/chatDestination.js`). Documents attach by reference, up to 20 at once; the browser's
-texts take the chat's words through `destination.wording` (`ifinderBrowser.chat.*`). The search mode
-attaches a search as one text file of the best N documents' text (`source.kind` `ifinder-query`, a
-snapshot; `refreshOnRun` on a task file runs it again). The footer reads "Review and attach (N)",
-not "Attach 5 to this chat".
+texts take the chat's words through `destination.wording` (`ifinderBrowser.chat.*`). The footer reads
+"Review and attach (N)", not "Attach 5 to this chat".
+
+**Changed (2026-12-15, product owner): in a chat a search is a scope, not the best N.** "Attach this
+search" attaches no documents; the chat keeps the search's query, filters and profile as the chat
+setting `integrationSearches.ifinder` (`destination.searchUse: 'scope'`). Every iFinder tool call of
+the chat (search, facet values, discover) adds the query and the compiled filters as filters and runs
+in the search's profile (`server/services/integrations/ifinder/chatSearch.js`); the model's own query
+only ranks. Filters are compiled per call with the user's profile (`savedSearchScope.js`, shared with
+the project's saved search), so a filter that no longer fits fails the call instead of widening it.
+D-2 (best N) still holds for projects.
 
 ### 11.3 Explore this search
 

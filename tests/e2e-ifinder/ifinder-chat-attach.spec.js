@@ -16,9 +16,10 @@ import { commandRow, openCommandMenu } from '../e2e/helpers/commandMenu.js';
 /**
  * Attach from iFinder in a chat (concept `ifinder-project-browser`, 11.2),
  * against the real server and the iFinder stand-in: "+" → "iFinder
- * documents…" opens the iFinder browser over the chat; picked documents and a
- * search land in the composer as files, read from iFinder by the server with
- * the user's rights. The chat app is the default `ifinder-search`, which binds
+ * documents…" opens the iFinder browser over the chat; picked documents land
+ * in the composer as files, read from iFinder by the server with the user's
+ * rights, and an attached search becomes the set the chat's iFinder searches
+ * run inside. The chat app is the default `ifinder-search`, which binds
  * iFinder.
  */
 
@@ -99,7 +100,7 @@ test.describe('Attach from iFinder in a chat', () => {
     await expect(again.getByText('1 is already attached and is left out.')).toBeVisible();
   });
 
-  test('attaches a search as one file the server makes from its best documents', async ({
+  test('attaches a search the chat then searches inside, sent with every message until removed', async ({
     page
   }, testInfo) => {
     const base = basePathOf(testInfo);
@@ -111,29 +112,42 @@ test.describe('Attach from iFinder in a chat', () => {
 
     await dialog.getByRole('button', { name: 'Attach this search' }).first().click();
     await expect(
-      dialog.getByRole('heading', { name: 'This search, as it finds documents now' })
+      dialog.getByRole('heading', { name: 'This search, for the chat to search in' })
     ).toBeVisible();
-    const name = dialog.getByRole('textbox', { name: 'File name' });
-    await name.fill('Framework contracts');
-
-    const stored = page.waitForResponse(
-      response =>
-        response.request().method() === 'POST' && /\/api\/chats\/[^/]+\/files$/.test(response.url())
-    );
+    // No best N: the chat gets no documents from the search, it searches inside it.
+    await expect(dialog.getByTestId('ifinder-search-scope')).toBeVisible();
+    await expect(dialog.getByRole('combobox', { name: /Documents the/ })).toHaveCount(0);
+    await dialog.getByRole('textbox', { name: 'Name in the chat' }).fill('Framework contracts');
     await dialog.getByRole('button', { name: 'Attach this search', exact: true }).last().click();
-    const response = await stored;
-    expect(response.status()).toBe(201);
-    const sent = response.request().postDataJSON();
-    expect(sent.source.kind).toBe('ifinder-query');
-    expect(sent.source.ref.query).toBe(QUERY);
-    expect(sent.source.name).toBe('Framework contracts');
 
     await expect(page.getByRole('dialog', { name: 'Attach from iFinder' })).toBeHidden();
-    await expect(attachedCount(page, 1)).toBeVisible();
-    await expect(
-      page.getByText('Framework contracts.txt', { exact: true }).filter({ visible: true })
-    ).toBeVisible();
-    // The server ran the search itself, with the user's rights, and kept the file.
-    await expect(page.getByTestId('attached-file-stored').filter({ visible: true })).toHaveCount(1);
+    // Nothing was uploaded: the search is a chip of the composer, not a file.
+    await expect(attachedCount(page, 1)).toHaveCount(0);
+    const chip = page.locator('[data-chip="search-ifinder"]').filter({ visible: true });
+    await expect(chip).toContainText('Framework contracts');
+
+    // The next message carries the search: its query and profile, under its name.
+    const composer = page.locator('textarea.chat-input-textarea:visible');
+    const turn = page.waitForRequest(
+      request =>
+        request.method() === 'POST' &&
+        /\/api\//.test(request.url()) &&
+        (request.postData() || '').includes('"integrationSearches"')
+    );
+    await composer.first().fill('Which notice periods do these contracts have?');
+    await composer.first().press('Enter');
+    const sent = (await turn).postDataJSON();
+    expect(sent.integrationSearches.ifinder).toMatchObject({
+      name: 'Framework contracts',
+      query: QUERY
+    });
+    expect(typeof sent.integrationSearches.ifinder.searchProfile).toBe('string');
+    // The server checked the search and accepted the turn.
+    const accepted = await (await turn).response();
+    expect(accepted.status()).toBeLessThan(400);
+
+    // Removed: the chip goes, and the next message says the chat has no search any more.
+    await chip.getByRole('button', { name: 'Remove the search Framework contracts' }).click();
+    await expect(chip).toHaveCount(0);
   });
 });

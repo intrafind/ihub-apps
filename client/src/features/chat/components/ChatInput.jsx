@@ -32,6 +32,7 @@ import ImageGenerationControls from './ImageGenerationControls';
 import ModelSelector from './ModelSelector';
 import useIntegrationPicker from '../../integrations/picker/useIntegrationPicker';
 import IntegrationChips from '../../integrations/picker/IntegrationChips';
+import AttachedSearchChips from './AttachedSearchChips';
 import { isRowOn, setRowOn } from '../../integrations/picker/pickerState';
 import { appToolRefs } from '../../../shared/utils/boundIntegrationRefs';
 import ModelHintBanner from './ModelHintBanner';
@@ -142,6 +143,10 @@ function ChatInput({
   // "+" menu, shown as a chip under the composer.
   integrationScopes = null,
   onIntegrationScopeChange = null,
+  // The searches attached to the chat (iFinder's "Attach this search"), which
+  // its integration searches inside: one chip each, with a remove button.
+  attachedSearches = null,
+  onRemoveAttachedSearch = null,
   // Ephemeral (incognito-style) chat. When on, the chat is a temporary one: it
   // is stored like any chat but never listed in the history, and it is deleted
   // `chats.temporaryRetentionHours` after its last activity. The toggle renders
@@ -1395,6 +1400,11 @@ function ChatInput({
               }
               scopeIntegrations={visibleScopes}
               onScopeChange={onIntegrationScopeChange}
+              disabled={isInputDisabled || isProcessing}
+            />
+            <AttachedSearchChips
+              searches={attachedSearches || []}
+              onRemove={onRemoveAttachedSearch}
               disabled={isInputDisabled || isProcessing}
             />
 

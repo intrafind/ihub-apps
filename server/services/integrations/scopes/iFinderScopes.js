@@ -29,6 +29,7 @@ import { defaultProfileFor, enforcedProfile, isAllowed } from '../ifinder/defaul
 import logger from '../../../utils/logger.js';
 import { isCoveredByAllIntegrations } from '../../../../shared/appWildcards.js';
 import { mayUseIntegration } from '../integrationAccess.js';
+import { chatSearchSchema, describeChatSearchForModel } from '../ifinder/chatSearch.js';
 
 export const INTEGRATION_ID = 'ifinder';
 /** The definition of the built-in iFinder installation. */
@@ -193,6 +194,11 @@ const iFinderScopes = {
     );
   },
 
+  /** What the model is told about a chat that searches inside an attached search. */
+  describeSearchForModel(search) {
+    return describeChatSearchForModel(search);
+  },
+
   appliesTo({ app, user }) {
     if (!iFinderService.getConfig().enabled) return false;
     // The app binds the iFinder installation (its actions come from there):
@@ -278,6 +284,41 @@ const iFinderScopes = {
       message: new SearchProfileNotAllowedError(scopeId).message,
       available: listing.scopes.map(scope => scope.id)
     };
+  },
+
+  /**
+   * A search attached to the chat (`chatSearch.js`): its shape, and its
+   * profile checked like a picked scope. A profile the app pins is the only
+   * one a search may name.
+   *
+   * @param {Object} params
+   * @param {unknown} params.search - As the turn sent it.
+   * @param {Object} params.user
+   * @param {Object|null} params.app
+   * @param {AbortSignal} [params.signal]
+   * @returns {Promise<{ ok: true, search: Object, scopeId: string } |
+   *   { ok: false, code: string, message: string }>}
+   */
+  async validateSearch({ search, user, app, signal }) {
+    const parsed = chatSearchSchema.safeParse(search);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        code: 'INVALID_INTEGRATION_SCOPE',
+        message: 'Invalid iFinder search for this chat'
+      };
+    }
+    const scopeId = parsed.data.searchProfile;
+    const result = await this.validateScope({ scopeId, user, app, signal });
+    if (!result.ok) return result;
+    if (result.scopeId !== scopeId) {
+      return {
+        ok: false,
+        code: 'INTEGRATION_SCOPE_NOT_ALLOWED',
+        message: new SearchProfileNotAllowedError(scopeId).message
+      };
+    }
+    return { ok: true, search: parsed.data, scopeId };
   }
 };
 

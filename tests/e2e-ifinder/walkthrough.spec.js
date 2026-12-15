@@ -65,8 +65,8 @@ import {
  * (step 22): the results lie outside the chosen folder, the chip reads
  * "Not in: …"; 33–38 the browser in a chat (steps 23–26,
  * {@link attachInChat}): "+" → "iFinder documents…", two documents selected,
- * their review, the composer holding them, a search reviewed under a file
- * name, and the composer holding the search; 39–40 the chat's review in
+ * their review, the composer holding them, a search reviewed under a name,
+ * and the composer holding the search as a chip; 39–40 the chat's review in
  * German and its selection at phone width.
  * The videos: steps 1–8, a short Undo clip, the kept search, the folders and
  * the chat as clips of their own, so the main video stays about a minute.
@@ -697,7 +697,8 @@ const attachedCount = (page, count) =>
  * The journey of the chat, steps 23–26: "+" → "iFinder documents…" opens the
  * browser over the chat; two documents are selected, reviewed and attached
  * (the server reads them from iFinder with Ada's rights); then the search
- * itself is attached as one file under a name of Ada's.
+ * itself is attached under a name of Ada's, and every iFinder search of the
+ * chat runs only inside it.
  *
  * @param {import('@playwright/test').Page} page
  * @param {ScreensDirector|VideoDirector} d
@@ -766,8 +767,8 @@ async function attachInChat(page, d) {
       'The composer holds the two documents as files, each "Saved to this chat": the server read them from iFinder with the user\'s rights.'
   });
 
-  // 26 · The search itself, as one file.
-  await d.step(26, 'Or attach the search itself: one file with its best documents');
+  // 26 · The search itself: the chat searches inside it.
+  await d.step(26, 'Or attach the search itself: the chat then searches only inside it');
   const again = await openChatAttach(page, d);
   await d.click(again.row);
   const searchBox = again.dialog.getByRole('searchbox', { name: ENGLISH.search });
@@ -776,9 +777,10 @@ async function attachInChat(page, d) {
   await expect(resultRow(again.dialog, CHAT_CHOSEN[0].title)).toHaveCount(1);
   await d.click(again.dialog.getByRole('button', { name: 'Attach this search' }).first());
   await expect(
-    again.dialog.getByRole('heading', { name: 'This search, as it finds documents now' })
+    again.dialog.getByRole('heading', { name: 'This search, for the chat to search in' })
   ).toBeVisible();
-  const name = again.dialog.getByRole('textbox', { name: 'File name' });
+  await expect(again.dialog.getByTestId('ifinder-search-scope')).toBeVisible();
+  const name = again.dialog.getByRole('textbox', { name: 'Name in the chat' });
   await name.fill('');
   await d.type(name, CHAT_SEARCH_NAME);
   const attach = again.dialog
@@ -789,19 +791,19 @@ async function attachInChat(page, d) {
   await d.shot({
     slug: '37-chat-search-review',
     title: 'Attaching a search to a chat',
-    description: `The search for "${QUERY}" reviewed for the chat: how many documents the chat gets, the file name "${CHAT_SEARCH_NAME}" and "Attach this search".`
+    description: `The search for "${QUERY}" reviewed for the chat: the hint that every iFinder search of the chat runs only inside it, the name "${CHAT_SEARCH_NAME}" and "Attach this search".`
   });
   await d.click(attach);
   await expect(again.dialog).toBeHidden();
-  await expect(attachedCount(page, 3)).toBeVisible();
-  await expect(
-    page.getByText(`${CHAT_SEARCH_NAME}.txt`, { exact: true }).filter({ visible: true })
-  ).toBeVisible();
+  const chip = page.locator('[data-chip="search-ifinder"]').filter({ visible: true });
+  await expect(chip).toContainText(CHAT_SEARCH_NAME);
+  await expect(attachedCount(page, 2)).toBeVisible();
+  await d.point(chip, 1500);
   await d.pause();
   await d.shot({
     slug: '38-chat-composer-search',
-    title: 'A search in the message',
-    description: `The composer holds the two documents and "${CHAT_SEARCH_NAME}.txt": the server ran the search with the user's rights and kept the text of its best documents as one file.`
+    title: 'A search the chat searches in',
+    description: `The composer holds the two documents as files and the chip "Search in: ${CHAT_SEARCH_NAME}": every iFinder search of this chat runs only inside the query and filters of that search, until the user removes the chip.`
   });
 }
 

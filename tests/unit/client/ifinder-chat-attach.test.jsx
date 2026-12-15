@@ -57,9 +57,10 @@ import { wordedKey } from '../../../client/src/features/ifinder-browser/wording'
 import { reasonOf } from '../../../client/src/features/ifinder-browser/review/outcome';
 import { buildCommandMenuSections } from '../../../client/src/features/chat/components/command-menu/useCommandMenuItems';
 import useIFinderChatAttach, {
-  resetIFinderProbesForTests,
-  searchErrorMessage
+  chatSearchOf,
+  resetIFinderProbesForTests
 } from '../../../client/src/features/chat/ifinder/useIFinderChatAttach';
+import { attachedSearchLabel } from '../../../client/src/features/chat/components/AttachedSearchChips';
 import en from '../../../shared/i18n/en.json';
 import de from '../../../shared/i18n/de.json';
 
@@ -131,6 +132,8 @@ describe('buildChatDestination', () => {
       modes: ['documents', 'search'],
       editing: null,
       searchRoom: Infinity,
+      // A search narrows the chat's iFinder searches: the review asks for no best N.
+      searchUse: 'scope',
       sharing: null
     });
     expect([...destination.existingDocumentIds]).toEqual(['x']);
@@ -200,7 +203,8 @@ describe('useIFinderChatAttach', () => {
         currentModel: MODEL,
         fileUploadHandler: handler,
         serverFiles: { enabled: true },
-        scopeIntegrations: [{ id: 'ifinder' }],
+        scopeIntegrations: [{ id: 'ifinder', current: 'standard' }],
+        onAttachSearch: jest.fn(),
         ...overrides
       }
     });
@@ -270,10 +274,15 @@ describe('useIFinderChatAttach', () => {
     expect(result.current.destination).toBeNull();
   });
 
-  test('offers no search where the chat keeps no files on the server', async () => {
+  test('offers a search also where the chat keeps no files on the server, and none without a chat to keep it', async () => {
     const { result } = renderAttach({ serverFiles: { enabled: false } });
     await waitFor(() => expect(result.current.available).toBe(true));
-    expect(result.current.destination.modes).toEqual(['documents']);
+    expect(result.current.destination.modes).toEqual(['documents', 'search']);
+
+    resetIFinderProbesForTests();
+    const without = renderAttach({ onAttachSearch: undefined });
+    await waitFor(() => expect(without.result.current.available).toBe(true));
+    expect(without.result.current.destination.modes).toEqual(['documents']);
   });
 
   test('attaches each document by reference and names the ones it could not attach', async () => {
@@ -325,47 +334,53 @@ describe('useIFinderChatAttach', () => {
     expect(handler.setAttachmentProcessing).toHaveBeenLastCalledWith('ifinder-browser', false);
   });
 
-  test('attaches a search as one file the server makes from it', async () => {
-    uploadChatFile.mockResolvedValueOnce({
-      id: 'file-9',
-      name: 'SLA contracts.txt',
-      mimeType: 'text/plain',
-      bytes: 900
-    });
-    const { result } = renderAttach({ serverFiles: { enabled: true, ephemeral: true } });
+  test('keeps a search with the chat as its query, filters and profile, and uploads nothing', async () => {
+    const onAttachSearch = jest.fn();
+    const { result } = renderAttach({ onAttachSearch });
     await waitFor(() => expect(result.current.available).toBe(true));
-    const ref = { query: 'sla', searchProfile: 'contracts', maxResults: 5, sort: 'relevance' };
+    const filters = [{ facet: 'application.keyword', values: ['PDF'] }];
+    const ref = {
+      query: 'sla',
+      searchProfile: 'contracts',
+      filters,
+      maxResults: 5,
+      sort: 'relevance'
+    };
 
+    let saved;
     await act(async () => {
-      await result.current.destination.saveSearch({ ref, name: 'SLA contracts' });
+      saved = await result.current.destination.saveSearch({ ref, name: 'SLA contracts' });
     });
 
-    expect(uploadChatFile).toHaveBeenCalledWith(
-      'chat-1',
-      { source: { kind: 'ifinder-query', ref, name: 'SLA contracts' } },
-      { fields: { appId: 'research', ephemeral: true } }
-    );
-    expect(selected).toMatchObject({
-      fileId: 'file-9',
-      fileName: 'SLA contracts.txt',
-      serverStored: true,
-      integration: 'ifinder'
+    expect(onAttachSearch).toHaveBeenCalledWith({
+      name: 'SLA contracts',
+      query: 'sla',
+      searchProfile: 'contracts',
+      filters
     });
+    expect(saved).toEqual({
+      kind: 'added',
+      item: { id: 'chat-search', ref, name: 'SLA contracts' }
+    });
+    expect(uploadChatFile).not.toHaveBeenCalled();
+    expect(selected).toBeNull();
   });
 
-  test('says why a search could not be attached, by the server code', () => {
-    const t = key => key;
-    expect(searchErrorMessage(refusal(404, 'SOURCE_GONE'), t)).toBe(
-      'ifinderBrowser.chatAttach.errors.empty'
+  test('a search without a profile takes the chat’s, and one without either is refused', () => {
+    expect(chatSearchOf({ ref: { query: 'x', filters: [] } }, 'standard')).toEqual({
+      query: 'x',
+      searchProfile: 'standard'
+    });
+    expect(() => chatSearchOf({ ref: { query: 'x' } }, null)).toThrow();
+  });
+
+  test('a chip names the search by its name, else its words, else its filters', () => {
+    const t = (key, options) => `${key}${options?.count ? `:${options.count}` : ''}`;
+    expect(attachedSearchLabel({ name: 'SLA', query: 'sla' }, t)).toBe('SLA');
+    expect(attachedSearchLabel({ query: 'sla ' }, t)).toBe('sla');
+    expect(attachedSearchLabel({ query: '*', filterCount: 2 }, t)).toBe(
+      'ifinderBrowser.chatAttach.searchUnnamedFilters:2'
     );
-    expect(searchErrorMessage(refusal(403, 'SOURCE_FORBIDDEN'), t)).toBe(
-      'ifinderBrowser.chatAttach.errors.forbidden'
-    );
-    expect(searchErrorMessage(refusal(413, 'QUOTA_CHAT_FILES'), t)).toBe(
-      'ifinderBrowser.chat.outcome.reason.QUOTA'
-    );
-    expect(searchErrorMessage(new Error('network'), t)).toBe(
-      'ifinderBrowser.chat.review.saveFailed'
-    );
+    expect(attachedSearchLabel({ query: '' }, t)).toBe('ifinderBrowser.chatAttach.searchUnnamed');
   });
 });

@@ -11,10 +11,11 @@
  *   read from iFinder with the user's own rights (the chat's attach by
  *   reference, `useIntegrationDocumentAttachment.js`). They are sent with the
  *   next message, like any attached file.
- * - **A search** ("Attach this search") becomes one file of the chat: the
- *   server runs it with the user's rights and keeps the text of its best N
- *   documents as they are now (`ifinder-query` chat file source). Offered only
- *   where the chat keeps its files on the server.
+ * - **A search** ("Attach this search") is kept with the chat as its query,
+ *   filters and profile, not as documents: every iFinder search the chat runs
+ *   from then on searches only inside it (`integrationSearches`, the server's
+ *   `ifinder/chatSearch.js`). The review therefore asks for no best N
+ *   (`searchUse: 'scope'`).
  * - **At most {@link CHAT_ATTACH_LIMIT} documents at once**, the number a link
  *   from iFinder hands over; the selection cap tells the user when the
  *   selection is full.
@@ -35,7 +36,9 @@ export const CHAT_ATTACH_LIMIT = 20;
  * @property {{used: number, limit: number, remaining: number}} room
  * @property {Array<'documents'|'search'>} modes
  * @property {null} editing
- * @property {number} searchRoom - `Infinity`: a search is one file, whatever its best N.
+ * @property {number} searchRoom - `Infinity`: a search takes no room of the chat.
+ * @property {'scope'} searchUse - A search narrows the chat's iFinder searches; it hands over
+ *   no documents, so the review shows no best N, order or usage.
  * @property {((search: {ref: Object, name: string}) => Promise<{kind: 'added', item: Object}>)|undefined} saveSearch
  * @property {(error: unknown) => string} [errorMessage]
  * @property {string} name
@@ -56,8 +59,8 @@ export const CHAT_ATTACH_LIMIT = 20;
  *   options: {signal?: AbortSignal}) => Promise<Object>} options.attachDocuments - Attaches
  *   the documents to the composer and answers like a batch add.
  * @param {(search: {ref: Object, name: string}) => Promise<Object>} [options.attachSearch] -
- *   Attaches the search as one file and resolves with that file; without it the browser offers
- *   documents only.
+ *   Makes the search the one the chat searches inside and resolves with it; without it the
+ *   browser offers documents only.
  * @param {Set<string>|Iterable<string>} [options.existingDocumentIds] - Documents the composer
  *   holds already: left out of the attach and said so.
  * @param {(error: unknown) => string} [options.errorMessage] - The text of a failed search attach.
@@ -91,6 +94,7 @@ export function buildChatDestination({
     modes: searches ? ['documents', 'search'] : ['documents'],
     editing: null,
     searchRoom: Infinity,
+    searchUse: 'scope',
     saveSearch: searches
       ? async ({ ref, name: searchName }) => ({
           kind: 'added',

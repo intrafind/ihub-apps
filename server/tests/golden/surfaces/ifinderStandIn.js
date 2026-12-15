@@ -191,6 +191,17 @@ function clauseHolds(document, clause) {
 
 /** Whether a compiled filter (`(a OR b)`, `(-a AND -b)`, a range) holds for a document. */
 function filterHolds(document, filter) {
+  // A filter of words and no field (a chat's attached search puts its query
+  // in one, `chatSearch.js`) is parsed as a query is: every word but the
+  // operator AND must be in the document.
+  if (typeof filter === 'string' && !filter.includes(':') && !unreadable(filter)) {
+    const words = filter
+      .toLowerCase()
+      .split(/\s+/)
+      .map(word => trimQuotesAndParentheses(word))
+      .filter(word => word && word !== 'and');
+    return words.every(word => searchableText(document).includes(word));
+  }
   const { connective, clauses } = readFilter(filter);
   return connective === 'OR'
     ? clauses.some(clause => clauseHolds(document, clause))
