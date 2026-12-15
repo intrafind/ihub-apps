@@ -537,6 +537,25 @@ async function recoverWorkflowsAndStartScheduler() {
       component: 'Server',
       message: `Initialized ${triggerManager.getActiveTriggers().length} workflow triggers`
     });
+
+    // Name the workflows that still run on the old engine, so an operator
+    // sees what the announced removal affects.
+    const { isLegacyWorkflow } = await import('../services/workflow/legacyInventory.js');
+    const legacyIds = (await loadWorkflows(true))
+      .filter(isLegacyWorkflow)
+      .map(w => w.id)
+      .filter(id => typeof id === 'string')
+      .sort();
+    if (legacyIds.length > 0) {
+      logger.warn({
+        component: 'Server',
+        message:
+          `${legacyIds.length} workflow(s) use the old node types and will stop running when ` +
+          `the old workflow engine is removed: ${legacyIds.join(', ')}. ` +
+          'See Admin → Workflows for the list and what points at them.',
+        legacyWorkflowCount: legacyIds.length
+      });
+    }
   } catch (error) {
     logger.warn({
       component: 'Server',

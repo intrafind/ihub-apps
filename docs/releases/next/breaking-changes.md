@@ -1,5 +1,25 @@
 # Breaking Changes — Unreleased
 
+## Workflows on the Old Node Types Are Legacy and Will Be Removed
+
+**For:** admins · **Action:** required before a later release, only if you have legacy workflows
+
+**Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
+Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
+
+Legacy workflows run as before in this release. A later release removes the old workflow engine,
+and from then on they no longer start. **Admin → Workflows** labels each one **Legacy**, and
+**Show what uses them** lists them with their origin, their node types and what starts them:
+schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
+them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
+
+**What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
+at the new workflow, and disable or delete the old one.
+
+**If you do nothing:** nothing changes in this release. After the removal, legacy workflows,
+their schedules and the apps that use them stop working.
+**Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
+
 ## Projects: the document an iFinder item links to can no longer be changed
 
 **For:** users · admins · **Action:** none — behaviour changes

@@ -40,6 +40,7 @@ import {
   definitionFacts,
   registryProtocolRefusal
 } from '../integrations/definitions/registryItems.js';
+import { workflowUsesOf } from '../workflow/legacyInventory.js';
 
 const COMPONENT = 'RegistryService';
 
@@ -1047,6 +1048,14 @@ class RegistryService {
       installation: installation || null,
       ...compatibilityFields(item),
       ...versionPolicyFields(item, registry),
+      // What a workflow reaches outside itself, shown before the install;
+      // installing grants none of it.
+      ...(type === 'workflow' &&
+      contentPreview &&
+      typeof contentPreview === 'object' &&
+      !Array.isArray(contentPreview)
+        ? { workflowUses: workflowUsesOf(contentPreview) }
+        : {}),
       contentPreview
     };
   }

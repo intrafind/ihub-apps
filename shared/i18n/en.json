@@ -3776,6 +3776,15 @@
           "headerValue": "Header Value"
         },
         "namePlaceholder": "My Registry"
+      },
+      "workflowUses": {
+        "title": "What this workflow uses",
+        "legacy": "This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.",
+        "actions": "Actions and tools",
+        "sources": "Searches in",
+        "results": "Writes results",
+        "nodeTypes": "Old node types",
+        "noGrant": "Installing grants no integration. An action of an integration that is not installed here fails when its step runs."
       }
     },
     "apps": {
@@ -7912,7 +7921,33 @@
       "uploadConfigTitle": "Upload Workflow Config",
       "downloadError": "Failed to download workflow config: {{error}}",
       "uploadExists": "Workflow with ID \"{{id}}\" already exists",
-      "uploadError": "Failed to upload workflow config: {{error}}"
+      "uploadError": "Failed to upload workflow config: {{error}}",
+      "legacy": {
+        "chip": "Legacy",
+        "chipTitle": "Uses the old node types and stops running when the old workflow engine is removed",
+        "title_one": "{{count}} workflow uses the old node types",
+        "title_other": "{{count}} workflows use the old node types",
+        "body": "They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.",
+        "learnMore": "How to move a workflow",
+        "show": "Show what uses them",
+        "hide": "Hide the list",
+        "colWorkflow": "Workflow",
+        "colOrigin": "Origin",
+        "colNodeTypes": "Old node types",
+        "colReferences": "Started by or used in",
+        "originDefault": "Shipped with iHub",
+        "originMarketplace": "From the marketplace",
+        "originCustom": "Built here",
+        "schedules_one": "{{count}} schedule",
+        "schedules_other": "{{count}} schedules",
+        "webhooks_one": "{{count}} webhook",
+        "webhooks_other": "{{count}} webhooks",
+        "chatTool": "Offered to chat apps as a tool",
+        "appTool": "Tool of app {{id}}",
+        "appMention": "Can be mentioned in app {{id}}",
+        "nothingPoints": "Only started by hand",
+        "broken": "Cannot run: the file is not a valid workflow."
+      }
     },
     "projects": {
       "knowledgeModes": {

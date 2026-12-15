@@ -148,6 +148,12 @@ fetched from the registry and rendered when you open them, without installing an
   written for a format revision this server does not know is refused with
   `UNSUPPORTED_DEFINITION_SCHEMA`. See [Integrations → Version, compatibility and release
   notes](integrations.md#version-compatibility-and-release-notes).
+- **Workflows** are refused the same way outside their `compatibility.ihub` range. A workflow item
+  without the field is still installed for now. Before you install one, its page lists under **What
+  this workflow uses** the actions and tools it calls, where it searches and which results it
+  writes; for a [legacy workflow](workflows.md#legacy-workflows) it lists the old node types
+  instead. Installing a workflow grants no integration: an action of an integration that is not
+  installed here fails when its step runs.
 - **Uninstall** deletes the item's files and the installation record. An integration definition
   cannot be uninstalled while an installed instance of it exists (**Admin → Integrations**); remove the instance first.
 - **Integrations** are definition folders (an `integration.json` with its OpenAPI document, icon
@@ -406,7 +412,7 @@ add skills with are listed under [Skills → API](skills.md#api).
 | Method & path                                                                 | Purpose                                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------- |
 | `GET /api/admin/marketplace`                                                  | Browse items (type, search, registry, status filters); an integration item carries `facts` (`authModes`, `effect`, `runs`, `actionCount`, `protocol`; null when its definition could not be read) |
-| `GET /api/admin/marketplace/registries/:registryId/items/:type/:name`         | One item with its content preview, `compatible`, `requires`; an integration also `facts` with its `actions` (`name`, `title`, `sideEffect`), and an installed one `migrationPreview` (below); a skill also `files` (`SKILL.md` first, then the files an install would write) |
+| `GET /api/admin/marketplace/registries/:registryId/items/:type/:name`         | One item with its content preview, `compatible`, `requires`; an integration also `facts` with its `actions` (`name`, `title`, `sideEffect`), and an installed one `migrationPreview` (below); a workflow also `workflowUses` (`format`, `actions`, `sources`, `results`, `nodeTypes`); a skill also `files` (`SKILL.md` first, then the files an install would write) |
 | `GET …/items/:type/:name/_file?path=…`                                        | One text file of an item, fetched from the registry without installing it: for `integration` a Markdown companion (a release's notes), for `skill` `SKILL.md` or any file the catalog lists for the skill (`404` for another path, `413` over 512 KB, `415` for a binary file) |
 | `POST …/items/:type/:name/_install`                                            | Install (`{ "replaceLocal": true }` to replace a local copy; `{ "version": "…" }` for a listed version, default the offered one) |
 | `POST …/items/:type/:name/_update` · `_uninstall` · `_detach`                  | Update (`{ "version": "…" }` optional, default the offered version; `409 VERSION_NOT_NEWER` for an older one), uninstall, detach; an integration update answers with `integrationMigrations` (one result per installation: `migrated`, `stamped`, `failed`, `skipped`) and is `409 MIGRATION_LOCKED` while a migration of one of them runs |
