@@ -1,0 +1,27 @@
+{
+  "id": "cancel_sub_agent",
+  "name": {
+    "en": "Stop sub-agent",
+    "de": "Sub-Agenten stoppen"
+  },
+  "description": {
+    "en": "Stop a sub-agent of this chat that works in the background, by the id list_sub_agents returned. It brings no report back. Use it when the user no longer needs its result, or when you started it by mistake.",
+    "de": "Einen Sub-Agenten dieses Chats stoppen, der im Hintergrund arbeitet, mit der ID, die list_sub_agents zurückgegeben hat. Er bringt keinen Bericht zurück. Verwenden, wenn der Nutzer sein Ergebnis nicht mehr braucht oder wenn Sie ihn versehentlich gestartet haben."
+  },
+  "sideEffect": "write",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": {
+          "en": "The id of the sub-agent",
+          "de": "Die ID des Sub-Agenten"
+        }
+      }
+    },
+    "required": ["id"]
+  }
+}

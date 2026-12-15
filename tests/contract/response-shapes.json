@@ -1056,6 +1056,9 @@
         "spillThresholdBytes": "number"
       },
       "runs": {
+        "subAgents": {
+          "background": "boolean"
+        },
         "unattended": {
           "maxConcurrent": "number",
           "maxConcurrentPerUser": "number"
@@ -1523,13 +1526,6 @@
       "nextCursor": "null"
     }
   },
-  "GET /api/admin/follow-ups": {
-    "status": 200,
-    "shape": {
-      "items": [],
-      "nextCursor": "null"
-    }
-  },
   "GET /api/admin/features": {
     "status": 200,
     "shape": {
@@ -1566,6 +1562,13 @@
           "preview?": "boolean"
         }
       ]
+    }
+  },
+  "GET /api/admin/follow-ups": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/admin/groups": {
@@ -3160,6 +3163,7 @@
         "sources": {
           "follow-ups": "array",
           "scheduled-tasks": "object",
+          "sub-agent-reports": "array",
           "workflow-triggers": []
         }
       },

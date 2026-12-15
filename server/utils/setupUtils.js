@@ -72,10 +72,13 @@ export const RETIRED_IHUB_TOOL_FILES = Object.freeze(
 export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
   [
     'cancel_followup',
+    'cancel_sub_agent',
     'chat_artifacts',
     'chat_files',
     'chat_sources',
+    'check_sub_agent',
     'delegate',
+    'list_sub_agents',
     'notify_user',
     'schedule_followup'
   ].map(id => `tools/${id}.json`)

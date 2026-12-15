@@ -1502,7 +1502,7 @@ export class ChatRepository {
    * lists. Only a sub-agent chat takes it.
    *
    * @param {string} chatId - The sub-agent chat.
-   * @param {Object} delegate - `{ runId, parentRunId, state, startedAt, endedAt?, reportId?, reportName?, openQuestions? }`
+   * @param {Object} delegate - `{ runId, parentRunId, state, startedAt, endedAt?, reportId?, reportName?, openQuestions?, background? }`
    * @returns {Promise<Object|null>} The chat, or null when it is not a sub-agent chat.
    */
   async recordDelegate(chatId, delegate = {}) {
@@ -1518,7 +1518,11 @@ export class ChatRepository {
         endedAt: delegate.endedAt || null,
         reportId: delegate.reportId || null,
         reportName: delegate.reportName || null,
-        openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null
+        openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null,
+        // It runs on after its parent's answer (`delegate` with `background: true`).
+        ...(delegate.background === true || existing.delegate?.background === true
+          ? { background: true }
+          : {})
       };
       return this._writeChat({ ...applyChatPatch(existing, {}), delegate: record }, etag);
     });

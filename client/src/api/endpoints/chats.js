@@ -277,6 +277,47 @@ export const cancelChatFollowUp = async (chatId, eventId) => {
 };
 
 /**
+ * The sub-agents of a chat that work in the background now
+ * (`GET /api/chats/:chatId/delegates`): `{ runId, title, startedAt, actions }`.
+ *
+ * @param {string} chatId
+ * @returns {Promise<Object[]>}
+ */
+export const fetchChatBackgroundSubAgents = async chatId => {
+  if (!chatId) throw new Error('Missing required parameters');
+  const body = await handleApiResponse(
+    () => apiClient.get(`/chats/${encodeURIComponent(chatId)}/delegates?limit=50`),
+    null,
+    null,
+    false
+  );
+  return (Array.isArray(body?.items) ? body.items : []).filter(
+    item => item.background === true && item.state === 'running'
+  );
+};
+
+/**
+ * Stop a sub-agent of a chat that works in the background
+ * (`POST /api/chats/:chatId/delegates/:runId/_cancel`). Answers 404 once it ended.
+ *
+ * @param {string} chatId
+ * @param {string} runId
+ * @returns {Promise<void>}
+ */
+export const stopChatSubAgent = async (chatId, runId) => {
+  if (!chatId || !runId) throw new Error('Missing required parameters');
+  await handleApiResponse(
+    () =>
+      apiClient.post(
+        `/chats/${encodeURIComponent(chatId)}/delegates/${encodeURIComponent(runId)}/_cancel`
+      ),
+    null,
+    null,
+    false
+  );
+};
+
+/**
  * The files uploaded to a chat (`/api/chats/:chatId/files`): the composer's
  * pre-upload, the Files drawer's list, preview, original download and delete.
  * See `api/utils/fileApi.js` for the calls.

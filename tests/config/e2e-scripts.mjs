@@ -166,6 +166,45 @@ export const E2E_SCRIPTS = {
     ),
     say('E2E script delegate-two: done')
   ],
+  // tests/walkthrough/background-sub-agents.walkthrough.js: the answer lets a
+  // sub-agent go on in the background and ends; the sub-agent writes its report
+  // slowly (about 12 s), and the report wakes the chat. The turns past 1 answer
+  // the woken turn, however many assistant messages the chat holds by then.
+  'delegate-background': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-script:delegate-background-child Read every supplier contract of 2025 and report which ones end this year.',
+        background: true
+      }
+    }),
+    say('A sub-agent reads the supplier contracts in the background. Its report comes back here.'),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    ),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    ),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    )
+  ],
+  'delegate-background-child': [
+    say(
+      [
+        '## Findings',
+        'Three supplier contracts end this year: Acme Office in March, Nordlicht Energy in June and',
+        'Stadtwerke IT in November.',
+        '## Evidence',
+        'The contracts folder, 2025.',
+        '## Open questions',
+        'None.',
+        '## Not done',
+        'Nothing.'
+      ].join('\n\n'),
+      { slowMs: 300 }
+    )
+  ],
   'delegate-two-child': [
     say(
       [

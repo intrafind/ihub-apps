@@ -859,7 +859,15 @@
       "stopWith_one": "Stop answer and {{count}} sub-agent",
       "stopWith_other": "Stop answer and {{count}} sub-agents",
       "stopped_one": "Stopping the answer and {{count}} sub-agent.",
-      "stopped_other": "Stopping the answer and {{count}} sub-agents."
+      "stopped_other": "Stopping the answer and {{count}} sub-agents.",
+      "background": "Continues in the background",
+      "backgroundChip": "Sub-agent: {{title}}",
+      "backgroundRunning_one": "running {{count}} min",
+      "backgroundRunning_other": "running {{count}} min",
+      "stop": "Stop",
+      "stopNamed": "Stop sub-agent {{title}}",
+      "backgroundList": "Sub-agents working in the background",
+      "backgroundShowAll": "{{count}} sub-agents · Show all"
     },
     "followUp": {
       "chip": "Follow-up {{when}}",
@@ -874,7 +882,9 @@
     },
     "wake": {
       "followUp": "Follow-up you asked for at {{time}}",
-      "other": "Started by itself, without a new message"
+      "other": "Started by itself, without a new message",
+      "subAgent_one": "Started because a sub-agent finished",
+      "subAgent_other": "Started because {{count}} sub-agents finished"
     }
   },
   "auth": {

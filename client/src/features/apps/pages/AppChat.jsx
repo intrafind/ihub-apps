@@ -95,6 +95,8 @@ import ChatInput from '../../chat/components/ChatInput';
 import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
 import FollowUpStrip from '../../chat/components/FollowUpStrip';
 import useChatFollowUps from '../../chat/hooks/useChatFollowUps';
+import BackgroundSubAgentStrip from '../../chat/components/BackgroundSubAgentStrip';
+import useChatBackgroundSubAgents from '../../chat/hooks/useChatBackgroundSubAgents';
 import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
 import { notSentText } from '../../chat/hooks/useRunSteering';
@@ -1288,6 +1290,12 @@ function AppChat({
   const followUps = useChatFollowUps({
     chatId,
     enabled: featureFlags.isEnabled('followUps', false) && chatPersistence && !chatTemporary,
+    processing
+  });
+  // Sub-agents that work in the background (#3196): only in a stored chat that is kept.
+  const backgroundSubAgents = useChatBackgroundSubAgents({
+    chatId,
+    enabled: featureFlags.isEnabled('subAgents', false) && chatPersistence && !chatTemporary,
     processing
   });
   const adoptSteering = steering.adopt;
@@ -3225,10 +3233,19 @@ function AppChat({
     followUps.items.length > 0 ? (
       <FollowUpStrip items={followUps.items} onCancel={followUps.cancel} />
     ) : null;
+  // The sub-agents that work on after their answer: a chip each, stopped by the owner.
+  const backgroundWork =
+    backgroundSubAgents.items.length > 0 ? (
+      <BackgroundSubAgentStrip
+        items={backgroundSubAgents.items}
+        onStop={backgroundSubAgents.stop}
+      />
+    ) : null;
   const pendingWork =
-    subAgentChip || steeringWork || followUpWork ? (
+    subAgentChip || steeringWork || followUpWork || backgroundWork ? (
       <>
         {subAgentChip}
+        {backgroundWork}
         {followUpWork}
         {steeringWork}
       </>

@@ -267,7 +267,7 @@ When the owner approves, the call runs once with exactly the arguments shown. iH
 
 A follow-up (`schedule_followup`) asks first in every run that has read content from outside, also in a chat the person watches: the follow-up runs later without them. The card says "This chat read content from outside, and a follow-up runs later without you" and offers no **Allow for this chat**.
 
-Today no run of these kinds starts yet: follow-ups and background sub-agents bring them. A scheduled task is not affected. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
+Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task is not affected. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
 
 ## MCP App views
 

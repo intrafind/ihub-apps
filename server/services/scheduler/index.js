@@ -20,6 +20,7 @@ import { WorkflowTriggerSource } from './workflowTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
+import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
 
 const COMPONENT = 'Scheduler';
 
@@ -53,6 +54,11 @@ export function initScheduler() {
   setFollowUpSource(followUps);
   scheduler.registerSource(followUps);
 
+  // Reports of background sub-agents wake their parent chat (`delegation/reportWake.js`).
+  const reports = new ReportWakeSource({ poke: () => scheduler.poke() });
+  setReportWakeSource(reports);
+  scheduler.registerSource(reports);
+
   // An approval of a scheduled run is answered on whichever worker got the
   // request (the run page, the chat, the generic answer endpoint): apply it
   // there, before the answer is stored, so a refused state change refuses
@@ -85,6 +91,7 @@ export function stopScheduler() {
   unregisterAnswer = null;
   expiredListener = null;
   setFollowUpSource(null);
+  setReportWakeSource(null);
   resetScheduler();
 }
 

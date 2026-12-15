@@ -273,7 +273,29 @@ async function offeredTools(app, language, context, nodeTools) {
         import('../run/limits.js')
       ]);
       const { offered } = delegationAllowanceOfApp(app, resolve('subAgent', context.user));
-      const delegateTools = delegateToolsFor({ offered, chatId: context.chatId, language });
+      // Background sub-agents (`background: true`, and the tools that look after
+      // them) only in a saved chat on the run service (`context.offersFollowUps`),
+      // and only while the installation offers them.
+      let background = false;
+      if (offered && context.offersFollowUps === true) {
+        const { areBackgroundSubAgentsConfigured } = await import('../delegation/reportWake.js');
+        background = areBackgroundSubAgentsConfigured(
+          configCache.getFeatures(),
+          configCache.getPlatform()
+        );
+      }
+      const delegateTools = delegateToolsFor({
+        offered,
+        chatId: context.chatId,
+        language,
+        background
+      });
+      if (background) {
+        const { subAgentToolsFor } = await import('../delegation/subAgentTools.js');
+        delegateTools.push(
+          ...subAgentToolsFor({ available: true, chatId: context.chatId, language })
+        );
+      }
       appTools = appTools.concat(delegateTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {
       logger.error('Error adding the delegate tool', { component: 'ToolLoader', error });

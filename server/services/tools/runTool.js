@@ -28,6 +28,7 @@ import { isKnowledgeTool, runKnowledgeTool } from '../knowledge/knowledgeTools.j
 import { isChatContextTool } from '../chat/chatContextToolIds.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
+import { SUB_AGENT_TOOL_IDS } from '../delegation/subAgentToolIds.js';
 import { isSystemSkillTool, runSystemSkillTool } from '../systemSkillTools.js';
 import {
   ACTIVATE_SKILL_TOOL_ID,
@@ -292,6 +293,13 @@ export async function runTool(toolId, params = {}, options = {}) {
   if (toolId === DELEGATE_TOOL_ID) {
     const { runDelegateTool } = await import('../delegation/delegateTools.js');
     return await runDelegateTool(params, options);
+  }
+
+  // The tools that look after a chat's sub-agents: shipped, read in place,
+  // and run with the calling run's context (`options.run`).
+  if (SUB_AGENT_TOOL_IDS.includes(toolId)) {
+    const { runSubAgentTool } = await import('../delegation/subAgentTools.js');
+    return await runSubAgentTool(toolId, params, options);
   }
 
   // The follow-up tools: shipped, read in place, and run with the calling

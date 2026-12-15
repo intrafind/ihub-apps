@@ -6141,7 +6141,8 @@
                       "time",
                       "stopped",
                       "failed",
-                      "refused"
+                      "refused",
+                      "background"
                     ]
                   },
                   "report": {

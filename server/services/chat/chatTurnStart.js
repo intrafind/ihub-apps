@@ -122,6 +122,8 @@ const COMPONENT = 'chatTurnStart';
  * @property {Object} fields - the event's fields (`payload.fields`)
  * @property {string|null} dueAt
  * @property {string} createdAt
+ * @property {WakeRequest[]} [more] - further events the same wake takes in (the
+ *   reports of background sub-agents that arrived together), oldest first
  */
 
 /**
@@ -1452,15 +1454,18 @@ function turnRunContext(turn) {
  *
  * @param {WakeRequest} wake
  * @returns {{eventId: string, origin: string, type: string, scheduledAt: string,
- *   dueAt?: string}}
+ *   dueAt?: string, reports?: number}}
  */
 export function wakeMarkerOf(wake) {
+  const more = Array.isArray(wake.more) ? wake.more.length : 0;
   return {
     eventId: wake.eventId,
     origin: wake.origin,
     type: wake.type,
     scheduledAt: wake.createdAt,
-    ...(wake.dueAt ? { dueAt: wake.dueAt } : {})
+    ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
+    // How many sub-agent reports the wake took in.
+    ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {})
   };
 }
 
@@ -1504,8 +1509,9 @@ async function buildModelRequest(run) {
       // and only a run on the run service, whose taint the follow-up carries.
       offersFollowUps: run.onRunService === true && turn.persistence?.temporary !== true,
       // A run a follow-up woke may tell the person something (`notify_user`):
-      // nobody watches its answer.
-      offersNotify: Boolean(turn.wake),
+      // nobody watches its answer. A run a sub-agent's report woke may not:
+      // what it would say comes from a report, which no person checked.
+      offersNotify: turn.wake?.origin === 'followup',
       onKnowledgeRefresh: ({ total, done }) =>
         refreshStatus.emit(SSE_V2_EVENTS.TOOL_PROGRESS, {
           phase: KNOWLEDGE_REFRESH_PHASE,

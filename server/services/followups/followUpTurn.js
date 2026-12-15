@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The turn a follow-up wakes in its chat (#3197, #3785): the host of the
+ * The turn a follow-up wakes in its chat (#3197, #3785), or the reports of
+ * background sub-agents (#3196, `delegation/reportWake.js`): the host of the
  * recipe source `event` (`run/jobs/recipes.js`).
  *
  * The job's claim (`run/jobs/claim.js`) has re-authorised it already: the
@@ -21,6 +22,11 @@
  *    transcript as data, the result of a call, never as the person's message
  *    (`ChatHost._tellWake`); the answer records the wake (`wake` on the
  *    stored message).
+ *
+ * A wake of reports takes in every report claimed under its run id
+ * (`reportWake.js`), oldest first, each as a data block of its own with the
+ * fields the server set (the child's run id, title, app, depth). One that
+ * holds none ends without a model call.
  *
  * @module services/followups/followUpTurn
  */
@@ -45,6 +51,12 @@ import { currentHold } from '../run/jobs/fencing.js';
 import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
 import { currentAttempt } from './followUpFire.js';
 
+/** The type of a sub-agent's report (`delegation/reportWake.js`). */
+const REPORT_EVENT_TYPE = 'delegate.report';
+
+/** The event types that wake a chat. */
+const WAKING_TYPES = Object.freeze([FOLLOWUP_EVENT_TYPE, REPORT_EVENT_TYPE]);
+
 const COMPONENT = 'FollowUpTurn';
 
 /** Why a follow-up's job ended without a run. */
@@ -52,18 +64,22 @@ export const FOLLOWUP_TURN_CODES = Object.freeze({
   GONE: 'FOLLOWUP_GONE',
   NOT_FIRED: 'FOLLOWUP_NOT_FIRED',
   STARTED_ELSEWHERE: 'FOLLOWUP_STARTED_ELSEWHERE',
-  CHAT_GONE: 'FOLLOWUP_CHAT_GONE'
+  CHAT_GONE: 'FOLLOWUP_CHAT_GONE',
+  /** A wake of reports that holds none: nothing to tell the model. */
+  NO_CHANGE: 'NO_CHANGE'
 });
 
 /**
  * The wake a turn carries, read from the stored event: server state only.
  *
- * @param {Object} event - the stored follow-up
+ * @param {Object} event - the stored follow-up, or the oldest report
  * @param {Object|null} chat - its chat, for the chat's taint
+ * @param {Object[]} [more] - the further reports the same wake takes in
  * @returns {import('../chat/chatTurnStart.js').WakeRequest}
  */
-export function wakeOfEvent(event, chat) {
+export function wakeOfEvent(event, chat, more = []) {
   return {
+    ...(more.length > 0 ? { more: more.map(other => wakeOfEvent(other, chat)) } : {}),
     eventId: event.id,
     type: event.type,
     origin: event.origin,
@@ -87,9 +103,10 @@ export function wakeOfEvent(event, chat) {
  * @param {Object} params.chat
  * @param {Object|null} params.question - the last question the person asked, with its snapshot
  * @param {Object} params.user - the owner, as the job's claim resolved them
+ * @param {Object[]} [params.more] - further reports the wake takes in
  * @returns {Object} a `TurnRequest`
  */
-export function wakeRequestOf({ recipe, event, chat, question, user }) {
+export function wakeRequestOf({ recipe, event, chat, question, user, more = [] }) {
   const base = question
     ? turnRequestOfStored({ recipe, question, chat, user })
     : {
@@ -114,8 +131,8 @@ export function wakeRequestOf({ recipe, event, chat, question, user }) {
     // No message of the person: the event enters the transcript as data.
     message: { content: '' },
     clientHistory: 0,
-    origin: 'followup',
-    wake: wakeOfEvent(event, chat)
+    origin: event.origin === 'child_report' ? 'child_report' : 'followup',
+    wake: wakeOfEvent(event, chat, more)
   };
 }
 
@@ -148,6 +165,21 @@ async function answerFailed(chatId, runId, wake, { code, message }) {
       error: error.message
     });
   }
+}
+
+/**
+ * The reports a wake's run claimed (`reportWake.js`), oldest first.
+ *
+ * @param {Object} queue
+ * @param {string} chatId
+ * @param {string} runId
+ * @returns {Promise<Array<{event: Object, claim: Object}>>}
+ */
+async function reportsOfRun(queue, chatId, runId) {
+  const entries = await queue.entries(chatId, { type: REPORT_EVENT_TYPE });
+  return entries.filter(
+    entry => entry.claim?.outcome === 'fire' && entry.claim.runId === runId && !entry.claim.endedAs
+  );
 }
 
 /**
@@ -184,7 +216,7 @@ export async function executeFollowUpJob({ head, principal, signal, resume = nul
       : claims.end(chatId, runId, { reason: 'settled', eventKey })
   );
   try {
-    if (!found || found.event.type !== FOLLOWUP_EVENT_TYPE) {
+    if (!found || !WAKING_TYPES.includes(found.event.type)) {
       return { state: 'cancelled', code: FOLLOWUP_TURN_CODES.GONE };
     }
     const { event, claim } = found;
@@ -197,11 +229,23 @@ export async function executeFollowUpJob({ head, principal, signal, resume = nul
       return { state: 'cancelled', code: FOLLOWUP_TURN_CODES.STARTED_ELSEWHERE };
     }
     await queue.markDone(claim, { runId });
+    // A wake of reports takes in every report claimed under its run id.
+    const more = [];
+    if (event.type === REPORT_EVENT_TYPE) {
+      const reports = await reportsOfRun(queue, chatId, runId);
+      if (!reports.some(entry => entry.event.id === event.id)) {
+        return { state: 'cancelled', code: FOLLOWUP_TURN_CODES.NO_CHANGE };
+      }
+      for (const entry of reports) {
+        await queue.markDone(entry.claim, { runId });
+        if (entry.event.id !== event.id) more.push(entry.event);
+      }
+    }
     const repository = getChatRepository();
     const chat = await repository.getChat(chatId);
     if (!chat) return { state: 'cancelled', code: FOLLOWUP_TURN_CODES.CHAT_GONE };
     const question = await lastQuestionOf(repository, chatId);
-    const request = wakeRequestOf({ recipe, event, chat, question, user: principal });
+    const request = wakeRequestOf({ recipe, event, chat, question, user: principal, more });
     const defaults = await chatTurnDefaults();
     if (signal.aborted) {
       return { state: 'cancelled', code: 'ABORTED' };
@@ -279,7 +323,14 @@ export async function followUpJobEnded(head, { code }) {
     // A run that started ended through its host: its answer says how.
     const start = await queue.readMark(found.event, 'start');
     if (!start) {
-      await queue.markEndedAs(found.claim, /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED');
+      const reason = /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED';
+      await queue.markEndedAs(found.claim, reason);
+      // The other reports the wake claimed never ran either.
+      if (found.event.type === REPORT_EVENT_TYPE) {
+        for (const entry of await reportsOfRun(queue, chatId, head.runId)) {
+          if (entry.event.id !== found.event.id) await queue.markEndedAs(entry.claim, reason);
+        }
+      }
     }
     await getChatRunClaims().end(chatId, head.runId, {
       reason: 'job-final',
