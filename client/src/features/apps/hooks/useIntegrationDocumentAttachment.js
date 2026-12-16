@@ -138,7 +138,8 @@ async function attachByReference(ctx, info, source, serverFiles) {
     if (isFinalRefusal(serverError)) throw serverError;
     return 'fallback';
   }
-  const descriptor = stored?.file;
+  // The route answers with the stored file itself (`201` + `Location`); `{ file }` is an older shape.
+  const descriptor = stored?.file || stored;
   if (!descriptor?.id) throw new Error('No file in the response');
   if (stale()) {
     // The chat moved on: do not leave the file the server just stored behind
@@ -215,6 +216,51 @@ async function attachOne(ctx, info, uploadConfig) {
     if (outcome !== 'fallback') return outcome;
   }
   return attachInBrowser(ctx, info, uploadConfig);
+}
+
+/**
+ * Attaches one document of an installed integration to a chat, outside a link: what the iFinder
+ * browser's chat destination does for each picked document. The same two ways as for a link
+ * ({@link attachOne}): by reference on the server where the chat keeps its files there, else in
+ * the browser. Nothing is put into the composer here: the caller adds the file it resolves with.
+ *
+ * @param {Object} options
+ * @param {Object} options.live - `{ chatId, app, currentModel, serverFiles, t, language }`
+ * @param {{documentId: string, integration: string, searchProfile?: string}} options.doc
+ * @param {Object} options.info - the probe's answer (`fetchIntegrationFilesProbe`)
+ * @param {Object} options.uploadConfig - `createUploadConfig(app, model)`
+ * @param {string} [options.fallbackName='document'] - the name when the system gives none
+ * @param {() => boolean} [options.stale] - the attach is no longer wanted (the dialog closed)
+ * @returns {Promise<Object|'stale'>} the composer's file
+ * @throws the failure; {@link attachFailureCodeOf} names it
+ */
+export function attachIntegrationDocument({
+  live,
+  doc,
+  info,
+  uploadConfig,
+  fallbackName = 'document',
+  stale = () => false
+}) {
+  return attachOne({ live, doc, stale, fallbackName }, info, uploadConfig || {});
+}
+
+/**
+ * The code of a failed {@link attachIntegrationDocument}, as a batch add names a skipped
+ * document (`features/ifinder-browser/review/outcome.js`): the model cannot take the file, the
+ * integration is not available, no access, not found, or a failure to try again.
+ *
+ * @param {unknown} err
+ * @returns {'MODEL_CANNOT_TAKE'|'INTEGRATION_NOT_GRANTED'|'FORBIDDEN'|'NOT_FOUND'|'UPSTREAM_ERROR'}
+ */
+export function attachFailureCodeOf(err) {
+  if (err instanceof ModelCannotTakeError) return 'MODEL_CANNOT_TAKE';
+  return {
+    unavailable: 'INTEGRATION_NOT_GRANTED',
+    noAccess: 'FORBIDDEN',
+    notFound: 'NOT_FOUND',
+    failed: 'UPSTREAM_ERROR'
+  }[failureKindOf(err)];
 }
 
 /** The chat message for a document that could not be attached. */

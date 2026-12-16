@@ -116,6 +116,7 @@ const mockBaseSettings = {
   setThinkingThoughts: mockNoop,
   setEnabledTools: mockNoop,
   setWebsearchEnabled: mockNoop,
+  setIntegrationSearches: mockNoop,
   setImageAspectRatio: mockNoop,
   setImageQuality: mockNoop,
   modelsLoading: false

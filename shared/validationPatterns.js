@@ -16,6 +16,15 @@ export const APP_ID_PATTERN = /^[a-z0-9._-]+$/;
 export const APP_ID_MAX_LENGTH = 50;
 
 /**
+ * Model ID validation: the same characters as an app ID, lowercase only.
+ * A stored model ID with an uppercase letter loads without its schema defaults.
+ */
+export const MODEL_ID_PATTERN = /^[a-z0-9._-]+$/;
+
+/** Prompt ID validation: the same rule as a model ID. */
+export const PROMPT_ID_PATTERN = /^[a-z0-9._-]+$/;
+
+/**
  * Names no ID may have, whatever its kind: used as a key they reach the
  * prototype chain of an object instead of an entry. The server's
  * `isValidId` (`server/utils/pathSecurity.js`) and the app ID rule
