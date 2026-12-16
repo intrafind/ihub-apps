@@ -343,7 +343,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const { data: skills, etag: skillsEtag } = configCache.getSkills();
@@ -369,7 +369,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
@@ -446,7 +446,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.put(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const skill = findChangeableSkill(req.params.name);
@@ -494,7 +494,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/:name/_toggle'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const skill = findChangeableSkill(req.params.name);
@@ -519,7 +519,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.delete(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
@@ -560,7 +560,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/export'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const skillName = req.params.name;
@@ -604,7 +604,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/_import'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     receiveSkillUpload,
     async (req, res) => {
@@ -737,7 +737,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/files/*filePath'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');

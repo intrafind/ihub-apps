@@ -1,5 +1,23 @@
 # Breaking Changes — Unreleased
 
+## Content admins also manage skills, workflows and marketplace content
+
+**For:** admins · **Action:** check who is a content admin
+
+**Affects you if:** a group has the permission **Content Admin**, such as the shipped
+**Content Admins** group.
+
+Content admins could manage apps, prompts and projects. They now also manage skills and workflows,
+and install, update and remove apps, prompts, skills and workflows from the **Marketplace**.
+Models, integrations, registries and workflow executions stay with administrators.
+
+**What to do:** in **Admin → Groups**, check which groups have **Content Admin**. Remove the
+permission from a group whose members should not get the new pages.
+
+**If you do nothing:** members of these groups see **Skills**, **Workflows** and **Marketplace** in
+the admin area after the update.
+**Learn more:** [Admin UI → Content admins](../../admin-ui.md)
+
 ## Scheduled tasks: a task keeps its own tools when you save it
 
 **For:** admins · **Action:** none — behaviour changes

@@ -96,6 +96,10 @@ fetched from the registry and rendered when you open them, without installing an
 
 ## Installing, updating and removing
 
+**Who can install.** Administrators install every type. Content admins (groups with **Content
+Admin**) browse, install, update, uninstall and detach apps, prompts, skills and workflows. They do
+not see models or integrations, and they cannot manage the registries.
+
 - **Install** fetches the item, validates it against the same schema the admin editors use, and
   writes it to `contents/` (`apps/`, `models/`, `prompts/`, `workflows/`, `skills/<name>/` or
   `integration-definitions/<name>/`). The item's id must equal its catalog name (for an
