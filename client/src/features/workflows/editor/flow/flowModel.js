@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { listOf, normalizeStepWorkflow, readsOf } from '../steps/stepListModel';
+import { holderOf, listOf, normalizeStepWorkflow, readsOf } from '../steps/stepListModel';
 
 /**
  * The flow view of a version 2 workflow (#3774, #3784): the same definition
@@ -81,15 +81,6 @@ function dependsOn(steps, from, to) {
   return false;
 }
 
-/** The step of `list` that holds `id`: the step itself or the For each around it. */
-function holderIn(byId, id, parent) {
-  let current = byId.get(id);
-  while (current && (current.parent ?? null) !== parent) {
-    current = current.parent ? byId.get(current.parent) : null;
-  }
-  return current?.id;
-}
-
 /**
  * Rows of one list, top to bottom: a step sits one row below the lowest step
  * of its list it depends on.
@@ -98,23 +89,22 @@ function rowsOf(steps, parent) {
   const byId = new Map(steps.map(step => [step.id, step]));
   const list = listOf(steps, parent);
   const row = new Map();
-  for (const step of list) {
-    let at = step.kind === 'start' || parent !== null ? 0 : 1;
+  // The row below the lowest step of this list that a step or its body depends on.
+  const rowOf = step => {
     const members = [step, ...(step.kind === 'for-each' ? listOf(steps, step.id) : [])];
-    for (const member of members) {
-      for (const id of dependenciesOf(steps, member).keys()) {
-        const holder = holderIn(byId, id, parent);
-        if (holder && holder !== step.id && row.has(holder)) {
-          at = Math.max(at, row.get(holder) + 1);
-        }
-      }
-    }
-    row.set(step.id, at);
-  }
+    const holders = members
+      .flatMap(member => [...dependenciesOf(steps, member).keys()])
+      .map(id => holderOf(byId, id, parent))
+      .filter(holder => holder && holder !== step.id && row.has(holder));
+    const first = step.kind === 'start' || parent !== null ? 0 : 1;
+    return Math.max(first, ...holders.map(holder => row.get(holder) + 1));
+  };
+  for (const step of list) row.set(step.id, rowOf(step));
   const rows = [];
   for (const step of list) {
     const index = row.get(step.id);
-    (rows[index] ||= []).push(step);
+    rows[index] ??= [];
+    rows[index].push(step);
   }
   return rows.filter(Boolean);
 }
@@ -187,15 +177,27 @@ function frameSize(bodyPositions) {
  */
 export function flowOf(workflow) {
   const steps = workflow?.steps || [];
-  const stored = workflow?.layout || {};
+  const positions = positionsOf(steps, workflow?.layout || {});
+  const ids = new Set(steps.map(step => step.id));
+  const nodes = steps
+    .filter(step => !isBody(step) || ids.has(step.parent))
+    .map(step => nodeOf(steps, step, positions));
+  // React Flow draws a child only after its parent.
+  nodes.sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
+  return { nodes, edges: steps.flatMap(step => edgesInto(steps, step)) };
+}
+
+/** Whether a step sits in a For each body. */
+const isBody = step => step.parent !== undefined && step.parent !== null;
+
+/**
+ * Where each step is drawn: its stored place; a step without one goes below
+ * the lowest stored step of its list; a list with none is laid out anew.
+ */
+function positionsOf(steps, stored) {
   const auto = autoLayout(steps);
   const lowest = new Map();
-  const positionOf = step => {
-    if (stored[step.id]) return stored[step.id];
-    // A step without a stored position goes below the lowest stored one of its list.
-    const parent = step.parent ?? null;
-    const hasStored = listOf(steps, parent).some(entry => stored[entry.id]);
-    if (!hasStored) return { x: auto.get(step.id).x, y: auto.get(step.id).y };
+  const below = parent => {
     const key = parent ?? '';
     if (!lowest.has(key)) {
       const ys = listOf(steps, parent)
@@ -207,54 +209,56 @@ export function flowOf(workflow) {
     lowest.set(key, y + NODE_HEIGHT + GAP_Y);
     return { x: parent ? FRAME_PAD : 0, y };
   };
-
-  const positions = new Map(steps.map(step => [step.id, positionOf(step)]));
-  const nodes = [];
-  for (const step of steps) {
-    const isBody = step.parent !== undefined && step.parent !== null;
-    if (isBody && !steps.some(entry => entry.id === step.parent)) continue;
-    const { x, y } = positions.get(step.id);
-    const node = {
-      id: step.id,
-      type: step.kind === 'for-each' ? 'forEachFrame' : 'step',
-      position: { x, y },
-      data: { step },
-      ...(isBody ? { parentId: step.parent, extent: 'parent' } : {})
-    };
-    if (step.kind === 'for-each') {
-      const body = listOf(steps, step.id).map(entry => positions.get(entry.id));
-      node.style = frameSize(body);
+  const positionOf = step => {
+    if (stored[step.id]) return stored[step.id];
+    const parent = step.parent ?? null;
+    if (!listOf(steps, parent).some(entry => stored[entry.id])) {
+      const { x, y } = auto.get(step.id);
+      return { x, y };
     }
-    nodes.push(node);
-  }
-  // React Flow draws a child only after its parent.
-  nodes.sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
+    return below(parent);
+  };
+  return new Map(steps.map(step => [step.id, positionOf(step)]));
+}
 
-  const edges = [];
-  const start = steps.find(step => step.kind === 'start');
-  for (const step of steps) {
-    if (step.kind === 'start') continue;
-    const deps = dependenciesOf(steps, step);
-    const isBody = step.parent !== undefined && step.parent !== null;
-    if (deps.size === 0 && !isBody && start) {
-      edges.push({
+/** The React Flow node of a step; a For each is a frame sized to its body. */
+function nodeOf(steps, step, positions) {
+  const { x, y } = positions.get(step.id);
+  const node = {
+    id: step.id,
+    type: step.kind === 'for-each' ? 'forEachFrame' : 'step',
+    position: { x, y },
+    data: { step },
+    ...(isBody(step) ? { parentId: step.parent, extent: 'parent' } : {})
+  };
+  if (step.kind === 'for-each') {
+    node.style = frameSize(listOf(steps, step.id).map(entry => positions.get(entry.id)));
+  }
+  return node;
+}
+
+/** The connections into a step: one per dependency, or one from Start. */
+function edgesInto(steps, step) {
+  if (step.kind === 'start') return [];
+  const deps = dependenciesOf(steps, step);
+  const start = steps.find(entry => entry.kind === 'start');
+  if (deps.size === 0 && !isBody(step) && start) {
+    return [
+      {
         id: `${start.id}->${step.id}`,
         source: start.id,
         target: step.id,
         data: { kind: 'start' }
-      });
-    }
-    for (const [source, why] of deps) {
-      edges.push({
-        id: `${source}->${step.id}`,
-        source,
-        target: step.id,
-        data: { kind: why.kind, ...(why.arm ? { arm: why.arm } : {}) },
-        deletable: why.kind === 'after'
-      });
-    }
+      }
+    ];
   }
-  return { nodes, edges };
+  return [...deps].map(([source, why]) => ({
+    id: `${source}->${step.id}`,
+    source,
+    target: step.id,
+    data: { kind: why.kind, ...(why.arm ? { arm: why.arm } : {}) },
+    deletable: why.kind === 'after'
+  }));
 }
 
 /** The workflow with new steps, kept in dependency order, `after` as drawn. */
@@ -379,7 +383,7 @@ export function runsAfterChoices(workflow, id) {
 export function placeStep(workflow, id, { x, y }) {
   return {
     ...workflow,
-    layout: { ...(workflow.layout || {}), [id]: { x: Math.round(x), y: Math.round(y) } }
+    layout: { ...workflow.layout, [id]: { x: Math.round(x), y: Math.round(y) } }
   };
 }
 

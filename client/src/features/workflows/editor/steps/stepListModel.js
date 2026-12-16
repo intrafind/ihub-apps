@@ -153,6 +153,23 @@ function needsOf(steps, step, withAfter = true) {
 }
 
 /**
+ * The step of a list that holds a step: the step itself, or the For each
+ * around it when the list is the top level.
+ *
+ * @param {Map<string, Object>} byId
+ * @param {string} id
+ * @param {string|null} parent - The list: a For each id, or null for the top level.
+ * @returns {string|undefined}
+ */
+export function holderOf(byId, id, parent) {
+  let current = byId.get(id);
+  while (current && (current.parent ?? null) !== parent) {
+    current = current.parent ? byId.get(current.parent) : null;
+  }
+  return current?.id;
+}
+
+/**
  * The steps in an order the list can show: every list (the top level and each
  * For each body) in dependency order, ties kept in stored order; Start first;
  * each body right after its For each.
@@ -163,13 +180,7 @@ function needsOf(steps, step, withAfter = true) {
 export function orderSteps(steps) {
   const byId = new Map(steps.map(step => [step.id, step]));
   // A need on a body step from outside it counts as a need on its For each.
-  const holderIn = (id, parent) => {
-    let current = byId.get(id);
-    while (current && (current.parent ?? null) !== parent) {
-      current = current.parent ? byId.get(current.parent) : null;
-    }
-    return current?.id;
-  };
+  const holderIn = (id, parent) => holderOf(byId, id, parent);
   const sortList = (list, parent) => {
     const ids = new Set(list.map(step => step.id));
     const placed = new Set();
@@ -242,13 +253,7 @@ export function pruneAfter(steps) {
 export function chainAfter(steps) {
   const byId = new Map(steps.map(step => [step.id, step]));
   const above = stepsAbove(steps);
-  const holderIn = (id, parent) => {
-    let current = byId.get(id);
-    while (current && (current.parent ?? null) !== parent) {
-      current = current.parent ? byId.get(current.parent) : null;
-    }
-    return current?.id;
-  };
+  const holderIn = (id, parent) => holderOf(byId, id, parent);
   // The steps of its own list a step depends on directly, `after` as given.
   const directIn = (step, after) => {
     const parent = step.parent ?? null;
