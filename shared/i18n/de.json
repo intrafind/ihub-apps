@@ -8459,7 +8459,8 @@
         "webhooks_one": "{{count}} Webhook",
         "webhooks_other": "{{count}} Webhooks",
         "chatTool": "Chat-Apps als Werkzeug angeboten",
-        "appTool": "Werkzeug der App {{id}}",
+        "appTool": "Werkzeug und @-Erwähnung in der App {{id}}",
+        "appListed": "In der App {{id}} eingetragen, nicht aktiv: die Chat-Integration ist aus",
         "appMention": "In der App {{id}} erwähnbar",
         "nothingPoints": "Nur von Hand gestartet",
         "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
@@ -11794,6 +11795,7 @@
         "whenValue": "Dieses Ergebnis",
         "whenOperator": "Gilt, wenn es",
         "whenCompared": "Vergleichswert",
+        "whenType": "Vergleichen als",
         "ifTrue": "Wenn sie gilt, ausführen",
         "ifFalse": "Sonst ausführen",
         "action": "Aktion",
@@ -11824,6 +11826,7 @@
         "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
         "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
         "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
+        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen."
       },
@@ -11863,6 +11866,13 @@
         "greater": "größer ist als",
         "less": "kleiner ist als"
       },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Zahl",
+        "boolean": "Ja oder nein",
+        "yes": "Ja",
+        "no": "Nein"
+      },
       "contentValues": {
         "none": "Nur Titel und Link"
       },
@@ -11890,7 +11900,8 @@
       "connection": "„{{to}}“ läuft nach „{{from}}“",
       "announce": {
         "connected": "„{{to}}“ läuft jetzt nach „{{from}}“",
-        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“"
+        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“",
+        "disconnectedMany": "{{count}} Verbindungen entfernt"
       },
       "refusals": {
         "cannotConnect": "Diese Schritte lassen sich nicht verbinden",

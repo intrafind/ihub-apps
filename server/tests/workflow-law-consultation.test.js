@@ -185,6 +185,10 @@ describe('law-consultation-ifinder', () => {
     assert.match(report, /4 Treffer aus 3 Suchanfragen in 2 Prüfrunden/);
     assert.match(report, /\[Stellungnahme der Musterkammer Nord\]\(https:\/\/ifinder\.invalid\//);
     assert.match(report, /Volltext gekürzt: nur die ersten 50000 von/);
+    // iFinder cuts the text and appends a marker: the notice names the length
+    // of the whole statement, not of the cut text with its marker.
+    const [, total] = report.match(/nur die ersten 50000 von (\d+) Zeichen/);
+    assert.ok(Number(total) > 50023, `the whole length, not 50023: ${total}`);
   });
 
   it('goes on past a document it cannot load and one without text', async () => {
