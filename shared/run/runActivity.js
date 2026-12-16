@@ -52,14 +52,14 @@ export function buildWorkflowSteps(run) {
     };
     const sameId = s => !!step.nodeId && s.nodeId === step.nodeId;
     if (step.status === 'running') {
-      const known = steps.some(sameId);
+      const known = steps.some(s => sameId(s));
       steps = steps.map(s =>
         sameId(s) ? step : s.status === 'running' ? { ...s, status: 'completed' } : s
       );
       if (!known) steps = [...steps, step];
     } else {
-      const same = steps.some(sameId) ? sameId : s => s.nodeName === step.nodeName;
-      const exists = steps.some(same);
+      const same = steps.some(s => sameId(s)) ? sameId : s => s.nodeName === step.nodeName;
+      const exists = steps.some(s => same(s));
       steps = exists ? steps.map(s => (same(s) ? step : s)) : [...steps, step];
     }
   }
