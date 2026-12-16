@@ -1523,6 +1523,13 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/admin/follow-ups": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
   "GET /api/admin/features": {
     "status": 200,
     "shape": {

@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## A Chat Can Come Back to You Later (Preview)
+
+**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
+
+Ask a chat to check something again later, and it does: "look again tomorrow at 9 whether the
+ticket was closed" gets an answer in the same chat at 9, without you.
+
+- iHub answers with the whole conversation, as if you had asked at that time.
+- When you write in the chat first, a follow-up that waits for your reply is cancelled.
+- The later answer can send you a short notice, with a link to the chat.
+- Only users whose groups allow **Unattended work** get it, and only in a saved chat.
+- Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
+  `GET /api/admin/follow-ups`.
+
+**Learn more:** [Follow-ups in a chat](../../scheduled-tasks.md#follow-ups-in-a-chat)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on

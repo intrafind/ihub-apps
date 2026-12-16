@@ -94,6 +94,7 @@ const SHIPPED = {
   list_task_runs: ['read', 'lists the earlier runs of a scheduled task'],
   list_tasks: ['read', "returns the run's task queue"],
   mark_task_done: ['write', 'changes the state of a task in the task queue'],
+  notify_user: ['write', 'stores a notice for the user of the chat'],
   read_inbox: ['read', 'returns the inbox file of an agent profile'],
   read_memory: ['read', 'returns the notes of an agent or a scheduled task'],
   read_url: ['read', 'fetches a page with GET and returns its text'],
@@ -197,8 +198,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 26 shipped files', () => {
-    assert.equal(files.length, 26, 'a tool file was added or removed: update the table');
+  it('covers the 27 shipped files', () => {
+    assert.equal(files.length, 27, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {

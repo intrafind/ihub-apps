@@ -304,6 +304,12 @@ export const ROUTE_INVENTORY = Object.freeze([
     route: 'POST /api/admin/runs/_resume',
     cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
   },
+  {
+    route: 'GET /api/admin/follow-ups',
+    cases: [
+      { check: 'adminAuth', intent: 'list the waiting follow-ups', expect: ADMIN_ONLY, probe: {} }
+    ]
+  },
 
   // ── interactions ─────────────────────────────────────────────────────────
   {

@@ -72,7 +72,9 @@ export const QUEUE_EVENT_TYPES = Object.freeze([
   'steer',
   'delegate.report',
   'trigger',
-  'handoff'
+  'handoff',
+  // A notice for the person (`notify_user`): it waits until they saw it.
+  'notice'
 ]);
 
 /** What can become of an event, decided once. */

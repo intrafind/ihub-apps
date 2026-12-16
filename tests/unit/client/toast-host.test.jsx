@@ -36,8 +36,10 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 }));
 
 const mockNotifications = { items: [] };
+const mockDismiss = jest.fn();
 jest.mock('../../../client/src/features/tasks/hooks/useScheduledTasks', () => ({
-  useScheduledTaskNotifications: () => mockNotifications
+  useScheduledTaskNotifications: () => mockNotifications,
+  dismissScheduledTaskNotifications: ids => mockDismiss(ids)
 }));
 
 beforeAll(async () => {
@@ -306,11 +308,95 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
     ).toBeInTheDocument();
   });
 
+  test('a notice of a follow-up shows its text and a link to its chat, and is seen', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [
+      {
+        kind: 'notice',
+        id: 'n1',
+        chatId: 'chat-n1',
+        appId: 'chat',
+        text: 'The ticket was closed.',
+        finishedAt: '2026-12-14T10:00:00.000Z'
+      }
+    ];
+    render(
+      <Page>
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    const [toast] = screen.getAllByTestId('toast');
+    expect(toast).toHaveTextContent('The ticket was closed.');
+    expect(within(toast).getByRole('link', { name: 'Open chat' })).toHaveAttribute(
+      'href',
+      '/apps/chat/c/chat-n1'
+    );
+    expect(within(toast).queryByRole('link', { name: 'Open task' })).toBeNull();
+    expect(mockDismiss).toHaveBeenCalledWith(['n1']);
+  });
+
   /** Exposes the router's navigate to the test. */
   function Navigator({ onNavigate }) {
     onNavigate(useNavigate());
     return null;
   }
+
+  const notice = id => ({
+    kind: 'notice',
+    id,
+    chatId: `chat-${id}`,
+    appId: 'chat',
+    text: `Notice ${id}`,
+    finishedAt: '2026-12-14T10:00:00.000Z'
+  });
+
+  test('a notice that arrives on the Tasks page is not seen there and toasts on the next page', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [run('r7', 'succeeded'), notice('n7')];
+    let navigate;
+    render(
+      <Page path="/tasks">
+        <Navigator onNavigate={value => (navigate = value)} />
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    expect(screen.queryByTestId('toast')).toBeNull();
+    expect(mockDismiss).not.toHaveBeenCalled();
+
+    act(() => navigate('/chats'));
+    const toasts = screen.getAllByTestId('toast');
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toHaveTextContent('Notice n7');
+    expect(mockDismiss).toHaveBeenCalledWith(['n7']);
+  });
+
+  test('a notice past the limit of one look is neither seen nor lost: it toasts at the next look', () => {
+    mockDismiss.mockClear();
+    mockNotifications.items = [
+      run('r8', 'succeeded'),
+      run('r9', 'succeeded'),
+      notice('n8'),
+      notice('n9')
+    ];
+    let navigate;
+    render(
+      <Page path="/apps">
+        <Navigator onNavigate={value => (navigate = value)} />
+        <ScheduledTaskNotifier />
+      </Page>
+    );
+    expect(screen.getAllByTestId('toast')).toHaveLength(3);
+    expect(mockDismiss).toHaveBeenCalledWith(['n8']);
+    expect(screen.queryByText('Notice n9')).toBeNull();
+
+    act(() => navigate('/chats'));
+    expect(mockDismiss).toHaveBeenLastCalledWith(['n9']);
+    // The host shows three at a time: the notice takes the first slot that frees.
+    act(() => {
+      jest.advanceTimersByTime(TOAST_MS + 100);
+    });
+    expect(screen.getByText('Notice n9', { selector: 'p' })).toBeInTheDocument();
+  });
 
   test('a toast the person closed does not come back on the next navigation or language switch, nor is said again', async () => {
     mockNotifications.items = [run('r5', 'awaiting_approval')];

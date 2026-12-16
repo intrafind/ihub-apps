@@ -15,10 +15,14 @@ export const SCHEDULE_FOLLOWUP_TOOL_ID = 'schedule_followup';
 /** Cancels a pending follow-up of the chat. */
 export const CANCEL_FOLLOWUP_TOOL_ID = 'cancel_followup';
 
+/** Tells the user something, from a run a follow-up woke. */
+export const NOTIFY_USER_TOOL_ID = 'notify_user';
+
 /** Every follow-up tool. */
 export const FOLLOWUP_TOOL_IDS = Object.freeze([
   SCHEDULE_FOLLOWUP_TOOL_ID,
-  CANCEL_FOLLOWUP_TOOL_ID
+  CANCEL_FOLLOWUP_TOOL_ID,
+  NOTIFY_USER_TOOL_ID
 ]);
 
 /**
