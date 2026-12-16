@@ -27,6 +27,7 @@ import {
   isAutoVariable
 } from '../../../../../shared/promptVariables.js';
 import { CHECKBOX_CLASS, INPUT_CLASS } from './formStyles';
+import { PROMPT_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 
 const NO_IDS = Object.freeze([]);
 
@@ -60,6 +61,10 @@ export function promptFieldErrors(prompt, schema, t, { isNewPrompt, takenIds }) 
   if (!schema) {
     if (isBlank(prompt.id)) errors.id = t(FIELD_KEYS.idRequired);
     if (!hasLocalizedText(prompt.name)) errors.name = t(FIELD_KEYS.nameRequired);
+  }
+  // Checked with or without the schema: prompt IDs are lowercase only.
+  if (isNewPrompt && !errors.id && !PROMPT_ID_PATTERN.test(prompt.id ?? '')) {
+    errors.id = t(FIELD_KEYS.idFormat);
   }
   if (isNewPrompt && !errors.id && takenIds.includes(prompt.id)) {
     errors.id = t(FIELD_KEYS.idTaken);
