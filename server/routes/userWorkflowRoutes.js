@@ -147,7 +147,7 @@ function requireUserWorkflows(req) {
   };
 }
 
-function refusal(message, code = 'USER_WORKFLOW_FORBIDDEN', details) {
+function refusal(message, code = 'USER_WORKFLOW_FORBIDDEN', details = null) {
   return new ServiceError(code, message, details ? { details } : undefined);
 }
 

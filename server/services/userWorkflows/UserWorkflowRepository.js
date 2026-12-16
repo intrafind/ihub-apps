@@ -376,31 +376,33 @@ export class UserWorkflowRepository {
    */
   async listSharedWith(targetKeys) {
     if (!this.isAvailable()) return [];
+    const keys = new Set((targetKeys || []).filter(key => typeof key === 'string' && key));
     const workflowIds = new Set();
-    for (const targetKey of [...new Set(targetKeys || [])]) {
-      if (typeof targetKey !== 'string' || !targetKey) continue;
+    for (const targetKey of keys) {
+      if (workflowIds.size >= MAX_SCANNED) break;
       const docs = await collect(this.documents, USER_WORKFLOW_SHARES_NAMESPACE, {
         ownerId: targetKey
       });
-      for (const doc of docs) {
-        if (isUserWorkflowId(doc.data?.workflowId)) workflowIds.add(doc.data.workflowId);
-      }
-      if (workflowIds.size >= MAX_SCANNED) break;
+      docs
+        .map(doc => doc.data?.workflowId)
+        .filter(isUserWorkflowId)
+        .forEach(id => workflowIds.add(id));
     }
     const workflows = [];
     for (const workflowId of workflowIds) {
       const workflow = await this.get(workflowId);
-      if (workflow) {
-        workflows.push(workflow);
-        continue;
-      }
-      for (const targetKey of targetKeys) {
-        await this.documents
-          .delete(USER_WORKFLOW_SHARES_NAMESPACE, shareMarkerKey(workflowId, targetKey))
-          .catch(() => {});
-      }
+      if (workflow) workflows.push(workflow);
+      else await this._pruneMarkers(workflowId, keys);
     }
     return workflows;
+  }
+
+  async _pruneMarkers(workflowId, targetKeys) {
+    for (const targetKey of targetKeys) {
+      await this.documents
+        .delete(USER_WORKFLOW_SHARES_NAMESPACE, shareMarkerKey(workflowId, targetKey))
+        .catch(() => {});
+    }
   }
 
   /**

@@ -109,7 +109,7 @@ export function mayShareUserWorkflows(user) {
  */
 export function isOwnerSnapshotStale(record, settings, now = Date.now()) {
   const maxAgeDays = settings?.limits?.ownerSnapshotMaxAgeDays ?? 0;
-  if (!(maxAgeDays > 0)) return false;
+  if (maxAgeDays <= 0) return false;
   if (record?.ownerPrincipal?.authMode === 'local') return false;
   const takenAt = Date.parse(record?.ownerPrincipalAt || '');
   if (!Number.isFinite(takenAt)) return true;

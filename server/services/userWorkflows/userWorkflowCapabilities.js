@@ -72,6 +72,55 @@ function installationOf(catalog, id) {
   return (catalog?.installations || []).find(entry => entry.id === id) || null;
 }
 
+/** Why one tool of an Agent step can never be in a personal workflow, or null. */
+function toolProblem(tool, catalog) {
+  const { installation, action } = splitActionId(tool);
+  if (installation === FORBIDDEN_INSTALLATION_ID) {
+    return "iHub's own tools are not available in personal workflows";
+  }
+  if (action) return null;
+  const instance = installationOf(catalog, installation);
+  if (!instance) return `"${installation}" is not a connected system`;
+  if (isWebSearchEngine(instance)) return null;
+  return `name the actions of "${installation}" the step may use, such as ${installation}:search`;
+}
+
+/** Whether an Action step names an action of a connected system. */
+function isIntegrationAction(actionId, catalog) {
+  const { installation, action } = splitActionId(actionId);
+  const instance = installationOf(catalog, installation);
+  return (
+    Boolean(action) &&
+    Boolean(instance) &&
+    installation !== FORBIDDEN_INSTALLATION_ID &&
+    !isWebSearchEngine(instance)
+  );
+}
+
+/** The problems of one step that no owner or runner can fix. */
+function stepProblems(step, catalog) {
+  const problems = [];
+  if (step?.kind === 'agent-step') {
+    for (const tool of step.tools || []) {
+      const message = toolProblem(tool, catalog);
+      if (message)
+        problems.push({
+          stepId: step.id,
+          field: 'tools',
+          message: `Step "${step.id}": ${message}`
+        });
+    }
+  }
+  if (step?.kind === 'action' && !isIntegrationAction(step.action, catalog)) {
+    problems.push({
+      stepId: step.id,
+      field: 'action',
+      message: `Step "${step.id}": a personal workflow can only call an action of a connected system`
+    });
+  }
+  return problems;
+}
+
 /**
  * Problems no owner or runner can fix: what a personal workflow may never
  * hold. Each is `{ stepId, field, message }`; the save answers 400.
@@ -81,87 +130,48 @@ function installationOf(catalog, id) {
  * @returns {Array<{stepId: string, field: string, message: string}>}
  */
 export function structuralProblems(definition, catalog) {
-  const problems = [];
-  for (const step of stepsOf(definition)) {
-    if (step?.kind === 'agent-step') {
-      for (const tool of step.tools || []) {
-        const { installation, action } = splitActionId(tool);
-        if (installation === FORBIDDEN_INSTALLATION_ID) {
-          problems.push({
-            stepId: step.id,
-            field: 'tools',
-            message: `Step "${step.id}": iHub's own tools are not available in personal workflows`
-          });
-          continue;
-        }
-        const instance = installationOf(catalog, installation);
-        if (!action && !instance) {
-          problems.push({
-            stepId: step.id,
-            field: 'tools',
-            message: `Step "${step.id}": "${installation}" is not a connected system`
-          });
-          continue;
-        }
-        if (!action && !isWebSearchEngine(instance)) {
-          problems.push({
-            stepId: step.id,
-            field: 'tools',
-            message: `Step "${step.id}": name the actions of "${installation}" the step may use, such as ${installation}:search`
-          });
-        }
-      }
-    }
-    if (step?.kind === 'action') {
-      const { installation, action } = splitActionId(step.action);
-      const instance = installationOf(catalog, installation);
-      if (
-        !action ||
-        !instance ||
-        installation === FORBIDDEN_INSTALLATION_ID ||
-        isWebSearchEngine(instance)
-      ) {
-        problems.push({
-          stepId: step.id,
-          field: 'action',
-          message: `Step "${step.id}": a personal workflow can only call an action of a connected system`
-        });
-      }
-    }
+  return stepsOf(definition).flatMap(step => stepProblems(step, catalog));
+}
+
+/** The action ids a step names: an Agent step's tools, an Action step's action. */
+function actionIdsOf(step) {
+  if (step?.kind === 'agent-step') return step.tools || [];
+  if (step?.kind === 'action' && step.action) return [step.action];
+  return [];
+}
+
+/** The capability one action id asks for, or null for one that asks for nothing checkable. */
+function capabilityOfAction(entry, catalog) {
+  const { installation, action } = splitActionId(entry);
+  const instance = installationOf(catalog, installation);
+  if (instance && isWebSearchEngine(instance)) {
+    return { key: `webSearch:${installation}`, kind: 'webSearch', installation };
   }
-  return problems;
+  if (!action) return null;
+  return {
+    key: `integration:${installation}:${action}`,
+    kind: 'integration',
+    installation,
+    action
+  };
 }
 
 /** The capabilities the steps ask for, each once, with the steps that ask. */
 function requestedCapabilities(definition, catalog) {
   const wanted = new Map();
-  const add = (key, entry, stepId) => {
-    if (!wanted.has(key)) wanted.set(key, { ...entry, steps: [] });
+  const add = (capability, stepId) => {
+    const { key, ...entry } = capability;
+    if (!wanted.has(key)) wanted.set(key, { ...entry, key, steps: [] });
     const steps = wanted.get(key).steps;
     if (!steps.includes(stepId)) steps.push(stepId);
   };
   for (const step of stepsOf(definition)) {
     if (MODEL_STEP_KINDS.includes(step?.kind) && typeof step.model === 'string' && step.model) {
-      add(`model:${step.model.toLowerCase()}`, { kind: 'model', id: step.model }, step.id);
+      add({ key: `model:${step.model.toLowerCase()}`, kind: 'model', id: step.model }, step.id);
     }
-    const actionIds =
-      step?.kind === 'agent-step'
-        ? step.tools || []
-        : step?.kind === 'action' && step.action
-          ? [step.action]
-          : [];
-    for (const entry of actionIds) {
-      const { installation, action } = splitActionId(entry);
-      const instance = installationOf(catalog, installation);
-      if (instance && isWebSearchEngine(instance)) {
-        add(`webSearch:${installation}`, { kind: 'webSearch', installation }, step.id);
-      } else if (action) {
-        add(
-          `integration:${installation}:${action}`,
-          { kind: 'integration', installation, action },
-          step.id
-        );
-      }
+    for (const entry of actionIdsOf(step)) {
+      const capability = capabilityOfAction(entry, catalog);
+      if (capability) add(capability, step.id);
     }
   }
   return [...wanted.values()];
@@ -203,57 +213,53 @@ export function deniedCapabilities(
   definition,
   { owner, ownerStale = false, runner, settings, catalog }
 ) {
-  const allowed = settings?.capabilities || {};
   let ownerState = null;
   if (!owner) ownerState = CAPABILITY_REASONS.ownerInactive;
   else if (ownerStale) ownerState = CAPABILITY_REASONS.ownerStale;
   const denied = [];
   for (const capability of requestedCapabilities(definition, catalog)) {
-    let reason;
-    let key;
-    if (capability.kind === 'model') {
-      key = `model:${capability.id}`;
-      const entry = (catalog?.models || []).find(model => sameId(model.id, capability.id));
-      const usable =
-        Boolean(entry) && entry.enabled !== false && (entry.modelType || 'chat') === 'chat';
-      reason = decide({
-        installation: allowed.modelChoice === true && usable,
-        ownerState,
-        owner: canUserAccessResource(owner, 'models', capability.id),
-        runner: canUserAccessResource(runner, 'models', capability.id)
-      });
-    } else {
-      const instance = installationOf(catalog, capability.installation);
-      const enabled = Boolean(instance) && instance.enabled !== false;
-      const offered =
-        capability.kind === 'webSearch'
-          ? allowed.webSearch === true
-          : (allowedInstallationActions(settings, capability.installation) || []).includes(
-              capability.action
-            );
-      key =
-        capability.kind === 'webSearch'
-          ? `webSearch:${capability.installation}`
-          : `integration:${capability.installation}:${capability.action}`;
-      reason = decide({
-        installation: enabled && offered,
-        ownerState,
-        owner: Boolean(owner) && mayUseIntegration(instance, owner),
-        runner: mayUseIntegration(instance, runner)
-      });
-    }
+    const reason = decide({
+      ...sidesOf(capability, { owner, runner, settings, catalog }),
+      ownerState
+    });
     if (!reason) continue;
+    const steps = capability.steps.map(id => `"${id}"`).join(', ');
     denied.push({
-      capability: key,
+      capability: capability.kind === 'model' ? `model:${capability.id}` : capability.key,
       kind: capability.kind,
       reason,
       steps: capability.steps,
-      message: `${nameOf(capability)} ${REASON_TEXT[reason]} (step ${capability.steps
-        .map(id => `"${id}"`)
-        .join(', ')})`
+      message: `${nameOf(capability)} ${REASON_TEXT[reason]} (step ${steps})`
     });
   }
   return denied;
+}
+
+/** Whether the installation offers one capability, and whether the owner and the runner may use it. */
+function sidesOf(capability, { owner, runner, settings, catalog }) {
+  const allowed = settings?.capabilities || {};
+  if (capability.kind === 'model') {
+    const entry = (catalog?.models || []).find(model => sameId(model.id, capability.id));
+    const usable =
+      Boolean(entry) && entry.enabled !== false && (entry.modelType || 'chat') === 'chat';
+    return {
+      installation: allowed.modelChoice === true && usable,
+      owner: canUserAccessResource(owner, 'models', capability.id),
+      runner: canUserAccessResource(runner, 'models', capability.id)
+    };
+  }
+  const instance = installationOf(catalog, capability.installation);
+  const offered =
+    capability.kind === 'webSearch'
+      ? allowed.webSearch === true
+      : (allowedInstallationActions(settings, capability.installation) || []).includes(
+          capability.action
+        );
+  return {
+    installation: Boolean(instance) && instance.enabled !== false && offered,
+    owner: Boolean(owner) && mayUseIntegration(instance, owner),
+    runner: mayUseIntegration(instance, runner)
+  };
 }
 
 /**
