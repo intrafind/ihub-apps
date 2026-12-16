@@ -20,10 +20,12 @@
  *
  * A Branch says which arm it took in its output: `{ arm: 'ifTrue' | 'ifFalse' }`.
  *
+ * A For each also depends on the top-level steps its body steps read or
+ * name in `after`: its items read them while it runs.
+ *
  * The engine runs the ready steps one at a time, in the order of the
- * definition. The steps inside a For each body are not scheduled here (For
- * each comes with a later pull request); the legacy `DAGScheduler.js` is not
- * used.
+ * definition. The steps inside a For each body are run by the For each, not
+ * scheduled here; the legacy `DAGScheduler.js` is not used.
  *
  * @module services/workflow/v2/scheduler
  */
@@ -45,6 +47,25 @@ function isPending(entry) {
 /** The top-level steps of a definition, in its order. */
 function topLevelOf(definition) {
   return (definition?.steps || []).filter(step => step.parent === undefined);
+}
+
+/** The steps inside a For each, at any depth. */
+function bodyStepsOf(definition, loopId) {
+  const all = definition?.steps || [];
+  const out = [];
+  const parents = new Set([loopId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const step of all) {
+      if (parents.has(step.parent) && !out.includes(step)) {
+        out.push(step);
+        if (step.kind === 'for-each') parents.add(step.id);
+        grew = true;
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -70,6 +91,22 @@ export function dependencyMapOf(definition) {
       }
     }
     const all = new Set([...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)));
+    if (step.kind === 'for-each') {
+      // What the body reads from outside the loop must be there before the
+      // first item runs.
+      for (const bodyStep of bodyStepsOf(definition, step.id)) {
+        for (const { ref } of referencesOfStep(bodyStep)) {
+          const parsed = parseReference(ref);
+          if (parsed?.root === 'steps' && known.has(parsed.name) && parsed.name !== step.id) {
+            reads.add(parsed.name);
+            all.add(parsed.name);
+          }
+        }
+        for (const id of bodyStep.after || []) {
+          if (known.has(id) && id !== step.id) all.add(id);
+        }
+      }
+    }
     // The Start step checks the inputs: every other step comes after it.
     if (start && step.id !== start.id) all.add(start.id);
     map.set(step.id, { all, reads, branch: branchOf.get(step.id) ?? null });
