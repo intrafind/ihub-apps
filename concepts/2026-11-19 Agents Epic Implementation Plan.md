@@ -264,6 +264,10 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69c | `simple-workflow-steps` | feat(workflows): personal workflow steps without references or templates | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
 | 69d | `describe-a-step` | feat(workflows): add a workflow step by describing it in plain words | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
 | 69e | `workflow-from-chat` | feat(workflows): build a personal workflow in a conversation | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69f | `workflow-chat-inputs` | fix(workflows): fill a new workflow's Start inputs when it runs from a chat | F | #3774 | S | `workflows` | none |
+| 69g | `personal-workflows-in-chat` | feat(workflows): start a personal workflow from a chat | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69h | `workflow-chat-context` | feat(workflows): a workflow started from a chat reads the chat; projects as input | F | #3774 | M | `workflows` | none |
+| 69i | `workflow-result-artifacts` | feat(workflows): workflow results are saved as artifacts | F | #3774 | M | `workflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -2039,11 +2043,65 @@ Added on 2026-12-16 (decision 56).
 - **End-to-end check.** On the stub, a two-message conversation builds a workflow that saves and runs.
 - **Risk.** The conversation promises steps the engine cannot do. Guard: the drafter is limited to the five steps and the reply names what it could not build.
 
+#### PR 69f: `workflow-chat-inputs`
+
+**fix(workflows): fill a new workflow's Start inputs when it runs from a chat**
+
+Issues: #3774. Size: S. Stacks on: PR 69b.
+
+Added on 2026-12-16 (decision 57). Found while answering the product owner: the chat tool and the chat runner read inputs from the legacy start node only, so a version 2 workflow got no tool parameters, the message filled nothing, attached files never arrived, and a required input failed the start.
+
+- **Scope.** `server/services/workflow/v2/chatInputs.js`: the tool lists every Start input but files, typed as declared; the message fills the first text input left empty (a required one first); the attached files fill the first `files` input. `appTools.js` and `workflowRunner.js` use it for version 2 workflows.
+- **Acceptance.** Both rebuilt law consultation workflows start from a plain `@mention`, the upload one with the attached file.
+- **Tests.** `server/tests/workflow-chat-inputs.test.js`.
+
+#### PR 69g: `personal-workflows-in-chat`
+
+**feat(workflows): start a personal workflow from a chat**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69f.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.** The person's own and shared personal workflows appear in the chat composer's `@` list of every app that allows workflows, under "My workflows", and an `@mention` starts one with the inputs of PR 69f. The runner loads a `uwf_…` id from the person's store (`UserWorkflowService`), checks the rule of four of PR 69b at the start, and runs it as the person who chats. The model does not get personal workflows as tools (only a mention starts one), so an app's tool list stays the admin's.
+- **Out of scope.** Personal workflows as model tools; personal workflows in the API and MCP.
+- **Acceptance.** A user mentions their own workflow and one shared with them as Can use; both run and answer in the chat. A workflow shared as Can use to someone who lacks a capability it needs is refused with a readable message.
+- **Tests.** Mention service tests; e2e `tests/e2e-agents/personal-workflow-chat.spec.js`; walkthrough step in `personal-workflow.walkthrough.js`.
+
+#### PR 69h: `workflow-chat-context`
+
+**feat(workflows): a workflow started from a chat reads the chat; projects as input**
+
+Issues: #3774. Size: M. Stacks on: PR 69g.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.**
+  - **The chat.** A run started from a chat gets the chat as a reference root `chat`: `chat.messages` (the turns before the mention, text only, capped), `chat.sources` (the sources the chat's answers cited) and `chat.artifacts` (the descriptors of the chat's artifacts; a step that reads one gets its text). In the simple editor of PR 69c an "Ask the assistant" step reads them automatically when the run came from a chat; in the full forms they are picks of `StepResultPicker` ("The chat → messages"). Outside a chat the root is empty, not an error. The chat is read with the rights of the person who started the run, at the start, and stored with the run so a resumed run reads the same.
+  - **Projects.** A Start input of type `project` (the person picks one of their projects; from a chat, the chat's project) and a Find documents source `project` that searches the project's files with the rights of the person running.
+  - **iFinder and uploads** stay as they are: the `ifinder` source and `files` inputs.
+- **Out of scope.** Writing back into the chat other than the answer and the artifacts of PR 69i.
+- **Acceptance.** "@Summarise this conversation" built from one Ask the assistant step summarises the turns above it; a Find documents step over a project the person may not open fails at the start with a readable message.
+- **Tests.** Reference and step tests; route tests for the project check; e2e on the stub.
+
+#### PR 69i: `workflow-result-artifacts`
+
+**feat(workflows): workflow results are saved as artifacts**
+
+Issues: #3774. Size: M. Stacks on: PR 69h.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.** Every result of a finished run (a Write result file or a report answer of PR 69c) is saved in the artifact store (`ArtifactRepository`) under the run's scope. The run page lists them with Open and Download. A run started from a chat also attaches them to its answer message, so they show and open in the chat like any other artifact and later turns can read them. Deleting the run, or the chat, deletes them with it.
+- **Out of scope.** Editing an artifact; versions of one artifact across runs.
+- **Acceptance.** A run's report is downloadable from the run page; from a chat the report shows as an artifact of the answer; the deletion sweep removes both.
+- **Tests.** Engine and repository tests; client tests; walkthrough steps in `workflow-run-view` and the chat journey.
+
 #### PR 70: `rebuilt-corpus-analysis`
 
 **feat(workflows): corpus analysis rebuilt on the new steps**
 
-Issues: #3774. Size: M. Stacks on: PR 69e.
+Issues: #3774. Size: M. Stacks on: PR 69i.
 
 - **Scope.** One new default workflow `corpus-analysis` (`schemaVersion: 2`) replaces four legacy files for new use: `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed` and `corpus-analysis-decomposed-v2`. Steps: Start, Find documents with refine rounds (replaces `query-plan` and `corpus-search`), For each over the found documents with Extract data (replaces `structured-record` and the `transform` mapping), Check (replaces `quote-validator`), Agent step for the synthesis, Write result (replaces `template-render`). The 'direct' variant is the same workflow with the parallelism and the number of refine rounds as inputs, not a second file. V264 adds the file to existing installations and changes no existing file; the four legacy files stay and carry the legacy label. CI runs the workflow on a scripted model with the recorded iFinder result set of PR 4.
 - **Out of scope.** Deleting the legacy files; a comparison on real documents.
@@ -2403,6 +2461,7 @@ Implementation proceeds on the assumed answer. A question marked blocking stops 
 | 54 | A stored chat has one run at a time by a claim by create per chat; `chat.activeRunId` is a display field. A post that finds the chat busy, or loses the create, answers `CHAT_BUSY` and is never queued behind the claim by the server on its own. | The chat lock is advisory, and two runs in one chat write one transcript; queueing is the user's choice through `onBusy`. | panel chair after the review of pull request 1 | chat-jobs-route, chat-jobs-busy-client, chat-event-queue, background-sub-agents |
 | 55 | A version 2 workflow has two editors on one definition: a step list for admins and users (PR 69) and a visual flow editor for admins (new PR 69a). Users build, share and run personal workflows with the list (new PR 69b). In the list, the list order is the run order: the editor writes `after` to the step above; on the canvas a connection writes `after`. | The product owner's goal for the new engine is simple, sequential workflows that users build themselves, like personal apps: "find all documents, for each document do x, write me a report". Admins keep a visual editor for larger workflows. The stored workflow is already a list without edges, so both views edit the same file, and personal apps already settle owners, sharing, ceilings and deletion. | product owner, 2026-12-15 | workflow-step-editor, workflow-flow-editor, personal-workflows, rebuilt-corpus-analysis |
 | 56 | Users build personal workflows three ways, all without references or templates: by clicking plain steps that the editor wires itself (PR 69c), by describing a step in words (PR 69d), and in a conversation (PR 69e). The stored definition does not change. | The product owner found the step list of PR 69b too technical: "I can't see a normal user writing the script". The engine already frames a step's values as data, so the wiring can be written by the editor from the list order. | product owner, 2026-12-16 | simple-workflow-steps, describe-a-step, workflow-from-chat |
+| 57 | A workflow is part of the chat: the new workflows start from a chat with their inputs filled (PR 69f), personal workflows start by `@mention` (PR 69g), a run started from a chat reads its messages, sources and artifacts, and projects are an input (PR 69h), and results are saved as artifacts, in the chat when started there (PR 69i). | The product owner: workflow results should be stored as artifacts, and a workflow should access details from the chat. | product owner, 2026-12-16 | workflow-chat-inputs, personal-workflows-in-chat, workflow-chat-context, workflow-result-artifacts |
 
 ## 8. Resolved disagreements
 
