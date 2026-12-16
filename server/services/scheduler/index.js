@@ -4,8 +4,8 @@
 /**
  * Scheduler bootstrap — one call from `server.js` in every worker.
  *
- * Registers the two job sources on the process-wide scheduler (workflow
- * schedule triggers, user scheduled tasks), connects scheduled-run approvals
+ * Registers the job sources on the process-wide scheduler (workflow
+ * schedule triggers, user scheduled tasks, follow-ups in chats), connects scheduled-run approvals
  * to the interaction service, and starts ticking. Every worker ticks; only
  * the scheduler-lock owner acts on a tick.
  *
@@ -19,12 +19,15 @@ import { getScheduler, resetScheduler } from './SchedulerService.js';
 import { WorkflowTriggerSource } from './workflowTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
+import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
+import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
 
 let initialized = false;
 let unregisterAnswer = null;
 let expiredListener = null;
+let unwatchEvents = null;
 
 /**
  * Start the scheduler in this process. Idempotent.
@@ -46,6 +49,20 @@ export function initScheduler() {
   getTriggerManager().setScheduleSource(workflowSource);
 
   scheduler.registerSource(new ScheduledTaskSource({ poke: () => scheduler.poke() }));
+
+  // Follow-ups that came due wake their chat (`followups/followUpFire.js`).
+  const followUps = new FollowUpSource({ poke: () => scheduler.poke() });
+  setFollowUpSource(followUps);
+  scheduler.registerSource(followUps);
+  // Follow-ups scheduled on another worker reach the source that holds the lock.
+  unwatchEvents = onEventWritten(written => {
+    followUps.noteWritten(written).catch(error =>
+      logger.warn('A follow-up written elsewhere could not be looked at', {
+        component: COMPONENT,
+        error: error.code || error.message
+      })
+    );
+  });
 
   // An approval of a scheduled run is answered on whichever worker got the
   // request (the run page, the chat, the generic answer endpoint): apply it
@@ -78,6 +95,9 @@ export function stopScheduler() {
   if (expiredListener) interactionService.off?.('expired', expiredListener);
   unregisterAnswer = null;
   expiredListener = null;
+  unwatchEvents?.();
+  unwatchEvents = null;
+  setFollowUpSource(null);
   resetScheduler();
 }
 

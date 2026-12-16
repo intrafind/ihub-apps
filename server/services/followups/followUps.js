@@ -76,7 +76,9 @@ function servicesOf(deps = {}) {
     platform: deps.platform || configCache.getPlatform?.() || {},
     features: deps.features || configCache.getFeatures?.() || {},
     configured: deps.configured,
-    now: typeof deps.now === 'function' ? deps.now : Date.now
+    now: typeof deps.now === 'function' ? deps.now : Date.now,
+    principalRefOf: typeof deps.principalRefOf === 'function' ? deps.principalRefOf : null,
+    onScheduled: typeof deps.onScheduled === 'function' ? deps.onScheduled : null
   };
 }
 
@@ -228,6 +230,11 @@ export async function scheduleFollowUp(params = {}, deps = {}) {
     );
   }
 
+  // Whom the follow-up runs as when it fires: the job is claimed as this
+  // reference, and the claim resolves the owner again against today's record.
+  const principalRefOf =
+    services.principalRefOf || (await import('../chat/chatTurnJob.js')).personPrincipalRef;
+  const owner = principalRefOf(user, now);
   const event = await services.queue.create({
     chatId: chat.id,
     ownerId: chat.ownerId,
@@ -241,11 +248,23 @@ export async function scheduleFollowUp(params = {}, deps = {}) {
       fields: {
         ...(run?.runId ? { scheduledByRun: String(run.runId) } : {}),
         timezone
-      }
+      },
+      owner
     },
     dueAt: time.dueAt.toISOString(),
     ...(cancelOn ? { cancelOn } : {})
   });
+  // The source that fires follow-ups learns of it at once in this process
+  // (another process finds it at its next look).
+  try {
+    if (services.onScheduled) services.onScheduled(event);
+    else (await import('./followUpFire.js')).noteFollowUpScheduled(event);
+  } catch (error) {
+    logger.warn('The follow-up source was not told of a new follow-up', {
+      component: COMPONENT,
+      error: error.message
+    });
+  }
   logger.info('Follow-up scheduled', {
     component: COMPONENT,
     generation,
