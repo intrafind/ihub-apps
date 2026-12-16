@@ -17,6 +17,18 @@ law, **Law consultation: review statements in iFinder** finds them in iFinder.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 
+## A Finished Workflow Run Opens on Its Result (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A finished workflow run now shows its result first, right under its name.
+
+- Open it full screen, copy it with its formatting, download it as Word, PDF, HTML or Markdown, or ask about it in a chat.
+- When items failed, the result says how many it leaves out, also in what you copy or download.
+- The run's state shows once, and the steps fold to one line you can open.
+
+**Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
 ## Build and Share Workflows of Your Own (Preview)
 
 **For:** users · **Available:** when an admin switches on **Admin → Features → Personal workflows**

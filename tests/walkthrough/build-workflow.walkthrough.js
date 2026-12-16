@@ -160,24 +160,25 @@ defineWalkthrough({
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
     ).toBeVisible({ timeout: 15_000 });
     const executionId = page.url().split('/').pop();
     const run = await (await request.get(`/api/workflows/executions/${executionId}`)).json();
     expect(run.results.write_result_2.text).toBe(
       '- Note on Rivers\n- Note on Mountains\n- Note on Lakes\n'
     );
-    const output = page.getByText(t('workflows.outputTitle'), { exact: true }).first();
-    if (await output.isVisible()) {
-      await output.scrollIntoViewIfNeeded();
-      await d.point(output);
-    }
+    const output = page.getByTestId('run-result');
+    await expect(output).toBeVisible();
+    await d.point(output);
     await d.pause();
     await d.shot({
       slug: '03-result',
       title: 'The run and its result',
       description:
-        'The run went through the three topics and wrote one note each, then Collect the notes wrote one file with every note. The For each shows 3 of 3 done. Download JSON saves what the run returned.'
+        'The run went through the three topics and wrote one note each, then Collect the notes wrote one file with every note. The For each shows 3 of 3 done. The page opens on the result.'
     });
   }
 });

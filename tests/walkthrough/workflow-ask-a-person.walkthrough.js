@@ -153,9 +153,16 @@ defineWalkthrough({
     await d.click(page.getByRole('button', { name: /^(Keep|Behalten)$/ }));
     await d.click(page.getByRole('button', { name: t('workflows.checkpoint.submit') }));
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
     ).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(t('workflows.plan.status.completed'))).toHaveCount(3);
+    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
+    await expect(plan.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
+      3
+    );
+    await expect(page.getByTestId('run-result')).toBeVisible();
     await d.step(3, 'Answer, and the run finishes the list');
     await d.pause();
     await d.shot(
@@ -163,7 +170,7 @@ defineWalkthrough({
         slug: '03-done',
         title: 'The run after the answer',
         description:
-          'Your answer continues the run at the second river, and the run finishes. Every step is done; no river was gone through twice.'
+          'Your answer continues the run at the second river, and the run finishes. The list it wrote comes first; Steps says all three steps are done, and no river was gone through twice.'
       },
       { fullPage: true }
     );

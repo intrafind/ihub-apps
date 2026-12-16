@@ -11317,12 +11317,15 @@
       "status": {
         "pending": "Nicht gestartet",
         "running": "Läuft",
-        "waiting": "Wartet",
+        "waiting": "Wartet auf Antwort",
         "completed": "Fertig",
         "failed": "Fehlgeschlagen",
         "skipped": "Übersprungen",
         "unknown": "Ergebnis unbekannt"
-      }
+      },
+      "stepsDone": "{{done}} von {{total}} Schritten erledigt",
+      "itemsFailed_one": "{{count}} Eintrag fehlgeschlagen",
+      "itemsFailed_other": "{{count}} Einträge fehlgeschlagen"
     },
     "checkpointNeedsInput": "Dieser Workflow benötigt Ihre Eingabe",
     "live": "Live",
@@ -12013,6 +12016,31 @@
         "invalid": "Der Assistent hat nicht mit Schritten geantwortet. Versuchen Sie es erneut oder beschreiben Sie den Schritt anders.",
         "limit": "Sie haben in kurzer Zeit viele Schritte beschrieben. Warten Sie kurz und versuchen Sie es erneut."
       }
+    },
+    "run": {
+      "startedAt": "Gestartet {{time}}",
+      "took": "Dauer {{duration}}",
+      "runningFor": "läuft seit {{duration}}",
+      "backToChat": "Zurück zum Chat",
+      "cancel": "Lauf abbrechen",
+      "more": "Weitere Aktionen für diesen Lauf",
+      "failed": "Der Lauf wurde mit einem Fehler beendet.",
+      "inputs": "Ihre Eingaben",
+      "technical": "Technische Details"
+    },
+    "result": {
+      "title": "Ergebnis",
+      "partialTitle": "Was der Lauf vor dem Abbruch geschrieben hat",
+      "open": "Öffnen",
+      "ask": "Fragen zu diesem Ergebnis",
+      "showAll": "Ganzes Ergebnis anzeigen",
+      "showLess": "Weniger anzeigen",
+      "files": "Dateien aus diesem Lauf",
+      "moreFiles": "Weitere Dateien aus diesem Lauf",
+      "openFile": "{{name}} öffnen",
+      "listCount": "{{title}} ({{count}})",
+      "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Einträgen: Sie sind fehlgeschlagen.",
+      "none": "Dieser Lauf ist ohne anzeigbares Ergebnis beendet. Die Schritte stehen unten."
     }
   },
   "documentTitle": {

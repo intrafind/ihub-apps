@@ -124,6 +124,19 @@ In a chat, the list of workflow steps under an answer leaves out the **Start** s
 
 `GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
 
+### The result of a run
+
+A finished run opens on its result. The result card sits under the run's name, before anything else:
+
+- A workflow on the new steps shows the results it names (`results` in its definition): a report, a written file, or one note per item of a **For each**. It never shows what you typed in as a result. A run of the old node types shows the Output of its end step.
+- **Open** shows the result full screen, **Copy** copies it with its headings and lists, **Download** saves it as Markdown, HTML, PDF or Word, and **Ask about this result** starts a chat about it.
+- Other files of the run show as tiles under the result. A click opens one.
+- When items of a **For each** failed, the card says how many items the result leaves out, and so does what you copy or download.
+- The state of the run shows once, next to its name, in the words of the rest of the app: **Done**, **Waiting for an answer**, **Failed**, **Stopped**.
+- **Steps** folds to one line, such as **3 of 3 steps done · 2 items failed**. **What you gave** folds the same way. Counts, the model, tokens and **Download JSON** show with **Show technical details**.
+
+A run that finished without a result says so, and its steps stay open.
+
 ### The order of the steps
 
 A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.

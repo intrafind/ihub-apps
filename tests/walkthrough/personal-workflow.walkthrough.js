@@ -227,19 +227,25 @@ defineWalkthrough({
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
     ).toBeVisible({ timeout: 15_000 });
     const executionId = page.url().split('/').pop();
     const run = await (await request.get(`/api/workflows/executions/${executionId}`)).json();
     // The model stub answers each request with what it was asked.
     expect(run.results.report).toContain('E2E reply to:');
     expect(run.steps.for_each.output.items).toHaveLength(3);
+    const result = page.getByTestId('run-result');
+    await expect(result.getByRole('heading', { name: 'Report', exact: true })).toBeVisible();
+    await d.point(result);
     await d.pause();
     await d.shot({
       slug: '06-result',
       title: 'The run and its result',
       description:
-        'The run went through the three topics, asked the assistant for a note on each and wrote the report from the notes. It is listed under My Executions like any other run.'
+        'The run went through the three topics, asked the assistant for a note on each and wrote the report from the notes. The page opens on the report, ready to copy, download or ask about.'
     });
   }
 });
