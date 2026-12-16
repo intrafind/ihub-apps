@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The simple steps of a personal workflow (#3774, #3780): the editor writes
+ * every reference from the list order, so a person never picks one, and the
+ * result is a version 2 workflow the server accepts.
+ */
+
+import {
+  addSimpleStep,
+  isReportStep,
+  SIMPLE_CHOICES,
+  unwireSimpleSteps,
+  wireSimpleSteps
+} from '../../../client/src/features/workflows/editor/steps/simpleSteps.js';
+import {
+  moveStep,
+  normalizeStepWorkflow,
+  removeStep,
+  updateStep
+} from '../../../client/src/features/workflows/editor/steps/stepListModel.js';
+import { workflowConfigSchema } from '../../../server/validators/workflowConfigSchema.js';
+
+const choice = key => SIMPLE_CHOICES.find(entry => entry.key === key);
+
+const starter = () =>
+  normalizeStepWorkflow({
+    id: 'mine',
+    version: '1.0.0',
+    schemaVersion: 2,
+    name: { en: 'Contract risks' },
+    description: { en: 'Find, summarise, report' },
+    steps: [{ id: 'start', kind: 'start' }]
+  });
+
+/** Adds a simple step and returns the workflow and the new id. */
+function add(workflow, key, parent = null) {
+  const result = addSimpleStep(workflow, choice(key), parent);
+  if (result.error) throw new Error(JSON.stringify(result.error));
+  return result;
+}
+
+const byId = (workflow, id) => workflow.steps.find(step => step.id === id);
+
+/** Find documents, for each document a summary, a report: the product owner's example. */
+function contractWorkflow() {
+  let { workflow, id: find } = add(starter(), 'find');
+  workflow = updateStep(workflow, find, {
+    ...byId(workflow, find),
+    queries: ['supplier contract']
+  });
+  let loop;
+  ({ workflow, id: loop } = add(workflow, 'forEach'));
+  let summary;
+  ({ workflow, id: summary } = add(workflow, 'assistant', loop));
+  workflow = updateStep(workflow, summary, {
+    ...byId(workflow, summary),
+    instructions: 'Summarise the contract in three bullets.'
+  });
+  let report;
+  ({ workflow, id: report } = add(workflow, 'report'));
+  workflow = updateStep(workflow, report, {
+    ...byId(workflow, report),
+    instructions: 'Write a report of the risks.'
+  });
+  return { workflow: wireSimpleSteps(workflow), find, loop, summary, report };
+}
+
+describe('simple workflow steps', () => {
+  it('wires the For each, the summary inside it and the report from the list order', () => {
+    const { workflow, find, loop, summary, report } = contractWorkflow();
+    expect(byId(workflow, find)).toMatchObject({ content: 'full', limit: 20 });
+    expect(byId(workflow, loop).items).toBe(`steps.${find}.output.documents`);
+    expect(byId(workflow, loop).collect).toBe(`steps.${summary}.output.text`);
+    expect(byId(workflow, summary).variables).toEqual({
+      [find]: { ref: `steps.${find}.output.documents` },
+      entry: { ref: 'item' }
+    });
+    expect(byId(workflow, report).variables).toEqual({
+      [find]: { ref: `steps.${find}.output.documents` },
+      [loop]: { ref: `steps.${loop}.output.items` }
+    });
+    expect(workflow.results).toEqual({ report: `steps.${report}.output.text` });
+    expect(isReportStep(workflow, byId(workflow, report))).toBe(true);
+    expect(isReportStep(workflow, byId(workflow, summary))).toBe(false);
+  });
+
+  it('gives a workflow the server accepts', () => {
+    const { workflow } = contractWorkflow();
+    const parsed = workflowConfigSchema.safeParse(workflow);
+    expect(parsed.error?.issues ?? []).toEqual([]);
+  });
+
+  it('reads the Start inputs and goes through a list input', () => {
+    let workflow = starter();
+    workflow = updateStep(workflow, 'start', {
+      id: 'start',
+      kind: 'start',
+      inputs: { topics: { type: 'lines' }, tone: { type: 'text' } }
+    });
+    let loop;
+    ({ workflow, id: loop } = add(workflow, 'forEach'));
+    const { workflow: next, id: note } = add(workflow, 'assistant', loop);
+    expect(byId(next, loop).items).toBe('input.topics');
+    expect(Object.keys(byId(next, note).variables)).toEqual(['topics', 'tone', 'entry']);
+  });
+
+  it('leaves a For each with nothing to go through empty, to be flagged', () => {
+    const { workflow, id } = add(starter(), 'forEach');
+    expect(byId(workflow, id).items).toBe('');
+  });
+
+  it('rewires when a step moves or goes', () => {
+    const { workflow, find, loop, report } = contractWorkflow();
+    const withoutFind = wireSimpleSteps(removeStep(unwireSimpleSteps(workflow), find).workflow);
+    expect(byId(withoutFind, loop).items).toBe('');
+    expect(Object.keys(byId(withoutFind, report).variables)).toEqual([loop]);
+
+    const moved = moveStep(unwireSimpleSteps(workflow), report, -1);
+    expect(moved.error).toBeUndefined();
+    const rewired = wireSimpleSteps(moved.workflow);
+    expect(byId(rewired, report).variables).toEqual({
+      [find]: { ref: `steps.${find}.output.documents` }
+    });
+    expect(rewired.steps.map(step => step.id).indexOf(report)).toBeLessThan(
+      rewired.steps.map(step => step.id).indexOf(loop)
+    );
+  });
+
+  it('returns the same workflow when nothing changes', () => {
+    const { workflow } = contractWorkflow();
+    expect(wireSimpleSteps(workflow)).toBe(workflow);
+  });
+});

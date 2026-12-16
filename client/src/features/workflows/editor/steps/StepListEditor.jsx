@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DELEGATION_LEVELS } from '../../../../../../shared/delegationLevels.js';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
-import { kindKeyOf, stepKindLabel, stepTitle } from '../../steps/stepLabels';
+import { kindKeyOf, stepKindLabel } from '../../steps/stepLabels';
 import StepForm from './StepForm';
 import {
   ADDABLE_KINDS,
@@ -20,6 +20,15 @@ import {
   updateStep
 } from './stepListModel';
 import { SMALL_BUTTON_CLASS, SelectField, TextField } from './stepFields';
+import {
+  SIMPLE_BODY_CHOICES,
+  SIMPLE_CHOICES,
+  addSimpleStep,
+  isReportStep,
+  simpleKindKey,
+  unwireSimpleSteps,
+  wireSimpleSteps
+} from './simpleSteps';
 
 /** One line on what a kind does, for the Add step menu. */
 const KIND_HELP = Object.freeze({
@@ -34,6 +43,21 @@ const KIND_HELP = Object.freeze({
   'write-result': 'Writes the result as a file, from a text with values in it.'
 });
 
+/** The simple steps in words, for the Add step menu of a personal workflow. */
+const SIMPLE_NAMES = Object.freeze({
+  start: 'Start',
+  find: 'Find documents',
+  forEach: 'For each result',
+  assistant: 'Ask the assistant',
+  report: 'Write a report'
+});
+const SIMPLE_HELP = Object.freeze({
+  find: 'Searches for documents about what you describe.',
+  forEach: 'Runs the steps inside it once for each result of the step above.',
+  assistant: 'The assistant does what you write. It sees the results of the steps above.',
+  report: 'The assistant writes a report from everything above. It is the result of the run.'
+});
+
 /** The text of a localized value in the reader's language. */
 function localText(value, language) {
   if (typeof value === 'string') return value;
@@ -42,13 +66,28 @@ function localText(value, language) {
 }
 
 /** The Add step button and its list of kinds. */
-export function AddStepMenu({ kinds, onAdd, label, id }) {
+export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more = null }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
   const firstRef = useRef(null);
+  const moreRef = useRef(null);
   useEffect(() => {
     if (open) firstRef.current?.focus();
   }, [open]);
+  useEffect(() => {
+    if (showMore) moreRef.current?.focus();
+  }, [showMore]);
+  // Each entry: what it is called, a line on what it does, and what picking it adds.
+  const entries =
+    choices ??
+    kinds.map(kind => ({
+      key: kind,
+      label: stepKindLabel(t, kind),
+      help: t(`workflows.stepEditor.kindHelp.${kindKeyOf(kind)}`, KIND_HELP[kind]),
+      pick: () => onAdd(kind)
+    }));
+  const extra = showMore && more ? more : [];
   return (
     <div className="mt-2">
       <button
@@ -56,33 +95,48 @@ export function AddStepMenu({ kinds, onAdd, label, id }) {
         className={SMALL_BUTTON_CLASS}
         aria-expanded={open}
         aria-controls={id}
-        onClick={() => setOpen(value => !value)}
+        onClick={() => {
+          setShowMore(false);
+          setOpen(value => !value);
+        }}
       >
         {label}
       </button>
       {open && (
         <ul id={id} className="mt-2 grid gap-1 sm:grid-cols-2">
-          {kinds.map((kind, index) => (
-            <li key={kind}>
+          {[...entries, ...extra].map((entry, index) => (
+            <li key={entry.key}>
               <button
                 type="button"
-                ref={index === 0 ? firstRef : undefined}
+                ref={index === 0 ? firstRef : index === entries.length ? moreRef : undefined}
                 onKeyDown={event => {
                   if (event.key === 'Escape') setOpen(false);
                 }}
                 onClick={() => {
                   setOpen(false);
-                  onAdd(kind);
+                  entry.pick();
                 }}
                 className="w-full rounded-control border border-line bg-surface px-2 py-1.5 text-left hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <span className="block text-sm font-medium text-fg">{stepKindLabel(t, kind)}</span>
-                <span className="block text-xs text-fg-muted">
-                  {t(`workflows.stepEditor.kindHelp.${kindKeyOf(kind)}`, KIND_HELP[kind])}
-                </span>
+                <span className="block text-sm font-medium text-fg">{entry.label}</span>
+                <span className="block text-xs text-fg-muted">{entry.help}</span>
               </button>
             </li>
           ))}
+          {more && !showMore && (
+            <li>
+              <button
+                type="button"
+                onKeyDown={event => {
+                  if (event.key === 'Escape') setOpen(false);
+                }}
+                onClick={() => setShowMore(true)}
+                className="w-full rounded-control border border-dashed border-line px-2 py-1.5 text-left text-sm text-fg-muted hover:bg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                {t('workflows.simpleSteps.moreKinds', 'More kinds of steps')}
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
@@ -104,8 +158,14 @@ export function AddStepMenu({ kinds, onAdd, label, id }) {
  * @param {Object} props.workflow - Normalised by `normalizeStepWorkflow`.
  * @param {(workflow: Object) => void} props.onChange
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
+ * @param {boolean} [props.simple=false] - The steps of a personal workflow: each in words, and
+ *   the editor writes their references (`simpleSteps.js`).
  */
-function StepListEditor({ workflow, onChange, problems = {} }) {
+function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, simple = false }) {
+  const onChange = next => onWorkflowChange(simple ? wireSimpleSteps(next) : next);
+  // In the simple view the references are the editor's own: a move or a removal
+  // works on the workflow without them, and the change wires it again.
+  const base = simple ? unwireSimpleSteps(workflow) : workflow;
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const [openIds, setOpenIds] = useState(() => new Set());
@@ -118,7 +178,14 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
   };
   const controlsRef = useRef(new Map());
   const steps = useMemo(() => workflow.steps || [], [workflow.steps]);
-  const nameOf = step => stepTitle(t, step, language);
+  /** What kind of step it is, in the words of the view. */
+  const kindLabelOf = step => {
+    const key = simple ? simpleKindKey(workflow, step) : null;
+    return key
+      ? t(`workflows.simpleSteps.kinds.${key}`, SIMPLE_NAMES[key])
+      : stepKindLabel(t, step.kind);
+  };
+  const nameOf = step => localText(step.title, language) || kindLabelOf(step) || step.id;
 
   useEffect(() => {
     if (!focusKeyRef.current) return;
@@ -165,13 +232,17 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
       return next;
     });
 
-  const add = (kind, parent) => {
-    const result = addStep(workflow, kind, parent);
+  const add = (kind, parent, choice = null) => {
+    const result = choice
+      ? addSimpleStep(workflow, choice, parent)
+      : addStep(workflow, kind, parent);
     if (
       apply(
         result,
         t('workflows.stepEditor.announce.added', 'Added “{{step}}”', {
-          step: stepKindLabel(t, kind)
+          step: choice
+            ? t(`workflows.simpleSteps.kinds.${choice.key}`, SIMPLE_NAMES[choice.key])
+            : stepKindLabel(t, kind)
         }),
         result.id ? `edit-${result.id}` : null
       )
@@ -183,7 +254,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
   const move = (step, direction) => {
     const list = listOf(steps, step.parent ?? null);
     const position = list.indexOf(step) + 1 + direction;
-    const result = moveStep(workflow, step.id, direction);
+    const result = moveStep(base, step.id, direction);
     const moved = t(
       'workflows.stepEditor.announce.moved',
       'Moved “{{step}}” to position {{position}}',
@@ -204,6 +275,27 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
       `${direction < 0 ? 'up' : 'down'}-${step.id}`
     );
     if (applied && removed) setRefusal(removed);
+  };
+
+  /** The simple Add step menu: the simple steps first, the other kinds behind "More". */
+  const simpleMenu = (parent, simpleChoices, kinds) => {
+    const shown = new Set(simpleChoices.map(choice => choice.kind));
+    return {
+      choices: simpleChoices.map(choice => ({
+        key: choice.key,
+        label: t(`workflows.simpleSteps.kinds.${choice.key}`, SIMPLE_NAMES[choice.key]),
+        help: t(`workflows.simpleSteps.help.${choice.key}`, SIMPLE_HELP[choice.key]),
+        pick: () => add(choice.kind, parent, choice)
+      })),
+      more: kinds
+        .filter(kind => !shown.has(kind))
+        .map(kind => ({
+          key: kind,
+          label: stepKindLabel(t, kind),
+          help: t(`workflows.stepEditor.kindHelp.${kindKeyOf(kind)}`, KIND_HELP[kind]),
+          pick: () => add(kind, parent)
+        }))
+    };
   };
 
   const renderRow = (step, number, list) => {
@@ -244,8 +336,8 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
                 {nameOf(step)}
               </button>
             </h3>
-            {nameOf(step) !== stepKindLabel(t, step.kind) && (
-              <p className="text-xs text-fg-muted">{stepKindLabel(t, step.kind)}</p>
+            {nameOf(step) !== kindLabelOf(step) && (
+              <p className="text-xs text-fg-muted">{kindLabelOf(step)}</p>
             )}
             {missing.length > 0 && (
               <p className="text-xs text-warning">
@@ -291,7 +383,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
                 type="button"
                 className={SMALL_BUTTON_CLASS}
                 onClick={() => {
-                  const result = duplicateStep(workflow, step.id);
+                  const result = duplicateStep(base, step.id);
                   apply(
                     result,
                     t('workflows.stepEditor.announce.duplicated', 'Copied “{{step}}”', {
@@ -309,7 +401,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
                 onClick={() => {
                   const target = list[index - 1] || list[index + 1];
                   apply(
-                    removeStep(workflow, step.id),
+                    removeStep(base, step.id),
                     t('workflows.stepEditor.announce.removed', 'Removed “{{step}}”', {
                       step: nameOf(step)
                     }),
@@ -329,6 +421,8 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
               workflow={workflow}
               choices={referencesFor(workflow, step.id)}
               onChange={next => onChange(updateStep(workflow, step.id, next))}
+              simple={simple}
+              report={simple && isReportStep(workflow, step)}
             />
           </div>
         )}
@@ -341,6 +435,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
             <AddStepMenu
               id={`add-in-${step.id}`}
               kinds={BODY_KINDS}
+              {...(simple ? simpleMenu(step.id, SIMPLE_BODY_CHOICES, BODY_KINDS) : {})}
               label={t('workflows.stepEditor.addInside', 'Add a step inside “{{step}}”', {
                 step: nameOf(step)
               })}
@@ -389,19 +484,21 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
             }
             required
           />
-          <SelectField
-            label={t('workflows.stepEditor.fields.delegation', 'Sub-agents')}
-            hint={t(
-              'workflows.stepEditor.hints.delegation',
-              'How much the Agent steps may hand to sub-agents.'
-            )}
-            value={workflow.delegation || 'normal'}
-            options={DELEGATION_LEVELS.map(level => [
-              level,
-              t(`workflows.stepEditor.delegation.${level}`, level)
-            ])}
-            onChange={level => onChange({ ...workflow, delegation: level })}
-          />
+          {!simple && (
+            <SelectField
+              label={t('workflows.stepEditor.fields.delegation', 'Sub-agents')}
+              hint={t(
+                'workflows.stepEditor.hints.delegation',
+                'How much the Agent steps may hand to sub-agents.'
+              )}
+              value={workflow.delegation || 'normal'}
+              options={DELEGATION_LEVELS.map(level => [
+                level,
+                t(`workflows.stepEditor.delegation.${level}`, level)
+              ])}
+              onChange={level => onChange({ ...workflow, delegation: level })}
+            />
+          )}
           <div className="sm:col-span-2">
             <TextField
               label={t('workflows.stepEditor.fields.workflowDescription', 'Description')}
@@ -446,6 +543,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
         <AddStepMenu
           id="add-step-top"
           kinds={ADDABLE_KINDS}
+          {...(simple ? simpleMenu(null, SIMPLE_CHOICES, ADDABLE_KINDS) : {})}
           label={t('workflows.stepEditor.addStep', 'Add step')}
           onAdd={kind => add(kind, null)}
         />

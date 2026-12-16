@@ -169,7 +169,7 @@ function PersonalWorkflowEditor({ workflowId }) {
             {canEdit
               ? t(
                   'workflows.personal.editor.intro',
-                  'Add the steps in the order they should run. Each step can use the results of the steps before it.'
+                  'Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.'
                 )
               : t(
                   'workflows.personal.editor.readOnly',
@@ -181,6 +181,7 @@ function PersonalWorkflowEditor({ workflowId }) {
             workflow={edited}
             onChange={canEdit ? setDraft : () => {}}
             problems={problems}
+            simple
           />
         </div>
       </div>

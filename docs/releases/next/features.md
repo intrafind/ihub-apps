@@ -25,7 +25,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens the step editor admins use.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Admins choose who may build and share them in **Admin → Groups**.

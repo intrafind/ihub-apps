@@ -5,10 +5,11 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * A user builds a workflow of their own from steps, shares it with a group
- * and runs it: Start asks for topics, a For each writes a note for each
- * topic, and a Write result collects the notes into one file. The workflow
- * calls no model, so it runs on the e2e server as it is.
+ * A user builds a workflow of their own from steps written in plain words,
+ * shares it with a group and runs it: Start asks for topics, For each result
+ * asks the assistant for a note on each topic, and Write a report puts the
+ * notes together. The editor connects the steps; the user picks no result and
+ * writes no template. The assistant is the e2e model stub.
  */
 
 const NAME = 'Notes on my topics';
@@ -59,7 +60,7 @@ defineWalkthrough({
       'switch on workflows and personal workflows'
     ).toBe(true);
     await removeOwn(request);
-    const kind = key => t(`workflows.steps.kinds.${key}`);
+    const kind = key => t(`workflows.simpleSteps.kinds.${key}`);
     const field = key => t(`workflows.stepEditor.fields.${key}`);
     const addStep = async (button, kindKey) => {
       await d.click(button);
@@ -97,43 +98,34 @@ defineWalkthrough({
     await start.getByLabel(field('inputType'), { exact: true }).selectOption('lines');
 
     await addStep(page.getByRole('button', { name: t('workflows.stepEditor.addStep') }), 'forEach');
-    const each = page.locator('#step-form-for_each');
-    await each
-      .getByLabel(new RegExp(`^${field('items')}`))
-      .selectOption({ label: t('workflows.steps.ref.input', { name: 'topics' }) });
+    // The For each goes through the topics by itself: nothing to pick.
+    await expect(page.locator('#step-form-for_each')).toContainText(
+      t('workflows.simpleSteps.reads.input', { name: 'topics' })
+    );
     await addStep(
       page.getByRole('button', {
         name: t('workflows.stepEditor.addInside', { step: kind('forEach') })
       }),
-      'writeResult'
+      'assistant'
     );
-    const note = page.locator('#step-form-write_result');
+    const note = page.locator('#step-form-agent_step');
     await fill(d, note, field('title'), 'Write a note');
-    await fill(d, note, new RegExp(`^${field('template')}`), 'Note on {{topic}}');
-    await d.click(note.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
-    await fill(d, note, t('workflows.stepEditor.fields.variableName', { number: 1 }), 'topic');
-    await note
-      .getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }))
-      .selectOption('item');
-
-    await addStep(
-      page.getByRole('button', { name: t('workflows.stepEditor.addStep') }),
-      'writeResult'
-    );
-    const summary = page.locator('#step-form-write_result_2');
-    await fill(d, summary, field('title'), 'Collect the notes');
-    await fill(d, summary, new RegExp(`^${field('name')}`), 'notes.md');
     await fill(
       d,
-      summary,
-      new RegExp(`^${field('template')}`),
-      '{{#each notes}}- {{this.artifact.text}}\n{{/each}}'
+      note,
+      t('workflows.simpleSteps.fields.task'),
+      'Write a short note on this topic.'
     );
-    await d.click(summary.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
-    await fill(d, summary, t('workflows.stepEditor.fields.variableName', { number: 1 }), 'notes');
-    await summary
-      .getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }))
-      .selectOption('steps.for_each.output.items');
+
+    await addStep(page.getByRole('button', { name: t('workflows.stepEditor.addStep') }), 'report');
+    const report = page.locator('#step-form-agent_step_2');
+    await fill(d, report, field('title'), 'Collect the notes');
+    await fill(
+      d,
+      report,
+      t('workflows.simpleSteps.fields.report'),
+      'Put the notes together as one list.'
+    );
     for (const name of [
       /Start$/,
       new RegExp(`${kind('forEach')}$`),
@@ -150,10 +142,25 @@ defineWalkthrough({
         slug: '02-steps',
         title: 'Your steps, in order',
         description:
-          'Start asks for topics. For each runs Write a note once per topic, and Collect the notes puts every note into one file. The same step editor admins use, without the admin settings.'
+          'Each step is one sentence. Start asks for topics, For each result runs Write a note once per topic, and Collect the notes writes the report. No step asks which result to use: each sees the results above it.'
       },
       { fullPage: true }
     );
+
+    await d.click(list.getByRole('button', { name: /Collect the notes$/ }));
+    const reads = page.getByTestId('simple-step-reads');
+    await expect(reads).toBeVisible();
+    // The page scrolls inside its own pane: bring the step's form to the middle of it.
+    await reads.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(page.locator('#step-form-agent_step_2'));
+    await d.pause();
+    await d.shot({
+      slug: '03-report-step',
+      title: 'A step in plain words',
+      description:
+        'Write a report asks only what the report should contain. Below it the editor says what the step uses: here the notes of For each result.'
+    });
+    await d.click(list.getByRole('button', { name: /Collect the notes$/ }));
 
     // 3 · Create it, then share it with a group for use.
     await d.step(3, 'Create and share it');
@@ -173,7 +180,7 @@ defineWalkthrough({
     await d.click(share.getByRole('button', { name: /^Users/ }));
     await d.pause();
     await d.shot({
-      slug: '03-share',
+      slug: '04-share',
       title: 'Share it with a group',
       description:
         'Share adds people or groups. Can use lets them run the workflow and copy it; Can edit also lets them change its steps.'
@@ -199,15 +206,15 @@ defineWalkthrough({
     ).toBeVisible({ timeout: 15_000 });
     const executionId = page.url().split('/').pop();
     const run = await (await request.get(`/api/workflows/executions/${executionId}`)).json();
-    expect(run.results.write_result_2.text).toBe(
-      '- Note on Rivers\n- Note on Mountains\n- Note on Lakes\n'
-    );
+    // The model stub answers each request with what it was asked.
+    expect(run.results.report).toContain('E2E reply to:');
+    expect(run.steps.for_each.output.items).toHaveLength(3);
     await d.pause();
     await d.shot({
-      slug: '04-result',
+      slug: '05-result',
       title: 'The run and its result',
       description:
-        'The run went through the three topics, wrote a note for each and collected them into one file. It is listed under My Executions like any other run.'
+        'The run went through the three topics, asked the assistant for a note on each and wrote the report from the notes. It is listed under My Executions like any other run.'
     });
   }
 });

@@ -11959,7 +11959,7 @@
         "newName": "My workflow",
         "newHeading": "New workflow",
         "back": "Back to my workflows",
-        "intro": "Add the steps in the order they should run. Each step can use the results of the steps before it.",
+        "intro": "Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.",
         "readOnly": "You can run this workflow and look at its steps. Make a copy to change them.",
         "create": "Create workflow",
         "created": "Workflow created",
@@ -11969,6 +11969,37 @@
         "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
         "limit": "You have reached the maximum number of workflows. Delete one to make room.",
         "generic": "Something went wrong. Please try again."
+      }
+    },
+    "simpleSteps": {
+      "kinds": {
+        "start": "Start",
+        "find": "Find documents",
+        "forEach": "For each result",
+        "assistant": "Ask the assistant",
+        "report": "Write a report"
+      },
+      "help": {
+        "find": "Searches for documents about what you describe.",
+        "forEach": "Runs the steps inside it once for each result of the step above.",
+        "assistant": "The assistant does what you write. It sees the results of the steps above.",
+        "report": "The assistant writes a report from everything above. It is the result of the run."
+      },
+      "moreKinds": "More kinds of steps",
+      "fields": {
+        "task": "What should the assistant do?",
+        "report": "What should the report contain?",
+        "lookFor": "What should it look for?"
+      },
+      "hints": {
+        "lookFor": "Search words, as you would type them into the search.",
+        "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list."
+      },
+      "reads": {
+        "input": "what is entered for “{{name}}”",
+        "entry": "the current entry",
+        "list": "Uses: {{list}}.",
+        "none": "Uses the answers of the steps above, if any."
       }
     }
   },

@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
+import { readsOfSimpleStep, simpleKindKey } from './simpleSteps';
 import StepResultPicker from './StepResultPicker';
 import {
   CheckboxField,
@@ -349,8 +350,11 @@ function Options({ children }) {
  * @param {Object} props.workflow - The whole workflow, for what the step can use.
  * @param {Array<Object>} props.choices - From `referencesFor(workflow, step.id)`.
  * @param {(step: Object) => void} props.onChange - Receives the whole step.
+ * @param {boolean} [props.simple=false] - A personal workflow's simple view: Find documents, For
+ *   each and the Agent steps in words, their references written by the editor.
+ * @param {boolean} [props.report=false] - The step is a Write a report step (simple view only).
  */
-function StepForm({ step, workflow, choices, onChange }) {
+function StepForm({ step, workflow, choices, onChange, simple = false, report = false }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const stepsById = new Map(workflow.steps.map(entry => [entry.id, entry]));
@@ -401,7 +405,104 @@ function StepForm({ step, workflow, choices, onChange }) {
   });
   const variables = <VariablesField step={step} onChange={onChange} pick={pick} />;
 
+  /** What a simple step reads, in words. */
+  const readsLine = () => {
+    const words = readsOfSimpleStep(step).map(reference => {
+      const [root, id] = reference.split('.');
+      if (root === 'input') {
+        return t('workflows.simpleSteps.reads.input', 'what is entered for “{{name}}”', {
+          name: id
+        });
+      }
+      if (root === 'item') return t('workflows.simpleSteps.reads.entry', 'the current entry');
+      const source = stepsById.get(id);
+      if (!source) return id;
+      const key = simpleKindKey(workflow, source);
+      const name =
+        localText(source.title, language) ||
+        (key ? t(`workflows.simpleSteps.kinds.${key}`) : stepTitle(t, source, language));
+      return `“${name}”`;
+    });
+    return (
+      <p className="text-xs text-fg-muted" data-testid="simple-step-reads">
+        {words.length
+          ? t('workflows.simpleSteps.reads.list', 'Uses: {{list}}.', { list: words.join(', ') })
+          : t('workflows.simpleSteps.reads.none', 'Uses the answers of the steps above, if any.')}
+      </p>
+    );
+  };
+
+  /** The fields of the simple view, or null for a kind it shows in full. */
+  const simpleFields = () => {
+    switch (step.kind) {
+      case 'agent-step':
+        return (
+          <>
+            <TextField
+              label={
+                report
+                  ? t('workflows.simpleSteps.fields.report', 'What should the report contain?')
+                  : t('workflows.simpleSteps.fields.task', 'What should the assistant do?')
+              }
+              rows={5}
+              required
+              value={step.instructions}
+              onChange={v => set('instructions', v)}
+            />
+            {readsLine()}
+            <Options>{model}</Options>
+          </>
+        );
+      case 'find-documents': {
+        const query = step.queries?.[0];
+        return (
+          <>
+            <TextField
+              label={t('workflows.simpleSteps.fields.lookFor', 'What should it look for?')}
+              hint={t(
+                'workflows.simpleSteps.hints.lookFor',
+                'Search words, as you would type them into the search.'
+              )}
+              required
+              value={typeof query === 'string' ? query : ''}
+              onChange={v => set('queries', [v, ...(step.queries || []).slice(1)])}
+            />
+            <Options>
+              {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
+              {text('source', 'Where to search')}
+            </Options>
+          </>
+        );
+      }
+      case 'for-each':
+        return (
+          <>
+            {step.items ? (
+              readsLine()
+            ) : (
+              <p className="text-sm text-warning" data-testid="simple-for-each-missing">
+                {t(
+                  'workflows.simpleSteps.hints.forEachNothing',
+                  'Add a step above it that finds documents, or a Start input that is a list.'
+                )}
+              </p>
+            )}
+            <Options>
+              {number('limit', 'At most this many entries', 1, 1000, 'limitEntries')}
+              {onItemError}
+            </Options>
+          </>
+        );
+      default:
+        return null;
+    }
+  };
+
   const fields = () => {
+    if (simple) {
+      const shown = simpleFields();
+      if (shown) return shown;
+    }
     switch (step.kind) {
       case 'start':
         return <StartInputsField step={step} onChange={onChange} />;
