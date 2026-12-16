@@ -689,18 +689,32 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
                 newItem={() => ({ value: `choice${(step.options || []).length + 1}`, label: '' })}
                 addLabel={t('workflows.stepEditor.addChoice', 'Add a choice')}
                 renderRow={(entry, change, index) => (
-                  <TextField
-                    label={t('workflows.stepEditor.fields.choice', 'Choice {{number}}', {
-                      number: index + 1
-                    })}
-                    value={localText(entry.label, language)}
-                    onChange={v =>
-                      change({
-                        value: entry.value,
-                        label: withLocalText(entry.label, v, language) ?? ''
-                      })
-                    }
-                  />
+                  <>
+                    <TextField
+                      label={t('workflows.stepEditor.fields.choice', 'Choice {{number}}', {
+                        number: index + 1
+                      })}
+                      value={localText(entry.label, language)}
+                      onChange={v =>
+                        change({
+                          ...entry,
+                          label: withLocalText(entry.label, v, language) ?? ''
+                        })
+                      }
+                    />
+                    {/* A choice that cannot be undone is confirmed before it is sent. */}
+                    <CheckboxField
+                      label={t(
+                        'workflows.stepEditor.fields.choiceConfirm',
+                        'Ask the person to confirm this choice'
+                      )}
+                      value={entry.confirm}
+                      onChange={v => {
+                        const { confirm: _confirm, ...rest } = entry;
+                        change(v ? { ...rest, confirm: true } : rest);
+                      }}
+                    />
+                  </>
                 )}
               />
             )}

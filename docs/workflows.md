@@ -137,6 +137,16 @@ A finished run opens on its result. The result card sits under the run's name, b
 
 A run that finished without a result says so, and its steps stay open.
 
+### When a run needs your answer
+
+An **Ask a person** step stops its item and asks you. The run's page shows **Your answer is needed** first, and the run reads **Waiting for an answer** everywhere it is listed, also while other items of a **For each** go on.
+
+- A choice answers in one click. For 5 seconds the card shows **Sending** and **Undo**; then the answer goes out. If you leave the page during those 5 seconds, the answer goes out at once.
+- Clicks in the first moment after a new question appears are ignored, so a double click never answers two items.
+- A choice the author marked **Ask the person to confirm this choice** asks again before it is sent, for an answer that cannot be undone.
+- A question with free text, several choices or a form has a **Submit Response** button.
+- The question takes the keyboard focus when you open the page on it, or when it follows your own answer. A question that arrives while you read is announced to screen readers and leaves your focus where it is.
+
 ### The order of the steps
 
 A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.

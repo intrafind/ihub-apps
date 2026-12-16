@@ -11200,7 +11200,7 @@
     "stepCounterApproxTooltip": "Total step count is approximate. Workflows may include loops, branches, or skipped steps.",
     "documentTitle": {
       "running": "● Running: {{name}}",
-      "paused": "⏸ {{name}}",
+      "paused": "◔ {{name}}",
       "completed": "✓ {{name}}",
       "failed": "⚠ {{name}}",
       "cancelled": "✕ {{name}}"
@@ -11238,7 +11238,14 @@
       "submitting": "Submitting...",
       "submit": "Submit Response",
       "skip": "Skip this question",
-      "expiresAt": "Expires"
+      "expiresAt": "Expires",
+      "needed": "Your answer is needed",
+      "holding": "Sending “{{answer}}” in 5 seconds. Undo to change it.",
+      "sending": "Sending “{{answer}}”…",
+      "undo": "Undo",
+      "undone": "Not sent. Choose again.",
+      "arrived": "Your answer is needed: {{question}}",
+      "skipHint": "The run goes on without an answer."
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -11280,7 +11287,7 @@
         "title": "You haven't run a workflow yet",
         "body": "Pick one from the Available tab to get started.",
         "cta": "Browse workflows",
-        "filteredTitle": "No {{status}} runs",
+        "filteredTitle": "No runs match this filter",
         "filteredBody": "Try a different filter."
       }
     },
@@ -11524,7 +11531,7 @@
       "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
     },
     "checkpointAwaiting": "Awaiting your input",
-    "join": "Join",
+    "join": "Follow",
     "view": "View",
     "progress": {
       "parameters": "Parameters",
@@ -11551,8 +11558,8 @@
     "filter": {
       "all": "All",
       "running": "Running",
-      "paused": "Paused",
-      "completed": "Completed",
+      "paused": "Waiting for you",
+      "completed": "Done",
       "failed": "Failed"
     },
     "loadingExecutions": "Loading executions...",
@@ -11820,7 +11827,8 @@
         "inputRequired": "Required",
         "inputOptions": "Choices, one per line",
         "valueKind": "Entry {{number}}",
-        "value": "Value"
+        "value": "Value",
+        "choiceConfirm": "Ask the person to confirm this choice"
       },
       "hints": {
         "title": "Empty: the name of the kind.",

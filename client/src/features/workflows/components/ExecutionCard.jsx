@@ -218,7 +218,7 @@ function ExecutionCard({ execution, onJoin, onDelete, onArchive, onDownload }) {
               }`}
             >
               <Icon name={isActive ? 'eye' : 'document-text'} className="w-4 h-4" />
-              {isActive ? t('workflows.join', 'Join') : t('workflows.view', 'View')}
+              {isActive ? t('workflows.join', 'Follow') : t('workflows.view', 'View')}
             </button>
           </div>
         </div>

@@ -12,7 +12,7 @@ import { stepKindLabel } from '../steps/stepLabels';
 const STEP_STATUS = {
   pending: { icon: 'clock', className: 'text-fg-muted' },
   running: { icon: 'arrow-path', className: 'text-info', animate: true },
-  waiting: { icon: 'pause', className: 'text-warning' },
+  waiting: { icon: 'user', className: 'text-warning' },
   completed: { icon: 'check-circle', className: 'text-success' },
   failed: { icon: 'x-circle', className: 'text-danger' },
   skipped: { icon: 'minus-circle', className: 'text-fg-muted' },

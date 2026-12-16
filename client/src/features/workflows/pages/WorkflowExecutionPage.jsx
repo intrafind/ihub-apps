@@ -316,7 +316,7 @@ function WorkflowExecutionPage() {
       case 'running':
         return t('workflows.documentTitle.running', '● Running: {{name}}', { name: localizedName });
       case 'paused':
-        return t('workflows.documentTitle.paused', '⏸ {{name}}', { name: localizedName });
+        return t('workflows.documentTitle.paused', '◔ {{name}}', { name: localizedName });
       case 'completed':
       case 'approved':
         return t('workflows.documentTitle.completed', '✓ {{name}}', { name: localizedName });
@@ -332,8 +332,32 @@ function WorkflowExecutionPage() {
 
   useDocumentTitleOverride(titlePrefix);
 
-  // The state is said once, by the badge; a change of state is announced.
   const announce = useAnnounce();
+  // A question takes focus when the page opens on it, or when it follows the
+  // person's own answer here; one that arrives while they read is announced.
+  const answeredHereRef = useRef(false);
+  const seenCheckpointRef = useRef(undefined);
+  const [focusCheckpointId, setFocusCheckpointId] = useState(null);
+  const checkpointId = state?.pendingCheckpoint?.id || null;
+  useEffect(() => {
+    if (!state) return;
+    const firstLoad = seenCheckpointRef.current === undefined;
+    if (checkpointId && checkpointId !== seenCheckpointRef.current) {
+      if (firstLoad || answeredHereRef.current) {
+        setFocusCheckpointId(checkpointId);
+      } else {
+        announce(
+          t('workflows.checkpoint.arrived', 'Your answer is needed: {{question}}', {
+            question: state.pendingCheckpoint.message || ''
+          })
+        );
+      }
+      answeredHereRef.current = false;
+    }
+    seenCheckpointRef.current = checkpointId;
+  }, [state, checkpointId, announce, t]);
+
+  // The state is said once, by the badge; a change of state is announced.
   const announcedStatusRef = useRef(null);
   useEffect(() => {
     if (!state?.status) return;
@@ -468,7 +492,10 @@ function WorkflowExecutionPage() {
   const hasCheckpoint = !!state.pendingCheckpoint;
   const isV2 = state.engine === 'v2';
   const isDone = state.status === 'completed' || state.status === 'approved';
-  const runState = workflowRunState(state);
+  // A run whose question waits for this person says so, even while its other
+  // items go on (a For each asks for one item and keeps running the rest).
+  const runState =
+    state.pendingCheckpoint && state.status === 'running' ? 'waiting' : workflowRunState(state);
 
   // Short, stable identifier for filenames. Execution IDs are prefixed
   // `wf-exec-`, so slicing the raw ID yields the same suffix for every run.
@@ -710,8 +737,13 @@ function WorkflowExecutionPage() {
         {hasCheckpoint && (
           <div id="active-checkpoint">
             <HumanCheckpoint
+              key={state.pendingCheckpoint.id}
               checkpoint={state.pendingCheckpoint}
-              onRespond={respondToCheckpoint}
+              onRespond={async response => {
+                answeredHereRef.current = true;
+                return respondToCheckpoint(response);
+              }}
+              takeFocus={state.pendingCheckpoint.id === focusCheckpointId}
               displayData={state.pendingCheckpoint?.displayData}
             />
           </div>

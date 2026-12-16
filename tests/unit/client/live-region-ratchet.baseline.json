@@ -230,7 +230,6 @@
   "client/src/features/voice/components/VoiceModeDock.jsx": 3,
   "client/src/features/workflows/components/HumanCheckpoint.jsx": 1,
   "client/src/features/workflows/components/StartWorkflowModal.jsx": 2,
-  "client/src/features/workflows/components/StatusBadge.jsx": 2,
   "client/src/features/workflows/editor/panels/forms/HumanForm.jsx": 1,
   "client/src/features/workflows/editor/panels/forms/StartForm.jsx": 1,
   "client/src/features/workflows/pages/MyExecutionsTab.jsx": 1,

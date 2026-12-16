@@ -37,7 +37,7 @@ export function labelOf(label, language = 'en') {
  * @param {Object} step - The Ask a person step.
  * @param {import('../references.js').ReferenceScope} scope
  * @param {string} [language]
- * @returns {{message: string, inputType: string, options?: Array<{value: string, label: string}>}}
+ * @returns {{message: string, inputType: string, options?: Array<{value: string, label: string, confirm?: boolean}>}}
  */
 export function promptOf(step, scope, language = 'en') {
   const message = renderTemplate(step.question, valuesOf(step.variables, scope), {
@@ -51,7 +51,8 @@ export function promptOf(step, scope, language = 'en') {
       ? {
           options: (step.options || []).map(option => ({
             value: option.value,
-            label: labelOf(option.label, language) || option.value
+            label: labelOf(option.label, language) || option.value,
+            ...(option.confirm ? { confirm: true } : {})
           }))
         }
       : {})

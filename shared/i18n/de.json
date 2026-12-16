@@ -11199,7 +11199,7 @@
     "stepCounterApproxTooltip": "Die Gesamtschrittzahl ist ungefähr. Workflows können Schleifen, Verzweigungen oder übersprungene Schritte enthalten.",
     "documentTitle": {
       "running": "● Läuft: {{name}}",
-      "paused": "⏸ {{name}}",
+      "paused": "◔ {{name}}",
       "completed": "✓ {{name}}",
       "failed": "⚠ {{name}}",
       "cancelled": "✕ {{name}}"
@@ -11237,7 +11237,14 @@
       "submitting": "Wird gesendet...",
       "submit": "Antwort senden",
       "skip": "Diese Frage überspringen",
-      "expiresAt": "Läuft ab"
+      "expiresAt": "Läuft ab",
+      "needed": "Ihre Antwort wird gebraucht",
+      "holding": "„{{answer}}“ wird in 5 Sekunden gesendet. Mit Rückgängig ändern Sie die Antwort.",
+      "sending": "„{{answer}}“ wird gesendet …",
+      "undo": "Rückgängig",
+      "undone": "Nicht gesendet. Wählen Sie erneut.",
+      "arrived": "Ihre Antwort wird gebraucht: {{question}}",
+      "skipHint": "Der Lauf geht ohne Antwort weiter."
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -11279,7 +11286,7 @@
         "title": "Sie haben noch keinen Workflow ausgeführt",
         "body": "Wählen Sie einen Workflow aus dem Tab „Verfügbar“, um zu starten.",
         "cta": "Workflows durchsuchen",
-        "filteredTitle": "Keine {{status}} Ausführungen",
+        "filteredTitle": "Keine Läufe für diesen Filter",
         "filteredBody": "Versuchen Sie einen anderen Filter."
       }
     },
@@ -11523,7 +11530,7 @@
       "legacyNoteText": "Sie können die Schritte dieses Workflows ändern und entfernen, aber keine neuen hinzufügen. Bauen Sie neue Workflows aus den neuen Schritten: Admin → Workflows → Neuer Workflow."
     },
     "checkpointAwaiting": "Wartet auf Ihre Eingabe",
-    "join": "Beitreten",
+    "join": "Verfolgen",
     "view": "Anzeigen",
     "progress": {
       "parameters": "Parameter",
@@ -11550,8 +11557,8 @@
     "filter": {
       "all": "Alle",
       "running": "Läuft",
-      "paused": "Pausiert",
-      "completed": "Abgeschlossen",
+      "paused": "Wartet auf Sie",
+      "completed": "Erledigt",
       "failed": "Fehlgeschlagen"
     },
     "loadingExecutions": "Ausführungen werden geladen...",
@@ -11819,7 +11826,8 @@
         "inputRequired": "Pflichtfeld",
         "inputOptions": "Auswahlmöglichkeiten, eine pro Zeile",
         "valueKind": "Eintrag {{number}}",
-        "value": "Wert"
+        "value": "Wert",
+        "choiceConfirm": "Diese Auswahl bestätigen lassen"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
