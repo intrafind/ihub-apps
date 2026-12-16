@@ -16,6 +16,7 @@ import {
   useProjectsConfig
 } from '../../features/projects/hooks/useProjects';
 import { projectCreation } from '../../features/projects/utils/projectView';
+import { useUserWorkflowSettings } from '../../features/workflows/hooks/useUserWorkflows';
 import { CREATE_INTENT } from '../../utils/createIntent';
 
 /**
@@ -32,10 +33,12 @@ import { CREATE_INTENT } from '../../utils/createIntent';
  *   signed in, the library itself on) → `/prompts`, which opens the skill editor.
  * - **Prompt**: the library's "New prompt" (personal prompts on, signed in, the
  *   library on) → `/prompts`, which opens the prompt editor.
+ * - **Workflow**: the "New workflow" button of the My workflows tab (`workflows`
+ *   and `userWorkflows` on, signed in, `canCreate` from
+ *   `/api/user-workflows/settings`) → `/workflows/mine/new`.
  * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/tasks/new`.
  *
- * Workflows and agents have no create flow for users (only admin pages), so
- * they are not entries.
+ * Agents have no create flow for users (only admin pages), so they are not entries.
  *
  * @returns {Array<{id: string, icon: string, label: string, to: string, state?: Object}>}
  */
@@ -65,6 +68,9 @@ export default function useCreateEntries() {
     featureFlags.isEnabled('skills', false) &&
     isAuthenticated === true &&
     platformConfig?.userSkills?.enabled === true;
+
+  const { settings: workflowSettings } = useUserWorkflowSettings();
+  const canCreateWorkflow = workflowSettings?.canCreate === true;
 
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
@@ -97,6 +103,12 @@ export default function useCreateEntries() {
       label: t('sidebar.create.prompt', 'Prompt'),
       to: '/prompts',
       state: { create: CREATE_INTENT.prompt }
+    },
+    canCreateWorkflow && {
+      id: 'workflow',
+      icon: 'workflow',
+      label: t('sidebar.create.workflow', 'Workflow'),
+      to: '/workflows/mine/new'
     },
     canCreateTask && {
       id: 'task',

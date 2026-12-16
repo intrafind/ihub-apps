@@ -17,6 +17,23 @@ law, **Law consultation: review statements in iFinder** finds them in iFinder.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 
+## Build and Share Workflows of Your Own (Preview)
+
+**For:** users · **Available:** when an admin switches on **Admin → Features → Personal workflows**
+
+You can now write down the steps of a task you repeat, such as "find the documents, summarise each
+one, write a report", and run it whenever you need it.
+
+- **Workflows → My workflows** lists your workflows and the ones shared with you.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens the step editor admins use.
+- **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
+- A workflow runs with the rights of the person who starts it.
+- Admins choose who may build and share them in **Admin → Groups**.
+
+![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)
+
+**Learn more:** [Personal workflows](../../personal-workflows.md)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on

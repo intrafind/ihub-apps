@@ -7142,7 +7142,11 @@
         "addSelected": "{{count}} ausgewählte hinzufügen",
         "saveFirst": "Speichern Sie zuerst die Gruppe, danach können Sie hier ihre Mitglieder hinzufügen."
       },
-      "clone": "Klonen"
+      "clone": "Klonen",
+      "userWorkflows": "Persönliche Workflows",
+      "userWorkflowsHint": "Mitglieder dürfen eigene Schritt-für-Schritt-Workflows erstellen und ausführen.",
+      "userWorkflowSharing": "Persönliche Workflows teilen",
+      "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen."
     },
     "contentAccess": {
       "title": "Gruppenzugriff",
@@ -11186,7 +11190,8 @@
     "resuming": "Wird fortgesetzt…",
     "tabs": {
       "available": "Verfügbare Workflows",
-      "myExecutions": "Meine Ausführungen"
+      "myExecutions": "Meine Ausführungen",
+      "mine": "Meine Workflows"
     },
     "elapsedShort": "{{minutes}} Min. {{seconds}} Sek.",
     "elapsedSeconds": "{{seconds}} Sek.",
@@ -11903,6 +11908,67 @@
         "readStays": "„{{step}}“ verwendet das Ergebnis von „{{other}}“. Ändern Sie das in seinem Formular.",
         "armStays": "Ändern Sie die Zweige von „{{other}}“ in seinem Formular."
       }
+    },
+    "personal": {
+      "new": "Neuer Workflow",
+      "copied": "Kopiert als {{name}}",
+      "deleted": "{{name}} gelöscht",
+      "confirmDelete": "Workflow „{{name}}“ löschen?",
+      "confirmDeleteBody": "Der Workflow und seine gespeicherten Versionen werden entfernt. Personen, mit denen er geteilt ist, verlieren ihn ebenfalls. Bisherige Ausführungen bleiben erhalten.",
+      "scope": {
+        "label": "Anzeigen",
+        "all": "Alle",
+        "mine": "Meine",
+        "shared": "Mit mir geteilt"
+      },
+      "empty": {
+        "title": "Noch keine eigenen Workflows",
+        "body": "Schreiben Sie die Schritte einer Aufgabe auf, die Sie öfter erledigen, etwa „Dokumente finden, jedes zusammenfassen, einen Bericht schreiben“, und führen Sie sie aus, wann immer Sie sie brauchen.",
+        "sharedTitle": "Noch nichts mit Ihnen geteilt",
+        "sharedBody": "Wenn jemand einen Workflow mit Ihnen teilt, erscheint er hier."
+      },
+      "card": {
+        "steps_one": "{{count}} Schritt",
+        "steps_other": "{{count}} Schritte",
+        "sharedBy": "Geteilt von {{name}}",
+        "sharedWith_one": "Geteilt mit {{count}}",
+        "sharedWith_other": "Geteilt mit {{count}}",
+        "private": "Nur Sie",
+        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen"
+      },
+      "actions": {
+        "more": "Weitere Aktionen für {{name}}",
+        "share": "Teilen",
+        "duplicate": "Kopie erstellen",
+        "delete": "Löschen",
+        "run": "Ausführen",
+        "runNamed": "{{name}} ausführen",
+        "edit": "Bearbeiten",
+        "editNamed": "{{name}} bearbeiten",
+        "view": "Schritte ansehen",
+        "viewNamed": "Schritte von {{name}} ansehen"
+      },
+      "share": {
+        "title": "Workflow teilen",
+        "private": "Nur Sie – dieser Workflow ist privat",
+        "help": "„Darf verwenden“ erlaubt, den Workflow auszuführen und zu kopieren. „Darf bearbeiten“ erlaubt zusätzlich, seine Schritte zu ändern."
+      },
+      "editor": {
+        "title": "Workflow",
+        "newName": "Mein Workflow",
+        "newHeading": "Neuer Workflow",
+        "back": "Zurück zu meinen Workflows",
+        "intro": "Fügen Sie die Schritte in der Reihenfolge hinzu, in der sie laufen sollen. Jeder Schritt kann die Ergebnisse der Schritte davor verwenden.",
+        "readOnly": "Sie können diesen Workflow ausführen und seine Schritte ansehen. Erstellen Sie eine Kopie, um sie zu ändern.",
+        "create": "Workflow erstellen",
+        "created": "Workflow erstellt",
+        "saved": "Workflow gespeichert"
+      },
+      "errors": {
+        "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
+        "limit": "Sie haben die maximale Anzahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
+        "generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+      }
     }
   },
   "documentTitle": {
@@ -12277,7 +12343,8 @@
       "project": "Projekt",
       "skill": "Skill",
       "prompt": "Prompt",
-      "task": "Geplante Aufgabe"
+      "task": "Geplante Aufgabe",
+      "workflow": "Workflow"
     },
     "activity": "Aktivität",
     "ifinderSearch": "Dokumentensuche"

@@ -32,6 +32,9 @@ const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
 const WorkflowExecutionPage = lazyWithRetry(
   () => import('./features/workflows/pages/WorkflowExecutionPage')
 );
+const UserWorkflowEditorPage = lazyWithRetry(
+  () => import('./features/workflows/pages/UserWorkflowEditorPage')
+);
 // Lazy load canvas (pulls in react-quill-new/ajv — vendor-forms chunk, ~370KB)
 const AppCanvas = lazyWithRetry(() => import('./features/canvas/pages/AppCanvas'));
 import NotFound from './pages/error/NotFound';
@@ -554,6 +557,11 @@ function App() {
               <Route
                 path="workflows/executions/:executionId"
                 element={<LazyAdminRoute component={WorkflowExecutionPage} />}
+              />
+              {/* Personal workflows: the server refuses when the feature is off */}
+              <Route
+                path="workflows/mine/:workflowId"
+                element={<LazyAdminRoute component={UserWorkflowEditorPage} />}
               />
             </>
           )}

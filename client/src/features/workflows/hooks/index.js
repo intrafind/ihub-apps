@@ -7,3 +7,8 @@ export { default as useWorkflowExecution } from './useWorkflowExecution';
 export { default as useElapsedTime } from './useElapsedTime';
 export { default as useTechnicalDetailsToggle } from './useTechnicalDetailsToggle';
 export { default as useDocumentTitleOverride } from './useDocumentTitleOverride';
+export {
+  usePersonalWorkflowsOn,
+  useUserWorkflowSettings,
+  useUserWorkflowList
+} from './useUserWorkflows';

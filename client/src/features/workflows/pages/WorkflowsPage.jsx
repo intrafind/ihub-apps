@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../shared/contexts/AuthContext';
-import { useMyExecutions } from '../hooks';
+import { useMyExecutions, useUserWorkflowSettings } from '../hooks';
 import WorkflowListTab from './WorkflowListTab';
+import MyWorkflowsTab from './MyWorkflowsTab';
 import MyExecutionsTab from './MyExecutionsTab';
 import Icon from '../../../shared/components/Icon';
 
@@ -17,7 +18,10 @@ function WorkflowsPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const isAdmin = user?.permissions?.adminAccess === true;
-  const [activeTab, setActiveTab] = useState('available');
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(location.state?.tab || 'available');
+  // Personal workflows: shown when the server says this user may hold them
+  const { settings: personalSettings } = useUserWorkflowSettings();
 
   // Get running count for badge
   const { runningCount } = useMyExecutions();
@@ -28,13 +32,18 @@ function WorkflowsPage() {
       label: t('workflows.tabs.available', 'Available Workflows'),
       icon: 'squares-2x2'
     },
+    personalSettings && {
+      id: 'mine',
+      label: t('workflows.tabs.mine', 'My workflows'),
+      icon: 'user'
+    },
     {
       id: 'my-executions',
       label: t('workflows.tabs.myExecutions', 'My Executions'),
       icon: 'queue-list',
       badge: runningCount > 0 ? runningCount : null
     }
-  ];
+  ].filter(Boolean);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -47,7 +56,8 @@ function WorkflowsPage() {
         <p className="text-gray-600 dark:text-gray-400">
           {t('workflows.subtitle', 'Manage and run automated workflows')}
         </p>
-        {isAdmin && (
+        {/* On My workflows the tab's own New workflow makes a personal one */}
+        {isAdmin && activeTab !== 'mine' && (
           <Link
             to="/admin/workflows/new/edit"
             className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
@@ -86,6 +96,7 @@ function WorkflowsPage() {
       {/* Tab content */}
       <div className="max-w-5xl mx-auto">
         {activeTab === 'available' && <WorkflowListTab />}
+        {activeTab === 'mine' && personalSettings && <MyWorkflowsTab settings={personalSettings} />}
         {activeTab === 'my-executions' && (
           <MyExecutionsTab onBrowseWorkflows={() => setActiveTab('available')} />
         )}

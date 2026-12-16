@@ -1,0 +1,141 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import UserWorkflowCard from '../../../client/src/features/workflows/components/UserWorkflowCard';
+import {
+  userWorkflowErrorMessage,
+  userWorkflowProblemsByStep
+} from '../../../client/src/features/workflows/utils/userWorkflowErrors';
+
+/**
+ * Personal workflows in the client: the card shows only the actions the
+ * server's permissions allow, and a refused save is shown on the steps it
+ * names.
+ */
+
+const mockTranslation = {
+  t: (key, fallback, options) => {
+    const text = typeof fallback === 'string' ? fallback : key;
+    const values = typeof fallback === 'object' ? fallback : options || {};
+    return text.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name] ?? '');
+  },
+  i18n: { language: 'en' }
+};
+jest.mock('react-i18next', () => ({
+  __esModule: true,
+  useTranslation: () => mockTranslation
+}));
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+const t = mockTranslation.t;
+
+function card(overrides = {}) {
+  const handlers = {
+    onRun: jest.fn(),
+    onEdit: jest.fn(),
+    onShare: jest.fn(),
+    onDuplicate: jest.fn(),
+    onDelete: jest.fn()
+  };
+  const workflow = {
+    id: 'uwf_1',
+    name: { en: 'Contract review' },
+    description: { en: 'Find contracts and summarise each one.' },
+    scope: 'mine',
+    stepCount: 4,
+    shares: [],
+    permissions: {
+      canView: true,
+      canRun: true,
+      canEdit: true,
+      canShare: true,
+      canDuplicate: true,
+      canDelete: true
+    },
+    ...overrides
+  };
+  render(<UserWorkflowCard workflow={workflow} {...handlers} />);
+  return { workflow, handlers };
+}
+
+describe('UserWorkflowCard', () => {
+  test('the owner can run, edit and open the menu; the Start step is not counted', () => {
+    const { workflow, handlers } = card();
+    expect(screen.getByText('3 steps')).toBeInTheDocument();
+    expect(screen.getByText('Only you')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Run Contract review' }));
+    expect(handlers.onRun).toHaveBeenCalledWith(workflow);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Contract review' }));
+    expect(handlers.onEdit).toHaveBeenCalledWith(workflow);
+    expect(
+      screen.getByRole('button', { name: 'More actions for Contract review' })
+    ).toBeInTheDocument();
+  });
+
+  test('shared for use: run and view steps, no edit, says whose it is', () => {
+    card({
+      scope: 'shared',
+      ownerName: 'Carol',
+      shares: undefined,
+      permissions: { canView: true, canRun: true, canDuplicate: true }
+    });
+    expect(screen.getByText('Shared by Carol')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run Contract review' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'View steps of Contract review' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Contract review' })).toBeNull();
+  });
+
+  test('suspended share: view only, with the reason', () => {
+    card({
+      scope: 'shared',
+      ownerName: 'Carol',
+      permissions: { canView: true, suspended: true }
+    });
+    expect(screen.queryByRole('button', { name: 'Run Contract review' })).toBeNull();
+    expect(screen.getByText(/the owner can no longer share it/)).toBeInTheDocument();
+  });
+});
+
+describe('userWorkflowProblemsByStep', () => {
+  const steps = [
+    { id: 'start', kind: 'start' },
+    { id: 'find', kind: 'find-documents' },
+    { id: 'file', kind: 'action' }
+  ];
+  const refusal = details => ({ response: { data: { code: 'X', details } } });
+
+  test('a step that is not allowed, a denied capability and a schema issue land on their steps', () => {
+    const byStep = userWorkflowProblemsByStep(
+      refusal({
+        problems: [{ stepId: 'file', message: 'This action is not available.' }],
+        denied: [{ steps: ['file', 'find'], message: 'You may not use Jira.' }],
+        issues: [{ path: 'steps.1.query', message: 'Required' }]
+      }),
+      steps
+    );
+    expect(byStep).toEqual({
+      file: ['This action is not available.', 'You may not use Jira.'],
+      find: ['You may not use Jira.', 'Required']
+    });
+  });
+
+  test('nothing to show for an error without details', () => {
+    expect(userWorkflowProblemsByStep(new Error('offline'), steps)).toEqual({});
+  });
+});
+
+describe('userWorkflowErrorMessage', () => {
+  test('a conflict and the limit get their own texts; otherwise the server detail', () => {
+    const withCode = (code, detail) => ({ response: { data: { code, detail } } });
+    expect(userWorkflowErrorMessage(withCode('REVISION_CONFLICT'), t)).toMatch(/changed this/);
+    expect(userWorkflowErrorMessage(withCode('QUOTA_USER_WORKFLOWS'), t)).toMatch(/maximum/);
+    expect(userWorkflowErrorMessage(withCode('USER_WORKFLOW_FORBIDDEN', 'Nope'), t)).toBe('Nope');
+  });
+});

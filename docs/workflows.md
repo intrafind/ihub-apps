@@ -139,6 +139,38 @@ A run that a signed-in person started continues from the step it was at: on anot
 
 The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
+## Personal workflows
+
+Users can build workflows of their own from the same steps, share them and run them. How users
+work with them is in [Personal workflows](personal-workflows.md). This section is for admins.
+
+Personal workflows are a preview and are off by default. To switch them on:
+
+1. Switch on **Admin → Features → Workflows** and **Admin → Features → Personal workflows**
+   (`workflows`, `userWorkflows`).
+2. In **Admin → Groups**, check **Personal workflows** for the groups that may build and run
+   them (`permissions.userWorkflows`), and **Personal workflow sharing** for the groups that may
+   share them (`permissions.userWorkflowSharing`). A fresh installation grants both to signed-in
+   users.
+
+A personal workflow cannot set what only admins set: projects, groups, chat integration,
+triggers or a canvas of nodes. It is stored as runtime data, never in `contents/workflows/`.
+
+`platform.json` sets what personal workflows may use, under `userWorkflows`:
+
+| Setting                                   | Default | Meaning                                                                      |
+| ----------------------------------------- | ------- | ---------------------------------------------------------------------------- |
+| `limits.maxWorkflowsPerUser`              | `20`    | How many workflows one user may own; `0` means no limit.                     |
+| `limits.maxVersions`                      | `20`    | How many saved versions are kept per workflow.                               |
+| `sharing.allowUsers`, `allowGroups`       | `true`  | Whether workflows can be shared with users and with groups.                  |
+| `sharing.allowEveryone`                   | `false` | Whether a workflow can be shared with everyone signed in.                    |
+| `capabilities.modelChoice`                | `true`  | Whether an Agent step may choose a model.                                    |
+| `capabilities.webSearch`                  | `false` | Whether steps may search the web.                                            |
+| `capabilities.integrations`               | `[]`    | Connected systems and their actions, as `{ "id": "jira", "actions": ["create_issue"] }`. |
+
+A run uses the rights of the person who starts it. A step that needs a model, a web search or an
+action that the owner or the runner may not use stops the start and says which step it is.
+
 ## Loop containers (iterate over results)
 
 > This section and the ones after it describe the nodes of legacy workflows. You can no longer add such nodes; a workflow on the new steps uses a [For each](workflow-steps.md#for-each) step.

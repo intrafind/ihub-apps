@@ -34,6 +34,7 @@ function reset(overrides = {}) {
     projectsConfig: { userProjects: { enabled: true, canCreate: true } },
     tasksAvailable: true,
     canCreateTasks: true,
+    workflowSettings: { canCreate: true },
     ...overrides
   });
 }
@@ -78,6 +79,11 @@ jest.mock('../../../client/src/features/tasks/hooks/useScheduledTasks', () => ({
   useCanCreateScheduledTasks: () => mockState.canCreateTasks
 }));
 
+jest.mock('../../../client/src/features/workflows/hooks/useUserWorkflows', () => ({
+  __esModule: true,
+  useUserWorkflowSettings: () => ({ settings: mockState.workflowSettings, loading: false })
+}));
+
 let lastLocation;
 function LocationProbe() {
   lastLocation = useLocation();
@@ -102,10 +108,37 @@ beforeEach(() => {
 });
 
 describe('entries', () => {
-  test('everything allowed: all five entries in order', () => {
+  test('everything allowed: all six entries in order', () => {
     renderMenu();
     fireEvent.click(button());
-    expect(itemNames()).toEqual(['App', 'Project', 'Skill', 'Prompt', 'Scheduled task']);
+    expect(itemNames()).toEqual([
+      'App',
+      'Project',
+      'Skill',
+      'Prompt',
+      'Workflow',
+      'Scheduled task'
+    ]);
+  });
+
+  test('workflow: needs personal workflows and canCreate, opens the new workflow editor', () => {
+    reset({ workflowSettings: null });
+    const { unmount } = renderMenu();
+    fireEvent.click(button());
+    expect(itemNames()).not.toContain('Workflow');
+    unmount();
+
+    reset({ workflowSettings: { canCreate: false } });
+    const second = renderMenu();
+    fireEvent.click(button());
+    expect(itemNames()).not.toContain('Workflow');
+    second.unmount();
+
+    reset();
+    renderMenu();
+    fireEvent.click(button());
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Workflow' }));
+    expect(lastLocation.pathname).toBe('/workflows/mine/new');
   });
 
   test('personal apps off or no permission: no App entry', () => {
@@ -169,13 +202,13 @@ describe('entries', () => {
     reset({ uiConfig: { promptsList: { enabled: false } } });
     const { unmount } = renderMenu();
     fireEvent.click(button());
-    expect(itemNames()).toEqual(['App', 'Project', 'Scheduled task']);
+    expect(itemNames()).toEqual(['App', 'Project', 'Workflow', 'Scheduled task']);
     unmount();
 
     reset({ flags: { promptsLibrary: false, skills: true } });
     renderMenu();
     fireEvent.click(button());
-    expect(itemNames()).toEqual(['App', 'Project', 'Scheduled task']);
+    expect(itemNames()).toEqual(['App', 'Project', 'Workflow', 'Scheduled task']);
   });
 
   test('scheduled tasks need the feature and the permission', () => {
@@ -196,7 +229,8 @@ describe('entries', () => {
       isAuthenticated: false,
       userApps: { enabled: false, config: null },
       projectsAvailable: false,
-      tasksAvailable: false
+      tasksAvailable: false,
+      workflowSettings: null
     });
     renderMenu();
     expect(screen.queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
@@ -272,6 +306,6 @@ describe('navigation targets', () => {
     renderMenu({ variant: 'rail' });
     expect(screen.getByTestId('sidebar-create-rail')).toBeInTheDocument();
     fireEvent.click(button());
-    expect(itemNames()).toHaveLength(5);
+    expect(itemNames()).toHaveLength(6);
   });
 });

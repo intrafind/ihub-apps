@@ -257,8 +257,11 @@ function FormField({ variable, value, onChange, disabled, language, error, field
  * @param {boolean} props.isOpen - Whether modal is open
  * @param {Function} props.onClose - Callback to close modal
  * @param {Function} props.onStarted - Callback when workflow is started (receives execution data)
+ * @param {(initialData: Object) => Promise<{data: Object}>} [props.startRequest] - Starts the
+ *   run; without it the admin workflow route `/workflows/{id}/execute` is called. A personal
+ *   workflow starts through `/user-workflows/{id}/executions`.
  */
-function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
+function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest }) {
   const { t, i18n } = useTranslation();
   const acknowledgement = useAiAcknowledgement();
   const currentLanguage = i18n.language;
@@ -390,12 +393,14 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
       const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>
-        apiClient.post(`/workflows/${workflow.id}/execute`, {
-          initialData: dataToSend,
-          options: {
-            checkpointOnNode: true
-          }
-        });
+        startRequest
+          ? startRequest(dataToSend)
+          : apiClient.post(`/workflows/${workflow.id}/execute`, {
+              initialData: dataToSend,
+              options: {
+                checkpointOnNode: true
+              }
+            });
       // The AI-use notice has to be confirmed before an LLM run starts (#3326).
       const response = acknowledgement
         ? await acknowledgement.runWithAcknowledgement(start)
