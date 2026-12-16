@@ -268,6 +268,11 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69g | `personal-workflows-in-chat` | feat(workflows): start a personal workflow from a chat | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
 | 69h | `workflow-chat-context` | feat(workflows): a workflow started from a chat reads the chat; projects as input | F | #3774 | M | `workflows` | none |
 | 69i | `workflow-result-artifacts` | feat(workflows): workflow results are saved as artifacts | F | #3774 | M | `workflows` | none |
+| 69k | `workflow-result-first` | feat(workflows): a finished run opens on its result | F | #3774 | M | `workflows` | none |
+| 69l | `workflow-needs-your-answer` | feat(workflows): a run that waits for you says so, and one click answers | F | #3774 | M | `workflows` | none |
+| 69j | `workflow-findable` | feat(workflows): find and start workflows from the sidebar | F | #3774 | M | `workflows` | none |
+| 69m | `workflow-admin-run-health` | feat(admin): workflow runs in Admin → Runs, with health per workflow | F | #3774, #3772 | M | `workflows` | none |
+| 69n | `workflow-my-runs` | feat(workflows): My runs grouped, with what needs you on top | F | #3774 | S | `workflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -2097,6 +2102,54 @@ Added on 2026-12-16 (decision 57).
 - **Acceptance.** A run's report is downloadable from the run page; from a chat the report shows as an artifact of the answer; the deletion sweep removes both.
 - **Tests.** Engine and repository tests; client tests; walkthrough steps in `workflow-run-view` and the chat journey.
 
+#### PR 69k: `workflow-result-first`
+
+**feat(workflows): a finished run opens on its result**
+
+Issues: #3774. Size: M. Stacks on: PR 69d (built first: decision 58).
+
+Added on 2026-12-16 (decision 58).
+
+- **Scope.** The run page shows the result of a finished run first, under the header: a version 2 run its named results (`run.results`), a legacy run its end-step answer; never its inputs. The card has Open, Copy (formatted), Download (Markdown, Word, PDF) and Ask about this result. Other files are tiles. Items of a For each that failed are named in the card and in what Copy and Download give. The state shows once, through `RunStateBadge` with a `workflowRun` status table; the status card, the stat tiles and "Download JSON" move under technical details; steps and inputs fold to one line; the header has one main action and a menu.
+- **Out of scope.** Results as stored artifacts (69i); the question card (69l).
+- **Acceptance.** A finished run's report is the first block on the page, in English and German, at desktop and phone size; a run with failed items says so in the card; a run with no results says so and leaves the steps open.
+- **Tests.** Client tests of the results, the card and the folded steps; the run-page walkthroughs updated.
+
+#### PR 69l: `workflow-needs-your-answer`
+
+**feat(workflows): a run that waits for you says so, and one click answers**
+
+Issues: #3774. Size: M. Stacks on: PR 69k.
+
+- **Scope.** The question card reads "Your answer is needed" in the neutral look. A plain single choice answers in one click, held 5 seconds with Undo and sent at once when the page is left; buttons ignore clicks for 400 ms after a new question; an option marked "ask to confirm" asks first. Focus moves on page load and after one's own answer; otherwise `useAnnounce()`. The answered state comes from the server on the run page and in the chat. "Waiting for an answer" replaces "Paused" in every workflow screen; German string fixes. Activity is on whenever workflows are on (a changed default, with a release-note entry).
+- **Acceptance.** One click answers a plain choice; Undo within 5 seconds sends nothing; a flagged option never sends on one click; a double click answers one item.
+- **Tests.** Client tests of the hold, the guard and focus; an axe check; the ask-a-person walkthrough.
+
+#### PR 69j: `workflow-findable`
+
+**feat(workflows): find and start workflows from the sidebar**
+
+Issues: #3774. Size: M. Stacks on: PR 69l.
+
+- **Scope.** A Workflows sidebar entry with no count; tabs as addresses (`/workflows`, `/workflows/mine`, `/workflows/runs`), runs at `/workflows/runs/:id` with a redirect from `/workflows/executions/:id`; quiet cards on `AppCard` with "Needs:" from the Start inputs, the whole card starting; search, favourites and Recently used; the start dialog on the shared `Modal`, inputs first, technical outline rows hidden; the editor warns when a workflow gives no result.
+- **Acceptance.** A user reaches a workflow from the sidebar and finds a run again by its address; Back returns to the tab they came from; the cards fit 390 px.
+
+#### PR 69m: `workflow-admin-run-health`
+
+**feat(admin): workflow runs in Admin → Runs, with health per workflow**
+
+Issues: #3774, #3772. Size: M. Stacks on: PR 69j.
+
+- **Scope.** Admin → Runs lists version 2 workflow runs as the kind "Workflow" with the same table, badge and drawer; a "Failed or stuck" filter; per workflow in the admin list: runs in 30 days, share failed, median duration and the category of the last failure, from run summaries (no ids as metric labels). The link to the executions page stays for older runs.
+
+#### PR 69n: `workflow-my-runs`
+
+**feat(workflows): My runs grouped, with what needs you on top**
+
+Issues: #3774. Size: S. Stacks on: PR 69m.
+
+- **Scope.** My runs as rows grouped by day, "Needs you" on top from the Activity endpoint, labelled by the workflow and an input's value with its label (falling back to the time), Download, Archive and Delete in the menu, the whole row a link; filters All, Waiting for you, Running, Done, Failed.
+
 #### PR 70: `rebuilt-corpus-analysis`
 
 **feat(workflows): corpus analysis rebuilt on the new steps**
@@ -2462,6 +2515,7 @@ Implementation proceeds on the assumed answer. A question marked blocking stops 
 | 55 | A version 2 workflow has two editors on one definition: a step list for admins and users (PR 69) and a visual flow editor for admins (new PR 69a). Users build, share and run personal workflows with the list (new PR 69b). In the list, the list order is the run order: the editor writes `after` to the step above; on the canvas a connection writes `after`. | The product owner's goal for the new engine is simple, sequential workflows that users build themselves, like personal apps: "find all documents, for each document do x, write me a report". Admins keep a visual editor for larger workflows. The stored workflow is already a list without edges, so both views edit the same file, and personal apps already settle owners, sharing, ceilings and deletion. | product owner, 2026-12-15 | workflow-step-editor, workflow-flow-editor, personal-workflows, rebuilt-corpus-analysis |
 | 56 | Users build personal workflows three ways, all without references or templates: by clicking plain steps that the editor wires itself (PR 69c), by describing a step in words (PR 69d), and in a conversation (PR 69e). The stored definition does not change. | The product owner found the step list of PR 69b too technical: "I can't see a normal user writing the script". The engine already frames a step's values as data, so the wiring can be written by the editor from the list order. | product owner, 2026-12-16 | simple-workflow-steps, describe-a-step, workflow-from-chat |
 | 57 | A workflow is part of the chat: the new workflows start from a chat with their inputs filled (PR 69f), personal workflows start by `@mention` (PR 69g), a run started from a chat reads its messages, sources and artifacts, and projects are an input (PR 69h), and results are saved as artifacts, in the chat when started there (PR 69i). | The product owner: workflow results should be stored as artifacts, and a workflow should access details from the chat. | product owner, 2026-12-16 | workflow-chat-inputs, personal-workflows-in-chat, workflow-chat-context, workflow-result-artifacts |
+| 58 | The workflow screens are rebuilt around the result and around the moment a run needs its person: result first (PR 69k), one-click answers with a 5-second Undo and one status vocabulary (PR 69l), a sidebar entry and addressable tabs (PR 69j), admin run health (PR 69m) and My runs (PR 69n). Built in that order, 69k and 69l first. The sidebar entry carries no count: Activity counts what waits. | A product, UX research and UI design review found the result buried, the status said five times, questions two clicks away and no way to find the page; an independent critique and a premortem changed the one-click answer, the badge and the results. | product owner, 2026-12-16 | workflow-result-first, workflow-needs-your-answer, workflow-findable, workflow-admin-run-health, workflow-my-runs |
 
 ## 8. Resolved disagreements
 
