@@ -86,5 +86,5 @@ export function legacyNodeTypesAdded(stored, incoming) {
   for (const [type, count] of nodeTypeCounts(incoming)) {
     if (count > (before.get(type) || 0)) grown.push(type);
   }
-  return grown.sort();
+  return grown.sort((a, b) => a.localeCompare(b));
 }

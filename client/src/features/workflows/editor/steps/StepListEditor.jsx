@@ -251,9 +251,8 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
             ))}
           </div>
           {!isStart && (
-            <div
-              className="flex w-full flex-wrap gap-1 pl-8 sm:w-auto sm:pl-0"
-              role="group"
+            <fieldset
+              className="m-0 min-w-0 border-0 p-0 flex w-full flex-wrap gap-1 pl-8 sm:w-auto sm:pl-0"
               aria-label={t('workflows.stepEditor.actionsFor', 'Actions for “{{step}}”', {
                 step: nameOf(step)
               })}
@@ -308,7 +307,7 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
               >
                 {t('workflows.stepEditor.remove', 'Remove')}
               </button>
-            </div>
+            </fieldset>
           )}
         </div>
         {open && (

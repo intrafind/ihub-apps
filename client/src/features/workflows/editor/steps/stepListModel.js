@@ -276,7 +276,7 @@ function withSteps(workflow, steps) {
 
 /** An id for a new step of a kind that no step has yet: `extract`, `extract_2`, … */
 export function newStepId(steps, kind) {
-  const base = kind.replace(/-/g, '_');
+  const base = kind.replaceAll('-', '_');
   const taken = new Set(steps.map(step => step.id));
   if (!taken.has(base)) return base;
   let number = 2;
@@ -310,7 +310,7 @@ export function addStep(workflow, kind, parent = null) {
   let at = steps.length;
   if (parent) {
     const body = listOf(steps, parent);
-    const last = body.length ? body[body.length - 1].id : parent;
+    const last = body.length ? body.at(-1).id : parent;
     at = steps.findIndex(entry => entry.id === last) + 1;
   }
   return { workflow: withSteps(workflow, [...steps.slice(0, at), step, ...steps.slice(at)]), id };
@@ -418,7 +418,7 @@ export function duplicateStep(workflow, id) {
     if (original.parent === id) copy.parent = renames.get(id);
     return copy;
   });
-  const last = originals[originals.length - 1];
+  const last = originals.at(-1);
   const at = steps.indexOf(last) + 1;
   return {
     workflow: withSteps(workflow, [...steps.slice(0, at), ...copies, ...steps.slice(at)]),
@@ -493,7 +493,7 @@ const REQUIRED_FIELDS = Object.freeze({
 /** Whether a field value is empty: '', [], a list of only empty texts, or a missing ref. */
 function isEmptyValue(value) {
   if (value === undefined || value === null || value === '') return true;
-  if (Array.isArray(value)) return value.length === 0 || value.every(isEmptyValue);
+  if (Array.isArray(value)) return value.every(isEmptyValue);
   if (typeof value === 'object') {
     if ('ref' in value) return !value.ref;
     if ('exists' in value) return isEmptyValue(value.exists);

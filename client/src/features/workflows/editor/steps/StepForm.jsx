@@ -312,11 +312,9 @@ function ArmField({ label, step, field, workflow, onChange }) {
               const ids = below
                 .map(candidate => candidate.id)
                 .filter(id => (id === entry.id ? on : chosen.has(id)));
-              let next = setField(
-                step,
-                field,
-                ids.length ? ids : field === 'ifTrue' ? [] : undefined
-              );
+              // An empty true arm stays an empty list; an empty false arm is left out.
+              const emptyArm = field === 'ifTrue' ? [] : undefined;
+              let next = setField(step, field, ids.length ? ids : emptyArm);
               if (on && (step[other] || []).includes(entry.id)) {
                 const rest = step[other].filter(id => id !== entry.id);
                 next = setField(next, other, rest.length || other === 'ifTrue' ? rest : undefined);

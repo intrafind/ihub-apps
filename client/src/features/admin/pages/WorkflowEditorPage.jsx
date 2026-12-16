@@ -36,7 +36,9 @@ function problemsByStep(err, steps) {
   const byStep = {};
   for (const issue of err?.response?.data?.errors || []) {
     const stepId = stepIdOfPointer(issue?.pointer, steps);
-    if (stepId && issue.message) (byStep[stepId] ||= []).push(issue.message);
+    if (!stepId || !issue.message) continue;
+    byStep[stepId] ??= [];
+    byStep[stepId].push(issue.message);
   }
   return byStep;
 }

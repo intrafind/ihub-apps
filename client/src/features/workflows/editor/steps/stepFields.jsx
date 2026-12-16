@@ -200,12 +200,22 @@ export function JsonObjectField({ label, value, onChange, hint, required }) {
 export function ListField({ label, items, onChange, renderRow, newItem, addLabel, hint }) {
   const { t } = useTranslation();
   const list = Array.isArray(items) ? items : [];
+  // A row keeps its key when a row above it is removed, so its inputs keep
+  // their focus and text; the entries carry no id of their own.
+  const keysRef = useRef({ keys: [], next: 0 });
+  const rowKeys = keysRef.current;
+  while (rowKeys.keys.length < list.length) rowKeys.keys.push(`row-${rowKeys.next++}`);
+  rowKeys.keys.length = list.length;
+  const removeRow = index => {
+    rowKeys.keys.splice(index, 1);
+    onChange(list.filter((_, at) => at !== index));
+  };
   return (
     <fieldset className="space-y-2">
       <legend className={FIELD_LABEL_CLASS}>{label}</legend>
       {hint && <p className="text-xs text-fg-muted">{hint}</p>}
       {list.map((entry, index) => (
-        <div key={index} className="flex items-start gap-2">
+        <div key={rowKeys.keys[index]} className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
             {renderRow(
               entry,
@@ -216,7 +226,7 @@ export function ListField({ label, items, onChange, renderRow, newItem, addLabel
           <button
             type="button"
             className={SMALL_BUTTON_CLASS}
-            onClick={() => onChange(list.filter((_, at) => at !== index))}
+            onClick={() => removeRow(index)}
             aria-label={t('workflows.stepEditor.removeRow', 'Remove row {{number}}', {
               number: index + 1
             })}

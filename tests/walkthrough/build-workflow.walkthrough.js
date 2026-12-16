@@ -20,7 +20,7 @@ async function fill(d, form, label, text) {
   const pattern =
     label instanceof RegExp
       ? label
-      : new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}( \\*)?$`);
+      : new RegExp(String.raw`^${label.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}( \*)?$`);
   const field = form.getByLabel(pattern);
   await field.fill('');
   await d.type(field, text);
