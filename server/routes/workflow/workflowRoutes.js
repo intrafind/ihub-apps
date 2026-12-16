@@ -946,9 +946,13 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
-        // not get to say which chat its execution belongs to.
-        const { chat: _chat, ...requestOptions } =
-          options && typeof options === 'object' ? options : {};
+        // not get to say which chat its execution belongs to. Nor its id: the
+        // server mints it, so a caller cannot take over the id of another run.
+        const {
+          chat: _chat,
+          executionId: _executionId,
+          ...requestOptions
+        } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(
           workflow,
           enrichedInitialData,
