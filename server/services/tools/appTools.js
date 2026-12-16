@@ -26,6 +26,7 @@ import { getLocalizedString } from '../../utils/localize.js';
 import { filterSchedulingTools } from '../scheduler/tasks/toolGate.js';
 import { hasProjectScope, knowledgeToolsFor } from '../knowledge/knowledgeTools.js';
 import { mentionAccess } from '../workflow/workflowAccess.js';
+import { chatToolParameters, takesChatFiles } from '../workflow/v2/chatInputs.js';
 import { systemSkillToolsFor, usesDocumentTemplates } from '../systemSkillTools.js';
 import {
   ACTIVATE_SKILL_TOOL_ID,
@@ -306,9 +307,11 @@ async function offeredTools(app, language, context, nodeTools) {
         // If the workflow has file/image input variables, hint that attached files
         // are passed automatically so the LLM knows to call this tool
         const startNode = (wf.nodes || []).find(n => n.type === 'start');
-        const hasFileInputs = (startNode?.config?.inputVariables || []).some(
-          v => v.type === 'file' || v.type === 'image'
-        );
+        const hasFileInputs =
+          takesChatFiles(wf) ||
+          (startNode?.config?.inputVariables || []).some(
+            v => v.type === 'file' || v.type === 'image'
+          );
         if (hasFileInputs) {
           toolDescription +=
             ' Any files attached to the user message are passed to this tool automatically.';
@@ -324,7 +327,10 @@ async function offeredTools(app, language, context, nodeTools) {
           // No `sideEffect`: what a workflow does depends on its steps, so the
           // tool resolves to `unknown` and is never a trusted read (#2485).
           passthrough: true,
-          parameters: buildWorkflowToolParams(wf, language || 'en')
+          parameters:
+            wf.schemaVersion === 2
+              ? chatToolParameters(wf, language || 'en')
+              : buildWorkflowToolParams(wf, language || 'en')
         });
       } catch (error) {
         logger.error('Error generating workflow tool', {

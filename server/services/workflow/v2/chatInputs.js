@@ -1,0 +1,122 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The inputs of a version 2 workflow started from a chat (#3774): what the
+ * model may pass when it calls the workflow as a tool, and how a chat turn
+ * fills the Start step's inputs. A legacy workflow declares its inputs on the
+ * start node instead (`appTools.js`, `workflowRunner.js`).
+ *
+ * - Every Start input but a `files` one is a tool parameter of its own, typed
+ *   as declared: the model fills it from the conversation.
+ * - The message of the turn (`input`) fills the first text input the model
+ *   left empty, a required one first, so a workflow whose only input is a text
+ *   runs from a plain mention.
+ * - The files attached to the message fill the first `files` input.
+ *
+ * Nothing else reaches the Start step: it keeps only the inputs it declares.
+ */
+
+/** The Start inputs of a version 2 workflow, or none. */
+export function startInputsOf(workflow) {
+  if (workflow?.schemaVersion !== 2) return {};
+  const start = (workflow.steps || []).find(step => step?.kind === 'start');
+  return start?.inputs && typeof start.inputs === 'object' ? start.inputs : {};
+}
+
+/** A localized text in one language, or the first there is. */
+function localized(value, language) {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  return value[language] ?? value.en ?? Object.values(value).find(v => typeof v === 'string') ?? '';
+}
+
+/** The JSON schema of one Start input as a tool parameter. */
+function parameterOf(name, input, language) {
+  const description =
+    [localized(input.label, language), localized(input.description, language)]
+      .filter(Boolean)
+      .join(': ') || name;
+  switch (input.type) {
+    case 'number':
+      return { type: 'number', description };
+    case 'boolean':
+      return { type: 'boolean', description };
+    case 'select':
+      return {
+        type: 'string',
+        description,
+        enum: (input.options || []).map(option => String(option))
+      };
+    case 'lines':
+      return { type: 'array', items: { type: 'string' }, description };
+    default:
+      return { type: 'string', description };
+  }
+}
+
+/**
+ * The tool parameters of a version 2 workflow: the message and every Start
+ * input but files. An input named `input` is the message itself.
+ *
+ * @param {Object} workflow
+ * @param {string} [language='en']
+ * @returns {{type: 'object', properties: Object, required: string[]}}
+ */
+export function chatToolParameters(workflow, language = 'en') {
+  const properties = {
+    input: { type: 'string', description: 'The user message or primary input for the workflow' }
+  };
+  const required = ['input'];
+  for (const [name, input] of Object.entries(startInputsOf(workflow))) {
+    if (name === 'input' || input?.type === 'files') continue;
+    properties[name] = parameterOf(name, input, language);
+    // Required only when nothing else can fill it: the message fills a text input.
+    if (input.required && input.default === undefined && input.type !== 'text') {
+      required.push(name);
+    }
+  }
+  return { type: 'object', properties, required };
+}
+
+/** Whether a version 2 workflow takes the files attached to a chat message. */
+export function takesChatFiles(workflow) {
+  return Object.values(startInputsOf(workflow)).some(input => input?.type === 'files');
+}
+
+const isEmpty = value =>
+  value === undefined ||
+  value === null ||
+  (typeof value === 'string' && value.trim() === '') ||
+  (Array.isArray(value) && value.length === 0);
+
+/**
+ * The start data of a version 2 workflow started from a chat.
+ *
+ * @param {Object} params
+ * @param {Object} params.workflow
+ * @param {string} [params.input] - The message of the turn.
+ * @param {Object} [params.values] - What the model passed, by input name.
+ * @param {Array|Object} [params.files] - The files attached to the message.
+ * @returns {Object} One entry per declared input that has a value.
+ */
+export function chatStartData({ workflow, input, values = {}, files }) {
+  const inputs = startInputsOf(workflow);
+  const data = {};
+  for (const name of Object.keys(inputs)) {
+    if (Object.hasOwn(values, name) && !isEmpty(values[name])) data[name] = values[name];
+  }
+  if (typeof input === 'string' && input.trim()) {
+    const texts = Object.entries(inputs).filter(([, declared]) => declared?.type === 'text');
+    const open = ([name]) => isEmpty(data[name]);
+    const target =
+      texts.find(([name, declared]) => open([name]) && declared.required) ?? texts.find(open);
+    if (target) data[target[0]] = input;
+  }
+  const list = Array.isArray(files) ? files : files ? [files] : [];
+  if (list.length) {
+    const fileInput = Object.entries(inputs).find(([, declared]) => declared?.type === 'files');
+    if (fileInput && isEmpty(data[fileInput[0]])) data[fileInput[0]] = list;
+  }
+  return data;
+}
