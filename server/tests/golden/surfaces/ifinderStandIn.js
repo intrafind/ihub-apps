@@ -191,6 +191,17 @@ function clauseHolds(document, clause) {
 
 /** Whether a compiled filter (`(a OR b)`, `(-a AND -b)`, a range) holds for a document. */
 function filterHolds(document, filter) {
+  // A filter of words and no field (a chat's attached search puts its query
+  // in one, `chatSearch.js`) is parsed as a query is: every word but the
+  // operator AND must be in the document.
+  if (typeof filter === 'string' && !filter.includes(':') && !unreadable(filter)) {
+    const words = filter
+      .toLowerCase()
+      .split(/\s+/)
+      .map(word => trimQuotesAndParentheses(word))
+      .filter(word => word && word !== 'and');
+    return words.every(word => searchableText(document).includes(word));
+  }
   const { connective, clauses } = readFilter(filter);
   return connective === 'OR'
     ? clauses.some(clause => clauseHolds(document, clause))
@@ -215,6 +226,20 @@ function unreadable(query) {
     }
   }
   return depth !== 0 || quoted;
+}
+
+/**
+ * The text a download of a document serves: its content, or, for a corpus
+ * document without one, its title and the text of its teasers with every
+ * angle bracket dropped (so no markup survives, hostile teasers included).
+ */
+function downloadTextOf(document) {
+  const content = contentOf(document);
+  if (content) return content;
+  const teasers = (document.teasers ?? [])
+    .flatMap(teaser => Object.values(teaser).flat())
+    .map(fragment => String(fragment).replace(/[<>]/g, ''));
+  return [document.title ?? document.id, ...teasers].join('\n');
 }
 
 /** The text a word of a query is looked for in: title, content and teasers, in lower case. */
@@ -736,6 +761,8 @@ const FACETS =
   /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/facets\/([^/]+)\/_search$/;
 const DOCUMENT = /^\/public-api\/retrieval\/api\/v1\/search-profiles\/([^/]+)\/docs\/([^/]+)$/;
 const CONFIGURATION = '/internal-api/v2/search';
+/** Where iFinder serves an original through its ACCESS link (`action=fetchdocument`). */
+const DOWNLOAD = '/internal-api/v2/docs';
 const FIELDS = '/public-api/retrieval/api/v1/schema-types/document/fields';
 
 /**
@@ -752,6 +779,9 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
     const action = searchParams.get('action');
     if (action === FACET_ENTRIES_ACTION && resultSet.facetEntries && resultSet.profileDocuments) {
       return evaluateFacetEntries(resultSet, searchParams, context);
+    }
+    if (action === 'search' && searchParams.has('sSearchTerm')) {
+      return documentLinkOf(byId, searchParams.get('sSearchTerm'));
     }
     if (action !== 'getconfiguration') {
       // iFinder's answer to an action it does not know (`SearchbarRequestType.java:21-29`,
@@ -809,6 +839,21 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
       }
     };
   }
+  if (method === 'GET' && pathname === DOWNLOAD && searchParams.get('action') === 'fetchdocument') {
+    const document = byId.get(searchParams.get('id') ?? '');
+    if (!document || document.contentStatus === 404) {
+      return { status: 404, body: { error: 'document not found' } };
+    }
+    // The original as iFinder streams it; here the document's text, as a text file.
+    return {
+      status: 200,
+      body: downloadTextOf(document),
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'content-disposition': `attachment; filename="${String(document.file?.name || document.id).replace(/"/g, '')}.txt"`
+      }
+    };
+  }
   const found = DOCUMENT.exec(pathname);
   if (method === 'GET' && found) {
     const document = byId.get(decodeURIComponent(found[2]));
@@ -836,13 +881,45 @@ export function answer(resultSet, { method, pathname, searchParams, body }, cont
 }
 
 /**
+ * iFinder's answer to the download link lookup (`IFinderService.resolveDocumentLink`): a search of
+ * one hit for `_id:"<id>"` on the internal API, whose hit carries the ACCESS link of its original.
+ *
+ * @param {Map<string, Object>} byId
+ * @param {string} term - `_id:"<id>"`, with iFinder's query characters escaped.
+ * @returns {{status: number, body: Object}}
+ */
+function documentLinkOf(byId, term) {
+  const quoted = /^_id:"(.*)"$/s.exec(String(term));
+  const id = quoted ? quoted[1].replace(/\\(.)/g, '$1') : null;
+  const document = id ? byId.get(id) : null;
+  if (!document) return { status: 200, body: { documents: [] } };
+  return {
+    status: 200,
+    body: {
+      documents: [
+        {
+          id: [document.id],
+          links: [
+            {
+              type: 'ACCESS',
+              url: `internal-api/v2/docs?action=fetchdocument&id=${encodeURIComponent(document.id)}`
+            }
+          ]
+        }
+      ]
+    }
+  };
+}
+
+/**
  * The kind of a request, as a fault names it.
  *
  * @param {string} method
  * @param {string} pathname
  * @param {URLSearchParams} [searchParams] - Tells the folder call (`action=getfacetentries`,
  *   kind `facetEntries`) from the configuration action on the same path.
- * @returns {'search'|'facets'|'configuration'|'facetEntries'|'fields'|'document'|'other'}
+ * @returns {'search'|'facets'|'configuration'|'facetEntries'|'documentLink'|'download'|'fields'
+ *   |'document'|'other'}
  */
 export function requestKind(method, pathname, searchParams) {
   if (method === 'POST' && SEARCH.test(pathname)) return 'search';
@@ -850,6 +927,8 @@ export function requestKind(method, pathname, searchParams) {
   if (pathname === CONFIGURATION && searchParams?.get('action') === FACET_ENTRIES_ACTION) {
     return 'facetEntries';
   }
+  if (pathname === CONFIGURATION && searchParams?.get('action') === 'search') return 'documentLink';
+  if (pathname === DOWNLOAD) return 'download';
   if (pathname === CONFIGURATION) return 'configuration';
   if (pathname === FIELDS) return 'fields';
   if (DOCUMENT.test(pathname)) return 'document';
@@ -943,7 +1022,9 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
       later(() => send(res, fault.status, fault.body ?? { error: 'fault' }, fault.headers));
       return;
     }
-    answerRequest(req, res, response => later(() => send(res, response.status, response.body)));
+    answerRequest(req, res, response =>
+      later(() => send(res, response.status, response.body, response.headers))
+    );
   };
 
   const answerRequest = (req, res, reply) => {
@@ -974,10 +1055,10 @@ export async function startIFinderStandIn({ resultSet = readResultSet(), publicK
         bearer,
         answered: {
           status: response.status,
-          ...(Array.isArray(response.body.results) && response.body.metadata
+          ...(Array.isArray(response.body?.results) && response.body.metadata
             ? { hits: response.body.results.length, totalHits: response.body.metadata.total_hits }
             : {}),
-          ...(response.body.document
+          ...(response.body?.document
             ? { contentLength: response.body.document.content.length }
             : {})
         }

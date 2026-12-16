@@ -26,6 +26,7 @@ import { serializeUserPrompt } from '../../services/prompts/userPromptView.js';
 import { loadUsers } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { PROMPT_ID_PATTERN } from '../../../shared/validationPatterns.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 
@@ -828,6 +829,13 @@ export default function registerAdminPromptsRoutes(app) {
 
     // Validate newPrompt.id for security
     assertValidId(newPrompt.id, 'prompt');
+    // Prompt IDs are lowercase only (promptConfigSchema).
+    if (!PROMPT_ID_PATTERN.test(newPrompt.id)) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        'ID must contain only lowercase letters, numbers, underscores, dots, and hyphens'
+      );
+    }
 
     const now = new Date().toISOString();
     newPrompt.createdBy = newPrompt.createdBy || adminName(req);
