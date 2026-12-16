@@ -171,7 +171,14 @@ export function createExtractStep({ runService = null } = {}) {
         continue;
       }
       // A record of a cut text says how much of it the model read
-      const cut = text.length > maxChars ? { read: maxChars, of: text.length } : null;
+      // A source that cut the text already names the length of the whole text
+      const whole = Number.isFinite(document?.length)
+        ? Math.max(document.length, text.length)
+        : text.length;
+      const cut =
+        whole > maxChars || whole > text.length
+          ? { read: Math.min(maxChars, text.length), of: whole }
+          : null;
       if (cut) {
         text = text.slice(0, maxChars);
         coverage.cut += 1;
