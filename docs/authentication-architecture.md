@@ -573,6 +573,13 @@ for every group that inherits from one of those.
   `contentAdmin`, `mappings` and `inherits` are never touched by this endpoint.
 - A revoke from a group holding `"*"` for the type is refused; the wildcard has
   to be replaced by an explicit list in the group editor.
+- A content admin manages only the content their groups grant
+  (`utils/contentAdminScope.js`): the admin lists of apps and prompts are
+  filtered, and opening, changing, publishing, ordering or deleting other
+  content, or its **Group access** card, returns 403 `FORBIDDEN`. The check
+  comes before the lookup, so an unknown id looks the same. New content a
+  content admin creates is granted to their own content-admin groups
+  (`services/contentAdminGrant.js`).
 - Every changed group gets a change-history snapshot and an audit entry, the
   same as an edit in **Admin → Groups**.
 

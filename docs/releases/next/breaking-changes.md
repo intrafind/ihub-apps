@@ -1,5 +1,22 @@
 # Breaking Changes — Unreleased
 
+## Content admins manage only the apps and prompts their groups grant
+
+**For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
+
+**Affects you if:** a group with **Content Admin** lists single apps or prompts instead of `*`.
+The shipped **Content Admins** group grants `*`, so its members see no change.
+
+Content admins now see and manage only the apps and prompts their groups grant, by the same rules
+as the app catalog. Others are hidden from their lists, and opening, editing, publishing,
+unpublishing or deleting them returns 403. An app or prompt a content admin creates is added to
+their content-admin groups, so they keep it. Full administrators keep access to everything.
+
+**What to do:** give each content-admin group the apps and prompts its members should manage, or `*`.
+
+**If you do nothing:** content admins lose access to the apps and prompts their groups do not list.
+**Learn more:** [Access control → Who can change access](../../access-control.md#who-can-change-access)
+
 ## Apps: app and workflow IDs with uppercase letters become lowercase
 
 **For:** admins · **Action:** recommended after upgrading
