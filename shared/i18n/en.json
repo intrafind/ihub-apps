@@ -7947,7 +7947,8 @@
         "appMention": "Can be mentioned in app {{id}}",
         "nothingPoints": "Only started by hand",
         "broken": "Cannot run: the file is not a valid workflow."
-      }
+      },
+      "openStepEditor": "Edit the steps"
     },
     "projects": {
       "knowledgeModes": {
@@ -11510,7 +11511,9 @@
         "noOptions": "Add at least one option. Without one, nobody can answer this step and the run waits until it is cancelled."
       },
       "deleteNodeTitle": "Delete node \"{{name}}\"?",
-      "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save."
+      "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save.",
+      "legacyNoteTitle": "Older workflow",
+      "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
     },
     "checkpointAwaiting": "Awaiting your input",
     "join": "Join",
@@ -11685,6 +11688,191 @@
         "step": "The result of {{step}}",
         "itemField": "The item → {{field}}",
         "item": "The item"
+      }
+    },
+    "stepEditor": {
+      "settings": "Workflow",
+      "steps": "Steps",
+      "intro": "The steps run from top to bottom. Open a step to change it.",
+      "addStep": "Add step",
+      "addInside": "Add a step inside “{{step}}”",
+      "forEachBody": "For each entry, run:",
+      "emptyBody": "No steps inside yet.",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "duplicate": "Duplicate",
+      "remove": "Remove",
+      "removeRow": "Remove row {{number}}",
+      "actionsFor": "Actions for “{{step}}”",
+      "stepNumber": "Step {{number}}:",
+      "needs": "Still needs: {{fields}}",
+      "options": "Options",
+      "jsonInvalid": "Not a JSON object yet. The last valid value is kept.",
+      "addVariable": "Add a value",
+      "addInput": "Add an input",
+      "addQuery": "Add a search",
+      "addCriterion": "Add a criterion",
+      "addChoice": "Add a choice",
+      "announce": {
+        "added": "Added “{{step}}”",
+        "moved": "Moved “{{step}}” to position {{position}}",
+        "duplicated": "Copied “{{step}}”",
+        "removed": "Removed “{{step}}”"
+      },
+      "refusals": {
+        "kindNotHere": "A {{kind}} step cannot be added here",
+        "cannotMove": "This step cannot move",
+        "moveUses": "“{{step}}” uses the result of “{{other}}” and must stay below it",
+        "cannotRemove": "The Start step stays",
+        "removeUsed": "“{{other}}” uses the result of “{{step}}”. Change that step first.",
+        "cannotDuplicate": "The Start step stays"
+      },
+      "picker": {
+        "choose": "Use result of step…",
+        "inputs": "Inputs of the workflow",
+        "item": "This For each",
+        "steps": "Results of earlier steps",
+        "stepOutput": "{{step}}: {{field}}"
+      },
+      "outputs": {
+        "text": "answer",
+        "documents": "documents",
+        "records": "records",
+        "items": "results per entry",
+        "verdict": "verdict",
+        "value": "checked result",
+        "answer": "answer",
+        "result": "result",
+        "artifact": "file"
+      },
+      "kindHelp": {
+        "agentStep": "A model works on a task, with the tools you allow.",
+        "findDocuments": "Searches a source and returns the documents it finds.",
+        "extract": "Reads each document and takes out the same fields from each.",
+        "forEach": "Runs the steps inside it once for each entry of a list.",
+        "check": "Grades a result against criteria and can ask for a revision.",
+        "askPerson": "Pauses and asks the person running it a question.",
+        "branch": "Runs one set of the steps below it or another, by a condition.",
+        "action": "Calls an action of a connected system.",
+        "writeResult": "Writes the result as a file, from a text with values in it."
+      },
+      "fields": {
+        "title": "Title",
+        "workflowName": "Name",
+        "workflowDescription": "Description",
+        "delegation": "Sub-agents",
+        "task": "What the step does",
+        "extractInstructions": "What to take out of each document",
+        "checkInstructions": "How to check",
+        "system": "Role of the model",
+        "model": "Model",
+        "tools": "Tools it may use, separated by commas",
+        "freshContext": "Run on its own, with a fresh context",
+        "outputSchema": "Shape of the data it returns (JSON schema)",
+        "source": "Where to search",
+        "queries": "What to search for",
+        "limitDocuments": "At most this many documents",
+        "limitEntries": "At most this many entries",
+        "content": "What to read of each document",
+        "documents": "Documents to read",
+        "schema": "Shape of each record (JSON schema)",
+        "quotes": "Where the quotes sit in a record",
+        "maxChars": "Read at most this many characters",
+        "onItemError": "If one item fails",
+        "retries": "Tries again",
+        "items": "Go through",
+        "parallel": "At the same time",
+        "target": "What to check",
+        "criteria": "Criteria",
+        "criterion": "Criterion {{number}}",
+        "rounds": "Revisions after a failed check",
+        "question": "Question",
+        "answer": "Answer",
+        "choices": "Choices",
+        "choice": "Choice {{number}}",
+        "when": "Condition",
+        "whenValue": "This result",
+        "whenOperator": "Holds when it",
+        "whenCompared": "Value to compare with",
+        "ifTrue": "If it holds, run",
+        "ifFalse": "Otherwise run",
+        "action": "Action",
+        "onError": "If it fails",
+        "name": "File name",
+        "template": "Text of the result",
+        "format": "Format",
+        "variables": "Values it uses",
+        "variableName": "Name {{number}}",
+        "variableValue": "Value {{number}}",
+        "inputs": "What the person starting it fills in",
+        "inputName": "Name {{number}}",
+        "inputLabel": "Label",
+        "inputType": "Type",
+        "inputRequired": "Required",
+        "inputOptions": "Choices, one per line",
+        "valueKind": "Entry {{number}}",
+        "value": "Value"
+      },
+      "hints": {
+        "title": "Empty: the name of the kind.",
+        "model": "Empty: the default model of the installation.",
+        "schema": "The fields each document gives, such as a summary and a date.",
+        "quotes": "Such as quotes[].text. Each quote is checked against the document.",
+        "items": "The steps inside run once for each entry of this list.",
+        "action": "An action of a connected system, such as jira.create-issue.",
+        "template": "Write the text. Put a value in double braces, such as {{example}}.",
+        "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
+        "inputName": "Letters and digits. Steps use the input by this name.",
+        "whenComplex": "This condition combines several comparisons and is edited as JSON.",
+        "armEmpty": "Add the steps this Branch chooses between below it first.",
+        "delegation": "How much the Agent steps may hand to sub-agents."
+      },
+      "fieldNames": {
+        "instructions": "instructions",
+        "source": "source",
+        "queries": "searches",
+        "documents": "documents",
+        "schema": "shape of each record",
+        "items": "list",
+        "target": "what to check",
+        "criteria": "criteria",
+        "question": "question",
+        "when": "condition",
+        "ifTrue": "steps to run",
+        "action": "action",
+        "name": "file name",
+        "template": "text"
+      },
+      "inputTypes": {
+        "text": "Text",
+        "lines": "List of lines",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "select": "Choice",
+        "files": "Files"
+      },
+      "valueKinds": {
+        "text": "Text",
+        "ref": "Result of a step"
+      },
+      "operators": {
+        "exists": "exists",
+        "equals": "equals",
+        "notEquals": "does not equal",
+        "contains": "contains",
+        "greater": "is greater than",
+        "less": "is less than"
+      },
+      "contentValues": {
+        "none": "Only the title and the link"
+      },
+      "formats": {
+        "text": "Plain text"
+      },
+      "delegation": {
+        "off": "None",
+        "normal": "Normal",
+        "extensive": "Extensive"
       }
     }
   },
@@ -14593,7 +14781,8 @@
     "CURRENT_PASSWORD_INVALID": "The current password is not correct.",
     "PASSWORD_TOO_SHORT": "The new password must have at least {{minLength}} characters.",
     "PASSWORD_TOO_LONG": "The password can have at most {{maxLength}} characters.",
-    "PASSWORD_UNCHANGED": "The new password must be different from the current one."
+    "PASSWORD_UNCHANGED": "The new password must be different from the current one.",
+    "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

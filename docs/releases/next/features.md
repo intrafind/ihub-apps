@@ -11,8 +11,10 @@ law, **Law consultation: review statements in iFinder** finds them in iFinder.
 - Each writes a report with one table of demanded changes per statement, with paragraph and quote.
 - The report says when a long statement was cut and which statements had no readable text.
 - The workflows they rebuild keep running unchanged next to them.
+- Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
+  uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 
-**Learn more:** [Workflows → The law consultation on the new engine](../../workflows.md#the-law-consultation-on-the-new-engine)
+**Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 
 ## Make a Skill Available in All Apps
 

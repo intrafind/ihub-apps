@@ -7,7 +7,7 @@ adminPage: /admin/workflows
 
 # Workflows
 
-Workflows are multi-step, graph-based automations: nodes (prompt, tool, decision, loop, human, transform, ...) connected by edges. They are defined as JSON files in `contents/workflows/` and edited visually in the admin area under **Admin → Workflows**, which provides a drag-and-drop canvas with a searchable node palette, labeled decision branches, an edge condition editor, and configuration forms for every node type.
+Workflows are multi-step automations. A new workflow is a list of [steps](workflow-steps.md) that run from top to bottom, such as "Find documents, for each document Extract data, Write result". You build it in **Admin → Workflows → New workflow**, in the [step list](#building-a-workflow-from-steps). Older workflows are graphs of nodes connected by edges; they open on a canvas, where you can change and remove their nodes but not add new ones (see [Legacy workflows](#legacy-workflows)). Workflows are stored as JSON files in `contents/workflows/`.
 
 Default example workflows ship in `server/defaults/workflows/` and are copied into `contents/workflows/` at server startup when missing. Definitions are validated against the schema in `server/validators/workflowConfigSchema.js`.
 
@@ -45,6 +45,26 @@ A workflow that has no `schemaVersion` is a **legacy workflow**. It runs as befo
 - The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
 
 Nothing is changed or deleted for you: every legacy file keeps running until the removal. The shipped workflows that are rebuilt with steps ship as new files next to the ones they replace.
+
+Old node types can no longer be added. A legacy workflow opens on its canvas, where you can change and remove its nodes, but the canvas has no list of nodes to add. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
+
+### Building a workflow from steps
+
+Open **Admin → Workflows → New workflow** to build a workflow from steps. It starts with a **Start** step. To change an existing workflow on the new steps, open it and select **Edit the steps**.
+
+- **Add step** offers the nine steps you can add, each with one line on what it does. The new step goes to the end of the list and opens its form.
+- The steps run from top to bottom: each step waits for the step above it. **Move up** and **Move down** change the order. A step cannot move above a step whose result it uses; the editor says why.
+- A **For each** step has its own indented list: **Add a step inside** adds a step that runs once for each entry. A For each cannot sit inside another.
+- **Duplicate** copies a step below itself. A For each is copied with the steps inside it.
+- **Remove** removes a step, and a For each with the steps inside it. While another step uses its result, the editor asks you to change that step first.
+- A field that uses an earlier result, such as the documents an **Extract data** step reads, is a list: **Use result of step…** offers the inputs of **Start**, the results of the steps above, and inside a For each the entry it goes through. You never type a reference.
+- Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one entry fails. A step that is still missing a field says so in the list.
+- Every **Write result** step at the top level is a result of the workflow: the run returns its file.
+- **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
+
+Everything works with the keyboard: every button is reachable with Tab, a moved step keeps the focus on its button, and a screen reader hears what moved and where.
+
+When you save, the server checks the whole workflow. A problem with one step shows under that step in the list. The file stores the steps in list order and writes `after` where a step does not already read the step above it, so the list order is the run order. A workflow written by hand opens in the order its steps can run; the editor saves it in that order.
 
 ### The law consultation on the new engine
 
@@ -104,6 +124,8 @@ A run that a signed-in person started continues from the step it was at: on anot
 The execution page then shows the card of [a run that stopped during a write](background-runs.md#a-run-that-stopped-during-a-write). **Run again…** runs that step once more in the same run, and the run continues from there. The card takes the place of the failure message and of **Resume from last step**. **Leave as is** keeps the run as it is, and the step is not run again.
 
 ## Loop containers (iterate over results)
+
+> This section and the ones after it describe the nodes of legacy workflows. You can no longer add such nodes; a workflow on the new steps uses a [For each](workflow-steps.md#for-each) step.
 
 A `loop` node repeats a body of nodes. Since the introduction of visual loop containers, the loop body can be built directly on the canvas: the loop node is rendered as a resizable container, and any node dragged inside it becomes part of the loop body.
 

@@ -393,17 +393,9 @@ export async function seedData(base, cookie) {
       version: '1.0.0',
       name: { en: 'Contract workflow' },
       description: { en: 'x' },
-      nodes: [
-        { id: 'start', type: 'start', name: { en: 'Start' }, position: { x: 0, y: 0 }, config: {} },
-        {
-          id: 'end',
-          type: 'end',
-          name: { en: 'End' },
-          position: { x: 200, y: 0 },
-          config: { output: 'result' }
-        }
-      ],
-      edges: [{ id: 'e1', source: 'start', target: 'end' }]
+      // New workflows are built from steps: a legacy one can no longer be created.
+      schemaVersion: 2,
+      steps: [{ id: 'start', kind: 'start' }]
     },
     [201]
   );

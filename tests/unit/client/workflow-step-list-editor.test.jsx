@@ -1,0 +1,346 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useState } from 'react';
+import { render, screen, within, fireEvent } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import i18next from 'i18next';
+import en from '../../../shared/i18n/en.json';
+import de from '../../../shared/i18n/de.json';
+import AnnouncerProvider from '../../../client/src/shared/announce/AnnouncerProvider';
+import StepListEditor from '../../../client/src/features/workflows/editor/steps/StepListEditor';
+import {
+  ADDABLE_KINDS,
+  BODY_KINDS,
+  addStep,
+  chainAfter,
+  createStepWorkflowStarter,
+  duplicateStep,
+  missingFieldsOf,
+  moveStep,
+  normalizeStepWorkflow,
+  orderSteps,
+  referencesFor,
+  removeStep,
+  stepIdOfPointer
+} from '../../../client/src/features/workflows/editor/steps/stepListModel';
+import { STEP_KINDS, kindKeyOf } from '../../../client/src/features/workflows/steps/stepLabels';
+
+/**
+ * The step list editor of a version 2 workflow: the list model (order, the
+ * chained `after`, moves, removal, copies, what a step can use) and the
+ * editor, used by keyboard alone. Texts come from the real locale files.
+ */
+
+const mockI18n = i18next.createInstance();
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: mockI18n.t.bind(mockI18n), i18n: mockI18n })
+}));
+
+beforeAll(async () => {
+  await mockI18n.init({
+    lng: 'en',
+    fallbackLng: 'en',
+    resources: { en: { translation: en }, de: { translation: de } },
+    interpolation: { escapeValue: false }
+  });
+});
+
+afterEach(async () => {
+  await mockI18n.changeLanguage('en');
+});
+
+/** Find documents, For each document Extract data, Write result. */
+function threeSteps() {
+  return normalizeStepWorkflow({
+    ...createStepWorkflowStarter({ id: 'report' }),
+    steps: [
+      { id: 'start', kind: 'start', inputs: { topic: { type: 'text' } } },
+      { id: 'find', kind: 'find-documents', source: 'ifinder', queries: [{ ref: 'input.topic' }] },
+      { id: 'each', kind: 'for-each', items: 'steps.find.output.documents' },
+      {
+        id: 'extract',
+        kind: 'extract',
+        parent: 'each',
+        documents: 'item',
+        instructions: 'Summarise',
+        schema: { type: 'object' }
+      },
+      {
+        id: 'report',
+        kind: 'write-result',
+        name: 'report.md',
+        template: '{{items}}',
+        variables: { items: 'steps.each.output.items' }
+      }
+    ]
+  });
+}
+
+describe('the step list model', () => {
+  it('offers exactly the ten steps: nine to add, a For each not inside a For each', () => {
+    expect(['start', ...ADDABLE_KINDS]).toEqual([...STEP_KINDS]);
+    expect(STEP_KINDS).toHaveLength(10);
+    expect(BODY_KINDS).not.toContain('for-each');
+    expect(addStep(threeSteps(), 'for-each', 'each').error.key).toBe('kindNotHere');
+    expect(addStep(threeSteps(), 'prompt').error.key).toBe('kindNotHere');
+  });
+
+  it('puts the steps in list order and each body right after its For each', () => {
+    const shuffled = [
+      {
+        id: 'report',
+        kind: 'write-result',
+        name: 'r',
+        template: 't',
+        variables: { x: 'steps.each.output.items' }
+      },
+      {
+        id: 'extract',
+        kind: 'extract',
+        parent: 'each',
+        documents: 'item',
+        instructions: 'i',
+        schema: {}
+      },
+      { id: 'each', kind: 'for-each', items: 'steps.find.output.documents' },
+      { id: 'find', kind: 'find-documents', source: 's', queries: ['q'] },
+      { id: 'start', kind: 'start' }
+    ];
+    expect(orderSteps(shuffled).map(step => step.id)).toEqual([
+      'start',
+      'find',
+      'each',
+      'extract',
+      'report'
+    ]);
+  });
+
+  it('writes `after` so each step waits for the step above it, unless it reads it', () => {
+    const steps = chainAfter([
+      { id: 'start', kind: 'start' },
+      { id: 'a', kind: 'agent-step', instructions: 'one', after: ['start'] },
+      { id: 'b', kind: 'agent-step', instructions: 'two' },
+      {
+        id: 'c',
+        kind: 'agent-step',
+        instructions: 'three',
+        variables: { x: { ref: 'steps.b.output.text' } }
+      }
+    ]);
+    expect(steps.map(step => step.after)).toEqual([undefined, undefined, ['a'], undefined]);
+  });
+
+  it('adds a step at the end of its list, a body step inside its For each', () => {
+    const { workflow, id } = addStep(threeSteps(), 'agent-step', 'each');
+    expect(id).toBe('agent_step');
+    expect(workflow.steps.map(step => step.id)).toEqual([
+      'start',
+      'find',
+      'each',
+      'extract',
+      'agent_step',
+      'report'
+    ]);
+    expect(workflow.steps[4]).toMatchObject({ parent: 'each', after: ['extract'] });
+  });
+
+  it('refuses to move a step above a step whose result it uses', () => {
+    const result = moveStep(threeSteps(), 'each', -1);
+    expect(result.error).toMatchObject({
+      key: 'moveUses',
+      params: { step: 'each', other: 'find' }
+    });
+    // The same pair the other way round: Find documents cannot go below its reader.
+    expect(moveStep(threeSteps(), 'find', 1).error.key).toBe('moveUses');
+  });
+
+  it('moves a step with no ties and rewrites the order', () => {
+    const base = addStep(threeSteps(), 'ask-person').workflow;
+    const moved = moveStep(base, 'ask_person', -1).workflow;
+    expect(moved.steps.map(step => step.id)).toEqual([
+      'start',
+      'find',
+      'each',
+      'extract',
+      'ask_person',
+      'report'
+    ]);
+    expect(moved.steps.find(step => step.id === 'ask_person').after).toEqual(['each']);
+    expect(moved.steps.find(step => step.id === 'report').after).toEqual(['ask_person']);
+  });
+
+  it('moves a For each together with its body', () => {
+    const base = addStep(threeSteps(), 'ask-person').workflow;
+    const up = moveStep(moveStep(base, 'ask_person', -1).workflow, 'ask_person', -1).workflow;
+    expect(up.steps.map(step => step.id)).toEqual([
+      'start',
+      'find',
+      'ask_person',
+      'each',
+      'extract',
+      'report'
+    ]);
+  });
+
+  it('refuses to remove a step another step uses, and removes a For each with its body', () => {
+    expect(removeStep(threeSteps(), 'find').error).toMatchObject({
+      key: 'removeUsed',
+      params: { step: 'find', other: 'each' }
+    });
+    const withoutReport = removeStep(threeSteps(), 'report').workflow;
+    expect(withoutReport.results).toBeUndefined();
+    const gone = removeStep(withoutReport, 'each').workflow;
+    expect(gone.steps.map(step => step.id)).toEqual(['start', 'find']);
+  });
+
+  it('binds every top-level Write result to a result of the workflow', () => {
+    expect(threeSteps().results).toEqual({ report: 'steps.report.output.artifact' });
+  });
+
+  it('copies a For each with its body, the copies reading each other', () => {
+    const { workflow, id } = duplicateStep(threeSteps(), 'each');
+    expect(id).toBe('for_each');
+    const copy = workflow.steps.filter(step => step.parent === 'for_each');
+    expect(copy).toEqual([expect.objectContaining({ id: 'extract_2', documents: 'item' })]);
+    expect(workflow.steps.map(step => step.id)).toEqual([
+      'start',
+      'find',
+      'each',
+      'extract',
+      'for_each',
+      'extract_2',
+      'report'
+    ]);
+  });
+
+  it('offers a step the inputs, the results above it and, in a body, the item', () => {
+    const top = referencesFor(threeSteps(), 'report').map(entry => entry.ref);
+    expect(top).toEqual(['input.topic', 'steps.find.output.documents', 'steps.each.output.items']);
+    const body = referencesFor(threeSteps(), 'extract').map(entry => entry.ref);
+    expect(body).toEqual(['input.topic', 'steps.find.output.documents', 'item']);
+  });
+
+  it('names what a step still needs, and the step a server error points at', () => {
+    expect(
+      missingFieldsOf({ kind: 'extract', documents: '', instructions: 'x', schema: {} })
+    ).toEqual(['documents', 'schema']);
+    expect(stepIdOfPointer('/steps/2/items', threeSteps().steps)).toBe('each');
+    expect(stepIdOfPointer('/results/report', threeSteps().steps)).toBeNull();
+  });
+
+  it('has a description for every kind it offers, in en and de', () => {
+    for (const kind of ADDABLE_KINDS) {
+      expect(en.workflows.stepEditor.kindHelp[kindKeyOf(kind)]).toBeTruthy();
+      expect(de.workflows.stepEditor.kindHelp[kindKeyOf(kind)]).toBeTruthy();
+    }
+  });
+});
+
+/** The editor with its workflow in state, as the page holds it. */
+function Harness({ initial, onChange = () => {} }) {
+  const [workflow, setWorkflow] = useState(initial);
+  return (
+    <AnnouncerProvider>
+      <StepListEditor
+        workflow={workflow}
+        onChange={next => {
+          setWorkflow(next);
+          onChange(next);
+        }}
+      />
+    </AnnouncerProvider>
+  );
+}
+
+describe('the step list editor', () => {
+  it('builds Find documents, a For each with Extract data inside, and Write result', () => {
+    let latest;
+    render(
+      <Harness
+        initial={normalizeStepWorkflow(createStepWorkflowStarter({ id: 'built' }))}
+        onChange={next => {
+          latest = next;
+        }}
+      />
+    );
+    const addTop = kind => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add step' }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${kind}`) }));
+    };
+    addTop('Find documents');
+    addTop('For each');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a step inside “For each”' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Extract data/ }));
+    addTop('Write result');
+
+    expect(latest.steps.map(step => [step.id, step.kind, step.parent])).toEqual([
+      ['start', 'start', undefined],
+      ['find_documents', 'find-documents', undefined],
+      ['for_each', 'for-each', undefined],
+      ['extract', 'extract', 'for_each'],
+      ['write_result', 'write-result', undefined]
+    ]);
+    const body = within(screen.getByTestId('step-body-for_each'));
+    expect(body.getByRole('button', { name: 'Step 3.1: Extract data' })).toBeInTheDocument();
+  });
+
+  it('picks what a step reads from a list, never a typed reference', () => {
+    let latest;
+    render(<Harness initial={threeSteps()} onChange={next => (latest = next)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Step 3: For each' }));
+    const picker = screen.getByRole('combobox', { name: /Go through/ });
+    expect(
+      within(picker).getByRole('option', { name: 'Find documents: documents' })
+    ).toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: '' } });
+    expect(latest.steps.find(step => step.id === 'each').items).toBeUndefined();
+    expect(screen.getByTestId('step-row-each')).toHaveTextContent('Still needs: list');
+  });
+
+  it('says why a move is refused and keeps the order', () => {
+    render(<Harness initial={threeSteps()} />);
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Actions for “For each”' })).getByRole('button', {
+        name: 'Move up'
+      })
+    );
+    expect(screen.getByTestId('step-list-refusal')).toHaveTextContent(
+      '“For each” uses the result of “Find documents” and must stay below it'
+    );
+  });
+
+  it('moves a step and announces its new position', async () => {
+    const initial = addStep(threeSteps(), 'ask-person').workflow;
+    render(<Harness initial={initial} />);
+    const button = within(
+      screen.getByRole('group', { name: 'Actions for “Ask a person”' })
+    ).getByRole('button', {
+      name: 'Move up'
+    });
+    button.focus();
+    fireEvent.click(button);
+    expect(await screen.findByTestId('announcer')).toHaveTextContent(
+      'Moved “Ask a person” to position 4'
+    );
+    expect(
+      within(screen.getByTestId('step-list'))
+        .getAllByRole('button', { name: /^Step [\d.]+:/ })
+        .map(entry => entry.textContent)
+    ).toEqual([
+      'Step 1: Start',
+      'Step 2: Find documents',
+      'Step 3: For each',
+      'Step 3.1: Extract data',
+      'Step 4: Ask a person',
+      'Step 5: Write result'
+    ]);
+  });
+
+  it('shows the texts in German', async () => {
+    await mockI18n.changeLanguage('de');
+    render(<Harness initial={threeSteps()} />);
+    expect(screen.getByRole('button', { name: 'Schritt hinzufügen' })).toBeInTheDocument();
+    expect(screen.getByText('Für jeden Eintrag ausführen:')).toBeInTheDocument();
+  });
+});

@@ -12,6 +12,8 @@ and from then on they no longer start. **Admin → Workflows** labels each one *
 **Show what uses them** lists them with their origin, their node types and what starts them:
 schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
 them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
+Old node types can no longer be added: you can change and remove the nodes of a legacy workflow,
+but a save that adds a node or creates a legacy workflow is refused (`WORKFLOW_LEGACY_NODE_ADD`).
 
 **What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
 at the new workflow, and disable or delete the old one.
