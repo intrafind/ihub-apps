@@ -139,7 +139,8 @@ export class WorkflowEngineV2 {
     if (
       workflow.nodes !== undefined ||
       workflow.edges !== undefined ||
-      (Array.isArray(workflow.steps) && workflow.steps.length > 0)
+      !Array.isArray(workflow.steps) ||
+      workflow.steps.length > 0
     ) {
       throw codedError(
         'WORKFLOW_FORMAT_UNSUPPORTED',

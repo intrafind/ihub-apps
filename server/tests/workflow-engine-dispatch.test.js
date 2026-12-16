@@ -255,7 +255,9 @@ describe('the empty new engine', () => {
       for (const extra of [
         { nodes: LEGACY_WORKFLOW.nodes },
         { edges: [] },
-        { steps: [{ id: 'start', kind: 'start' }] }
+        { steps: [{ id: 'start', kind: 'start' }] },
+        { steps: { start: { kind: 'start' } } },
+        { steps: undefined }
       ]) {
         await assert.rejects(engine.start({ ...V2_WORKFLOW, ...extra }), {
           code: 'WORKFLOW_FORMAT_UNSUPPORTED'
