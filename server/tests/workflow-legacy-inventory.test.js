@@ -73,7 +73,8 @@ const broken = { id: 'half-moved', schemaVersion: 2, steps: [], nodes: [] };
 const apps = [
   { id: 'helpdesk', tools: ['workflow_knowledge-qa', 'webSearch'], workflows: ['KNOWLEDGE-QA'] },
   { id: 'research', workflows: ['knowledge-qa'] },
-  { id: 'digest', tools: ['workflow_team-digest'] },
+  { id: 'digest', tools: ['workflow_team-digest'], workflows: ['team-digest'] },
+  { id: 'tool-only', tools: ['workflow_knowledge-qa'] },
   { id: 'unrelated', tools: ['webSearch'] },
   { notAnApp: true }
 ];
@@ -129,9 +130,11 @@ test('the inventory lists the legacy and the broken files, with origin and what 
     schedules: 0,
     webhooks: 0,
     chatTool: true,
+    // With chat integration on, an app that lists it calls it as a tool and
+    // can mention it; a tool id alone in `tools` reaches nothing.
     apps: [
       { id: 'helpdesk', via: ['tool', 'mention'] },
-      { id: 'research', via: ['mention'] }
+      { id: 'research', via: ['tool', 'mention'] }
     ]
   });
   assert.equal(qa.problem, undefined);
@@ -142,7 +145,8 @@ test('the inventory lists the legacy and the broken files, with origin and what 
     schedules: 2,
     webhooks: 1,
     chatTool: false,
-    apps: [{ id: 'digest', via: ['tool'] }]
+    // Chat integration off: the app lists it, but cannot reach it.
+    apps: [{ id: 'digest', via: ['listed'] }]
   });
 
   assert.equal(half.id, 'half-moved');
@@ -253,8 +257,11 @@ test('a marketplace workflow outside the server version range is refused; one wi
   );
 });
 
-test('the tool prefix matches the tool catalog', async () => {
-  const { WORKFLOW_TOOL_ID_PREFIX } = await import('../services/tools/catalog.js');
-  const { apps } = referencesTo({ id: 'x' }, [{ id: 'a', tools: [`${WORKFLOW_TOOL_ID_PREFIX}x`] }]);
-  assert.deepEqual(apps, [{ id: 'a', via: ['tool'] }]);
+test('only `workflows` of an app points at a workflow, and only with chat integration on', () => {
+  const app = { id: 'a', tools: ['workflow_x'], workflows: ['x'] };
+  assert.deepEqual(referencesTo({ id: 'x', chatIntegration: { enabled: true } }, [app]).apps, [
+    { id: 'a', via: ['tool', 'mention'] }
+  ]);
+  assert.deepEqual(referencesTo({ id: 'x' }, [app]).apps, [{ id: 'a', via: ['listed'] }]);
+  assert.deepEqual(referencesTo({ id: 'x' }, [{ id: 'b', tools: ['workflow_x'] }]).apps, []);
 });

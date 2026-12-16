@@ -112,6 +112,27 @@ describe('the order of the steps is derived from the references', () => {
   });
 });
 
+describe('a For each waits for what its body reads', () => {
+  it('runs after a top-level step that only its body step reads', () => {
+    const definition = {
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'each', kind: 'for-each', items: 'input.lines' },
+        {
+          id: 'note',
+          kind: 'agent-step',
+          parent: 'each',
+          variables: { s: { ref: 'steps.summary.output.text' } }
+        },
+        { id: 'summary', kind: 'agent-step', instructions: 'Sum up' }
+      ]
+    };
+    const deps = dependencyMapOf(definition);
+    assert.ok(deps.get('each').all.has('summary'));
+    assert.deepEqual(readySteps(definition, { start: { status: 'completed' } }), ['summary']);
+  });
+});
+
 describe('skipped steps', () => {
   it('the arm a Branch did not take is skipped, with its readers; the join after both runs', () => {
     let steps = { start: done({ mode: 'deep' }) };

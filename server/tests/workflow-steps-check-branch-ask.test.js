@@ -45,6 +45,7 @@ import {
   answerOf,
   isStepQuestion,
   questionIdOf,
+  raiseQuestion,
   registerStepAnswers
 } from '../services/workflow/v2/questions.js';
 import { bodyOf } from '../services/workflow/v2/forEach.js';
@@ -247,6 +248,31 @@ describe('Check', () => {
     assert.equal(service.calls[0].segment, 'step:each:2:r2:check:grade:1');
   });
 
+  it('refuses a criterion id used twice, also one a criterion without id gets by its place', () => {
+    const steps = criteria => [
+      { id: 'draft', kind: 'agent-step', instructions: 'Write' },
+      { id: 'check', kind: 'check', target: 'steps.draft.output.text', criteria }
+    ];
+    const parse = criteria =>
+      workflowConfigSchema.safeParse({
+        id: 'wf',
+        name: { en: 'Steps' },
+        description: { en: 'Check' },
+        version: '1.0.0',
+        schemaVersion: 2,
+        steps: [START, ...steps(criteria)]
+      });
+    assert.equal(parse(['Clear', { id: 'c1', text: 'Short' }]).success, false);
+    assert.equal(
+      parse([
+        { id: 'a', text: 'Clear' },
+        { id: 'a', text: 'Short' }
+      ]).success,
+      false
+    );
+    assert.equal(parse(['Clear', { id: 'c3', text: 'Short' }]).success, true);
+  });
+
   it('fails without a target, and with an answer that is not a grading', async () => {
     await assert.rejects(run(gradingService(), CHECK, null), { code: 'STEP_INPUT_MISSING' });
     const odd = gradingService({ answerFor: () => ({ status: 'ok', text: '{"verdict":"pass"}' }) });
@@ -347,11 +373,28 @@ class FakeInteractions extends EventEmitter {
   pending() {
     return [...this.byId.values()].filter(entry => entry.status === 'pending');
   }
+
+  async listPending() {
+    return this.pending();
+  }
+
+  async cancel(id, reason) {
+    const interaction = this.byId.get(id);
+    if (interaction?.status !== 'pending') return interaction || null;
+    interaction.status = 'cancelled';
+    interaction.reason = reason;
+    this.emit('cancelled', interaction);
+    return interaction;
+  }
 }
 
 /** One server process over the storage, with its own interaction service. */
-function processOver(provider, { executors = {}, interactions = new FakeInteractions() } = {}) {
+function processOver(
+  provider,
+  { executors = {}, interactions = new FakeInteractions(), settleMs = 3000 } = {}
+) {
   const events = [];
+  const appended = [];
   const repository = new WorkflowStateRepository({
     documents: provider.documents,
     locks: provider.locks,
@@ -367,7 +410,7 @@ function processOver(provider, { executors = {}, interactions = new FakeInteract
     ledger: {
       startRun: async () => null,
       endRun: () => null,
-      append: () => null,
+      append: (runId, type, data) => appended.push({ runId, type, data }),
       flushRun: async () => null,
       resumeRun: async () => null,
       resumeAfterRestart: async () => null,
@@ -379,8 +422,12 @@ function processOver(provider, { executors = {}, interactions = new FakeInteract
     evidence: async () => null,
     interactions: async () => interactions
   });
-  const unregister = registerStepAnswers(interactions, () => engine, { settleMs: 3000 });
-  return { engine, events, repository, interactions, unregister };
+  const unregister = registerStepAnswers(
+    interactions,
+    () => engine,
+    settleMs === null ? {} : { settleMs }
+  );
+  return { engine, events, repository, interactions, unregister, appended };
 }
 
 /** Wait until `check` holds, yielding to the event loop. */
@@ -715,6 +762,102 @@ describe('Ask a person inside a For each', () => {
       assert.deepEqual(done.steps.each.output.items, ['read a', 'read b', 'read c']);
       assert.equal(read.calls.length, 3);
     });
+  });
+});
+
+describe('an answer outlives the interaction service', () => {
+  it('continues the For each when the answered question was dropped while other items ran', async () => {
+    await withStorage(async provider => {
+      // Item c runs longer than an answer used to wait for the pause (1.5 s).
+      const read = countingStep({ delays: { a: 1, c: 2000 } });
+      // The service drops a settled question after a while; here at once.
+      const interactions = new FakeInteractions();
+      interactions.on('answered', interaction => {
+        setImmediate(() => interactions.byId.delete(interaction.id));
+      });
+      const { engine, repository } = processOver(provider, {
+        executors: { start: listStart, 'agent-step': read.run },
+        interactions,
+        settleMs: null
+      });
+      const started = await engine.start(
+        askingLoop({ parallel: 2 }),
+        { topic: ['a', 'b', 'c'] },
+        { user: USER }
+      );
+      await until(() => interactions.raised.length === 1);
+      interactions.answer(interactions.raised[0].id, 'yes');
+      const done = await settledAt(engine, repository, started.executionId, 'completed');
+      assert.deepEqual(done.steps.each.output.items, ['read a', 'read b', 'read c']);
+      assert.equal(done.steps.each.items, undefined);
+    });
+  });
+});
+
+describe('the questions of a run that ends', () => {
+  const asking = () =>
+    workflowOf(
+      [
+        { id: 'confirm', kind: 'ask-person', question: 'Go on?', answer: 'confirm' },
+        written('report', 'answer: {{a}}', { a: 'steps.confirm.output.answer' })
+      ],
+      { report: 'steps.report.output.artifact.text' }
+    );
+
+  it('a cancelled run cancels its open question', async () => {
+    await withStorage(async provider => {
+      const { engine, repository, interactions } = processOver(provider);
+      const started = await engine.start(asking(), { topic: 'rivers' }, { user: USER });
+      await settledAt(engine, repository, started.executionId, 'paused');
+      assert.equal(interactions.pending().length, 1);
+      await engine.cancel(started.executionId);
+      assert.equal(interactions.pending().length, 0);
+      assert.equal(interactions.raised[0].status, 'cancelled');
+      assert.equal(interactions.raised[0].reason, 'run_cancelled');
+    });
+  });
+
+  it('the ledger names the answered question when the run goes on', async () => {
+    await withStorage(async provider => {
+      const { engine, repository, interactions, appended } = processOver(provider);
+      const started = await engine.start(asking(), { topic: 'rivers' }, { user: USER });
+      await settledAt(engine, repository, started.executionId, 'paused');
+      const [question] = interactions.raised;
+      interactions.answer(question.id, true);
+      await settledAt(engine, repository, started.executionId, 'completed');
+      const resumed = appended.filter(entry => entry.type === 'run/resumed');
+      assert.deepEqual(
+        resumed.map(entry => entry.data),
+        [{ interactionId: question.id }]
+      );
+    });
+  });
+
+  it('a question asked again after its earlier one was settled gets a new id', async () => {
+    const interactions = new FakeInteractions();
+    const at = { stepId: 'confirm' };
+    const first = await raiseQuestion({
+      interactions,
+      executionId: 'wf-1',
+      at,
+      title: 'Ask',
+      prompt: { message: 'Go on?' }
+    });
+    assert.equal(
+      (await raiseQuestion({ interactions, executionId: 'wf-1', at, title: 'Ask', prompt: {} })).id,
+      first.id,
+      'an open question is the same question'
+    );
+    await interactions.cancel(first.id, 'run_failed');
+    const again = await raiseQuestion({
+      interactions,
+      executionId: 'wf-1',
+      at,
+      title: 'Ask',
+      prompt: { message: 'Go on?' }
+    });
+    assert.equal(again.id, `${first.id}-2`);
+    assert.equal(again.status, 'pending');
   });
 });
 

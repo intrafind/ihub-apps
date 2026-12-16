@@ -76,6 +76,8 @@ import {
   loopOutputOf,
   outputsOf,
   recoverLoopEntry,
+  restartLoopEntry,
+  unknownItemSteps,
   rerunLoopEntry
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
@@ -777,6 +779,8 @@ export class WorkflowEngineV2 {
       codedError('INVALID_STATE_FOR_RESUME', `Step "${stepId}" does not wait for an answer`);
     if (state.status !== WorkflowStatus.PAUSED) throw notWaiting();
     const completedAt = new Date().toISOString();
+    // The answered question, for the ledger's `run/resumed`.
+    let answeredId = null;
     // Nobody holds a waiting execution: the answer goes into the highest epoch,
     // from which the next holder copies.
     const written = await this.stepStates.changeLatest(
@@ -784,6 +788,7 @@ export class WorkflowEngineV2 {
       steps => {
         if (!inLoop) {
           if (steps[stepId]?.status !== STEP_STATUS.WAITING) throw notWaiting();
+          answeredId = steps[stepId].wait?.interactionId ?? null;
           return {
             ...steps,
             [stepId]: {
@@ -803,6 +808,7 @@ export class WorkflowEngineV2 {
         ) {
           throw notWaiting();
         }
+        answeredId = item.steps[stepId].wait?.interactionId ?? null;
         // The For each runs again: finished items stay, this one goes on.
         return {
           ...steps,
@@ -841,7 +847,7 @@ export class WorkflowEngineV2 {
     });
     await this.stateManager.checkpoint(executionId, 'workflow_resumed');
     this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: null });
-    await this._reopenLedgerRun(executionId, { interactionId: loopId ?? stepId });
+    await this._reopenLedgerRun(executionId, answeredId ? { interactionId: answeredId } : {});
     this._emit('workflow.resumed', { executionId, workflowId: state.workflowId, stepId });
     await this._continue(executionId, state);
     return this.stateManager.get(executionId);
@@ -924,6 +930,10 @@ export class WorkflowEngineV2 {
         for (const [id, entry] of Object.entries(steps)) {
           if (entry?.status === STEP_STATUS.COMPLETED || entry?.status === STEP_STATUS.SKIPPED) {
             out[id] = entry;
+          } else if (entry?.items) {
+            // A For each keeps its finished items: they are never run again.
+            out[id] = restartLoopEntry(entry);
+            restartable = true;
           } else {
             out[id] = {
               status: STEP_STATUS.PENDING,
@@ -1077,8 +1087,35 @@ export class WorkflowEngineV2 {
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
     this._emit('workflow.cancelled', { executionId, reason });
+    await this._cancelOpenQuestions(executionId, 'run_cancelled');
     if (state.job === true) await this._cancelJob(executionId);
     return this.stateManager.get(executionId);
+  }
+
+  /**
+   * Cancel the questions a run still has open, so none stays in its owner's
+   * activity once the run can no longer use the answer. A failure is logged
+   * and changes nothing else. Never throws.
+   * @private
+   */
+  async _cancelOpenQuestions(executionId, reason) {
+    try {
+      const interactions = await this.interactions();
+      if (!interactions?.listPending) return;
+      // The whole list, not the run's mirror: a question may have been
+      // raised on another worker.
+      const pending = await interactions.listPending();
+      for (const interaction of pending) {
+        if (interaction.runId !== executionId) continue;
+        await interactions.cancel(interaction.id, reason);
+      }
+    } catch (error) {
+      logger.warn('The open questions of an ended workflow execution could not be cancelled', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+    }
   }
 
   /** Stop the job of an execution, wherever it is held. Never throws. @private */
@@ -1597,6 +1634,28 @@ export class WorkflowEngineV2 {
       return STEP_STATUS.FAILED;
     }
     const previous = ctx.steps?.[step.id] || {};
+    // "Run again" resets one body step whose outcome was unknown. Another one
+    // still unknown stops the loop again: only its owner may repeat it.
+    const stillUnknown = unknownItemSteps(previous, step.id);
+    if (stillUnknown.length > 0) {
+      const kinds = new Map(body.map(bodyStep => [bodyStep.id, bodyStep]));
+      await this._saveSteps(
+        ctx,
+        { ...ctx.steps, [step.id]: { ...previous, status: STEP_STATUS.UNKNOWN } },
+        { currentNodes: [] }
+      );
+      await this._needsAttention(
+        ctx,
+        await this.stateManager.get(executionId),
+        stillUnknown.map(need => ({
+          kind: 'unknown_outcome',
+          callId: need.callId,
+          toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: 'unknown' }),
+          action: step.id
+        }))
+      );
+      return 'stopped';
+    }
     const startedAt = previous.startedAt || new Date().toISOString();
     const entries = structuredClone(previous.items || {});
     const loop = {
@@ -2140,6 +2199,7 @@ export class WorkflowEngineV2 {
     if (step) {
       this._emit('workflow.node.error', { executionId, nodeId: step.id, error: stepError });
     }
+    await this._cancelOpenQuestions(executionId, 'run_failed');
     this._emit('workflow.failed', {
       executionId,
       error: {
