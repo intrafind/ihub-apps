@@ -24,7 +24,7 @@
  * @module routes/userWorkflowRoutes
  */
 import configCache from '../configCache.js';
-import { requireFeature } from '../featureRegistry.js';
+import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId } from '../utils/pathSecurity.js';
@@ -298,7 +298,17 @@ async function createOwned(req, res, deps, content, copiedFrom, summary) {
 }
 
 async function listFor(req, deps) {
-  const owned = await deps.repo.listOwned(String(req.user.id));
+  // The owner's list keeps the stored snapshots of their groups fresh, as
+  // opening one does: a workflow they only see in the list stays runnable
+  // for those it is shared with.
+  const owned = await Promise.all(
+    (await deps.repo.listOwned(String(req.user.id))).map(async record =>
+      ownerSnapshotNeedsRefresh(record, req.user)
+        ? (await deps.repo.refreshOwnerSnapshot(record.id, userAppOwnerSnapshot(req.user))) ||
+          record
+        : record
+    )
+  );
   const ownedIds = new Set(owned.map(record => record.id));
   const items = owned.map(record => view(record, permissionsOf(record, req, deps)));
   for (const record of await deps.repo.listSharedWith(principalShareKeys(req.user, deps.groups))) {
@@ -312,6 +322,10 @@ async function listFor(req, deps) {
 }
 
 function shareTargets(req, deps) {
+  // Only someone who may share looks up users and groups.
+  if (req.user.permissions?.userWorkflowSharing !== true) {
+    throw refusal('You cannot share workflows');
+  }
   const allowed = allowedUserWorkflowShareTargets(deps.settings);
   const raw = typeof req.query.q === 'string' ? req.query.q : '';
   const q = raw.trim().slice(0, LOOKUP_MAX_CHARS).toLowerCase();
@@ -389,6 +403,39 @@ async function startRun(req, deps, record, owner, initialData) {
     executionId: state.executionId
   });
   return { state, workflow };
+}
+
+/**
+ * Before a run of a personal workflow starts again: the caller may still run
+ * the workflow, and what the run's stored definition uses is checked again,
+ * as at every start. A run of any other workflow passes.
+ *
+ * @param {Object} req - The request; `req.user` is the caller.
+ * @param {string} workflowId - The workflow the run belongs to.
+ * @param {Object} definition - The definition the run continues on.
+ * @throws {ServiceError} `FEATURE_DISABLED`, `USER_WORKFLOW_FORBIDDEN`,
+ *   `USER_WORKFLOW_STEP_NOT_ALLOWED`, `USER_WORKFLOW_CAPABILITY_DENIED`
+ */
+export async function assertPersonalRestartAllowed(req, workflowId, definition) {
+  if (!isUserWorkflowId(workflowId)) return;
+  if (!isFeatureEnabled(USER_WORKFLOWS_FEATURE, configCache.getFeatures())) {
+    throw new ServiceError(
+      'FEATURE_DISABLED',
+      `Feature '${USER_WORKFLOWS_FEATURE}' is not enabled`
+    );
+  }
+  const deps = requireUserWorkflows(req);
+  const record = await deps.repo.get(workflowId);
+  if (!record) throw refusal('This workflow was deleted; its run cannot start again');
+  const owner = ownerOf(record, req, deps);
+  if (!permissionsOf(record, req, deps, owner).canRun) {
+    throw refusal('You cannot run this workflow');
+  }
+  const problems = structuralProblems(definition, userWorkflowCatalog());
+  if (problems.length) {
+    throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
+  }
+  assertCapabilities(definition, { owner, runner: req.user, settings: deps.settings });
 }
 
 /** Refuse, before anything else is asked, a caller who can never hold a personal workflow. */
@@ -480,6 +527,7 @@ export default function registerUserWorkflowRoutes(app) {
    * /api/user-workflows/share-targets:
    *   get:
    *     summary: Users and groups the caller may share a workflow with
+   *     description: Needs the permission `userWorkflowSharing`; otherwise 403 `USER_WORKFLOW_FORBIDDEN`.
    *     tags:
    *       - Workflows
    */
