@@ -25,6 +25,7 @@ import {
 } from '../../middleware/authRequired.js';
 import { aiAcknowledgementRequired } from '../../middleware/aiAcknowledgementRequired.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
+import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { getWorkflowEngine } from '../../services/workflow/WorkflowEngine.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
@@ -39,7 +40,7 @@ import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin } from '../../utils/authorization.js';
+import { isAdmin, isContentAdmin } from '../../utils/authorization.js';
 import { createExecutionChat } from '../../services/workflow/executionChat.js';
 import { assertProjectInputs } from '../../services/workflow/projectNodes.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
@@ -510,7 +511,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate ID for security
       assertValidId(id, 'workflow');
 
-      const workflows = await loadWorkflows(isAdmin(req.user));
+      // Content admins edit every workflow, so they read every one, disabled
+      // ones and ones their groups do not grant included (as GET /api/admin/apps/:id).
+      const editor = isContentAdmin(req.user);
+      const workflows = await loadWorkflows(editor);
       const workflow = findByIdCaseInsensitive(workflows, id);
 
       if (!workflow) {
@@ -518,7 +522,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       }
 
       // Check if user has permission to access this workflow
-      const accessible = filterByPermissions([workflow], req.user);
+      const accessible = editor ? [workflow] : filterByPermissions([workflow], req.user);
       if (accessible.length === 0) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: workflow access required');
       }
@@ -543,7 +547,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - Workflows
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     requestBody:
    *       required: true
    *       content:
@@ -558,7 +562,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       401:
    *         description: Authentication required
    *       403:
-   *         description: Admin access required
+   *         description: Admin or content admin access required
    *       409:
    *         description: Workflow with this ID already exists
    *       500:
@@ -567,7 +571,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   app.post(
     buildServerPath('/api/workflows'),
     checkWorkflowsFeature,
-    adminAuth,
+    contentAdminAuth,
     async (req, res) => {
       const workflowData = req.body;
 
@@ -619,7 +623,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - Workflows
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     parameters:
    *       - in: path
    *         name: id
@@ -640,7 +644,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       401:
    *         description: Authentication required
    *       403:
-   *         description: Admin access required
+   *         description: Admin or content admin access required
    *       404:
    *         description: Workflow not found
    *       500:
@@ -649,7 +653,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   app.put(
     buildServerPath('/api/workflows/:id'),
     checkWorkflowsFeature,
-    adminAuth,
+    contentAdminAuth,
     async (req, res) => {
       const { id } = req.params;
       const workflowData = req.body;
@@ -706,7 +710,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - Workflows
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     parameters:
    *       - in: path
    *         name: id
@@ -719,7 +723,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       401:
    *         description: Authentication required
    *       403:
-   *         description: Admin access required
+   *         description: Admin or content admin access required
    *       404:
    *         description: Workflow not found
    *       500:
@@ -728,7 +732,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   app.delete(
     buildServerPath('/api/workflows/:id'),
     checkWorkflowsFeature,
-    adminAuth,
+    contentAdminAuth,
     async (req, res) => {
       const { id } = req.params;
 
@@ -1692,26 +1696,26 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *     summary: List all workflows (admin view)
    *     description: |
    *       Retrieves all workflow definitions including disabled ones.
-   *       Admin access required.
+   *       Admin or content admin access required.
    *     tags:
    *       - Workflows
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     responses:
    *       200:
    *         description: All workflows
    *       401:
    *         description: Authentication required
    *       403:
-   *         description: Admin access required
+   *         description: Admin or content admin access required
    *       500:
    *         description: Internal server error
    */
   app.get(
     buildServerPath('/api/admin/workflows'),
     checkWorkflowsFeature,
-    adminAuth,
+    contentAdminAuth,
     async (req, res) => {
       const workflows = await loadWorkflows(true); // Include disabled
       res.json(workflows);
@@ -1725,12 +1729,12 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *     summary: Toggle workflow enabled/disabled status
    *     description: |
    *       Toggles the enabled status of a workflow.
-   *       Admin access required.
+   *       Admin or content admin access required.
    *     tags:
    *       - Workflows
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     parameters:
    *       - in: path
    *         name: id
@@ -1743,7 +1747,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       401:
    *         description: Authentication required
    *       403:
-   *         description: Admin access required
+   *         description: Admin or content admin access required
    *       404:
    *         description: Workflow not found
    *       500:
@@ -1752,7 +1756,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   app.post(
     buildServerPath('/api/admin/workflows/:id/_toggle'),
     checkWorkflowsFeature,
-    adminAuth,
+    contentAdminAuth,
     async (req, res) => {
       const { id } = req.params;
 
@@ -1907,7 +1911,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       - Versions
    *       - Admin
    *     security:
-   *       - adminAuth: []
+   *       - contentAdminAuth: []
    *     parameters:
    *       - in: path
    *         name: id
@@ -1926,7 +1930,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    */
   app.post(
     buildServerPath('/api/workflows/:id/publish'),
-    adminAuth,
+    contentAdminAuth,
     checkWorkflowsFeature,
     async (req, res) => {
       const { id } = req.params;

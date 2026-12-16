@@ -183,7 +183,7 @@ group **Model** limits the models users may pick in that app. It does not depend
 
 - **Administrators** can change everything: the lists and wildcards of every group, inheritance,
   mappings and the **Group access** cards.
-- **Content admins** (groups with **Content Admin (Apps, Prompts, Projects)**) can use the
+- **Content admins** (groups with **Content Admin (Apps, Prompts, Skills, Workflows, Projects)**) can use the
   **Group access** card of apps, prompts, skills and workflows. They see and change only the
   groups they belong to and the groups that inherit from those. **Authenticated** and
   **Anonymous** do not count, unless an administrator made the content admin a member of them.

@@ -29,7 +29,7 @@ once, so that users do not have to explain the task every time:
 ## What you need
 
 - **Permission to manage apps.** You are an administrator, or you belong to a group with the
-  permission **Content Admin (Apps, Prompts, Projects)**. iHub ships such a group,
+  permission **Content Admin (Apps, Prompts, Skills, Workflows, Projects)**. iHub ships such a group,
   **Content Admins**. An administrator assigns you to it under **Admin → Users**, or sets the
   permission on another group under **Admin → Groups**. Other users cannot create apps.
 - **One working AI model.** If none is set up, the page **New app** says so at the top. You can
