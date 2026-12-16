@@ -298,6 +298,26 @@ describe('the chat step list of a step that reports its progress', () => {
     );
   });
 
+  it('moves a step that starts again to the end, so the running one is last', () => {
+    const steps = buildWorkflowSteps({
+      progress: [
+        entry('thinker', 'Thinker', 'running'),
+        entry('thinker', 'Thinker', 'completed'),
+        entry('check', 'Check', 'running'),
+        entry('check', 'Check', 'completed'),
+        // A legacy cycle: the same node starts again in round 2.
+        entry('thinker', 'Thinker', 'running')
+      ]
+    });
+    assert.deepEqual(
+      steps.map(step => [step.nodeId, step.status]),
+      [
+        ['check', 'completed'],
+        ['thinker', 'running']
+      ]
+    );
+  });
+
   it('still appends a step without an id, as the old engine sends them', () => {
     const steps = buildWorkflowSteps({
       progress: [
