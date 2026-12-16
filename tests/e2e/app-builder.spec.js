@@ -1343,7 +1343,7 @@ test.describe('A content admin who is not an administrator', () => {
     await expectTestAnswer(page, 'hello', { echo: 'Tone: friendly' });
   });
 
-  test('16: without the app wildcard, the test panel leads to "Who can use this app"', async ({
+  test("16: without the app wildcard, a new app is granted to the author's group", async ({
     page,
     adminApi,
     userApi
@@ -1370,39 +1370,12 @@ test.describe('A content admin who is not an administrator', () => {
       const id = created.body.id;
       await expectEditorOf(page, id);
 
-      // Creating an app grants no group: the author's own groups cannot use it.
-      const panel = testPanel(page);
-      await expect(panel.getByText('Your groups cannot use this app yet')).toBeVisible();
-      await expect(panel.getByText('Give one of your groups access, then test it.')).toBeVisible();
-      await expect(panel.locator('textarea.chat-input-textarea')).toHaveCount(0);
-
-      const access = editorGroup(page, 'access');
-      await expect(access.header).toHaveAttribute('aria-expanded', 'false');
-      await panel.getByRole('button', { name: 'Who can use this app' }).click();
-      await expect(access.header).toHaveAttribute('aria-expanded', 'true');
-      await expect(access.header).toBeFocused();
-
-      // The content admin grants the group they manage.
-      const section = page.getByTestId('content-access-section');
-      const search = section.getByRole('combobox', { name: 'Search groups to grant access' });
-      await search.fill(BUILDER_GROUP.name);
-      const [granted] = await Promise.all([
-        page.waitForResponse(
-          response =>
-            response.request().method() === 'PUT' &&
-            response.url().endsWith(`/api/admin/content-access/apps/${id}`)
-        ),
-        section.getByRole('option', { name: new RegExp(BUILDER_GROUP.name) }).click()
-      ]);
-      expect(granted.ok(), await granted.text()).toBeTruthy();
-      await expect(section.getByText(BUILDER_GROUP.name).first()).toBeVisible();
-
-      // Now the test chat runs the app.
-      if (!(await panel.isVisible())) {
-        await page.getByRole('button', { name: 'Test', exact: true }).click();
-      }
-      await panel.getByRole('button', { name: 'Restart with a new chat' }).click();
+      // Creating an app grants it to the author's content-admin group, so they keep
+      // managing it and the test chat runs it at once (#4339).
       await expectTestAnswer(page, 'hello');
+      await openGroup(page, 'access');
+      const section = page.getByTestId('content-access-section');
+      await expect(section.getByText(BUILDER_GROUP.name).first()).toBeVisible();
 
       // The dialog says what the page knows, and that it does not know everything.
       const dialog = await openPublishDialog(page);
