@@ -1300,6 +1300,34 @@ test('projectLedgerEvent: tool/call → tool/started, tool/result → tool/compl
   });
 });
 
+test('projectLedgerEvent: a delegate call keeps its sub-agent row in a rebuild from the ledger', () => {
+  const child = { runId: 'chat-run-1~sub~abc', title: 'Find the open claims', state: 'running' };
+  const [started] = projected(RUN_LOG_EVENTS.TOOL_CALL, {
+    step: 1,
+    callId: 'd1',
+    toolId: 'delegate',
+    activityKind: 'delegate',
+    args: { task: 'Find the open claims' },
+    child
+  });
+  assert.deepEqual(started.data.child, child);
+  const ended = {
+    ...child,
+    state: 'completed',
+    report: { id: 'a1', name: 'Report.md', mimeType: 'text/markdown' },
+    openQuestions: 2
+  };
+  const [completed] = projected(RUN_LOG_EVENTS.TOOL_RESULT, {
+    step: 1,
+    callId: 'd1',
+    toolId: 'delegate',
+    resultPreview: 'report',
+    durationMs: 5,
+    child: ended
+  });
+  assert.deepEqual(completed.data.child, ended);
+});
+
 test('projectLedgerEvent: sources/added survives a rebuild from the ledger as it was sent', () => {
   const data = {
     step: 1,

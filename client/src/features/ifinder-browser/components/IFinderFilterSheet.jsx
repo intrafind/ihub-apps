@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useId, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import { useFocusTrap } from '../../../shared/hooks/useFocusTrap';
@@ -37,7 +37,7 @@ const SHEET_SCRIM_CLASS = 'bg-gray-900/40 dark:bg-black/60'; // palette-ok: no s
  * </IFinderFilterSheet>
  */
 export default function IFinderFilterSheet({ total, onClose, children }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const headingId = useId();
   const sheetRef = useRef(null);
   const headingRef = useRef(null);

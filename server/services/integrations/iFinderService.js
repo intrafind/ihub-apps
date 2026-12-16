@@ -1418,6 +1418,8 @@ class IFinderService {
    * @param {Object} params
    * @param {string} params.searchProfile  Required iFinder search profile id.
    * @param {string} [params.query]        Optional scope query. Defaults to `*:*`.
+   * @param {Array<string>} [params.filter] Filter queries the probe runs inside (a chat's
+   *   attached search, `ifinder/chatSearch.js`).
    * @param {Array<string>} [params.facets] Facet fields to probe.
    * @param {number} [params.sampleSize]   Max sample documents to list.
    * @param {boolean} [params.includeFields] Also fetch the field catalog (default true).
@@ -1426,6 +1428,7 @@ class IFinderService {
   async discover({
     searchProfile,
     query = '*:*',
+    filter,
     chatId,
     user,
     facets = [
@@ -1455,6 +1458,7 @@ class IFinderService {
       chatId,
       user,
       searchProfile,
+      ...(Array.isArray(filter) && filter.length > 0 ? { filter } : {}),
       maxResults: Math.max(0, sampleSize),
       returnFacets: facets,
       returnFields: ['id', 'title', 'sourceName', 'mediaType', 'language', 'navigationTree'],

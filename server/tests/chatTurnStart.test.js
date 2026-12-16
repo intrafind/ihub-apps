@@ -96,7 +96,11 @@ before(async () => {
           lookupCalls.push({
             key: args.key,
             scope: ctx?.scope?.id ?? null,
-            clientTimezone: ctx?.params?.clientTimezone ?? null
+            clientTimezone: ctx?.params?.clientTimezone ?? null,
+            // The search attached to the chat, when it has one.
+            ...(ctx?.params?.integrationSearches?.lookup
+              ? { search: ctx.params.integrationSearches.lookup.q }
+              : {})
           });
           return { found: args.key };
         }
@@ -120,7 +124,13 @@ before(async () => {
     validateScope: async ({ scopeId }) =>
       !scopeId || scopeId === 'contracts'
         ? { ok: true, scopeId: scopeId || null, fixed: false }
-        : { ok: false, code: 'INTEGRATION_SCOPE_FORBIDDEN', message: 'Not a scope of yours' }
+        : { ok: false, code: 'INTEGRATION_SCOPE_FORBIDDEN', message: 'Not a scope of yours' },
+    // A search `{ q, scope }` inside the scope `contracts`, as an attached iFinder search.
+    validateSearch: async ({ search }) =>
+      search?.scope === 'contracts'
+        ? { ok: true, search: { q: String(search.q), scope: 'contracts' }, scopeId: 'contracts' }
+        : { ok: false, code: 'INTEGRATION_SCOPE_FORBIDDEN', message: 'Not a search of yours' },
+    describeSearchForModel: search => `Lookup searches only inside "${search.q}".`
   });
   user = env.principal({ id: 'u1', name: 'User One', groups: ['users'] });
 });
@@ -276,6 +286,60 @@ test('a turn starts from a TurnRequest with an upload and an integration scope, 
   assert.equal(messages[1].content, 'Payment is due after 30 days.');
   // The turn let go of the chat.
   assert.equal(isChatDurable(request.chatId), false);
+});
+
+test('an attached search fixes the scope, binds the tool, tells the model and is stored until a turn sends {}', async t => {
+  const model = script(t, [
+    turn.toolCalls([{ name: 'lookup', args: { key: 'A-2' } }]),
+    turn.text('Found it.'),
+    turn.text('Without the search.')
+  ]);
+  const search = { q: 'net 30', scope: 'contracts' };
+  const request = turnRequest({ integrationSearches: { lookup: search } });
+  const prepared = await prepareTurn(request, host());
+  assert.equal(prepared.refusal, undefined);
+  assert.deepEqual(prepared.turn.requestOptions.integrationScopes, { lookup: 'contracts' });
+  assert.deepEqual(prepared.turn.requestOptions.integrationSearches, { lookup: search });
+
+  const outcome = await runPreparedTurn(prepared.turn, runHost());
+  assert.equal(outcome.status, 'ran');
+  assert.deepEqual(lookupCalls, [
+    { key: 'A-2', scope: 'contracts', clientTimezone: null, search: 'net 30' }
+  ]);
+  assert.match(JSON.stringify(model.requests[0].body.messages), /Lookup searches only inside/);
+  await env.settle();
+  const repository = getChatRepository();
+  assert.deepEqual((await repository.getChat(request.chatId)).settings.integrationSearches, {
+    lookup: search
+  });
+
+  // The next turn sends `{}`: the search is gone from the turn and from the chat.
+  const next = await prepareTurn(
+    {
+      ...request,
+      messageId: 'msg-2',
+      message: { role: 'user', content: 'And now?', messageId: 'msg-2' },
+      integrationSearches: {}
+    },
+    host()
+  );
+  assert.deepEqual(next.turn.requestOptions.integrationSearches, {});
+  await runPreparedTurn(next.turn, runHost());
+  await env.settle();
+  assert.deepEqual((await repository.getChat(request.chatId)).settings.integrationSearches, {});
+
+  const refused = await prepareTurn(
+    turnRequest({ integrationSearches: { lookup: { q: 'x', scope: 'payroll' } } }),
+    host()
+  );
+  assert.deepEqual(refused, {
+    refusal: {
+      status: 403,
+      code: 'INTEGRATION_SCOPE_FORBIDDEN',
+      message: 'Not a search of yours',
+      details: { integrationId: 'lookup' }
+    }
+  });
 });
 
 test('a refusal is a value with the status and the registry code, and nothing is thrown', async t => {
