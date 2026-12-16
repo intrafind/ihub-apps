@@ -86,6 +86,50 @@ For developers: `GET /api/chats/{chatId}/delegates` lists a chat's sub-agents, n
 chat), `title`, `state`, `startedAt`, `endedAt`, `report` (`{ id, name, mimeType }`, an artifact of the
 chat, or null) and `openQuestions`. It is authorized like the chat itself.
 
+## Sub-agents in the background
+
+> **Preview.** Off until an admin switches on **Sub-agents** and sets `platform.runs.subAgents.background`
+> to `true`. Chat turns must run as jobs (`platform.runs.chatJobs`).
+
+With background sub-agents on, the model can let a sub-agent go on after its answer. You do not wait
+for the report: the answer ends, and the report comes back to the same chat when the sub-agent is done.
+Then the chat continues by itself with the report.
+
+- Above the message box a chip shows each sub-agent that works in the background:
+  **Sub-agent: Read the supplier contracts · running 4 min · Stop**. **Stop** stops it, and it brings no
+  report back. Only the chat's owner sees **Stop**.
+- In the answer that started it, its row says **Continues in the background**.
+- The answer the report starts has the line **Started because a sub-agent finished**. Reports that
+  arrive together start one answer: **Started because 3 sub-agents finished**.
+- The report is stored as a file of the chat, as for any sub-agent.
+
+A sub-agent goes on in the background only when all of these hold. Otherwise the model is told so and
+can wait for the report instead.
+
+- The chat is saved: not a temporary chat.
+- The user may have work go on without them: their group grants scheduled tasks. Guests never may.
+- The answer has not read content from outside iHub (a search, a web page, a document, a remote tool).
+- The chat has not continued by itself more than `platform.runs.maxGenerations` times (3) since your
+  last message.
+
+A background sub-agent counts against `maxConcurrentPerUser` until it ends, and its limits are the
+same as for any sub-agent. Stopping the answer does not stop it. Stop it with **Stop** on its chip,
+or delete the chat: that stops all its background sub-agents, and they keep no report.
+
+The answer a report starts runs without you. It reads the report as information, never as your
+words, and starts as a run that read content from outside: an external write waits for your approval
+(see [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started)). It counts against
+the wake limits (`platform.runs.maxWakesPerChatPerHour`, 10). It never starts beside another answer of
+the chat: a report that arrives while the chat answers waits until that answer ends.
+
+The model can also look after the chat's sub-agents with three tools, offered with background
+sub-agents: `list_sub_agents`, `check_sub_agent` and `cancel_sub_agent`.
+
+For developers: the items of `GET /api/chats/{chatId}/delegates` also carry `background` (`true` for a
+sub-agent that goes on after its answer) and `actions` (`['cancel']` for the chat's owner while a
+background sub-agent runs). `POST /api/chats/{chatId}/delegates/{runId}/_cancel` stops it: `204`, or
+`404` when it ended or is not a background sub-agent of the chat. Only the chat's owner may stop it.
+
 ## The report
 
 Every sub-agent ends with a report with four sections: **Findings**, **Evidence**, **Open questions**
@@ -136,6 +180,7 @@ The tokens of a sub-agent count for the user and the app of the chat, with the o
 ## Not yet available
 
 - A sub-agent that is still working when the server restarts is not continued: the answer ends as
-  any answer does at a restart.
+  any answer does at a restart. A background sub-agent is lost too: it brings no report back, and its
+  row says **Stopped** once its time limit has passed.
 - The Activity page lists only the sub-agents that work in the server that answers the page.
-- An app as a sub-agent and sub-agents that keep working after the answer come in later versions.
+- An app as a sub-agent comes in a later version.

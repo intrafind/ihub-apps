@@ -5,7 +5,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useToasts } from '../../../shared/components/ToastHost';
-import { useScheduledTaskNotifications } from '../hooks/useScheduledTasks';
+import {
+  dismissScheduledTaskNotifications,
+  useScheduledTaskNotifications
+} from '../hooks/useScheduledTasks';
 import { runChatLink } from '../utils/taskFormat';
 
 const STORAGE_KEY = 'ihub.scheduledTasks.toastedRuns';
@@ -41,6 +44,11 @@ function rememberToasted(ids) {
  * Each run is toasted once per page: a navigation or a language switch does
  * not bring back a toast the person closed.
  *
+ * A notice a follow-up sent (`kind: 'notice'`, `notify_user`) is toasted the
+ * same way, with a link to its chat, and is marked seen when it is shown. A
+ * notice that is not shown (on the Tasks page, or past the limit of one look)
+ * stays unseen and is toasted at a later look.
+ *
  * @returns {null}
  */
 export default function ScheduledTaskNotifier() {
@@ -63,11 +71,34 @@ export default function ScheduledTaskNotifier() {
     const handled = handledRef.current;
     const unhandled = fresh.filter(item => !handled.has(item.id));
     if (unhandled.length === 0) return;
-    for (const item of unhandled) handled.add(item.id);
-    rememberToasted(unhandled.map(item => item.id));
-    // Not on the page that already lists them.
-    if (location.pathname.startsWith('/tasks')) return;
-    for (const item of unhandled.slice(0, MAX_TOASTED)) {
+    const onTasksPage = location.pathname.startsWith('/tasks');
+    // The Tasks page lists runs, so they count as handled there; it does not
+    // list notices, so those wait for another page.
+    const shown = onTasksPage ? [] : unhandled.slice(0, MAX_TOASTED);
+    // Runs past the limit are listed on the Tasks page; a notice is handled
+    // only once it is shown, so the others toast at the next look.
+    const done = unhandled.filter(item => item.kind !== 'notice' || shown.includes(item));
+    if (done.length === 0) return;
+    for (const item of done) handled.add(item.id);
+    rememberToasted(done.map(item => item.id));
+    const notices = shown.filter(item => item.kind === 'notice');
+    // A notice of a follow-up is shown once: it is seen when it is toasted.
+    if (notices.length > 0) dismissScheduledTaskNotifications(notices.map(item => item.id));
+    for (const item of shown) {
+      if (item.kind === 'notice') {
+        const chatLink = runChatLink(item.appId, item.chatId);
+        show({
+          id: `chat-notice:${item.id}`,
+          text: item.text,
+          tone: 'info',
+          icon: 'chat-bubble-left',
+          links: chatLink
+            ? [{ label: t('scheduledTasks.openChat', 'Open chat'), to: chatLink }]
+            : [],
+          needsYou: false
+        });
+        continue;
+      }
       const waiting = item.status === 'awaiting_approval';
       const failed = item.status === 'failed';
       let status = t('scheduledTasks.toast.finished', 'finished');

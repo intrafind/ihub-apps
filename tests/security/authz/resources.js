@@ -412,6 +412,18 @@ export const RESOURCES = [
       { route: 'DELETE /api/chats/:chatId' },
       { route: 'GET /api/chats/:chatId/artifacts' },
       { route: 'GET /api/chats/:chatId/delegates' },
+      {
+        route: 'POST /api/chats/:chatId/delegates/:runId/_cancel',
+        params: { runId: 'fakeRunId' },
+        data: {},
+        ownerSkip: 'no sub-agent runs in the background for a stub answer: a placeholder id'
+      },
+      { route: 'GET /api/chats/:chatId/events' },
+      {
+        route: 'DELETE /api/chats/:chatId/events/:eventId',
+        params: { eventId: 'fakeEventId' },
+        ownerSkip: 'no message waits for a stub answer: a placeholder id'
+      },
       { route: 'POST /api/chats/:chatId/artifacts/zip', data: {} },
       {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId',
@@ -1161,6 +1173,8 @@ export const FIXED_IDS = {
   fakeArtifactId: FAKE_ARTIFACT_ID,
   fakeSha256: FAKE_SHA256,
   fakeSteerId: 'c'.repeat(32),
+  fakeEventId: 'd'.repeat(32),
+  fakeRunId: 'run-authz-placeholder',
   revision: '1',
   toolId: 'ask_user',
   secretAppId: SECRET_APP_ID,

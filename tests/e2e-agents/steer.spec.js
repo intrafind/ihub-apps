@@ -482,4 +482,51 @@ test.describe('A message while iHub is working', () => {
       await expect(visible(page.getByRole('button', { name: 'Stop answer' }))).toBeVisible();
     }
   );
+
+  // @slow: it restarts the server while the answer is held. Last in the file.
+  test(
+    'a message to send after this answer survives a server restart and is sent when the answer ends',
+    { tag: '@slow' },
+    async ({ page }) => {
+      await signInPage(page, USER);
+      await openApp(page, TOOLS_APP);
+      const key = `restart-${crypto.randomUUID().slice(0, 8)}`;
+      await startHeldTurn(page, `e2e-hang:${key}`, key);
+      const chatId = new URL(page.url()).pathname.split('/c/')[1];
+      expect(chatId).toBeTruthy();
+
+      const later = unique('After the restart, write a summary');
+      await composer(page).fill(later);
+      await visible(page.getByRole('button', { name: 'More ways to send' })).click();
+      // The server took it (its answer came) before it is stopped.
+      const taken = page.waitForResponse(
+        res => res.url().includes('/human-events') && res.request().method() === 'POST'
+      );
+      await visible(page.getByRole('menuitem', { name: /Send after this answer/ })).click();
+      expect((await taken).ok()).toBe(true);
+      await expect(pendingItems(page)).toHaveCount(1);
+
+      // The server stops while the answer is held; the next one continues the answer.
+      await restartServer();
+      await waitForHang(key);
+
+      // The message still waits, in the read model and on the page.
+      const owner = await signedIn(USER);
+      const read = await (await owner.get(`/api/chats/${chatId}`)).json();
+      expect(read.pending.map(item => item.text)).toEqual([later]);
+      const events = await (await owner.get(`/api/chats/${chatId}/events?state=pending`)).json();
+      expect(events.items.map(item => [item.kind, item.text])).toEqual([['send_after', later]]);
+      await page.reload();
+      await expect(pendingItems(page)).toHaveCount(1, { timeout: 15_000 });
+      await expect(pendingItems(page).first()).toContainText(later);
+
+      // Released, the answer ends, and the message is sent as the next turn, once.
+      await stub.release(key);
+      const nextAnswer = shown(page, `E2E reply to: ${later}`);
+      await expect(nextAnswer).toBeVisible({ timeout: 30_000 });
+      await expect(pendingItems(page)).toHaveCount(0);
+      expect(await stub.requests(later)).toHaveLength(1);
+      await owner.dispose();
+    }
+  );
 });

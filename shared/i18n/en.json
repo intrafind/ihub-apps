@@ -7,17 +7,20 @@
     "retry": "Try again",
     "sections": {
       "needsYou": "Needs you",
-      "running": "Running"
+      "running": "Running",
+      "scheduled": "Scheduled"
     },
     "empty": {
       "needsYou": "Nothing needs you.",
       "running": "Nothing is running.",
-      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run."
+      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run.",
+      "scheduled": "Nothing is scheduled for the next 24 hours."
     },
     "kinds": {
       "chat": "Chat answer",
       "scheduled": "Scheduled task",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "followUp": "Follow-up"
     },
     "untitled": {
       "chat": "Untitled chat",
@@ -30,7 +33,9 @@
       "review": "Waits for your review before it goes on.",
       "message": "Has a message for you.",
       "needsAttention": "It stopped and waits for you to decide what happens next.",
-      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it."
+      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it.",
+      "parkedWrite": "This run read content from outside and nobody was present.",
+      "taintedWake": "This chat read content from outside, and a follow-up runs later without you."
     },
     "expected": {
       "approval": "Open it to approve or decline the action.",
@@ -38,7 +43,8 @@
       "review": "Open it to review the result.",
       "message": "Open it to read the message.",
       "needsAttention": "Open it to see what happened and choose.",
-      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on."
+      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on.",
+      "parkedWrite": "Open it to check the action before it sends anything, and approve or decline it."
     },
     "actions": {
       "openApproval": "Open the approval",
@@ -73,7 +79,8 @@
       "running_other": "{{count}} running"
     },
     "subAgents_one": "{{count}} sub-agent working",
-    "subAgents_other": "{{count}} sub-agents working"
+    "subAgents_other": "{{count}} sub-agents working",
+    "allScheduled": "All scheduled tasks"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -852,7 +859,32 @@
       "stopWith_one": "Stop answer and {{count}} sub-agent",
       "stopWith_other": "Stop answer and {{count}} sub-agents",
       "stopped_one": "Stopping the answer and {{count}} sub-agent.",
-      "stopped_other": "Stopping the answer and {{count}} sub-agents."
+      "stopped_other": "Stopping the answer and {{count}} sub-agents.",
+      "background": "Continues in the background",
+      "backgroundChip": "Sub-agent: {{title}}",
+      "backgroundRunning_one": "running {{count}} min",
+      "backgroundRunning_other": "running {{count}} min",
+      "stop": "Stop",
+      "stopNamed": "Stop sub-agent {{title}}",
+      "backgroundList": "Sub-agents working in the background",
+      "backgroundShowAll": "{{count}} sub-agents · Show all"
+    },
+    "followUp": {
+      "chip": "Follow-up {{when}}",
+      "today": "today {{time}}",
+      "tomorrow": "tomorrow {{time}}",
+      "cancelNamed": "Cancel follow-up {{when}}",
+      "writtenBy": "Written by $t(product.nameShort)",
+      "cancelsOnMessage": "Cancels if you write first",
+      "listLabel": "Follow-ups in this chat",
+      "showAll": "{{count}} follow-ups · Show all",
+      "showLess": "Show less"
+    },
+    "wake": {
+      "followUp": "Follow-up you asked for at {{time}}",
+      "other": "Started by itself, without a new message",
+      "subAgent_one": "Started because a sub-agent finished",
+      "subAgent_other": "Started because {{count}} sub-agents finished"
     }
   },
   "auth": {
@@ -14324,6 +14356,11 @@
     "JOURNAL_NOT_KEPT": "The events of this run are no longer kept. Read its evidence record instead.",
     "RUN_STEER_FORBIDDEN": "Only the person this answer is written for can send a message while it is being written.",
     "STEER_ALREADY_APPLIED": "$t(product.nameShort) has already read or sent this message, so it can no longer be removed.",
+    "FOLLOWUP_LIMIT_REACHED": "You have reached the maximum number of follow-ups.",
+    "FOLLOWUP_TOO_FAR": "This time is outside the range a follow-up can be scheduled for.",
+    "FOLLOWUP_TIME_INVALID": "The time of the follow-up could not be read, or it is in the past.",
+    "FOLLOWUP_NOT_FOUND": "The follow-up was not found.",
+    "FOLLOWUP_NOT_PENDING": "The follow-up has already started or was cancelled.",
     "UNATTENDED_RUNS_PAUSED": "An administrator has paused unattended runs. Send the request again later.",
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",

@@ -34,6 +34,7 @@
 import { limitFrom, offsetCursor, offsetFromCursor, pageOfList } from '../utils/pagination.js';
 import { requireFeature } from '../featureRegistry.js';
 import { listMyActivity } from '../services/run/myActivity.js';
+import { listUpcomingRuns } from '../services/run/upcomingRuns.js';
 import { authRequired } from '../middleware/authRequired.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId, isValidId } from '../utils/pathSecurity.js';
@@ -300,6 +301,39 @@ export default function registerRunRoutes(app, deps = {}) {
       const { rows, counts } = await listMyActivity(req.user, deps.activity);
       const page = pageOfList(rows, { limit, cursor: req.query.cursor });
       res.json({ ...page, counts });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/upcoming-runs:
+   *   get:
+   *     summary: List the caller's work that has not started yet
+   *     description: >-
+   *       The follow-ups of the caller's chats that wait for their time, and the next run of
+   *       each of the caller's active scheduled tasks within 24 hours, the earliest due first.
+   *       Each item is `{ kind: 'followup' | 'task', id, dueAt, title }` with `chatId` and
+   *       `appId` for a follow-up and `taskId` for a task. Never a prompt. Behind the feature
+   *       `activity`; a source whose feature is off lists nothing.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200: { description: '`{ items }`' }
+   *       403:
+   *         description: >-
+   *           An anonymous caller (FORBIDDEN), or the feature `activity` is off (FEATURE_DISABLED)
+   */
+  app.get(
+    buildServerPath('/api/upcoming-runs'),
+    authRequired,
+    requireFeature('activity'),
+    async (req, res) => {
+      if (isAnonymousUser(req.user)) {
+        throw new ServiceError('FORBIDDEN', 'Insufficient permissions: list runs required');
+      }
+      res.json(await listUpcomingRuns(req.user, deps.upcoming));
     }
   );
 
@@ -942,7 +976,7 @@ export default function registerRunRoutes(app, deps = {}) {
       const by = await resolveActorId(req.user, {
         mode: auth.meta?.identityMode || runLog.identityMode()
       });
-      const result = await cancelSteer(runId, id, { by });
+      const result = await cancelSteer(runId, id, { by, chatId: auth.meta?.refs?.chatId || null });
       if (result === 'applied') {
         throw new ServiceError(
           'STEER_ALREADY_APPLIED',
