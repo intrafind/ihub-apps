@@ -27,13 +27,6 @@
 
 import { workflowFormatProblem } from '../../validators/workflowConfigSchema.js';
 
-/**
- * Prefix of the tool a workflow with chat integration becomes in an app
- * (`WORKFLOW_TOOL_ID_PREFIX` of `tools/catalog.js`, kept here so the
- * marketplace can use this module without the tool catalog).
- */
-const WORKFLOW_TOOL_ID_PREFIX = 'workflow_';
-
 /** The format version of a steps workflow (as `v2/engine.js` reads it). */
 const STEPS_SCHEMA_VERSION = 2;
 
@@ -218,8 +211,10 @@ function listsId(values, id) {
  *
  * - `schedules` / `webhooks`: its own triggers of that type.
  * - `chatTool`: it offers itself to chat apps as a tool (`chatIntegration`).
- * - `apps`: each app that lists it, as a tool (`workflow_<id>` in `tools`) or
- *   for `@mention` (`workflows`), with how.
+ * - `apps`: each app that lists it in `workflows`, with how it reaches the
+ *   workflow: as a tool its model calls and by `@mention` while the workflow
+ *   has chat integration on (`['tool', 'mention']`), else not at all
+ *   (`['listed']`).
  *
  * @param {Object} workflow
  * @param {Object[]} apps - Every app, disabled ones included.
@@ -228,22 +223,23 @@ function listsId(values, id) {
 export function referencesTo(workflow, apps) {
   const triggers = Array.isArray(workflow?.triggers) ? workflow.triggers : [];
   const id = typeof workflow?.id === 'string' ? workflow.id : '';
-  const toolId = `${WORKFLOW_TOOL_ID_PREFIX}${id}`;
+  const chatTool = workflow?.chatIntegration?.enabled === true;
   const pointing = [];
   if (id) {
     for (const app of Array.isArray(apps) ? apps : []) {
       if (typeof app?.id !== 'string') continue;
-      const via = [];
-      if (listsId(app.tools, toolId)) via.push('tool');
-      if (listsId(app.workflows, id)) via.push('mention');
-      if (via.length > 0) pointing.push({ id: app.id, via });
+      // An app reaches a workflow only through `workflows`: its model gets the
+      // workflow as a tool, and a person can @mention it, while the workflow
+      // has chat integration on (appTools.js, mentionWorkflow.js).
+      if (!listsId(app.workflows, id)) continue;
+      pointing.push({ id: app.id, via: chatTool ? ['tool', 'mention'] : ['listed'] });
     }
   }
   pointing.sort((a, b) => a.id.localeCompare(b.id));
   return {
     schedules: triggers.filter(t => t?.type === 'schedule').length,
     webhooks: triggers.filter(t => t?.type === 'webhook').length,
-    chatTool: workflow?.chatIntegration?.enabled === true,
+    chatTool,
     apps: pointing
   };
 }

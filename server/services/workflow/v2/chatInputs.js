@@ -107,7 +107,11 @@ export function chatStartData({ workflow, input, values = {}, files }) {
     if (Object.hasOwn(values, name) && !isEmpty(values[name])) data[name] = values[name];
   }
   if (typeof input === 'string' && input.trim()) {
-    const texts = Object.entries(inputs).filter(([, declared]) => declared?.type === 'text');
+    // A text input with a default is set on purpose (a search profile, a
+    // language): the message never takes its place.
+    const texts = Object.entries(inputs).filter(
+      ([, declared]) => declared?.type === 'text' && declared.default === undefined
+    );
     const open = ([name]) => isEmpty(data[name]);
     const target =
       texts.find(([name, declared]) => open([name]) && declared.required) ?? texts.find(open);

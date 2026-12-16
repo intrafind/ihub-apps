@@ -20,6 +20,9 @@
  *
  * A Branch says which arm it took in its output: `{ arm: 'ifTrue' | 'ifFalse' }`.
  *
+ * A For each also depends on the top-level steps its body steps read or
+ * name in `after`: its items read them while it runs.
+ *
  * The engine runs the ready steps one at a time, in the order of the
  * definition. The steps inside a For each body run in the order of
  * `forEach.js#bodyOf`, per item; {@link skippedAmong} skips them as here. The
@@ -47,6 +50,24 @@ function topLevelOf(definition) {
   return (definition?.steps || []).filter(step => step.parent === undefined);
 }
 
+/** The steps inside a For each, at any depth. */
+function bodyStepsOf(all, loopId) {
+  const out = [];
+  const parents = new Set([loopId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const step of all) {
+      if (parents.has(step.parent) && !out.includes(step)) {
+        out.push(step);
+        if (step.kind === 'for-each') parents.add(step.id);
+        grew = true;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * What each top-level step depends on, and how.
  *
@@ -58,7 +79,7 @@ function topLevelOf(definition) {
 export function dependencyMapOf(definition) {
   const steps = topLevelOf(definition);
   const start = steps.find(step => step.kind === 'start');
-  return dependencyMapAmong(steps, start?.id ?? null);
+  return dependencyMapAmong(steps, start?.id ?? null, definition?.steps || []);
 }
 
 /**
@@ -67,9 +88,10 @@ export function dependencyMapOf(definition) {
  *
  * @param {Object[]} steps
  * @param {string|null} [startId] - A step every other one comes after (the Start step).
+ * @param {Object[]} [allSteps] - Every step of the definition, to find the body of a For each.
  * @returns {Map<string, {all: Set<string>, reads: Set<string>, branch: string|null}>}
  */
-export function dependencyMapAmong(steps, startId = null) {
+export function dependencyMapAmong(steps, startId = null, allSteps = steps) {
   const known = new Set(steps.map(step => step.id));
   const branchOf = branchMapOf(steps);
   const map = new Map();
@@ -82,6 +104,22 @@ export function dependencyMapAmong(steps, startId = null) {
       }
     }
     const all = new Set([...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)));
+    if (step.kind === 'for-each') {
+      // What the body reads from outside the loop must be there before the
+      // first item runs.
+      for (const bodyStep of bodyStepsOf(allSteps, step.id)) {
+        for (const { ref } of referencesOfStep(bodyStep)) {
+          const parsed = parseReference(ref);
+          if (parsed?.root === 'steps' && known.has(parsed.name) && parsed.name !== step.id) {
+            reads.add(parsed.name);
+            all.add(parsed.name);
+          }
+        }
+        for (const id of bodyStep.after || []) {
+          if (known.has(id) && id !== step.id) all.add(id);
+        }
+      }
+    }
     // The Start step checks the inputs: every other step comes after it.
     if (startId && step.id !== startId) all.add(startId);
     map.set(step.id, { all, reads, branch: branchOf.get(step.id) ?? null });

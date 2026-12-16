@@ -41,7 +41,18 @@ function Field({ label, hint, required, children }) {
 }
 
 /** A one-line or a multi-line text. */
-export function TextField({ label, value, onChange, hint, required, rows, placeholder, mono }) {
+export function TextField({
+  label,
+  value,
+  onChange,
+  onBlur,
+  hint,
+  required,
+  rows,
+  placeholder,
+  mono,
+  invalid
+}) {
   return (
     <Field label={label} hint={hint} required={required}>
       {({ id, describedBy }) =>
@@ -53,7 +64,9 @@ export function TextField({ label, value, onChange, hint, required, rows, placeh
             placeholder={placeholder}
             aria-describedby={describedBy}
             aria-required={required || undefined}
+            aria-invalid={invalid || undefined}
             onChange={event => onChange(event.target.value)}
+            onBlur={onBlur}
             className={`${FIELD_INPUT_CLASS} ${mono ? 'font-mono' : ''}`}
           />
         ) : (
@@ -64,7 +77,9 @@ export function TextField({ label, value, onChange, hint, required, rows, placeh
             placeholder={placeholder}
             aria-describedby={describedBy}
             aria-required={required || undefined}
+            aria-invalid={invalid || undefined}
             onChange={event => onChange(event.target.value)}
+            onBlur={onBlur}
             className={FIELD_INPUT_CLASS}
           />
         )

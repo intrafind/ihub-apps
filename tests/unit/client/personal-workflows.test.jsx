@@ -32,6 +32,17 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 
+jest.mock('../../../client/src/api', () => ({
+  __esModule: true,
+  fetchUserWorkflow: jest.fn(),
+  createUserWorkflow: jest.fn(),
+  updateUserWorkflow: jest.fn()
+}));
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  __esModule: true,
+  useAnnounce: () => () => {}
+}));
+
 const t = mockTranslation.t;
 
 function card(overrides = {}) {
@@ -137,5 +148,36 @@ describe('userWorkflowErrorMessage', () => {
     expect(userWorkflowErrorMessage(withCode('REVISION_CONFLICT'), t)).toMatch(/changed this/);
     expect(userWorkflowErrorMessage(withCode('QUOTA_USER_WORKFLOWS'), t)).toMatch(/maximum/);
     expect(userWorkflowErrorMessage(withCode('USER_WORKFLOW_FORBIDDEN', 'Nope'), t)).toBe('Nope');
+  });
+});
+
+describe('UserWorkflowEditorPage for someone who may only run it', () => {
+  it('shows the steps as an outline, with nothing to change and no save bar', async () => {
+    const { createMemoryRouter, RouterProvider } = jest.requireActual('react-router-dom');
+    const api = jest.requireMock('../../../client/src/api');
+    api.fetchUserWorkflow.mockResolvedValue({
+      id: 'uwf_1',
+      permissions: { canView: true, canRun: true, canEdit: false },
+      workflow: {
+        name: { en: 'Contract review' },
+        steps: [
+          { id: 'start', kind: 'start' },
+          { id: 'summary', kind: 'agent-step', instructions: 'Summarise.' }
+        ]
+      }
+    });
+    const { default: Page } =
+      await import('../../../client/src/features/workflows/pages/UserWorkflowEditorPage');
+    const router = createMemoryRouter(
+      [{ path: '/workflows/mine/:workflowId', element: <Page /> }],
+      {
+        initialEntries: ['/workflows/mine/uwf_1']
+      }
+    );
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByTestId('user-workflow-outline')).toBeInTheDocument();
+    expect(screen.getByTestId('outline-step-summary')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /remove|add step|save/i })).not.toBeInTheDocument();
   });
 });
