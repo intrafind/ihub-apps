@@ -306,6 +306,21 @@ function useWorkflowExecution(executionId, options = {}) {
     };
   }, [shouldStream, connectSSE, disconnect]);
 
+  // A paused run without a known question: the question's frame arrived while
+  // a state request was in flight, and that request's older answer replaced
+  // it. The server's state holds the question, so ask once more per pause.
+  const missingQuestion = !!state && state.status === 'paused' && !state.pendingCheckpoint;
+  const refetchedForPauseRef = useRef(false);
+  useEffect(() => {
+    if (!missingQuestion) {
+      refetchedForPauseRef.current = false;
+      return;
+    }
+    if (loading || refetchedForPauseRef.current) return;
+    refetchedForPauseRef.current = true;
+    fetchState();
+  }, [missingQuestion, loading, fetchState]);
+
   return {
     state,
     loading,
