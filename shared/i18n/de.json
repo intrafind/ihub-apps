@@ -11552,7 +11552,18 @@
     "startError": "Der Workflow konnte nicht gestartet werden",
     "noDescription": "Keine Beschreibung vorhanden.",
     "card": {
-      "edit": "Workflow bearbeiten"
+      "edit": "Workflow bearbeiten",
+      "needs": "Braucht: {{inputs}}"
+    },
+    "list": {
+      "search": "Workflows durchsuchen",
+      "searchPlaceholder": "Workflows durchsuchen",
+      "favorites": "Favoriten",
+      "recent": "Zuletzt verwendet",
+      "all": "Alle Workflows",
+      "matches_one": "{{count}} Workflow gefunden",
+      "matches": "{{count}} Workflows gefunden",
+      "noMatches": "Kein Workflow passt zu Ihrer Suche."
     },
     "start": "Workflow starten",
     "filter": {
@@ -11709,6 +11720,7 @@
       "settings": "Workflow",
       "steps": "Schritte",
       "intro": "Die Schritte laufen von oben nach unten. Öffnen Sie einen Schritt, um ihn zu ändern.",
+      "noResult": "Dieser Workflow liefert noch kein Ergebnis. Fügen Sie am Ende einen Schritt „{{step}}“ hinzu, damit ein Lauf etwas zeigen und aufbewahren kann.",
       "addStep": "Schritt hinzufügen",
       "addInside": "Schritt in „{{step}}“ hinzufügen",
       "forEachBody": "Für jeden Eintrag ausführen:",

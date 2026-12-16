@@ -1211,7 +1211,7 @@ therefore shows what the live one showed, in the same components.
   pages read by the page reader included, as it can reach intranet hosts on the
   SSL whitelist.
 - **The workflow result links its execution.** A finished workflow in the chat
-  links to `/workflows/executions/:id`, which keeps every step and its output.
+  links to `/workflows/runs/:id`, which keeps every step and its output.
   In the other direction, a chat-launched execution records its chat on its
   ledger run (`refs.chatId`, `refs.appId`), so **My Executions** and the
   execution page link back to the chat.

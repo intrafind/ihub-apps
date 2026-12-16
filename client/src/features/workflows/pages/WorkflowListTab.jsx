@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../shared/contexts/AuthContext';
@@ -9,12 +9,26 @@ import { useWorkflowList } from '../hooks';
 import { WorkflowCard, StartWorkflowModal } from '../components';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import Icon from '../../../shared/components/Icon';
+import useFavorites from '../../../shared/hooks/useFavorites';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import {
+  FAVORITE_WORKFLOWS_KEY,
+  getRecentWorkflowIds,
+  recordWorkflowUsage,
+  subscribeRecentWorkflows,
+  workflowGroups
+} from '../utils/workflowCatalog';
+
+/** From this many workflows on, the tab offers a search. */
+const SEARCH_FROM = 4;
 
 /**
  * Tab content showing available workflow definitions that the user can start.
  */
 function WorkflowListTab() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
+  const announce = useAnnounce();
   const navigate = useNavigate();
   const { user } = useAuth();
   const isAdmin = user?.permissions?.adminAccess === true;
@@ -22,6 +36,30 @@ function WorkflowListTab() {
 
   const [selectedWorkflow, setSelectedWorkflow] = useState(null);
   const [showStartModal, setShowStartModal] = useState(false);
+  const [query, setQuery] = useState('');
+  const { favorites, isFavorite, toggleFavorite } = useFavorites(FAVORITE_WORKFLOWS_KEY);
+  const [recentIds, setRecentIds] = useState(() => getRecentWorkflowIds());
+
+  useEffect(() => subscribeRecentWorkflows(() => setRecentIds(getRecentWorkflowIds())), []);
+
+  const groups = useMemo(
+    () => workflowGroups(workflows, { favorites, recentIds, query, language }),
+    [workflows, favorites, recentIds, query, language]
+  );
+  const matchCount = query.trim() ? groups[0]?.workflows.length || 0 : null;
+
+  // Say how many workflows match once the typing settles.
+  useEffect(() => {
+    if (matchCount === null) return undefined;
+    const timer = setTimeout(() => {
+      announce(
+        t('workflows.list.matches', '{{count}} workflows found', {
+          count: matchCount
+        })
+      );
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [matchCount, announce, t]);
 
   const handleStartClick = workflow => {
     setSelectedWorkflow(workflow);
@@ -38,6 +76,7 @@ function WorkflowListTab() {
   };
 
   const handleWorkflowStarted = executionData => {
+    if (selectedWorkflow) recordWorkflowUsage(selectedWorkflow.id);
     setShowStartModal(false);
     setSelectedWorkflow(null);
     // Navigate to the execution page
@@ -103,16 +142,64 @@ function WorkflowListTab() {
 
   return (
     <>
-      <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-        {workflows.map(workflow => (
-          <WorkflowCard
-            key={workflow.id}
-            workflow={workflow}
-            onStart={handleStartClick}
-            onEdit={isAdmin ? handleEditClick : undefined}
+      {workflows.length >= SEARCH_FROM && (
+        <div className="relative mb-6 w-full sm:max-w-md">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">
+            <Icon name="search" size="sm" aria-hidden="true" />
+          </span>
+          <input
+            type="search"
+            value={query}
+            onChange={event => setQuery(event.target.value)}
+            placeholder={t('workflows.list.searchPlaceholder', 'Search workflows')}
+            aria-label={t('workflows.list.search', 'Search workflows')}
+            className="block w-full rounded-xl border border-line-control bg-surface py-2.5 pl-10 pr-3 text-sm text-fg placeholder:text-fg-muted focus:outline-hidden focus:ring-2 focus:ring-focus"
+            autoComplete="off"
+            data-testid="workflows-search"
           />
-        ))}
-      </div>
+        </div>
+      )}
+
+      {groups.map(group => (
+        <section
+          key={group.id}
+          aria-labelledby={`workflows-group-${group.id}`}
+          className="mb-8 last:mb-0"
+          data-testid={`workflows-group-${group.id}`}
+        >
+          <h2
+            id={`workflows-group-${group.id}`}
+            className="mb-3 text-sm font-semibold text-fg-muted"
+          >
+            {group.id === 'favorites' && t('workflows.list.favorites', 'Favorites')}
+            {group.id === 'recent' && t('workflows.list.recent', 'Recently used')}
+            {group.id === 'all' && t('workflows.list.all', 'All workflows')}
+            {group.id === 'matches' &&
+              t('workflows.list.matches', '{{count}} workflows found', {
+                count: group.workflows.length
+              })}
+          </h2>
+          {group.workflows.length > 0 ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {group.workflows.map(workflow => (
+                <li key={workflow.id}>
+                  <WorkflowCard
+                    workflow={workflow}
+                    onStart={handleStartClick}
+                    onEdit={isAdmin ? handleEditClick : undefined}
+                    isFavorite={isFavorite(workflow.id)}
+                    onToggleFavorite={(_event, id) => toggleFavorite(id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-fg-muted">
+              {t('workflows.list.noMatches', 'No workflow matches your search.')}
+            </p>
+          )}
+        </section>
+      ))}
 
       <StartWorkflowModal
         workflow={selectedWorkflow}

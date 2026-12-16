@@ -100,13 +100,16 @@ defineWalkthrough({
     await page.goto('/workflows');
     const de = look.language === 'de';
     const title = de ? WORKFLOW.name.de : WORKFLOW.name.en;
+    const cardName = title;
+    // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByRole('heading', { name: title, exact: true })
-      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+      .getByTestId('workflows-group-all')
+      .getByTestId('workflow-card')
+      .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await d.step(1, 'Start the workflow with a list');
-    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    await d.click(card.getByRole('button', { name: cardName, exact: true }));
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await d.type(
