@@ -75,6 +75,8 @@ import {
   itemsOf,
   loopOutputOf,
   recoverLoopEntry,
+  restartLoopEntry,
+  unknownItemSteps,
   rerunLoopEntry
 } from './forEach.js';
 import { STEP_STATUS, stepTitleOf } from './plan.js';
@@ -842,6 +844,10 @@ export class WorkflowEngineV2 {
         for (const [id, entry] of Object.entries(steps)) {
           if (entry?.status === STEP_STATUS.COMPLETED || entry?.status === STEP_STATUS.SKIPPED) {
             out[id] = entry;
+          } else if (entry?.items) {
+            // A For each keeps its finished items: they are never run again.
+            out[id] = restartLoopEntry(entry);
+            restartable = true;
           } else {
             out[id] = {
               status: STEP_STATUS.PENDING,
@@ -1488,6 +1494,28 @@ export class WorkflowEngineV2 {
       return STEP_STATUS.FAILED;
     }
     const previous = ctx.steps?.[step.id] || {};
+    // "Run again" resets one body step whose outcome was unknown. Another one
+    // still unknown stops the loop again: only its owner may repeat it.
+    const stillUnknown = unknownItemSteps(previous, step.id);
+    if (stillUnknown.length > 0) {
+      const kinds = new Map(body.map(bodyStep => [bodyStep.id, bodyStep]));
+      await this._saveSteps(
+        ctx,
+        { ...ctx.steps, [step.id]: { ...previous, status: STEP_STATUS.UNKNOWN } },
+        { currentNodes: [] }
+      );
+      await this._needsAttention(
+        ctx,
+        await this.stateManager.get(executionId),
+        stillUnknown.map(need => ({
+          kind: 'unknown_outcome',
+          callId: need.callId,
+          toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: 'unknown' }),
+          action: step.id
+        }))
+      );
+      return 'stopped';
+    }
     const startedAt = previous.startedAt || new Date().toISOString();
     const entries = structuredClone(previous.items || {});
     const loop = { step, body, listing, entries, scope, title, language };

@@ -259,6 +259,49 @@ export function recoverLoopEntry(entry, body, isReadOnly, loopId) {
 }
 
 /**
+ * The body steps of a For each whose outcome is still unknown. "Run again"
+ * resets one of them; while another is left, the loop does not go on, so no
+ * second write runs again without its owner's choice.
+ * @param {Object} entry - The For each's step entry.
+ * @param {string} loopId
+ * @returns {Array<{index: number, stepId: string, callId: string}>}
+ */
+export function unknownItemSteps(entry, loopId) {
+  const out = [];
+  for (const [key, item] of Object.entries(entry?.items || {})) {
+    for (const [id, stepEntry] of Object.entries(item?.steps || {})) {
+      if (stepEntry?.status !== STEP_STATUS.UNKNOWN) continue;
+      const attempt = stepEntry.attempt || 1;
+      out.push({
+        index: Number(key),
+        stepId: id,
+        callId: stepEntry.callId || itemCallIdOf(loopId, Number(key), id, attempt)
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The For each entry kept when a failed or ended run is restarted: the items
+ * that finished stay, so they never run again; the others start over.
+ * @param {Object} entry
+ * @returns {Object} The entry, pending, with only its finished items.
+ */
+export function restartLoopEntry(entry) {
+  const items = {};
+  for (const [key, item] of Object.entries(entry?.items || {})) {
+    if (item?.status === ITEM_STATUS.COMPLETED) items[key] = item;
+  }
+  return {
+    status: STEP_STATUS.PENDING,
+    ...(entry?.attempt ? { attempt: entry.attempt } : {}),
+    ...(entry?.startedAt ? { startedAt: entry.startedAt } : {}),
+    items
+  };
+}
+
+/**
  * The For each entry when "Run again" was chosen for the body step of one of
  * its items: that step runs again with a new attempt, the rest stays.
  *
