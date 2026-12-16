@@ -407,3 +407,33 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
   }));
 }
+
+/** Sections a content admin (contentAdmin, no adminAccess) sees */
+const CONTENT_ADMIN_SECTIONS = new Set(['overview', 'aiWorkspace']);
+/** Items of the AI workspace a content admin sees: the content they manage */
+const CONTENT_ADMIN_ITEMS = new Set([
+  'apps',
+  'prompts',
+  'skills',
+  'projects',
+  'workflows',
+  'marketplace'
+]);
+
+/**
+ * The sidebar of a content admin: the overview and the content pages of the AI
+ * workspace (apps, prompts, skills, projects, workflows, marketplace). Models
+ * and every other section stay with full admins; the server refuses them too.
+ *
+ * @param {Array<object>} sections - The sections of {@link getAdminNavSections}
+ * @returns {Array<object>} The sections a content admin sees
+ */
+export function contentAdminNavSections(sections) {
+  return sections
+    .filter(s => CONTENT_ADMIN_SECTIONS.has(s.id))
+    .map(s =>
+      s.id === 'aiWorkspace'
+        ? { ...s, items: s.items.filter(item => CONTENT_ADMIN_ITEMS.has(item.key)) }
+        : s
+    );
+}
