@@ -519,6 +519,33 @@ describe('the new engine runs a version 2 workflow', () => {
   });
 });
 
+describe('the layout of the flow editor', () => {
+  /** Runs a workflow on fresh storage: the events it sent and the definition it kept. */
+  async function runOf(workflow) {
+    let out;
+    await withStorage(async provider => {
+      const { engine, events, definitions } = processOver(provider);
+      const started = await engine.start(workflow, { topic: 'Rivers' }, { user: USER });
+      await engine.settled(started.executionId);
+      const record = await definitions.get(started.executionId);
+      out = {
+        calls: events.map(event => [event.event, event.nodeId ?? null]),
+        hash: started.definitionHash,
+        hasLayout: 'layout' in record.definition
+      };
+    });
+    return out;
+  }
+
+  it('changes nothing a run does: the same calls, the same definition', async () => {
+    const layout = { start: { x: 0, y: 0 }, report: { x: 0, y: 120 } };
+    const plain = await runOf(TWO_STEPS);
+    const laidOut = await runOf({ ...TWO_STEPS, layout });
+    assert.deepEqual(laidOut, plain);
+    assert.equal(laidOut.hasLayout, false);
+  });
+});
+
 describe('the definition store', () => {
   it('stores one definition per execution, under its owner, by hash', async () => {
     await withStorage(async provider => {

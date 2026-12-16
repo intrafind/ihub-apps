@@ -42,7 +42,7 @@ function localText(value, language) {
 }
 
 /** The Add step button and its list of kinds. */
-function AddStepMenu({ kinds, onAdd, label, id }) {
+export function AddStepMenu({ kinds, onAdd, label, id }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const firstRef = useRef(null);
@@ -183,15 +183,27 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
   const move = (step, direction) => {
     const list = listOf(steps, step.parent ?? null);
     const position = list.indexOf(step) + 1 + direction;
-    apply(
-      moveStep(workflow, step.id, direction),
-      t('workflows.stepEditor.announce.moved', 'Moved “{{step}}” to position {{position}}', {
-        step: nameOf(step),
-        position
-      }),
-      // Keep the focus on the button pressed; at the end of the list, on the other one.
+    const result = moveStep(workflow, step.id, direction);
+    const moved = t(
+      'workflows.stepEditor.announce.moved',
+      'Moved “{{step}}” to position {{position}}',
+      { step: nameOf(step), position }
+    );
+    const byId = id => nameOf(steps.find(entry => entry.id === id) || { id });
+    const removed = result.removed
+      ? t(
+          'workflows.stepEditor.announce.connectionRemoved',
+          'This removed the connection “{{from}}” → “{{to}}” drawn in the flow view.',
+          { from: byId(result.removed.from), to: byId(result.removed.to) }
+        )
+      : null;
+    // Keep the focus on the button pressed; at the end of the list, on the other one.
+    const applied = apply(
+      result,
+      removed ? `${moved}. ${removed}` : moved,
       `${direction < 0 ? 'up' : 'down'}-${step.id}`
     );
+    if (applied && removed) setRefusal(removed);
   };
 
   const renderRow = (step, number, list) => {

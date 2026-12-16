@@ -337,6 +337,27 @@ export const SCHEMA_STEP_KINDS = Object.freeze([...STEP_KINDS]);
 /** The named results of a workflow: each bound to a step output. */
 export const resultsSchemaV2 = z.record(nameSchema, referenceSchema);
 
+/** How far from the origin the flow editor may place a step, in canvas units. */
+const LAYOUT_LIMIT = 100_000;
+
+/**
+ * Where the flow editor draws each step: `{ <stepId>: { x, y } }`. Read by the
+ * editor only; the engine, the plan and the run's definition leave it out.
+ */
+export const layoutSchemaV2 = z
+  .record(
+    nameSchema,
+    z
+      .object({
+        x: z.number().finite().min(-LAYOUT_LIMIT).max(LAYOUT_LIMIT),
+        y: z.number().finite().min(-LAYOUT_LIMIT).max(LAYOUT_LIMIT)
+      })
+      .strict()
+  )
+  .refine(layout => Object.keys(layout).length <= MAX_STEPS, {
+    message: `A layout places at most ${MAX_STEPS} steps`
+  });
+
 /** The fields of a step that hold a plain reference. */
 const REFERENCE_FIELDS = ['documents', 'content', 'items', 'collect', 'target'];
 

@@ -11717,7 +11717,8 @@
         "added": "Added “{{step}}”",
         "moved": "Moved “{{step}}” to position {{position}}",
         "duplicated": "Copied “{{step}}”",
-        "removed": "Removed “{{step}}”"
+        "removed": "Removed “{{step}}”",
+        "connectionRemoved": "This removed the connection “{{from}}” → “{{to}}” drawn in the flow view."
       },
       "refusals": {
         "kindNotHere": "A {{kind}} step cannot be added here",
@@ -11873,6 +11874,35 @@
         "off": "None",
         "normal": "Normal",
         "extensive": "Extensive"
+      }
+    },
+    "flowEditor": {
+      "viewSwitch": "Show the steps as",
+      "viewList": "List",
+      "viewFlow": "Flow",
+      "intro": "Each box is a step; an arrow means the lower step runs after the upper one. Select a step to change it and the steps it runs after. A dashed arrow means the step uses that result.",
+      "canvas": "Steps of the workflow as a flow",
+      "missing": "Needs attention",
+      "armTrue": "Yes",
+      "armFalse": "No",
+      "runsAfter": "Runs after",
+      "runsAfterNone": "Only Start comes before this step.",
+      "usesResult": "(uses its result)",
+      "connection": "“{{to}}” runs after “{{from}}”",
+      "announce": {
+        "connected": "“{{to}}” now runs after “{{from}}”",
+        "disconnected": "“{{to}}” no longer waits for “{{from}}”"
+      },
+      "refusals": {
+        "cannotConnect": "These steps cannot be connected",
+        "startFirst": "Nothing runs before Start",
+        "afterStart": "Every step already runs after Start",
+        "sameFrame": "A step inside a For each connects only to steps of the same For each",
+        "circle": "“{{step}}” already runs after “{{other}}”",
+        "startStays": "Every step runs after Start",
+        "cannotDisconnect": "This connection cannot be removed",
+        "readStays": "“{{step}}” uses the result of “{{other}}”. Change that in its form.",
+        "armStays": "Change the arms of “{{other}}” in its form."
       }
     }
   },
