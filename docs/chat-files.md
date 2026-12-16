@@ -201,12 +201,20 @@ project items use. The server downloads the file with the user's stored credenti
 
 ```json
 { "appId": "offer-writer", "source": { "kind": "chat-artifact", "ref": { "chatId": "…", "artifactId": "…" } } }
+{ "appId": "offer-writer", "source": { "kind": "chat-answer", "ref": { "chatId": "…", "messageId": "…" } } }
 { "appId": "offer-writer", "source": { "kind": "project-item", "ref": { "projectId": "prj_…", "itemId": "…" } } }
 ```
 
 - `chat-artifact` copies a file the assistant generated in a chat you may read (your own, a chat of
   a project you are a member of). For a chat or file shared with you, use
   `{ "shareId", "artifactId" }`; only a file the share names can be copied.
+- `chat-answer` copies an answer of a chat you may read as a Markdown file. `messageId` is the
+  answer's stored id, or the exchange id your client sent with its question. For a chat shared with
+  you, use `{ "shareId", "messageId" }`. The file starts with a front matter block that names its
+  origin (`source`, `app`, `chat`, `answered`, `model`, `question`) and is named after the chat. The
+  stored file keeps the same origin under `meta.answer`, and a message's attachment descriptor keeps
+  `answer` (app, chat title and time, not the question). A question, an error or an empty answer is
+  `SOURCE_GONE` (404).
 - `project-item` copies a project document of a project you may use: its original when the project
   kept one, else its text as a Markdown file. A document marked _Not for AI_ and a link item are
   refused.

@@ -170,9 +170,13 @@ Hover a message to see its actions:
 
 - Your messages: **Edit** (change and resend), **Resend**, **Delete**, **Save as prompt** and
   **Schedule this…** (turn the message into a [scheduled task](#scheduled-tasks)).
-- Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
+- Answers: **Copy** (as text, Markdown or HTML), **Download**, **Use in app…**, **Open in Canvas** (edit a long text
   together with the model), **Read aloud** when your administrator enabled it, and a star rating
   with an optional comment for feedback.
+  - **Use in app…** hands the answer to another app. Pick the app: its new chat starts with the
+    answer attached as a Markdown file. Under the file name you see where it comes from: the app,
+    the chat and the time of the answer. The file repeats this at its top, so the other app's
+    model knows it too. Nothing is sent until you write your message.
 - Code blocks in an answer: **Copy** copies the code, **Download** saves it as a file. The file
   takes the name the block gives (` ```js title="src/index.js" ` or ` ```python:app/main.py `
   saves `index.js` or `main.py`), otherwise `code.<extension>` by its language.

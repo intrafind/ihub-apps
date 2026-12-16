@@ -50,11 +50,12 @@ export const FILE_SOURCE_KINDS = Object.freeze([
 
 /**
  * Files copied from inside iHub ("Use in app"): a generated file of a chat the
- * user may read (`{ chatId | shareId, artifactId }`), or a project document
+ * user may read (`{ chatId | shareId, artifactId }`), an answer of such a chat
+ * as a Markdown file (`{ chatId | shareId, messageId }`), or a project document
  * (`{ projectId, itemId }`). A copy, never a link: the chat file stays when
  * the source chat, share or document goes, and it is never refreshed.
  */
-export const COPY_SOURCE_KINDS = Object.freeze(['chat-artifact', 'project-item']);
+export const COPY_SOURCE_KINDS = Object.freeze(['chat-artifact', 'chat-answer', 'project-item']);
 
 const STATUS_BY_SOURCE_CODE = {
   SOURCE_FORBIDDEN: 403,
@@ -199,7 +200,8 @@ async function fetchIfinderDocument({ ref, user, maxBytes }) {
  * Read a file from inside iHub for a copy into a chat: a chat artifact or a
  * project document, with the user's own access to it.
  *
- * @returns {Promise<{bytes: Buffer, contentType: string, name: string, lastModified: string|null, ref: Object}>}
+ * @returns {Promise<{bytes: Buffer, contentType: string, name: string, lastModified: string|null,
+ *   ref: Object, meta?: Object}>} `meta`: what the stored file shows about its origin (an answer's).
  */
 async function fetchCopySource({ kind, ref, user, maxBytes }) {
   if (!user?.id || user.id === 'anonymous') {
@@ -221,6 +223,18 @@ async function fetchCopySource({ kind, ref, user, maxBytes }) {
           artifact.from.type === 'share'
             ? { shareId: artifact.from.shareId, artifactId: artifact.from.artifactId }
             : { chatId: artifact.from.chatId, artifactId: artifact.from.artifactId }
+      };
+    } else if (kind === 'chat-answer') {
+      const { readChatAnswer } = await import('../chat/chatAnswerAccess.js');
+      const answer = await readChatAnswer(ref, user);
+      file = {
+        bytes: answer.bytes,
+        contentType: answer.mimeType,
+        name: answer.name,
+        lastModified: null,
+        ref: answer.from,
+        // Where the answer comes from, for the chat that receives it to show.
+        meta: { answer: answer.origin }
       };
     } else {
       const { readProjectItemFile } = await import('../projects/projectItemFile.js');
@@ -248,7 +262,8 @@ async function fetchCopySource({ kind, ref, user, maxBytes }) {
     contentType: file.contentType || 'application/octet-stream',
     name: file.name || 'document',
     lastModified: file.lastModified || null,
-    ref: file.ref
+    ref: file.ref,
+    ...(file.meta ? { meta: file.meta } : {})
   };
 }
 
@@ -387,6 +402,7 @@ export async function ingestFromSource({
     mimeType: fetched.contentType,
     buffer: fetched.bytes,
     origin: 'connector',
+    ...(fetched.meta ? { meta: fetched.meta } : {}),
     // Only a task keeps its files fresh; a chat file is a snapshot.
     source: {
       kind: source.kind,
