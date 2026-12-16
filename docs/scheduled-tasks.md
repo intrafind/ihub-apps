@@ -619,6 +619,12 @@ that read content from outside starts a run whose external writes wait for the u
 | `maxLatenessMinutes` | 60      | How late a follow-up may still start, for example after a restart. Later, it is cancelled. |
 | `maxPromptLength`    | 2000    | Characters of a follow-up's prompt                                     |
 
+In the chat, a chip above the message field shows each follow-up that waits, with its time, its
+prompt and, for the chat's owner, **×** to cancel it (`GET /api/chats/{chatId}/events` offers
+`actions: ['cancel']` to the owner). The answer of a follow-up starts with a line that says when the
+user asked for it. **Activity → Scheduled** lists the waiting follow-ups and the next run of each
+active task within 24 hours (`GET /api/upcoming-runs`, with the feature `activity`).
+
 A run sends at most one notice, and a user has at most 20 unseen notices. A notice shows once, as a
 message at the edge of the screen, and is then seen.
 

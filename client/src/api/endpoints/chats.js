@@ -237,6 +237,46 @@ export const keepChat = async chatId => {
 };
 
 /**
+ * The follow-ups of a chat that wait for their time (`GET /api/chats/:chatId/events`,
+ * pending, type `followup`), oldest first.
+ *
+ * @param {string} chatId - Chat id.
+ * @returns {Promise<Array<{id: string, dueAt: string, text: string, cancelOn: string[],
+ *   actions: string[]}>>} the follow-ups
+ */
+export const fetchChatFollowUps = async chatId => {
+  if (!chatId) throw new Error('Missing required parameters');
+  const body = await handleApiResponse(
+    () => apiClient.get(`/chats/${encodeURIComponent(chatId)}/events?state=pending&limit=200`),
+    null,
+    null,
+    false
+  );
+  return (Array.isArray(body?.items) ? body.items : []).filter(item => item.type === 'followup');
+};
+
+/**
+ * Cancel a follow-up of a chat (`DELETE /api/chats/:chatId/events/:eventId`).
+ * Answers 409 `FOLLOWUP_NOT_PENDING` once it started.
+ *
+ * @param {string} chatId - Chat id.
+ * @param {string} eventId - The follow-up's id.
+ * @returns {Promise<void>}
+ */
+export const cancelChatFollowUp = async (chatId, eventId) => {
+  if (!chatId || !eventId) throw new Error('Missing required parameters');
+  await handleApiResponse(
+    () =>
+      apiClient.delete(
+        `/chats/${encodeURIComponent(chatId)}/events/${encodeURIComponent(eventId)}`
+      ),
+    null,
+    null,
+    false
+  );
+};
+
+/**
  * The files uploaded to a chat (`/api/chats/:chatId/files`): the composer's
  * pre-upload, the Files drawer's list, preview, original download and delete.
  * See `api/utils/fileApi.js` for the calls.

@@ -108,6 +108,7 @@ describe('notify_user', () => {
     assert.equal(entry.event.taint, true);
     assert.deepEqual(entry.event.payload, { text: 'Done.', appId: 'helper' });
     const view = eventView(entry);
+    assert.equal(view.actions, undefined, 'a notice offers nothing');
     assert.equal(view.type, 'notice');
     assert.equal(view.text, 'Done.');
     assert.equal(view.runId, run.runId);

@@ -650,8 +650,9 @@ export default function registerChatRoutes(app, deps = {}) {
    *     summary: List the events that wait for a chat
    *     description: >-
    *       The events of the chat, oldest first: the messages its owner sent into a running
-   *       answer. They are stored, so a restart of the server does not lose them.
-   *       Authorized like the chat itself.
+   *       answer, the follow-ups the chat scheduled and the notices it sent. They are stored,
+   *       so a restart of the server does not lose them. Authorized like the chat itself; a
+   *       waiting follow-up offers `actions: ['cancel']` to the chat's owner only.
    *     tags:
    *       - Chats
    *     parameters:
@@ -689,7 +690,14 @@ export default function registerChatRoutes(app, deps = {}) {
     if (!access) throw notFound('Chat');
     const state = typeof req.query.state === 'string' ? req.query.state : undefined;
     const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
-    res.json(await eventsOfChat(chatId, { state, limit, cursor: req.query.cursor }));
+    res.json(
+      await eventsOfChat(chatId, {
+        state,
+        limit,
+        cursor: req.query.cursor,
+        owner: access.nonOwner !== true
+      })
+    );
   });
 
   /**

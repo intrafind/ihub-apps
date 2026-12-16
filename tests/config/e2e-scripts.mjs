@@ -215,6 +215,19 @@ export const E2E_SCRIPTS = {
     say('E2E script followup-soon: scheduled'),
     say('E2E script followup-soon: woken')
   ],
+  // tests/walkthrough/follow-ups.walkthrough.js: the answer schedules a
+  // follow-up for tomorrow morning, which the journey shows and cancels.
+  'followup-later': [
+    callTools({
+      name: 'schedule_followup',
+      args: {
+        at: 'tomorrow 09:00',
+        prompt: 'Check whether ticket IT-4711 was closed and tell the user what changed.',
+        cancelOn: ['user_message']
+      }
+    }),
+    say('I will look at ticket IT-4711 again tomorrow at 9:00.')
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',
