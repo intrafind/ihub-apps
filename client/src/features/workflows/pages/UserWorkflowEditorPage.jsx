@@ -16,6 +16,7 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import AdminSaveBar from '../../admin/components/AdminSaveBar';
 import UnsavedChangesDialog from '../../admin/components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
+import WorkflowOutline from '../components/WorkflowOutline';
 import StepListEditor from '../editor/steps/StepListEditor';
 import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
 import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
@@ -181,20 +182,31 @@ function PersonalWorkflowEditor({ workflowId }) {
                   'You can run this workflow and look at its steps. Make a copy to change them.'
                 )}
           </p>
-          <StepListEditor
-            key={editorKey}
-            workflow={edited}
-            onChange={canEdit ? setDraft : () => {}}
-            problems={problems}
-            simple
-            onDescribe={
-              canEdit
-                ? text =>
-                    draftUserWorkflowSteps({ text, workflow: edited, language: i18n.language })
-                : null
-            }
-            describeError={error => userWorkflowErrorMessage(error, t)}
-          />
+          {canEdit ? (
+            <StepListEditor
+              key={editorKey}
+              workflow={edited}
+              onChange={setDraft}
+              problems={problems}
+              simple
+              onDescribe={text =>
+                draftUserWorkflowSteps({ text, workflow: edited, language: i18n.language })
+              }
+              describeError={error => userWorkflowErrorMessage(error, t)}
+            />
+          ) : (
+            // Someone who may only run it sees the steps, with nothing to change.
+            <section
+              aria-labelledby="user-workflow-steps-heading"
+              className="rounded-lg border border-line bg-surface p-4"
+              data-testid="user-workflow-outline"
+            >
+              <h2 id="user-workflow-steps-heading" className="mb-2 text-sm font-semibold text-fg">
+                {t('workflows.personal.editor.stepsHeading', 'Steps')}
+              </h2>
+              <WorkflowOutline workflow={edited} headingId="user-workflow-steps-heading" />
+            </section>
+          )}
         </div>
       </div>
       {canEdit && (

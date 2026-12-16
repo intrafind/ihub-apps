@@ -38,6 +38,9 @@ export function questionIdOf(executionId, { stepId, loopId = null, index = null,
   return `int-wfq-${crypto.createHash('sha256').update(key).digest('hex').slice(0, 40)}`;
 }
 
+/** How often one step of one item and round asks before the ids repeat. */
+const MAX_ASKS_PER_STEP = 50;
+
 /**
  * Whether an interaction is the question of a step of this engine.
  *
@@ -155,9 +158,18 @@ export function checkpointOfQuestion(interaction) {
  * @returns {Promise<Object>} The interaction.
  */
 export async function raiseQuestion({ interactions, ledger, executionId, at, title, prompt }) {
-  const id = questionIdOf(executionId, at);
-  const existing = await interactions.get(id);
-  if (existing) return existing;
+  // The question a step raised before (a restart while it waited) is asked
+  // again only while it is open. One that was answered, cancelled with its
+  // run or expired is settled: the step asks anew, under the next id.
+  const base = questionIdOf(executionId, at);
+  let id = base;
+  for (let n = 2; ; n += 1) {
+    const existing = await interactions.get(id);
+    if (!existing) break;
+    if (existing.status === 'pending') return existing;
+    if (n > MAX_ASKS_PER_STEP) break;
+    id = `${base}-${n}`;
+  }
   const meta = ledger?.getRunMeta?.(executionId) || null;
   return interactions.raise({
     id,
@@ -183,19 +195,25 @@ export async function raiseQuestion({ interactions, ledger, executionId, at, tit
 }
 
 /**
- * How long an answer waits for the execution to be written paused: a step
+ * How long an answer waits for the execution to be written paused. A step
  * raises its question just before the pause is written, so an answer that
- * comes at once can find the execution still running.
+ * comes at once can find the execution still running. Inside a For each, the
+ * other items go on running after an item asks, for minutes or hours: the
+ * answer waits for the For each to pause, then continues it. The interaction
+ * service drops a settled question after a minute, so the For each cannot
+ * be relied on to find the answer there itself.
  */
-export const PAUSE_SETTLE_MS = 1500;
+export const PAUSE_SETTLE_MS = 6 * 60 * 60 * 1000;
 const PAUSE_SETTLE_INTERVAL_MS = 50;
+const PAUSE_SETTLE_MAX_INTERVAL_MS = 2000;
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
  * Continue the execution an answered question belongs to, once it is paused.
- * An execution that keeps running (the other items of its For each) takes
- * the answer itself before it pauses (`engine.js#_runForEach`).
+ * An execution that keeps running (the other items of its For each) may take
+ * the answer itself before it pauses (`engine.js#_runForEach`); otherwise the
+ * answer continues it as soon as it pauses.
  *
  * @param {Object} engine - The new engine (`getState`, `resume`).
  * @param {Object} interaction - The answered interaction.
@@ -207,8 +225,10 @@ export async function continueWithAnswer(engine, interaction, { settleMs = PAUSE
   const { executionId, workflowStep: at } = interaction.source;
   const deadline = Date.now() + settleMs;
   let state = await engine.getState(executionId);
+  let interval = PAUSE_SETTLE_INTERVAL_MS;
   while (state?.status === 'running' && Date.now() < deadline) {
-    await sleep(PAUSE_SETTLE_INTERVAL_MS);
+    await sleep(Math.min(interval, Math.max(0, deadline - Date.now())));
+    interval = Math.min(interval * 2, PAUSE_SETTLE_MAX_INTERVAL_MS);
     state = await engine.getState(executionId);
   }
   if (state?.status !== 'paused') return;

@@ -148,6 +148,20 @@ describe('the result card', () => {
     expect(screen.getByTestId('download-menu').textContent).toContain(`> ${note}`);
   });
 
+  it('renders a Markdown result without the script or handlers a model may have written', () => {
+    const entries = runResultsOf({
+      engine: 'v2',
+      results: {
+        report:
+          '# Report\n\n<img src="x" onerror="window.__pwned = 1">\n\n<script>window.__pwned = 2</script>\n\n**Done**'
+      }
+    });
+    const { container } = render(<RunResult entries={entries} fileBase="wf-1" />);
+    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('[onerror]')).toBeNull();
+  });
+
   it('shows files alone when the run wrote no main text', () => {
     const entries = runResultsOf({ engine: 'v2', results: { notes: V2_RUN.results.notes } });
     render(<RunResult entries={entries} fileBase="wf-1" />);

@@ -39,7 +39,10 @@ const { isUserWorkflowId } = await import('../services/userWorkflows/UserWorkflo
 const { deniedCapabilities, structuralProblems } =
   await import('../services/userWorkflows/userWorkflowCapabilities.js');
 const { userWorkflowSettings } = await import('../services/userWorkflows/userWorkflowSettings.js');
-const { default: registerUserWorkflowRoutes } = await import('../routes/userWorkflowRoutes.js');
+const { default: registerUserWorkflowRoutes, assertPersonalRestartAllowed } =
+  await import('../routes/userWorkflowRoutes.js');
+const { getUserWorkflowRepository } =
+  await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { flushAuditLog } = await import('../services/AuditLogService.js');
 const { getExecutionRegistry } = await import('../services/workflow/ExecutionRegistry.js');
@@ -543,6 +546,50 @@ describe('what the steps may use', () => {
     await getWorkflowEngineV2().settled?.(res.body.executionId);
     const runs = await getExecutionRegistry().getByUser(GRACE.id);
     assert.ok(runs.some(run => run.executionId === res.body.executionId));
+  });
+});
+
+describe('keeping what a run is held to current', () => {
+  it("refreshes the owner's snapshot when the owner lists their workflows", async () => {
+    const created = await create(ADA);
+    const moved = { ...ADA, groups: ['authenticated', 'engineers'] };
+    const res = await drive(route.list, { user: moved });
+    assert.equal(res.statusCode, 200);
+    const stored = await getUserWorkflowRepository().get(created.id);
+    assert.deepEqual([...stored.ownerPrincipal.groups].sort(), ['authenticated', 'engineers']);
+  });
+
+  it('refuses to start a run again once the share is taken back, or the action is no longer allowed', async () => {
+    const created = await create(CAROL, withJira());
+    await share(CAROL, created.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    const definition = (await getUserWorkflowRepository().get(created.id)).definition;
+    const req = () => ({ user: { ...GRACE, groups: [...GRACE.groups] } });
+
+    await assertPersonalRestartAllowed(req(), created.id, definition);
+
+    setSettings({ capabilities: { integrations: [] } });
+    await assert.rejects(assertPersonalRestartAllowed(req(), created.id, definition), {
+      code: 'USER_WORKFLOW_CAPABILITY_DENIED'
+    });
+    setSettings();
+
+    await share(CAROL, created.id, []);
+    await assert.rejects(assertPersonalRestartAllowed(req(), created.id, definition), {
+      code: 'USER_WORKFLOW_FORBIDDEN'
+    });
+    // A run of an admin workflow is not a personal one: nothing to check here.
+    await assertPersonalRestartAllowed(req(), 'law-consultation-ifinder', definition);
+  });
+
+  it('looks up users and groups to share with only for someone who may share', async () => {
+    const allowed = await drive(route.targets, { user: ADA, query: { q: 'gr' } });
+    assert.equal(allowed.statusCode, 200, JSON.stringify(allowed.body));
+    assert.ok(allowed.body.users.some(user => user.id === GRACE.id));
+    // Signed in, but in no group that grants sharing.
+    const dan = { id: 'user-dan', name: 'Dan', groups: ['anonymous'] };
+    const refused = await drive(route.targets, { user: dan, query: { q: 'gr' } });
+    assert.equal(refused.statusCode, 403, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'USER_WORKFLOW_FORBIDDEN');
   });
 });
 

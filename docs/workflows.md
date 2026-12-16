@@ -38,11 +38,11 @@ A workflow that has no `schemaVersion` is a **legacy workflow**. It runs as befo
 - **Admin → Workflows** shows how many legacy workflows you have and labels each one **Legacy**. **Show what uses them** lists them with:
   - where each came from: shipped with iHub, from the marketplace, or built here;
   - the old node types it uses;
-  - what starts it or points at it: its schedules and webhooks, the chat tool, and the apps that offer it as a tool or for `@` mentions.
+  - what starts it or points at it: its schedules and webhooks, the chat tool, and the apps that list it. Such an app offers it as a tool and for `@` mentions while the workflow's chat integration is on; with it off, the app lists it but cannot use it.
 - The list also names a file that cannot run at all, such as one that mixes steps with nodes, so you can fix or delete it.
 - **Admin → Workflows → View Executions** labels runs of the old engine **Legacy**.
-- At startup the server log names the legacy workflows once (`… workflow(s) use the old node types …`).
-- The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
+- At startup, while workflows are turned on, the server log names the legacy workflows once (`… workflow(s) use the old node types …`).
+- The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`: `tool` and `mention`, or `listed` when chat integration is off). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
 
 Nothing is changed or deleted for you: every legacy file keeps running until the removal. The shipped workflows that are rebuilt with steps ship as new files next to the ones they replace.
 

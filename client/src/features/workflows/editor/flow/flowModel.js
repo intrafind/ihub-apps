@@ -66,7 +66,18 @@ export function dependenciesOf(steps, step) {
   return found;
 }
 
-/** Whether `from` reaches `to` by following dependencies. */
+/** Every step of a For each body, at any depth. */
+function bodyOf(steps, id) {
+  return listOf(steps, id).flatMap(step => [
+    step,
+    ...(step.kind === 'for-each' ? bodyOf(steps, step.id) : [])
+  ]);
+}
+
+/**
+ * Whether `from` reaches `to` by following dependencies. A For each also
+ * depends on what its body depends on, as on the server (`checkStepGraph`).
+ */
 function dependsOn(steps, from, to) {
   const byId = new Map(steps.map(step => [step.id, step]));
   const seen = new Set();
@@ -76,7 +87,14 @@ function dependsOn(steps, from, to) {
     if (id === to) return true;
     if (seen.has(id) || !byId.has(id)) continue;
     seen.add(id);
-    queue.push(...dependenciesOf(steps, byId.get(id)).keys());
+    const step = byId.get(id);
+    const members = [step, ...(step.kind === 'for-each' ? bodyOf(steps, id) : [])];
+    for (const member of members) {
+      for (const dep of dependenciesOf(steps, member).keys()) {
+        // A body step's dependency counts through its step in this list.
+        queue.push(holderOf(byId, dep, step.parent ?? null) || dep);
+      }
+    }
   }
   return false;
 }
@@ -178,9 +196,10 @@ function frameSize(bodyPositions) {
 export function flowOf(workflow) {
   const steps = workflow?.steps || [];
   const positions = positionsOf(steps, workflow?.layout || {});
-  const ids = new Set(steps.map(step => step.id));
+  // A body step is drawn only inside a For each; one whose parent is none is left out.
+  const frames = new Set(steps.filter(step => step.kind === 'for-each').map(step => step.id));
   const nodes = steps
-    .filter(step => !isBody(step) || ids.has(step.parent))
+    .filter(step => !isBody(step) || frames.has(step.parent))
     .map(step => nodeOf(steps, step, positions));
   // React Flow draws a child only after its parent.
   nodes.sort((a, b) => (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0));
@@ -213,7 +232,8 @@ function positionsOf(steps, stored) {
     if (stored[step.id]) return stored[step.id];
     const parent = step.parent ?? null;
     if (!listOf(steps, parent).some(entry => stored[entry.id])) {
-      const { x, y } = auto.get(step.id);
+      // A step whose parent is no For each is not drawn; it has no place.
+      const { x, y } = auto.get(step.id) || { x: 0, y: 0 };
       return { x, y };
     }
     return below(parent);
@@ -229,6 +249,8 @@ function nodeOf(steps, step, positions) {
     type: step.kind === 'for-each' ? 'forEachFrame' : 'step',
     position: { x, y },
     data: { step },
+    // A step is removed in its panel, never by the delete key on the canvas.
+    deletable: false,
     ...(isBody(step) ? { parentId: step.parent, extent: 'parent' } : {})
   };
   if (step.kind === 'for-each') {
@@ -248,7 +270,8 @@ function edgesInto(steps, step) {
         id: `${start.id}->${step.id}`,
         source: start.id,
         target: step.id,
-        data: { kind: 'start' }
+        data: { kind: 'start' },
+        deletable: false
       }
     ];
   }
@@ -346,6 +369,24 @@ export function disconnect(workflow, source, target) {
     return after.length ? { ...rest, after } : rest;
   });
   return { workflow: withSteps(workflow, next) };
+}
+
+/**
+ * Removes several connections at once, as when a selection is deleted. The
+ * first refusal stops it, and nothing is removed.
+ *
+ * @param {Object} workflow
+ * @param {Array<{source: string, target: string}>} connections
+ * @returns {{workflow: Object}|{error: Object}}
+ */
+export function disconnectAll(workflow, connections) {
+  let next = workflow;
+  for (const { source, target } of connections) {
+    const result = disconnect(next, source, target);
+    if (result.error) return result;
+    next = result.workflow;
+  }
+  return { workflow: next };
 }
 
 /**

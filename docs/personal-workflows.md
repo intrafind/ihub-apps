@@ -44,8 +44,11 @@ You build a workflow from four kinds of steps:
 
 You never connect steps yourself. Each step sees the results of the steps above it, and under
 its text it says what it uses. A **For each result** step goes through the nearest list above
-it: the documents found, or a Start input that is a list. If you move or remove a step, the
-steps below it follow.
+it: the documents found, or a Start input that is a list. The steps inside it see one entry at
+a time, not the whole list. The steps below it see what it collected. If you move or remove a
+step, the steps below it follow.
+
+A step that was connected by hand, for example in the full step editor, keeps its connections.
 
 You can also write what should happen next under **Describe the next step**, for example
 "Summarise each document in three bullets", and select **Add these steps**. The assistant adds the

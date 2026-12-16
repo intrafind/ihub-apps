@@ -106,6 +106,19 @@ describe('chatStartData', () => {
     assert.equal(output.profile, 'searchprofile-standard');
   });
 
+  it('keeps the default of a text input when the model fills the other one itself', async () => {
+    const definition = defaultWorkflow('law-consultation-ifinder');
+    const startData = chatStartData({
+      workflow: definition,
+      input: 'Was gilt beim Krankengeld?',
+      values: { focus: 'Krankengeld, § 48 SGB V' }
+    });
+    assert.equal(startData.profile, undefined);
+    const { output } = await runStartStep({ step: startOf(definition), startData });
+    assert.equal(output.focus, 'Krankengeld, § 48 SGB V');
+    assert.equal(output.profile, 'searchprofile-standard');
+  });
+
   it('gives the upload law consultation the files of the message', async () => {
     const definition = defaultWorkflow('law-consultation-upload');
     assert.equal(takesChatFiles(definition), true);
