@@ -275,7 +275,9 @@ describe('the new engine without steps', () => {
             { id: 'start', kind: 'start' },
             { id: 'x', kind: 'code' }
           ]
-        }
+        },
+        { steps: { start: { kind: 'start' } } },
+        { steps: undefined }
       ]) {
         await assert.rejects(engine.start({ ...V2_WORKFLOW, ...extra }), {
           code: 'WORKFLOW_FORMAT_UNSUPPORTED'
