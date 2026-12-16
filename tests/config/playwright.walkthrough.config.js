@@ -25,6 +25,8 @@ import { defineConfig, devices } from '@playwright/test';
 const SERVER_PORT = Number(process.env.E2E_WALKTHROUGH_SERVER_PORT) || 3087;
 const CLIENT_PORT = Number(process.env.E2E_WALKTHROUGH_CLIENT_PORT) || 5187;
 const LLM_PORT = Number(process.env.E2E_WALKTHROUGH_LLM_PORT) || 8987;
+// An MCP App with an interactive view (tests/config/e2e-mcp-app-stub.mjs).
+const MCP_APP_PORT = Number(process.env.E2E_WALKTHROUGH_MCP_APP_PORT) || 8988;
 
 export default defineConfig({
   testDir: '../walkthrough',
@@ -69,7 +71,8 @@ export default defineConfig({
       E2E_FRESH_CONTENTS: '1',
       E2E_SERVER_PORT: String(SERVER_PORT),
       E2E_CLIENT_PORT: String(CLIENT_PORT),
-      E2E_LLM_PORT: String(LLM_PORT)
+      E2E_LLM_PORT: String(LLM_PORT),
+      E2E_MCP_APP_PORT: String(MCP_APP_PORT)
     },
     // Ready once the API answers through the client's public port (the Vite proxy).
     url: `http://localhost:${CLIENT_PORT}/api/health`,

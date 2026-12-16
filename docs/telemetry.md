@@ -655,7 +655,9 @@ iHub product counters & gauges:
 - `ihub.auth.events` - login / logout / token-validated / token-invalid /
   token-expired / token-issued / password-change counters labelled by `auth.provider`
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
-  histogram, labelled by `upload.kind` and `upload.outcome`
+  histogram, labelled by `upload.kind` and `upload.outcome`; `upload.kind: mcp_app_view`
+  counts the files MCP App views save to a chat (`accepted`, or `rejected_mime`,
+  `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`)
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
   reload counter and duration histogram, labelled by `config.file`
 - `ihub.magicprompt.usage` - magic-prompt invocation counter

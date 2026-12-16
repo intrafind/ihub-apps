@@ -12221,7 +12221,16 @@
     "unsupportedSurface": "Interactive views are not available in this window.",
     "exitFullscreen": "Exit full screen",
     "frameTitle": "Interactive view: {{name}}",
-    "readOnly": "Interactive view “{{name}}” — open the chat to use it."
+    "readOnly": "Interactive view “{{name}}” — open the chat to use it.",
+    "saveFiles": {
+      "label": "Save files from the view",
+      "question_one": "The view wants to save a file to this chat. You can then download it or use it in another app.",
+      "question_other": "The view wants to save {{count}} files to this chat. You can then download them or use them in another app.",
+      "failed": "Could not save: {{error}}",
+      "save": "Save to chat",
+      "saved": "Saved to this chat:",
+      "open": "Open {{name}}"
+    }
   },
   "shareDialog": {
     "title": "Share",

@@ -57,7 +57,13 @@ import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
 import { chatModelOf, scheduleChatTitle } from '../services/chat/chatTitles.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
-import { servedMediaType } from '../services/artifacts/artifactPolicy.js';
+import { artifactPolicy, servedMediaType } from '../services/artifacts/artifactPolicy.js';
+import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
+import { resolveMcpApp } from './mcpAppRoutes.js';
+import { recordUpload } from '../telemetry/metrics.js';
+import { userLogFields } from '../telemetry/identity.js';
+import { z } from 'zod';
+import { zSafeId } from '../validators/common.js';
 import { setUserFileContentType } from '../utils/activeContentHeaders.js';
 import { sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
@@ -119,6 +125,31 @@ import config from '../config.js';
 import logger from '../utils/logger.js';
 
 const COMPONENT = 'ChatRoutes';
+
+/**
+ * `POST /api/chats/{chatId}/artifacts`: a file an MCP App view saved. `source`
+ * names the view (the app, the tool and the call that rendered it); `content`
+ * is the item of its `ui/download-file` request, an MCP embedded resource.
+ */
+const viewFileBodySchema = z.object({
+  source: z.object({
+    type: z.literal('mcp-app'),
+    appId: zSafeId.min(1).max(128),
+    toolId: zSafeId.min(1).max(200),
+    callId: z.string().min(1).max(200)
+  }),
+  content: z.object({
+    type: z.string().min(1).max(40),
+    resource: z
+      .object({
+        uri: z.string().max(2048),
+        mimeType: z.string().max(200).optional(),
+        text: z.string().optional(),
+        blob: z.string().optional()
+      })
+      .optional()
+  })
+});
 
 /**
  * `POST /api/chats/{chatId}/messages` as a turn request (`TurnRequest` of
@@ -663,6 +694,52 @@ export default function registerChatRoutes(app, deps = {}) {
       archiveName: zipNameFor(access.chat)
     });
   });
+
+  // A file an MCP App view in this chat saved (`ui/download-file`): stored as an
+  // artifact of the answer that rendered the view. Only the chat's owner, only
+  // for a view of a tool the app still offers. Answers `201` with the
+  // descriptor and the artifact's URL.
+  app.post(
+    buildServerPath('/api/chats/:chatId/artifacts'),
+    authRequired,
+    validate({ body: viewFileBodySchema }),
+    async (req, res) => {
+      const { chatId } = req.params;
+      assertValidId(chatId, 'chat');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      const { appId, toolId, callId } = req.body.source;
+      const { tool, serverId, user } = await resolveMcpApp(req, appId, toolId);
+      const toolName = tool._mcp.originalName;
+      const descriptor = await saveViewFile({
+        repository,
+        chatId,
+        view: { callId, toolId },
+        tool: { serverId, toolName },
+        content: req.body.content,
+        policy: artifactPolicy(),
+        count: (outcome, bytes) => recordUpload('mcp_app_view', outcome, bytes)
+      });
+      // The specification asks hosts to log what a view does; ids and the
+      // type only, never the file's name or content.
+      logger.info('MCP App view saved a file', {
+        component: 'McpApps',
+        appId,
+        viaToolId: toolId,
+        serverId,
+        kind: descriptor.kind,
+        mimeType: descriptor.mimeType,
+        bytes: descriptor.bytes,
+        ...userLogFields(user.id)
+      });
+      return sendCreated(
+        res,
+        `/api/chats/${segment(chatId)}/artifacts/${segment(descriptor.id)}`,
+        descriptor
+      );
+    }
+  );
 
   app.get(
     buildServerPath('/api/chats/:chatId/artifacts/:artifactId'),

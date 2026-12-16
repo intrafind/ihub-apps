@@ -545,6 +545,19 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/chats/:chatId/artifacts',
+    cases: [
+      {
+        check: 'authorizeChat, resolveMcpApp',
+        intent: 'write',
+        // The owner only: a file a view saved lands on their answer.
+        expect: statuses(201, 404, 404, 201, 404),
+        declared:
+          'the owner saves a file of a view their answer rendered; anyone else is not found (server/tests/mcp/mcpAppFiles.test.js)'
+      }
+    ]
+  },
+  {
     route: 'POST /api/chats/:chatId/artifacts/zip',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },

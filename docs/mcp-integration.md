@@ -764,6 +764,7 @@ happily render a view whose declaration is incomplete.
 | `resources/read`                                                 | Proxied to the view's own server                                                                                                                                                              |
 | `ui/open-link`                                                   | Opens `http(s)` links in a new tab (`noopener`)                                                                                                                                               |
 | `ui/message`                                                     | Posts the text as the user's next chat message; refused while a turn is running                                                                                                               |
+| `ui/download-file`                                                | Saves the file to the chat after the user confirms below the view (see [Saving files](#saving-files)); offered only in a stored chat of a signed-in user                                       |
 | `ui/update-model-context`                                        | The latest update per view is added to the next turn's prompt as an `<mcp_app_context>` block (text and structured content; never stored or shown)                                            |
 | `ui/request-display-mode`                                        | `inline` or `fullscreen` (a full-window overlay with a close button); `pip` is not offered                                                                                                    |
 | `ui/notifications/size-changed`                                  | Inline views grow with their content, up to 720 px                                                                                                                                            |
@@ -828,6 +829,53 @@ one). Its rules:
   the chat says the view was too large.
 
 Other kinds of embedded UI (`text/uri-list`, remote-dom) are not rendered.
+
+#### Saving files
+
+A view cannot download anything from its sandbox, so it hands a file to the
+host with `ui/download-file` (draw.io's **Export**: a `.drawio` file, PNG or
+SVG). iHub keeps that file in the chat rather than putting it on the user's
+disk:
+
+1. The view's request lists the file as an embedded resource
+   (`{ "type": "resource", "resource": { "uri": "file:///diagram.drawio", "mimeType", "text" | "blob" } }`).
+   A `resource_link` (a URL the host would fetch) is refused, and so is a
+   request of more than 5 files.
+2. Below the view the chat asks: **The view wants to save a file to this
+   chat** with the names and sizes, **Save to chat** or **Cancel**. Cancel
+   answers the view `{ "isError": true }`; nothing is stored.
+3. On **Save to chat** each file goes to `POST /api/chats/{chatId}/artifacts`
+   and becomes an [artifact](artifacts.md) of the answer that rendered the
+   view. The view gets `{}`, and the chat lists the saved files under the view.
+
+The stored file is a file of the answer like any other: listed in the
+workspace pane's **Files**, downloadable, in the chat's ZIP and shares,
+available to **Use in app…**, and deleted with the answer. Its artifact
+records where it came from: `origin: { type: "mcp-app", integration, tool }`.
+
+What a file is stored as follows the [artifact kinds](artifacts.md#kinds):
+
+| File                                       | Stored as                                                   |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| Text (`text`), such as `.drawio`, `.excalidraw`, `.csv` | `code`, typed by its extension; unknown extensions, `.svg` and `.html` as `text/plain` |
+| PNG, JPEG, WebP, GIF and other pictures (`blob`) | `image`                                              |
+| PDF, Word, PowerPoint, Excel (`blob`)      | `document`                                                  |
+| ZIP (`blob`)                               | `archive`                                                   |
+| Anything else                              | refused (`415`)                                             |
+
+The server checks that the chat is the caller's, that the app offers the
+tool, and that a stored answer of the chat rendered this view (its call id
+and tool); otherwise nothing is stored. A view answer that is still being
+written cannot save yet (`409`). `artifacts.maxBytes` caps each file
+(`413`), and one answer keeps at most 20 files from views. With
+`artifacts.enabled: false` nothing is saved (`403`). The capability is not
+offered in shared chats, the Outlook add-in or to anonymous users.
+
+`POST /api/chats/{chatId}/artifacts` takes
+`{ "source": { "type": "mcp-app", "appId", "toolId", "callId" }, "content": <the embedded resource> }`
+and answers `201` with the artifact's descriptor and its URL in `Location`.
+Each save is logged (`component: McpApps`, ids and type only) and counted by
+`ihub.upload.requests` with `upload.kind: mcp_app_view`.
 
 #### Host endpoints
 
