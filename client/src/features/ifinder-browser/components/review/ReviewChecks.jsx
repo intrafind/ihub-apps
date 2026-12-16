@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../../wording';
 import Icon from '../../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS } from '../buttonClasses';
 import { WARNING_EDGE_CLASS } from '../toneClasses';
@@ -51,7 +51,7 @@ export function CheckLine({ tone, children, testId }) {
  * @returns {JSX.Element}
  */
 export function ReviewChecks({ checks, busy, onRemoveMany, renderUsage }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const { addable, duplicates, roomLeft, over, sharingMembers } = checks;
   const usage = renderUsage?.(addable.length);
   return (

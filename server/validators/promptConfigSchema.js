@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { z } from 'zod';
+import { PROMPT_ID_PATTERN } from '../../shared/validationPatterns.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -63,7 +64,7 @@ export const promptConfigSchema = z
     id: z
       .string()
       .regex(
-        /^[a-z0-9._-]+$/,
+        PROMPT_ID_PATTERN,
         'ID must contain only lowercase letters, numbers, underscores, dots, and hyphens'
       )
       .min(1, 'ID cannot be empty'),

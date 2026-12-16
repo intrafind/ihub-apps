@@ -26,7 +26,9 @@ import {
   RUN_STATUSES,
   RUN_LOG_EVENTS,
   LEDGER_IDENTITY_MODES,
-  TOOL_ROW_KINDS
+  TOOL_ROW_KINDS,
+  CHILD_RUN_STATES,
+  CHILD_END_STATES
 } from '../../../../shared/runEvents.js';
 import { interactionSchema, interactionAnswerSchema, humanEventSchema } from './interaction.js';
 import { MAX_PLACES, MAX_PLACE_NAME } from '../../../../shared/run/places.js';
@@ -361,6 +363,31 @@ export const messageAssistantData = z.object({
   groundingMetadata: z.any().optional()
 });
 
+/**
+ * A `delegate` call's sub-agent as it starts: the run id the call gives it
+ * (`delegation/childRunIds.js`), a short title of its task and its state.
+ */
+export const childStartedSchema = z.object({
+  runId: z.string(),
+  title: z.string(),
+  state: z.enum(CHILD_RUN_STATES)
+});
+
+/**
+ * A `delegate` call's sub-agent as it ended (`delegation/childRun.js`).
+ * `report` is the stored report, an artifact of the chat; `openQuestions`
+ * the items under its "Open questions"; `refusal` the reason a call started
+ * no sub-agent, with the title the chat shows for it.
+ */
+export const childEndedSchema = z.object({
+  runId: z.string(),
+  title: z.string(),
+  state: z.enum(CHILD_END_STATES),
+  report: z.object({ id: z.string(), name: z.string(), mimeType: z.string() }).optional(),
+  openQuestions: z.number().int().nonnegative().optional(),
+  refusal: z.object({ code: z.string(), title: z.string() }).optional()
+});
+
 export const toolCallData = z.object({
   step: z.number().int().nonnegative(),
   callId: z.string(),
@@ -391,7 +418,12 @@ export const toolCallData = z.object({
    * shared its batch with another one: it is what tells a batch of several
    * calls from a call that ran alone, and what orders their rows.
    */
-  callIndex: z.number().int().nonnegative().optional()
+  callIndex: z.number().int().nonnegative().optional(),
+  /**
+   * A `delegate` call: the sub-agent it starts. Kept so a chat rebuilt from
+   * the run log shows the sub-agent's row as the live stream did.
+   */
+  child: childStartedSchema.optional()
 });
 
 /**
@@ -527,7 +559,9 @@ export const toolResultData = z.object({
   /** What a page or document read delivered: `opened` (text) or `empty`. */
   readOutcome: z.enum(['opened', 'empty']).optional(),
   /** Where the call looked: the projects or the search profile, by name. */
-  places: z.array(placeSchema).max(MAX_PLACES).optional()
+  places: z.array(placeSchema).max(MAX_PLACES).optional(),
+  /** A `delegate` call: how its sub-agent ended (see `toolCallData.child`). */
+  child: childEndedSchema.optional()
 });
 
 export const toolDisabledData = z.object({
