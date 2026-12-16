@@ -993,7 +993,8 @@
     },
     "copyAnswer": "Antwort kopieren",
     "copyOptions": "Weitere Kopieroptionen",
-    "moreActions": "Weitere Aktionen"
+    "moreActions": "Weitere Aktionen",
+    "useInApp": "In App verwenden…"
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -14960,6 +14961,7 @@
   "useInApp": {
     "title": "In App verwenden",
     "subtitle": "Ein neuer Chat der gewählten App beginnt mit einer Kopie von „{{name}}“ als Anhang.",
+    "subtitleAnswer": "Ein neuer Chat der gewählten App beginnt mit dieser Antwort als Datei im Anhang. Die Datei nennt die App und den Chat, aus dem sie stammt.",
     "search": "Apps durchsuchen",
     "loading": "Apps werden geladen…",
     "loadFailed": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
@@ -14993,6 +14995,11 @@
     "pageDone": "Fertig",
     "pageSent": "{{server}} wurde mitgeteilt, dass Sie fertig sind.",
     "pageUnsafe": "$t(product.nameShort) öffnet diese Adresse nicht."
+  },
+  "answerOrigin": {
+    "fromApp": "Antwort aus {{app}}",
+    "fromChat": "Antwort aus einem Chat",
+    "shared": "mit Ihnen geteilt"
   },
   "textRecognition": {
     "recognized": "Text erkannt",
