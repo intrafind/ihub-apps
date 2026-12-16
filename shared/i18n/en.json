@@ -11901,7 +11901,8 @@
       "connection": "“{{to}}” runs after “{{from}}”",
       "announce": {
         "connected": "“{{to}}” now runs after “{{from}}”",
-        "disconnected": "“{{to}}” no longer waits for “{{from}}”"
+        "disconnected": "“{{to}}” no longer waits for “{{from}}”",
+        "disconnectedMany": "Removed {{count}} connections"
       },
       "refusals": {
         "cannotConnect": "These steps cannot be connected",

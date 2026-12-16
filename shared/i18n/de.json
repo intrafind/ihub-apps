@@ -11900,7 +11900,8 @@
       "connection": "„{{to}}“ läuft nach „{{from}}“",
       "announce": {
         "connected": "„{{to}}“ läuft jetzt nach „{{from}}“",
-        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“"
+        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“",
+        "disconnectedMany": "{{count}} Verbindungen entfernt"
       },
       "refusals": {
         "cannotConnect": "Diese Schritte lassen sich nicht verbinden",
