@@ -96,8 +96,9 @@ export const CHILD_RUN_STATES = Object.freeze(['running']);
 
 /**
  * How a sub-agent ended, as `tool/completed.child.state` says it: the end
- * states of its report (`server/services/delegation/report.js`), and `refused`
- * for a call that started no sub-agent (a limit, a rejected task).
+ * states of its report (`server/services/delegation/report.js`), `refused`
+ * for a call that started no sub-agent (a limit, a rejected task), and
+ * `background` for one that goes on after the answer and reports to the chat later.
  */
 export const CHILD_END_STATES = Object.freeze([
   'completed',
@@ -106,7 +107,8 @@ export const CHILD_END_STATES = Object.freeze([
   'time',
   'stopped',
   'failed',
-  'refused'
+  'refused',
+  'background'
 ]);
 
 /** Who brought a skill into a turn (`skill.activation` `activatedBy`), strongest first. */

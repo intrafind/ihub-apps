@@ -562,6 +562,18 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'POST /api/chats/:chatId/delegates/:runId/_cancel',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        expect: statuses(204, 404, 404, 204, 404),
+        declared:
+          'the owner stops a background sub-agent of the chat; another user, an admin and an id holder are not found (server/tests/delegation/delegateBackground.test.js covers the stop)'
+      }
+    ]
+  },
+  {
     route: 'POST /api/chats/:chatId/artifacts/zip',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },

@@ -48,6 +48,9 @@ read tools and writes a report; the answer uses the reports.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
 - The **Activity** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
+- With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
+  comes back to the same chat and the chat continues with it. A chip above the message box shows it
+  while it works, with **Stop**.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
 

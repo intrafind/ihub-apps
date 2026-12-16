@@ -116,6 +116,12 @@ export async function deleteChatWithCascade(
   // The chat's run claims, after the chat document: a post that claimed in
   // between reads the chat again and removes its claim (`chatTurnJob.js`).
   await attempt(() => deleteClaims(chatId), 'its run claims', { component, chatId, runId: null });
+  // Its background sub-agents stop: their reports have no chat to go to.
+  await attempt(
+    async () => (await import('../delegation/background.js')).stopBackgroundOfChat(chatId),
+    'its background sub-agents',
+    { component, chatId, runId: null }
+  );
   // The events that waited for it (messages sent into an answer), each before its claim.
   await attempt(() => deleteEvents(chatId), 'its events', { component, chatId, runId: null });
   // The sub-agent chats the chat recorded, each through this cascade. Guarded

@@ -57,12 +57,9 @@
  *
  * @module services/followups/followUpFire
  */
-import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
-import { getChatRepository } from '../chat/ChatRepository.js';
-import { getChatRunClaims } from '../chat/chatRunClaim.js';
-import { getEventQueue } from '../run/events/EventQueue.js';
-import { getWakeCounter, wakeLimitsOf } from '../run/events/wakeLimits.js';
+import { wakeLimitsOf } from '../run/events/wakeLimits.js';
+import { EventWakeSource, eventTurnJobSpec } from '../run/events/eventWakeSource.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
 import { recordChatEvent } from '../../telemetry/metrics.js';
 import { announceEventWritten } from '../run/events/eventAnnounce.js';
@@ -198,139 +195,23 @@ async function admissionOf(executor, principalId, runId) {
  * @returns {Object} for `RunExecutor.submit`
  */
 export function followUpJobSpec(event, chat, runId) {
-  const owner = event.payload?.owner || {};
-  const groups = Array.isArray(owner.groups) ? owner.groups.map(String) : [];
-  const modelId = typeof chat.modelId === 'string' && chat.modelId ? chat.modelId : null;
-  return {
-    runId,
-    kind: FOLLOWUP_JOB_KIND,
-    origin: 'followup',
-    recipe: {
-      source: EVENT_TURN_SOURCE,
-      appId: chat.appId,
-      chatId: chat.id,
-      eventId: event.id,
-      ...(modelId ? { modelId } : {})
-    },
-    principalRef: {
-      type: 'user',
-      id: String(owner.id || event.ownerId),
-      authMode: owner.authMode || null,
-      provider: owner.provider || null,
-      groups,
-      recorded: owner.recorded === true,
-      capturedAt: owner.capturedAt || event.createdAt
-    },
-    principal: { id: String(owner.id || event.ownerId), groups },
-    ownerId: event.ownerId,
-    chatId: chat.id,
-    pool: 'unattended',
-    model: modelId,
-    resumable: false
-  };
+  return eventTurnJobSpec(event, chat, runId, { kind: FOLLOWUP_JOB_KIND, origin: 'followup' });
 }
 
 /**
  * Fire and complete follow-ups. One per process; it acts only while its
  * process holds the scheduler lock.
  */
-export class FollowUpSource {
+export class FollowUpSource extends EventWakeSource {
   /**
-   * @param {Object} [deps]
-   * @param {Object} [deps.queue]
-   * @param {Object} [deps.claims] - the chats' run claims
-   * @param {Object} [deps.chats] - the chat repository
-   * @param {() => Object|null} [deps.executor] - the run executor of this process
-   * @param {Object} [deps.wakes] - the wake counter
-   * @param {() => boolean} [deps.configured] - follow-ups are on and can run
-   * @param {() => Object} [deps.platform]
-   * @param {() => (void|Promise<void>)} [deps.poke] - ask the scheduler to look now
+   * @param {Object} [deps] - see `EventWakeSource`
    */
   constructor(deps = {}) {
-    this.id = FOLLOWUP_SOURCE_ID;
-    this._queue = deps.queue || null;
-    this._claims = deps.claims || null;
-    this._chats = deps.chats || null;
-    this._executor = deps.executor || null;
-    this._wakes = deps.wakes || null;
-    this._configured = deps.configured || null;
-    this._platform = deps.platform || null;
-    this._poke = deps.poke || null;
-    this._entries = null;
+    super(FOLLOWUP_SOURCE_ID, FOLLOWUP_EVENT_TYPE, deps);
   }
 
-  get queue() {
-    return this._queue || getEventQueue();
-  }
-
-  get claims() {
-    return this._claims || getChatRunClaims();
-  }
-
-  get chats() {
-    return this._chats || getChatRepository();
-  }
-
-  get wakes() {
-    return this._wakes || getWakeCounter();
-  }
-
-  platform() {
-    return this._platform ? this._platform() : configCache.getPlatform?.() || {};
-  }
-
-  async executor() {
-    if (this._executor) return this._executor();
-    const { getRunExecutor } = await import('../run/jobs/RunExecutor.js');
-    return getRunExecutor();
-  }
-
-  configured() {
-    if (this._configured) return this._configured();
-    return areFollowUpsConfigured(configCache.getFeatures?.() || {}, this.platform());
-  }
-
-  /** The scheduler's rebuild: list again at the next look. */
-  async rebuild() {
-    this._entries = null;
-  }
-
-  /** This process lost the lock. */
-  clear() {
-    this._entries = null;
-  }
-
-  /** A follow-up was scheduled in this process: look at it without waiting for the next list. */
-  note(event) {
-    if (event?.type !== FOLLOWUP_EVENT_TYPE) return;
-    if (this._entries && !this._entries.some(entry => entry.event.id === event.id)) {
-      this._entries.push({ event, claim: null, state: 'pending' });
-    }
-    if (this._poke) Promise.resolve(this._poke()).catch(() => {});
-  }
-
-  /**
-   * A follow-up was written on some worker (`eventAnnounce.js`): read it from
-   * the queue and look at it. Until the first list there is nothing to add it to.
-   *
-   * @param {{chatId: string, eventId: string, type: string}} written
-   */
-  async noteWritten({ chatId, eventId, type }) {
-    if (type !== FOLLOWUP_EVENT_TYPE || !this._entries) return;
-    if (this._entries.some(entry => entry.event.id === eventId)) return;
-    const found = await this.queue.find(chatId, eventId);
-    if (found?.state === 'pending') this.note(found.event);
-  }
-
-  /** What the source has scheduled (the scheduler's admin view): counts only. */
-  describe() {
-    const entries = this._entries || [];
-    return [
-      {
-        pending: entries.filter(entry => entry.state === 'pending').length,
-        claimed: entries.filter(entry => entry.state === 'claimed').length
-      }
-    ];
+  defaultConfigured(features, platform) {
+    return areFollowUpsConfigured(features, platform);
   }
 
   /**
@@ -340,16 +221,9 @@ export class FollowUpSource {
    */
   async runDue({ now }) {
     if (!this.queue.available || !this.configured()) return;
-    // Every stored event is listed only at the first look and at the scheduler's
-    // rebuild (every 10 minutes, and when this process takes the lock); new
-    // follow-ups come in through `note` and `noteWritten`.
-    if (!this._entries) {
-      this._entries = (await this.queue.scan({ type: FOLLOWUP_EVENT_TYPE })).filter(
-        entry => entry.state === 'pending' || entry.state === 'claimed'
-      );
-    }
+    const listed = await this.entries();
     const kept = [];
-    for (const entry of this._entries) {
+    for (const entry of listed) {
       let keep = true;
       try {
         keep = await this._step(entry, now);

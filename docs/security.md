@@ -444,7 +444,9 @@ Text that no person typed can still reach a run: a sub-agent's report, a follow-
 
 **Parking.** In a tainted run that nobody watches and that an event woke (a follow-up, a report, a handoff, a webhook call), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
 
-**Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. Once follow-ups ship, a wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
+**Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. A wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
+
+**Background sub-agents.** A sub-agent that goes on after its answer brings its report back as an event of origin `child_report`, stored tainted, one generation above the run that started it. Its report wakes the chat as a tainted run. A run that is tainted cannot start one, and a guest never can. Reports that arrive together wake the chat once, and never beside another run of the chat.
 
 **Follow-ups.** A follow-up scheduled by a tainted run is stored tainted and wakes a tainted run. Scheduling it in such a run needs the person's approval first, also when they watch the chat. A run woken by a follow-up cannot schedule one more than `platform.followUps.maxChainLength` (3) deep.
 

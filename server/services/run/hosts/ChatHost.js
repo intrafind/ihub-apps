@@ -1948,34 +1948,38 @@ export class ChatHost {
         message: 'A woken turn runs in the context of the event that woke it.'
       });
     }
-    let messages;
+    const messages = [];
     try {
-      const envelope = createEnvelope({
-        type: wake.type,
-        origin: wake.origin,
-        chatId: turn.chatId,
-        by: wake.by || null,
-        generation: wake.generation,
-        taint: wake.taint === true,
-        id: wake.eventId,
-        createdAt: wake.createdAt,
-        payload: { text: wake.text, fields: wake.fields || {} }
-      });
-      const callId = wakeCallIdOf(wake.eventId);
-      messages = [
-        {
-          role: 'assistant',
-          content: null,
-          tool_calls: [
-            {
-              id: callId,
-              type: 'function',
-              function: { name: WAKE_TOOL_NAME, arguments: '{}' }
-            }
-          ]
-        },
-        ...messagesOf(envelope, { run: context, toolCallId: callId, toolName: WAKE_TOOL_NAME })
-      ];
+      // Reports that arrived together wake the chat once: each enters as a
+      // block of its own, oldest first.
+      for (const event of [wake, ...(Array.isArray(wake.more) ? wake.more : [])]) {
+        const envelope = createEnvelope({
+          type: event.type,
+          origin: event.origin,
+          chatId: turn.chatId,
+          by: event.by || null,
+          generation: event.generation,
+          taint: event.taint === true || wake.taint === true,
+          id: event.eventId,
+          createdAt: event.createdAt,
+          payload: { text: event.text, fields: event.fields || {} }
+        });
+        const callId = wakeCallIdOf(event.eventId);
+        messages.push(
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: callId,
+                type: 'function',
+                function: { name: WAKE_TOOL_NAME, arguments: '{}' }
+              }
+            ]
+          },
+          ...messagesOf(envelope, { run: context, toolCallId: callId, toolName: WAKE_TOOL_NAME })
+        );
+      }
     } catch (error) {
       logger.warn('The event that woke a chat could not enter its run', {
         component: COMPONENT,

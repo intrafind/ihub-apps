@@ -507,7 +507,15 @@
       "stopWith_one": "Antwort und {{count}} Sub-Agent stoppen",
       "stopWith_other": "Antwort und {{count}} Sub-Agenten stoppen",
       "stopped_one": "Die Antwort und {{count}} Sub-Agent werden gestoppt.",
-      "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt."
+      "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt.",
+      "background": "Arbeitet im Hintergrund weiter",
+      "backgroundChip": "Sub-Agent: {{title}}",
+      "backgroundRunning_one": "läuft seit {{count}} Min.",
+      "backgroundRunning_other": "läuft seit {{count}} Min.",
+      "stop": "Stoppen",
+      "stopNamed": "Sub-Agent {{title}} stoppen",
+      "backgroundList": "Sub-Agenten, die im Hintergrund arbeiten",
+      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen"
     },
     "followUp": {
       "chip": "Wiedervorlage {{when}}",
@@ -522,7 +530,9 @@
     },
     "wake": {
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
-      "other": "Von selbst gestartet, ohne neue Nachricht"
+      "other": "Von selbst gestartet, ohne neue Nachricht",
+      "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
+      "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
     }
   },
   "websearch": {

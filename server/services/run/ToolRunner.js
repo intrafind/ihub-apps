@@ -57,6 +57,7 @@ import { runTool as defaultRunTool } from '../tools/runTool.js';
 import { isRunContext, markRunTainted } from './RunContext.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
+import { SUB_AGENT_TOOL_IDS } from '../delegation/subAgentToolIds.js';
 import { parkingDecision, takeParkedApproval, trustOfTool } from './seams/taintGate.js';
 
 const COMPONENT = 'ToolRunner';
@@ -435,9 +436,15 @@ export class ToolRunner {
     }
     // The run the call belongs to, for the tool that starts a run of its own
     // (`delegate`) and the tools that schedule a later run of the chat
-    // (follow-ups: its taint and generation). An option, never a parameter:
+    // (follow-ups: its taint and generation), and the tools that look after the
+    // chat's sub-agents (its principal). An option, never a parameter:
     // no argument can set it, and no other tool gets it.
-    if (run !== null && (toolId === DELEGATE_TOOL_ID || FOLLOWUP_TOOL_IDS.includes(toolId))) {
+    if (
+      run !== null &&
+      (toolId === DELEGATE_TOOL_ID ||
+        FOLLOWUP_TOOL_IDS.includes(toolId) ||
+        SUB_AGENT_TOOL_IDS.includes(toolId))
+    ) {
       options.run = run;
     }
     if (!trust?.untrustedInput) return this.runTool(toolId, params, options);

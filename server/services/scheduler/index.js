@@ -20,6 +20,7 @@ import { WorkflowTriggerSource } from './workflowTriggerSource.js';
 import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
+import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
 import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
@@ -54,14 +55,23 @@ export function initScheduler() {
   const followUps = new FollowUpSource({ poke: () => scheduler.poke() });
   setFollowUpSource(followUps);
   scheduler.registerSource(followUps);
-  // Follow-ups scheduled on another worker reach the source that holds the lock.
+
+  // Reports of background sub-agents wake their parent chat (`delegation/reportWake.js`).
+  const reports = new ReportWakeSource({ poke: () => scheduler.poke() });
+  setReportWakeSource(reports);
+  scheduler.registerSource(reports);
+
+  // Events written on another worker reach the source that holds the lock.
   unwatchEvents = onEventWritten(written => {
-    followUps.noteWritten(written).catch(error =>
-      logger.warn('A follow-up written elsewhere could not be looked at', {
-        component: COMPONENT,
-        error: error.code || error.message
-      })
-    );
+    for (const source of [followUps, reports]) {
+      source.noteWritten(written).catch(error =>
+        logger.warn('An event written elsewhere could not be looked at', {
+          component: COMPONENT,
+          source: source.id,
+          error: error.code || error.message
+        })
+      );
+    }
   });
 
   // An approval of a scheduled run is answered on whichever worker got the
@@ -98,6 +108,7 @@ export function stopScheduler() {
   unwatchEvents?.();
   unwatchEvents = null;
   setFollowUpSource(null);
+  setReportWakeSource(null);
   resetScheduler();
 }
 
