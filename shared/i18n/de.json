@@ -14916,6 +14916,7 @@
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "Ein Schritt nutzt etwas, das ein persönlicher Workflow nicht nutzen kann.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
+    "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
     "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
