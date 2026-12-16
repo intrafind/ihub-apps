@@ -40,7 +40,13 @@ import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
-import { isAdmin, isContentAdmin } from '../../utils/authorization.js';
+import { isAdmin } from '../../utils/authorization.js';
+import {
+  assertMayManageContent,
+  manageableContent,
+  mayManageContent
+} from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { createExecutionChat } from '../../services/workflow/executionChat.js';
 import { assertProjectInputs } from '../../services/workflow/projectNodes.js';
 import { getChatRepository } from '../../services/chat/ChatRepository.js';
@@ -510,9 +516,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate ID for security
       assertValidId(id, 'workflow');
 
-      // Content admins edit every workflow, so they read every one, disabled
-      // ones and ones their groups do not grant included (as GET /api/admin/apps/:id).
-      const editor = isContentAdmin(req.user);
+      // Whoever may manage the workflow reads it, disabled or not (as
+      // GET /api/admin/apps/:id); everyone else needs it granted and enabled.
+      const editor = mayManageContent(req.user, 'workflows', id);
       const workflows = await loadWorkflows(editor);
       const workflow = findByIdCaseInsensitive(workflows, id);
 
@@ -599,6 +605,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         workflowId: workflowData.id
       });
 
+      // A content admin keeps the workflow they created within reach (#4339).
+      await grantNewContentToCreator(req, 'workflows', workflowData.id);
       sendCreated(res, `/api/workflows/${segment(workflowData.id)}`, validation.data);
 
       // Refresh workflow cache after successful creation
@@ -659,6 +667,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Validate ID for security
       assertValidId(id, 'workflow');
+      assertMayManageContent(req.user, 'workflows', id);
 
       // Validate workflow schema
       const validation = validateWorkflow(workflowData);
@@ -737,6 +746,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Validate ID for security
       assertValidId(id, 'workflow');
+      assertMayManageContent(req.user, 'workflows', id);
 
       // Find workflow file
       const workflowPath = await findWorkflowFile(id);
@@ -1721,7 +1731,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     contentAdminAuth,
     async (req, res) => {
       const workflows = await loadWorkflows(true); // Include disabled
-      res.json(workflows);
+      // A content admin lists the workflows their groups grant (#4339).
+      res.json(manageableContent(req.user, 'workflows', workflows));
     }
   );
 
@@ -1765,6 +1776,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Validate ID for security
       assertValidId(id, 'workflow');
+      assertMayManageContent(req.user, 'workflows', id);
 
       // Find workflow file
       const workflowPath = await findWorkflowFile(id);
@@ -1938,6 +1950,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     async (req, res) => {
       const { id } = req.params;
       assertValidId(id, 'workflow');
+      assertMayManageContent(req.user, 'workflows', id);
 
       // Load current workflow
       const workflowPath = await findWorkflowFile(id);

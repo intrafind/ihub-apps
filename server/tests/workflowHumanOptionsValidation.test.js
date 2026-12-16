@@ -23,7 +23,10 @@ jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) => next()
 }));
 jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
-  contentAdminAuth: (req, res, next) => next()
+  contentAdminAuth: (req, res, next) => {
+    req.user ??= { id: 'admin', isAdmin: true, isContentAdmin: true };
+    next();
+  }
 }));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
