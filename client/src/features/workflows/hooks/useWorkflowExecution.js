@@ -17,6 +17,8 @@ const MISSING_QUESTION_REFETCH_MS = 500;
 
 /** Delay before refetching the REST state after the root run completed (server has the full state). */
 const REFETCH_AFTER_COMPLETE_MS = 500;
+/** How often a state that is older than the stream's end is asked for again. */
+const STALE_STATE_RETRIES = 5;
 
 /**
  * Hook for managing a single workflow execution (or agent run).
@@ -92,7 +94,13 @@ function useWorkflowExecution(executionId, options = {}) {
     }, RECONNECT_DELAY_MS);
   }, []);
 
+  // Set once the stream reported the run's end; a state the server sends
+  // afterwards that still calls the run active is older than that end.
+  const runEndedRef = useRef(false);
+  const staleRetriesRef = useRef(0);
+
   const handleRunEnd = useCallback(envelope => {
+    runEndedRef.current = true;
     // Refetch state after completion to ensure all data is loaded (the stream
     // payload may be truncated; the server has the full state).
     if (envelope?.data?.status === 'completed') {
@@ -150,6 +158,19 @@ function useWorkflowExecution(executionId, options = {}) {
     try {
       const response = await apiClient.get(`/${stateEndpoint}/${executionId}`);
       if (!mountedRef.current) return;
+      if (runEndedRef.current && isActiveWorkflowStatus(response.data?.status)) {
+        // The server has not saved the end yet. Keep what the stream showed
+        // (the stream is closed, so nothing would correct an older state) and
+        // ask again.
+        if (staleRetriesRef.current < STALE_STATE_RETRIES) {
+          staleRetriesRef.current += 1;
+          setTimeout(() => {
+            if (mountedRef.current) fetchStateRef.current?.();
+          }, REFETCH_AFTER_COMPLETE_MS * 2);
+        }
+        return;
+      }
+      staleRetriesRef.current = 0;
       setBaseState(response.data);
       reset({ keepConnection: true, keepSeq: true });
     } catch (err) {
@@ -275,8 +296,10 @@ function useWorkflowExecution(executionId, options = {}) {
     [executionId, stateEndpoint, cancelEndpoint, isFeatureEnabled, push]
   );
 
-  // Initial fetch
+  // Initial fetch (a new execution starts without a known end)
   useEffect(() => {
+    runEndedRef.current = false;
+    staleRetriesRef.current = 0;
     fetchState();
   }, [fetchState]);
 
