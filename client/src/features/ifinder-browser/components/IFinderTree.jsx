@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { ERROR_TEXT_CLASS, PRIMARY_TINT_CLASS } from './toneClasses';
@@ -151,7 +151,7 @@ function FolderLevel({ parentPath, depth, dimmed, context }) {
  * does not say (axe `label-content-name-mismatch`).
  */
 function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const announce = useAnnounce();
   const {
     tree,

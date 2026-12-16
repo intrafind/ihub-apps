@@ -27,6 +27,7 @@ import {
   supportsPromptCaching
 } from '../../../../../shared/promptCaching.js';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '../../../../../shared/outputTokens.js';
+import { MODEL_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import {
   findModelProvider,
   isCustomLlmProvider,
@@ -301,6 +302,11 @@ export function modelFieldErrors(formModel, schema, t, { isNewModel, takenIds })
   }
   if (!errors.url && model.provider !== 'bedrock' && isBlank(model.url)) {
     errors.url = t(FIELD_KEYS.urlRequired);
+  }
+  // Checked with or without the schema: a model ID with an uppercase letter
+  // would load without its defaults.
+  if (isNewModel && !errors.id && !MODEL_ID_PATTERN.test(model.id ?? '')) {
+    errors.id = t(FIELD_KEYS.idFormat);
   }
   if (isNewModel && !errors.id && takenIds.includes(model.id)) {
     errors.id = t(FIELD_KEYS.idTaken);
