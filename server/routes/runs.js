@@ -942,7 +942,7 @@ export default function registerRunRoutes(app, deps = {}) {
       const by = await resolveActorId(req.user, {
         mode: auth.meta?.identityMode || runLog.identityMode()
       });
-      const result = await cancelSteer(runId, id, { by });
+      const result = await cancelSteer(runId, id, { by, chatId: auth.meta?.refs?.chatId || null });
       if (result === 'applied') {
         throw new ServiceError(
           'STEER_ALREADY_APPLIED',

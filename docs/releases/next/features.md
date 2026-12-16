@@ -31,6 +31,21 @@ read tools and writes a report; the answer uses the reports.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
 
+## Waiting Messages Survive a Server Restart
+
+**For:** users · **Available:** with **Admin → Features → Messages while iHub is working**
+
+A message you send while iHub is still writing an answer is now kept when the server restarts.
+Before, a waiting message was lost.
+
+- After the restart, the answer goes on and reads your message at its next step. A message you
+  sent with **Send after this answer** is sent when the answer ends.
+- The waiting message stays in the chat, and you can still remove it with **×** until iHub reads
+  it. If iHub reads it first, the removal says so.
+- iHub reads each message once, even when another server takes over the answer.
+
+**Learn more:** [User Guide](../../user-guide.md#chatting)
+
 ## Usage Reports Show Where a Call Came From
 
 **Admin → Usage Reports** now records for every model call what started its work, next to the

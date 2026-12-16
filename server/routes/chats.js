@@ -101,6 +101,7 @@ import { publicChatView } from '../services/chat/chatToolApproval.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
+import { cancelChatEvent, eventsOfChat } from '../services/chat/chatEvents.js';
 import { chatAuthRequired } from '../middleware/authRequired.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import validate from '../validators/validate.js';
@@ -641,6 +642,99 @@ export default function registerChatRoutes(app, deps = {}) {
       await delegatesOfChat(access.chat, { repository, runLog, limit, cursor: req.query.cursor })
     );
   });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events:
+   *   get:
+   *     summary: List the events that wait for a chat
+   *     description: >-
+   *       The events of the chat, oldest first: the messages its owner sent into a running
+   *       answer. They are stored, so a restart of the server does not lose them.
+   *       Authorized like the chat itself.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: query
+   *         name: state
+   *         schema:
+   *           type: string
+   *           enum: [pending, claimed, consumed, cancelled]
+   *       - in: query
+   *         name: limit
+   *         schema:
+   *           type: integer
+   *       - in: query
+   *         name: cursor
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor }`'
+   *       400:
+   *         description: Unknown state
+   *       404:
+   *         description: Chat not found
+   */
+  app.get(buildServerPath('/api/chats/:chatId/events'), authRequired, async (req, res) => {
+    const { chatId } = req.params;
+    assertValidId(chatId, 'chat');
+    const repository = requireRepository();
+    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
+    if (!access) throw notFound('Chat');
+    const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    res.json(await eventsOfChat(chatId, { state, limit, cursor: req.query.cursor }));
+  });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events/{eventId}:
+   *   delete:
+   *     summary: Cancel an event that waits for a chat
+   *     description: >-
+   *       Removes a message the owner sent into a running answer before the answer reads it.
+   *       Of a removal and a read exactly one wins. Only the chat's owner may cancel.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: eventId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       204:
+   *         description: Cancelled; it will not be read
+   *       404:
+   *         description: Chat or event not found
+   *       409:
+   *         description: '`STEER_ALREADY_APPLIED`: the answer already read it or sent it as the next turn'
+   */
+  app.delete(
+    buildServerPath('/api/chats/:chatId/events/:eventId'),
+    authRequired,
+    async (req, res) => {
+      const { chatId, eventId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(eventId, 'event');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      await cancelChatEvent(chatId, eventId);
+      res.status(204).end();
+    }
+  );
 
   // Several artifacts as one ZIP: `{ artifactIds?: string[] }`, every one of
   // the chat's when omitted. A POST because the selection can be long; it

@@ -4819,6 +4819,9 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/chats/:chatId/events": {
+    "skipped": "streams"
+  },
   "GET /api/chats/:chatId/evidence/:messageId": {
     "skipped": "its parent path is not a readable list"
   },

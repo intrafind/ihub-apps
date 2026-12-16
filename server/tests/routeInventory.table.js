@@ -605,6 +605,30 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'GET /api/chats/:chatId/events',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'read',
+        expect: CHAT_READ,
+        declared: 'server/tests/chatEventsRoutes.test.js'
+      }
+    ]
+  },
+  {
+    // The owner only: an admin's or a project member's read does not cancel.
+    // With a placeholder id every caller gets 404; the owner of a real event 204.
+    route: 'DELETE /api/chats/:chatId/events/:eventId',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        expect: statuses(204, 404, 404, 204, 404),
+        declared: 'server/tests/chatEventsRoutes.test.js'
+      }
+    ]
+  },
+  {
     route: 'DELETE /api/chats/:chatId/files/:fileId',
     cases: [
       {
