@@ -49,7 +49,9 @@ const realAuth = await import('../middleware/authRequired.js');
 jest.unstable_mockModule('../middleware/authRequired.js', () => ({
   ...realAuth,
   authRequired: (req, res, next) => {
-    req.user = { id: 'ada', groups: [], isAdmin: req.headers['x-test-admin'] === '1' };
+    const admin = req.headers['x-test-admin'] === '1';
+    const contentAdmin = admin || req.headers['x-test-content-admin'] === '1';
+    req.user = { id: 'ada', groups: [], isAdmin: admin, isContentAdmin: contentAdmin };
     next();
   }
 }));
@@ -60,6 +62,9 @@ jest.unstable_mockModule('../middleware/aiAcknowledgementRequired.js', () => ({
 }));
 jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) => next()
+}));
+jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
+  contentAdminAuth: (req, res, next) => next()
 }));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
@@ -313,6 +318,14 @@ describe('GET /api/workflows/:id', () => {
     const res = await request(app)
       .get('/api/workflows/wf-off')
       .set('x-test-admin', '1')
+      .expect(200);
+    expect(res.body.id).toBe('wf-off');
+  });
+
+  it('answers a disabled workflow no group grants to a content admin, who edits it', async () => {
+    const res = await request(app)
+      .get('/api/workflows/wf-off')
+      .set('x-test-content-admin', '1')
       .expect(200);
     expect(res.body.id).toBe('wf-off');
   });

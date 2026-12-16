@@ -5,7 +5,11 @@
  * Admin Marketplace Routes
  *
  * REST endpoints for the marketplace admin panel. All routes are guarded by:
- * - adminAuth: ensures the caller is an authenticated administrator
+ * - adminAuth for the registries (create, change, delete, test, refresh, read one);
+ *   contentAdminAuth for the catalog, the item actions, the installations and
+ *   the registry list. A content admin sees and handles only apps, prompts,
+ *   skills and workflows (CONTENT_ADMIN_MARKETPLACE_TYPES), and the registry
+ *   list without source or credentials.
  * - requireFeature('marketplace'): returns 403 if the marketplace feature is disabled
  *
  * Route groups:
@@ -19,6 +23,8 @@
  */
 
 import { adminAuth } from '../../middleware/adminAuth.js';
+import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
+import { isAdmin } from '../../utils/authorization.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { invalidIdMessage, isValidId } from '../../utils/pathSecurity.js';
@@ -38,6 +44,46 @@ import { isUpdate, offeredVersion } from '../../services/marketplace/versionPoli
 import { sendCreated, segment } from '../../utils/created.js';
 
 const COMPONENT = 'AdminMarketplaceRoutes';
+
+/**
+ * The item types a content admin may browse, install, update, uninstall and
+ * detach. Models and integrations bring endpoints, credentials and outbound
+ * connections, so they stay with full admins, as do the registries.
+ */
+export const CONTENT_ADMIN_MARKETPLACE_TYPES = Object.freeze([
+  'app',
+  'prompt',
+  'skill',
+  'workflow'
+]);
+
+/**
+ * The item types the caller may work with: every type for a full admin, the
+ * content types for a content admin.
+ *
+ * @param {Object} req - Express request
+ * @returns {string[]|null} The allowed types, or `null` for all of them
+ */
+function allowedTypes(req) {
+  return isAdmin(req.user) ? null : CONTENT_ADMIN_MARKETPLACE_TYPES;
+}
+
+/**
+ * Refuses an item type the caller may not manage.
+ *
+ * @param {Object} req - Express request
+ * @param {string} type - The item type of the route
+ * @throws {ServiceError} `FORBIDDEN` for a model or integration and a content admin
+ */
+function assertTypeAllowed(req, type) {
+  const types = allowedTypes(req);
+  if (types && !types.includes(type)) {
+    throw new ServiceError(
+      'FORBIDDEN',
+      'Only administrators can manage marketplace models and integrations.'
+    );
+  }
+}
 
 /** A version the client may name on install or update: up to 64 characters of a version. */
 const VERSION_PATTERN = /^[0-9A-Za-z.+-]{1,64}$/;
@@ -106,11 +152,16 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/marketplace/registries'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const registries = await registryService.listRegistries();
-      res.json({ items: registries });
+      // A content admin needs the registries only to filter the catalog by
+      // them: no source, no credentials, no settings.
+      const items = isAdmin(req.user)
+        ? registries
+        : registries.map(r => ({ id: r.id, name: r.name, enabled: r.enabled }));
+      res.json({ items });
     }
   );
 
@@ -314,19 +365,25 @@ export default function registerAdminMarketplaceRoutes(app) {
    * Query params: type, search, category, registry, status, limit, cursor.
    * Answers `{ items, nextCursor, total }`.
    */
-  app.get(buildServerPath('/api/admin/marketplace'), adminAuth, featureGuard, async (req, res) => {
-    const filters = {
-      type: req.query.type,
-      search: req.query.search,
-      category: req.query.category,
-      registry: req.query.registry,
-      status: req.query.status,
-      cursor: req.query.cursor,
-      limit: req.query.limit
-    };
-    const result = await registryService.getAllItems(filters);
-    res.json(result);
-  });
+  app.get(
+    buildServerPath('/api/admin/marketplace'),
+    contentAdminAuth,
+    featureGuard,
+    async (req, res) => {
+      const filters = {
+        types: allowedTypes(req),
+        type: req.query.type,
+        search: req.query.search,
+        category: req.query.category,
+        registry: req.query.registry,
+        status: req.query.status,
+        cursor: req.query.cursor,
+        limit: req.query.limit
+      };
+      const result = await registryService.getAllItems(filters);
+      res.json(result);
+    }
+  );
 
   /**
    * GET /api/admin/marketplace/registries/:registryId/items/:type/:name
@@ -342,10 +399,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { registryId, type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(registryId)) {
         throw new ServiceError('BAD_REQUEST', invalidIdMessage('registryId'));
       }
@@ -396,10 +454,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name/_file'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { registryId, type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(registryId)) {
         throw new ServiceError('BAD_REQUEST', invalidIdMessage('registryId'));
       }
@@ -434,10 +493,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name/_install'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { registryId, type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(registryId)) {
         throw new ServiceError('BAD_REQUEST', invalidIdMessage('registryId'));
       }
@@ -476,10 +536,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name/_update'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
       const updatedBy = req.user?.email || req.user?.username || 'admin';
       const version = versionFromBody(req.body);
@@ -502,10 +563,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name/_uninstall'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
       await contentInstaller.uninstall(type, name);
       logAudit({
@@ -525,10 +587,11 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/marketplace/registries/:registryId/items/:type/:name/_detach'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const { type, name } = req.params;
+      assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
       await contentInstaller.detach(type, name);
       logAudit({
@@ -552,12 +615,20 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/marketplace/installations'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const cc = (await import('../../configCache.js')).default;
       const { data } = cc.getInstallations();
-      res.json(data?.installations || {});
+      const installations = data?.installations || {};
+      const types = allowedTypes(req);
+      res.json(
+        types
+          ? Object.fromEntries(
+              Object.entries(installations).filter(([, m]) => types.includes(m?.type))
+            )
+          : installations
+      );
     }
   );
 
@@ -572,12 +643,17 @@ export default function registerAdminMarketplaceRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/marketplace/updates'),
-    adminAuth,
+    contentAdminAuth,
     featureGuard,
     async (req, res) => {
       const cc = (await import('../../configCache.js')).default;
       const { data: installationsData } = cc.getInstallations();
-      const installations = installationsData?.installations || {};
+      const types = allowedTypes(req);
+      const installations = Object.fromEntries(
+        Object.entries(installationsData?.installations || {}).filter(
+          ([, m]) => !types || types.includes(m?.type)
+        )
+      );
       const registries = cc.getRegistries()?.data?.registries || [];
 
       const updates = [];

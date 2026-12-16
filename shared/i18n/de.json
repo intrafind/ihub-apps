@@ -4127,7 +4127,8 @@
       "noRegistries": {
         "title": "Keine Registries konfiguriert",
         "description": "Fügen Sie eine Marktplatz-Registry hinzu, um Inhalte zu entdecken und zu installieren.",
-        "cta": "Registry hinzufügen"
+        "cta": "Registry hinzufügen",
+        "askAdmin": "Bitten Sie einen Administrator, eine Registry hinzuzufügen."
       },
       "types": {
         "all": "Alle",
@@ -6996,8 +6997,8 @@
       "projectsHint": "Mitglieder dürfen eigene Projekte anlegen: Dokumente, Anweisungen und Chats (erfordert die Funktion „Benutzerprojekte“). Wird von Gruppen geerbt, die diese Gruppe erben.",
       "projectSharing": "Projekte teilen",
       "projectSharingHint": "Mitglieder dürfen andere Benutzer, Gruppen oder alle zu Projekten hinzufügen, die sie besitzen oder bearbeiten.",
-      "contentAdmin": "Inhalts-Admin (Apps, Prompts, Projekte)",
-      "contentAdminHint": "Mitglieder dürfen Apps, Prompts und Projekte ohne vollen Admin-Zugriff verwalten",
+      "contentAdmin": "Inhalts-Admin (Apps, Prompts, Skills, Workflows, Projekte)",
+      "contentAdminHint": "Mitglieder dürfen Apps, Prompts, Skills, Workflows und Projekte verwalten und aus dem Marktplatz installieren, ohne vollen Admin-Zugriff",
       "integrations": {
         "title": "Integrationen",
         "help": "Welche installierten Integrationen Mitglieder nutzen dürfen. Eine App, die eine Integration einbindet, bietet sie nur Mitgliedern einer Gruppe an, die sie gewährt. Gruppen, die diese Gruppe erben, erhalten dasselbe.",
