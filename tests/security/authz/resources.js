@@ -153,6 +153,31 @@ export async function seedAlice(alice) {
     'share skill'
   );
 
+  // A personal workflow, shared with carol for use: she may run and copy it.
+  ids.userWorkflowId = (
+    await json(
+      await alice.post('/api/user-workflows', {
+        data: {
+          workflow: {
+            name: { en: 'Alice workflow' },
+            description: { en: 'Alice workflow' },
+            steps: [
+              { id: 'start', kind: 'start' },
+              { id: 'report', kind: 'write-result', name: 'r.md', template: `${SECRET} report` }
+            ]
+          }
+        }
+      }),
+      'personal workflow'
+    )
+  ).id;
+  await json(
+    await alice.put(`/api/user-workflows/${ids.userWorkflowId}/shares`, {
+      data: { shares: [{ type: 'user', id: ids.carolId, permission: 'use' }] }
+    }),
+    'share personal workflow'
+  );
+
   // A project with one uploaded item.
   ids.projectId = (
     await json(await alice.post('/api/projects', { data: { name: 'Alice project' } }), 'project')
@@ -324,6 +349,7 @@ export async function aliceSnapshot(alice, ids) {
   const prompt = await read(`/api/prompts/${ids.promptId}`);
   const skill = await read(`/api/user-skills/${ids.skillId}`);
   const project = await read(`/api/projects/${ids.projectId}`);
+  const userWorkflow = await read(`/api/user-workflows/${ids.userWorkflowId}`);
   const task = await read(`/api/scheduled-tasks/${ids.taskId}`);
   const memory = await read(`/api/scheduled-tasks/${ids.taskId}/memory`);
   const taskFiles = await read(`/api/scheduled-tasks/${ids.taskId}/files`);
@@ -349,6 +375,12 @@ export async function aliceSnapshot(alice, ids) {
     promptShares: prompt.body?.shares,
     skill: [skill.status, skill.body?.owner?.id, skill.body?.revision],
     skillShares: skill.body?.shares,
+    userWorkflow: [
+      userWorkflow.status,
+      userWorkflow.body?.ownerId,
+      userWorkflow.body?.revision,
+      userWorkflow.body?.shares
+    ],
     project: [
       project.status,
       project.body?.name,
@@ -602,6 +634,49 @@ export const RESOURCES = [
         route: 'POST /api/user-skills/:skillId/versions/:revision/restore',
         params: { revision: 'revision' },
         data: {}
+      }
+    ]
+  },
+  {
+    name: 'personal workflow (shared with carol for use)',
+    routes: [
+      {
+        route: 'GET /api/user-workflows/:workflowId',
+        params: { workflowId: 'userWorkflowId' },
+        expect: recipient(allowed)
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId',
+        params: { workflowId: 'userWorkflowId' },
+        data: { workflow: { name: { en: 'pwned' }, steps: [{ id: 'start', kind: 'start' }] } }
+      },
+      { route: 'DELETE /api/user-workflows/:workflowId', params: { workflowId: 'userWorkflowId' } },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/shares',
+        params: { workflowId: 'userWorkflowId' },
+        data: { shares: [{ type: 'user', id: AUTHZ_USERS.bob.id, permission: 'edit' }] }
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/owner',
+        params: { workflowId: 'userWorkflowId' },
+        data: { ownerId: AUTHZ_USERS.bob.id }
+      },
+      {
+        // A `use` recipient may copy and run what was shared with them; both are hers.
+        route: 'POST /api/user-workflows/:workflowId/_duplicate',
+        params: { workflowId: 'userWorkflowId' },
+        data: {},
+        expect: recipient(allowed)
+      },
+      {
+        route: 'GET /api/user-workflows/:workflowId/versions',
+        params: { workflowId: 'userWorkflowId' }
+      },
+      {
+        route: 'POST /api/user-workflows/:workflowId/executions',
+        params: { workflowId: 'userWorkflowId' },
+        data: {},
+        expect: recipient(allowed)
       }
     ]
   },

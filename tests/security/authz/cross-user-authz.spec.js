@@ -233,6 +233,7 @@ const LISTS = [
   // The usage attack put alice's prompt id into the caller's own recents.
   { url: '/api/prompts/preferences', bob: 'secretOnly', carol: 'secretOnly' },
   { url: '/api/user-skills', carol: false },
+  { url: '/api/user-workflows', carol: false },
   { url: '/api/apps?scope=personal' },
   { url: '/api/apps?scope=mine' },
   { url: '/api/apps?scope=shared' },
@@ -241,7 +242,8 @@ const LISTS = [
   { url: '/api/projects/_collections' },
   { url: '/api/scheduled-tasks' },
   { url: '/api/scheduled-tasks/_notifications' },
-  { url: '/api/workflows/my-executions' },
+  // Carol ran the personal workflow alice shared with her: her own run names its id.
+  { url: '/api/workflows/my-executions', carol: 'secretOnly' },
   { url: '/api/interactions/pending' },
   { url: '/api/interactions/pending?kind=approval' },
   { url: '/api/inference/v1/files' },
@@ -277,7 +279,8 @@ function aliceMarkers() {
     'keyId',
     'requestId',
     'jobId',
-    'privateUserAppId'
+    'privateUserAppId',
+    'userWorkflowId'
   ];
   return [SECRET, ...keys.map(key => ids[key]).filter(Boolean)];
 }
@@ -329,6 +332,7 @@ test('the owner sees her items in the same lists (the list checks are not vacuou
     ['/api/shortlinks', ids.code],
     ['/api/prompts?scope=mine', ids.promptId],
     ['/api/user-skills', ids.skillId],
+    ['/api/user-workflows', ids.userWorkflowId],
     ['/api/projects', ids.projectId],
     ['/api/apps?scope=mine', ids.privateUserAppId],
     ['/api/scheduled-tasks', ids.taskId],
