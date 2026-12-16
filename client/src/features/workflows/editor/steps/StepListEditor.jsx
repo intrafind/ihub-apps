@@ -26,6 +26,7 @@ import {
   SIMPLE_CHOICES,
   addSimpleStep,
   applyDraftSteps,
+  duplicateSimpleStep,
   isReportStep,
   simpleKindKey,
   unwireSimpleSteps,
@@ -74,6 +75,7 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
   const [showMore, setShowMore] = useState(false);
   const firstRef = useRef(null);
   const moreRef = useRef(null);
+  const toggleRef = useRef(null);
   useEffect(() => {
     if (open) firstRef.current?.focus();
   }, [open]);
@@ -94,6 +96,7 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
     <div className="mt-2">
       <button
         type="button"
+        ref={toggleRef}
         className={SMALL_BUTTON_CLASS}
         aria-expanded={open}
         aria-controls={id}
@@ -112,7 +115,10 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
                 type="button"
                 ref={index === 0 ? firstRef : index === entries.length ? moreRef : undefined}
                 onKeyDown={event => {
-                  if (event.key === 'Escape') setOpen(false);
+                  if (event.key !== 'Escape') return;
+                  // The list goes away with the focused button: back to Add step.
+                  setOpen(false);
+                  toggleRef.current?.focus();
                 }}
                 onClick={() => {
                   setOpen(false);
@@ -286,7 +292,8 @@ function StepListEditor({
 
   const move = (step, direction) => {
     const list = listOf(steps, step.parent ?? null);
-    const position = list.indexOf(step) + 1 + direction;
+    const index = list.indexOf(step) + direction;
+    const position = index + 1;
     const result = moveStep(base, step.id, direction);
     const moved = t(
       'workflows.stepEditor.announce.moved',
@@ -301,11 +308,16 @@ function StepListEditor({
           { from: byId(result.removed.from), to: byId(result.removed.to) }
         )
       : null;
-    // Keep the focus on the button pressed; at the end of the list, on the other one.
+    // Keep the focus on the button pressed; when the step reached the end of
+    // its list that button is disabled, so the focus goes to the other one.
+    const firstMovable = list[0]?.kind === 'start' ? 1 : 0;
+    const atEnd = direction < 0 ? index <= firstMovable : index >= list.length - 1;
+    const pressed = direction < 0 ? 'up' : 'down';
+    const other = direction < 0 ? 'down' : 'up';
     const applied = apply(
       result,
       removed ? `${moved}. ${removed}` : moved,
-      `${direction < 0 ? 'up' : 'down'}-${step.id}`
+      `${atEnd ? other : pressed}-${step.id}`
     );
     if (applied && removed) setRefusal(removed);
   };
@@ -421,7 +433,9 @@ function StepListEditor({
                 type="button"
                 className={SMALL_BUTTON_CLASS}
                 onClick={() => {
-                  const result = duplicateStep(base, step.id);
+                  const result = simple
+                    ? duplicateSimpleStep(base, step.id)
+                    : duplicateStep(base, step.id);
                   apply(
                     result,
                     t('workflows.stepEditor.announce.duplicated', 'Copied “{{step}}”', {
@@ -438,12 +452,16 @@ function StepListEditor({
                 className={SMALL_BUTTON_CLASS}
                 onClick={() => {
                   const target = list[index - 1] || list[index + 1];
+                  // The only step of a For each: the focus goes to the For each.
+                  let focusKey = null;
+                  if (target) focusKey = `edit-${target.id}`;
+                  else if (step.parent) focusKey = `edit-${step.parent}`;
                   apply(
                     removeStep(base, step.id),
                     t('workflows.stepEditor.announce.removed', 'Removed “{{step}}”', {
                       step: nameOf(step)
                     }),
-                    target ? `edit-${target.id}` : null
+                    focusKey
                   );
                 }}
               >

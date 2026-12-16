@@ -12,8 +12,11 @@
   "enabled": true,
   "schemaVersion": 2,
   "chatIntegration": {
-    "enabled": true,
+    "enabled": false,
     "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 1800000
   },
   "steps": [
     {

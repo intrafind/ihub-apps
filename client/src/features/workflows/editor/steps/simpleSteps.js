@@ -25,7 +25,7 @@
  * view and the admin editors read it as they read any other.
  */
 
-import { addStep, listOf } from './stepListModel';
+import { addStep, duplicateStep, listOf } from './stepListModel';
 
 /** The choices of the simple Add step menu, in their order. */
 export const SIMPLE_CHOICES = Object.freeze([
@@ -125,43 +125,121 @@ function withField(step, field, value) {
   return next;
 }
 
+/** The value of the entry a For each is at, inside its body. */
+const ENTRY = producer('entry', 'item', false);
+
+/**
+ * Every value the editor could ever name, by name: the Start inputs, the
+ * lists steps give, the entry of a For each and the answers of the steps in
+ * a For each body.
+ */
+function editorNames(steps) {
+  const names = new Map([[ENTRY.name, ENTRY.ref]]);
+  for (const entry of inputProducers(steps)) names.set(entry.name, entry.ref);
+  for (const step of steps) {
+    const output = outputOf(step);
+    if (output) names.set(output.name, output.ref);
+    if (step.kind === 'agent-step' && !isTopLevel(step)) {
+      names.set(step.id, `steps.${step.id}.output.text`);
+    }
+  }
+  return names;
+}
+
+/**
+ * Whether the variables of an Agent step are ones the editor writes: each
+ * names a value the editor could give, by the editor's name for it. A step
+ * wired by hand (in the full editor, through the API, or in an older
+ * workflow) keeps its own: the editor never rewires it.
+ */
+function variablesByEditor(step, names) {
+  return Object.entries(step.variables || {}).every(
+    ([name, value]) =>
+      value && typeof value === 'object' && names.has(name) && value.ref === names.get(name)
+  );
+}
+
+/**
+ * The list each top-level For each goes through, in list order, and whether
+ * the editor chose it: the nearest list above that no For each above went
+ * through yet. A For each that goes through another one was set by hand and
+ * keeps it.
+ *
+ * @returns {Map<string, {own: boolean, list: Object|undefined}>}
+ */
+function loopPlan(steps) {
+  const plan = new Map();
+  const above = inputProducers(steps);
+  const gone = new Set();
+  for (const step of listOf(steps)) {
+    if (step.kind === 'for-each') {
+      const pick = above.findLast(entry => entry.isList && !gone.has(entry.ref));
+      const own = !step.items || step.items === pick?.ref;
+      const list = own ? pick : above.find(entry => entry.ref === step.items);
+      if (list) gone.add(list.ref);
+      plan.set(step.id, { own, list, gone: new Set(gone) });
+    }
+    const output = outputOf(step);
+    if (output) above.push(output);
+  }
+  return plan;
+}
+
 /**
  * Writes the references of the simple steps from the list order. Steps of the
- * other kinds keep their own; a step is returned unchanged when nothing about
- * it changed, so a re-render sees the same object.
+ * other kinds, and simple steps wired by hand, keep their own; a step is
+ * returned unchanged when nothing about it changed, so a re-render sees the
+ * same object.
+ *
+ * What a step is given stays small: a list a For each went through is not
+ * given again, neither to the steps in its body (they get the entry) nor to
+ * the steps below it (they get what the For each collected). The values
+ * closest to the step come first, so that a long block is cut at the far end.
  *
  * @param {Object} workflow
  * @returns {Object} The workflow with its simple steps wired.
  */
 export function wireSimpleSteps(workflow) {
   const steps = workflow?.steps || [];
+  const names = editorNames(steps);
+  const plan = loopPlan(steps);
   const wired = new Map();
   const set = (step, next) => {
     if (JSON.stringify(next) !== JSON.stringify(step)) wired.set(step.id, next);
   };
+  const setVariables = (step, producers) => {
+    if (variablesByEditor(step, names))
+      set(step, withField(step, 'variables', valuesOf(producers)));
+  };
   const above = inputProducers(steps);
+  let gone = new Set();
+  const given = list => list.filter(entry => !gone.has(entry.ref)).reverse();
 
   for (const step of listOf(steps)) {
     if (step.kind === 'agent-step') {
-      set(step, withField(step, 'variables', valuesOf(above)));
+      setVariables(step, given(above));
     } else if (step.kind === 'for-each') {
-      const list = above.findLast(entry => entry.isList);
-      let loop = withField(step, 'items', list ? list.ref : '');
+      const { own, list, gone: goneHere } = plan.get(step.id);
+      gone = goneHere;
+      let loop = own ? withField(step, 'items', list ? list.ref : '') : step;
       const body = listOf(steps, step.id);
-      const inside = [...above, producer('entry', 'item', false)];
+      const inside = [...above, ENTRY];
       for (const bodyStep of body) {
         if (bodyStep.kind === 'agent-step') {
-          set(bodyStep, withField(bodyStep, 'variables', valuesOf(inside)));
+          setVariables(bodyStep, given(inside));
           inside.push(producer(bodyStep.id, `steps.${bodyStep.id}.output.text`, false));
         } else {
           const output = outputOf(bodyStep);
           if (output) inside.push(output);
         }
       }
+      // What it collects: the answer of the last step of its body, unless set by hand.
+      const collected = /^steps\.([^.]+)\.output\.text$/.exec(loop.collect || '')?.[1];
+      const collectOwn = !loop.collect || body.some(bodyStep => bodyStep.id === collected);
       const last = body.at(-1);
-      const collected = /^steps\.([^.]+)\./.exec(loop.collect || '')?.[1];
-      if (last?.kind === 'agent-step') loop = { ...loop, collect: `steps.${last.id}.output.text` };
-      else if (loop.collect && !body.some(bodyStep => bodyStep.id === collected)) {
+      if (collectOwn && last?.kind === 'agent-step') {
+        loop = { ...loop, collect: `steps.${last.id}.output.text` };
+      } else if (loop.collect && !body.some(bodyStep => bodyStep.id === collected) && collected) {
         loop = withField(loop, 'collect', undefined);
       }
       set(step, loop);
@@ -176,17 +254,29 @@ export function wireSimpleSteps(workflow) {
 
 /**
  * The workflow without the references the editor wrote, so that a move or a
- * removal is not refused for a reference no person chose. The caller wires the
- * result again ({@link wireSimpleSteps}).
+ * removal is not refused for a reference no person chose. A step wired by
+ * hand keeps its own. The caller wires the result again ({@link wireSimpleSteps}).
  *
  * @param {Object} workflow
  * @returns {Object}
  */
 export function unwireSimpleSteps(workflow) {
-  const steps = (workflow?.steps || []).map(step => {
-    if (step.kind === 'agent-step') return withField(step, 'variables', undefined);
+  const all = workflow?.steps || [];
+  const names = editorNames(all);
+  const plan = loopPlan(all);
+  const steps = all.map(step => {
+    if (step.kind === 'agent-step' && variablesByEditor(step, names)) {
+      return withField(step, 'variables', undefined);
+    }
     if (step.kind === 'for-each') {
-      return withField(withField(step, 'collect', undefined), 'items', '');
+      const own = plan.get(step.id)?.own ?? !step.items;
+      const collected = /^steps\.([^.]+)\.output\.text$/.exec(step.collect || '')?.[1];
+      const collectOwn =
+        !step.collect || listOf(all, step.id).some(entry => entry.id === collected);
+      let next = step;
+      if (collectOwn) next = withField(next, 'collect', undefined);
+      if (own) next = withField(next, 'items', '');
+      return next;
     }
     return step;
   });
@@ -220,6 +310,23 @@ export function addSimpleStep(workflow, choice, parent = null) {
     next = { ...next, results };
   }
   return { workflow: wireSimpleSteps(next), id: result.id };
+}
+
+/**
+ * Copies a simple step right below it. The copy of a report is a report too:
+ * its answer is one more result of the run.
+ *
+ * @param {Object} workflow
+ * @param {string} id
+ * @returns {{workflow: Object, id: string}|{error: Object}}
+ */
+export function duplicateSimpleStep(workflow, id) {
+  const step = (workflow?.steps || []).find(entry => entry.id === id);
+  const result = duplicateStep(workflow, id);
+  if (result.error || !isReportStep(workflow, step)) return result;
+  const results = { ...result.workflow.results };
+  results[reportName(results)] = reportReference(result.id);
+  return { ...result, workflow: { ...result.workflow, results } };
 }
 
 /**

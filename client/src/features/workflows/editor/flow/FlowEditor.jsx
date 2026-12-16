@@ -37,6 +37,7 @@ import {
   NODE_WIDTH,
   connect,
   disconnect,
+  disconnectAll,
   flowOf,
   placeStep,
   runsAfterChoices,
@@ -363,13 +364,22 @@ function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS }) {
   }, []);
 
   // Deleting goes through the model: a connection only when it is drawn as
-  // `after`; a step through Remove in its panel.
+  // `after`; a step through Remove in its panel. Several selected connections
+  // are removed together, or none of them.
   const onBeforeDelete = useCallback(
     async ({ edges: gone }) => {
-      for (const edge of gone) onDisconnectSteps(edge.source, edge.target);
+      if (gone.length === 1) onDisconnectSteps(gone[0].source, gone[0].target);
+      else if (gone.length > 1) {
+        apply(
+          disconnectAll(workflow, gone),
+          t('workflows.flowEditor.announce.disconnectedMany', 'Removed {{count}} connections', {
+            count: gone.length
+          })
+        );
+      }
       return false;
     },
-    [onDisconnectSteps]
+    [apply, onDisconnectSteps, t, workflow]
   );
 
   const selected = steps.find(step => step.id === selectedId) || null;
