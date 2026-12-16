@@ -867,7 +867,8 @@ export function workflowFormatProblem(workflow) {
   if (workflow.nodes !== undefined || workflow.edges !== undefined) {
     return 'A schemaVersion 2 workflow uses steps; it cannot also have nodes or edges';
   }
-  const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+  if (!Array.isArray(workflow.steps)) return 'A schemaVersion 2 workflow needs a list of steps';
+  const steps = workflow.steps;
   const unknown = [
     ...new Set(steps.map(step => step?.kind).filter(kind => !SCHEMA_STEP_KINDS.includes(kind)))
   ];
