@@ -249,6 +249,21 @@ describe('new model form', () => {
     expect(await screen.findByText(en.admin.formErrors.field.idTaken)).toBeInTheDocument();
   });
 
+  test('an ID with an uppercase letter is refused at the field and not saved', async () => {
+    renderAt('/admin/models/new');
+    const id = await screen.findByLabelText(/^Model ID/);
+    await settle();
+
+    fireEvent.change(id, { target: { value: 'GPT-Custom' } });
+    expect(await screen.findByText(en.admin.formErrors.field.idFormat)).toBeInTheDocument();
+    submit();
+    expect(mockApi.makeAdminApiCall).not.toHaveBeenCalledWith(
+      '/admin/models',
+      'POST',
+      expect.anything()
+    );
+  });
+
   test('required labels carry exactly one asterisk', async () => {
     renderAt('/admin/models/new');
     await screen.findByLabelText(/^Model ID/);
@@ -353,6 +368,17 @@ describe('new prompt form', () => {
 
     fireEvent.change(id, { target: { value: 'summarize' } });
     expect(await screen.findByText(en.admin.formErrors.field.idTaken)).toBeInTheDocument();
+  });
+
+  test('an ID with an uppercase letter is refused at the field and not saved', async () => {
+    renderAt('/admin/prompts/new');
+    const id = await screen.findByLabelText(/^ID/);
+    await settle();
+
+    fireEvent.change(id, { target: { value: 'Summary' } });
+    expect(await screen.findByText(en.admin.formErrors.field.idFormat)).toBeInTheDocument();
+    submit();
+    expect(mockApi.createPrompt).not.toHaveBeenCalled();
   });
 
   test('the server refusing a taken ID shows it at the ID field', async () => {
@@ -870,5 +896,32 @@ describe('the parts a model save drops never block it', () => {
         Object.keys(modelFieldErrors({ ...base, id: '' }, SCHEMA, passKey, options))
       ).toContain('id');
     });
+  });
+});
+
+describe('without the JSON schema', () => {
+  const {
+    modelFieldErrors
+  } = require('../../../client/src/features/admin/components/ModelFormEditor');
+  const {
+    promptFieldErrors
+  } = require('../../../client/src/features/admin/components/PromptFormEditor');
+  const t = key => key;
+
+  test('a new model with an uppercase ID is still refused', () => {
+    const model = { id: 'GPT-Custom', name: { en: 'x' }, url: 'https://x', provider: 'openai' };
+    const errors = modelFieldErrors(model, null, t, { isNewModel: true, takenIds: [] });
+    expect(errors.id).toBe(FIELD_KEYS.idFormat);
+    const ok = modelFieldErrors({ ...model, id: 'gpt-custom' }, null, t, {
+      isNewModel: true,
+      takenIds: []
+    });
+    expect(ok.id).toBeUndefined();
+  });
+
+  test('a new prompt with an uppercase ID is still refused', () => {
+    const prompt = { id: 'Summary', name: { en: 'x' } };
+    const errors = promptFieldErrors(prompt, null, t, { isNewPrompt: true, takenIds: [] });
+    expect(errors.id).toBe(FIELD_KEYS.idFormat);
   });
 });

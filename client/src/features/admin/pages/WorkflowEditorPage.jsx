@@ -15,10 +15,12 @@ import {
 } from '../../workflows/editor/workflowEditorUtils';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { APP_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import AdminSaveBar from '../components/AdminSaveBar';
 
 /** Same character class enforced by validateIdForPath() on the server. */
-const VALID_ID_PATTERN = /^[a-zA-Z0-9._-]+$/;
+// Workflow IDs follow the app ID rule: lowercase only (workflowConfigSchema).
+const VALID_ID_PATTERN = APP_ID_PATTERN;
 
 /**
  * Admin page for visually editing a workflow using the React Flow-based editor.
@@ -183,7 +185,7 @@ function WorkflowEditorPage() {
         'error',
         t(
           'workflows.editor.promptIdHint',
-          'Use only letters, numbers, dots, underscores, and hyphens.'
+          'Use only lowercase letters, numbers, dots, underscores, and hyphens.'
         )
       );
       return;
@@ -303,7 +305,7 @@ function WorkflowEditorPage() {
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 {t(
                   'workflows.editor.promptIdHint',
-                  'Use only letters, numbers, dots, underscores, and hyphens.'
+                  'Use only lowercase letters, numbers, dots, underscores, and hyphens.'
                 )}
               </p>
               <div className="flex justify-end gap-2 mt-4">

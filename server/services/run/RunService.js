@@ -745,6 +745,8 @@ export class RunService {
                 // A caller over MCP or A2A picks no integration scopes; a
                 // sub-agent has its parent's.
                 integrationScopes: spec.integrationScopes || {},
+                // A sub-agent searches inside the parent chat's attached search too.
+                integrationSearches: spec.integrationSearches || {},
                 turnSkills,
                 // No chat whose tool selection a proposed scheduled task could copy.
                 chatToolSelection: null,
@@ -955,6 +957,7 @@ export class RunService {
    * @param {string} [params.language='en']
    * @param {boolean} [params.websearchEnabled]
    * @param {Object} [params.integrationScopes] - the parent's
+   * @param {Object} [params.integrationSearches] - the parent's
    * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun }`
    * @param {AbortSignal} [params.signal] - the parent's call: stopping it stops the child
    * @param {Object} host - a host with `interactions: 'none'` or `'parent'`
@@ -971,6 +974,7 @@ export class RunService {
       language = 'en',
       websearchEnabled,
       integrationScopes = {},
+      integrationSearches = {},
       budget = {},
       signal
     },
@@ -1040,6 +1044,7 @@ export class RunService {
         assembled,
         language,
         integrationScopes,
+        integrationSearches,
         signal
       }),
       host
