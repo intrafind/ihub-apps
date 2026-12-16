@@ -11364,7 +11364,7 @@
       "progressNoteWhen": "Only show when",
       "progressNoteWhenHelp": "Optional condition. Leave empty to always show the note.",
       "promptId": "Enter workflow ID:",
-      "promptIdHint": "Use only letters, numbers, dots, underscores, and hyphens.",
+      "promptIdHint": "Use only lowercase letters, numbers, dots, underscores, and hyphens.",
       "save": "Save",
       "saveFailed": "Save failed: {{message}}",
       "saveSuccess": "Workflow saved",
@@ -15269,7 +15269,8 @@
       "searchNameWithout": "without {{value}}",
       "submitSearch": "Keep this search",
       "saveSearch": "Save search",
-      "saveFailed": "The search could not be saved. Please try again."
+      "saveFailed": "The search could not be saved. Please try again.",
+      "scopeHint": "Searches run only inside this search: its words, filters and search profile. No documents are copied."
     },
     "editSearch": {
       "save": "Save search"
@@ -15288,11 +15289,69 @@
         "PROFILE": "This search profile is no longer available to you.",
         "UPSTREAM": "iFinder did not answer.",
         "BUSY": "The collection is being changed; try again.",
-        "other": "This document could not be added."
+        "other": "This document could not be added.",
+        "MODEL": "The selected model cannot take this kind of file."
       },
       "searchKept": "Search kept in the project.",
       "searchSaved": "Search saved.",
       "searchUnchanged": "Nothing changed."
+    },
+    "chat": {
+      "results": {
+        "noRoom": "No more documents can be attached at once",
+        "notSelectable": "This document cannot be attached to a chat.",
+        "keepSearch": "Attach this search"
+      },
+      "selection": {
+        "review": "Review and attach ({{count}})",
+        "addNow": "Attach now",
+        "fastPathHint": "Ctrl+Enter attaches 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be attached at once.",
+        "announceFull": "No more documents can be attached at once.",
+        "nudge": "Attaching many documents? Attach this search instead: the chat then searches inside it.",
+        "discardTitle": "Attach documents",
+        "restoreNoRoom_one": "{{count}} document could not be attached at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be attached at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use cloud storage."
+      },
+      "review": {
+        "documentsHint": "Each document is attached as a file, read from iFinder with your rights. It goes with your next message.",
+        "searchLink": "Attach this search instead",
+        "over": "You can attach {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already attached and is left out.",
+        "duplicates_other": "{{count}} are already attached and are left out.",
+        "submitDocuments_one": "Attach {{count}} document",
+        "submitDocuments_other": "Attach {{count}} documents",
+        "search": "This search, for the chat to search in",
+        "countFailed": "The documents could not be counted right now. You can still attach the search.",
+        "nameLabel": "Name in the chat",
+        "nameHint": "The chat shows the search under this name.",
+        "submitSearch": "Attach this search",
+        "saveFailed": "The search could not be attached. Please try again.",
+        "scopeHint": "The chat gets no documents from this search. When it searches iFinder, it searches only inside it: these words, filters and search profile."
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} attached. {{failed}} could not be attached.",
+        "added_one": "{{count}} document attached.",
+        "added_other": "{{count}} documents attached.",
+        "reason": {
+          "QUOTA": "There is no room for more files in this chat.",
+          "other": "This document could not be attached."
+        },
+        "searchKept": "Search attached. The chat now searches only inside it."
+      }
+    },
+    "chatAttach": {
+      "menu": "iFinder documents…",
+      "title": "Attach from iFinder",
+      "searchChip": "Search in:",
+      "searchChipTitle": "The chat's iFinder searches run only inside “{{name}}”.",
+      "removeSearch": "Remove the search {{name}}",
+      "searchUnnamed": "iFinder search",
+      "searchUnnamedFilters_one": "iFinder search, {{count}} filter",
+      "searchUnnamedFilters_other": "iFinder search, {{count}} filters"
     }
   },
   "ifinder": {

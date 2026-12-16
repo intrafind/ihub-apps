@@ -173,6 +173,21 @@ Each model is defined with the following properties:
 }
 ```
 
+### IDs with uppercase letters
+
+A model ID may only hold lowercase letters, digits, dots, underscores and hyphens. A model with an
+uppercase ID, such as `GPT-Custom`, created through the admin API or by editing its file, ran
+without newer default settings. When it starts after an upgrade, the server changes the ID to
+`gpt-custom` and renames `GPT-Custom.json` to `gpt-custom.json`. The provider's model name
+(`modelId`) stays as it is. The server also updates the places in the configuration that name the
+model: apps, workflows, agent profiles, group permissions, platform settings and marketplace
+installations. Links and API calls that use the old case still work.
+
+The server leaves an ID unchanged when another model has the same ID in a different case, such
+as `GPT` and `gpt`. The startup log then shows a warning like
+`Left the models in models/GPT.json, models/gpt.json unchanged`. Rename or delete one of the two
+files, then restart the server.
+
 ## Property Details
 
 | Property                       | Type    | Default  | Description                                                                                    |

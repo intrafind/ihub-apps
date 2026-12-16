@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../../wording';
 import Icon from '../../../../shared/components/Icon';
 import FileTypeTile from '../FileTypeTile';
 import { LINK_BUTTON_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../buttonClasses';
@@ -41,7 +41,7 @@ export default function AddOutcome({
   onRemoveFailed,
   onDone
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const headingRef = useRef(null);
   const byId = new Map(entries.map(entry => [entry.documentId, entry]));
   const failedCount = outcome.failed.length;
