@@ -55,7 +55,7 @@ const inventory = {
         chatTool: true,
         apps: [
           { id: 'helpdesk', via: ['tool', 'mention'] },
-          { id: 'research', via: ['mention'] }
+          { id: 'research', via: ['listed'] }
         ]
       }
     },
@@ -105,7 +105,7 @@ describe('LegacyWorkflowsNotice', () => {
     expect(screen.getByRole('heading', { name: /2 workflow/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'How to move a workflow' })).toHaveAttribute(
       'href',
-      '/admin/docs/workflows.md'
+      '/admin/docs/workflows.md#legacy-workflows'
     );
     expect(mockFetchLegacy).not.toHaveBeenCalled();
 
@@ -117,8 +117,10 @@ describe('LegacyWorkflowsNotice', () => {
     expect(screen.getByText('Shipped with iHub')).toBeInTheDocument();
     expect(screen.getByText('end, prompt, start')).toBeInTheDocument();
     expect(screen.getByText('Offered to chat apps as a tool')).toBeInTheDocument();
-    expect(screen.getByText('Tool of app helpdesk')).toBeInTheDocument();
-    expect(screen.getByText('Can be mentioned in app research')).toBeInTheDocument();
+    expect(screen.getByText('Tool and @mention in app helpdesk')).toBeInTheDocument();
+    expect(
+      screen.getByText('Listed in app research, not active: chat integration is off')
+    ).toBeInTheDocument();
     expect(screen.getByText('2 schedule(s)')).toBeInTheDocument();
     expect(screen.getByText('Disabled')).toBeInTheDocument();
     expect(screen.getByText('Cannot run: the file is not a valid workflow.')).toBeInTheDocument();

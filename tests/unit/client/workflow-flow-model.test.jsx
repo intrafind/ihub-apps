@@ -9,6 +9,7 @@ import {
   connect,
   dependenciesOf,
   disconnect,
+  disconnectAll,
   flowOf,
   placeStep,
   runsAfterChoices,
@@ -170,6 +171,66 @@ describe('the flow model', () => {
       // report runs after check: offering it would close a circle.
     ]);
     expect(runsAfterChoices(base, 'note').map(choice => choice.id)).toEqual(['extract']);
+  });
+
+  it('counts what a For each body reads, so no circle can form through it', () => {
+    const base = normalizeStepWorkflow({
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'list', kind: 'agent-step', instructions: 'l' },
+        { id: 'ask', kind: 'agent-step', instructions: 'a' },
+        { id: 'each', kind: 'for-each', items: 'steps.list.output.items' },
+        {
+          id: 'use',
+          kind: 'agent-step',
+          parent: 'each',
+          instructions: 'u',
+          variables: { a: 'steps.ask.output.answer' }
+        }
+      ]
+    });
+    expect(runsAfterChoices(base, 'ask').map(choice => choice.id)).not.toContain('each');
+    expect(connect(base, 'each', 'ask').error.key).toBe('circle');
+  });
+
+  it('removes several selected connections together, or none of them', () => {
+    const base = normalizeStepWorkflow({
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'a', kind: 'agent-step', instructions: 'a' },
+        { id: 'b', kind: 'agent-step', instructions: 'b' },
+        { id: 'c', kind: 'agent-step', instructions: 'c', after: ['a', 'b'] }
+      ]
+    });
+    const both = [
+      { source: 'a', target: 'c' },
+      { source: 'b', target: 'c' }
+    ];
+    expect(disconnectAll(base, both).workflow.steps.find(step => step.id === 'c').after).toBe(
+      undefined
+    );
+    const withStart = [...both, { source: 'start', target: 'a' }];
+    expect(disconnectAll(base, withStart).error.key).toBe('startStays');
+  });
+
+  it('draws no step and no Start connection as deletable, and survives a step whose parent is no For each', () => {
+    const flow = flowOf(workflow());
+    expect(flow.nodes.every(node => node.deletable === false)).toBe(true);
+    expect(
+      flow.edges.filter(edge => edge.data.kind === 'start').every(e => e.deletable === false)
+    ).toBe(true);
+    const broken = {
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start' },
+        { id: 'a', kind: 'agent-step', instructions: 'a' },
+        { id: 'lost', kind: 'agent-step', instructions: 'x', parent: 'a' },
+        { id: 'typo', kind: 'agent-step', instructions: 'y', parent: 'eahc' }
+      ]
+    };
+    expect(flowOf(broken).nodes.map(node => node.id)).toEqual(['start', 'a']);
   });
 
   it('opens a list-built workflow with one connection per dependency, and back unchanged', () => {

@@ -35,6 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { byCodeUnit } from '../byCodeUnit.js';
 import { IFINDER_ANSWERS, STATEMENT_ANSWERS } from './statementAnswers.js';
 import { contentOf, readResultSet } from './ifinderStandIn.js';
+import { contentOfServiceResult } from '../../../services/workflow/v2/steps/FindDocumentsStep.js';
 import { FilesystemStorageProvider } from '../../../storage/providers/filesystem/index.js';
 import { WorkflowStateRepository } from '../../../services/workflow/WorkflowStateRepository.js';
 import { StateManager } from '../../../services/workflow/StateManager.js';
@@ -46,6 +47,8 @@ import { executorFor } from '../../../services/workflow/v2/steps/executors.js';
 import { createExtractStep } from '../../../services/workflow/v2/steps/ExtractStep.js';
 import { createFindDocumentsStep } from '../../../services/workflow/v2/steps/FindDocumentsStep.js';
 import { extractTextInProcess } from '../../../services/projects/extractText.js';
+/** The longest text iFinder returns to Find documents. */
+const MAX_FULL_CHARS = 50000;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(here, '../../../..');
@@ -159,7 +162,17 @@ export function resultSetSource(resultSet = readResultSet()) {
       if (!document || document.contentStatus) {
         throw Object.assign(new Error('Not found'), { code: 'NOT_FOUND' });
       }
-      return contentOf(document);
+      // As iFinder does: a long text is cut, with a marker, and its whole
+      // length is named; the step reads it as the real source does.
+      const content = contentOf(document);
+      const truncated = content.length > MAX_FULL_CHARS;
+      return contentOfServiceResult({
+        content: truncated
+          ? `${content.substring(0, MAX_FULL_CHARS)}... [Content truncated]`
+          : content,
+        originalContentLength: content.length,
+        truncated
+      });
     }
   };
 }

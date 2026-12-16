@@ -547,7 +547,11 @@ async function recoverWorkflowsAndStartScheduler() {
       .map(w => w.id)
       .filter(id => typeof id === 'string')
       .sort((a, b) => a.localeCompare(b));
-    if (ownsClusterSingletons && legacyIds.length > 0) {
+    // Not while workflows are off: every installation has the shipped ones,
+    // and the page the warning names cannot be opened then.
+    const { isFeatureEnabled } = await import('../featureRegistry.js');
+    const workflowsOn = isFeatureEnabled('workflows', configCache.getFeatures());
+    if (ownsClusterSingletons && workflowsOn && legacyIds.length > 0) {
       logger.warn({
         component: 'Server',
         message:
