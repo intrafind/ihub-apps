@@ -11346,7 +11346,7 @@
       "progressNoteWhen": "Only show when",
       "progressNoteWhenHelp": "Optional condition. Leave empty to always show the note.",
       "promptId": "Enter workflow ID:",
-      "promptIdHint": "Use only letters, numbers, dots, underscores, and hyphens.",
+      "promptIdHint": "Use only lowercase letters, numbers, dots, underscores, and hyphens.",
       "save": "Save",
       "saveFailed": "Save failed: {{message}}",
       "saveSuccess": "Workflow saved",

@@ -751,7 +751,9 @@ export function projectLedgerEvent(ev) {
           // Only a call that shared its batch carries its place (`callIndex`).
           ...(Number.isInteger(d.callIndex) && Number.isInteger(d.parallelGroup)
             ? { parallelGroup: d.parallelGroup, callIndex: d.callIndex }
-            : {})
+            : {}),
+          // A `delegate` call: its sub-agent, as the live stream showed it.
+          ...(d.child ? { child: d.child } : {})
         })
       ];
     case RUN_LOG_EVENTS.TOOL_RESULT:
@@ -768,7 +770,8 @@ export function projectLedgerEvent(ev) {
           ...(d.activityOrigin ? { activityOrigin: d.activityOrigin } : {}),
           ...(Number.isInteger(d.resultCount) ? { resultCount: d.resultCount } : {}),
           ...(d.readOutcome ? { readOutcome: d.readOutcome } : {}),
-          ...(Array.isArray(d.places) && d.places.length ? { places: d.places } : {})
+          ...(Array.isArray(d.places) && d.places.length ? { places: d.places } : {}),
+          ...(d.child ? { child: d.child } : {})
         })
       ];
     case RUN_LOG_EVENTS.SOURCES_ADDED:

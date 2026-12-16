@@ -11345,7 +11345,7 @@
       "progressNoteWhen": "Nur anzeigen, wenn",
       "progressNoteWhenHelp": "Optionale Bedingung. Leer lassen, um den Hinweis immer anzuzeigen.",
       "promptId": "Workflow-ID eingeben:",
-      "promptIdHint": "Nur Buchstaben, Zahlen, Punkte, Unterstriche und Bindestriche.",
+      "promptIdHint": "Nur Kleinbuchstaben, Zahlen, Punkte, Unterstriche und Bindestriche.",
       "save": "Speichern",
       "saveFailed": "Speichern fehlgeschlagen: {{message}}",
       "saveSuccess": "Workflow gespeichert",
