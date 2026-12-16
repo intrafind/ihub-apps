@@ -435,6 +435,19 @@ For custom or local LLM endpoints:
 - Consider VPN or private networking
 - Monitor for unusual traffic patterns
 
+### Prompt Injection: What May Wake or Feed a Run
+
+Text that no person typed can still reach a run: a sub-agent's report, a follow-up's prompt, a handoff, a webhook body. iHub keeps two rules for it.
+
+- **Origin.** Every event that wakes or feeds a run carries an origin that the server sets: `person`, `child_report`, `followup`, `handoff`, `webhook` or `schedule`. No request body and no model output can set it. Only a person's input becomes a user message; everything else enters the conversation as data inside a fixed frame.
+- **Taint.** A run that read content from outside iHub's control (a search, a web page, a document, a remote tool, any tool an admin flags `untrustedInput`) is tainted from the next step on, and never clean again. A run woken by a report, a handoff or a webhook call starts tainted. A chat records when a tainted run wrote an answer into it (`taintedAt`); every later run there that nobody watches starts tainted.
+
+**Parking.** In a tainted run that nobody watches and that an event woke (a follow-up, a report, a handoff, a webhook call), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
+
+**Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. Once follow-ups ship, a wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
+
+A data leak through a read stays possible: in mode `never`, an external read whose parameters carry data is not parked. Set the approval mode `always` for external tools where this matters.
+
 ## Data Protection
 
 ### User Data Security

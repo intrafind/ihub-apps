@@ -30,7 +30,8 @@
       "review": "Waits for your review before it goes on.",
       "message": "Has a message for you.",
       "needsAttention": "It stopped and waits for you to decide what happens next.",
-      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it."
+      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it.",
+      "parkedWrite": "This run read content from outside and nobody was present."
     },
     "expected": {
       "approval": "Open it to approve or decline the action.",
@@ -38,7 +39,8 @@
       "review": "Open it to review the result.",
       "message": "Open it to read the message.",
       "needsAttention": "Open it to see what happened and choose.",
-      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on."
+      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on.",
+      "parkedWrite": "Open it to check the action before it sends anything, and approve or decline it."
     },
     "actions": {
       "openApproval": "Open the approval",

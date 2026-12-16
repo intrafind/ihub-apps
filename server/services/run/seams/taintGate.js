@@ -1,0 +1,312 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The taint gate (#3785): in a run that read content from outside iHub's
+ * control and that nobody watches, a call that could send data out or
+ * destroy something waits for a person, whatever a grant says.
+ *
+ * Which runs: a run is gated when it is unattended, tainted
+ * (`RunContext.taint`), and its origin is one of {@link GATED_ORIGINS}: a
+ * follow-up, a sub-agent's report, a handoff or a webhook call. A scheduled
+ * run is not gated yet; it joins with the per-agent consent.
+ *
+ * Which calls ({@link forcedApproval}, the table of #3785): any destructive
+ * call, and a call with data flow `external` whose side effect is `write`,
+ * `destructive` or `unknown`. A legacy workflow tool counts as side effect
+ * `unknown` and data flow `external`: what it does depends on its steps.
+ *
+ * What happens: the gate is a seam of its own, registered before the
+ * approval seam (`seamProfiles.js`), so a per-chat grant ("allow for this
+ * chat") and a scheduled task's "always allow" are never consulted for such
+ * a call. The call is parked: an approval is raised with the reason
+ * `parked_write`, the run pauses and holds no slot, and the run is listed
+ * under 'Needs you'. An approval that is not answered expires
+ * (`APPROVAL_EXPIRED`) as any other. Where nobody can be asked, the call is
+ * refused (`TOOL_PARKED`) and never runs.
+ *
+ * Only the one call a person approved passes, once, with exactly the
+ * arguments that were approved ({@link allowParkedCall}). The tool runner
+ * holds the same rule ({@link parkingDecision}) as a backstop, and lets
+ * exactly that approved call through ({@link takeParkedApproval}). It still
+ * checks the run's grant and the principal's rights on the call: rights
+ * removed while the call waited refuse it.
+ *
+ * @module services/run/seams/taintGate
+ */
+import { oneShotGrant } from '../../loop/seams/approvalSeam.js';
+
+/** The run origins whose tainted runs are gated. */
+export const GATED_ORIGINS = Object.freeze(['followup', 'child_report', 'handoff', 'webhook']);
+
+/** The reason code a parked call carries, on its card and in 'Needs you'. */
+export const PARKED_WRITE = 'parked_write';
+
+/** The code of a call refused because it was parked and nobody can be asked. */
+export const TOOL_PARKED = 'TOOL_PARKED';
+
+/** The side effects that are forced when their data leaves iHub. */
+const EXTERNAL_FORCED_EFFECTS = new Set(['write', 'destructive', 'unknown']);
+
+/** Prefix of a workflow's tool (`WORKFLOW_TOOL_ID_PREFIX` of `tools/catalog.js`). */
+const WORKFLOW_TOOL_ID_PREFIX = 'workflow_';
+
+/**
+ * Whether a tool is a legacy workflow offered as a tool.
+ * @param {Object|null|undefined} toolDef
+ * @returns {boolean}
+ */
+export function isLegacyWorkflowTool(toolDef) {
+  if (!toolDef) return false;
+  return (
+    toolDef.isWorkflowTool === true || String(toolDef.id || '').startsWith(WORKFLOW_TOOL_ID_PREFIX)
+  );
+}
+
+/**
+ * Whether the calls of a run are gated: it is unattended, tainted and of a
+ * gated origin. Read at every call: the taint can come mid-run.
+ *
+ * @param {Readonly<Object>|null|undefined} run - the run context
+ * @returns {boolean}
+ */
+export function isGatedRun(run) {
+  return run?.unattended === true && run.taint === true && GATED_ORIGINS.includes(run.origin);
+}
+
+/**
+ * Whether the table of #3785 forces a person's approval for a call of a
+ * gated run: any destructive call; an external call that writes, or whose
+ * effect is unknown.
+ *
+ * @param {{sideEffect?: string, dataFlow?: string}} trust - the call's resolved side effect and data flow
+ * @returns {boolean}
+ */
+export function forcedApproval(trust) {
+  const sideEffect = trust?.sideEffect || 'unknown';
+  if (sideEffect === 'destructive') return true;
+  return trust?.dataFlow === 'external' && EXTERNAL_FORCED_EFFECTS.has(sideEffect);
+}
+
+/**
+ * Whether the tool runner holds a call: the call of a gated run is forced,
+ * and it is not the one call a person approved.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>|null} params.run - the run context
+ * @param {{sideEffect: string, dataFlow: string}} params.tool - the call's resolved trust
+ * @param {boolean} [params.enabled=true]
+ * @returns {'park'|'run'}
+ */
+export function parkingDecision({ run, tool, enabled = true }) {
+  if (!enabled || !isGatedRun(run)) return 'run';
+  return forcedApproval(tool) ? 'park' : 'run';
+}
+
+/**
+ * What a tool does and whether what it returns is untrusted, with the admin's
+ * overrides of its installation. A legacy workflow tool counts as side
+ * effect `unknown` and data flow `external`, and what it returns as
+ * untrusted. A read that only an MCP annotation claims counts as `unknown`.
+ * Loaded on demand: the policy
+ * modules read the configuration.
+ *
+ * @param {Object} toolDef
+ * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
+ */
+export async function trustOfTool(toolDef) {
+  const [
+    { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
+    { installedIntegrationById }
+  ] = await Promise.all([
+    import('../../../utils/toolApproval.js'),
+    import('../../integrations/installedRefs.js')
+  ]);
+  const installation = installedIntegrationById(toolDef?._integration?.instanceId);
+  const untrustedInput = resolveUntrustedInput(toolDef, installation);
+  if (isLegacyWorkflowTool(toolDef)) {
+    return { untrustedInput: true, sideEffect: 'unknown', dataFlow: 'external' };
+  }
+  // A read only the MCP server's own hint claims is no read here: a remote
+  // write can call itself one, and the hint never relaxes the gate
+  // (`docs/tool-approval.md`). An admin's override or iHub's declaration is.
+  const { sideEffect, sideEffectSource } = resolveSideEffect(toolDef, installation);
+  return {
+    untrustedInput,
+    sideEffect: sideEffect === 'read' && sideEffectSource === 'annotation' ? 'unknown' : sideEffect,
+    dataFlow: resolveDataFlow(toolDef, installation)
+  };
+}
+
+/**
+ * The calls a person approved after they were parked, by run and call id,
+ * until the tool runner takes them. Bounded: an entry the runner never took
+ * (the call was refused before it reached the runner) is dropped oldest first.
+ */
+const approvedParked = new Map();
+const MAX_APPROVED_PARKED = 1000;
+
+const parkedKey = (run, callId) => `${run?.runId ?? ''}:${callId ?? ''}`;
+
+/**
+ * Record that the gate let a parked call through because a person approved
+ * it. Only the gate calls this.
+ *
+ * @param {Readonly<Object>} run
+ * @param {string} callId
+ */
+export function allowParkedCall(run, callId) {
+  if (!run?.runId || !callId) return;
+  if (approvedParked.size >= MAX_APPROVED_PARKED) {
+    approvedParked.delete(approvedParked.keys().next().value);
+  }
+  approvedParked.set(parkedKey(run, callId), true);
+}
+
+/**
+ * Whether a person approved this parked call; true once.
+ *
+ * @param {Readonly<Object>} run
+ * @param {string} callId
+ * @returns {boolean}
+ */
+export function takeParkedApproval(run, callId) {
+  const key = parkedKey(run, callId);
+  if (!approvedParked.has(key)) return false;
+  approvedParked.delete(key);
+  return true;
+}
+
+/** Test hook: forget every approved parked call. */
+export function _resetParkedApprovals() {
+  approvedParked.clear();
+}
+
+/**
+ * Audit a parked call and count it (`ihub.security.events`, `tool_parked`).
+ * Never fails the call: the audit log swallows its own errors.
+ */
+async function auditParked({ run, toolId, asked }) {
+  try {
+    const { auditParkedCall } = await import('../runAudit.js');
+    auditParkedCall({
+      principal: run?.principal ?? null,
+      toolId,
+      asked,
+      runId: run?.runId ?? null,
+      parentRunId: run?.parentRunId ?? null,
+      runOrigin: run?.origin ?? null
+    });
+  } catch {
+    // The audit is best effort; the call stays parked.
+  }
+}
+
+/** Payload of the tool result of a parked call that nobody can be asked about. */
+export function parkedPayload(toolName) {
+  return {
+    error: true,
+    code: TOOL_PARKED,
+    reason: PARKED_WRITE,
+    message:
+      `The tool "${toolName}" was not run: this run read content from outside and nobody was present, ` +
+      'so a person has to approve this action, and nobody can approve it here. Continue without it.'
+  };
+}
+
+/** Payload of the awaiting tool message of a parked call. */
+export function parkedAwaitingPayload(interaction) {
+  return {
+    status: 'awaiting_approval',
+    reason: PARKED_WRITE,
+    message:
+      'This run read content from outside and nobody was present. Nothing was sent; the run waits until a person approves or rejects this action.',
+    ...(interaction?.id ? { interactionId: String(interaction.id) } : {})
+  };
+}
+
+/**
+ * The taint gate seam.
+ *
+ * @param {Object} [options]
+ * @param {Readonly<Object>} [options.run] - the run context; else `ctx.meta.run` at each call
+ * @param {(info: Object, ctx: Object, policy: Object) => Promise<Object>} [options.raise] -
+ *   raise the approval of a parked call; omitted where nobody can be asked
+ * @param {(interaction: Object, info: Object, ctx: Object, payload: Object) => any} [options.onRaised]
+ * @param {(info: Object, ctx: Object, payload: Object) => any} [options.onDenied]
+ * @param {{callId: string, args: Object}|null} [options.approvedCall] - the call a person
+ *   approved, which passes once
+ * @param {(toolDef: Object) => Promise<{sideEffect: string, dataFlow: string}>} [options.resolveTrust]
+ * @param {(parked: {run: Object, toolId: string, asked: boolean}) => any} [options.onParked] -
+ *   told of every parked call; by default it is audited and counted
+ * @returns {Object} the seam
+ */
+export function taintGate({
+  run: boundRun = null,
+  raise = null,
+  onRaised = null,
+  onDenied = null,
+  approvedCall = null,
+  resolveTrust = trustOfTool,
+  onParked = auditParked
+} = {}) {
+  const approvedOnce = oneShotGrant(approvedCall);
+  const runOf = ctx => boundRun ?? ctx?.meta?.run ?? null;
+  const toolMessage = (info, payload) => ({
+    role: 'tool',
+    tool_call_id: info.call?.id,
+    name: info.name,
+    content: JSON.stringify(payload)
+  });
+  return {
+    name: 'taint-gate',
+    /** A call the gate may hold runs alone, like a call the approval seam may hold. */
+    mayTakeOver(ctx, info) {
+      if (!isGatedRun(runOf(ctx)) || !info?.toolDef) return false;
+      // The trust is resolved asynchronously; any call that is not a trusted
+      // read may be held, so it runs alone.
+      return info.toolDef.interactive !== true;
+    },
+    async preTool(ctx, info) {
+      const run = runOf(ctx);
+      const { toolDef } = info || {};
+      if (!toolDef || toolDef.interactive === true || !isGatedRun(run)) return null;
+      const trust = await resolveTrust(toolDef);
+      if (!forcedApproval(trust)) return null;
+      // The one call a person approved, with exactly those arguments.
+      if (approvedOnce(info)) {
+        allowParkedCall(run, info.call?.id);
+        return null;
+      }
+      const name = String(info.name || info.toolId || toolDef.id);
+      await onParked({
+        run,
+        toolId: String(info.toolId || toolDef.id),
+        asked: typeof raise === 'function'
+      });
+      if (typeof raise !== 'function') {
+        const payload = parkedPayload(name);
+        await onDenied?.(info, ctx, payload);
+        return { handled: true, execution: 'clarification', message: toolMessage(info, payload) };
+      }
+      const policy = {
+        approval: 'always',
+        sideEffect: trust.sideEffect,
+        dataFlow: trust.dataFlow,
+        approvalSource: 'taint',
+        parked: true
+      };
+      const interaction = await raise(info, ctx, policy);
+      const payload = parkedAwaitingPayload(interaction);
+      await onRaised?.(interaction, info, ctx, payload);
+      return {
+        handled: true,
+        execution: 'clarification',
+        message: toolMessage(info, payload),
+        terminate: { status: 'paused', finishReason: 'approval', pendingInteraction: interaction }
+      };
+    }
+  };
+}
+
+export default taintGate;

@@ -2239,9 +2239,10 @@ export class ChatRepository {
    *   under the chat lock: a turn the chat was claimed for before it started (a
    *   next turn made of an answer's leftover, `chatSteering.js`) never takes the
    *   chat back from a newer turn. Omitted, it is not checked.
-   * @param {Object|null} [options.chatPatch=null] - Further chat fields to set
+   * @param {Object|Function|null} [options.chatPatch=null] - Further chat fields to set
    *   in the same chat write as the append ({@link ChatRepository#updateChat}
-   *   in one lock instead of two). Applied only when the message is written.
+   *   in one lock instead of two), or a function of the stored chat that
+   *   returns them. Applied only when the message is written.
    * @param {{runId: string, patch: Object|Function}|null} [options.release=null] - Apply
    *   `patch` (an object, or a function of the stored chat as for
    *   {@link ChatRepository#releaseRun}) in the same chat write as the append, but only while `runId` is
@@ -2289,7 +2290,8 @@ export class ChatRepository {
       const released = Boolean(release) && storedChat.activeRunId === release.runId;
       // What the turn's own patch sets is in place before the append's fields
       // are derived, as it was when the patch was a write of its own.
-      const chat = chatPatch ? applyChatPatch(storedChat, chatPatch) : storedChat;
+      const ownPatch = typeof chatPatch === 'function' ? chatPatch(storedChat) : chatPatch;
+      const chat = ownPatch ? applyChatPatch(storedChat, ownPatch) : storedChat;
 
       const { stored, etag: messagesEtag } = await this._loadMessages(chatId);
       let messages = stored.messages;

@@ -530,7 +530,10 @@ Security:
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
-  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`. Derived
+  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
+  `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
+  for a person's approval, or refused because nobody could be asked; both audited as a failed
+  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which). Derived
   from the audit log entries (and the tool approval answer, and the refusal of a call);
   `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
   iFinder browser routes, adding or changing an iFinder project item, writing to a smart
