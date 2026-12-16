@@ -191,7 +191,7 @@ function AdminMarketplacePage() {
                 )}
               </p>
               {isContentAdminOnly ? (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
+                <p className="text-sm text-fg-muted">
                   {t(
                     'admin.marketplace.noRegistries.askAdmin',
                     'Ask an administrator to add a registry.'
