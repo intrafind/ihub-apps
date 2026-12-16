@@ -10623,7 +10623,8 @@
     },
     "copyAnswer": "Copy answer",
     "copyOptions": "More copy options",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "useInApp": "Use in app…"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -14889,6 +14890,7 @@
   "useInApp": {
     "title": "Use in app",
     "subtitle": "A new chat of the app you pick starts with a copy of “{{name}}” attached.",
+    "subtitleAnswer": "A new chat of the app you pick starts with this answer attached as a file. The file says which app and chat it comes from.",
     "search": "Search apps",
     "loading": "Loading apps…",
     "loadFailed": "The apps could not be loaded. Please try again.",
@@ -14922,6 +14924,11 @@
     "pageDone": "Done",
     "pageSent": "{{server}} was told you are done.",
     "pageUnsafe": "$t(product.nameShort) does not open this address."
+  },
+  "answerOrigin": {
+    "fromApp": "Answer from {{app}}",
+    "fromChat": "Answer from a chat",
+    "shared": "shared with you"
   },
   "textRecognition": {
     "recognized": "Text recognized",

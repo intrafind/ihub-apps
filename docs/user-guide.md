@@ -189,8 +189,13 @@ Hover a message to see its actions:
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
   together with the model), **Read aloud** when your administrator enabled it, and feedback.
 - The newest answer always shows its toolbar, and on a touch screen every message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
-  down), **Read aloud** and **More actions** (download, open in canvas, insert, delete). With the
-  keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move inside it.
+  down), **Read aloud** and **More actions** (download, use in app, open in canvas, insert,
+  delete). With the keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move
+  inside it.
+  - **Use in app…** hands the answer to another app. Pick the app: its new chat starts with the
+    answer attached as a Markdown file. Under the file name you see where it comes from: the app,
+    the chat and the time of the answer. The file repeats this at its top, so the other app's
+    model knows it too. Nothing is sent until you write your message.
   - **Helpful** records your feedback at once.
   - **Not helpful** asks *What went wrong?*. Add a comment if you like and choose **Send**.
     **Cancel** or **Esc** sends nothing.

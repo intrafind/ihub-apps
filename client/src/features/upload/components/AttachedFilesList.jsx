@@ -15,6 +15,7 @@ import {
   saveAttachmentText
 } from '../utils/attachmentContent';
 import { recognitionOf, recognitionTitle } from '../utils/textRecognition';
+import { answerOriginLabel, answerOriginOf } from '../utils/answerOrigin';
 
 // Auto-collapse the list by default once it reaches this many files. Below the
 // threshold the list stays fully expanded with no collapse chrome — a 1-3 file
@@ -144,7 +145,7 @@ export default function AttachedFilesList({
   disabled = false,
   defaultCollapseThreshold = AUTO_COLLAPSE_THRESHOLD
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const fileCount = files?.length || 0;
   const shouldDefaultCollapse = fileCount >= defaultCollapseThreshold;
@@ -369,6 +370,22 @@ export default function AttachedFilesList({
                       </output>
                     )}
                   </div>
+                  {answerOriginOf(file) && (
+                    <div
+                      className="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300"
+                      data-testid="attached-file-origin"
+                    >
+                      <Icon
+                        name="chat-bubble-left-right"
+                        size="xs"
+                        className="shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate">
+                        {answerOriginLabel(answerOriginOf(file), t, i18n?.language)}
+                      </span>
+                    </div>
+                  )}
                   {contentLineOf(file, t) && (
                     <div
                       className="text-xs text-gray-500 dark:text-gray-400"
