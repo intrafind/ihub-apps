@@ -703,6 +703,20 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // Owned personal workflows go with the user, with their saved versions;
+    // workflows other people shared with the user lose that share.
+    name: 'userWorkflows',
+    kind: 'content',
+    run: async userId => {
+      const { getUserWorkflowRepository } =
+        await import('./userWorkflows/UserWorkflowRepository.js');
+      const repository = getUserWorkflowRepository();
+      const removed = await deleteOwned(repository, userId);
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      return { removed, sharesDropped };
+    }
+  },
+  {
     // Requests for catalog integrations name the user and their groups.
     name: 'integrationRequests',
     kind: 'content',

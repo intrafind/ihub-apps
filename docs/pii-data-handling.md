@@ -440,6 +440,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others, and their chats are no longer listed there | Always |
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
+| `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
 | `integration-requests` | The user's requests for catalog integrations | Always |
 | `contents/data/quota-usage.json` | The user's usage-limit counters, with their name and groups | Up to 400 days |
 | Short links | Short links the user created | Always |

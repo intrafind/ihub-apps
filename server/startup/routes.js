@@ -13,6 +13,7 @@ import registerMcpOAuthRoutes from '../routes/mcpOAuth.js';
 import registerIntegrationOAuthCallback from '../routes/integrations/oauthCallback.js';
 import registerSkillRoutes from '../routes/skillRoutes.js';
 import registerUserSkillRoutes from '../routes/userSkillRoutes.js';
+import registerUserWorkflowRoutes from '../routes/userWorkflowRoutes.js';
 import registerExportRoutes from '../routes/exports.js';
 import registerPageRoutes from '../routes/pageRoutes.js';
 import registerRendererRoutes from '../routes/rendererRoutes.js';
@@ -127,6 +128,7 @@ const ROUTE_STEPS = [
   app => registerShortLinkRoutes(app),
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
+  app => registerUserWorkflowRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
