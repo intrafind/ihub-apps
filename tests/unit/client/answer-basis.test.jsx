@@ -753,7 +753,7 @@ describe('a workflow answer', () => {
     const link = within(screen.getByTestId('answer-basis-workflow')).getByRole('link', {
       name: 'Open workflow execution'
     });
-    expect(link).toHaveAttribute('href', '/workflows/executions/wf-9');
+    expect(link).toHaveAttribute('href', '/workflows/runs/wf-9');
     expect(screen.getByTestId('answer-basis-workflow')).toHaveTextContent('Review');
     expect(headings()).toContain('AI-generated');
     expect(headings()).toContain('Details');

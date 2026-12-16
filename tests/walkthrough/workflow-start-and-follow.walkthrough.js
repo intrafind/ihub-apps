@@ -118,7 +118,7 @@ defineWalkthrough({
 
     // 3 · The run's page: the result first, the steps folded to one line.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     // The header says the state once, and follows the run to its end.
     await expect(
       page
@@ -164,7 +164,7 @@ defineWalkthrough({
     // 4 · My Executions lists the run.
     await d.step(4, 'Find the run again under My Executions');
     await page.goto('/workflows');
-    await d.click(page.getByRole('button', { name: t('workflows.tabs.myExecutions') }));
+    await d.click(page.getByRole('link', { name: t('workflows.tabs.myExecutions') }));
     const row = page.getByText(title).first();
     await expect(row).toBeVisible();
     await d.pause();

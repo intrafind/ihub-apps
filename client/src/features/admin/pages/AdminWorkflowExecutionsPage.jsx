@@ -264,7 +264,7 @@ function AdminWorkflowExecutionsPage() {
    * @param {string} executionId - The execution ID to inspect
    */
   const handleInspect = executionId => {
-    navigate(`/workflows/executions/${executionId}`);
+    navigate(`/workflows/runs/${executionId}`);
   };
 
   /**

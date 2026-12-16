@@ -142,7 +142,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     return (
       <div className="mx-auto max-w-4xl p-6">
         <p className="text-danger">{loadError}</p>
-        <Link to="/workflows" state={{ tab: 'mine' }} className="mt-4 inline-block text-link">
+        <Link to="/workflows/mine" className="mt-4 inline-block text-link">
           {t('workflows.personal.editor.back', 'Back to my workflows')}
         </Link>
       </div>
@@ -161,11 +161,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     <div className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 overflow-y-auto bg-bg">
         <div className="mx-auto max-w-4xl p-4 pb-24">
-          <Link
-            to="/workflows"
-            state={{ tab: 'mine' }}
-            className="text-sm text-fg-secondary hover:text-fg"
-          >
+          <Link to="/workflows/mine" className="text-sm text-fg-secondary hover:text-fg">
             &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
           </Link>
           <h1 className="mt-2 mb-1 text-2xl font-semibold text-fg">

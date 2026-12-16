@@ -149,7 +149,7 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
             behind this answer, one click away — also for a failed run. */}
         {result.executionId && (
           <Link
-            to={`/workflows/executions/${result.executionId}`}
+            to={`/workflows/runs/${result.executionId}`}
             className="mt-1 inline-flex items-center gap-1 text-indigo-600 dark:text-indigo-400 hover:underline"
           >
             {t('workflow.viewExecution', 'View execution details')}

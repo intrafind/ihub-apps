@@ -123,7 +123,7 @@ defineWalkthrough({
 
     // 2 · The run's page: the For each with its step, and one note per topic.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
         .getByTestId('run-state-badge')

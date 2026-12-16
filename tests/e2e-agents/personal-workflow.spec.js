@@ -77,7 +77,7 @@ test(
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
 
     await page.goto('/workflows');
-    await page.getByRole('button', { name: 'My workflows' }).click();
+    await page.getByRole('link', { name: 'My workflows', exact: true }).click();
     await page.getByRole('button', { name: 'Shared with me' }).click();
     const card = page.getByTestId('user-workflow-card').filter({ hasText: NAME });
     await expect(card).toBeVisible();
@@ -100,12 +100,12 @@ test(
 
     // Run it from the card.
     await page.goto('/workflows');
-    await page.getByRole('button', { name: 'My workflows' }).click();
+    await page.getByRole('link', { name: 'My workflows', exact: true }).click();
     await card.getByRole('button', { name: `Run ${NAME}` }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel(/^Topic/).fill('Rivers');
     await dialog.getByRole('button', { name: 'Start' }).click();
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     const executionId = page.url().split('/').pop();
     await expect
       .poll(

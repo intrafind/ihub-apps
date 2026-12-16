@@ -43,7 +43,9 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
   }, [runningCount, refetch]);
 
   const handleJoin = execution => {
-    navigate(`/workflows/executions/${execution.executionId}`);
+    navigate(`/workflows/runs/${execution.executionId}`, {
+      state: { from: '/workflows/runs' }
+    });
   };
 
   const handleDownload = useCallback(

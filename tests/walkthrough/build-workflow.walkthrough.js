@@ -158,7 +158,7 @@ defineWalkthrough({
     const dialog = page.getByRole('dialog');
     await d.type(dialog.getByLabel('Topics, one per line'), 'Rivers\nMountains\nLakes');
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
         .getByTestId('run-state-badge')

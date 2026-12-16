@@ -82,7 +82,7 @@ defineWalkthrough({
     const { executionId } = await started.json();
 
     // 1 · The run's page: the steps of its version, two done, one that cannot run yet.
-    await page.goto(`/workflows/executions/${executionId}`);
+    await page.goto(`/workflows/runs/${executionId}`);
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
     await expect(plan).toBeVisible();
     await expect(plan.getByText(t('workflows.plan.status.failed'))).toBeVisible();

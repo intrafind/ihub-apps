@@ -190,7 +190,7 @@ function MyWorkflowsTab({ settings }) {
         }
         onStarted={data => {
           setRunning(null);
-          navigate(`/workflows/executions/${data.executionId}`);
+          navigate(`/workflows/runs/${data.executionId}`, { state: { from: '/workflows/mine' } });
         }}
       />
 

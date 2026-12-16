@@ -41,7 +41,7 @@ function WorkflowListTab() {
     setShowStartModal(false);
     setSelectedWorkflow(null);
     // Navigate to the execution page
-    navigate(`/workflows/executions/${executionData.executionId}`);
+    navigate(`/workflows/runs/${executionData.executionId}`, { state: { from: '/workflows' } });
   };
 
   if (loading) {

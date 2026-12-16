@@ -134,7 +134,7 @@ defineWalkthrough({
 
     // 2 · The question for item 2 on the run's page.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     // The question card; the question may also be named elsewhere on the page.
     const questionCard = page.getByTestId('checkpoint-card');
     const question = questionCard.getByText('Keep "Danube" in the list?');
