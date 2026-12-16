@@ -755,6 +755,8 @@ describe('conversation items', () => {
     const appTarget = id => ({ kind: 'app', app: { id } });
     assertBinding({ id: 'c', appId: null }, appTarget('a'));
     assertBinding({ id: 'c', appId: 'a', binding: 'app' }, appTarget('a'));
+    // A chat stored before V275 lowercased its app's ID still names it in its old case.
+    assertBinding({ id: 'c', appId: 'MyApp', binding: 'app' }, appTarget('myapp'));
     await throwsApi(() => assertBinding({ id: 'c', appId: 'a' }, appTarget('b')), {
       status: 400,
       code: 'conversation_app_mismatch'

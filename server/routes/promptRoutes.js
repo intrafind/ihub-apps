@@ -22,6 +22,7 @@
  * @module routes/promptRoutes
  */
 import configCache from '../configCache.js';
+import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { authRequired, authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
@@ -202,7 +203,7 @@ function parseBody(schema, req) {
  */
 function appIsUsable(appId, user) {
   const apps = configCache.getApps()?.data || [];
-  const app = apps.find(entry => entry?.id === appId);
+  const app = findByIdCaseInsensitive(apps, appId);
   if (!app) return false;
   const allowed = user?.permissions?.apps || new Set();
   return filterResourcesByPermissions([app], allowed).length > 0;

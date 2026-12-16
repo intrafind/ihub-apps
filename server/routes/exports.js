@@ -4,6 +4,7 @@
 import rateLimit from 'express-rate-limit';
 import { authRequired } from '../middleware/authRequired.js';
 import configCache from '../configCache.js';
+import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { isFeatureEnabled } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -47,7 +48,7 @@ const exportLimiter = rateLimit({
 function chatExportAllowed(appId) {
   if (!isFeatureEnabled('export', configCache.getFeatures())) return false;
   if (typeof appId !== 'string' || !appId) return true;
-  const app = (configCache.getApps()?.data || []).find(a => a.id === appId);
+  const app = findByIdCaseInsensitive(configCache.getApps()?.data || [], appId);
   // An app can switch exports off for itself (`features.export: false`).
   return app?.features?.export !== false;
 }
@@ -56,7 +57,8 @@ const BUILT_IN_THEMES = ['default', 'professional', 'minimal'];
 
 function appOf(appId) {
   if (typeof appId !== 'string' || !appId) return null;
-  return (configCache.getApps()?.data || []).find(a => a.id === appId) || null;
+  // A chat stored before V275 lowercased the app's id still names it in its old case.
+  return findByIdCaseInsensitive(configCache.getApps()?.data || [], appId) || null;
 }
 
 /**

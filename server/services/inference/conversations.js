@@ -28,6 +28,7 @@ import { hasActiveChatRequest, isChatDurable } from '../../sse.js';
 import { hydrateHistoryForPrompt } from '../chatFiles/ChatFileService.js';
 import { InferenceApiError } from './errors.js';
 import { fileFromPart } from './inputContent.js';
+import { sameId } from '../../utils/resourceDependants.js';
 
 /** `origin.createdVia` of a chat made through the Responses / Conversations API. */
 export const API_CREATED_VIA = 'responses-api';
@@ -386,7 +387,8 @@ export function assertBinding(chat, target) {
   const bound = bindingOf(chat);
   if (!bound) return;
   if (bound.type === 'app') {
-    if (target.kind === 'app' && target.app.id === bound.appId) return;
+    // A chat stored before V275 lowercased the app's ID still names it in its old case.
+    if (target.kind === 'app' && sameId(target.app.id, bound.appId)) return;
     throw new InferenceApiError(
       400,
       'conversation_app_mismatch',

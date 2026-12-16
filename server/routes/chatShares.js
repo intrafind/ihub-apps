@@ -40,6 +40,7 @@ import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import configCache from '../configCache.js';
+import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import logger from '../utils/logger.js';
 import { requireFeature } from '../featureRegistry.js';
 import { logAudit } from '../services/AuditLogService.js';
@@ -210,7 +211,8 @@ function resolveRecipients(ids) {
 function appSummary(appId) {
   if (!appId) return null;
   const apps = configCache.getApps(true)?.data || [];
-  const app = apps.find(entry => entry?.id === appId);
+  // A chat stored before V275 lowercased the app's id still names it in its old case.
+  const app = findByIdCaseInsensitive(apps, appId);
   if (!app) return null;
   return { id: app.id, name: app.name, color: app.color || null, icon: app.icon || null };
 }
