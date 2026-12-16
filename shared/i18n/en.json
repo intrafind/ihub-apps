@@ -11795,6 +11795,7 @@
         "whenValue": "This result",
         "whenOperator": "Holds when it",
         "whenCompared": "Value to compare with",
+        "whenType": "Compare as",
         "ifTrue": "If it holds, run",
         "ifFalse": "Otherwise run",
         "action": "Action",
@@ -11825,6 +11826,7 @@
         "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
         "inputName": "Letters and digits. Steps use the input by this name.",
         "whenComplex": "This condition combines several comparisons and is edited as JSON.",
+        "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents."
       },
@@ -11863,6 +11865,13 @@
         "contains": "contains",
         "greater": "is greater than",
         "less": "is less than"
+      },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "yes": "Yes",
+        "no": "No"
       },
       "contentValues": {
         "none": "Only the title and the link"
