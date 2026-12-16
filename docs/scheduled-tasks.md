@@ -579,6 +579,60 @@ that keeps memory: `list_task_runs` and `get_task_run`
 time zone whenever `schedule_task` or `update_scheduled_task` is on, so
 "tomorrow at 9" lands where the user means it.
 
+## Follow-ups in a chat
+
+A follow-up lets a chat come back to itself once, later, without the user. Ask "look again tomorrow
+at 9 whether the ticket was closed", and iHub answers in the same chat at 9. It is a preview
+feature: turn it on under **Admin → Features → Follow-ups in a chat** (`features.followUps`).
+
+It needs everything scheduled tasks need ([Enabling](#enabling)). Only a user whose groups grant
+**Unattended work** gets it, and only in a saved chat of their own. Guests, temporary chats,
+scheduled runs and sub-agents never get it.
+
+|                    | Scheduled task                    | Follow-up                                     |
+| ------------------ | --------------------------------- | --------------------------------------------- |
+| Created by         | the user, on the Tasks page       | the model, in the chat (`schedule_followup`)  |
+| Runs               | on a schedule, again and again    | once, at one time                             |
+| Answers in         | a new chat for each run           | the same chat, with the whole conversation    |
+| Cancelled by       | pausing or deleting the task      | the user writing first, or `cancel_followup`  |
+
+The model has three tools for it:
+
+| Tool                | What it does                                                                  |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `schedule_followup` | Stores a follow-up with its time and prompt. It can be cancelled when the user writes in the chat first (`cancelOn: user_message`). |
+| `cancel_followup`   | Cancels a follow-up of the chat that has not started.                         |
+| `notify_user`       | Only in a run that a follow-up started: sends the user a short notice (plain text, at most 300 characters) that links to the chat. |
+
+The run that a follow-up starts acts as the user, with the rights of their groups, like a run of a
+scheduled task ([Runs act as the owner](#runs-act-as-the-owner)). A follow-up scheduled in a run
+that read content from outside starts a run whose external writes wait for the user's approval.
+
+**Limits** (`platform.followUps` in `contents/config/platform.json`):
+
+| Key                  | Default | What it limits                                                         |
+| -------------------- | ------- | ---------------------------------------------------------------------- |
+| `maxPendingPerUser`  | 20      | Follow-ups a user has waiting at a time                                |
+| `maxDelayDays`       | 30      | How far ahead a follow-up may be                                       |
+| `minDelayMinutes`    | 5       | How soon a follow-up may be                                            |
+| `maxChainLength`     | 3       | How often a chat may continue by itself before the user writes again   |
+| `maxLatenessMinutes` | 60      | How late a follow-up may still start, for example after a restart. Later, it is cancelled. |
+| `maxPromptLength`    | 2000    | Characters of a follow-up's prompt                                     |
+
+In the chat, a chip above the message field shows each follow-up that waits, with its time, its
+prompt and, for the chat's owner, **×** to cancel it (`GET /api/chats/{chatId}/events` offers
+`actions: ['cancel']` to the owner). The answer of a follow-up starts with a line that says when the
+user asked for it. **Activity → Scheduled** lists the waiting follow-ups and the next run of each
+active task within 24 hours (`GET /api/upcoming-runs`, with the feature `activity`).
+
+A run sends at most one notice, and a user has at most 20 unseen notices. A notice shows once, as a
+message at the edge of the screen, and is then seen.
+
+**Admins** list the follow-ups that wait with `GET /api/admin/follow-ups`
+([Background runs](background-runs.md)). The list shows the chat, the owner, the due time and
+whether the follow-up is tainted, never the prompt. A follow-up that ran is a run with the origin
+`followup` in `GET /api/admin/runs`.
+
 ## Administration
 
 **Admin → Scheduled Tasks** (`/admin/scheduled-tasks`) lists every user's tasks
@@ -623,8 +677,8 @@ tasks — an id that is not theirs is a 404.
 | `GET /`                                        | The caller's tasks and their limits                |
 | `POST /`                                       | Create                                             |
 | `POST /_preview`                               | Validate a schedule, describe it, list next runs   |
-| `GET /_notifications`                          | Runs the caller has not seen                       |
-| `POST /_notifications/_mark-seen`              | Mark them seen                                     |
+| `GET /_notifications`                          | Runs the caller has not seen (`kind: 'run'`) and notices of follow-ups (`kind: 'notice'`) |
+| `POST /_notifications/_mark-seen`              | `{ runIds }`: mark them seen, or all without `runIds` |
 | `GET /_apps/:appId/tools`                      | The tools of a task of this app, by integration, web search, and what a new task starts with |
 | `GET` · `PUT` · `PATCH` · `DELETE /:taskId`    | Read, edit, delete (`?deleteChats=1` removes the run chats too) |
 | `POST /:taskId/_run` · `/_pause` · `/_resume` · `/_duplicate` | Run now, pause, resume, copy (with the task's files) |

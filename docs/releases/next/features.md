@@ -1,5 +1,25 @@
 # Features — Unreleased
 
+## A Chat Can Come Back to You Later (Preview)
+
+**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
+
+Ask a chat to check something again later, and it does: "look again tomorrow at 9 whether the
+ticket was closed" gets an answer in the same chat at 9, without you.
+
+- A chip above the message field shows the follow-up. Open it to see the time and what iHub will
+  do; **×** cancels it.
+- iHub answers with the whole conversation. A line above the answer says which follow-up started it.
+- When you write in the chat first, a follow-up that waits for your reply is cancelled.
+- The later answer can send you a short notice, with a link to the chat.
+- **Activity** lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
+- **Unattended work** now also covers follow-ups: only users whose groups allow it get them, and
+  only in a saved chat.
+- Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
+  `GET /api/admin/follow-ups`.
+
+**Learn more:** [Follow-ups in a chat](../../scheduled-tasks.md#follow-ups-in-a-chat)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on
@@ -28,8 +48,26 @@ read tools and writes a report; the answer uses the reports.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
 - The **Activity** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
+- With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
+  comes back to the same chat and the chat continues with it. A chip above the message box shows it
+  while it works, with **Stop**.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
+
+## Waiting Messages Survive a Server Restart
+
+**For:** users · **Available:** with **Admin → Features → Messages while iHub is working**
+
+A message you send while iHub is still writing an answer is now kept when the server restarts.
+Before, a waiting message was lost.
+
+- After the restart, the answer goes on and reads your message at its next step. A message you
+  sent with **Send after this answer** is sent when the answer ends.
+- The waiting message stays in the chat, and you can still remove it with **×** until iHub reads
+  it. If iHub reads it first, the removal says so.
+- iHub reads each message once, even when another server takes over the answer.
+
+**Learn more:** [User Guide](../../user-guide.md#chatting)
 
 ## Usage Reports Show Where a Call Came From
 

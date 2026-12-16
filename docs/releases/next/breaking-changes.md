@@ -1,5 +1,44 @@
 # Breaking Changes — Unreleased
 
+## Content admins manage only the apps and prompts their groups grant
+
+**For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
+
+**Affects you if:** a group with **Content Admin** lists single apps or prompts instead of `*`.
+The shipped **Content Admins** group grants `*`, so its members see no change.
+
+Content admins now see and manage only the apps and prompts their groups grant, by the same rules
+as the app catalog. Others are hidden from their lists, and opening, editing, publishing,
+unpublishing or deleting them returns 403. An app or prompt a content admin creates is added to
+their content-admin groups, so they keep it. Full administrators keep access to everything.
+
+**What to do:** give each content-admin group the apps and prompts its members should manage, or `*`.
+
+**If you do nothing:** content admins lose access to the apps and prompts their groups do not list.
+**Learn more:** [Access control → Who can change access](../../access-control.md#who-can-change-access)
+
+## Content admins also manage skills, workflows and marketplace content
+
+**For:** admins · **Action:** check who is a content admin
+
+**Affects you if:** a group has the permission **Content Admin**, such as the shipped
+**Content Admins** group.
+
+Content admins could manage apps, prompts and projects. They now also manage skills and workflows,
+and install, update and remove apps, prompts, skills and workflows from the **Marketplace**.
+Models, integrations, registries and workflow executions stay with administrators. Content
+admins manage only the skills and workflows their groups grant, and what they install or create is
+added to their content-admin groups. On a fresh install every signed-in user gets every skill, but no
+group grants workflows, so content admins start with no workflows to manage.
+
+**What to do:** in **Admin → Groups**, check which groups have **Content Admin**. Remove the
+permission from a group whose members should not get the new pages. Give a content-admin group the
+skills and workflows its members should manage, or `*`.
+
+**If you do nothing:** members of these groups see **Skills**, **Workflows** and **Marketplace** in
+the admin area after the update.
+**Learn more:** [Admin UI → Content admins](../../admin-ui.md)
+
 ## Projects: the document an iFinder item links to can no longer be changed
 
 **For:** users · admins · **Action:** none — behaviour changes

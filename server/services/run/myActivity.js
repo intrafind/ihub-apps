@@ -396,12 +396,37 @@ function text(value) {
 }
 
 /**
+ * The approval of a call the taint gate parked (`seams/taintGate.js`): the
+ * run read content from outside, nobody was present, and the call would send
+ * data out or destroy something.
+ */
+const PARKED_WRITE_NEED = Object.freeze({
+  reason: {
+    code: 'PARKED_WRITE',
+    labelKey: 'activity.reasons.parkedWrite',
+    text: 'This run read content from outside and nobody was present.'
+  },
+  expectedAction: {
+    labelKey: 'activity.expected.parkedWrite',
+    text: 'Open it to check the action before it sends anything, and approve or decline it.'
+  },
+  action: INTERACTION_REASONS.approval.action
+});
+
+/** Whether a pending interaction is the approval of a parked call. */
+const isParkedWrite = interaction =>
+  interaction?.kind === 'approval' &&
+  interaction?.prompt?.displayData?.reason?.code === 'parked_write';
+
+/**
  * The reason, the expected action and the open action of a run that waits for
  * the person's answer: from its first pending interaction.
  */
 function interactionNeed(interactions) {
   const first = interactions[0];
-  const worded = INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
+  const worded = isParkedWrite(first)
+    ? PARKED_WRITE_NEED
+    : INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
   return {
     reason: { ...worded.reason, params: { count: interactions.length } },
     expectedAction: { ...worded.expectedAction, params: {} },
