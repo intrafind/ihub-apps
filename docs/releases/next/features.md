@@ -180,6 +180,24 @@ each member's iFinder rights apply; one click links them all.
 
 **Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
 
+## Chat: attach iFinder documents, or search only inside an iFinder search
+
+**For:** users · **Available:** on by default, in apps that use iFinder
+
+In a chat, **+ → iFinder documents…** opens the iFinder browser of projects, titled **Attach from
+iFinder**. Search, filter and tick documents as in a project, then choose **Review and attach**.
+
+![The iFinder browser over a chat, with two documents ticked and "Review and attach (2)"](../../assets/screenshots/releases/chat-attach-from-ifinder.png)
+
+- Each document arrives under the message box as a file, read from iFinder with your rights. You
+  can attach up to 20 at once.
+- **Attach this search** attaches no documents. The chat then searches iFinder only inside that
+  search: its words, filters and search profile. The message box shows it as **Search in:**, and
+  **✕** removes it.
+- A document that is already attached is marked and left out.
+
+**Learn more:** [iFinder → Attach from iFinder in a chat](../../iFinder-Integration.md#attach-from-ifinder-in-a-chat)
+
 ## API: every response names its request
 
 **For:** developers · admins · **Available:** on by default
