@@ -59,7 +59,18 @@ const { default: errorHandler } = await import('../middleware/errorHandler.js');
 
 configCache.getFeatures = () => ({ marketplace: true, workflows: true, skills: true });
 
-const CONTENT_ADMIN = { id: 'carla', groups: ['content-admins'], isContentAdmin: true };
+const CONTENT_ADMIN = {
+  id: 'carla',
+  groups: ['content-admins'],
+  isContentAdmin: true,
+  // Groups that grant every app, prompt, skill and workflow.
+  permissions: {
+    apps: new Set(['*']),
+    prompts: new Set(['*']),
+    skills: new Set(['*']),
+    workflows: new Set(['*'])
+  }
+};
 const ADMIN = { id: 'root', groups: ['admins'], isAdmin: true, isContentAdmin: true };
 
 /** The routes a register function adds, with their handlers in order. */
@@ -290,9 +301,115 @@ describe('the marketplace for a content admin', () => {
     }
   });
 
+  describe('whose groups grant single items (#4339)', () => {
+    const NARROW = {
+      ...CONTENT_ADMIN,
+      permissions: { apps: new Set(['mine']), skills: new Set(['mine']) }
+    };
+    const own = (type, name, action) =>
+      `/api/admin/marketplace/registries/main/items/${type}/${name}/${action}`;
+
+    beforeEach(() => {
+      user = NARROW;
+    });
+
+    it.each(['_update', '_uninstall', '_detach'])(
+      'refuses to %s an item their groups do not grant',
+      async action => {
+        const res = await request(app)
+          .post(own('app', 'theirs', action))
+          .send({})
+          .expect(403);
+        expect(res.body.code).toBe('FORBIDDEN');
+        for (const fn of Object.values(contentInstaller)) expect(fn).not.toHaveBeenCalled();
+      }
+    );
+
+    it('refuses to replace local content their groups do not grant', async () => {
+      await request(app)
+        .post(own('skill', 'theirs', '_install'))
+        .send({ replaceLocal: true })
+        .expect(403);
+      expect(contentInstaller.install).not.toHaveBeenCalled();
+    });
+
+    it('uninstalls an item their groups grant', async () => {
+      contentInstaller.uninstall.mockResolvedValue();
+      await request(app)
+        .post(own('app', 'mine', '_uninstall'))
+        .send({})
+        .expect(204);
+    });
+
+    it('lists only the installations of content they manage', async () => {
+      const realGetInstallations = configCache.getInstallations;
+      configCache.getInstallations = () => ({
+        data: {
+          installations: {
+            'app:mine': { type: 'app', itemId: 'mine' },
+            'app:theirs': { type: 'app', itemId: 'theirs' },
+            'skill:mine': { type: 'skill', itemId: 'mine' }
+          }
+        }
+      });
+      try {
+        const res = await request(app).get('/api/admin/marketplace/installations').expect(200);
+        expect(Object.keys(res.body).sort()).toEqual(['app:mine', 'skill:mine']);
+      } finally {
+        configCache.getInstallations = realGetInstallations;
+      }
+    });
+  });
+
   it('refuses a user who is neither admin nor content admin', async () => {
     user = { id: 'u', groups: ['users'] };
     const res = await request(app).get('/api/admin/marketplace').expect(403);
+    expect(res.body.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('skills and workflows for a content admin whose groups grant single items (#4339)', () => {
+  const NARROW = {
+    ...CONTENT_ADMIN,
+    permissions: { skills: new Set(['mine']), workflows: new Set(['mine']) }
+  };
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => {
+    req.user = NARROW;
+    next();
+  });
+  registerAdminSkillsRoutes(app);
+  registerWorkflowRoutes(app);
+  app.use(errorHandler);
+
+  it('lists only the skills their groups grant', async () => {
+    const realGetSkills = configCache.getSkills;
+    configCache.getSkills = () => ({
+      data: [{ name: 'mine' }, { name: 'theirs' }],
+      etag: 'skills'
+    });
+    try {
+      const res = await request(app).get('/api/admin/skills').expect(200);
+      expect(res.body.skills.map(skill => skill.name)).toEqual(['mine']);
+    } finally {
+      configCache.getSkills = realGetSkills;
+    }
+  });
+
+  it.each([
+    ['get', '/api/admin/skills/theirs'],
+    ['put', '/api/admin/skills/theirs'],
+    ['post', '/api/admin/skills/theirs/_toggle'],
+    ['delete', '/api/admin/skills/theirs'],
+    ['get', '/api/admin/skills/theirs/export'],
+    ['get', '/api/admin/skills/theirs/files/SKILL.md'],
+    ['put', '/api/workflows/theirs'],
+    ['delete', '/api/workflows/theirs'],
+    ['post', '/api/workflows/theirs/publish'],
+    ['post', '/api/admin/workflows/theirs/_toggle']
+  ])('refuses %s %s', async (method, url) => {
+    const res = await request(app)[method](url).send({}).expect(403);
     expect(res.body.code).toBe('FORBIDDEN');
   });
 });

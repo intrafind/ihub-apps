@@ -25,6 +25,8 @@
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { isAdmin } from '../../utils/authorization.js';
+import { assertMayManageContent, mayManageContent } from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { invalidIdMessage, isValidId } from '../../utils/pathSecurity.js';
@@ -83,6 +85,36 @@ function assertTypeAllowed(req, type) {
       'Only administrators can manage marketplace models and integrations.'
     );
   }
+}
+
+/**
+ * The scope type of a marketplace item type (`app` → `apps`), for
+ * `utils/contentAdminScope.js`.
+ *
+ * @param {string} type - A marketplace item type
+ * @returns {string}
+ */
+function scopeTypeOf(type) {
+  return `${type}s`;
+}
+
+/**
+ * Whether the caller may manage an installed item: every item for a full
+ * admin, for a content admin one their groups grant (#4339).
+ *
+ * @param {Object} req - Express request
+ * @param {string} key - The installation key, `<type>:<name>`
+ * @param {Object} [manifest] - The installation entry
+ * @returns {boolean}
+ */
+function mayManageInstallation(req, key, manifest) {
+  if (isAdmin(req.user)) return true;
+  const type = manifest?.type ?? key.split(':')[0];
+  const name = manifest?.itemId ?? key.slice(type.length + 1);
+  return (
+    CONTENT_ADMIN_MARKETPLACE_TYPES.includes(type) &&
+    mayManageContent(req.user, scopeTypeOf(type), name)
+  );
 }
 
 /** A version the client may name on install or update: up to 64 characters of a version. */
@@ -505,6 +537,8 @@ export default function registerAdminMarketplaceRoutes(app) {
       const installedBy = req.user?.email || req.user?.username || 'admin';
       // Replacing an item that already exists here must be asked for explicitly
       const replaceLocal = req.body?.replaceLocal === true;
+      // Replacing content is changing it: only content the caller manages (#4339).
+      if (replaceLocal) assertMayManageContent(req.user, scopeTypeOf(type), name);
       const version = versionFromBody(req.body);
       if (version === false) throw new ServiceError('INVALID_VERSION', 'Invalid version');
       const manifest = await contentInstaller.install(registryId, type, name, installedBy, {
@@ -518,6 +552,10 @@ export default function registerAdminMarketplaceRoutes(app) {
         resourceId: `${type}/${name}`,
         summary: `Installed marketplace item ${type}/${name} from registry ${registryId}`
       });
+      // A content admin keeps the content they installed within reach (#4339).
+      if (CONTENT_ADMIN_MARKETPLACE_TYPES.includes(type)) {
+        await grantNewContentToCreator(req, scopeTypeOf(type), name);
+      }
       sendCreated(
         res,
         `/api/admin/marketplace/registries/${segment(registryId)}/items/${segment(type)}/${segment(name)}`,
@@ -542,6 +580,7 @@ export default function registerAdminMarketplaceRoutes(app) {
       const { type, name } = req.params;
       assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
+      if (!isAdmin(req.user)) assertMayManageContent(req.user, scopeTypeOf(type), name);
       const updatedBy = req.user?.email || req.user?.username || 'admin';
       const version = versionFromBody(req.body);
       if (version === false) throw new ServiceError('INVALID_VERSION', 'Invalid version');
@@ -569,6 +608,7 @@ export default function registerAdminMarketplaceRoutes(app) {
       const { type, name } = req.params;
       assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
+      if (!isAdmin(req.user)) assertMayManageContent(req.user, scopeTypeOf(type), name);
       await contentInstaller.uninstall(type, name);
       logAudit({
         req,
@@ -593,6 +633,7 @@ export default function registerAdminMarketplaceRoutes(app) {
       const { type, name } = req.params;
       assertTypeAllowed(req, type);
       if (!isValidId(name)) throw new ServiceError('BAD_REQUEST', 'Invalid item name');
+      if (!isAdmin(req.user)) assertMayManageContent(req.user, scopeTypeOf(type), name);
       await contentInstaller.detach(type, name);
       logAudit({
         req,
@@ -621,13 +662,13 @@ export default function registerAdminMarketplaceRoutes(app) {
       const cc = (await import('../../configCache.js')).default;
       const { data } = cc.getInstallations();
       const installations = data?.installations || {};
-      const types = allowedTypes(req);
+      // A content admin sees the installations of content they manage (#4339).
       res.json(
-        types
-          ? Object.fromEntries(
-              Object.entries(installations).filter(([, m]) => types.includes(m?.type))
+        isAdmin(req.user)
+          ? installations
+          : Object.fromEntries(
+              Object.entries(installations).filter(([key, m]) => mayManageInstallation(req, key, m))
             )
-          : installations
       );
     }
   );
@@ -648,10 +689,9 @@ export default function registerAdminMarketplaceRoutes(app) {
     async (req, res) => {
       const cc = (await import('../../configCache.js')).default;
       const { data: installationsData } = cc.getInstallations();
-      const types = allowedTypes(req);
       const installations = Object.fromEntries(
-        Object.entries(installationsData?.installations || {}).filter(
-          ([, m]) => !types || types.includes(m?.type)
+        Object.entries(installationsData?.installations || {}).filter(([key, m]) =>
+          mayManageInstallation(req, key, m)
         )
       );
       const registries = cc.getRegistries()?.data?.registries || [];
