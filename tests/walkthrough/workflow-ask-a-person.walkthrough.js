@@ -151,6 +151,13 @@ defineWalkthrough({
     await expect(
       page.getByTestId('run-state-badge').filter({ hasText: t('runState.waiting') })
     ).toBeVisible();
+    // Activity is on with workflows: its entry in the sidebar counts the question.
+    if (!look.isMobile) {
+      await expect(page.getByTestId('sidebar-activity')).toContainText(
+        t('activity.badge.needsYou_one', { count: 1 }),
+        { timeout: 20_000 }
+      );
+    }
     await d.step(2, 'The run asks about the second river');
     await d.point(question);
     await d.pause();
@@ -158,7 +165,7 @@ defineWalkthrough({
       slug: '02-question',
       title: 'The question for item 2',
       description:
-        'The run stops at the second river: Your answer is needed, and the header says Waiting for an answer while the other rivers go on. The card names the item that asks. A click on a choice answers.'
+        'The run stops at the second river: Your answer is needed, and the header says Waiting for an answer while the other rivers go on. The card names the item that asks, and Activity in the sidebar counts the question. A click on a choice answers.'
     });
 
     // 3 · Answer: the run goes on at item 2 and ends.
