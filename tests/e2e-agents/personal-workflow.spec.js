@@ -85,10 +85,11 @@ test(
     await expect(card.getByRole('button', { name: `Edit ${NAME}` })).toHaveCount(0);
     expect(await blockingViolations(page)).toEqual([]);
 
-    // The steps can be looked at, with no Save.
+    // The steps can be looked at as an outline, with nothing to change and no Save.
     await card.getByRole('button', { name: `View steps of ${NAME}` }).click();
     await expect(page).toHaveURL(new RegExp(`/workflows/mine/${workflowId}$`));
-    await expect(page.getByTestId('step-list')).toBeVisible();
+    await expect(page.getByTestId('user-workflow-outline')).toBeVisible();
+    await expect(page.getByTestId('step-list')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Save changes' })).toHaveCount(0);
 
     // The server refuses a save from someone it is shared with for use.
