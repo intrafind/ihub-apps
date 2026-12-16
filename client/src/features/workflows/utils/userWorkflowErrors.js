@@ -47,7 +47,9 @@ export function userWorkflowErrorMessage(error, t) {
       );
     case 'VALIDATION_FAILED': {
       // Name the first field outside the steps; a step's own problems show on the step.
-      const issue = (data?.details?.issues || []).find(entry => !/^steps\./.test(entry.path || ''));
+      const issue = (data?.details?.issues || []).find(
+        entry => !(entry.path || '').startsWith('steps.')
+      );
       if (issue) return `${data.detail}: ${issue.path} – ${issue.message}`;
       return data?.detail || error?.message;
     }

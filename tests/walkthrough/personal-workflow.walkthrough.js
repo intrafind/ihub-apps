@@ -15,10 +15,8 @@ const NAME = 'Notes on my topics';
 
 /** Fills a text field of a form; a required field's label ends in " *". */
 async function fill(d, form, label, text) {
-  const pattern =
-    label instanceof RegExp
-      ? label
-      : new RegExp(String.raw`^${label.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}( \*)?$`);
+  const escaped = label instanceof RegExp ? null : label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = escaped === null ? label : new RegExp(`^${escaped}( \\*)?$`);
   const field = form.getByLabel(pattern);
   await field.fill('');
   await d.type(field, text);
