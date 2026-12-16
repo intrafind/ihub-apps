@@ -456,14 +456,14 @@ function GroupFormEditor({
                   />
                   <label
                     htmlFor="group-permission-user-workflows"
-                    className="ml-2 block text-sm text-gray-900 dark:text-gray-100"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
                   >
                     {t('admin.groups.userWorkflows', 'Personal workflows')}
                   </label>
                 </div>
                 <p
                   id="group-permission-user-workflows-hint"
-                  className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                 >
                   {t(
                     'admin.groups.userWorkflowsHint',
@@ -484,14 +484,14 @@ function GroupFormEditor({
                   />
                   <label
                     htmlFor="group-permission-user-workflow-sharing"
-                    className="ml-2 block text-sm text-gray-900 dark:text-gray-100"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
                   >
                     {t('admin.groups.userWorkflowSharing', 'Personal workflow sharing')}
                   </label>
                 </div>
                 <p
                   id="group-permission-user-workflow-sharing-hint"
-                  className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
                 >
                   {t(
                     'admin.groups.userWorkflowSharingHint',

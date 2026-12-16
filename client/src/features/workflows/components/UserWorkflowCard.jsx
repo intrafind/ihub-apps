@@ -52,16 +52,16 @@ function UserWorkflowCard({ workflow, onRun, onEdit, onShare, onDuplicate, onDel
 
   return (
     <div
-      className="bg-surface rounded-lg shadow-md border border-line border-l-4 border-l-indigo-500 flex flex-col"
+      className="bg-surface rounded-lg shadow-md border border-line border-l-4 border-l-primary flex flex-col"
       data-testid="user-workflow-card"
     >
       <div className="p-4 flex-1 flex flex-col">
         <div className="flex items-start gap-3 mb-2">
           <div
-            className="shrink-0 w-10 h-10 bg-indigo-100 dark:bg-indigo-900/40 rounded-full flex items-center justify-center"
+            className="shrink-0 w-10 h-10 bg-primary-subtle-strong rounded-full flex items-center justify-center"
             aria-hidden="true"
           >
-            <Icon name="workflow" className="text-indigo-600 dark:text-indigo-400 w-5 h-5" />
+            <Icon name="workflow" className="text-primary-fg w-5 h-5" />
           </div>
           <h3 className="font-semibold text-base text-fg leading-snug flex-1 break-words">
             {name}
