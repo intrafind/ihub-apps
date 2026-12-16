@@ -12000,6 +12000,19 @@
         "list": "Verwendet: {{list}}.",
         "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
       }
+    },
+    "describeStep": {
+      "label": "Nächsten Schritt beschreiben",
+      "hint": "Schreiben Sie, was als Nächstes passieren soll, zum Beispiel „Fasse jedes Dokument in drei Punkten zusammen“. Die Schritte werden unten hinzugefügt; prüfen Sie sie vor dem Speichern.",
+      "submit": "Diese Schritte hinzufügen",
+      "working": "Schritte werden hinzugefügt…",
+      "added_one": "1 Schritt hinzugefügt.",
+      "added_other": "{{count}} Schritte hinzugefügt.",
+      "newBadge": "Aus Ihrer Beschreibung hinzugefügt",
+      "errors": {
+        "invalid": "Der Assistent hat nicht mit Schritten geantwortet. Versuchen Sie es erneut oder beschreiben Sie den Schritt anders.",
+        "limit": "Sie haben in kurzer Zeit viele Schritte beschrieben. Warten Sie kurz und versuchen Sie es erneut."
+      }
     }
   },
   "documentTitle": {

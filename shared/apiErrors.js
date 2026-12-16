@@ -568,7 +568,12 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
    */
   USER_WORKFLOW_CAPABILITY_DENIED: 403,
   /** The caller's access changed while the write waited for the lock. */
-  USER_WORKFLOW_ACCESS_CHANGED: 403
+  USER_WORKFLOW_ACCESS_CHANGED: 403,
+  /**
+   * The model's answer to `POST /api/user-workflows/_draft-steps` held no usable steps
+   * (`details.reason`: `not-json`, `truncated`, `no-steps`). Nothing changed; trying again may help.
+   */
+  WORKFLOW_DRAFT_INVALID_ANSWER: 502
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */

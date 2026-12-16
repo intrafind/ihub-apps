@@ -234,3 +234,47 @@ export function readsOfSimpleStep(step) {
     .map(value => (value && typeof value === 'object' ? value.ref : null))
     .filter(Boolean);
 }
+
+/** The fields of a drafted step (`POST /api/user-workflows/_draft-steps`) on the step it adds. */
+function draftFields(step, draft, language) {
+  const next = { ...step };
+  if (draft.title) next.title = { [language]: draft.title };
+  if (draft.kind === 'find') next.queries = [draft.lookFor];
+  if (draft.kind === 'assistant' || draft.kind === 'report') next.instructions = draft.task;
+  return next;
+}
+
+/**
+ * Adds drafted steps at the end of a list, wired like steps added by hand. A
+ * For each brings the steps inside it.
+ *
+ * @param {Object} workflow
+ * @param {Array<Object>} drafts - `steps` of the draft: `{ kind, title, lookFor|task|inside }`.
+ * @param {string|null} [parent=null] - The For each whose body gets the steps.
+ * @param {string} [language='en'] - The language of the titles.
+ * @returns {{workflow: Object, ids: string[]}} The workflow and the ids of the steps added.
+ */
+export function applyDraftSteps(workflow, drafts, parent = null, language = 'en') {
+  let next = workflow;
+  const ids = [];
+  for (const draft of drafts || []) {
+    const choice = SIMPLE_CHOICES.find(entry => entry.key === draft?.kind);
+    if (!choice || (parent && !SIMPLE_BODY_CHOICES.includes(choice))) continue;
+    const result = addSimpleStep(next, choice, parent);
+    if (result.error) continue;
+    const added = result.workflow.steps.find(step => step.id === result.id);
+    next = {
+      ...result.workflow,
+      steps: result.workflow.steps.map(step =>
+        step.id === result.id ? draftFields(added, draft, language) : step
+      )
+    };
+    ids.push(result.id);
+    if (draft.kind === 'forEach') {
+      const inner = applyDraftSteps(next, draft.inside, result.id, language);
+      next = inner.workflow;
+      ids.push(...inner.ids);
+    }
+  }
+  return { workflow: wireSimpleSteps(next), ids };
+}

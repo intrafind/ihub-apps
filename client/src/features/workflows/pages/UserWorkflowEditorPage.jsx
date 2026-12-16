@@ -4,7 +4,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { createUserWorkflow, fetchUserWorkflow, updateUserWorkflow } from '../../../api';
+import {
+  createUserWorkflow,
+  draftUserWorkflowSteps,
+  fetchUserWorkflow,
+  updateUserWorkflow
+} from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { getLocalizedContent } from '../../../utils/localizeContent';
@@ -182,6 +187,13 @@ function PersonalWorkflowEditor({ workflowId }) {
             onChange={canEdit ? setDraft : () => {}}
             problems={problems}
             simple
+            onDescribe={
+              canEdit
+                ? text =>
+                    draftUserWorkflowSteps({ text, workflow: edited, language: i18n.language })
+                : null
+            }
+            describeError={error => userWorkflowErrorMessage(error, t)}
           />
         </div>
       </div>

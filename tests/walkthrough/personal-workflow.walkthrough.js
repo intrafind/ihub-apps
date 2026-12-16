@@ -162,6 +162,31 @@ defineWalkthrough({
     });
     await d.click(list.getByRole('button', { name: /Collect the notes$/ }));
 
+    // A step described in words: the assistant drafts it, the editor adds it unsaved.
+    const describe = page.getByTestId('describe-step');
+    await fill(
+      d,
+      describe,
+      t('workflows.describeStep.label'),
+      'Then translate the notes into German.'
+    );
+    await d.click(describe.getByRole('button', { name: t('workflows.describeStep.submit') }));
+    await expect(page.getByTestId('drafted-step')).toHaveCount(1);
+    await expect(page.getByTestId('describe-step-outcome')).toContainText(
+      t('workflows.describeStep.added_one')
+    );
+    await page
+      .getByTestId('drafted-step')
+      .evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(page.getByTestId('drafted-step'));
+    await d.pause();
+    await d.shot({
+      slug: '04-described-step',
+      title: 'A step from a sentence',
+      description:
+        'Describe the next step turns a sentence into steps. The new step is marked, and nothing is saved until you create the workflow.'
+    });
+
     // 3 · Create it, then share it with a group for use.
     await d.step(3, 'Create and share it');
     await d.click(page.getByRole('button', { name: t('workflows.personal.editor.create') }));
@@ -180,7 +205,7 @@ defineWalkthrough({
     await d.click(share.getByRole('button', { name: /^Users/ }));
     await d.pause();
     await d.shot({
-      slug: '04-share',
+      slug: '05-share',
       title: 'Share it with a group',
       description:
         'Share adds people or groups. Can use lets them run the workflow and copy it; Can edit also lets them change its steps.'
@@ -211,7 +236,7 @@ defineWalkthrough({
     expect(run.steps.for_each.output.items).toHaveLength(3);
     await d.pause();
     await d.shot({
-      slug: '05-result',
+      slug: '06-result',
       title: 'The run and its result',
       description:
         'The run went through the three topics, asked the assistant for a note on each and wrote the report from the notes. It is listed under My Executions like any other run.'

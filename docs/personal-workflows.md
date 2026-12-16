@@ -47,6 +47,12 @@ its text it says what it uses. A **For each result** step goes through the neare
 it: the documents found, or a Start input that is a list. If you move or remove a step, the
 steps below it follow.
 
+You can also write what should happen next under **Describe the next step**, for example
+"Summarise each document in three bullets", and select **Add these steps**. The assistant adds the
+steps for you, marked **Added from your description**. Check them before you save: nothing is saved
+until you select **Create workflow** or **Save**. Something no step can do, such as sending an
+email, is left out, and a note under the box says so.
+
 For other kinds of steps, open **Add step → More kinds of steps**. These show all their
 settings. See [Building a workflow from steps](workflows.md#building-a-workflow-from-steps).
 

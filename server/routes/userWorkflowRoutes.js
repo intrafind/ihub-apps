@@ -26,6 +26,9 @@
 import configCache from '../configCache.js';
 import { requireFeature } from '../featureRegistry.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
+import { appReviseLimiter } from '../middleware/rateLimiting.js';
+import { DRAFT_TEXT_MAX, draftSteps } from '../services/userWorkflows/workflowDrafter.js';
+import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import {
@@ -400,7 +403,58 @@ function holdersOnly(req, _res, next) {
   next();
 }
 
-export default function registerUserWorkflowRoutes(app) {
+/** A refused draft request: 400 `VALIDATION_FAILED` that names the member. */
+function invalidDraft(path, message) {
+  return new ServiceError('VALIDATION_FAILED', message, {
+    details: [{ path, code: 'INVALID', message }]
+  });
+}
+
+/**
+ * The members of a step draft request, checked: `text` (1 to 2,000
+ * characters), `workflow` (the editor's workflow as it stands, unsaved: only
+ * its steps are read, as context), `parent` (a For each step id, optional) and
+ * `language` (optional).
+ *
+ * @param {Object} body
+ * @returns {{text: string, workflow: {steps: Object[]}, parent: string|null, language: string}}
+ */
+export function parseStepDraftRequest(body) {
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const text = typeof input.text === 'string' ? input.text.trim() : '';
+  if (!text) throw invalidDraft('text', 'text must be a text that is not empty');
+  if (text.length > DRAFT_TEXT_MAX) {
+    throw invalidDraft('text', `text must have at most ${DRAFT_TEXT_MAX} characters`);
+  }
+  const steps = input.workflow?.steps;
+  if (!Array.isArray(steps) || steps.length > 200) {
+    throw invalidDraft('workflow.steps', 'workflow.steps must be a list of at most 200 steps');
+  }
+  const parent = input.parent === undefined || input.parent === null ? null : input.parent;
+  if (parent !== null && (typeof parent !== 'string' || parent.length > 100)) {
+    throw invalidDraft('parent', 'parent must be a step id');
+  }
+  const language =
+    input.language === undefined || input.language === null
+      ? configCache.getPlatform()?.defaultLanguage || 'en'
+      : input.language;
+  if (typeof language !== 'string' || !LANGUAGE_CODE_PATTERN.test(language)) {
+    throw invalidDraft('language', 'language must be a language code such as "en"');
+  }
+  return {
+    text,
+    workflow: { steps: steps.filter(step => step && typeof step === 'object') },
+    parent,
+    language
+  };
+}
+
+/**
+ * @param {import('express').Express} app
+ * @param {Object} [dependencies]
+ * @param {{complete: Function}} [dependencies.llmClient] - The model client of the step draft.
+ */
+export default function registerUserWorkflowRoutes(app, { llmClient = null } = {}) {
   const gate = [
     requireFeature(WORKFLOWS_FEATURE),
     requireFeature(USER_WORKFLOWS_FEATURE),
@@ -457,6 +511,48 @@ export default function registerUserWorkflowRoutes(app) {
       record => `Created personal workflow ${record.id}`
     );
   });
+
+  /**
+   * @swagger
+   * /api/user-workflows/_draft-steps:
+   *   post:
+   *     summary: Draft workflow steps from what the caller describes in words
+   *     description: |
+   *       Body `{ text, workflow, parent?, language? }`: what the caller wants next,
+   *       the workflow as it stands in the editor (unsaved; only its steps are read)
+   *       and, to add inside a For each, that step's id. A model answers with
+   *       simple steps (`find`, `forEach`, `assistant`, `report`) in plain words:
+   *       `{ steps, note }`, `note` saying in one sentence what could not be done.
+   *       Nothing is stored. Counts against the caller's budget of drafting turns
+   *       (shared with `POST /api/apps/_revise`). `WORKFLOW_DRAFT_INVALID_ANSWER`
+   *       (502) when the answer held no usable steps.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(
+    buildServerPath(`${base}/_draft-steps`),
+    ...gate,
+    aiAcknowledgementRequired,
+    appReviseLimiter(configCache.getPlatform() || {}),
+    async (req, res) => {
+      requireUserWorkflows(req);
+      if (!mayCreateUserWorkflows(req.user)) throw refusal('You cannot create workflows');
+      const request = parseStepDraftRequest(req.body);
+      // A closed request stops the paid model call with it.
+      const controller = new AbortController();
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort();
+      });
+      const draft = await draftSteps({
+        ...request,
+        user: req.user,
+        signal: controller.signal,
+        ...(llmClient ? { llmClient } : {})
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(draft);
+    }
+  );
 
   /**
    * @swagger

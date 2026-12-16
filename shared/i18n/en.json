@@ -12001,6 +12001,19 @@
         "list": "Uses: {{list}}.",
         "none": "Uses the answers of the steps above, if any."
       }
+    },
+    "describeStep": {
+      "label": "Describe the next step",
+      "hint": "Write what should happen next, for example \"Summarise each document in three bullets\". The steps are added below; check them before you save.",
+      "submit": "Add these steps",
+      "working": "Adding steps…",
+      "added_one": "Added 1 step.",
+      "added_other": "Added {{count}} steps.",
+      "newBadge": "Added from your description",
+      "errors": {
+        "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
+        "limit": "You have described many steps in a short time. Wait a little and try again."
+      }
     }
   },
   "documentTitle": {

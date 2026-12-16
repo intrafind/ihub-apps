@@ -45,6 +45,16 @@ export function userWorkflowErrorMessage(error, t) {
         'workflows.personal.errors.limit',
         'You have reached the maximum number of workflows. Delete one to make room.'
       );
+    case 'WORKFLOW_DRAFT_INVALID_ANSWER':
+      return t(
+        'workflows.describeStep.errors.invalid',
+        'The assistant did not answer with steps. Try again, or describe the step in other words.'
+      );
+    case 'RATE_LIMITED':
+      return t(
+        'workflows.describeStep.errors.limit',
+        'You have described many steps in a short time. Wait a little and try again.'
+      );
     case 'VALIDATION_FAILED': {
       // Name the first field outside the steps; a step's own problems show on the step.
       const issue = (data?.details?.issues || []).find(
