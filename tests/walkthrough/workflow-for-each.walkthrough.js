@@ -135,6 +135,8 @@ defineWalkthrough({
     // A finished run shows its result first and folds its steps: open them.
     // Watched to its end, the steps stay open; opened later, they are one line.
     const stepsToggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
+    // The steps fold once the result is there: wait for it, so the fold does not close them again.
+    await expect(page.getByTestId('run-result')).toBeVisible();
     if ((await stepsToggle.getAttribute('aria-expanded')) === 'false') await d.click(stepsToggle);
     await expect(plan.getByText(de ? 'Für jedes Thema' : 'For each topic')).toBeVisible();
     await expect(plan.getByText(de ? 'Notiz schreiben' : 'Write a note')).toBeVisible();
