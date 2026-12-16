@@ -11971,6 +11971,7 @@
         "back": "Zurück zu meinen Workflows",
         "intro": "Fügen Sie die Schritte in der Reihenfolge hinzu, in der sie laufen sollen. Jeder Schritt kann die Ergebnisse der Schritte davor verwenden.",
         "readOnly": "Sie können diesen Workflow ausführen und seine Schritte ansehen. Erstellen Sie eine Kopie, um sie zu ändern.",
+        "stepsHeading": "Schritte",
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
         "saved": "Workflow gespeichert"

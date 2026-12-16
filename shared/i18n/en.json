@@ -11972,6 +11972,7 @@
         "back": "Back to my workflows",
         "intro": "Add the steps in the order they should run. Each step can use the results of the steps before it.",
         "readOnly": "You can run this workflow and look at its steps. Make a copy to change them.",
+        "stepsHeading": "Steps",
         "create": "Create workflow",
         "created": "Workflow created",
         "saved": "Workflow saved"
