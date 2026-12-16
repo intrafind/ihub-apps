@@ -9,7 +9,7 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 import { fetchAdminLegacyWorkflows, getAdminApiErrorMessage } from '../../../api/adminApi';
 
 /** The page of the workflow docs that explains the move. */
-const LEGACY_DOCS_PATH = '/admin/docs/workflows.md';
+const LEGACY_DOCS_PATH = '/admin/docs/workflows.md#legacy-workflows';
 
 /** The "Legacy" chip of a workflow on the old node types (the server sets `legacy`). */
 export function LegacyChip({ t }) {
@@ -50,11 +50,23 @@ function ReferenceLines({ references, t }) {
   if (references.chatTool)
     lines.push(t('admin.workflows.legacy.chatTool', 'Offered to chat apps as a tool'));
   for (const app of references.apps || []) {
-    lines.push(
-      app.via.includes('tool')
-        ? t('admin.workflows.legacy.appTool', 'Tool of app {{id}}', { id: app.id })
-        : t('admin.workflows.legacy.appMention', 'Can be mentioned in app {{id}}', { id: app.id })
-    );
+    let line;
+    if (app.via.includes('tool')) {
+      line = t('admin.workflows.legacy.appTool', 'Tool and @mention in app {{id}}', {
+        id: app.id
+      });
+    } else if (app.via.includes('listed')) {
+      line = t(
+        'admin.workflows.legacy.appListed',
+        'Listed in app {{id}}, not active: chat integration is off',
+        { id: app.id }
+      );
+    } else {
+      line = t('admin.workflows.legacy.appMention', 'Can be mentioned in app {{id}}', {
+        id: app.id
+      });
+    }
+    lines.push(line);
   }
   if (lines.length === 0) {
     return (

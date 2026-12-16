@@ -8459,7 +8459,8 @@
         "webhooks_one": "{{count}} Webhook",
         "webhooks_other": "{{count}} Webhooks",
         "chatTool": "Chat-Apps als Werkzeug angeboten",
-        "appTool": "Werkzeug der App {{id}}",
+        "appTool": "Werkzeug und @-Erwähnung in der App {{id}}",
+        "appListed": "In der App {{id}} eingetragen, nicht aktiv: die Chat-Integration ist aus",
         "appMention": "In der App {{id}} erwähnbar",
         "nothingPoints": "Nur von Hand gestartet",
         "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
