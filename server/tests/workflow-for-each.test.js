@@ -37,7 +37,9 @@ import {
   itemsOf,
   loopOutputOf,
   recoverLoopEntry,
-  rerunLoopEntry
+  rerunLoopEntry,
+  restartLoopEntry,
+  unknownItemSteps
 } from '../services/workflow/v2/forEach.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 
@@ -429,6 +431,88 @@ describe('For each after a restart', () => {
   });
 });
 
+describe('For each when a failed run is restarted', () => {
+  it('keeps the finished items and runs only the ones that did not finish', async () => {
+    await withStorage(async provider => {
+      const extract = fakeExtract({ fail: { c: 1 } });
+      const { engine, repository } = processOver(provider, { executors: { extract: extract.run } });
+      const started = await engine.start(looping(), { topic: 'claims' }, { user: USER });
+      await engine.settled(started.executionId);
+      const failed = await repository.read(started.executionId);
+      assert.equal(failed.status, WorkflowStatus.FAILED);
+
+      await engine.resumeFromTerminated(started.executionId, { user: USER });
+      await engine.settled(started.executionId);
+      const done = await repository.read(started.executionId);
+      assert.equal(done.status, WorkflowStatus.COMPLETED);
+      assert.deepEqual(
+        extract.calls.map(call => call.id),
+        ['a', 'b', 'c', 'c', 'd', 'e', 'f'],
+        'a and b are not read again after the restart'
+      );
+      assert.equal(done.steps.each.output.items.length, 6);
+    });
+  });
+
+  it('with two item steps of unknown outcome, Run again for one does not repeat the other', async () => {
+    await withStorage(async provider => {
+      const agentCalls = [];
+      const agent = ({ hang = [] } = {}) =>
+        async function fakeAgent({ scope, callId }) {
+          agentCalls.push(callId);
+          if (hang.includes(scope.item.id)) await new Promise(() => {});
+          return { output: { text: `note on ${scope.item.id}`, sources: [] } };
+        };
+      const workflow = looping({
+        extraBody: [
+          {
+            id: 'note',
+            kind: 'agent-step',
+            parent: 'each',
+            instructions: 'Write a note on «claim»',
+            variables: { claim: { ref: 'steps.extract.output.records' } }
+          }
+        ],
+        loop: { collect: 'steps.note.output.text', parallel: 2 }
+      });
+      const docs = DOCS.slice(0, 3);
+      const a = processOver(provider, {
+        docs,
+        executors: { extract: fakeExtract().run, 'agent-step': agent({ hang: ['a', 'b'] }) }
+      });
+      const started = await a.engine.start(workflow, { topic: 'claims' }, { user: USER });
+      await until(
+        () => agentCalls.includes('each.1.note.1') && agentCalls.includes('each.2.note.1')
+      );
+
+      const attention = new Map();
+      const b = processOver(provider, {
+        docs,
+        executors: { extract: fakeExtract().run, 'agent-step': agent() },
+        attention
+      });
+      await b.engine.resumeFromCheckpoint(null, started.executionId);
+      const needs = await b.repository.read(started.executionId);
+      assert.deepEqual(needs.attention.needs.map(need => need.callId).sort(), [
+        'each.1.note.1',
+        'each.2.note.1'
+      ]);
+
+      await b.engine.runAgain(started.executionId, { callId: 'each.1.note.1' });
+      await b.engine.settled(started.executionId);
+      const again = await b.repository.read(started.executionId);
+      assert.equal(again.status, WorkflowStatus.FAILED);
+      assert.equal(again.attention.code, 'UNKNOWN_OUTCOME');
+      assert.deepEqual(
+        again.attention.needs.map(need => need.callId),
+        ['each.2.note.1']
+      );
+      assert.equal(again.steps.each.status, 'unknown');
+      assert.ok(!agentCalls.includes('each.2.note.2'), 'the second write is not repeated');
+    });
+  });
+});
+
 describe('model steps inside a For each', () => {
   it('an Agent step runs in a context of its own; Extract names its segments after the item', async () => {
     const segments = [];
@@ -549,6 +633,31 @@ describe('the parts of For each', () => {
     assert.equal(again.status, 'pending');
     assert.deepEqual(again.items['2'].steps.write, { status: 'pending', attempt: 1 });
     assert.equal(rerunLoopEntry(entry, 'each.9.write.1'), null);
+  });
+
+  it('a restart keeps only the finished items; unknown item steps are listed', () => {
+    const entry = {
+      status: 'failed',
+      attempt: 1,
+      startedAt: 't0',
+      items: {
+        0: { status: 'completed', steps: { read: { status: 'completed' } } },
+        1: { status: 'failed', steps: { read: { status: 'failed' } } },
+        2: {
+          status: 'unknown',
+          steps: { write: { status: 'unknown', callId: 'each.3.write.1', attempt: 1 } }
+        }
+      }
+    };
+    assert.deepEqual(restartLoopEntry(entry), {
+      status: 'pending',
+      attempt: 1,
+      startedAt: 't0',
+      items: { 0: entry.items[0] }
+    });
+    assert.deepEqual(unknownItemSteps(entry, 'each'), [
+      { index: 2, stepId: 'write', callId: 'each.3.write.1' }
+    ]);
   });
 
   it('the looping workflow of these tests is a valid version 2 workflow', () => {
