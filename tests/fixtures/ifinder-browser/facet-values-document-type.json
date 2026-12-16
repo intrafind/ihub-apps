@@ -1,0 +1,17 @@
+{
+  "items": [
+    {
+      "value": "Vertrag",
+      "label": "Vertrag",
+      "count": 98
+    },
+    {
+      "value": "Angebot",
+      "label": "Angebot",
+      "count": 45
+    }
+  ],
+  "nextCursor": null,
+  "complete": true,
+  "filtered": true
+}

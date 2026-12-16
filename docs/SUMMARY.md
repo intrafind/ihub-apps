@@ -26,6 +26,7 @@
   - [Magic Prompt](magic-prompt-feature.md)
   - [Compare Mode](compare-mode.md)
   - [Feedback](feedback-feature.md)
+  - [Sub-agents](sub-agents.md)
 - [Personal apps](personal-apps.md)
 - [Prompt Library](prompts.md)
 - [Styles](styles.md)

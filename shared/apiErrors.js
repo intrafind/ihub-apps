@@ -537,6 +537,20 @@ export const USER_APP_ERROR_CODES = Object.freeze({
   USER_APP_ACCESS_CHANGED: 403
 });
 
+/** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
+export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
+  /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
+  PASSWORD_CHANGE_DISABLED: 403,
+  /** The current password typed does not match. Not 401: the session itself is fine. */
+  CURRENT_PASSWORD_INVALID: 400,
+  /** Shorter than `details.minLength`. */
+  PASSWORD_TOO_SHORT: 400,
+  /** Longer than `details.maxLength`. */
+  PASSWORD_TOO_LONG: 400,
+  /** The new password is the current one. */
+  PASSWORD_UNCHANGED: 400
+});
+
 /** Codes of the sign-in for iHub in a frame of another site (`server/routes/embedAuth.js`). */
 export const EMBED_AUTH_ERROR_CODES = Object.freeze({
   /** No host origin is allowed in `embedAuth.allowedHostOrigins`, so the feature is off. */
@@ -545,9 +559,26 @@ export const EMBED_AUTH_ERROR_CODES = Object.freeze({
   EMBED_CODE_INVALID: 400
 });
 
+/**
+ * Why a sub-agent was not started (`server/services/delegation/`). The `delegate`
+ * tool returns the code to the model as a result it can read; the turn goes on.
+ */
+export const DELEGATION_ERROR_CODES = Object.freeze({
+  /** A sub-agent asked for a sub-agent of its own: runs nest one level deep. */
+  DELEGATION_DEPTH_EXCEEDED: 400,
+  /** The run started as many sub-agents as it may, or the user has as many working as allowed. */
+  DELEGATION_LIMIT_REACHED: 429,
+  /** The brief names a file the run's user may not read. */
+  DELEGATION_FILE_NOT_ALLOWED: 403,
+  /** The brief is too short, or repeats an earlier brief of the same run. */
+  DELEGATION_BRIEF_REJECTED: 400
+});
+
 /** Every code, with its default HTTP status. */
 export const API_ERROR_CODES = Object.freeze({
+  ...DELEGATION_ERROR_CODES,
   ...EMBED_AUTH_ERROR_CODES,
+  ...PASSWORD_CHANGE_ERROR_CODES,
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,

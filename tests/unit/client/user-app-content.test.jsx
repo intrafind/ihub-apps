@@ -109,6 +109,7 @@ function appWithEverySchemaKey() {
     toolApproval: { default: 'never' },
     workflows: ['wf'],
     toolSearch: { mode: 'off' },
+    delegation: 'extensive',
     skills: ['*'],
     skillSettings: { enabled: true },
     documentTemplate: 'corporate',

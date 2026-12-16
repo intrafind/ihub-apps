@@ -17,6 +17,7 @@
  */
 import { hostnameOf } from '../../../../shared/run/groundingSources.js';
 import { KIND_ICON, MAX_NAMED_KINDS } from './components/answerBasisModel';
+import { subAgentCounts } from './subAgentState.js';
 
 /** `outputKind` the server sends, to the string key and English default of its noun. */
 const OUTPUT_NOUNS = {
@@ -531,12 +532,14 @@ function skillSegments(t, items) {
  */
 export function headlineSegments(t, items) {
   const groups = new Map();
+  const subAgents = items.filter(item => item.kind === 'delegate');
   const place = (key, item, meta) => {
     if (!groups.has(key)) groups.set(key, { ...meta, items: [] });
     groups.get(key).items.push(item);
   };
   for (const item of items) {
-    if (item.kind === 'skill' || item.kind === 'compaction' || hasOutputKind(item)) continue;
+    if (item.kind === 'skill' || item.kind === 'compaction' || item.kind === 'delegate') continue;
+    if (hasOutputKind(item)) continue;
     if (item.origin) {
       const key =
         item.origin === 'integration' ? `integration:${item.integration || ''}` : item.origin;
@@ -575,12 +578,67 @@ export function headlineSegments(t, items) {
   return {
     segments: [
       ...skillSegments(t, items),
+      ...(subAgents.length ? [subAgentSegment(t, subAgents)] : []),
       ...shown,
       ...outputSegments(t, items),
       ...compactionSegments(t, items)
     ],
     named,
     more
+  };
+}
+
+/**
+ * What the sub-agents of a turn came to, in counts: "3 sub-agents · 2 done ·
+ * 1 running". Each state is the server's (`child.state`), counted.
+ *
+ * @param {Function} t
+ * @param {Object[]} items - the `delegate` rows
+ * @returns {Object} a headline segment
+ */
+export function subAgentSegment(t, items) {
+  const counts = subAgentCounts(items);
+  const facts = [];
+  if (counts.done)
+    facts.push({ key: 'done', text: t('chat.subAgent.count.done', { count: counts.done }) });
+  if (counts.running) {
+    facts.push({
+      key: 'running',
+      text: t('chat.subAgent.count.running', { count: counts.running })
+    });
+  }
+  if (counts.waiting) {
+    facts.push({
+      key: 'waiting',
+      text: t('chat.subAgent.count.waiting', { count: counts.waiting }),
+      tone: 'attention'
+    });
+  }
+  if (counts.stopped) {
+    facts.push({
+      key: 'stopped',
+      text: t('chat.subAgent.count.stopped', { count: counts.stopped })
+    });
+  }
+  if (counts.failed) {
+    facts.push({
+      key: 'failed',
+      text: t('chat.subAgent.count.failed', { count: counts.failed }),
+      tone: 'failed'
+    });
+  }
+  if (counts.blocked) {
+    facts.push({
+      key: 'blocked',
+      text: t('chat.subAgent.count.refused', { count: counts.blocked })
+    });
+  }
+  return {
+    key: 'subAgents',
+    type: 'subAgents',
+    icon: 'user-group',
+    noun: t('chat.subAgent.count.total', { count: counts.total }),
+    facts
   };
 }
 
@@ -617,6 +675,11 @@ export function activeLabel(t, item, reading = null) {
   if (reading) return t('toolActivity.openingHost', { host: hostnameOf(reading) });
   if (item?.kind === 'search') return searchLabel(t, item);
   if (item?.kind === 'fetch') return fetchLabel(t, item);
+  if (item?.kind === 'delegate') {
+    return t('chat.subAgent.working', 'Sub-agent working: {{title}}', {
+      title: item.child?.title || item.name
+    });
+  }
   if (item?.integration) {
     return t('toolActivity.runningToolIn', '{{name}} · {{integration}}…', {
       name: item.name,

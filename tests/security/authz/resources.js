@@ -411,6 +411,7 @@ export const RESOURCES = [
       { route: 'PATCH /api/chats/:chatId', data: { title: 'pwned' } },
       { route: 'DELETE /api/chats/:chatId' },
       { route: 'GET /api/chats/:chatId/artifacts' },
+      { route: 'GET /api/chats/:chatId/delegates' },
       { route: 'POST /api/chats/:chatId/artifacts/zip', data: {} },
       {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId',
@@ -1206,6 +1207,8 @@ export const EXEMPT_ROUTES = {
   'GET /api/integrations/:id/icon': 'Icon of an admin-installed integration',
   'GET /api/integrations/ifinder/profiles/:profileId':
     'An iFinder search profile id, not a user-owned iHub resource; answered only when it is in the caller’s own iFinder profile list, else 403 (ifinderBrowserRoutes.profiles.test.js)',
+  'GET /api/integrations/ifinder/profiles/:profileId/fields':
+    'An iFinder search profile id, not a user-owned iHub resource; the field list is answered only when the profile is in the caller’s own iFinder profile list, else 403 before the catalog is asked (ifinderBrowserRoutes.fields.test.js)',
   'POST /api/integrations/ifinder/facets/:facetId/_search':
     'An iFinder facet field id, not a user-owned iHub resource; answered only when it is one of the facets of the caller’s own iFinder profile, else 404 before iFinder is asked (ifinderBrowserRoutes.facets.test.js)',
   'POST /api/integrations/:id/_connect':

@@ -108,6 +108,7 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.ifinder.outcome',
   'ihub.ifinder.search_kind',
   'ihub.ifinder.fallback_reason',
+  'ihub.ifinder.field_kind',
   'ihub.item.kind',
   'ihub.item.origin',
   'ihub.item.outcome',
@@ -238,6 +239,7 @@ let pendingFilesystemProvider = null;
 let ifinderBrowserRequestsCounter = null;
 let ifinderBrowserDurationHistogram = null;
 let ifinderProfileConfigFallbacksCounter = null;
+let ifinderAddedFiltersCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
 
@@ -870,7 +872,9 @@ export function recordConversation(conversationId, isFollowUp = false, additiona
  * @param {string} event - 'login_success' | 'login_failure' | 'token_validated' |
  *                         'token_invalid' | 'token_expired' | 'logout' |
  *                         'token_issued' | 'token_issue_failed' (a token iHub hands out,
- *                         e.g. to the iFinder search page)
+ *                         e.g. to the iFinder search page) |
+ *                         'password_change' | 'password_change_failure' (a local user
+ *                         changing their own password)
  */
 export function recordAuthEvent(provider, event) {
   if (!authEventCounter) return;
@@ -911,7 +915,9 @@ const AUTH_EVENTS = new Set([
   'embed_login_success',
   'token_issued',
   'token_issue_failed',
-  'token_denied'
+  'token_denied',
+  'password_change',
+  'password_change_failure'
 ]);
 
 /**
@@ -1555,6 +1561,11 @@ function initializeOperationsInstruments(meter) {
       unit: '{request}'
     }
   );
+  ifinderAddedFiltersCounter = meter.createCounter('ihub.ifinder.browser.added_filters', {
+    description:
+      'Filters on fields beyond the search profile own facets ("+ Add filter") in iFinder browser searches, by kind (per process: sum across workers)',
+    unit: '{filter}'
+  });
   projectItemsLinkedCounter = meter.createCounter('ihub.projects.items.linked', {
     description:
       'Items added to projects by kind, origin and outcome (per process: sum across workers)',
@@ -1896,7 +1907,8 @@ export const IFINDER_BROWSER_OPERATIONS = Object.freeze([
   'profile_config',
   'search',
   'facet_values',
-  'folder_children'
+  'folder_children',
+  'fields'
 ]);
 const IFINDER_OPERATION_SET = new Set(IFINDER_BROWSER_OPERATIONS);
 
@@ -2056,6 +2068,38 @@ export function recordIFinderProfileConfigFallback(reason) {
       'ihub.ifinder.fallback_reason': inSet(reason, IFINDER_FALLBACK_REASON_SET)
     })
   );
+}
+
+/**
+ * The kinds of a field added to the iFinder browser's filters through
+ * "+ Add filter" (`ihub.ifinder.field_kind`, plan S14): a value list or a date
+ * range. Any other value is recorded as `other`.
+ */
+export const IFINDER_ADDED_FILTER_KINDS = Object.freeze(['terms', 'date']);
+const IFINDER_ADDED_FILTER_KIND_SET = new Set(IFINDER_ADDED_FILTER_KINDS);
+
+/**
+ * Count the added filters of one browser search
+ * (`ihub.ifinder.browser.added_filters`): one per filter on a field beyond
+ * the profile's own facets ("+ Add filter", plan S14), by its kind. Called
+ * once per search, on its first page. Never the field, a value, the profile
+ * or the user: the kind is the only label.
+ *
+ * @param {Array<{kind: string}>} filters - The search's added filters (`resolveSearchFilters`
+ *   entries with `added: true`); an empty list records nothing.
+ *
+ * @example
+ * recordIFinderAddedFilters([{ kind: 'terms' }, { kind: 'date' }]);
+ */
+export function recordIFinderAddedFilters(filters) {
+  if (!ifinderAddedFiltersCounter || !Array.isArray(filters)) return;
+  safely('iFinder added filters', () => {
+    for (const filter of filters) {
+      ifinderAddedFiltersCounter.add(1, {
+        'ihub.ifinder.field_kind': inSet(filter?.kind, IFINDER_ADDED_FILTER_KIND_SET)
+      });
+    }
+  });
 }
 
 /** The `ihub.item.kind` of an item kind id. */

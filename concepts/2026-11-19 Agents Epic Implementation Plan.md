@@ -1054,6 +1054,8 @@ Issues: #3777. Size: S. Stacks on: PR 31.
 
 > 2026-11-29: chat app-as-tool and `appAsTool` were removed on main (V269, decision of Intradmin). The `appAsTool` rename, the carry-over to `subAgents` and the V261 removal of `appAsTool` below no longer apply.
 
+> 2026-12-14, as built: no migration. `agentFactory` was removed by V278 (PR 13) and `appAsTool` by V269, so V261 has nothing left to do. The levels of `delegation`, an open question of #3196, are decided in `server/services/delegation/delegationLevel.js`: `off` offers no sub-agent; `normal` (the default) up to 3 per run, each with half of `subAgents.maxTokens`; `extensive` up to `subAgents.maxPerRun` (10 when unset), each with the full `maxTokens`. No level ever exceeds the sub-agent limits. A parent chat records its sub-agent chats in `delegateChatIds` for the delete cascade; `isListableChat` lives in `server/services/chat/chatKinds.js`, and a deleted user's hidden chats (sub-agent and temporary) are removed after the listed ones.
+
 **feat(config): subAgents flag, delegation setting and hidden sub-agent chats**
 
 Issues: #3780, #3787, #3196. Size: M. Stacks on: PR 32.
@@ -1075,6 +1077,8 @@ Issues: #3780, #3787, #3196. Size: M. Stacks on: PR 32.
 - **Risk.** Hidden chats leak into a list or a count. Guard: one predicate and the call-site test.
 
 #### PR 34: `delegate-blocking`
+
+> 2026-12-14, as built: `delegate({ task, context?, files? })` runs a blocking child in the process of its parent, through `RunService.spawnChild` and `assemble/fromBrief.js`. The child's run id is derived from the parent's run and call (`delegation/childRunIds.js`); a second attempt of the call while the child runs, or after it ended in the same process, attaches to it and starts none. Deferred to a follow-up: the child as a stored job whose head is created create-only, so that a restart re-attaches it (today a restart ends the answer and its child like any answer); counting `maxConcurrentPerUser` from the quota record (today an in-process count); subtracting the child's budget from the parent's; `delegates[]` on the parent chat and the evidence links (the chat keeps `delegateChatIds`, the report artifact carries the child's run id); the load and nightly fault cases. A report always taints its parent (`untrustedInput` on `delegate`), which is stricter than "a tainted child taints the parent". The sub-agent limits got defaults (`maxConcurrentPerUser` 5, `maxToolRounds` 20, `maxWallClockMinutes` 10, `maxTokens` 200000, `maxOutputChars` 4000) and are enforced.
 
 **feat(runs): delegate tool for blocking sub-agents without an app**
 
@@ -1128,6 +1132,8 @@ Issues: #3196. Size: M. Stacks on: PR 34.
 
 #### PR 36: `sub-agent-interactions`
 
+> 2026-12-14, as built: a blocking sub-agent waits for the person in place, inside its parent's `delegate` call, instead of pausing (`delegation/childInteractions.js`, the MCP elicitation pattern). Its run gets `interactions: 'parent'` (`seamProfiles.js`): its own approval and question seams raise the interaction on the sub-agent's run with `source.surfaceChatId` and `source.subAgent`, send the frames of its run on the parent chat's stream, and wait for `POST /api/runs/{runId}/interactions/{id}/answer`; a reload gets the open cards from the chat resume. So the chat document keeps its one pending approval (the parent's own): the list of cards is the stream's (`runToMessage` `subAgentInteractions`), and a chat stored by v5.7.2 is unchanged. `ask_user` is offered to a sub-agent only while its parent's answer streams; any input type outside `ask_user`'s own is refused. The wall clocks of the sub-agent and its parent stop while it waits (`loop/runClock.js`), and the waiting sub-agent does not count against `maxConcurrentPerUser`. A card waits 15 minutes. PR 35 is not built yet (see its decision); the stack goes on from PR 34.
+
 **feat(chat): sub-agent questions and approvals appear in the parent chat**
 
 Issues: #3196, #3785. Size: L. Stacks on: PR 35.
@@ -1169,6 +1175,8 @@ Issues: #3196, #3782. Size: L. Stacks on: PR 36.
 - **Docs and release entry.** docs/sub-agents.md, docs/user-guide.md, docs/concepts.md (row 'sub-agent'), docs/artifacts.md, glossary rows. Release entry: `features.md` 'Chats Delegate Work to Sub-Agents (Preview)'.
 - **End-to-end check.** delegate.spec.js with script `delegate-two`: two rows, the headline, the report opens; stopping the parent stops both.
 - **Risk.** The client fills a missing server field from a tool id. Guard: review rule and the server fields from PR 34.
+
+> 2026-12-14, as built: the server says how each `delegate` call ended on `tool/completed.child` (`state` of the report's end states, or `refused` with `refusal { code, title }`; `report { id, name, mimeType }`; `openQuestions`), and the row is built from it alone (`subAgentState.js` maps those states onto the badge states). Where a sub-agent stands is also written on its hidden chat (`delegate`, by `ChatRepository.recordDelegate`), which `GET /api/chats/{chatId}/delegates` reads; another user gets 404, not 403, like every chat route (ids are client-minted). Steps load from `GET /api/runs/{runId}/events?view=sse` and are folded with the chat's own reducer; a sub-agent's run is not swept with the chat journals, so its steps stay until `runLog.retentionDays`, after which the row says they are no longer kept. The Activity page lists the sub-agents that work now in the answering process (`delegation/childOutcomes.js`), consistent with the in-process count of PR 34. Sub-agents of one step run side by side only with `parallelToolCalls` on; the e2e spec turns it on.
 
 ### Slice D: follow-ups and background sub-agents
 

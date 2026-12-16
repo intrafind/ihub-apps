@@ -692,7 +692,7 @@ export default function AppSidebar({
   const rail = (
     <aside
       data-f6-region="sidebar"
-      className="hidden md:flex w-18 flex-none flex-col items-center gap-1.5 bg-sunken border-r border-line py-4"
+      className="max-md:hidden flex w-18 flex-none flex-col items-center gap-1.5 bg-sunken border-r border-line py-4"
       aria-label={sidebarLabel}
     >
       {!hosted && (
@@ -1335,7 +1335,7 @@ export default function AppSidebar({
         ) : (
           <aside
             data-f6-region="sidebar"
-            className="hidden md:flex w-71 flex-none flex-col bg-sunken border-r border-line"
+            className="max-md:hidden flex w-71 flex-none flex-col bg-sunken border-r border-line"
             aria-label={sidebarLabel}
           >
             {expandedContent}

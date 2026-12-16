@@ -6,14 +6,20 @@ import { searchIFinderDocuments } from '../../../api/endpoints/ifinderBrowser';
 import { browserErrorOf } from '../contract';
 import { MAX_RESULTS, PAGE_SIZE, SEARCH_DEBOUNCE_MS, SLOW_AFTER_MS } from '../config';
 import {
+  groupExcludesOf,
+  hasGroupFilter,
   removeChip,
   removeFilterLike,
   setDateFilter,
-  setTermGroupExclude,
+  setGroupExclude,
   setTreeFilter,
+  termGroupMergeFits,
   toggleGroupValue,
   toWireFilters
 } from '../filters';
+
+/** No group has a mode of its own (a fresh browser, after Clear all or a profile switch). */
+const NO_GROUP_MODES = Object.freeze({});
 
 /**
  * @typedef {Object} SearchSettled
@@ -75,6 +81,16 @@ const EMPTY_RESULT = Object.freeze({
  *   a notice.
  * - **Profile switch** keeps the query, drops the filters and returns them, so
  *   the browser can offer "Switch back" (`restoreProfile`).
+ * - **Group modes.** The exclude toggle of a group's header (plan S13,
+ *   decision 2.4-16) sets the group's mode (`excludeModes`, by facet id). With
+ *   something ticked it changes the group's filter and searches; with nothing
+ *   ticked it only sets the mode, and the next tick (or chosen folder) is
+ *   left out. A group with a filter is in its filter's mode; a tick, a chosen
+ *   folder or a removed chip keeps the mode the group was in, so unticking the
+ *   last value does not flip the toggle. Clear all, a profile switch and
+ *   "Switch back" forget every mode, removing an added group forgets its own;
+ *   a saved search opened with "Edit search" has none, so each group's mode
+ *   comes from its saved filter.
  * - **Remedies** of a search the server refused for a filter or sort the
  *   profile does not offer (`removeSentFilter`, `resetSort`) run at once: the
  *   user asked for them with a button, so there is nothing to wait for.
@@ -129,6 +145,10 @@ export function useIFinderSearch({
    */
   const [shown, setShown] = useState(null);
   const [submittedQuery, setSubmittedQuery] = useState(initial.query ?? '');
+  /** Each group's mode before anything is ticked in it (`GroupModes` of `filters.js`). */
+  const [excludeModes, setExcludeModes] = useState(NO_GROUP_MODES);
+  /** The modes as the actions see them between renders. */
+  const modesRef = useRef(NO_GROUP_MODES);
 
   const seqRef = useRef(0);
   /**
@@ -177,6 +197,26 @@ export function useIFinderSearch({
   /** The latest inputs, read by a debounced run after the render that changed them. */
   const latestRef = useRef(null);
   latestRef.current = { profileId, query, filters, sort: sortOrder, projectId, lang };
+
+  /** Replace the group modes (state and ref together). */
+  const changeModes = useCallback(next => {
+    modesRef.current = next;
+    setExcludeModes(next);
+  }, []);
+
+  /**
+   * Keep a group in the mode it is in now ({@link groupExcludesOf}), before a
+   * change of its filter: once its last value or its folder goes, the toggle
+   * still shows that mode.
+   */
+  const keepGroupMode = useCallback(
+    facet => {
+      const mode = groupExcludesOf(latestRef.current.filters, facet, modesRef.current);
+      if ((modesRef.current[facet] === true) === mode) return;
+      changeModes({ ...modesRef.current, [facet]: mode });
+    },
+    [changeModes]
+  );
 
   const changeStatus = next => {
     statusRef.current = next;
@@ -352,23 +392,42 @@ export function useIFinderSearch({
   /** Tick or untick a value of a facet group, in the group's mode (include or exclude). */
   const toggleFilter = useCallback(
     (facet, value, label) => {
-      setFilters(current => toggleGroupValue(current, facet, value, label));
+      keepGroupMode(facet);
+      setFilters(current => toggleGroupValue(current, facet, value, label, modesRef.current));
       schedule();
     },
-    [schedule]
+    [keepGroupMode, schedule]
   );
 
   /**
-   * The "Include · Exclude" switch of a terms facet group (plan S13): its
-   * ticked values stay and are now kept or left out. Runs after the quiet
-   * time, once.
+   * The exclude toggle of a terms or folder group's header (plan S13,
+   * decision 2.4-16). The group's mode becomes `exclude`. With something
+   * ticked, the ticked values (or the folder) stay and are now kept or left
+   * out, and the search runs after the quiet time, once; with nothing ticked
+   * nothing runs, and the next tick takes the mode. A terms group whose
+   * including and excluding filters would together hold more values than one
+   * filter may (`termGroupMergeFits`) is left as it is, mode included, and
+   * nothing runs.
+   *
+   * @param {string} facet
+   * @param {boolean} exclude
+   * @returns {boolean} `false` when the group was left as it is (too many values).
+   *
+   * @example
+   * search.setFilterExclude('application.keyword', true); // nothing ticked: no search
+   * search.toggleFilter('application.keyword', 'PDF', 'PDF'); // { values: ['PDF'], exclude: true }
    */
   const setFilterExclude = useCallback(
     (facet, exclude) => {
-      setFilters(current => setTermGroupExclude(current, facet, exclude));
+      const current = latestRef.current.filters;
+      if (!termGroupMergeFits(current, facet)) return false;
+      changeModes({ ...modesRef.current, [facet]: exclude });
+      if (!hasGroupFilter(current, facet)) return true;
+      setFilters(list => setGroupExclude(list, facet, exclude));
       schedule();
+      return true;
     },
-    [schedule]
+    [changeModes, schedule]
   );
 
   const setDatePreset = useCallback(
@@ -381,29 +440,60 @@ export function useIFinderSearch({
 
   /**
    * Choose the folder of a tree facet (`node`, a list of levels), or none
-   * (`null`); the folder replaces the facet's previous one. Runs after the
-   * quiet time, with or without a query.
+   * (`null`); the folder replaces the facet's previous one and is kept or left
+   * out as the group's mode says. Runs after the quiet time, with or without a
+   * query.
    */
   const setTreeNode = useCallback(
     (facet, node) => {
-      setFilters(current => setTreeFilter(current, facet, node));
+      keepGroupMode(facet);
+      setFilters(current =>
+        setTreeFilter(current, facet, node, {
+          exclude: groupExcludesOf(current, facet, modesRef.current)
+        })
+      );
       schedule();
     },
-    [schedule]
+    [keepGroupMode, schedule]
   );
 
+  /** Remove one chip; its group keeps the mode it was in. */
   const removeFilter = useCallback(
     chip => {
+      keepGroupMode(chip.facet);
       setFilters(current => removeChip(current, chip));
       schedule();
     },
-    [schedule]
+    [keepGroupMode, schedule]
   );
 
+  /**
+   * An added group's remove button (plan S14): the group's filters go (the
+   * search runs when there were any) and so does its mode, so the group is
+   * new when it is added again.
+   *
+   * @param {string} facet
+   */
+  const removeGroup = useCallback(
+    facet => {
+      if (Object.hasOwn(modesRef.current, facet)) {
+        changeModes(
+          Object.fromEntries(Object.entries(modesRef.current).filter(([id]) => id !== facet))
+        );
+      }
+      if (!latestRef.current.filters.some(filter => filter.facet === facet)) return;
+      setFilters(current => removeChip(current, { facet }));
+      schedule();
+    },
+    [changeModes, schedule]
+  );
+
+  /** Clear all, and "Reset" of the panel: every filter and every group mode go. */
   const clearFilters = useCallback(() => {
+    changeModes(NO_GROUP_MODES);
     setFilters([]);
     schedule();
-  }, [schedule]);
+  }, [changeModes, schedule]);
 
   const setSort = useCallback(
     next => {
@@ -426,10 +516,11 @@ export function useIFinderSearch({
       if (nextProfileId === previousProfileId) return { removed: [], previousProfileId };
       setProfileId(nextProfileId);
       setFilters([]);
+      changeModes(NO_GROUP_MODES);
       if (ranBodyRef.current) run('page', { profileId: nextProfileId, filters: [] });
       return { removed, previousProfileId };
     },
-    [run]
+    [run, changeModes]
   );
 
   /**
@@ -468,9 +559,11 @@ export function useIFinderSearch({
     ({ profileId: backTo, filters: backFilters }) => {
       setProfileId(backTo);
       setFilters(backFilters);
+      // The restored filters say each group's mode.
+      changeModes(NO_GROUP_MODES);
       if (ranBodyRef.current) run('page', { profileId: backTo, filters: backFilters });
     },
-    [run]
+    [run, changeModes]
   );
 
   /**
@@ -529,7 +622,8 @@ export function useIFinderSearch({
    *   shown list's filters belong to the other profile. The query comes back.
    *
    * The hits stay, and "Load more" goes on with them. The selection is not
-   * this hook's and is not touched.
+   * this hook's and is not touched. When the profile changes back, the group
+   * modes go: they belong to the groups of the profile left.
    *
    * @param {Object} [options]
    * @param {(profileId: string) => boolean} [options.isUsableProfile] - Whether
@@ -581,10 +675,13 @@ export function useIFinderSearch({
       setQuery(inputs.query);
       setFilters(inputs.filters);
       setSortOrder(inputs.sort);
+      // Back in another profile: the modes are the other profile's groups'; the restored
+      // filters say each group's mode, as on "Switch back".
+      if (inputs.profileId !== current.profileId) changeModes(NO_GROUP_MODES);
       setProfileId(inputs.profileId);
       return changed ? { inputs, from: shown ? 'shown' : 'opened' } : null;
     },
-    [invalidate]
+    [invalidate, changeModes]
   );
 
   // Unmount: abort, and make every answer still on its way stale, so a closed
@@ -601,6 +698,8 @@ export function useIFinderSearch({
     profileId,
     query,
     filters,
+    /** Each group's mode before anything is ticked in it (`GroupModes`); see `setFilterExclude`. */
+    excludeModes,
     sort: sortOrder,
     hits: result.hits,
     /** The profile the shown hits were found in (`null` before the first page). */
@@ -627,6 +726,7 @@ export function useIFinderSearch({
     setDatePreset,
     setTreeNode,
     removeFilter,
+    removeGroup,
     clearFilters,
     setSort,
     removeSentFilter,

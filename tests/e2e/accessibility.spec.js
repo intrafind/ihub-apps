@@ -627,7 +627,8 @@ test.describe('Accessibility — the Activity page', () => {
 // iFinder and the batch add are mocked from the shared fixtures
 // (helpers/ifinderBrowserProject.js), the project is real. Each state the
 // browser can be in is scanned with nothing in KNOWN_VIOLATIONS: results with
-// a filter, a filter group switched to Exclude (S13), the preview, the review, the search review (S7), a partial failure,
+// a filter, a filter group excluded from its header toggle (S13), "+ Add filter" with its
+// popup open and an added group with a value ticked (S14), the preview, the review, the search review (S7), a partial failure,
 // "iFinder unavailable", the filter sheet on a phone, the folder tree
 // expanded with a folder chosen (S8), the results on a phone (one scroll box,
 // three selected) and "Edit search" (S7, browse only: a single-select listbox
@@ -681,7 +682,9 @@ test.describe('Accessibility — the iFinder browser', () => {
     });
   });
 
-  test('a filter group switched to Exclude (S13)', async ({ page }) => {
+  test('a filter group excluded from its header toggle, with the Folder group excluded (S13)', async ({
+    page
+  }) => {
     await withIFinderResults(page, {}, async dialog => {
       await expect(resultOptions(dialog).first()).toBeVisible();
       const filters = dialog.getByRole('region', { name: 'Filters' });
@@ -692,19 +695,58 @@ test.describe('Accessibility — the iFinder browser', () => {
       let filtered = searched();
       await filters.getByRole('checkbox', { name: 'PDF, 64 documents' }).check();
       await filtered;
-      const mode = filters.getByRole('group', {
-        name: 'Dateityp: include or exclude the ticked values'
-      });
+      const toggle = filters
+        .getByRole('heading', { level: 4, name: /^Dateityp/ })
+        .locator('xpath=..')
+        .getByRole('button', { name: 'Exclude ticked values' });
       filtered = searched();
-      await mode.getByRole('radio', { name: 'Include' }).focus();
-      await page.keyboard.press('ArrowRight');
+      await toggle.focus();
+      await page.keyboard.press('Enter');
       await filtered;
       await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
-      await expect(mode.getByRole('radio', { name: 'Exclude' })).toBeChecked();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
       await expect(
         dialog.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
       ).toBeVisible();
+
+      // The Folder group: a folder chosen and excluded from its own header toggle.
+      await filters.getByRole('button', { name: 'Ordner', exact: true }).click();
+      const tree = filters.getByRole('tree', { name: 'Ordner' });
+      filtered = searched();
+      await tree.getByRole('treeitem', { name: 'SharePoint, 99 documents' }).click();
+      await filtered;
+      filtered = searched();
+      await filters.getByRole('button', { name: 'Exclude chosen folder' }).click();
+      await filtered;
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(dialog.getByText('Not in: SharePoint', { exact: true })).toBeVisible();
       await expectNoBlockingViolations(page, 'iFinder browser — a filter group excluded');
+    });
+  });
+
+  test('"+ Add filter" with its popup open, then an added group (S14)', async ({ page }) => {
+    await withIFinderResults(page, {}, async dialog => {
+      await expect(resultOptions(dialog).first()).toBeVisible();
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Add filter' }).click();
+      const field = filters.getByRole('combobox', { name: 'Find a field' });
+      await expect(field).toBeFocused();
+      await expect(filters.getByRole('option')).toHaveCount(4);
+      await expectNoBlockingViolations(page, 'iFinder browser — "+ Add filter" popup open');
+
+      await field.fill('Dokument');
+      await page.keyboard.press('Enter');
+      await expect(filters.getByRole('button', { name: 'Dokumentart', exact: true })).toBeFocused();
+      const filtered = page.waitForResponse(response =>
+        response.url().includes('/api/integrations/ifinder/documents/_search')
+      );
+      await filters.getByRole('checkbox', { name: 'Vertrag, 98 documents' }).check();
+      await filtered;
+      await expect(dialog.locator('[aria-busy="true"]')).toHaveCount(0);
+      await expect(
+        filters.getByRole('button', { name: 'Remove filter Dokumentart' })
+      ).toBeVisible();
+      await expectNoBlockingViolations(page, 'iFinder browser — an added filter group');
     });
   });
 

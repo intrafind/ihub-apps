@@ -4,8 +4,8 @@
 /**
  * The iFinder project browser (plan 4.2): the search profiles a user may
  * browse (E1) and the facets and sort orders of one (E2, slice S2), the
- * document search (E3, slice S3b) and the values of one facet (E4, slice
- * S4a). All run as the user against iFinder and do
+ * fields a user can add as a filter of one (E8, slice S14), the document
+ * search (E3, slice S3b) and the values of one facet (E4, slice S4a). All run as the user against iFinder and do
  * not need the projects feature: the browser reads iFinder, it does not write
  * to a project (E3 only reads one, for its `inProject` marks).
  *
@@ -39,6 +39,7 @@ import iFinderScopes from '../../services/integrations/scopes/iFinderScopes.js';
 import iFinderService from '../../services/integrations/iFinderService.js';
 import { isTreeAvailable } from '../../services/integrations/iFinderFacetEntries.js';
 import { getProfileConfig } from '../../services/integrations/ifinder/profileConfig.js';
+import { getAddableFields } from '../../services/integrations/ifinder/addedFields.js';
 import { resolveBrowserProfile } from '../../services/integrations/ifinder/browserProfile.js';
 import { searchDocuments } from '../../services/integrations/ifinder/browserSearch.js';
 import { listFacetValues } from '../../services/integrations/ifinder/browserFacets.js';
@@ -82,6 +83,7 @@ function sendProfiles(res, body) {
 const OPERATION_BY_ROUTE = Object.freeze({
   '/profiles': 'profiles',
   '/profiles/:profileId': 'profile_config',
+  '/profiles/:profileId/fields': 'fields',
   '/documents/_search': 'search',
   '/facets/:facetId/_search': 'facet_values'
 });
@@ -218,26 +220,38 @@ function matchesEtag(header, etag) {
 }
 
 /**
- * Send a profile configuration with its ETag: 304 when the caller holds it
- * already. One iFinder described is kept for
- * {@link PROFILE_CONFIG_MAX_AGE_SECONDS}; a fallback is checked again every
- * time ({@link REVALIDATE}), with the same ETag.
+ * Send an answer with its ETag: 304 when the caller holds it already. An
+ * answer iFinder described is kept for {@link PROFILE_CONFIG_MAX_AGE_SECONDS};
+ * one iHub had to make do without iFinder is checked again every time
+ * ({@link REVALIDATE}), with the same ETag.
  *
  * @param {import('express').Response} res
  * @param {Object} body
+ * @param {boolean} revalidate - Whether the answer is a stand-in for iFinder's.
  */
-function sendWithEtag(res, body) {
+function sendCacheable(res, body, revalidate) {
   const etag = responseEtag(`"${shortHash(JSON.stringify(body))}"`);
   res.setHeader('ETag', etag);
   res.setHeader(
     'Cache-Control',
-    body.source === 'fallback' ? REVALIDATE : `private, max-age=${PROFILE_CONFIG_MAX_AGE_SECONDS}`
+    revalidate ? REVALIDATE : `private, max-age=${PROFILE_CONFIG_MAX_AGE_SECONDS}`
   );
   if (matchesEtag(res.req?.headers?.['if-none-match'], etag)) {
     res.status(304).end();
     return;
   }
   res.json(body);
+}
+
+/**
+ * Send a profile configuration (E2) with its ETag; a fallback is checked
+ * again every time.
+ *
+ * @param {import('express').Response} res
+ * @param {Object} body
+ */
+function sendWithEtag(res, body) {
+  sendCacheable(res, body, body.source === 'fallback');
 }
 
 /**
@@ -485,6 +499,150 @@ router.get(
 );
 
 /**
+ * @swagger
+ * /integrations/ifinder/profiles/{profileId}/fields:
+ *   get:
+ *     summary: The fields a user can add as a filter of one iFinder search profile
+ *     description: |
+ *       The fields of iFinder's field list that the project browser offers
+ *       under "+ Add filter" for one of the user's search profiles, beyond the
+ *       profile's own facets: a value list (`kind: terms`, `id` is the field's
+ *       facet name, such as `creators.keyword`) or a date range (`kind: date`,
+ *       presets without counts). Left out are the profile's own facets, access
+ *       control, permission and system fields, numbers, folder trees, and
+ *       fields a filter cannot name. At most 300 fields, sorted by `label` in
+ *       `lang`. Labels are plain text: iFinder's filter label, else iHub's,
+ *       else the field without `.keyword`.
+ *
+ *       `filters` of the document search (`POST /integrations/ifinder/documents/_search`),
+ *       the facet values (`POST /integrations/ifinder/facets/{facetId}/_search`) and
+ *       a saved search accept a field of this list, at most five of them in
+ *       one request (400 `VALIDATION_FAILED`, `TOO_MANY_ADDED_FIELDS`).
+ *
+ *       When iFinder's field list cannot be read the answer is `items: []`,
+ *       not an error; the profile's own filters work as before. Sent with an
+ *       `ETag`; `If-None-Match` answers 304. A list iFinder described may be
+ *       reused for five minutes (`private, max-age=300`); an empty list because
+ *       iFinder could not be read is checked again every time
+ *       (`private, no-cache`). Rate limited to 120 requests a minute per user,
+ *       shared with the other browser routes.
+ *     tags:
+ *       - Integrations
+ *     security:
+ *       - bearerAuth: []
+ *       - sessionAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: profileId
+ *         required: true
+ *         schema:
+ *           type: string
+ *           minLength: 1
+ *           maxLength: 200
+ *         description: A profile id from `GET /integrations/ifinder/profiles` (no control characters)
+ *       - in: query
+ *         name: lang
+ *         schema:
+ *           type: string
+ *         description: The language of the labels; the platform's default language when omitted
+ *       - in: header
+ *         name: If-None-Match
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: The fields that can be added
+ *         headers:
+ *           ETag:
+ *             schema:
+ *               type: string
+ *           Cache-Control:
+ *             description: '`private, max-age=300`, or `private, no-cache` when iFinder''s field list could not be read'
+ *             schema:
+ *               type: string
+ *               example: private, max-age=300
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               required: [items]
+ *               properties:
+ *                 items:
+ *                   type: array
+ *                   maxItems: 300
+ *                   items:
+ *                     type: object
+ *                     required: [id, label, kind]
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                         pattern: '^[A-Za-z_][A-Za-z0-9_.]{0,99}$'
+ *                       label: { type: string }
+ *                       kind:
+ *                         type: string
+ *                         enum: [terms, date]
+ *       304:
+ *         description: Not modified
+ *       400:
+ *         description: The profile id is not one (`VALIDATION_FAILED`, `errors[0].pointer` is `/profileId`)
+ *       401:
+ *         description: Authentication required (`AUTH_REQUIRED`)
+ *       403:
+ *         description: The user may not use this profile (`INTEGRATION_SCOPE_NOT_ALLOWED`, `details.available` lists the ones they may use), the groups do not grant iFinder (`INTEGRATION_NOT_GRANTED`), or the origin is not allowed (`FORBIDDEN`)
+ *       404:
+ *         description: iFinder is not configured (`INTEGRATION_NOT_CONFIGURED`)
+ *       429:
+ *         description: Too many requests (`RATE_LIMITED`, with `Retry-After`)
+ *       504:
+ *         description: The request ran past its deadline (`TIMEOUT`). A failing iFinder is not an error here; an empty list is answered
+ */
+router.get(
+  '/profiles/:profileId/fields',
+  authenticatedOnly,
+  ifinderGate,
+  ifinderBrowserLimiter,
+  async (req, res) => {
+    let profileId;
+    try {
+      profileId = parseProfileIdParam(req.params);
+    } catch (error) {
+      recordIFinderBrowserRequest({ operation: 'fields', outcome: 'invalid_request' });
+      throw error;
+    }
+    await runIFinderRequest(
+      res,
+      'fields',
+      { target: 'profile' },
+      async signal => {
+        // Only a profile of the user's own list, as E2.
+        const { profile, listing } = await resolveBrowserProfile({
+          user: req.user,
+          requested: profileId,
+          signal
+        });
+        const { items, catalogKnown } = await getAddableFields({
+          user: req.user,
+          profile,
+          listing,
+          lang: typeof req.query.lang === 'string' ? req.query.lang : undefined,
+          signal,
+          timeout: interactiveTimeoutMs()
+        });
+        let outcome = 'ok';
+        if (!catalogKnown) outcome = 'fallback';
+        else if (items.length === 0) outcome = 'empty';
+        return { body: { items, catalogKnown }, outcome };
+      },
+      {
+        component: BROWSER_COMPONENT,
+        send: (response, { items, catalogKnown }) =>
+          sendCacheable(response, { items }, !catalogKnown)
+      }
+    );
+  }
+);
+
+/**
  * Where a query iFinder cannot read is pointed at (plan 4.4): `/q`, or
  * `/filters` when the request browses without a query (iFinder then read only
  * the filters, which iHub compiled), or `/documentIds` for a restore (iFinder
@@ -509,9 +667,12 @@ function queryPointerOf(body) {
  *       of their search profiles (`profileId`, the default profile when it is
  *       left out). An empty `q` browses the profile newest first. `filters`
  *       name facets of the profile (as `GET /integrations/ifinder/profiles/{profileId}`
- *       lists them, fallback set included): a facet's values (`values`, or with
+ *       lists them, fallback set included) or fields of its "+ Add filter" list
+ *       (`GET /integrations/ifinder/profiles/{profileId}/fields`, at most five of
+ *       them, else `TOO_MANY_ADDED_FIELDS`): a facet's values (`values`, or with
  *       `exclude: true` none of them), a folder (`node`, its levels outermost
- *       first) or a date range (`range`). Filters combine with AND, the values of
+ *       first, or with `exclude: true` everything outside it and its
+ *       subfolders) or a date range (`range`). Filters combine with AND, the values of
  *       one filter with OR.
  *
  *       A page holds `limit` hits (default 20; more than 50 is cut to 50). The
@@ -696,7 +857,7 @@ function queryPointerOf(body) {
  *                       hasMore: { type: boolean }
  *                 profileId: { type: string }
  *       400:
- *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query, or `NOT_WITH_DOCUMENT_IDS` at a member a restore does not take), or the cursor belongs to another search (`INVALID_CURSOR`)
+ *         description: The body is not valid (`VALIDATION_FAILED`, `errors[]` with `pointer` and `code`, e.g. `UNKNOWN_FACET` at `/filters/1/facet`, `TOO_MANY_ADDED_FIELDS` at the `facet` of a filter on a sixth added field, `QUERY_SYNTAX` at `/q` when iFinder cannot read the query, or `NOT_WITH_DOCUMENT_IDS` at a member a restore does not take), or the cursor belongs to another search (`INVALID_CURSOR`)
  *       401:
  *         description: Authentication required (`AUTH_REQUIRED`)
  *       403:
@@ -712,7 +873,7 @@ function queryPointerOf(body) {
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), also when a filter names a field that is not a profile facet and iFinder's field list cannot be read; or `projectId` names a smart collection and iFinder could not be reached to load it (`IFINDER_UNAVAILABLE`)
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */
@@ -761,8 +922,10 @@ function facetQueryPointerOf(body) {
  *       search, run as the signed-in user in one of their search profiles
  *       (`profileId`, the default profile when it is left out), with their
  *       counts, most frequent first. `facetId` must be one of the profile's
- *       facets as `GET /integrations/ifinder/profiles/{profileId}` lists them;
- *       any other id is 404 `NOT_FOUND`, whether or not iFinder knows the field.
+ *       facets as `GET /integrations/ifinder/profiles/{profileId}` lists them,
+ *       or a field of its "+ Add filter" list
+ *       (`GET /integrations/ifinder/profiles/{profileId}/fields`); any other id
+ *       is 404 `NOT_FOUND`, whether or not iFinder knows the field.
  *
  *       The counts follow `q` and `filters` as E3 runs them, except the
  *       facet's own filters, which are left out: a facet shows what else there
@@ -910,7 +1073,7 @@ function facetQueryPointerOf(body) {
  *       502:
  *         description: iFinder failed (`UPSTREAM_ERROR`, `details.reason` `upstream`, `unreachable`, `tls` or `unreadable`), or iFinder cannot list the folder (`IFINDER_FACET_UNAVAILABLE`, `details.reason` `unsupported`, `forbidden` or `unreadable`)
  *       503:
- *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`)
+ *         description: iFinder is not available (`SERVICE_UNAVAILABLE`, with `Retry-After`), also when the facet or a filter names a field that is not a profile facet and iFinder's field list cannot be read
  *       504:
  *         description: iFinder did not answer in time (`TIMEOUT`)
  */

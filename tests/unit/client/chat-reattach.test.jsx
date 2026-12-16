@@ -552,3 +552,47 @@ describe('the heartbeat backstop for a turn nobody is running', () => {
     expect(result.current.processing).toBe(true);
   });
 });
+
+test('Stop takes the sub-agent cards of the answer away with it', async () => {
+  const CHILD = 'subagent-a';
+  const childEnvelope = (seq, type, data) => ({ ...envelope(seq, type, data), runId: CHILD });
+  const interaction = {
+    id: 'sa-1',
+    runId: CHILD,
+    step: 0,
+    kind: 'question',
+    origin: 'tool',
+    status: 'pending',
+    prompt: { message: 'Which year should I look at?', inputType: 'text', allowSkip: true },
+    source: {
+      surfaceChatId: 'chat-abc',
+      subAgent: { runId: CHILD, parentRunId: RUN_ID, title: 'Find the open claims', depth: 1 }
+    },
+    createdAt: new Date(2000).toISOString()
+  };
+  ledgerPages.push(
+    page([
+      envelope(1, 'run/started', { kind: 'chat', refs: { chatId: 'chat-abc' } }),
+      childEnvelope(2, 'run/started', {
+        kind: 'subagent',
+        parentRunId: RUN_ID,
+        refs: { chatId: 'chat-abc' }
+      }),
+      childEnvelope(3, 'interaction/raised', { interaction }),
+      childEnvelope(4, 'run/paused', { reason: 'interaction', interactionId: 'sa-1' })
+    ])
+  );
+  const { result } = renderHook(() => useAppChat({ appId: 'acme', chatId: 'chat-abc' }));
+  await act(async () => {
+    await result.current.reattachToRun(RUN_ID);
+  });
+  const answer = () => result.current.messages.find(m => m.role === 'assistant');
+  expect(answer().subAgentInteractions).toHaveLength(1);
+
+  await act(async () => {
+    result.current.cancelGeneration();
+  });
+
+  expect(answer().cancelled).toBe(true);
+  expect(answer().subAgentInteractions).toBeUndefined();
+});

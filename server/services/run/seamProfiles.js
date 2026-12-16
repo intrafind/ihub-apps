@@ -24,6 +24,11 @@
  * - `owner`: the owner of a scheduled task, later. A question is refused; the
  *   approval seam is the scheduled run's own (`bindings.approvalGate`), which
  *   lets the run wait for the owner.
+ * - `parent`: the person in the chat of the run's parent, for a sub-agent
+ *   (`delegation/childInteractions.js`). The run brings both its approval
+ *   seam (`bindings.approvalGate`) and its question seam
+ *   (`bindings.questionGate`): they wait for the person in place instead of
+ *   pausing the run.
  *
  * Order: approval, the host's projection seams, question, passthrough, image
  * lift, the output contract (if any), the host's seams.
@@ -39,7 +44,7 @@ import {
 } from '../chat/chatSeams.js';
 
 /** Who can answer the interactions of a run. */
-export const INTERACTIONS = Object.freeze(['none', 'person', 'owner']);
+export const INTERACTIONS = Object.freeze(['none', 'person', 'owner', 'parent']);
 
 /** The approval seam the interactions of the run call for. */
 function approvalFor(interactions, bindings) {
@@ -52,7 +57,7 @@ function approvalFor(interactions, bindings) {
     approval = {},
     approvalGate = null
   } = bindings;
-  if (interactions === 'owner') {
+  if (interactions === 'owner' || interactions === 'parent') {
     if (!approvalGate) {
       throw new Error('A run whose owner answers its approvals brings its approval seam');
     }
@@ -78,7 +83,7 @@ function approvalFor(interactions, bindings) {
  * The ordered seams of a run.
  *
  * @param {Object} params
- * @param {'none'|'person'|'owner'} params.interactions - who can answer an approval or a question
+ * @param {'none'|'person'|'owner'|'parent'} params.interactions - who can answer an approval or a question
  * @param {Object|null} [params.structuredOutput] - the run's output contract seam, if any
  * @param {{seams?: (bindings: Object) => Array<Object>,
  *   projectionSeams?: (bindings: Object) => Array<Object>}} params.host - the host; its
@@ -100,7 +105,9 @@ function approvalFor(interactions, bindings) {
  *   `approvedCall`, `interactionService`, `runLog`, and `headless` when the person cannot
  *   approve (`person` only)
  * @param {Object} [params.bindings.approvalGate] - the approval seam of a run whose owner
- *   answers (`owner` only)
+ *   answers (`owner`), or whose parent's chat does (`parent`)
+ * @param {Object} [params.bindings.questionGate] - the question seam of a run whose parent's
+ *   chat answers (`parent` only)
  * @param {Object} [params.bindings.question] - `getCount`, `incrementCount`,
  *   `interactionService` of the chat's clarification counter
  * @param {{chatStored?: boolean, streaming?: boolean}} [params.bindings.passthrough]
@@ -122,8 +129,12 @@ export function build({ interactions, structuredOutput = null, host, bindings })
     toolRunner,
     origin = 'subagent',
     question = {},
+    questionGate = null,
     passthrough = {}
   } = bindings;
+  if (interactions === 'parent' && !questionGate) {
+    throw new Error('A run whose parent chat answers its questions brings its question seam');
+  }
   const hostBindings = { chatId, principal, run };
   const listOf = seams => (Array.isArray(seams) ? seams.filter(Boolean) : []);
   const projection =
@@ -131,18 +142,22 @@ export function build({ interactions, structuredOutput = null, host, bindings })
   const seams = [
     approvalFor(interactions, bindings),
     ...projection,
-    questionSeam(
-      chatQuestionOptions({
-        chatId,
-        appId: app?.id,
-        buildLogData,
-        logInteraction,
-        headless: interactions !== 'person',
-        getCount: question.getCount || (() => 0),
-        incrementCount: question.incrementCount || (() => 1),
-        ...(question.interactionService ? { interactionService: question.interactionService } : {})
-      })
-    ),
+    interactions === 'parent'
+      ? questionGate
+      : questionSeam(
+          chatQuestionOptions({
+            chatId,
+            appId: app?.id,
+            buildLogData,
+            logInteraction,
+            headless: interactions !== 'person',
+            getCount: question.getCount || (() => 0),
+            incrementCount: question.incrementCount || (() => 1),
+            ...(question.interactionService
+              ? { interactionService: question.interactionService }
+              : {})
+          })
+        ),
     passthroughSeam(
       chatPassthroughOptions({
         chatId,

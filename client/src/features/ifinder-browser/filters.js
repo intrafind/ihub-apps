@@ -19,9 +19,9 @@
  * @property {string} facet - The facet id (E2 `facets[].id`).
  * @property {string[]} [values] - Terms facet: OR within the facet.
  * @property {Object<string, string>} [labels] - Terms facet: the label of each value.
- * @property {boolean} [exclude] - Terms facet: none of `values`. Set for a whole facet group
- *   by its "Include · Exclude" switch ({@link setTermGroupExclude}, plan S13); a saved search
- *   keeps it.
+ * @property {boolean} [exclude] - Terms facet: none of `values`; folder facet: nothing in
+ *   `node` or below it. Set for a whole group by the exclude toggle of its header
+ *   ({@link setGroupExclude}, plan S13, decision 2.4-16); a saved search keeps it.
  * @property {{from?: string, to?: string}} [range] - Date facet.
  * @property {string} [preset] - Date facet: the preset id the range was made from (`30d`).
  *   A saved search stores the range only, so an edited one has none.
@@ -30,6 +30,7 @@
  */
 
 import { PATH_SEPARATOR } from './format';
+import { FILTER_VALUES_MAX } from './config';
 
 /** A preset id: a number and a unit, days, months or years (`7d`, `30d`, `12m`, `1y`). */
 const PRESET = /^(\d{1,3})([dmy])$/;
@@ -121,51 +122,139 @@ export function termGroupFilterOf(filters, facet) {
 }
 
 /**
- * Whether a facet group leaves out its ticked values ({@link termGroupFilterOf}
- * is an excluding filter). A group without ticked values includes.
+ * The mode a group is in before anything is ticked in it, by facet id: `true`
+ * when the next tick (or chosen folder) is left out. The exclude toggle of a
+ * group's header sets it (plan S13, decision 2.4-16); the search hook keeps it.
+ *
+ * @typedef {Object<string, boolean>} GroupModes
+ */
+
+/**
+ * The folder filter of a tree facet, or `null`.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @returns {BrowserFilter|null}
+ */
+function folderFilterOf(filters, facet) {
+  return (
+    (filters ?? []).find(filter => filter.facet === facet && Array.isArray(filter.node)) ?? null
+  );
+}
+
+/**
+ * Whether a group (a terms or a folder facet) leaves out what is ticked in
+ * it: the group's terms filter says so ({@link termGroupFilterOf}), else its
+ * folder filter, else, while nothing is ticked, the mode its header toggle
+ * set ({@link GroupModes}). This is the pressed state of the toggle.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {GroupModes} [modes]
+ * @returns {boolean}
+ *
+ * @example
+ * groupExcludesOf([], 'application.keyword', { 'application.keyword': true }); // true
+ * groupExcludesOf([{ facet: 'application.keyword', values: ['PDF'] }], 'application.keyword',
+ *   { 'application.keyword': true }); // false: the filter says include
+ */
+export function groupExcludesOf(filters, facet, modes = {}) {
+  const terms = termGroupFilterOf(filters, facet);
+  if (terms) return terms.exclude === true;
+  const folder = folderFilterOf(filters, facet);
+  if (folder) return folder.exclude === true;
+  return modes?.[facet] === true;
+}
+
+/**
+ * Whether anything is ticked in a group: a value of a terms facet or the
+ * folder of a tree facet.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} facet
  * @returns {boolean}
  */
-export function isExcludingGroup(filters, facet) {
-  return termGroupFilterOf(filters, facet)?.exclude === true;
+export function hasGroupFilter(filters, facet) {
+  return (filters ?? []).some(
+    filter => filter.facet === facet && (Boolean(filter.values) || Array.isArray(filter.node))
+  );
 }
 
 /**
- * Tick or untick one value of a facet group, in the group's mode: a value
- * ticked in an excluding group is left out too. Unticking the group's last
- * value removes its filter, so the group includes again.
+ * Tick or untick one value of a facet group, in the group's mode
+ * ({@link groupExcludesOf}): a value ticked in an excluding group is left out
+ * too, and so is the first value ticked in a group whose header toggle was
+ * pressed before anything was ticked. Unticking the group's last value
+ * removes its filter; the group's mode is then the caller's `modes`.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} facet
  * @param {string} value
  * @param {string} [label]
+ * @param {GroupModes} [modes]
  * @returns {BrowserFilter[]} A new list; the given one is not changed.
  *
  * @example
  * toggleGroupValue([{ facet: 'application.keyword', values: ['PDF'], exclude: true }],
  *   'application.keyword', 'DOCX');
  * // [{ facet: 'application.keyword', values: ['PDF', 'DOCX'], labels: { DOCX: 'DOCX' }, exclude: true }]
+ * toggleGroupValue([], 'application.keyword', 'PDF', 'PDF', { 'application.keyword': true });
+ * // [{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' }, exclude: true }]
  */
-export function toggleGroupValue(filters, facet, value, label = value) {
+export function toggleGroupValue(filters, facet, value, label = value, modes = {}) {
   return toggleTermFilter(filters, facet, value, label, {
-    exclude: isExcludingGroup(filters, facet)
+    exclude: groupExcludesOf(filters, facet, modes)
   });
 }
 
 /**
- * The "Include · Exclude" switch of a facet group (plan S13): the group's
+ * The distinct values of every terms filter of a facet: what the group's one
+ * filter would hold once its including and excluding filters are merged
+ * ({@link setTermGroupExclude}).
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @returns {string[]}
+ */
+function groupValuesOf(filters, facet) {
+  const terms = (filters ?? []).filter(filter => filter.facet === facet && filter.values);
+  return [...new Set(terms.flatMap(filter => filter.values))];
+}
+
+/**
+ * Whether a facet group's terms filters fit one filter: together they hold no
+ * more than `max` distinct values (the server refuses more in one filter).
+ * Only a facet with both an including and an excluding filter (a saved search
+ * stored through the API) can fail this; one filter alone never holds more.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {number} [max=FILTER_VALUES_MAX]
+ * @returns {boolean}
+ *
+ * @example
+ * termGroupMergeFits([{ facet: 'a', values: ['x'] }, { facet: 'a', values: ['y'], exclude: true }], 'a', 1);
+ * // false
+ */
+export function termGroupMergeFits(filters, facet, max = FILTER_VALUES_MAX) {
+  return groupValuesOf(filters, facet).length <= max;
+}
+
+/**
+ * The exclude toggle of a terms group's header (plan S13): the group's
  * terms filter keeps its ticked values and now includes or leaves them out.
  * The filter keeps its place in the list. Should the facet hold both an
  * including and an excluding filter (a saved search stored through the API),
- * they become one filter with the values of both. A facet without ticked
- * values is left as it is.
+ * they become one filter with the values of both, unless that one filter
+ * would hold more than {@link FILTER_VALUES_MAX} values: then the list is
+ * returned as it is ({@link termGroupMergeFits} tells the caller beforehand).
+ * A facet without ticked values is left as it is.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} facet
  * @param {boolean} exclude
- * @returns {BrowserFilter[]} A new list; the given one is not changed.
+ * @returns {BrowserFilter[]} A new list; the given one is not changed (and is returned
+ *   itself when nothing changes).
  *
  * @example
  * setTermGroupExclude([{ facet: 'application.keyword', values: ['PDF'], labels: { PDF: 'PDF' } }],
@@ -175,15 +264,99 @@ export function toggleGroupValue(filters, facet, value, label = value) {
 export function setTermGroupExclude(filters, facet, exclude) {
   const isGroupTerms = filter => filter.facet === facet && Boolean(filter.values);
   const index = filters.findIndex(isGroupTerms);
-  if (index < 0) return filters;
+  if (index < 0 || !termGroupMergeFits(filters, facet)) return filters;
   const terms = filters.filter(isGroupTerms);
-  const values = [...new Set(terms.flatMap(filter => filter.values))];
+  const values = groupValuesOf(filters, facet);
   const labels = Object.assign({}, ...terms.map(filter => filter.labels ?? {}));
   const merged = { facet, values, labels, ...(exclude ? { exclude: true } : {}) };
   return filters.flatMap((filter, position) => {
     if (position === index) return [merged];
     return isGroupTerms(filter) ? [] : [filter];
   });
+}
+
+/**
+ * The exclude toggle of a group's header (plan S13, decision 2.4-16): the
+ * group's terms filter ({@link setTermGroupExclude}, with its merge and its
+ * limit) or its folder filter keeps what is ticked and now includes or leaves
+ * it out. A group with nothing ticked is left as it is: its mode is the
+ * caller's ({@link GroupModes}).
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string} facet
+ * @param {boolean} exclude
+ * @returns {BrowserFilter[]} A new list; the given one is not changed (and is returned
+ *   itself when nothing changes).
+ *
+ * @example
+ * setGroupExclude([{ facet: 'navigationTree', node: ['SharePoint'] }], 'navigationTree', true);
+ * // [{ facet: 'navigationTree', node: ['SharePoint'], exclude: true }]
+ */
+export function setGroupExclude(filters, facet, exclude) {
+  const next = setTermGroupExclude(filters, facet, exclude);
+  const folder = folderFilterOf(next, facet);
+  if (!folder || (folder.exclude === true) === exclude) return next;
+  return next.map(filter =>
+    filter === folder
+      ? { facet, node: [...folder.node], ...(exclude ? { exclude: true } : {}) }
+      : filter
+  );
+}
+
+/**
+ * The facets of the filters that are fields added through "+ Add filter"
+ * (plan S14): facets that are none of the profile's and that E8 lists, in the
+ * order of the filters, each once. "Edit search" re-creates the added groups
+ * of a saved search from them.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string[]} profileFacetIds - E2 `facets[].id`.
+ * @param {Array<{id: string}>} addable - E8 `items`.
+ * @returns {string[]}
+ *
+ * @example
+ * addedFacetIdsOf([{ facet: 'creators.keyword', values: ['Doe'] }], ['application.keyword'],
+ *   [{ id: 'creators.keyword', label: 'Author', kind: 'terms' }]);
+ * // ['creators.keyword']
+ */
+export function addedFacetIdsOf(filters, profileFacetIds, addable) {
+  const offered = new Set((addable ?? []).map(field => field.id));
+  const own = new Set(profileFacetIds ?? []);
+  const ids = (filters ?? [])
+    .map(filter => filter.facet)
+    .filter(facet => offered.has(facet) && !own.has(facet));
+  return [...new Set(ids)];
+}
+
+/**
+ * The added groups once the groups that hold a filter are all among them
+ * (plan S14): `ids` as they are, then each id of `active` they lack. Beyond
+ * `max` groups, groups without a filter go, the most recently added first,
+ * so a group that holds a filter is never left out: a filter the screen does
+ * not show would still be sent. Restoring filters (Cancel, "Switch back",
+ * "Edit search") calls this.
+ *
+ * @param {string[]} ids - The added groups now, in the order they were added.
+ * @param {string[]} active - The added fields that hold a filter ({@link addedFacetIdsOf}).
+ * @param {number} max - At most this many groups (`ADDED_FILTERS_MAX`); more only when more
+ *   than `max` hold a filter.
+ * @returns {string[]} The groups to show, each once.
+ *
+ * @example
+ * reconcileAddedIds(['a', 'b', 'c', 'd', 'e'], ['x'], 5);
+ * // ['a', 'b', 'c', 'd', 'x']: the empty group added last made room for the filtered one
+ */
+export function reconcileAddedIds(ids, active, max) {
+  const held = new Set(active);
+  const next = [...new Set([...ids, ...active])];
+  let excess = next.length - max;
+  for (let index = next.length - 1; index >= 0 && excess > 0; index -= 1) {
+    if (!held.has(next[index])) {
+      next.splice(index, 1);
+      excess -= 1;
+    }
+  }
+  return next;
 }
 
 /**
@@ -209,15 +382,20 @@ export function setDateFilter(filters, facet, preset, now) {
  * @param {BrowserFilter[]} filters
  * @param {string} facet - The tree facet's id.
  * @param {string[]|null} node - The folder path, outermost level first; `null` or `[]` for none.
+ * @param {{exclude?: boolean}} [options] - `exclude`: the folder is left out (the group's mode,
+ *   {@link groupExcludesOf}).
  * @returns {BrowserFilter[]} A new list; the given one is not changed.
  *
  * @example
  * setTreeFilter([], 'navigationTree', ['SharePoint', 'Einkauf']);
  * // [{ facet: 'navigationTree', node: ['SharePoint', 'Einkauf'] }]
+ * setTreeFilter([], 'navigationTree', ['SharePoint'], { exclude: true });
+ * // [{ facet: 'navigationTree', node: ['SharePoint'], exclude: true }]
  */
-export function setTreeFilter(filters, facet, node) {
+export function setTreeFilter(filters, facet, node, { exclude = false } = {}) {
   const rest = filters.filter(filter => !(filter.facet === facet && filter.node));
-  return Array.isArray(node) && node.length > 0 ? [...rest, { facet, node: [...node] }] : rest;
+  if (!Array.isArray(node) || node.length === 0) return rest;
+  return [...rest, { facet, node: [...node], ...(exclude ? { exclude: true } : {}) }];
 }
 
 /**
@@ -232,6 +410,21 @@ export function folderNodeOf(filters, facet = null) {
     filter => Array.isArray(filter.node) && (facet === null || filter.facet === facet)
   );
   return found ? found.node : null;
+}
+
+/**
+ * Whether the folder chosen in a tree facet is excluded: the results lie
+ * outside it ("37 documents outside Hosting"), not in it.
+ *
+ * @param {BrowserFilter[]} filters
+ * @param {string|null} [facet] - The tree facet's id; any folder filter when left out.
+ * @returns {boolean}
+ */
+export function folderExcludedOf(filters, facet = null) {
+  const found = (filters ?? []).find(
+    filter => Array.isArray(filter.node) && (facet === null || filter.facet === facet)
+  );
+  return found?.exclude === true;
 }
 
 /**
@@ -284,7 +477,8 @@ export function removeFilterLike(filters, target) {
 
 /**
  * The chips of the active filters, one per terms value, one per date range
- * and one per folder, in the order the filters were set.
+ * and one per folder, in the order the filters were set. An excluded value or
+ * folder carries `exclude: true` ("not PDF", "Not in: A › B").
  *
  * @param {BrowserFilter[]} filters
  * @returns {Array<{facet: string, value?: string, label: string, preset?: string,
@@ -302,7 +496,12 @@ export function chipsOf(filters) {
     }
     if (filter.node) {
       return [
-        { facet: filter.facet, node: [...filter.node], label: filter.node.join(PATH_SEPARATOR) }
+        {
+          facet: filter.facet,
+          node: [...filter.node],
+          label: filter.node.join(PATH_SEPARATOR),
+          ...(filter.exclude ? { exclude: true } : {})
+        }
       ];
     }
     return [
@@ -345,7 +544,15 @@ export function browserFiltersOf(filters) {
         }
       ];
     }
-    if (Array.isArray(filter.node)) return [{ facet: filter.facet, node: [...filter.node] }];
+    if (Array.isArray(filter.node)) {
+      return [
+        {
+          facet: filter.facet,
+          node: [...filter.node],
+          ...(filter.exclude === true ? { exclude: true } : {})
+        }
+      ];
+    }
     if (filter.range && typeof filter.range === 'object') {
       const range = {};
       if (typeof filter.range.from === 'string') range.from = filter.range.from;
@@ -358,8 +565,8 @@ export function browserFiltersOf(filters) {
 
 /**
  * The `filters` of an E3 / E4 body (or of a saved search's `ref`):
- * `{ facet, values }` (with `exclude: true` when set), `{ facet, range }` or
- * `{ facet, node }`, nothing else.
+ * `{ facet, values }` or `{ facet, node }` (each with `exclude: true` when set),
+ * or `{ facet, range }`, nothing else.
  *
  * @param {BrowserFilter[]} filters
  * @param {string} [exceptFacet] - Leave this facet out (E4 counts a facet
@@ -377,7 +584,13 @@ export function toWireFilters(filters, exceptFacet) {
           ...(filter.exclude ? { exclude: true } : {})
         };
       }
-      if (filter.node) return { facet: filter.facet, node: [...filter.node] };
+      if (filter.node) {
+        return {
+          facet: filter.facet,
+          node: [...filter.node],
+          ...(filter.exclude ? { exclude: true } : {})
+        };
+      }
       return { facet: filter.facet, range: { ...filter.range } };
     });
 }

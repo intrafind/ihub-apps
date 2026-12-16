@@ -530,7 +530,14 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
   // The server decides the row (`utils/toolDisplay`); a call it said nothing
   // about is a plain call.
   const activityKind = tool?.activityKind || stream?.activityKind;
-  const kind = ['search', 'fetch'].includes(activityKind) ? activityKind : 'tool';
+  // A sub-agent's row needs the sub-agent the server named (`child`); until
+  // the call starts it is a plain call.
+  const kind =
+    activityKind === 'delegate' && tool?.child
+      ? 'delegate'
+      : ['search', 'fetch'].includes(activityKind)
+        ? activityKind
+        : 'tool';
   const status = statusOf(run, tool, stream, finished);
   const args = tool?.args;
   const query = kind === 'search' ? queryOf(args) : null;
@@ -586,9 +593,22 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
       ...(stepped && Number.isInteger(tool?.step ?? stream?.step)
         ? { step: tool?.step ?? stream?.step }
         : {}),
-      ...(stream ? streamFields(stream, status) : {})
+      ...(stream ? streamFields(stream, status) : {}),
+      // A sub-agent at work: its run, task title, state, report and open questions.
+      ...(kind === 'delegate' ? { child: childOfRow(tool, status) } : {})
     }
   };
+}
+
+/**
+ * The sub-agent of a `delegate` row: as the server sent it, with when its call
+ * started. A call the turn's end stopped before its end arrived stopped its
+ * sub-agent with it.
+ */
+function childOfRow(tool, status) {
+  const child = { ...tool.child, ...(tool.startedAt ? { startedAt: tool.startedAt } : {}) };
+  if (child.state === 'running' && status === 'stopped') child.state = 'stopped';
+  return child;
 }
 
 /**

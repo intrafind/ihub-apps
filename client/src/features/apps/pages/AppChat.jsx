@@ -56,6 +56,7 @@ import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import lazyWithRetry from '../../../utils/lazyWithRetry';
+import useIFinderChatAttach from '../../chat/ifinder/useIFinderChatAttach';
 
 // Import our custom hooks and components
 import useIntegrationDocumentAttachment from '../hooks/useIntegrationDocumentAttachment';
@@ -93,6 +94,7 @@ import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/token
 import { holdStartFocus } from '../../../shared/utils/focusPolicy';
 import ChatInput from '../../chat/components/ChatInput';
 import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
+import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
 import { notSentText } from '../../chat/hooks/useRunSteering';
 import { composerWhileRunning, withCopiedText } from '../../chat/composerWhileRunning';
@@ -140,6 +142,8 @@ import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { linkedRunId } from '../../chat/utils/runLink';
+import { activeSubAgentCount } from '../../chat/subAgentState.js';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 
 /**
  * Initialize variables with default values from app configuration
@@ -310,6 +314,10 @@ const SkillEditorModal = lazyWithRetry(() => import('../../skills/components/Ski
 // Loaded on first use too: the usage guide opens in it only from a start form
 // or compare mode.
 const UsageGuideDialog = lazyWithRetry(() => import('../../chat/components/UsageGuideDialog'));
+// "Attach from iFinder": the iFinder browser, loaded the first time it opens.
+const IFinderChatAttachDialog = lazyWithRetry(
+  () => import('../../chat/ifinder/IFinderChatAttachDialog')
+);
 
 /**
  * The chat page of an app.
@@ -341,6 +349,7 @@ function AppChat({
   testProjectId: embeddedTestProjectId = null
 }) {
   const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
   const currentLanguage = i18n.language;
   const routeParams = useParams();
   // Embedded, the route and the query string belong to the host page.
@@ -518,6 +527,7 @@ function AppChat({
     imageAspectRatio,
     imageQuality,
     integrationScopes: selectedIntegrationScopes,
+    integrationSearches,
     models,
     styles,
     setSelectedModel,
@@ -533,6 +543,7 @@ function AppChat({
     setImageAspectRatio,
     setImageQuality,
     setIntegrationScopes,
+    setIntegrationSearches,
     modelsLoading,
     settingsInitializedFor,
     chatSettingsApplied
@@ -552,6 +563,60 @@ function AppChat({
     selected: selectedIntegrationScopes,
     onChange: setIntegrationScopes
   });
+
+  // The search the chat's integrations search inside ("Attach this search" in
+  // the iFinder browser), `{ ifinder: { name, query, searchProfile, filters } }`.
+  // Every turn sends it once one was attached or removed here; before that a
+  // turn leaves the chat's stored one as it is.
+  const searchesTouchedRef = useRef(false);
+  const attachIntegrationSearch = useCallback(
+    (integrationId, search) => {
+      searchesTouchedRef.current = true;
+      setIntegrationSearches(current => ({ ...(current || {}), [integrationId]: search }));
+    },
+    [setIntegrationSearches]
+  );
+  const removeIntegrationSearch = useCallback(
+    integrationId => {
+      searchesTouchedRef.current = true;
+      setIntegrationSearches(current => {
+        const next = { ...(current || {}) };
+        delete next[integrationId];
+        return next;
+      });
+    },
+    [setIntegrationSearches]
+  );
+  const attachIFinderSearch = useCallback(
+    search => attachIntegrationSearch('ifinder', search),
+    [attachIntegrationSearch]
+  );
+  // An integration with an attached search searches its profile only: the
+  // composer shows that profile, fixed, until the search is removed.
+  const composerScopeOptions = useMemo(
+    () =>
+      integrationScopeOptions.map(integration => {
+        const profile = integrationSearches?.[integration.id]?.searchProfile;
+        if (!profile) return integration;
+        const scopes = integration.scopes?.some(scope => scope.id === profile)
+          ? integration.scopes
+          : [...(integration.scopes || []), { id: profile, name: profile }];
+        return { ...integration, scopes, current: profile, fixed: true };
+      }),
+    [integrationScopeOptions, integrationSearches]
+  );
+  const attachedSearchChips = useMemo(
+    () =>
+      Object.entries(integrationSearches || {})
+        .filter(([, search]) => search?.searchProfile)
+        .map(([integrationId, search]) => ({
+          integrationId,
+          name: search.name || '',
+          query: search.query || '',
+          filterCount: Array.isArray(search.filters) ? search.filters.length : 0
+        })),
+    [integrationSearches]
+  );
 
   // When tools feature is disabled platform-wide, hide tool UI entirely
   const toolsFeatureEnabled = featureFlags.isEnabled('tools', true);
@@ -1015,6 +1080,17 @@ function AppChat({
     setAttachmentProcessing: fileUploadHandler.setAttachmentProcessing,
     ephemeral
   });
+  // "iFinder documents…" in the composer's "+" menu: pick documents or a search in the iFinder
+  // browser and attach them to this chat.
+  const ifinderAttach = useIFinderChatAttach({
+    app,
+    chatId,
+    currentModel: currentModelObject,
+    fileUploadHandler,
+    serverFiles: { enabled: chatFileUploads.enabled, ephemeral },
+    scopeIntegrations: integrationScopeOptions,
+    onAttachSearch: attachIFinderSearch
+  });
   const variablesPanel = useVariablesPanel({ app, appId, chatId });
   // Whether the user may pick the model: in the composer, or on the start form.
   const modelSelectionAllowed =
@@ -1256,6 +1332,11 @@ function AppChat({
     setChatProjectId(null);
     setStoredTemporary(null);
     setPendingConnect(null);
+    // The attached search belongs to the chat it was attached in. A stored chat
+    // brings its own back with its settings; a chat this tab started never
+    // loads settings, so the reset of useAppSettings would not run for it.
+    setIntegrationSearches({});
+    searchesTouchedRef.current = false;
     // A stored chat brings its own list when it loads below.
     setAttachedProjectIds(
       embedded
@@ -1709,6 +1790,9 @@ function AppChat({
           ...(imageAspectRatio ? { imageAspectRatio } : {}),
           ...(imageQuality ? { imageQuality } : {}),
           ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
+          ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
+            ? { integrationSearches: integrationSearches || {} }
+            : {}),
           ...(containerProjectId ? { projectId: containerProjectId } : {}),
           ...projectTestParams
         };
@@ -1787,6 +1871,7 @@ function AppChat({
     imageQuality,
     integrationScopes,
     integrationScopesLoading,
+    integrationSearches,
     sendChatMessage,
     getLocalizedContent,
     chatId,
@@ -2799,6 +2884,10 @@ function AppChat({
       ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
+      // The search the chat's integrations search inside, or `{}` once removed.
+      ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
+        ? { integrationSearches: integrationSearches || {} }
+        : {}),
       // The container project: accepted on the first turn and fixed for the
       // chat afterwards; the same id on later turns is accepted too, which
       // keeps a chat that is not stored server-side inside its project.
@@ -3170,8 +3259,16 @@ function AppChat({
     onSendAfter: text => void handleSteer(text, 'afterwards')
   });
 
+  // The questions and approvals of the newest answer's sub-agents, as a chip beside the composer.
+  const lastAssistant = [...messages].reverse().find(m => m.role === 'assistant' && !m.isGreeting);
+  const subAgentCards = lastAssistant?.subAgentInteractions || [];
+  const subAgentChip =
+    subAgentCards.length > 0 ? <SubAgentWaitingChip cards={subAgentCards} /> : null;
+  // The sub-agents a stop of the running answer stops too.
+  const runningSubAgents = processing ? activeSubAgentCount(lastAssistant?.toolActivity) : 0;
+
   // What waits for the running answer and what was not delivered, inside the composer.
-  const pendingWork =
+  const steeringWork =
     steeringEnabled && (steering.items.length > 0 || steering.dropped.length > 0) ? (
       <>
         <PendingWorkStrip
@@ -3200,6 +3297,13 @@ function AppChat({
         />
       </>
     ) : null;
+  const pendingWork =
+    subAgentChip || steeringWork ? (
+      <>
+        {subAgentChip}
+        {steeringWork}
+      </>
+    ) : null;
 
   // `own`: the full-screen dock's composer. It mounts and unmounts with the dock, so
   // it must not take the page's `inputRef` / `formRef`: React would leave them null
@@ -3217,7 +3321,13 @@ function AppChat({
       ? cancelTranscription
       : compareModeActive
         ? () => compareViewRef.current?.cancelAll()
-        : cancelGeneration;
+        : runningSubAgents > 0
+          ? (...args) => {
+              const count = runningSubAgents;
+              cancelGeneration(...args);
+              announce(t('chat.subAgent.stopped', { count }));
+            }
+          : cancelGeneration;
 
     const commonProps = {
       app,
@@ -3226,6 +3336,7 @@ function AppChat({
       onSubmit: handleSubmit,
       isProcessing: effectiveProcessing,
       onCancel: effectiveCancel,
+      runningSubAgents: compareModeActive || isTranscribing ? 0 : runningSubAgents,
       // Dictation into the input field — nothing to type into while a
       // transcription model is selected.
       onVoiceInput: !transcriptionModel && isMicrophoneEnabled(app) ? handleVoiceInput : undefined,
@@ -3252,6 +3363,7 @@ function AppChat({
       // only: all of them have to know that an attachment is being processed
       isAttachmentProcessing: fileUploadHandler.isAttachmentProcessing,
       onAttachmentProcessingChange: fileUploadHandler.setAttachmentProcessing,
+      onAttachIFinder: ifinderAttach.available ? ifinderAttach.open : undefined,
       // An image goes to the server for text recognition where the app's chats use it (#3986)
       uploadConfig: fileUploadHandler.createUploadConfig(app, currentModel, {
         recognizeImages: chatFileUploads.recognizesImages,
@@ -3277,8 +3389,10 @@ function AppChat({
       onEnabledToolsChange: toolsFeatureEnabled ? setEnabledTools : undefined,
       websearchEnabled,
       onWebsearchEnabledChange: app?.websearch?.enabled ? setWebsearchEnabled : undefined,
-      integrationScopes: integrationScopeOptions,
+      integrationScopes: composerScopeOptions,
       onIntegrationScopeChange: setIntegrationScope,
+      attachedSearches: attachedSearchChips,
+      onRemoveAttachedSearch: removeIntegrationSearch,
       // The project the chat runs in (started from the project page) and the
       // ones it draws on, chosen in the project picker. A chat is never moved into a
       // project once it exists.
@@ -3908,6 +4022,16 @@ function AppChat({
           )}
           {/* Mounted while the app has a guide and opened by state, like the other
           dialogs, so its focus trap sees the open transition. */}
+          {ifinderAttach.mounted && (
+            <Suspense fallback={null}>
+              <IFinderChatAttachDialog
+                isOpen={ifinderAttach.isOpen}
+                onClose={ifinderAttach.close}
+                destination={ifinderAttach.destination}
+                userId={ifinderAttach.userId}
+              />
+            </Suspense>
+          )}
           {usageGuide.available && (
             <Suspense fallback={null}>
               <UsageGuideDialog

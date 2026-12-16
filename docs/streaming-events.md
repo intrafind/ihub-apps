@@ -79,9 +79,9 @@ above, and each call row source that `message.sources` already holds sent as
 | `run/resumed`          | `{ interactionId?, reason?, attempt? }`                                                                                       | The run continues: after a question (`interactionId`), or after a restart (`reason: pickup`, its process ended) or a takeover (`reason: takeover`, its process stopped responding) as attempt `attempt`; the client then replaces the answer text it showed with what the continued run writes; the tool calls and their results stay |
 | `step/delta`           | `{ step, kind: text \| thinking \| image, content?, image?, meta? }`                                                           | Streamed answer output of model step `step`                                   |
 | `step/completed`       | `{ step, content, toolCalls, finishReason, usage?, sources?, groundingMetadata? }`                                             | A model step finished (`sources`: the knowledge-source names of the step)     |
-| `tool/started`         | `{ step, callId, toolId, name, args, execution, parallelGroup?, callIndex? }`                                                 | A tool call begins (`execution`: server, caller, clarification, passthrough); `args` cut for the browser. `parallelGroup` and `callIndex` are sent together, and only for a call that runs side by side with other calls of its step: the group within the step, and the call's place in the order the model asked for the calls. The frames of such a group arrive in any order; a client orders the rows of one group by `callIndex` and never works out a group from anything else |
+| `tool/started`         | `{ step, callId, toolId, name, args, execution, parallelGroup?, callIndex?, child? }`                                         | A tool call begins (`execution`: server, caller, clarification, passthrough); `args` cut for the browser. `child` only on a call of the `delegate` tool (`activityKind: 'delegate'`): the sub-agent it starts, `{ runId, title, state: 'running' }`; its run is a `subagent` run of the ledger with this run as `parentRunId`. `parallelGroup` and `callIndex` are sent together, and only for a call that runs side by side with other calls of its step: the group within the step, and the call's place in the order the model asked for the calls. The frames of such a group arrive in any order; a client orders the rows of one group by `callIndex` and never works out a group from anything else |
 | `tool/progress`        | `{ phase, message?, data?, step?, callId?, toolId? }`                                                                         | Free-form progress (see phases below)                                         |
-| `tool/completed`       | `{ step, callId, toolId, name, resultPreview, error?, durationMs?, knowledgeSource? }`                                        | A tool call finished; `resultPreview` is bounded (the browser gets only `limitReached`) |
+| `tool/completed`       | `{ step, callId, toolId, name, resultPreview, error?, durationMs?, knowledgeSource?, child? }`                                | A tool call finished; `resultPreview` is bounded (the browser gets only `limitReached`). `child` only on a `delegate` call: how its sub-agent ended, `{ runId, title, state, report?, openQuestions?, refusal? }`; `state` is one of `completed`, `rounds`, `tokens`, `time`, `stopped`, `failed` or `refused` (the call started none: `refusal` `{ code, title }`), `report` the stored report `{ id, name, mimeType }` |
 | `sources/added`        | `{ step?, callId?, toolId?, items, queries?, supports? }`                                                                     | What a tool call, a model adapter or provider search found (see below)        |
 | `context/usage`        | `{ contextWindow, inputTokens, maxOutputTokens, source: provider \| estimate, step? }`                                         | How full the model's context window is, as the server counts it (see below)   |
 | `context/compacted`    | `{ compactionId, step, status: running \| completed, trigger, strategy?, lossy, fallbackReason?, wrapUp?, tokensBefore?, tokensAfter?, itemsSummarised, kinds?, digest?, digestTruncated?, facts?, durationMs? }` | Earlier tool results were condensed or shortened to free context (see below)  |
@@ -408,7 +408,14 @@ run/ended                   { status: 'completed', finishReason: 'stop', usage, 
 A clarification (`ask_user`) ends the turn with `interaction/raised`
 (kind `question`) → `tool/completed` → `run/paused { reason: 'interaction' }`;
 the user's answer arrives as the next chat message (or through
-`POST /api/runs/:runId/interactions/:id/answer`; the interaction is persisted). A passthrough tool (a
+`POST /api/runs/:runId/interactions/:id/answer`; the interaction is persisted).
+A sub-agent's question or approval does not end the turn: its run (a child of
+the chat run) sends `run/started` with `parentRunId`, `interaction/raised` and
+`run/paused` on the chat's stream, waits for the answer on the answer endpoint,
+then sends `run/resumed` and, when it is done, `run/ended`. Its interaction
+carries `source.surfaceChatId` (the chat) and `source.subAgent`
+(`{ runId, parentRunId, title, depth, actsAs, appId?, appName? }`), both set by
+the server. A passthrough tool (a
 workflow launched from chat) streams its answer as `step/delta` frames and ends
 with `run/ended { finishReason: 'tool_passthrough_complete', toolName }`. A
 failure is `stream/error` followed by `run/ended { status: 'error' }`; a stop
@@ -545,8 +552,9 @@ The worker producing the run answers, before the stream goes live, with:
    text and 512 KB of thinking per run; past either a `…` marks where it was
    cut and the transcript re-read at the end fills it in);
 3. each question an MCP server is waiting on in the middle of one of the run's
-   tool calls, as the frames of its child run (`run/started` with the run as
-   `parentRunId`, `interaction/raised`, `run/paused`), so its card comes back.
+   tool calls, and each question or approval of one of the run's sub-agents, as
+   the frames of its child run (`run/started` with the run as `parentRunId`,
+   `interaction/raised`, `run/paused`), so its card comes back.
 
 The ledger comes first so that a step that completed after the client's replay
 is completed before the next step's text is appended.

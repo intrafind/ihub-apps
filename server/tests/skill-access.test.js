@@ -621,3 +621,102 @@ describe('"*" assigns every skill', () => {
     );
   });
 });
+
+describe('a skill available in all apps', () => {
+  // `gamma` is made available in all apps; `beta` too, but switched off.
+  const marked = skills.map(skill =>
+    skill.name === 'gamma'
+      ? { ...skill, availableInAllApps: true }
+      : skill.name === 'beta'
+        ? { ...skill, availableInAllApps: true, enabled: false }
+        : skill
+  );
+  let saved;
+  before(() => {
+    saved = configCache.getSkills;
+    configCache.getSkills = () => ({ data: marked, etag: 'marked' });
+  });
+  after(() => {
+    configCache.getSkills = saved;
+  });
+
+  const appOn = { id: 'on', skillSettings: { enabled: true }, skills: ['alpha'] };
+
+  test('is assigned to every app that turned skills on, next to its own skills', () => {
+    assert.deepEqual(skillAccess.getAllAppsSkillNames(), ['gamma']);
+    assert.deepEqual(skillAccess.getAssignedSkillIds(appOn), ['alpha', 'gamma']);
+    assert.deepEqual(
+      skillAccess.getAssignedSkillIds({ skillSettings: { enabled: true } }),
+      ['gamma'],
+      'also when the app lists no skills'
+    );
+    assert.deepEqual(
+      skillAccess.getAssignedSkillIds({ skillSettings: { enabled: true }, skills: ['*'] }),
+      ['*'],
+      '"*" already holds it'
+    );
+  });
+
+  test('is not assigned to an app with skills off, nor to an agent node', () => {
+    assert.deepEqual(skillAccess.getAssignedSkillIds({ skills: ['alpha'] }), ['alpha']);
+    assert.deepEqual(
+      skillAccess.getAssignedSkillIds({ skillSettings: { enabled: false }, skills: [] }),
+      []
+    );
+    assert.deepEqual(skillAccess.getAssignedSkillIds({ _skillIds: ['alpha'] }), ['alpha']);
+    assert.equal(skillAccess.skillsEnabledIn({ skills: ['alpha'] }), false);
+  });
+
+  test('is listed for the model and loads in an app that does not name it', async () => {
+    const listed = await skillAccess.listSkillsForPrompt({ app: appOn, user: userWith(['*']) });
+    assert.deepEqual(names(listed), ['alpha', 'gamma']);
+    const loaded = await skillAccess.loadUsableSkill('gamma', {
+      skillIds: skillAccess.getAssignedSkillIds(appOn),
+      user: userWith(['*']),
+      app: appOn
+    });
+    assert.match(loaded.body, /GAMMA BODY/);
+    const resolved = await skillAccess.resolveSkillsForTurn({
+      text: '/gamma',
+      app: appOn,
+      user: userWith(['*'])
+    });
+    assert.deepEqual(
+      resolved.map(s => [s.name, s.origin]),
+      [['gamma', 'message']]
+    );
+  });
+
+  test('the groups still decide, and it is never activated by itself', async () => {
+    const listed = await skillAccess.listSkillsForPrompt({
+      app: appOn,
+      user: userWith(['alpha'])
+    });
+    assert.deepEqual(names(listed), ['alpha']);
+    const resolved = await skillAccess.resolveSkillsForTurn({
+      text: 'hello',
+      app: { ...appOn, skillSettings: { enabled: true, autoActivate: true } },
+      user: userWith(['*'])
+    });
+    assert.deepEqual(
+      resolved.map(s => s.name),
+      ['alpha']
+    );
+  });
+
+  test('an app with skills off still lists and loads none', async () => {
+    const off = { id: 'off', skills: ['alpha'] };
+    assert.deepEqual(
+      await skillAccess.listSkillsForPrompt({ app: off, user: userWith(['*']) }),
+      []
+    );
+    assert.equal(
+      await skillAccess.loadUsableSkill('gamma', {
+        skillIds: skillAccess.getAssignedSkillIds(off),
+        user: userWith(['*']),
+        app: off
+      }),
+      null
+    );
+  });
+});

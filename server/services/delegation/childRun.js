@@ -1,0 +1,667 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A blocking sub-agent (#3196): the `delegate` tool's call, from the checks
+ * that may refuse it to the report its parent reads.
+ *
+ * A call is refused, as a result the parent's model can read (the turn goes
+ * on), when:
+ *
+ * - the run is itself a sub-agent (`DELEGATION_DEPTH_EXCEEDED`);
+ * - the task is shorter than {@link MIN_TASK_CHARS} characters, or the same
+ *   (case and white space aside) as an earlier task of the run
+ *   (`DELEGATION_BRIEF_REJECTED`);
+ * - the app's delegation level offers no sub-agent, the run started as many
+ *   as the level allows, or the user has `subAgents.maxConcurrentPerUser`
+ *   working (`DELEGATION_LIMIT_REACHED`); nothing is queued;
+ * - a named file is not one of the parent chat's files the user can read
+ *   (`DELEGATION_FILE_NOT_ALLOWED`).
+ *
+ * A started child works in a hidden chat of the parent chat
+ * (`ChatRepository.ensureDelegateChat`), with its own run id derived from the
+ * parent's run and call ({@link childRunIdOf}): a second call of the same
+ * call while the first one runs, or after it ended in this process, gets the
+ * same child and its result, and starts no second one. It runs under the
+ * sub-agent limits (`platform.runs.subAgents`, `services/run/limits.js`):
+ * tool rounds, minutes and tokens; stopping the parent's call stops it.
+ *
+ * Whatever way it ends, its report (`report.js`) is stored as a Markdown
+ * artifact of the parent chat and the hidden chat holds the task and the
+ * report. The parent's model reads the summary.
+ *
+ * @module services/delegation/childRun
+ */
+
+import configCache from '../../configCache.js';
+import logger from '../../utils/logger.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
+import { resolve as resolveLimits, minutesToMs } from '../run/limits.js';
+import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
+import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
+import { currentRunScope } from '../../utils/runScope.js';
+import { delegationAllowanceOfApp } from './delegationLevel.js';
+import { buildReport, openQuestionsOf, reportResult } from './report.js';
+import { fallbackText } from '../../utils/errorResponse.js';
+import {
+  _resetChildOutcomes,
+  childOutcomeOf,
+  markRunning,
+  recordOutcome,
+  runningSubAgentsOf
+} from './childOutcomes.js';
+import {
+  childApprovalSeam,
+  childQuestionSeam,
+  childSurfaceOf,
+  endChildInParentChat
+} from './childInteractions.js';
+import { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask } from './childRunIds.js';
+
+export { childChatIdOf, childRunIdOf, normalizedTask, titleOfTask };
+export { childOutcomeOf, runningSubAgentsOf };
+
+const COMPONENT = 'Delegation';
+
+/** Characters a task has at least. */
+export const MIN_TASK_CHARS = 40;
+
+/** Characters of a task, and of the context handed over, at most. */
+export const MAX_TASK_CHARS = 8000;
+export const MAX_CONTEXT_CHARS = 20000;
+
+/** Files one call may hand over, and the characters of each. */
+export const MAX_FILES = 5;
+export const MAX_FILE_CHARS = 20000;
+
+/** Runs whose sub-agents are counted at once; the oldest is forgotten first. */
+const MAX_TRACKED_RUNS = 5000;
+
+/** Ended children whose result a repeated call gets. */
+const MAX_SETTLED = 500;
+
+/** Codes of a refused call. */
+export const DELEGATION_CODES = Object.freeze({
+  DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED',
+  LIMIT_REACHED: 'DELEGATION_LIMIT_REACHED',
+  FILE_NOT_ALLOWED: 'DELEGATION_FILE_NOT_ALLOWED',
+  BRIEF_REJECTED: 'DELEGATION_BRIEF_REJECTED'
+});
+
+/** Per parent run: the sub-agents started and the tasks given. */
+const runs = new Map();
+/** Per principal: the sub-agents working now. */
+const working = new Map();
+/** Children in progress, by run id: a repeated call waits for the same one. */
+const inflight = new Map();
+/** Results of ended children, by run id. */
+const settled = new Map();
+
+/** Forget everything counted. Tests only. */
+export function _resetDelegationState() {
+  runs.clear();
+  working.clear();
+  inflight.clear();
+  settled.clear();
+  _resetChildOutcomes();
+}
+
+/** The sub-agents a principal has working now. */
+export function workingCount(principalId) {
+  return working.get(String(principalId)) || 0;
+}
+
+function refusal(code, message) {
+  return { error: message, code };
+}
+
+function runEntry(runId) {
+  let entry = runs.get(runId);
+  if (!entry) {
+    if (runs.size >= MAX_TRACKED_RUNS) runs.delete(runs.keys().next().value);
+    entry = { started: 0, tasks: new Set() };
+    runs.set(runId, entry);
+  }
+  return entry;
+}
+
+function remember(childRunId, result) {
+  if (settled.size >= MAX_SETTLED) settled.delete(settled.keys().next().value);
+  settled.set(childRunId, result);
+}
+
+/**
+ * The run id and call id of the current call: the tool runner's
+ * idempotency key is `<runId>:<callId>`.
+ */
+function callOf(run, idempotencyKey) {
+  const key = typeof idempotencyKey === 'string' ? idempotencyKey : '';
+  const prefix = `${run.runId}:`;
+  return key.startsWith(prefix) ? key.slice(prefix.length) : key || null;
+}
+
+/**
+ * The host of a child. It keeps how the loop ended. With a surface (the
+ * parent's chat, while the parent's answer streams there) its approvals and
+ * questions go to the person in that chat (`childInteractions.js`); without
+ * one nobody can answer it, as a headless run.
+ */
+export class ChildHost extends HeadlessHost {
+  /**
+   * @param {Object} [options]
+   * @param {Object|null} [options.surface] - from `childSurfaceOf`
+   */
+  constructor({ surface = null, ...rest } = {}) {
+    super(rest);
+    this.surface = surface;
+    if (surface) this.interactions = 'parent';
+  }
+
+  /** The approval and question seams of a child that asks in its parent's chat. */
+  gates({ app, platform }) {
+    if (!this.surface) return {};
+    return {
+      approvalGate: childApprovalSeam({ surface: this.surface, app, platform }),
+      questionGate: childQuestionSeam({ surface: this.surface })
+    };
+  }
+
+  completed(params) {
+    return {
+      ...super.completed(params),
+      loopStatus: params.result?.status || null,
+      budgetReason: params.result?.budgetReason || null
+    };
+  }
+
+  failed({ runId, error }) {
+    return {
+      ...super.failed({ runId, error }),
+      error: {
+        message: error?.message || 'The sub-agent failed',
+        code: error?.code,
+        ...(error?.providerCode ? { providerCode: error.providerCode } : {})
+      }
+    };
+  }
+}
+
+/**
+ * The text of the parent chat's files a call names, or the id of one the
+ * user cannot read there.
+ *
+ * @returns {Promise<{files: Array<{name: string, text: string}>}|{denied: string}>}
+ */
+async function readFiles(fileIds, { user, chatId }) {
+  const ids = [...new Set(fileIds.map(id => String(id).trim()).filter(Boolean))];
+  if (ids.length === 0) return { files: [] };
+  const { read } = await import('../../tools/chatFiles.js');
+  const files = [];
+  for (const fileId of ids.slice(0, MAX_FILES)) {
+    const result = await read({ fileId, user, chatId });
+    if (!result || result.error || typeof result.text !== 'string') return { denied: fileId };
+    files.push({ name: String(result.name || fileId), text: result.text.slice(0, MAX_FILE_CHARS) });
+  }
+  return { files };
+}
+
+/**
+ * The hidden chat of a child, or null when the parent chat is not stored.
+ */
+async function hiddenChatOf({ parentChatId, childChatId, principal, app, modelId, title }) {
+  try {
+    const [{ getChatRepository, isPersistableChatId }, { resolveChatOwner }] = await Promise.all([
+      import('../chat/ChatRepository.js'),
+      import('../chat/chatOwner.js')
+    ]);
+    if (!isPersistableChatId(parentChatId)) return null;
+    const repository = getChatRepository();
+    const parent = await repository.getChat(parentChatId);
+    if (!parent) return null;
+    const owner = await resolveChatOwner(principal, { mode: parent.identityMode });
+    if (!owner?.id) return null;
+    const chat = await repository.ensureDelegateChat({
+      parentChatId,
+      chatId: childChatId,
+      ownerId: owner.id,
+      appId: app.id,
+      modelId,
+      title,
+      origin: { kind: 'sub-agent' }
+    });
+    return chat ? { repository, chat } : null;
+  } catch (error) {
+    logger.warn('Could not create the chat of a sub-agent', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return null;
+  }
+}
+
+/** Store the task and the report in the hidden chat. Best effort. */
+async function recordInHiddenChat(hidden, { childRunId, task, report }) {
+  if (!hidden) return;
+  try {
+    const { briefChatMessage } = await import('../run/assemble/fromBrief.js');
+    await hidden.repository.appendMessage(hidden.chat.id, briefChatMessage(task));
+    await hidden.repository.appendMessage(hidden.chat.id, {
+      role: 'assistant',
+      content: report,
+      runId: childRunId
+    });
+  } catch (error) {
+    logger.warn('Could not store the report in the chat of a sub-agent', {
+      component: COMPONENT,
+      error: error.message
+    });
+  }
+}
+
+/**
+ * Record where the child stands on its hidden chat (`ChatRepository.recordDelegate`):
+ * what `GET /api/chats/{chatId}/delegates` lists. Best effort.
+ *
+ * @returns {Promise<boolean>} whether the record was written
+ */
+async function recordInParentList(hidden, delegate) {
+  if (!hidden) return false;
+  try {
+    await hidden.repository.recordDelegate(hidden.chat.id, delegate);
+    return true;
+  } catch (error) {
+    logger.warn('Could not record the state of a sub-agent', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return false;
+  }
+}
+
+/** Store the report as a Markdown artifact of the parent chat. */
+async function storeReport({ parentChatId, childRunId, title, report }) {
+  try {
+    const [{ getArtifactRepository }, { isPersistableChatId }] = await Promise.all([
+      import('../artifacts/ArtifactRepository.js'),
+      import('../chat/ChatRepository.js')
+    ]);
+    if (!isPersistableChatId(parentChatId)) return null;
+    return await getArtifactRepository().put(
+      { type: 'chat', id: parentChatId },
+      {
+        kind: 'document',
+        mimeType: 'text/markdown',
+        data: Buffer.from(report, 'utf8').toString('base64'),
+        name: `Sub-agent report: ${title}`.slice(0, 200),
+        runId: childRunId
+      }
+    );
+  } catch (error) {
+    logger.warn('Could not store the report of a sub-agent', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return null;
+  }
+}
+
+/**
+ * Run one `delegate` call.
+ *
+ * @param {Object} params - the tool's params: `task`, `context`, `files`, and
+ *   iHub's own `user`, `chatId`, `appConfig`, `language`, `integrationScopes`,
+ *   `integrationSearches`
+ * @param {Object} options - the tool runner's: `run` (the parent's run
+ *   context), `signal`, `idempotencyKey`
+ * @param {Object} [deps] - collaborators, for tests
+ * @param {{spawnChild: Function}} [deps.runService]
+ * @returns {Promise<string|Object>} the framed report, or a refusal `{ error, code }`
+ */
+export async function delegate(params = {}, options = {}, deps = {}) {
+  const run = options.run;
+  const app = params.appConfig;
+  const principal = run?.principal;
+  if (!isRunContext(run) || !run.runId || !app?.id || !principal) {
+    return refusal(
+      DELEGATION_CODES.LIMIT_REACHED,
+      'Sub-agents are not available in this conversation. Do the task yourself.'
+    );
+  }
+  if (run.depth >= MAX_RUN_DEPTH) {
+    return refusal(
+      DELEGATION_CODES.DEPTH_EXCEEDED,
+      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.'
+    );
+  }
+  const callId = callOf(run, options.idempotencyKey);
+  const childRunId = childRunIdOf(run.runId, callId || `${Date.now()}`);
+  if (settled.has(childRunId)) return settled.get(childRunId);
+  if (inflight.has(childRunId)) return inflight.get(childRunId);
+  // Registered before the first await: a second attempt of the call waits for
+  // this one, whatever it comes to.
+  const attempt = admitAndRun({ run, app, principal, params, options, deps, childRunId }).finally(
+    () => inflight.delete(childRunId)
+  );
+  inflight.set(childRunId, attempt);
+  const result = await attempt;
+  if (typeof result === 'string') remember(childRunId, result);
+  else if (result?.code) {
+    recordOutcome(childRunId, {
+      state: 'refused',
+      refusal: { code: result.code, title: fallbackText(result.code) }
+    });
+    logger.info('Sub-agent refused', {
+      component: COMPONENT,
+      parentRunId: run.runId,
+      code: result.code
+    });
+  }
+  return result;
+}
+
+/** The checks of a call, then its child. */
+async function admitAndRun({ run, app, principal, params, options, deps, childRunId }) {
+  const task = typeof params.task === 'string' ? params.task.trim().slice(0, MAX_TASK_CHARS) : '';
+  const context =
+    typeof params.context === 'string' ? params.context.trim().slice(0, MAX_CONTEXT_CHARS) : '';
+  const entry = runEntry(run.runId);
+  if (task.length < MIN_TASK_CHARS) {
+    return refusal(
+      DELEGATION_CODES.BRIEF_REJECTED,
+      `The task is too short. Describe in at least ${MIN_TASK_CHARS} characters what the sub-agent should find out and what it should report.`
+    );
+  }
+  const normalized = normalizedTask(task);
+  if (entry.tasks.has(normalized)) {
+    return refusal(
+      DELEGATION_CODES.BRIEF_REJECTED,
+      'A sub-agent already got this task in this answer. Use its report, or give a different task.'
+    );
+  }
+
+  const features = configCache.getFeatures?.();
+  const limits = resolveLimits('subAgent', principal);
+  const allowance = isFeatureEnabled('subAgents', features)
+    ? delegationAllowanceOfApp(app, limits)
+    : { offered: false, maxPerRun: 0 };
+  if (!allowance.offered) {
+    return refusal(
+      DELEGATION_CODES.LIMIT_REACHED,
+      'This app may not start sub-agents. Do the task yourself.'
+    );
+  }
+  if (entry.started >= allowance.maxPerRun) {
+    return refusal(
+      DELEGATION_CODES.LIMIT_REACHED,
+      `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
+    );
+  }
+  const principalId = String(principal.id ?? '');
+  const maxWorking = Number.isFinite(limits.maxConcurrentPerUser)
+    ? limits.maxConcurrentPerUser
+    : Infinity;
+  if (workingCount(principalId) >= maxWorking) {
+    return refusal(
+      DELEGATION_CODES.LIMIT_REACHED,
+      'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
+    );
+  }
+
+  // Counted before anything is awaited: a call that runs side by side sees it.
+  entry.started += 1;
+  entry.tasks.add(normalized);
+  working.set(principalId, workingCount(principalId) + 1);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const left = workingCount(principalId) - 1;
+    if (left > 0) working.set(principalId, left);
+    else working.delete(principalId);
+  };
+  const unreserve = () => {
+    entry.started -= 1;
+    entry.tasks.delete(normalized);
+  };
+
+  const fileIds = Array.isArray(params.files) ? params.files : [];
+  if (fileIds.length > MAX_FILES) {
+    release();
+    unreserve();
+    return refusal(
+      DELEGATION_CODES.FILE_NOT_ALLOWED,
+      `A sub-agent can be given at most ${MAX_FILES} files.`
+    );
+  }
+  let read;
+  try {
+    read = await readFiles(fileIds, { user: principal, chatId: params.chatId });
+  } catch {
+    read = { denied: String(fileIds[0] ?? '') };
+  }
+  if (read.denied) {
+    release();
+    unreserve();
+    return refusal(
+      DELEGATION_CODES.FILE_NOT_ALLOWED,
+      `The file "${String(read.denied).slice(0, 100)}" is not a file of this chat that can be read. Give only ids from chat_files_list.`
+    );
+  }
+
+  // While it waits for the person, the child does not count as working.
+  const slot = {
+    release() {
+      const left = workingCount(principalId) - 1;
+      if (left > 0) working.set(principalId, left);
+      else working.delete(principalId);
+    },
+    take() {
+      working.set(principalId, workingCount(principalId) + 1);
+    }
+  };
+  return runChild({
+    run,
+    app,
+    params,
+    task,
+    context,
+    files: read.files,
+    childRunId,
+    limits,
+    allowance,
+    slot,
+    signal: options.signal,
+    runService: deps.runService
+  }).finally(release);
+}
+
+/** Start the child, wait for it, store its report and frame the summary. */
+async function runChild({
+  run,
+  app,
+  params,
+  task,
+  context,
+  files,
+  childRunId,
+  limits,
+  allowance,
+  slot = null,
+  signal,
+  runService
+}) {
+  const title = titleOfTask(task);
+  const modelId = currentRunScope()?.modelId || app.preferredModel || undefined;
+  const hidden = await hiddenChatOf({
+    parentChatId: params.chatId,
+    childChatId: childChatIdOf(childRunId),
+    principal: run.principal,
+    app,
+    modelId,
+    title
+  });
+  const service = runService || (await import('../run/RunService.js')).runService;
+  const startedAt = Date.now();
+  const unmark = markRunning(run.runId, {
+    runId: childRunId,
+    title,
+    startedAt: new Date(startedAt).toISOString()
+  });
+  await recordInParentList(hidden, {
+    runId: childRunId,
+    parentRunId: run.runId,
+    state: 'running',
+    startedAt: new Date(startedAt).toISOString()
+  });
+  logger.info('Sub-agent started', {
+    component: COMPONENT,
+    runId: childRunId,
+    parentRunId: run.runId,
+    files: files.length
+  });
+  // The child's cards go to the parent chat while the parent's answer streams there.
+  const surface = childSurfaceOf({
+    parent: run,
+    chatId: params.chatId,
+    childRunId,
+    title,
+    app,
+    language: params.language,
+    signal,
+    onWaitStart: slot?.release,
+    onWaitEnd: slot?.take
+  });
+  let outcome;
+  try {
+    outcome = await service.spawnChild(
+      run,
+      {
+        runId: childRunId,
+        app,
+        modelId,
+        brief: { task, context, files },
+        chatId: hidden?.chat?.id || `agent:${run.runId}:${childRunId.slice(-8)}`,
+        language: params.language,
+        websearchEnabled: params.chatToolSelection?.websearchEnabled ?? undefined,
+        integrationScopes: params.integrationScopes || {},
+        integrationSearches: params.integrationSearches || {},
+        budget: {
+          ...(limits.maxToolRounds ? { maxToolRounds: limits.maxToolRounds } : {}),
+          ...(minutesToMs(limits.maxWallClockMinutes)
+            ? { maxWallClockMs: minutesToMs(limits.maxWallClockMinutes) }
+            : {}),
+          ...(allowance.maxTokens ? { maxTokensPerRun: allowance.maxTokens } : {})
+        },
+        signal
+      },
+      new ChildHost({ surface })
+    );
+  } catch (error) {
+    outcome = { status: 'error', error: { message: error.message } };
+  } finally {
+    unmark();
+  }
+  if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  // The hidden chat's record ends whatever happens below: a `running` left
+  // behind would list the sub-agent as running for good.
+  let recordedEnd = false;
+  try {
+    return await finishChild({
+      run,
+      params,
+      task,
+      title,
+      hidden,
+      childRunId,
+      limits,
+      startedAt,
+      surface,
+      outcome,
+      onRecordedEnd: () => {
+        recordedEnd = true;
+      }
+    });
+  } finally {
+    if (!recordedEnd) {
+      await recordInParentList(hidden, {
+        runId: childRunId,
+        parentRunId: run.runId,
+        state: 'failed',
+        startedAt: new Date(startedAt).toISOString(),
+        endedAt: new Date().toISOString()
+      });
+    }
+  }
+}
+
+/**
+ * What follows a sub-agent's run: the end of its run in the parent chat, its
+ * report, and where it stands in the hidden chat's record.
+ *
+ * @returns {Promise<Object>} the `delegate` call's result
+ */
+async function finishChild({
+  run,
+  params,
+  task,
+  title,
+  hidden,
+  childRunId,
+  limits,
+  startedAt,
+  surface,
+  outcome,
+  onRecordedEnd
+}) {
+  endChildInParentChat(surface, {
+    status: outcome?.aborted ? 'aborted' : outcome?.status === 'ok' ? 'completed' : 'error',
+    finishReason: outcome?.finishReason || (outcome?.status === 'ok' ? 'stop' : 'error')
+  });
+  if (outcome?.error?.code === DELEGATION_CODES.DEPTH_EXCEEDED) {
+    return refusal(
+      DELEGATION_CODES.DEPTH_EXCEEDED,
+      'You are a sub-agent and cannot start a sub-agent of your own. Do the task yourself.'
+    );
+  }
+  const { state, text } = buildReport({ task, outcome });
+  const artifact = await storeReport({
+    parentChatId: params.chatId,
+    childRunId,
+    title,
+    report: text
+  });
+  await recordInHiddenChat(hidden, { childRunId, task, report: text });
+  const openQuestions = openQuestionsOf(text);
+  const report = artifact?.id
+    ? { id: artifact.id, name: artifact.name || title, mimeType: 'text/markdown' }
+    : null;
+  recordOutcome(childRunId, { state, ...(report ? { report } : {}), openQuestions });
+  const recorded = await recordInParentList(hidden, {
+    runId: childRunId,
+    parentRunId: run.runId,
+    state,
+    startedAt: new Date(startedAt).toISOString(),
+    endedAt: new Date().toISOString(),
+    ...(report ? { reportId: report.id, reportName: report.name } : {}),
+    openQuestions
+  });
+  if (recorded) onRecordedEnd();
+  logger.info('Sub-agent ended', {
+    component: COMPONENT,
+    runId: childRunId,
+    parentRunId: run.runId,
+    state,
+    durationMs: Date.now() - startedAt
+  });
+  return reportResult({
+    run,
+    chatId: params.chatId,
+    childRunId,
+    state,
+    report: text,
+    maxChars: limits.maxOutputChars,
+    artifact
+  });
+}
+
+export default delegate;

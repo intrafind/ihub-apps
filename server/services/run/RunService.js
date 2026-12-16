@@ -71,9 +71,18 @@ import { newRunId, isValidRunId } from '../loop/RunLog.js';
 import { createPageReadGate, resolveMaxPageReads } from '../chat/pageReadLimit.js';
 import { createTurnSkillLog } from '../chat/turnSkillLog.js';
 import { recordTextOutput } from '../provenance/turnProvenance.js';
-import { isRunContext, withToolGrant } from './RunContext.js';
+import {
+  MAX_RUN_DEPTH,
+  RunContextError,
+  childRunContext,
+  frameDelimiterOf,
+  isRunContext,
+  withToolGrant
+} from './RunContext.js';
 import { build as buildSeams } from './seamProfiles.js';
 import { assembleFromApp } from './assemble/fromApp.js';
+import { assembleFromBrief } from './assemble/fromBrief.js';
+import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
 import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
@@ -95,7 +104,9 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The host is not one the service runs on. */
   HOST_INVALID: 'RUN_HOST_INVALID',
   /** The principal may not open the app. */
-  APP_NOT_PERMITTED: 'APP_NOT_PERMITTED'
+  APP_NOT_PERMITTED: 'APP_NOT_PERMITTED',
+  /** A sub-agent asked for a sub-agent of its own (`delegate`). */
+  DELEGATION_DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED'
 });
 
 let bypassLogged = false;
@@ -488,8 +499,13 @@ export class RunService {
 
   /** @private */
   async _runTraced(spec, host) {
-    const runId = newRunId('subagent');
-    if (!host || host.interactions !== 'none' || typeof host.seams !== 'function') {
+    // A sub-agent's id is derived from its parent's call (`delegation/childRun.js`).
+    const runId =
+      spec?.kind === 'brief' && isValidRunId(spec.runId) ? spec.runId : newRunId('subagent');
+    // Nobody answers a headless run; a sub-agent's questions go to its parent's chat.
+    const answeredBy =
+      host?.interactions === 'none' || (host?.interactions === 'parent' && spec?.kind === 'brief');
+    if (!host || !answeredBy || typeof host.seams !== 'function') {
       return this._refuse({
         host: null,
         runId,
@@ -498,7 +514,8 @@ export class RunService {
         message: 'The run has no host it can run on'
       });
     }
-    if (spec?.kind !== 'app' || typeof spec.appId !== 'string' || !spec.appId) {
+    const known = spec?.kind === 'app' || (spec?.kind === 'brief' && spec.assembled?.ok === true);
+    if (!known || typeof spec.appId !== 'string' || !spec.appId) {
       return this._refuse({
         host,
         runId,
@@ -555,16 +572,21 @@ export class RunService {
       ...extra
     });
 
-    const assembled = await assembleFromApp({
-      chatService: svc,
-      appId: spec.appId,
-      messages: spec.messages,
-      variables: spec.variables,
-      modelId: spec.modelId,
-      language,
-      principal,
-      chatId
-    });
+    // A sub-agent's run was assembled by `spawnChild`, before its context
+    // could name the tools it may call.
+    const assembled =
+      spec.kind === 'brief'
+        ? spec.assembled
+        : await assembleFromApp({
+            chatService: svc,
+            appId: spec.appId,
+            messages: spec.messages,
+            variables: spec.variables,
+            modelId: spec.modelId,
+            language,
+            principal,
+            chatId
+          });
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     const {
       app,
@@ -588,7 +610,13 @@ export class RunService {
       language,
       principal
     });
-    const run = withToolGrant(context, grant.ids, { runId });
+    // A sub-agent keeps to the grant its context was built with (the
+    // parent's tools it may use), whatever its assembly offers.
+    const granted =
+      spec.kind === 'brief'
+        ? grant.ids.filter(id => (context.toolGrant || []).includes(id))
+        : grant.ids;
+    const run = withToolGrant(context, granted, { runId });
 
     await svc._startLedgerRun({
       runId,
@@ -603,6 +631,11 @@ export class RunService {
     // The caller of the run (`mcp`, `a2a`), for the runner's log and the audit
     // entry of a refused tool call.
     const origin = spec.caller || 'subagent';
+    const platform = configCache.getPlatform?.() || null;
+    const gates =
+      host.interactions === 'parent' && typeof host.gates === 'function'
+        ? host.gates({ app, platform })
+        : {};
     const seams = buildSeams({
       interactions: host.interactions,
       host,
@@ -612,7 +645,8 @@ export class RunService {
         app,
         principal,
         run,
-        platform: configCache.getPlatform?.() || null,
+        platform,
+        ...gates,
         userFileData,
         buildLogData,
         logInteraction: svc.logInteraction,
@@ -642,7 +676,8 @@ export class RunService {
           policies: {
             budgets: {
               maxToolRounds: budget.maxToolRounds || CHAT_MAX_TOOL_ROUNDS,
-              maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS
+              maxWallClockMs: budget.maxWallClockMs || DEFAULT_WALL_CLOCK_MS,
+              ...(budget.maxTokensPerRun > 0 ? { maxTokensPerRun: budget.maxTokensPerRun } : {})
             },
             // One call at a time unless the feature allows reads side by side and
             // the model does not opt out (`parallelToolCalls: false`).
@@ -674,8 +709,11 @@ export class RunService {
                 chatId,
                 appConfig: app,
                 language,
-                // A caller over MCP or A2A picks no integration scopes.
-                integrationScopes: {},
+                // A caller over MCP or A2A picks no integration scopes; a
+                // sub-agent has its parent's.
+                integrationScopes: spec.integrationScopes || {},
+                // A sub-agent searches inside the parent chat's attached search too.
+                integrationSearches: spec.integrationSearches || {},
                 turnSkills,
                 // No chat whose tool selection a proposed scheduled task could copy.
                 chatToolSelection: null,
@@ -697,7 +735,8 @@ export class RunService {
         runId,
         error: {
           message: result.error?.message || `App invocation ${result.status}`,
-          code: result.error?.code
+          code: result.error?.code,
+          ...(result.error?.providerCode ? { providerCode: result.error.providerCode } : {})
         }
       });
       return result.status === 'aborted' ? { ...failed, aborted: true } : failed;
@@ -720,6 +759,118 @@ export class RunService {
       startedAt
     });
     return host.completed({ runId, result, model, provenance });
+  }
+
+  /**
+   * Start a sub-agent of a run and wait for it (`delegation/childRun.js`).
+   *
+   * The child acts as the parent's principal, one level deeper
+   * (`RunContext.childRunContext`); a parent that is itself a sub-agent is
+   * refused with `DELEGATION_DEPTH_EXCEEDED`, whatever tool list it was given.
+   * It is assembled from the brief (`assemble/fromBrief.js`): the parent's
+   * app and model, a focused system prompt, and only the tools that the
+   * parent may call and that are trusted reads. Its run is a `subagent` run
+   * of the run ledger with the parent's run as `parentRunId`, on the host
+   * given: headless (`interactions: 'none'`, nobody can answer it), or one
+   * whose approvals and questions go to the parent's chat
+   * (`interactions: 'parent'`, `delegation/childInteractions.js`). Nobody can
+   * steer it.
+   *
+   * @param {Readonly<Object>} parent - the parent's run context, with its `runId` and `toolGrant`
+   * @param {Object} params
+   * @param {string} params.runId - the child's run id
+   * @param {Object} params.app - the parent's app
+   * @param {string} [params.modelId] - the parent's model
+   * @param {Object} params.brief - `{ task, context?, files? }`
+   * @param {string} params.chatId - the chat the child works in
+   * @param {string} [params.language='en']
+   * @param {boolean} [params.websearchEnabled]
+   * @param {Object} [params.integrationScopes] - the parent's
+   * @param {Object} [params.integrationSearches] - the parent's
+   * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun }`
+   * @param {AbortSignal} [params.signal] - the parent's call: stopping it stops the child
+   * @param {Object} host - a host with `interactions: 'none'` or `'parent'`
+   * @returns {Promise<Object>} what the host makes of the run
+   */
+  async spawnChild(
+    parent,
+    {
+      runId,
+      app,
+      modelId,
+      brief,
+      chatId,
+      language = 'en',
+      websearchEnabled,
+      integrationScopes = {},
+      integrationSearches = {},
+      budget = {},
+      signal
+    },
+    host
+  ) {
+    const spec = { kind: 'brief', appId: app?.id, runId, chatId, caller: 'subagent' };
+    if (!isRunContext(parent)) {
+      return this._refuse({
+        host,
+        runId,
+        spec,
+        code: RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        message: 'A sub-agent needs the run context of its parent'
+      });
+    }
+    if (parent.depth + 1 > MAX_RUN_DEPTH) {
+      return this._refuse({
+        host,
+        runId,
+        spec: { ...spec, context: parent },
+        code: RUN_REFUSAL_CODES.DELEGATION_DEPTH_EXCEEDED,
+        message: 'A sub-agent cannot start a sub-agent of its own'
+      });
+    }
+    const svc = await this.chatServiceOf();
+    const delimiter = newFrameDelimiter();
+    const assembled = await assembleFromBrief({
+      chatService: svc,
+      parent,
+      app,
+      modelId,
+      brief,
+      language,
+      chatId,
+      websearchEnabled,
+      delimiter,
+      // A sub-agent whose cards go to its parent's chat may ask the person.
+      canAsk: host?.interactions === 'parent'
+    });
+    if (!assembled.ok) return host.failed({ runId, error: assembled.error });
+    let context;
+    try {
+      context = childRunContext(parent, { toolGrant: assembled.toolIds, budget });
+    } catch (error) {
+      if (!(error instanceof RunContextError)) throw error;
+      return this._refuse({
+        host,
+        runId,
+        spec: { ...spec, context: parent },
+        code: RUN_REFUSAL_CODES.DELEGATION_DEPTH_EXCEEDED,
+        message: error.message
+      });
+    }
+    // The frames of the child's run use the delimiter its brief was framed with.
+    frameDelimiterOf(context, () => delimiter);
+    return this.run(
+      Object.freeze({
+        ...spec,
+        context,
+        assembled,
+        language,
+        integrationScopes,
+        integrationSearches,
+        signal
+      }),
+      host
+    );
   }
 
   /**

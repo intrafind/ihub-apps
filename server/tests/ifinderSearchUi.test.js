@@ -128,6 +128,7 @@ describe('search page settings', () => {
       url: 'https://if.example.com',
       scriptUrl: 'https://if.example.com/js/entrypoint.js',
       configUrl: 'https://if.example.com/configs/config.json',
+      config: null,
       customConfig: {},
       colors: 'ihub'
     });
@@ -171,6 +172,20 @@ describe('search page settings', () => {
       label: '42'
     });
     expect({}.polluted).toBeUndefined();
+  });
+
+  test("pass the admin's complete configuration, and none for text that is not a JSON object", () => {
+    const config = searchUiConfig =>
+      getSearchUiSettings(configWith({ searchUiEnabled: true, searchUiConfig }))?.config;
+    expect(config('{ "searchbar": { "tabbar": { "items": [] } }, "mailUrl": "x" }')).toEqual({
+      searchbar: { tabbar: { items: [] } },
+      mailUrl: 'x'
+    });
+    expect(config('')).toBeNull();
+    expect(config(undefined)).toBeNull();
+    expect(config('{ not json')).toBeNull();
+    expect(config('[1, 2]')).toBeNull();
+    expect(config('"text"')).toBeNull();
   });
 
   test("show iHub's colours unless the admin keeps iFinder's", () => {
@@ -300,6 +315,7 @@ describe('GET /api/integrations/ifinder/search-ui', () => {
       url: 'https://ifinder.example.com',
       scriptUrl: 'https://ifinder.example.com/js/entrypoint.js',
       configUrl: 'https://ifinder.example.com/configs/config.json',
+      config: null,
       customConfig: {},
       colors: 'ihub'
     });

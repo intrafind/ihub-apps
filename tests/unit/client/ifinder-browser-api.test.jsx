@@ -748,6 +748,8 @@ describe('problem+json errors (plan 4.4)', () => {
         'UNSUPPORTED_CHARACTERS',
         'INVALID_SORT',
         'NOT_WITH_DOCUMENT_IDS',
+        // S14: filters on more than five fields added through "+ Add filter".
+        'TOO_MANY_ADDED_FIELDS',
         'QUERY_SYNTAX'
       ])
     );

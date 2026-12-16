@@ -71,7 +71,9 @@
       "needsYou_other": "{{count}} need you",
       "running_one": "{{count}} running",
       "running_other": "{{count}} running"
-    }
+    },
+    "subAgents_one": "{{count}} sub-agent working",
+    "subAgents_other": "{{count}} sub-agents working"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -784,6 +786,73 @@
       "rateLimitExceeded": "The service of the AI model is receiving too many requests. Please wait a moment and try again.",
       "unreachable": "The service of the AI model could not be reached. Please try again later, or tell your administrator if it persists.",
       "timeout": "The service of the AI model took too long to answer. Please try again."
+    },
+    "subAgent": {
+      "writtenBy": "Written by the sub-agent (not a verified reason)",
+      "asks": "A sub-agent asks: {{question}}",
+      "failed": "The answer could not be sent.",
+      "sent": {
+        "approved": "You approved the call. The sub-agent goes on.",
+        "rejected": "You rejected the call. The sub-agent goes on without it.",
+        "answered": "Answer sent. The sub-agent goes on.",
+        "already": "This was answered already."
+      },
+      "position": "{{position}} of {{total}}",
+      "approvalTitle": "A sub-agent asks for approval",
+      "questionTitle": "A sub-agent asks a question",
+      "task": "Task",
+      "app": "App",
+      "actsAsLabel": "Acts as",
+      "actsAsUser": "You, with your rights",
+      "depthLabel": "Level",
+      "depth": "Sub-agent of this answer (level {{depth}})",
+      "writtenByQuestion": "Written by the sub-agent",
+      "stackLabel": "Waiting for you: sub-agents",
+      "waitingApprovals_one": "{{count}} approval waiting",
+      "waitingApprovals_other": "{{count}} approvals waiting",
+      "waitingQuestions_one": "{{count}} question waiting",
+      "waitingQuestions_other": "{{count}} questions waiting",
+      "waitingMixed_one": "{{count}} request waiting",
+      "waitingMixed_other": "{{count}} requests waiting",
+      "show": "Show",
+      "skip": "Skip",
+      "yes": "Yes",
+      "no": "No",
+      "answer": "Your answer",
+      "answerRequired": "Enter an answer, or skip the question.",
+      "send": "Send answer",
+      "count": {
+        "total_one": "{{count}} sub-agent",
+        "total_other": "{{count}} sub-agents",
+        "done": "{{count}} done",
+        "running_one": "{{count}} running",
+        "running_other": "{{count}} running",
+        "waiting_one": "{{count}} waiting for you",
+        "waiting_other": "{{count}} waiting for you",
+        "stopped": "{{count}} stopped",
+        "failed": "{{count}} failed",
+        "refused": "{{count}} not started"
+      },
+      "working": "Sub-agent working: {{title}}",
+      "untitled": "Sub-agent",
+      "elapsedSeconds": "{{count}} s",
+      "elapsedMinutes": "{{minutes}} min {{seconds}} s",
+      "report": "Report",
+      "openReportOf": "Open the report of “{{title}}”",
+      "openQuestions_one": "{{count}} open question",
+      "openQuestions_other": "{{count}} open questions",
+      "steps": {
+        "loading": "Loading steps…",
+        "gone": "The steps of this sub-agent are no longer kept. Its report has what it found.",
+        "error": "The steps could not be loaded.",
+        "retry": "Try again",
+        "empty": "No steps yet.",
+        "none": "It used no tools."
+      },
+      "stopWith_one": "Stop answer and {{count}} sub-agent",
+      "stopWith_other": "Stop answer and {{count}} sub-agents",
+      "stopped_one": "Stopping the answer and {{count}} sub-agent.",
+      "stopped_other": "Stopping the answer and {{count}} sub-agents."
     }
   },
   "auth": {
@@ -796,7 +865,8 @@
       "closeLogin": "Close login dialog",
       "usage": "Usage",
       "integrations": "Integrations",
-      "help": "Help"
+      "help": "Help",
+      "changePassword": "Change password"
     },
     "userMenu": "User menu"
   },
@@ -2471,7 +2541,9 @@
         "lockout": "Lock accounts after repeated failed sign-ins",
         "lockoutHelp": "While an account is locked, sign-in is refused without checking the password",
         "lockoutMaxAttempts": "Failed Sign-ins Before Lockout",
-        "lockoutDuration": "Lockout Duration (minutes)"
+        "lockoutDuration": "Lockout Duration (minutes)",
+        "allowPasswordChange": "Users can change their own password",
+        "allowPasswordChangeHelp": "Adds \"Change password\" to the user menu. Users must enter their current password. A change signs them out on all other devices."
       },
       "sessionTimeout": "Session Timeout (minutes)",
       "ntlm": {
@@ -4296,7 +4368,12 @@
         "feedbackStyle": "Rating",
         "feedbackStyleThumbs": "Thumbs up and down",
         "feedbackStyleStars": "Five stars",
-        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable."
+        "feedbackStyleHelp": "How users rate this app’s answers. Thumbs up records 5 stars, thumbs down 1 star, so the feedback reports stay comparable.",
+        "delegation": "Delegation to sub-agents",
+        "delegationOff": "Off",
+        "delegationNormal": "Normal: up to 3 sub-agents (default)",
+        "delegationExtensive": "Extensive: up to the sub-agent limits",
+        "delegationHelp": "A chat of this app can hand parts of a task to sub-agents, which work with read-only tools and report back. Normal allows up to 3 per answer with half the token budget each; Extensive allows as many as the sub-agent run limits allow. Never more than those limits."
       },
       "reorder": "Reorder",
       "reorderHelp": "Drag a row or use the arrows to set the order apps appear in for users — in the apps browser, on the start page and in the sidebar. Every app is listed, so search and filters do not apply here. Nothing is saved until you save the new order at the bottom of the page.",
@@ -5277,6 +5354,7 @@
           },
           "baseUrlRequired": "Enter the iFinder base URL.",
           "oidcKeyPairNeedsIssuer": "Signing with the OIDC key pair needs an OAuth issuer URL. It is detected from your server URL, or set it under Admin → Authentication → OAuth Server.",
+          "searchUiConfigInvalid": "The iFinder web UI configuration must be one JSON object, as in a config.json. {{error}}",
           "searchUiConfigOverridesInvalid": "Write each iFinder web UI setting as key=value, for example defaultI18nPath=https://ifinder.example.com/i18n/. Not valid: {{line}}"
         },
         "nameSection": "Name",
@@ -7343,6 +7421,8 @@
         "minVersion": "Min",
         "maxVersion": "Max",
         "customDescription": "Custom Description",
+        "availableInAllApps": "Available in all apps",
+        "availableInAllAppsHelp": "Every app that has skills turned on offers this skill, even if the app does not list it. The skill’s group access still decides who can use it.",
         "customDescriptionPlaceholder": "Enter a custom description to override the default..."
       },
       "documentation": "Documentation (SKILL.md)",
@@ -10221,6 +10301,7 @@
       "INVALID_URL": "Enter an http(s) URL.",
       "NOT_A_LIST": "Enter a list of values.",
       "NOT_A_STRING": "Enter text.",
+      "NOT_A_JSON_OBJECT": "Enter one JSON object, as in a config.json.",
       "PATTERN_MISMATCH": "The value does not have the expected format.",
       "UNKNOWN_FIELD": "This setting is not known to the integration.",
       "SENSITIVE_VALUE": "Secret values belong in the credential store.",
@@ -11301,7 +11382,7 @@
       "progressNoteWhen": "Only show when",
       "progressNoteWhenHelp": "Optional condition. Leave empty to always show the note.",
       "promptId": "Enter workflow ID:",
-      "promptIdHint": "Use only letters, numbers, dots, underscores, and hyphens.",
+      "promptIdHint": "Use only lowercase letters, numbers, dots, underscores, and hyphens.",
       "save": "Save",
       "saveFailed": "Save failed: {{message}}",
       "saveSuccess": "Workflow saved",
@@ -14384,7 +14465,16 @@
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
     "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",
-    "RUN_AGAIN_NOT_AVAILABLE": "There is nothing to run again for this answer, or what to do about it was decided already."
+    "RUN_AGAIN_NOT_AVAILABLE": "There is nothing to run again for this answer, or what to do about it was decided already.",
+    "DELEGATION_DEPTH_EXCEEDED": "A sub-agent cannot start a sub-agent of its own.",
+    "DELEGATION_LIMIT_REACHED": "No more sub-agents can start now. The answer goes on without one.",
+    "DELEGATION_FILE_NOT_ALLOWED": "A sub-agent was not started: you cannot read one of the files it was given.",
+    "DELEGATION_BRIEF_REJECTED": "A sub-agent was not started: its task was too short or repeated an earlier one.",
+    "PASSWORD_CHANGE_DISABLED": "Changing your password is not enabled for your account. Ask your administrator.",
+    "CURRENT_PASSWORD_INVALID": "The current password is not correct.",
+    "PASSWORD_TOO_SHORT": "The new password must have at least {{minLength}} characters.",
+    "PASSWORD_TOO_LONG": "The password can have at most {{maxLength}} characters.",
+    "PASSWORD_UNCHANGED": "The new password must be different from the current one."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -14902,6 +14992,8 @@
       "forQuery_other": "{{count, number}} results for \"{{query}}\"",
       "inFolder_one": "{{count}} document in {{folder}}",
       "inFolder_other": "{{count}} documents in {{folder}}",
+      "outsideFolder_one": "{{count}} document outside {{folder}}",
+      "outsideFolder_other": "{{count}} documents outside {{folder}}",
       "all_one": "{{count, number}} document",
       "all_other": "{{count, number}} documents",
       "sort": "Sort",
@@ -14946,6 +15038,7 @@
       "filterValues": "Filter {{facet}}",
       "value_one": "{{label}}, {{count, number}} document",
       "value_other": "{{label}}, {{count, number}} documents",
+      "excludedValue": "not {{label}}",
       "fallback": "The filters of this search profile could not be read; standard filters are shown.",
       "none": "This search profile has no filters.",
       "removedOnSwitch_one": "{{count}} filter was removed when you switched to {{profile}}.",
@@ -14958,23 +15051,45 @@
         "any": "Any time",
         "7d": "Last 7 days",
         "30d": "Last 30 days",
-        "12m": "Last 12 months"
+        "12m": "Last 12 months",
+        "custom": "Custom: {{range}}"
       },
       "valuesFailed": "The values of this filter could not be loaded.",
       "failed": "The filters of this search profile could not be loaded.",
       "close": "Close filters",
       "mode": {
-        "label": "{{facet}}: include or exclude the ticked values",
-        "include": "Include",
-        "exclude": "Exclude",
+        "toggle": "Exclude ticked values",
+        "toggleFolder": "Exclude chosen folder",
+        "tooltip": "Exclude (is not)",
+        "badge": "not",
+        "badgeLabel": "(excluded)",
         "included": "{{facet}}: results have one of the ticked values.",
-        "excluded": "{{facet}}: results have none of the ticked values."
+        "excluded": "{{facet}}: results have none of the ticked values.",
+        "includeNext": "{{facet}}: results will have one of the values you tick.",
+        "excludeNext": "{{facet}}: results will have none of the values you tick.",
+        "folderIncluded": "{{facet}}: results are in the chosen folder.",
+        "folderExcluded": "{{facet}}: results are outside the chosen folder.",
+        "folderIncludeNext": "{{facet}}: results will be in the folder you choose.",
+        "folderExcludeNext": "{{facet}}: results will be outside the folder you choose.",
+        "tooMany": "{{facet}} cannot switch: its filters hold more than {{max}} values together. Untick some values first."
+      },
+      "add": {
+        "button": "Add filter",
+        "filter": "Find a field",
+        "fields": "Fields to filter by",
+        "noMatch": "No fields match",
+        "limit_one": "You can add {{count}} filter. Remove it to add another.",
+        "limit_other": "You can add up to {{count}} filters. Remove one to add another.",
+        "added": "Filter {{facet}} added.",
+        "remove": "Remove filter {{facet}}",
+        "removed": "Filter {{facet}} removed."
       }
     },
     "chips": {
       "remove": "Remove filter {{label}}",
       "clearAll": "Clear all",
       "inFolder": "In: {{path}}",
+      "notInFolder": "Not in: {{path}}",
       "label": "{{facet}}: {{value}}",
       "between": "{{from}} – {{to}}",
       "since": "since {{from}}",
@@ -15160,7 +15275,8 @@
       "searchNameWithout": "without {{value}}",
       "submitSearch": "Keep this search",
       "saveSearch": "Save search",
-      "saveFailed": "The search could not be saved. Please try again."
+      "saveFailed": "The search could not be saved. Please try again.",
+      "scopeHint": "Searches run only inside this search: its words, filters and search profile. No documents are copied."
     },
     "editSearch": {
       "save": "Save search"
@@ -15179,11 +15295,69 @@
         "PROFILE": "This search profile is no longer available to you.",
         "UPSTREAM": "iFinder did not answer.",
         "BUSY": "The collection is being changed; try again.",
-        "other": "This document could not be added."
+        "other": "This document could not be added.",
+        "MODEL": "The selected model cannot take this kind of file."
       },
       "searchKept": "Search kept in the project.",
       "searchSaved": "Search saved.",
       "searchUnchanged": "Nothing changed."
+    },
+    "chat": {
+      "results": {
+        "noRoom": "No more documents can be attached at once",
+        "notSelectable": "This document cannot be attached to a chat.",
+        "keepSearch": "Attach this search"
+      },
+      "selection": {
+        "review": "Review and attach ({{count}})",
+        "addNow": "Attach now",
+        "fastPathHint": "Ctrl+Enter attaches 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be attached at once.",
+        "announceFull": "No more documents can be attached at once.",
+        "nudge": "Attaching many documents? Attach this search instead: the chat then searches inside it.",
+        "discardTitle": "Attach documents",
+        "restoreNoRoom_one": "{{count}} document could not be attached at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be attached at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use cloud storage."
+      },
+      "review": {
+        "documentsHint": "Each document is attached as a file, read from iFinder with your rights. It goes with your next message.",
+        "searchLink": "Attach this search instead",
+        "over": "You can attach {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already attached and is left out.",
+        "duplicates_other": "{{count}} are already attached and are left out.",
+        "submitDocuments_one": "Attach {{count}} document",
+        "submitDocuments_other": "Attach {{count}} documents",
+        "search": "This search, for the chat to search in",
+        "countFailed": "The documents could not be counted right now. You can still attach the search.",
+        "nameLabel": "Name in the chat",
+        "nameHint": "The chat shows the search under this name.",
+        "submitSearch": "Attach this search",
+        "saveFailed": "The search could not be attached. Please try again.",
+        "scopeHint": "The chat gets no documents from this search. When it searches iFinder, it searches only inside it: these words, filters and search profile."
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} attached. {{failed}} could not be attached.",
+        "added_one": "{{count}} document attached.",
+        "added_other": "{{count}} documents attached.",
+        "reason": {
+          "QUOTA": "There is no room for more files in this chat.",
+          "other": "This document could not be attached."
+        },
+        "searchKept": "Search attached. The chat now searches only inside it."
+      }
+    },
+    "chatAttach": {
+      "menu": "iFinder documents…",
+      "title": "Attach from iFinder",
+      "searchChip": "Search in:",
+      "searchChipTitle": "The chat's iFinder searches run only inside “{{name}}”.",
+      "removeSearch": "Remove the search {{name}}",
+      "searchUnnamed": "iFinder search",
+      "searchUnnamedFilters_one": "iFinder search, {{count}} filter",
+      "searchUnnamedFilters_other": "iFinder search, {{count}} filters"
     }
   },
   "ifinder": {
@@ -15273,5 +15447,19 @@
     },
     "started": "Running it again. The new answer follows in this chat.",
     "notOwner": "Only the person this run belongs to can choose what happens next."
+  },
+  "passwordChange": {
+    "title": "Change password",
+    "subtitle": "Choose a new password for your account. You stay signed in here and are signed out on all other devices.",
+    "unavailable": "You cannot change your password here. Ask your administrator.",
+    "current": "Current password",
+    "new": "New password",
+    "hint": "At least {{minLength}} characters.",
+    "confirm": "Repeat new password",
+    "mismatch": "The two new passwords are not the same.",
+    "failed": "Could not change your password.",
+    "done": "Your password was changed. You were signed out on all other devices.",
+    "saving": "Changing…",
+    "submit": "Change password"
   }
 }

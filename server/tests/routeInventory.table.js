@@ -534,6 +534,17 @@ export const ROUTE_INVENTORY = Object.freeze([
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },
   {
+    route: 'GET /api/chats/:chatId/delegates',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'read',
+        expect: CHAT_READ,
+        declared: 'server/tests/delegation/chatDelegates.test.js'
+      }
+    ]
+  },
+  {
     route: 'POST /api/chats/:chatId/artifacts/zip',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },

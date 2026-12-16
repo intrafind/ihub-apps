@@ -48,6 +48,7 @@ import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
 import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
 import { getChatEvidenceRepository, inBackground } from './ChatEvidenceRepository.js';
 import { ChatShareRepository } from './ChatShareRepository.js';
+import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -106,6 +107,14 @@ export const MAX_TRACKED_RUN_IDS = 200;
  */
 export const MAX_RETIRED_RUN_IDS = 5000;
 
+/**
+ * Sub-agent chats a parent chat records for its delete cascade
+ * (`delegateChatIds`). A chat that delegated more often than this keeps the
+ * newest ones; an older sub-agent chat it no longer records is not deleted
+ * with it, but expires by the age rule of the retention sweep like any chat.
+ */
+export const MAX_DELEGATE_CHAT_IDS = 1000;
+
 /** Page size of {@link ChatRepository#listChats} when the caller names none. */
 const DEFAULT_PAGE_SIZE = 30;
 
@@ -157,6 +166,13 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'createdAt',
   // Fixed when the chat is created; `keepChat` is the one way to clear it.
   'temporary',
+  // A sub-agent chat stays one, under the parent it was created for
+  // (`ensureDelegateChat`), and only that method records a parent's sub-agent chats.
+  'kind',
+  'parentChatId',
+  'delegateChatIds',
+  // Where a sub-agent stands; only `recordDelegate` writes it.
+  'delegate',
   '__proto__',
   'constructor',
   'prototype'
@@ -342,7 +358,12 @@ function toChat(doc) {
  * integration searches or whom it asks, `{ ifinder: 'contracts' }`. Keys are
  * integration ids, values scope ids; the route stores only scopes it checked.
  *
- * @type {Readonly<Object<string, 'string'|'boolean'|'stringArray'|'scopeMap'>>}
+ * `integrationSearches` is the search attached per integration: the iFinder
+ * search the chat's iFinder tools search inside, `{ ifinder: { name, query,
+ * searchProfile, filters } }` (`integrations/ifinder/chatSearch.js`). An empty
+ * map is stored as it is: it is how a turn says the search was removed.
+ *
+ * @type {Readonly<Object<string, 'string'|'boolean'|'stringArray'|'scopeMap'|'searchMap'>>}
  */
 const CHAT_SETTING_TYPES = Object.freeze({
   style: 'string',
@@ -355,7 +376,8 @@ const CHAT_SETTING_TYPES = Object.freeze({
   websearchEnabled: 'boolean',
   imageAspectRatio: 'string',
   imageQuality: 'string',
-  integrationScopes: 'scopeMap'
+  integrationScopes: 'scopeMap',
+  integrationSearches: 'searchMap'
 });
 
 /** Longest string a single setting may be, and the cap on `enabledTools`. */
@@ -406,6 +428,35 @@ function normalizeScopeMap(value) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** Most bytes one stored search may take, serialized (20 filters fit with room to spare). */
+const MAX_SEARCH_JSON_BYTES = 16 * 1024;
+
+/**
+ * The storable entries of a search map: plain objects under valid integration
+ * ids, each within {@link MAX_SEARCH_JSON_BYTES}. Their shape is the
+ * integration's to check (`resolveChatSearches`); an empty map stays empty.
+ * @param {unknown} value
+ * @returns {Object<string, Object>|null} null when the value is no map at all
+ */
+function normalizeSearchMap(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const [integrationId, search] of Object.entries(value)) {
+    if (Object.keys(out).length >= MAX_INTEGRATION_SCOPES) break;
+    if (!INTEGRATION_ID_PATTERN.test(integrationId)) continue;
+    if (!search || typeof search !== 'object' || Array.isArray(search)) continue;
+    let json;
+    try {
+      json = JSON.stringify(search);
+    } catch {
+      continue;
+    }
+    if (Buffer.byteLength(json, 'utf8') > MAX_SEARCH_JSON_BYTES) continue;
+    out[integrationId] = JSON.parse(json);
+  }
+  return out;
+}
+
 /**
  * The storable subset of a turn's settings.
  *
@@ -436,6 +487,9 @@ export function normalizeChatSettings(settings) {
     } else if (kind === 'scopeMap') {
       const scopes = normalizeScopeMap(value);
       if (scopes) out[key] = scopes;
+    } else if (kind === 'searchMap') {
+      const searches = normalizeSearchMap(value);
+      if (searches) out[key] = searches;
     }
   }
   return Object.keys(out).length > 0 ? out : null;
@@ -1183,9 +1237,10 @@ export class ChatRepository {
   /**
    * Page an owner's kept chats out of the store, without the memo.
    *
-   * Temporary chats are skipped as they are read, and they do not count
-   * towards {@link MAX_OWNER_CHATS}: an owner with many short-lived incognito
-   * or compare-mode chats must not have them crowd kept chats out of the
+   * Temporary chats and sub-agent chats are skipped as they are read
+   * (`isListableChat`), and they do not count towards {@link MAX_OWNER_CHATS}:
+   * an owner with many short-lived incognito or compare-mode chats, or with
+   * chats that delegated a lot, must not have them crowd kept chats out of the
    * listing. The listing is the only reader, and it never shows them.
    *
    * @param {string} ownerId - Owning principal id.
@@ -1199,7 +1254,7 @@ export class ChatRepository {
       limit: OWNER_PAGE_SIZE
     })) {
       const chat = toChat(doc);
-      if (chat && chat.temporary !== true) chats.push(chat);
+      if (isListableChat(chat)) chats.push(chat);
       if (chats.length >= MAX_OWNER_CHATS) break;
     }
     return chats;
@@ -1214,7 +1269,7 @@ export class ChatRepository {
    * its old title. Dropping the memo did that too, but then every turn of an
    * active user re-read all their chats; the write already holds the new
    * version, so it replaces the old one in place (or is added, or — a
-   * temporary chat, which is never listed — left out).
+   * temporary or sub-agent chat, which is never listed — left out).
    *
    * While a load is in flight the memo is dropped instead: that load may
    * have read the chat before this write, and would store the old version.
@@ -1226,7 +1281,7 @@ export class ChatRepository {
    */
   _rememberOwnerChat(ownerId, chat) {
     if (!ownerId || !chat) return;
-    this._updateOwnerChats(ownerId, chat.id, chat.temporary === true ? null : chat);
+    this._updateOwnerChats(ownerId, chat.id, isListableChat(chat) ? chat : null);
   }
 
   /**
@@ -1376,6 +1431,10 @@ export class ChatRepository {
    *   never listed or shared, and removed by the retention sweep a day (by
    *   default) after its last activity. Only a new chat takes it — an existing
    *   one stays what it was created as.
+   * @param {string} [options.parentChatId] - Creates the chat as a sub-agent
+   *   chat of this parent (`kind: 'delegate'`): hidden from every listing and
+   *   deleted with the parent. Use {@link ChatRepository#ensureDelegateChat},
+   *   which also records the chat on its parent.
    * @returns {Promise<Object|null>} The chat, or null when it cannot be stored.
    */
   async ensureChat({
@@ -1388,9 +1447,12 @@ export class ChatRepository {
     title,
     origin,
     metadata,
-    temporary = false
+    temporary = false,
+    parentChatId = null
   } = {}) {
     if (!this._usable(chatId, 'ensureChat') || !ownerId) return null;
+    const hasParent = typeof parentChatId === 'string' && parentChatId !== '';
+    if (hasParent && (!isPersistableChatId(parentChatId) || parentChatId === chatId)) return null;
     // Nearly every turn finds its chat: answer that from a plain read, without
     // the lock. The chat may change or go right after either way — the lock
     // only ever covered the read — and a turn whose chat was deleted meanwhile
@@ -1419,12 +1481,104 @@ export class ChatRepository {
           status: 'active',
           runIds: [],
           ...(temporary === true ? { temporary: true } : {}),
+          ...(hasParent ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
           ...(origin && typeof origin === 'object' ? { origin: { ...origin } } : {}),
           ...(metadata && typeof metadata === 'object' ? { metadata: { ...metadata } } : {})
         },
         etag
       );
     });
+  }
+
+  /**
+   * Create the hidden chat a sub-agent works in, and record it on its parent
+   * chat so that deleting the parent deletes it (#3196).
+   *
+   * The parent is written first, under its lock: a parent deleted in between
+   * leaves at worst a sub-agent chat nobody records, which the age rule of the
+   * retention sweep removes. A sub-agent chat has the parent's owner and
+   * identity mode, is never temporary, and cannot itself have sub-agent chats
+   * (depth 1).
+   *
+   * @param {Object} options - As {@link ChatRepository#ensureChat}, plus:
+   * @param {string} options.parentChatId - The chat the sub-agent works for.
+   * @returns {Promise<Object|null>} The sub-agent chat, or null when the parent
+   *   does not exist, is owned by somebody else, is itself a sub-agent chat, or
+   *   cannot be stored.
+   */
+  async ensureDelegateChat({ parentChatId, chatId, ownerId, ...rest } = {}) {
+    if (!this._usable(chatId, 'ensureDelegateChat') || !ownerId) return null;
+    if (!isPersistableChatId(parentChatId) || parentChatId === chatId) return null;
+    const parent = await this._withChatLock(parentChatId, async () => {
+      const { chat: existing, etag } = await this._loadChat(parentChatId);
+      if (existing?.ownerId !== String(ownerId) || isDelegateChat(existing)) {
+        return null;
+      }
+      const recorded = Array.isArray(existing.delegateChatIds) ? existing.delegateChatIds : [];
+      if (recorded.includes(chatId)) return existing;
+      const delegateChatIds = [...recorded, chatId].slice(-MAX_DELEGATE_CHAT_IDS);
+      return this._writeChat({ ...applyChatPatch(existing, {}), delegateChatIds }, etag);
+    });
+    if (!parent) return null;
+    return this.ensureChat({
+      ...rest,
+      chatId,
+      ownerId: parent.ownerId,
+      identityMode: parent.identityMode,
+      temporary: false,
+      parentChatId
+    });
+  }
+
+  /**
+   * Record where the sub-agent of a sub-agent chat stands (`delegate`): its
+   * run, its parent's run, its state, when it started and ended, its report
+   * and the count of open questions. What `GET /api/chats/{chatId}/delegates`
+   * lists. Only a sub-agent chat takes it.
+   *
+   * @param {string} chatId - The sub-agent chat.
+   * @param {Object} delegate - `{ runId, parentRunId, state, startedAt, endedAt?, reportId?, reportName?, openQuestions? }`
+   * @returns {Promise<Object|null>} The chat, or null when it is not a sub-agent chat.
+   */
+  async recordDelegate(chatId, delegate = {}) {
+    if (!this._usable(chatId, 'recordDelegate')) return null;
+    return this._withChatLock(chatId, async () => {
+      const { chat: existing, etag } = await this._loadChat(chatId);
+      if (!existing || !isDelegateChat(existing)) return null;
+      const record = {
+        runId: String(delegate.runId || ''),
+        parentRunId: String(delegate.parentRunId || ''),
+        state: String(delegate.state || 'running'),
+        startedAt: delegate.startedAt || existing.delegate?.startedAt || null,
+        endedAt: delegate.endedAt || null,
+        reportId: delegate.reportId || null,
+        reportName: delegate.reportName || null,
+        openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null
+      };
+      return this._writeChat({ ...applyChatPatch(existing, {}), delegate: record }, etag);
+    });
+  }
+
+  /**
+   * An owner's stored chats that no listing shows: temporary chats and
+   * sub-agent chats (`isListableChat`). What deleting a user removes after the
+   * listed ones.
+   *
+   * @param {string} ownerId - Owning principal id.
+   * @returns {Promise<Object[]>} Bounded at {@link MAX_OWNER_CHATS}.
+   */
+  async listHiddenChats(ownerId) {
+    if (!this.isAvailable() || !ownerId) return [];
+    const chats = [];
+    for await (const doc of walkDocuments(this.documents, CHATS_NAMESPACE, {
+      ownerId,
+      limit: OWNER_PAGE_SIZE
+    })) {
+      const chat = toChat(doc);
+      if (chat && !isListableChat(chat)) chats.push(chat);
+      if (chats.length >= MAX_OWNER_CHATS) break;
+    }
+    return chats;
   }
 
   /**
@@ -1961,7 +2115,8 @@ export class ChatRepository {
    *   nothing is removed. For a caller that decided to delete from an older
    *   read — the retention sweep — and must not remove a chat that changed
    *   since.
-   * @returns {Promise<{deleted: boolean, runIds: string[]}>}
+   * @returns {Promise<{deleted: boolean, runIds: string[], delegateChatIds?: string[], ownerId?: string|null}>}
+   *   `delegateChatIds`: the sub-agent chats the parent recorded (`ensureDelegateChat`).
    */
   async deleteChat(chatId, { onlyIf } = {}) {
     if (!this._usable(chatId, 'deleteChat')) return { deleted: false, runIds: [] };
@@ -1997,7 +2152,13 @@ export class ChatRepository {
       // A delete is the other thing that changes a listing, and it does not go
       // through `_writeChat`.
       this._forgetOwnerChat(existing?.ownerId, chatId);
-      return { deleted: removedChat || removedMessages, runIds };
+      return {
+        deleted: removedChat || removedMessages,
+        runIds,
+        // The sub-agent chats the cascade removes next (`chatDeletion.js`).
+        delegateChatIds: Array.isArray(existing?.delegateChatIds) ? existing.delegateChatIds : [],
+        ownerId: existing?.ownerId ?? null
+      };
     });
     // The evidence, after the chat document is gone and outside its lock: a
     // large prefix delete must not outlast the chat lock's lease. Under the

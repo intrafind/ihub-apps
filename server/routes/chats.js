@@ -63,6 +63,8 @@ import { sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import { limitFrom } from '../utils/pagination.js';
+import { delegatesOfChat } from '../services/delegation/chatDelegates.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
@@ -151,6 +153,7 @@ export function messageTurnRequestOf(req) {
     imageAspectRatio: body.imageAspectRatio,
     imageQuality: body.imageQuality,
     integrationScopes: body.integrationScopes,
+    integrationSearches: body.integrationSearches,
     language: body.language || req.headers['accept-language']?.split(',')[0],
     clientTimezone: body.clientTimezone || null,
     toolApprovalCapable: body.toolApprovalCapable,
@@ -622,6 +625,21 @@ export default function registerChatRoutes(app, deps = {}) {
     // also sees one whose descriptor never landed on a message.
     const items = await getArtifactRepository().list(repository.artifactScope(chatId));
     res.json({ items });
+  });
+
+  // The sub-agents this chat started (`delegate`), newest first: their task,
+  // state, report and open questions, read from their hidden chats. Authorized
+  // like the chat itself. `{ items, nextCursor }` with `limit` and `cursor`.
+  app.get(buildServerPath('/api/chats/:chatId/delegates'), authRequired, async (req, res) => {
+    const { chatId } = req.params;
+    assertValidId(chatId, 'chat');
+    const repository = requireRepository();
+    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
+    if (!access) throw notFound('Chat');
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
+    res.json(
+      await delegatesOfChat(access.chat, { repository, runLog, limit, cursor: req.query.cursor })
+    );
   });
 
   // Several artifacts as one ZIP: `{ artifactIds?: string[] }`, every one of

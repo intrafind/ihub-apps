@@ -32,6 +32,8 @@ Six roles worked on it independently, from the same brief and the same code:
 | [16 Search screen polish](2026-12-12%2016%20Search%20screen%20polish.md) | UI/UX brief after the walkthrough review: one usage meter "Project limits" that fills to the binding quota and says near / full / over in words, and the result list as cards on a sunken list |
 | [17 Search screen polish test traceability](2026-12-12%2017%20Search%20screen%20polish%20test%20traceability.md) | The brief 16 implementation: which test proves which line, the decisions taken where the brief left a choice, how to run |
 | [18 Edit search dialog feedback](2026-12-13%2018%20Edit%20search%20dialog%20feedback.md) | Product owner feedback on Edit search: equal control heights, the full-height scope part, ✕ and Cancel, Cancel and Save search in the footer, the estimate budget from the default model |
+| [19 S14 test traceability](2026-12-13%2019%20S14%20test%20traceability.md) | Slice S14: "+ Add filter" on any field iFinder knows (E8, the five-field limit, added groups, the counter) and the two S13 review findings; which test proves which acceptance line, the decisions taken, what is left open |
+| [20 S13 header toggle test traceability](2026-12-13%2020%20S13%20header%20toggle%20test%20traceability.md) | S13 reworked: one exclude toggle in the header of every terms group and the Folder group (pending mode, "not" badge, struck-through values), the Folder group excludable on the server, the remove button of an added group in the same row; which test proves which line, the decisions taken (the internal API keeps folders out) |
 
 Each document ends with a **pre-mortem**, the **questions the role did not ask** and the **decisions the
 role made on its own**. This README merges them: where the roles agree, it states the result; where they
@@ -469,6 +471,21 @@ this path (`server/services/chatFiles/fileSources.js:167`).
 
 **Not built yet (product owner, Q13):** a context budget or a "create a project instead" hint. The existing
 chat limits on attachments apply.
+
+**Built (2026-12-15):** "iFinder documents…" in the chat's "+" menu opens the browser in a dialog
+"Attach from iFinder" (`client/src/features/chat/ifinder/`, destination
+`destinations/chatDestination.js`). Documents attach by reference, up to 20 at once; the browser's
+texts take the chat's words through `destination.wording` (`ifinderBrowser.chat.*`). The footer reads
+"Review and attach (N)", not "Attach 5 to this chat".
+
+**Changed (2026-12-15, product owner): in a chat a search is a scope, not the best N.** "Attach this
+search" attaches no documents; the chat keeps the search's query, filters and profile as the chat
+setting `integrationSearches.ifinder` (`destination.searchUse: 'scope'`). Every iFinder tool call of
+the chat (search, facet values, discover) adds the query and the compiled filters as filters and runs
+in the search's profile (`server/services/integrations/ifinder/chatSearch.js`); the model's own query
+only ranks. Filters are compiled per call with the user's profile (`savedSearchScope.js`, shared with
+the project's saved search), so a filter that no longer fits fails the call instead of widening it.
+D-2 (best N) still holds for projects.
 
 ### 11.3 Explore this search
 

@@ -125,26 +125,39 @@ const FILTERS_DO_NOT_FIT_MESSAGE = 'The filters of this search do not fit its se
 
 /**
  * The facets of the profile a saved search is read in, as the adder sees
- * them (E2's list, fallback set included), or `null` when they cannot be
- * told: the profile is not in the adder's list (the profile check refuses
- * that), or iFinder could not answer (`fallbackReason: 'unavailable'`).
+ * them (E2's list, fallback set included), with the fields of its
+ * "+ Add filter" list that the filters name (E8, `addedFields.js`, plan S14),
+ * or `null` when they cannot be told: the profile is not in the adder's list
+ * (the profile check refuses that), iFinder could not answer
+ * (`fallbackReason: 'unavailable'`), or a filter names a field that is not a
+ * profile facet and the field catalog could not be read.
  *
  * @param {string|undefined} searchProfile
  * @param {Object} user
- * @returns {Promise<Array<Object>|null>}
+ * @param {Array<Object>} filters - The stored filters.
+ * @returns {Promise<{facets: Array<Object>, addedFacets: Array<Object>}|null>}
  */
-async function knownFacetsOf(searchProfile, user) {
+async function knownFacetsOf(searchProfile, user, filters) {
   try {
-    const [{ resolveBrowserProfile }, { getProfileConfig }] = await Promise.all([
-      import('../../integrations/ifinder/browserProfile.js'),
-      import('../../integrations/ifinder/profileConfig.js')
-    ]);
+    const [{ resolveBrowserProfile }, { getProfileConfig }, { addedFacetsFor, facetIdsOf }] =
+      await Promise.all([
+        import('../../integrations/ifinder/browserProfile.js'),
+        import('../../integrations/ifinder/profileConfig.js'),
+        import('../../integrations/ifinder/addedFields.js')
+      ]);
     const { profile, listing } = await resolveBrowserProfile({
       user,
       requested: searchProfile || undefined
     });
     const config = await getProfileConfig({ user, profile, listing, countFallback: false });
-    return config.fallbackReason === 'unavailable' ? null : config.facets;
+    if (config.fallbackReason === 'unavailable') return null;
+    const { addedFacets, catalogKnown } = await addedFacetsFor({
+      user,
+      config,
+      listing,
+      ids: facetIdsOf(filters)
+    });
+    return catalogKnown ? { facets: config.facets, addedFacets } : null;
   } catch {
     return null;
   }
@@ -169,10 +182,10 @@ async function checkSavedSearch(ref, ctx = {}) {
   const checked = await checkSearchProfile(ref, ctx);
   const effective = checked?.ref ?? ref;
   if (!Array.isArray(effective.filters) || effective.filters.length === 0) return checked;
-  const facets = await knownFacetsOf(effective.searchProfile, ctx.user);
-  if (!facets) return checked;
+  const known = await knownFacetsOf(effective.searchProfile, ctx.user, effective.filters);
+  if (!known) return checked;
   const { issues } = resolveSearchFilters(effective.filters, {
-    facets,
+    ...known,
     path: ['ref', 'filters']
   });
   if (issues.length > 0) {

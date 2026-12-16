@@ -16,6 +16,7 @@ import { zHttpUrl, zSafeId } from './common.js';
 import { projectLinksSchema } from './projectSchema.js';
 import { FEATURE_IDS } from '../featureRegistry.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
+import { DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
 
 // Localized string schema - matches client pattern for language codes
 const localizedStringSchema = z.record(
@@ -674,6 +675,10 @@ const baseAppConfigSchema = z.object({
     })
     .optional(),
   workflows: z.array(z.string()).optional(),
+  // How much a chat of this app may hand to sub-agents (feature `subAgents`,
+  // #3196): `off`, `normal` (when absent) or `extensive`. What each level
+  // allows is decided in `services/delegation/delegationLevel.js`.
+  delegation: z.enum(DELEGATION_LEVELS).optional(),
   // Tool search (the `toolSearch` platform feature): an app with more
   // integration tools than fit its budget sends the biggest integrations as a
   // list and a search (`search_tools`, which loads what it finds) instead of in full.

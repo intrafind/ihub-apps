@@ -984,13 +984,33 @@ project's name. An empty project also offers **Search iFinder**, which opens the
    reads, for example, **37 documents in Hosting**. Counts include subfolders. The chosen folder is
    a chip such as **In: SharePoint › … › Hosting**; remove the chip to leave the folder. When iFinder
    cannot list the folders, the group is not shown and the other filters work as before.
-   A filter group with a ticked value, such as **File type**, shows **Include · Exclude** beside
-   its name. **Exclude** leaves the ticked values out instead: the results drop every PDF, and the
-   chip reads **File type: not PDF**. The switch is for the whole group (one group either keeps
-   or leaves out its ticked values), it is one stop for Tab and the arrow keys choose, and screen
-   readers hear the change. Unticking the last value removes the filter and the group includes
-   again. A saved search keeps the choice, its offered name says **without PDF**, and **Edit
-   search** shows the group on Exclude. Folder and date groups have no Exclude.
+   Every filter group except the date groups has an **Exclude** button (a funnel with a slash,
+   tooltip **Exclude (is not)**) at the right of its header, next to the arrow that folds it.
+   Pressed, the group leaves what is ticked in it out instead: with **PDF** ticked in **File
+   type**, the results drop every PDF. A pressed group shows it in more than colour: the button is
+   red, the heading carries a **not** badge, the ticked values stay ticked but are struck through,
+   and the chip reads **File type: not PDF**. The button is for the whole group (one group either
+   keeps or leaves out its ticked values); screen readers hear it as a toggle ("Exclude ticked
+   values", pressed or not) and hear the change. It also works before anything is ticked: the next
+   value you tick is then left out. The group keeps its choice when its last value is unticked;
+   **Clear all**, **Reset** and another search profile release it.
+   In the **Folder** group the button ("Exclude chosen folder") shows everything outside the chosen
+   folder and its subfolders: the folder is struck through, the chip reads **Not in: SharePoint ›
+   Einkauf**, and the header reads, for example, **134 documents outside Verträge**.
+   A saved search keeps the choice, its offered name says **without PDF** (or **without
+   SharePoint › Einkauf**), and **Edit search** shows the button pressed.
+   The phone's filter sheet has the same header buttons.
+   **+ Add filter**, below the last group, filters on a field the profile does not show, such as
+   **Region** or **Created**. It lists the fields of iFinder's index by name; type to narrow the
+   list, choose one with Enter or a click. The field becomes an open group at the end, with its
+   values (or date presets for a date field). The header of an added field with values holds the
+   **Exclude** button of any group; an added date field has none. Every added group's header ends
+   with a **×** button ("Remove filter Region") that removes the group and its filter. A search
+   takes up to five added fields. The
+   groups stay while the dialog is open; a saved search keeps their filters, and **Edit search**
+   shows the groups again. Without iFinder's field list there is no **+ Add filter**, and a search
+   or a value list with a filter on an added field shows that iFinder is not available, with
+   **Try again**; the profile's own filters work as before.
 3. Tick documents (click, or Space on a row; Shift+↓ extends, Ctrl+A ticks the page). Enter or the
    eye icon opens a preview with the document's text and **Open in iFinder**. The selection is kept
    across pages and profiles, for this browser tab, and no more can be ticked than the project has
@@ -1075,7 +1095,8 @@ changes its name and **For the AI** only.
 Each time the project is used, the stored filters are checked against the search profile and
 turned into the iFinder filter again, for the person asking; the profile must be one they may use.
 A filter on a facet the profile no longer has makes the item unavailable with *The filters of this
-iFinder search no longer fit its search profile*; it reads nothing until the search is edited.
+iFinder search no longer fit its search profile*; it reads nothing until the search is edited. A
+filter on a field added with **+ Add filter** fits as long as iFinder's field list offers the field.
 Two searches that differ only in their filters, order or number of documents are cached apart,
 per user.
 
@@ -1095,10 +1116,11 @@ The `ref` of an `ifinder-query` item, as the browser stores it and the API takes
 ```
 
 `filters` take the shape of the browser's search (`values`, optionally `exclude: true`; `range`
-with `from`/`to`; `node` for a folder); `sort` is `relevance`, `-modificationDate` or
-`modificationDate`. Adding a search whose filters name a facet the profile does not have is
-refused with `400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be
-asked for the profile's facets, the add is not refused; the first read checks them).
+with `from`/`to`; `node` for a folder, optionally `exclude: true` for everything outside it);
+`sort` is `relevance`, `-modificationDate` or `modificationDate`. A filter may also name a field
+that **+ Add filter** offers for the profile (at most five such fields). Adding a search whose filters name any other facet is refused with
+`400 INVALID_REF`, `details.issues` pointing at the filter (when iFinder cannot be asked for the
+profile's facets or its field list, the add is not refused; the first read checks them).
 
 ### Adding web pages
 

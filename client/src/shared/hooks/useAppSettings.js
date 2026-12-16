@@ -90,6 +90,10 @@ function useAppSettings(
   // Empty means each integration's default; `useIntegrationScopes` checks a
   // value against what the integration still offers.
   const [integrationScopes, setIntegrationScopes] = useState({});
+  // The search attached per integration, which its tools search inside
+  // (`{ ifinder: { name, query, searchProfile, filters } }`). The chat's own:
+  // a new chat starts without one, and the browser does not keep it.
+  const [integrationSearches, setIntegrationSearches] = useState({});
 
   // The user's default for the app's integrations (server-side, #2923).
   const integrationDefaults = useIntegrationDefaults(app?.id ?? appId, {
@@ -236,6 +240,7 @@ function useAppSettings(
     setImageAspectRatio(initialState.imageAspectRatio);
     setImageQuality(initialState.imageQuality);
     setIntegrationScopes(initialState.integrationScopes);
+    setIntegrationSearches({});
 
     // Load saved settings and override defaults if available
     const savedSettings = isolated ? null : loadAppSettings(settingsAppId);
@@ -290,6 +295,9 @@ function useAppSettings(
       // there, not in the app's default.
       if (isScopeMap(chatSettings.integrationScopes))
         setIntegrationScopes(chatSettings.integrationScopes);
+      // The search the chat searches inside, until the user removes it.
+      if (isScopeMap(chatSettings.integrationSearches))
+        setIntegrationSearches(chatSettings.integrationSearches);
       // The model the chat last used, but only if the app still allows it —
       // the same guard the browser-saved selection gets above.
       if (chatSettings.modelId) {
@@ -368,7 +376,8 @@ function useAppSettings(
     hostContextFlags,
     imageAspectRatio,
     imageQuality,
-    integrationScopes
+    integrationScopes,
+    integrationSearches
   };
 
   // Setters object for easy passing to components
@@ -386,7 +395,8 @@ function useAppSettings(
     setHostContextFlags,
     setImageAspectRatio,
     setImageQuality,
-    setIntegrationScopes
+    setIntegrationScopes,
+    setIntegrationSearches
   };
 
   return {

@@ -125,6 +125,14 @@ test('an anonymous run: the ids read; only the guest who owns the chat answers',
   const afterRestart = interactionFor(`anon-${'f'.repeat(32)}`, { chatId, anonymous: true });
   assert.equal(await authorizeInteraction(afterRestart, guestWith(guestId), ANSWER), true);
   assert.equal(await authorizeInteraction(afterRestart, bob, ANSWER), false);
+  // A sub-agent's card is shown in its parent's chat: that chat's guest answers it.
+  const subAgentCard = interactionFor(`subagent-${'a'.repeat(32)}`, {
+    surfaceChatId: chatId,
+    anonymous: true
+  });
+  assert.equal(await authorizeInteraction(subAgentCard, guestWith(guestId), ANSWER), true);
+  assert.equal(await authorizeInteraction(subAgentCard, guestWith(mintGuestId()), ANSWER), false);
+  assert.equal(await authorizeInteraction(subAgentCard, bob, ANSWER), false);
   const noChat = interactionFor(`anon-${'e'.repeat(32)}`, { chatId: 'c-none', anonymous: true });
   assert.equal(await authorizeInteraction(noChat, guestWith(guestId), READ), true);
   assert.equal(await authorizeInteraction(noChat, guestWith(guestId), ANSWER), false);

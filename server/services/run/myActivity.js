@@ -50,6 +50,7 @@ import { getRunExecutor } from './jobs/RunExecutor.js';
 import { SCHEDULED_TASK_KIND } from './jobs/recipes.js';
 import { NEEDS_ATTENTION, runStateOf } from './runState.js';
 import { attentionCardsOf } from './needsAttention.js';
+import { runningSubAgentsOf } from '../delegation/childOutcomes.js';
 
 const COMPONENT = 'MyActivity';
 
@@ -615,7 +616,14 @@ async function collectRows(user, sources) {
         ...action,
         ...(action.via ? { via: { ...action.via } } : {})
       })),
-      childCount: children.get(runId) || 0
+      childCount: children.get(runId) || 0,
+      // The sub-agents of a chat answer that work now (`delegate`), listed under it.
+      subAgents: runningSubAgentsOf(runId).map(child => ({
+        runId: child.runId,
+        title: child.title,
+        state: 'running',
+        startedAt: child.startedAt
+      }))
     });
   }
   return rows;

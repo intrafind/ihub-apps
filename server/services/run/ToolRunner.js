@@ -54,6 +54,7 @@ import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import { isRunContext, markRunTainted } from './RunContext.js';
+import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 
 const COMPONENT = 'ToolRunner';
 
@@ -232,6 +233,7 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
   set('appConfig', toolContext.appConfig);
   if (argsFrom === 'caller') set('language', toolContext.language);
   set('integrationScopes', toolContext.integrationScopes);
+  set('integrationSearches', toolContext.integrationSearches);
   set('turnSkills', toolContext.turnSkills);
   // The tools and web search the user switched on for the chat, which a task
   // the scheduling tools propose from it copies (`tools/scheduledTaskTools.js`).
@@ -320,6 +322,7 @@ export class ToolRunner {
    *   argument stays)
    * @param {'model'|'caller'} [request.toolContext.argsFrom='model'] - who wrote the arguments
    * @param {Object} [request.toolContext.integrationScopes]
+   * @param {Object} [request.toolContext.integrationSearches] - the search attached per integration
    * @param {Object} [request.toolContext.turnSkills]
    * @param {Object|null} [request.toolContext.chatToolSelection] - the chat's tools and web search
    * @param {string} [request.toolContext.clientTimezone]
@@ -434,6 +437,10 @@ export class ToolRunner {
     if (typeof context.onMcpAppResult === 'function') {
       options.onMcpAppResult = context.onMcpAppResult;
     }
+    // The run the call belongs to, for the tool that starts a run of its own
+    // (`delegate`). An option, never a parameter: no argument can set it, and
+    // no other tool gets it.
+    if (run !== null && toolId === DELEGATE_TOOL_ID) options.run = run;
     if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
     try {
       return await this.runTool(toolId, params, options);

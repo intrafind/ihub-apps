@@ -155,6 +155,20 @@ describe('the composer while iHub is working', () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  test('Stop names the sub-agents it stops too', () => {
+    const onCancel = jest.fn();
+    render(
+      <Composer
+        isProcessing
+        onCancel={onCancel}
+        runningSubAgents={2}
+        whileRunning={whileRunning()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'chat.subAgent.stopWith' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
   test('Alt+Enter sends after this answer', () => {
     const running = whileRunning();
     render(<Composer initial="Then a summary" isProcessing whileRunning={running} />);

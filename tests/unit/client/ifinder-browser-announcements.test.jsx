@@ -264,4 +264,23 @@ describe('browsing without a query (i18n 2, 6)', () => {
       '143 documents in Verträge (SharePoint). Filtered by Dateityp: PDF.'
     );
   });
+
+  test('Given a browse with an excluded folder, then the count line says "outside" the folder, not "in" it, on screen and when said', async () => {
+    const node = ['SharePoint', 'Verträge'];
+    await renderBrowser({
+      start: { filters: [{ facet: 'navigationTree', node, exclude: true }] }
+    });
+    await browse();
+    expect(screen.getByText('143 documents outside Verträge')).toBeTruthy();
+    expect(screen.queryByText('143 documents in Verträge')).toBeNull();
+    expect(spoken().at(-1)).toMatch(/^143 documents outside Verträge\. Filtered by /);
+  });
+
+  test('Given a browse in a folder that is not excluded, then the count line says "in" the folder', async () => {
+    await renderBrowser({
+      start: { filters: [{ facet: 'navigationTree', node: ['SharePoint', 'Verträge'] }] }
+    });
+    await browse();
+    expect(screen.getByText('143 documents in Verträge')).toBeTruthy();
+  });
 });

@@ -16,6 +16,10 @@
  *   each document carries its path: SharePoint (99) › Einkauf (61) ›
  *   Verträge (9) › 2025 (4), and so on. Without it the stand-in answers
  *   "Invalid action", E4 fails and the browser hides the group.
+ * - the field catalog lists `mediaType` and the configuration labels it
+ *   ("Media type", "Medientyp"), so "+ Add filter" (slice S14) offers a field
+ *   with values: every document has a media type (PDF, Word, e-mail, …). The
+ *   catalog's `languages` is offered too, but no document holds it.
  *
  * Imported by the stack script only (it pulls in server test helpers).
  */
@@ -37,5 +41,17 @@ export function suiteCorpus() {
   restricted.readers = [ADA.email, ADMIN.email];
   // The stand-in's defaults: up to 5000 children per folder, no date blocks.
   corpus.facetEntries = {};
+  corpus.fieldCatalog.mediaType = {
+    type: 'keyword',
+    full_text_search: null,
+    filter: 'mediaType.keyword',
+    aggregation: 'mediaType.keyword',
+    sort: null
+  };
+  corpus.configuration.results.push({
+    translations: {
+      'ifs.filter.mediaType': { label_en_EN: 'Media type', label_de_DE: 'Medientyp' }
+    }
+  });
   return corpus;
 }

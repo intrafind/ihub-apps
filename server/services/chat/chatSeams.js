@@ -36,6 +36,7 @@ import {
   sameArgs
 } from '../loop/seams/approvalSeam.js';
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
+import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
 import {
   chunkHasReasoning,
@@ -469,6 +470,7 @@ export function chatToolSeam({
         argKeys: Object.keys(info.args || {}).join(', ')
       });
       const mcp = mcpAppOf(info);
+      const child = startedChildOf(ctx.runId, info);
       emit(ctx, SSE_V2_EVENTS.TOOL_STARTED, {
         step: ctx.iteration,
         callId: callIdOf(info),
@@ -485,6 +487,9 @@ export function chatToolSeam({
         // A call that runs side by side with others: its batch and its place
         // in the model's order, decided by the loop (`AgentLoop._executeOne`).
         ...(info.sideBySide || {}),
+        // A `delegate` call: the sub-agent it starts, by the run id the call
+        // gives it (`delegation/childRun.js`).
+        ...(child ? { child } : {}),
         ...(mcp
           ? {
               mcpApp: {
@@ -525,6 +530,7 @@ export function chatToolSeam({
         };
         outcome.rawResult = errorResult;
         outcome.message.content = JSON.stringify(errorResult);
+        const failedChild = endedChildOf(ctx?.runId, info);
         emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
           step: ctx.iteration,
           callId: callIdOf(info),
@@ -536,7 +542,8 @@ export function chatToolSeam({
             message: errorResult.message
           },
           ...(Number.isInteger(outcome.durationMs) ? { durationMs: outcome.durationMs } : {}),
-          ...(mcpApp ? { mcpApp } : {})
+          ...(mcpApp ? { mcpApp } : {}),
+          ...(failedChild ? { child: failedChild } : {})
         });
         await logInteraction(
           'tool_error',
@@ -609,6 +616,7 @@ export function chatToolSeam({
           image: { mimeType: image.mimeType, data: image.data }
         });
       }
+      const child = endedChildOf(ctx?.runId, info);
       emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: ctx.iteration,
         callId: callIdOf(info),
@@ -622,6 +630,7 @@ export function chatToolSeam({
         ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
         ...(outcome.places?.length ? { places: outcome.places } : {}),
         ...(mcpApp ? { mcpApp } : {}),
+        ...(child ? { child } : {}),
         ...(authRequired ? { authRequired } : {}),
         ...(scheduledTaskProposal ? { scheduledTaskProposal } : {}),
         ...(files.length ? { files } : {})

@@ -35,7 +35,10 @@ import {
   getExchangedAccessToken
 } from './iFinderTokenProvider.js';
 import { generateIFinderJWT } from '../../utils/iFinderJwt.js';
-import { parseSearchUiConfigOverrides } from '../../../shared/ifinderSearchUiConfig.js';
+import {
+  parseSearchUiConfigJson,
+  parseSearchUiConfigOverrides
+} from '../../../shared/ifinderSearchUiConfig.js';
 
 /** Longest lifetime of a token iHub signs for the browser, in seconds. */
 export const BROWSER_TOKEN_SECONDS = 300;
@@ -73,8 +76,12 @@ function isHttpUrl(url) {
  * derives from `url` (`ajax.baseUrl`, `defaultI18nPath`) under them, so an
  * override wins. A line that is not `key=value` is left out.
  *
+ * `config` is the admin's complete configuration (`searchUiConfig`), which
+ * the page starts the web UI with instead of loading `configUrl`; null when
+ * the admin set none, or set text that is not a JSON object.
+ *
  * @param {Object} [cfg] - `getIFinderConfig()`
- * @returns {{url: string, scriptUrl: string, configUrl: string, customConfig: Object, colors: 'ihub'|'ifinder'}|null}
+ * @returns {{url: string, scriptUrl: string, configUrl: string, config: Object|null, customConfig: Object, colors: 'ihub'|'ifinder'}|null}
  */
 export function getSearchUiSettings(cfg = getIFinderConfig()) {
   if (!isIFinderSearchUiEnabled(cfg)) return null;
@@ -86,6 +93,7 @@ export function getSearchUiSettings(cfg = getIFinderConfig()) {
     // The paths the iFinder webapp serves its searchbar under.
     scriptUrl: `${url}/js/entrypoint.js`,
     configUrl: configUrl && isHttpUrl(configUrl) ? configUrl : `${url}/configs/config.json`,
+    config: parseSearchUiConfigJson(cfg.searchUi?.config).config,
     customConfig: parseSearchUiConfigOverrides(cfg.searchUi?.configOverrides).config,
     // `ihub`: the page maps iHub's theme onto iFinder's colour variables.
     colors: cfg.searchUi?.colors === 'ifinder' ? 'ifinder' : 'ihub'

@@ -39,6 +39,10 @@ optionally the original. Scopes:
   kept or the text was shortened. A file that came from a cloud storage or an integration (such as an
   iFinder document opened from a link) has buttons to **download the original** and, for a document,
   **the extracted text** as `<name>.txt`; a local file is the user's own already and has none.
+- **iFinder documents…** in the composer's **+** menu opens the iFinder browser over the chat, in
+  apps that bind iFinder: picked documents are attached as files, and an attached search makes the
+  chat's iFinder searches run only inside it (see
+  [iFinder → Attach from iFinder in a chat](iFinder-Integration.md#attach-from-ifinder-in-a-chat)).
 - **Files in a message.** The files of a sent message are shown as cards above it, never as markup
   inside its text: a message's content is exactly the text that was typed. A card shows the name,
   the type and, while the original is kept, the size. For a message sent in the current session it

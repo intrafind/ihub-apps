@@ -363,6 +363,35 @@ function foldArgsEnded(run, known, detail, when) {
 }
 
 /**
+ * The sub-agent of a `delegate` call as the server sent it (`tool/started` and
+ * `tool/completed`: `child`), or null. Its state, report and refusal are the
+ * server's words; nothing is worked out here.
+ */
+function childOf(child) {
+  if (!child || typeof child !== 'object' || typeof child.runId !== 'string') return null;
+  const report =
+    child.report && typeof child.report.id === 'string'
+      ? {
+          id: child.report.id,
+          name: textOrNull(child.report.name) || '',
+          mimeType: textOrNull(child.report.mimeType) || null
+        }
+      : null;
+  const refusal =
+    child.refusal && typeof child.refusal.code === 'string'
+      ? { code: child.refusal.code, title: textOrNull(child.refusal.title) }
+      : null;
+  return {
+    runId: child.runId,
+    title: textOrNull(child.title) || '',
+    state: textOrNull(child.state) || 'running',
+    ...(report ? { report } : {}),
+    ...(Number.isInteger(child.openQuestions) ? { openQuestions: child.openQuestions } : {}),
+    ...(refusal ? { refusal } : {})
+  };
+}
+
+/**
  * What the server decided the call is (`utils/toolDisplay`): the first frame
  * that names a field wins, later frames only fill gaps.
  */
@@ -938,7 +967,9 @@ export function reduceRunEvent(state, envelope) {
         // What the call found (`sources/added` with its callId).
         sources: [],
         // MCP App view the tool renders (server + `ui://` resource).
-        mcpApp: data.mcpApp || null
+        mcpApp: data.mcpApp || null,
+        // A `delegate` call: the sub-agent it starts (`{ runId, title, state }`).
+        child: childOf(data.child)
       };
       // A tool row is visible output: the model is no longer silent.
       run = {
@@ -993,6 +1024,8 @@ export function reduceRunEvent(state, envelope) {
         scheduledTaskProposal: data.scheduledTaskProposal || null,
         // Files the tool generated for the user (download cards).
         files: generatedFilesOf(data.files),
+        // A `delegate` call: how its sub-agent ended, its report and open questions.
+        child: childOf(data.child) || base.child || null,
         completedAt: ts
       };
       const tools =

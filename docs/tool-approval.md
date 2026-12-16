@@ -221,6 +221,18 @@ runs with the full arguments.
 There is no persistent "always allow" per user, and the arguments cannot be edited before
 approving. Both may come later.
 
+### Approvals from a sub-agent
+
+A [sub-agent](sub-agents.md#questions-and-approvals-from-a-sub-agent) has read tools only. When it
+calls one whose approval mode is **Always**, its card shows in the chat it works for, while the answer
+runs. The card names the sub-agent's task and offers **Approve** and **Reject** only:
+
+- **Approve & allow for this chat** is not offered, and the chat's own grants do not apply to the
+  sub-agent: each of its calls is asked for.
+- The answer goes to `POST /api/runs/{runId}/interactions/{interactionId}/answer` with the
+  sub-agent's run id, not with the next message. Only that sub-agent goes on.
+- Nobody answering within 15 minutes counts as `APPROVAL_EXPIRED`; stopping the answer ends the card.
+
 ## Where nobody can approve
 
 | Surface                                                                  | Behaviour |

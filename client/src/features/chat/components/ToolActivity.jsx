@@ -31,6 +31,7 @@ import {
 } from '../activityHeadline.js';
 import { isStalled } from '../activityTiming.js';
 import { ActivityHint, ArgumentProgress, BusyIcon, RowChip, useNow } from './ActivityProgress';
+import { SubAgentGroup } from './SubAgentRow';
 import AppliedMessages, {
   AppliedMessageRow,
   placeAppliedMessages,
@@ -120,7 +121,7 @@ function ToolActivity({ activity, loading = false, applied = null }) {
   const [showDetails, setShowDetails] = useTechnicalDetails();
 
   // One row per distinct skill, whatever stored or live data repeats.
-  const items = foldSkillItems(activity?.items || []);
+  const items = settledSubAgents(foldSkillItems(activity?.items || []), loading);
   // The silence of a model call belongs to a turn that is still going.
   const idle = loading ? activity?.idle || null : null;
   const anyActive = items.some(item => isActiveItem(item)) || Boolean(idle);
@@ -244,9 +245,11 @@ function ToolActivity({ activity, loading = false, applied = null }) {
           aria-busy={anyActive}
           className={`${canShowDetails ? 'mt-1' : 'mt-1.5'} ms-1.5 ps-3 border-s border-gray-200 dark:border-gray-700 space-y-1`}
         >
-          {placeAppliedMessages(items, appliedShown).map(row =>
+          {withSubAgentGroup(placeAppliedMessages(items, appliedShown)).map(row =>
             row.type === 'applied' ? (
               <AppliedMessageRow key={`applied-${row.entry.id}`} entry={row.entry} />
+            ) : row.type === 'subAgents' ? (
+              <SubAgentGroup key="sub-agents" items={row.items} />
             ) : (
               <ActivityItem
                 key={row.item.id}
@@ -260,6 +263,41 @@ function ToolActivity({ activity, loading = false, applied = null }) {
       )}
     </div>
   );
+}
+
+/**
+ * The rows of a turn that is over: a sub-agent still shown as working was
+ * stopped with its answer (a stop the stream did not live to report).
+ */
+function settledSubAgents(items, loading) {
+  if (loading) return items;
+  let changed = false;
+  const settled = items.map(item => {
+    if (item.kind !== 'delegate' || item.child?.state !== 'running') return item;
+    changed = true;
+    return { ...item, child: { ...item.child, state: 'stopped', waiting: false } };
+  });
+  return changed ? settled : items;
+}
+
+/**
+ * The rows with the sub-agents of the turn under one headline, where the
+ * first of them was: `{ type: 'subAgents', items }` in place of its `delegate` rows.
+ */
+function withSubAgentGroup(rows) {
+  const delegates = rows.filter(row => row.type !== 'applied' && row.item?.kind === 'delegate');
+  if (delegates.length === 0) return rows;
+  const out = [];
+  let placed = false;
+  for (const row of rows) {
+    if (row.type !== 'applied' && row.item?.kind === 'delegate') {
+      if (!placed) out.push({ type: 'subAgents', items: delegates.map(entry => entry.item) });
+      placed = true;
+    } else {
+      out.push(row);
+    }
+  }
+  return out;
 }
 
 /** The icon of an idle line when motion is reduced. */

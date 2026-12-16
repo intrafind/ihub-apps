@@ -1,5 +1,36 @@
 # Features — Unreleased
 
+## Make a Skill Available in All Apps
+
+**For:** admins · **Available:** with skills switched on
+
+You can now add a skill to every app at once, instead of listing it in each app. Open the skill in
+**Admin → Skills**, go to **Configuration** and check **Available in all apps**.
+
+- Every app that has skills switched on offers the skill, also apps added later.
+- Apps with skills switched off do not get it.
+- The skill's group access still decides who can use it.
+
+**Learn more:** [Skills → Admin](../../skills.md#admin)
+
+## Chats Delegate Work to Sub-Agents (Preview)
+
+**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Sub-agents**
+
+A chat can now hand parts of a task to sub-agents. Each sub-agent reads on its own with the chat's
+read tools and writes a report; the answer uses the reports.
+
+- Above the answer, one line says what the sub-agents came to: **3 sub-agents · 2 done · 1 running**.
+- Each sub-agent has a row with its task, its state and how long it worked. Open a row to see its
+  steps; **Report** opens its report beside the chat, and the row says how many questions it left
+  open.
+- A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
+- **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
+- The **Activity** page lists the sub-agents that work under their answer.
+- An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
+
+**Learn more:** [Sub-agents](../../sub-agents.md)
+
 ## Usage Reports Show Where a Call Came From
 
 **Admin → Usage Reports** now records for every model call what started its work, next to the
@@ -123,13 +154,35 @@ each member's iFinder rights apply; one click links them all.
 - After adding, a message offers **Undo** until you close it, and the new rows say **New**.
 - An empty project offers **Search iFinder**; Ctrl+Enter adds up to three documents directly.
 - Smart collections use the same browser, with all your search profiles.
-- A filter group can leave its ticked values out: **Include · Exclude** beside, for example, **File
-  type** turns "only PDFs" into "no PDFs", and the chip reads **File type: not PDF**. A saved search
-  keeps the choice.
+- A filter group can leave its ticked values out: the **Exclude (is not)** button in the header of,
+  for example, **File type** turns "only PDFs" into "no PDFs"; the heading then shows **not**, PDF
+  is struck through, and the chip reads **File type: not PDF**. The **Folder** group can be
+  excluded the same way: **Not in: SharePoint › Einkauf** shows everything outside that folder. A
+  saved search keeps the choice.
+- **+ Add filter** filters on a field the search profile does not show, such as **Region**, from
+  iFinder's list of fields; up to five per search. A saved search keeps these filters too.
 - **Cancel** in the browser's footer and a **✕** in the dialog's corner (on every tab of **Add
   documents**) close the dialog; with documents ticked, they ask first.
 
 **Learn more:** [Projects → Adding documents from iFinder](../../projects.md#adding-documents-from-ifinder)
+
+## Chat: attach iFinder documents, or search only inside an iFinder search
+
+**For:** users · **Available:** on by default, in apps that use iFinder
+
+In a chat, **+ → iFinder documents…** opens the iFinder browser of projects, titled **Attach from
+iFinder**. Search, filter and tick documents as in a project, then choose **Review and attach**.
+
+![The iFinder browser over a chat, with two documents ticked and "Review and attach (2)"](../../assets/screenshots/releases/chat-attach-from-ifinder.png)
+
+- Each document arrives under the message box as a file, read from iFinder with your rights. You
+  can attach up to 20 at once.
+- **Attach this search** attaches no documents. The chat then searches iFinder only inside that
+  search: its words, filters and search profile. The message box shows it as **Search in:**, and
+  **✕** removes it.
+- A document that is already attached is marked and left out.
+
+**Learn more:** [iFinder → Attach from iFinder in a chat](../../iFinder-Integration.md#attach-from-ifinder-in-a-chat)
 
 ## API: every response names its request
 
@@ -150,7 +203,8 @@ for the request, so an admin finds what happened.
 Projects count the items added and the reads that failed, with the reason
 (`ihub.projects.items.linked`, `ihub.projects.items.unreadable`). The iFinder browser counts its
 requests by outcome (`ihub.ifinder.browser.requests`) and their duration
-(`ihub.ifinder.browser.duration`). An admin sees whether
+(`ihub.ifinder.browser.duration`), and the filters added with **+ Add filter** by kind
+(`ihub.ifinder.browser.added_filters`). An admin sees whether
 users add iFinder content to projects, and whether a failed read comes from a missing grant, from
 iFinder, or from a timeout.
 
@@ -302,19 +356,36 @@ frozen at an old version and never received fixes.
 Your users can now search iFinder without leaving iHub. Turn on **Search page in iHub** on the
 iFinder installation under **Admin → Integrations** (`searchUiEnabled`). Signed-in users whose
 groups may use iFinder then find **Document search** in the sidebar. It opens iFinder's own search
-page, with the results and the iAssistant, next to the iHub sidebar.
+page, with the results and the iAssistant, next to the iHub sidebar. The sidebar stays usable, also
+when it is collapsed.
 
 - iHub signs users in to iFinder. There is no second sign-in.
 - The page comes from your iFinder server, so it always matches your iFinder version.
 - The page shows iHub's colours, font and corners, so you customize it in iHub's theme. To keep
   iFinder's own theme, set **Colours of the search page** to *iFinder's colours*.
-- To change iFinder's web UI for iHub, set **iFinder web UI configuration** (another config.json)
-  or **iFinder web UI settings** (single settings, one `key=value` per line).
+- To change iFinder's web UI for iHub, set **iFinder web UI configuration** (another config.json),
+  **Complete iFinder web UI configuration** (the whole config.json, kept in iHub) or **iFinder web
+  UI settings** (single settings, one `key=value` per line).
 - iFinder must allow iHub's address: add it to `searchbar.api.cors.whitelist` in iFinder.
 - iFinder must accept iHub's tokens from the browser: turn on its OAuth2 resource server. If the
   iFinder tools work with *JWT signed by iHub*, it is on already.
 
 **Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
+
+## Authentication: local users can change their own password
+
+**For:** admins · **Available:** off by default
+
+Users with a local account can now change their password themselves, so they no longer need an
+admin for it. Turn on **Users can change their own password** under **Admin → Authentication →
+Local Authentication** (`localAuth.allowPasswordChange`). Users who signed in with a local account
+then find **Change password** in the user menu.
+
+- Users must enter their current password. Wrong entries count towards the account lockout.
+- After a change, the user stays signed in on that device and is signed out on all other devices.
+- Accounts from single sign-on, LDAP, Windows or proxy sign-in are not affected.
+
+**Learn more:** [Local authentication](../../platform.md#localauth)
 
 ## Deployment: switch features on or off with environment variables
 
@@ -363,3 +434,16 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
+
+## Server: HTTPS with a PFX certificate file
+
+**For:** operators · **Available:** off by default
+
+iHub can now serve HTTPS straight from a PFX file (`.pfx` / `.p12`), the format Windows uses to
+export certificates. You no longer need OpenSSL to convert it to PEM files first.
+
+- Set `SSL_PFX` to the path of the file and, if it has one, `SSL_PFX_PASSPHRASE`.
+- Existing PEM setups keep working. If you set both, iHub uses the PEM files and logs a warning.
+- `SSL_CA` works with a PFX file too.
+
+**Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)

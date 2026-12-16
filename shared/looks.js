@@ -147,6 +147,7 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-primary-subtle-strong': '#c0ddc5',
     '--if-secondary': '#32808f',
     '--if-focus': '#1b7298',
+    '--if-focus-composer': PRIMARY,
     '--if-link': '#0052cc',
     '--if-link-visited': '#681daa',
     '--if-success': '#00662c',
@@ -217,6 +218,7 @@ export const INTRAFIND_TOKENS = Object.freeze({
     '--if-primary-subtle-strong': '#2d4d33',
     '--if-secondary': mix('#32808f', '#ffffff', 0.6),
     '--if-focus': '#5ab9e2',
+    '--if-focus-composer': mix(PRIMARY, '#ffffff', 0.6),
     '--if-link': '#7aafff',
     '--if-link-visited': '#caa0ee',
     '--if-success': '#4dcb86',
@@ -320,6 +322,10 @@ export const LOOK_CONTRAST_PAIRS = Object.freeze([
   ['--if-focus', '--if-bg', 'ui'],
   ['--if-focus', '--if-surface', 'ui'],
   ['--if-focus', '--if-subtle', 'ui'],
+  // The chat input's frame while it has the focus (ChatInput.jsx).
+  ['--if-focus-composer', '--if-bg', 'ui'],
+  ['--if-focus-composer', '--if-surface', 'ui'],
+  ['--if-focus-composer', '--if-gray-800', 'ui', ['dark']],
   // The secondary as text or accent on dark pages.
   ['--if-secondary', '--if-bg', 'text', ['dark']],
   // The legacy ramp classes the UI uses most for text (`text-indigo-600`,

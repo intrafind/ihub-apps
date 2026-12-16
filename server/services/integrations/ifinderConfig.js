@@ -153,6 +153,8 @@ export function iFinderConfigFromInstance(instance) {
       url: typeof v.searchUiUrl === 'string' ? v.searchUiUrl.trim() : '',
       // The web UI's config.json; empty means `<url>/configs/config.json`.
       configUrl: typeof v.searchUiConfigUrl === 'string' ? v.searchUiConfigUrl.trim() : '',
+      // The complete config.json as JSON text; when set it replaces iFinder's.
+      config: typeof v.searchUiConfig === 'string' ? v.searchUiConfig : '',
       // The admin's `key=value` overrides of that configuration, in order.
       configOverrides: stringList(v.searchUiConfigOverrides)
     }

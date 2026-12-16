@@ -120,7 +120,7 @@ describe('the seams of a run', () => {
     });
     assert.equal(seams[0].name, 'approval');
     assert.equal(seams.at(-1), marker);
-    assert.deepEqual(INTERACTIONS, ['none', 'person', 'owner']);
+    assert.deepEqual(INTERACTIONS, ['none', 'person', 'owner', 'parent']);
   });
 
   it('put the projection seams of a chat host right after the approval seam', () => {
@@ -177,6 +177,37 @@ describe('the seams of a run', () => {
       /brings its approval seam/
     );
     assert.throws(() => buildSeams({ interactions: 'later', host: {}, bindings }), /Unknown/);
+  });
+
+  it('take both seams of a sub-agent whose parent chat answers, and refuse one without them', () => {
+    const approvalGate = { name: 'approval' };
+    const questionGate = { name: 'question' };
+    const bindings = {
+      chatId: 'c',
+      app: { id: 'specialist' },
+      principal: user,
+      run: callerContext(),
+      buildLogData: () => ({}),
+      logInteraction: async () => {},
+      toolRunner: env.chatService.toolRunner
+    };
+    const seams = buildSeams({
+      interactions: 'parent',
+      host: {},
+      bindings: { ...bindings, approvalGate, questionGate }
+    });
+    assert.equal(seams[0], approvalGate);
+    assert.equal(seams[1], questionGate);
+    assert.throws(
+      () =>
+        buildSeams({ interactions: 'parent', host: {}, bindings: { ...bindings, approvalGate } }),
+      /brings its question seam/
+    );
+    assert.throws(
+      () =>
+        buildSeams({ interactions: 'parent', host: {}, bindings: { ...bindings, questionGate } }),
+      /brings its approval seam/
+    );
   });
 
   it('a headless run carries the approval seam first, then its own, then the host', async t => {
@@ -278,6 +309,11 @@ describe('what the service refuses before the model is called', () => {
     env.script(t, []);
     assert.equal(
       (await run({}, { interactions: 'person', seams: () => [] })).error.code,
+      RUN_REFUSAL_CODES.HOST_INVALID
+    );
+    // Only a sub-agent's run asks in its parent's chat.
+    assert.equal(
+      (await run({}, { interactions: 'parent', seams: () => [] })).error.code,
       RUN_REFUSAL_CODES.HOST_INVALID
     );
     assert.equal((await run({ appId: '' })).error.code, RUN_REFUSAL_CODES.SPEC_INVALID);
