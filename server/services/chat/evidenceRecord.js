@@ -30,6 +30,7 @@
  */
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import configCache from '../../configCache.js';
+import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { getAppVersion } from '../../utils/versionHelper.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { isAnonymousUser } from '../loop/runIdentity.js';
@@ -165,7 +166,7 @@ function modelSettings(callConfig = {}, optionsSnapshot = {}) {
 function appConfigOf(appId) {
   if (!appId) return null;
   try {
-    return (configCache.getApps?.(true)?.data || []).find(entry => entry?.id === appId) || null;
+    return findByIdCaseInsensitive(configCache.getApps?.(true)?.data || [], appId) || null;
   } catch {
     return null;
   }

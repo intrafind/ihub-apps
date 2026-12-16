@@ -154,8 +154,45 @@ export class IntegrationPreferencesRepository {
     );
     const data = doc?.data;
     // The key is a hash: the document must name the same user and app.
-    if (!data || String(data.userId) !== String(userId) || data.appId !== appId) return null;
-    return data;
+    if (data && String(data.userId) === String(userId) && data.appId === appId) return data;
+    const legacy = await this._legacyDocument(userId, appId);
+    return legacy ? { ...legacy.data, appId } : null;
+  }
+
+  /**
+   * The user's default stored under the app's ID in another case: an app made
+   * before 5.5.2 kept its uppercase ID until the V275 config migration
+   * lowercased it, and this storage keeps the key it was saved under. Only an
+   * unambiguous match counts.
+   *
+   * @param {string} userId
+   * @param {string} appId
+   * @returns {Promise<{key: string, data: Object}|null>}
+   */
+  async _legacyDocument(userId, appId) {
+    const prefix = preferencesKeyPrefix(userId);
+    const wanted = appId.toLowerCase();
+    const keys = [];
+    let cursor;
+    do {
+      const page = await this.documents.list(INTEGRATION_PREFERENCES_NAMESPACE, {
+        prefix,
+        cursor,
+        limit: 500,
+        includeData: false
+      });
+      for (const item of page.items) {
+        const id = item.key.slice(prefix.length);
+        if (id !== appId && id.toLowerCase() === wanted) keys.push(item.key);
+      }
+      cursor = page.nextCursor || undefined;
+    } while (cursor);
+    if (keys.length !== 1) return null;
+    const doc = await this.documents.get(INTEGRATION_PREFERENCES_NAMESPACE, keys[0]);
+    const data = doc?.data;
+    if (!data || String(data.userId) !== String(userId)) return null;
+    if (typeof data.appId !== 'string' || data.appId.toLowerCase() !== wanted) return null;
+    return { key: keys[0], data };
   }
 
   /**
@@ -180,10 +217,12 @@ export class IntegrationPreferencesRepository {
       `integration-preferences:${key}`,
       async () => {
         const doc = await this.documents.get(INTEGRATION_PREFERENCES_NAMESPACE, key);
-        const current =
+        const own =
           doc?.data && String(doc.data.userId) === String(userId) && doc.data.appId === appId
             ? doc.data
             : null;
+        const legacy = own ? null : await this._legacyDocument(userId, appId);
+        const current = own || (legacy ? { ...legacy.data, appId } : null);
         if (onlyIfAbsent && current) return { stored: current, written: false };
         const next = {
           version: INTEGRATION_PREFERENCES_VERSION,
@@ -200,6 +239,8 @@ export class IntegrationPreferencesRepository {
           ownerId: String(userId),
           etag: doc ? doc.etag : null
         });
+        // The default now lives under the app's current ID.
+        if (legacy) await this.documents.delete(INTEGRATION_PREFERENCES_NAMESPACE, legacy.key);
         return { stored: next, written: true };
       },
       LOCK_OPTIONS
