@@ -261,6 +261,9 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69 | `workflow-step-editor` | feat(workflows): step list editor for the ten steps | F | #3774, #3784 | L | `workflows` | none |
 | 69a | `workflow-flow-editor` | feat(workflows): visual flow editor for the ten steps, for admins | F | #3774, #3784 | L | `workflows` | none |
 | 69b | `personal-workflows` | feat(workflows): personal workflows that users build, share and run | F | #3774, #3780 | L | `workflows`, new `userWorkflows` | one: the `userWorkflows` and `userWorkflowSharing` permissions on the default groups, as for personal apps (number above main's highest) |
+| 69c | `simple-workflow-steps` | feat(workflows): personal workflow steps without references or templates | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69d | `describe-a-step` | feat(workflows): add a workflow step by describing it in plain words | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69e | `workflow-from-chat` | feat(workflows): build a personal workflow in a conversation | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -1947,7 +1950,7 @@ Issues: #3774, #3780. Size: L. Stacks on: PR 69a.
   - **Sharing.** Permission `userWorkflowSharing` and the roles of personal apps (Owner, Can edit, Can use). A shared workflow runs as the person who starts it, within the owner's ceiling; its write Actions and Ask a person follow the approval rules of a shared personal app (every write asks).
   - **Where.** The workflows page gets "My workflows" and "Shared with me" and a **New workflow** entry in the Create menu; the start dialog of PR 60b starts them; runs show on the person's own runs list.
   - **Limits.** The run limits and quotas of the owner (#3781) apply; For each parallelism counts against the per-user budget.
-- **Out of scope.** Schedules and triggers for personal workflows (a trigger has no owner principal yet); publishing a personal workflow as a company workflow; building a workflow in a chat.
+- **Out of scope.** Schedules and triggers for personal workflows (a trigger has no owner principal yet); publishing a personal workflow as a company workflow; steps without references (PR 69c); adding a step by describing it (PR 69d); building a workflow in a chat (PR 69e).
 - **Files.** server/services/userWorkflows/** (repository, service, access, resolution, cleanup, modelled on `server/services/userApps/`); server/routes/userWorkflowRoutes.js; server/featureRegistry.js; shared/apiErrors.js; client/src/features/workflows/** (list, editor mount, share dialog reused from personal apps); shared/i18n; docs/personal-workflows.md (new, in docs/SUMMARY.md)
 - **Flags.** `workflows`, `userWorkflows`
 - **Migrations.** One, numbered above main's highest at the time: `userWorkflows` and `userWorkflowSharing` on the default groups as `userApps` and `userAppSharing` are set today; the same change in `server/defaults/`.
@@ -1963,11 +1966,84 @@ Issues: #3774, #3780. Size: L. Stacks on: PR 69a.
 - **End-to-end check.** personal-workflow.spec.js: a user builds and runs a three-step workflow against the stub and shares it; the second user runs it.
 - **Risk.** The PR grows too large. Guard: split into store and routes (server) and the pages (client) if it passes 1,500 lines.
 
+#### PR 69c: `simple-workflow-steps`
+
+**feat(workflows): personal workflow steps without references or templates**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69b.
+
+Added on 2026-12-16 (decision 56): the product owner found the step list of PR 69b still too technical for users, because a step needs a template with `{{name}}` and a variable that points at another step's result. Users click steps together in plain words, and the editor does the wiring.
+
+- **Scope.** The personal workflow editor shows each step as one plain instruction, never a reference, template or variable:
+  - **The user's steps.** Five, each a sentence: "Ask for something when it starts" (Start input: a question and whether the answer is one line, text or a list), "Find documents" (what to look for, in words; the sources the person may use), "For each …, do this" (the steps inside run once per entry), "Ask the assistant" (an instruction; an Agent step), "Write a report" (what the report should hold; an Agent step whose answer is saved as the run's result). Extract, Check, Branch, Ask a person and Action stay in a "More steps" group that shows their full forms.
+  - **Automatic wiring.** The editor writes the references, never the user. On every change it recomputes them from the list order: a For each runs over the nearest list above it (a Find documents result or a Start input of type list); a step inside a For each reads the current entry; an "Ask the assistant" or "Write a report" step reads every result above it that is not already in its conversation (Find documents, For each, Start inputs), as named values that the model gets as data. No template is needed: values are framed as data (`RunService.runSegment` `values`). A For each with nothing above to run over shows "Add a step above that finds or asks for a list".
+  - **Stored as today.** The stored workflow is the same version 2 definition (no schema change): the wiring is ordinary `items` and `variables`, so the engine, the run view and the admin editors read it unchanged. A step the user opened under "More steps" keeps its own wiring; the editor does not rewrite a reference a person chose.
+  - **Admins.** The admin step list and flow editor keep the full forms. A personal workflow opened by an admin shows the simple steps too, with "Show details" for the full form.
+- **Out of scope.** Adding a step by describing it (PR 69d); building a workflow in a chat (PR 69e); templates for Write result in the simple view.
+- **Files.** client/src/features/workflows/editor/simple/** (step cards, the wiring function `wireSimpleSteps(steps)`); client/src/features/workflows/pages/UserWorkflowEditorPage.jsx; shared/i18n; docs/personal-workflows.md
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users build personal workflows from plain instructions; workflows saved by PR 69b open unchanged, their wired steps shown under "More steps" where the wiring is their own.
+- **Acceptance.**
+  - A user builds "Find documents about X; For each document: Ask the assistant to summarise it; Write a report of the summaries" without typing a name, a `{{…}}` or choosing a result, and the run's report holds a summary per document.
+  - Moving, removing or duplicating a step rewires the steps below it; a For each with nothing to run over is flagged before saving.
+  - `wireSimpleSteps` is a pure function with unit tests for each step and every move.
+- **Tests.** Unit tests of the wiring; client tests of the cards; the e2e of PR 69b rebuilt without a template; walkthrough `personal-workflow.walkthrough.js` rebuilt with the simple steps.
+- **Docs and release entry.** docs/personal-workflows.md rewritten around the simple steps. The 'Personal workflows' release entry, not a new one (it has not shipped).
+- **End-to-end check.** The three-step workflow above runs against the stub and its report names each document.
+- **Risk.** Automatic reading of every result makes long workflows send too much to the model. Guard: a step reads the results of the steps above it only, the For each output is the per-entry answers, and the run limits of the owner apply.
+
+#### PR 69d: `describe-a-step`
+
+**feat(workflows): add a workflow step by describing it in plain words**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69c.
+
+Added on 2026-12-16 (decision 56).
+
+- **Scope.** Below the step list a box "Describe the next step" ("then summarise each document in three bullets"). The text, the workflow as it stands and where the step goes are sent to `POST /api/user-workflows/_draft-steps`; a model turns it into one or more of the user's five steps (a For each with steps inside counts as one), and the editor inserts them unsaved and wires them (PR 69c). The person sees the new steps highlighted and can change or remove them; nothing is saved until Save. The route returns `{ steps, note }` (`note`: one sentence when the model could not do everything asked); it refuses with `400 VALIDATION_FAILED` when the answer does not match the step schema after one retry. The model is the installation's default model allowed for personal workflows; the call goes through `LLMClient` with structured output, counts against the person's run quota and carries the steps' rule of four (a step the person may not use is not offered to the model). The same box sits in each step's menu as "Change this step in words".
+- **Out of scope.** Building a whole workflow (PR 69e); admin workflows.
+- **Files.** server/routes/userWorkflowRoutes.js (the `_draft-steps` action); server/services/userWorkflows/stepDrafter.js; shared/apiErrors.js; client/src/features/workflows/editor/simple/DescribeStep.jsx; shared/i18n; docs/personal-workflows.md; tests
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users add or change a step by writing what it should do.
+- **Acceptance.**
+  - "For each document, write a short summary" after a Find documents step adds a For each with an Ask the assistant step inside, wired to the documents.
+  - A description that asks for a capability the person may not use gets steps without it and a note saying so.
+  - The route passes the route inventory; anonymous callers get 403; nothing of the description is logged or put on a span.
+- **Tests.** Route and drafter tests on the scripted model; client tests; walkthrough step "Describe the next step".
+- **Docs and release entry.** docs/personal-workflows.md. Part of the 'Personal workflows' release entry.
+- **End-to-end check.** On the stub, describing two steps adds them and the run uses them.
+- **Risk.** The model writes steps that look right and do something else. Guard: the new steps are shown in plain words and highlighted before anything is saved.
+
+#### PR 69e: `workflow-from-chat`
+
+**feat(workflows): build a personal workflow in a conversation**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69d.
+
+Added on 2026-12-16 (decision 56).
+
+- **Scope.** **New workflow** opens with a conversation beside the step list: "What should the workflow do?". Each message goes with the conversation and the workflow so far to `POST /api/user-workflows/_draft`, which returns the revised workflow (name, description, the user's five steps) and a short reply that may ask a question back ("Which documents: all, or one project?"). The list beside it updates after each answer and shows what changed; the person can edit the list by hand between messages, and the next message starts from their edits. Nothing is saved until **Create workflow**. "Start with an empty list" skips the conversation. The model, quota, rule of four and validation are those of PR 69d.
+- **Out of scope.** Building a workflow from the ordinary chat page (a later tool that hands over to this editor); admin workflows; running the draft before saving.
+- **Files.** server/routes/userWorkflowRoutes.js (the `_draft` action); server/services/userWorkflows/workflowDrafter.js; client/src/features/workflows/editor/simple/WorkflowConversation.jsx; UserWorkflowEditorPage.jsx; shared/i18n; docs/personal-workflows.md; tests
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users can describe a workflow in a conversation and get the steps built for them.
+- **Acceptance.**
+  - "Find all documents about our supplier contracts, summarise each one and write me a report of the risks" gives a three-step workflow that saves and runs.
+  - A follow-up message ("also list the contract end dates") changes the steps, keeping the person's own edits.
+  - The conversation, the list and the save bar work by keyboard alone; new steps are announced with `useAnnounce()`.
+- **Tests.** Route and drafter tests on the scripted model; client tests; walkthrough `personal-workflow-from-chat.walkthrough.js`; e2e on the stub.
+- **Docs and release entry.** docs/personal-workflows.md. Part of the 'Personal workflows' release entry.
+- **End-to-end check.** On the stub, a two-message conversation builds a workflow that saves and runs.
+- **Risk.** The conversation promises steps the engine cannot do. Guard: the drafter is limited to the five steps and the reply names what it could not build.
+
 #### PR 70: `rebuilt-corpus-analysis`
 
 **feat(workflows): corpus analysis rebuilt on the new steps**
 
-Issues: #3774. Size: M. Stacks on: PR 69b.
+Issues: #3774. Size: M. Stacks on: PR 69e.
 
 - **Scope.** One new default workflow `corpus-analysis` (`schemaVersion: 2`) replaces four legacy files for new use: `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed` and `corpus-analysis-decomposed-v2`. Steps: Start, Find documents with refine rounds (replaces `query-plan` and `corpus-search`), For each over the found documents with Extract data (replaces `structured-record` and the `transform` mapping), Check (replaces `quote-validator`), Agent step for the synthesis, Write result (replaces `template-render`). The 'direct' variant is the same workflow with the parallelism and the number of refine rounds as inputs, not a second file. V264 adds the file to existing installations and changes no existing file; the four legacy files stay and carry the legacy label. CI runs the workflow on a scripted model with the recorded iFinder result set of PR 4.
 - **Out of scope.** Deleting the legacy files; a comparison on real documents.
@@ -2326,6 +2402,7 @@ Implementation proceeds on the assumed answer. A question marked blocking stops 
 | 53 | The boot check probes a pid only inside its own PID namespace and observes the record in every other case; an operator can override a refusal for one start with `IHUB_FORCE_BOOT=1`, which is logged, audited and recorded. | Containers on one host share a hostname and each server is pid 1, so a probe across namespaces lets a second server start; a check that can refuse a start wrongly needs a way out that leaves a trace. | panel chair after the review of pull request 1 | run-executor-scheduled |
 | 54 | A stored chat has one run at a time by a claim by create per chat; `chat.activeRunId` is a display field. A post that finds the chat busy, or loses the create, answers `CHAT_BUSY` and is never queued behind the claim by the server on its own. | The chat lock is advisory, and two runs in one chat write one transcript; queueing is the user's choice through `onBusy`. | panel chair after the review of pull request 1 | chat-jobs-route, chat-jobs-busy-client, chat-event-queue, background-sub-agents |
 | 55 | A version 2 workflow has two editors on one definition: a step list for admins and users (PR 69) and a visual flow editor for admins (new PR 69a). Users build, share and run personal workflows with the list (new PR 69b). In the list, the list order is the run order: the editor writes `after` to the step above; on the canvas a connection writes `after`. | The product owner's goal for the new engine is simple, sequential workflows that users build themselves, like personal apps: "find all documents, for each document do x, write me a report". Admins keep a visual editor for larger workflows. The stored workflow is already a list without edges, so both views edit the same file, and personal apps already settle owners, sharing, ceilings and deletion. | product owner, 2026-12-15 | workflow-step-editor, workflow-flow-editor, personal-workflows, rebuilt-corpus-analysis |
+| 56 | Users build personal workflows three ways, all without references or templates: by clicking plain steps that the editor wires itself (PR 69c), by describing a step in words (PR 69d), and in a conversation (PR 69e). The stored definition does not change. | The product owner found the step list of PR 69b too technical: "I can't see a normal user writing the script". The engine already frames a step's values as data, so the wiring can be written by the editor from the list order. | product owner, 2026-12-16 | simple-workflow-steps, describe-a-step, workflow-from-chat |
 
 ## 8. Resolved disagreements
 
