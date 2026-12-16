@@ -146,6 +146,15 @@ describe('starting a workflow', () => {
     expect(data).toEqual({ input: 'x' });
   });
 
+  it('never takes the execution id from the caller', async () => {
+    await request(app)
+      .post('/api/workflows/new-wf/execute')
+      .send({ initialData: { input: 'x' }, options: { executionId: 'someone-elses-run' } })
+      .expect(200);
+    const [, , options] = v2.start.mock.calls.at(-1);
+    expect(options.executionId).toBeUndefined();
+  });
+
   it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
     await request(app)
       .post('/api/workflows/legacy-wf/execute')
