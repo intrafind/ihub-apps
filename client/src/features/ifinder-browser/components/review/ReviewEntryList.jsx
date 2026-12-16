@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useLayoutEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../../wording';
 import Icon from '../../../../shared/components/Icon';
 import FileTypeTile, { fileTypeLabelOf } from '../FileTypeTile';
 import { displayTitleOf, formatBytes } from '../../format';
@@ -33,7 +33,7 @@ export default function ReviewEntryList({
   dimmedIds,
   fallbackFocusRef
 }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const listRef = useRef(null);
   const removedAtRef = useRef(null);
   const groups = groupByProfile(entries);

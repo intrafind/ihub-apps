@@ -762,6 +762,7 @@ test('tools path: step/completed{tool_calls} → tool/started → tool/completed
     appConfig: prep.app,
     // The chat's picked integration scopes (#3050), set after the model's args.
     integrationScopes: {},
+    integrationSearches: {},
     // What the user switched on for the chat (none here): the scheduling
     // tools copy it, and the model's args can never set it.
     chatToolSelection: null

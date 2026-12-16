@@ -6,7 +6,8 @@ import {
   CONTEXT_WINDOW_MIN,
   CONTEXT_WINDOW_MAX,
   MAX_OUTPUT_TOKENS_MIN,
-  MAX_OUTPUT_TOKENS_MAX
+  MAX_OUTPUT_TOKENS_MAX,
+  MODEL_ID_PATTERN
 } from '../../shared/validationPatterns.js';
 import { TOOL_SUPPORT, TOOL_SUPPORT_VALUES } from '../../shared/modelCapabilities.js';
 import { usageLimitBucketSchema } from './common.js';
@@ -240,7 +241,7 @@ const baseModelConfigSchema = z
     id: z
       .string()
       .regex(
-        /^[a-z0-9._-]+$/,
+        MODEL_ID_PATTERN,
         'ID must contain only lowercase letters, numbers, underscores, dots, and hyphens'
       )
       .min(1, 'ID cannot be empty'),
