@@ -254,6 +254,10 @@ does — for example a regulated app that must only use reviewed skills — set:
 **Admin → Skills** manages the global skills (import, export, delete, group access) and has a
 **User skills** tab.
 
+Administrators and content admins (groups with **Content Admin**) can use this page. Content
+admins see and change only the skills their groups grant; a skill they import or promote is added
+to their content-admin groups. Only administrators change the **User skills → Settings**.
+
 **Import Skill (.zip)** installs a skill from a zip of up to 10 MB that holds one folder: the skill
 folder, named like the skill, with its `SKILL.md` and files. The `__MACOSX` folder and `.DS_Store`
 files a macOS zip adds are ignored. If a skill of that name is installed, the page asks whether to

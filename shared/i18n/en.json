@@ -3864,7 +3864,8 @@
       "noRegistries": {
         "title": "No registries configured",
         "description": "Add a marketplace registry to discover and install content.",
-        "cta": "Add Registry"
+        "cta": "Add Registry",
+        "askAdmin": "Ask an administrator to add a registry."
       },
       "types": {
         "all": "All",
@@ -6728,8 +6729,8 @@
       "projectsHint": "Allow members to create projects of their own: documents, instructions and chats (needs the User Projects feature). Inherited by groups that inherit this one.",
       "projectSharing": "Project sharing",
       "projectSharingHint": "Allow members to add other users, groups or everyone to the projects they own or edit.",
-      "contentAdmin": "Content Admin (Apps, Prompts, Projects)",
-      "contentAdminHint": "Allow members to manage Apps, Prompts, and Projects without full admin access",
+      "contentAdmin": "Content Admin (Apps, Prompts, Skills, Workflows, Projects)",
+      "contentAdminHint": "Allow members to manage apps, prompts, skills, workflows and projects, and to install them from the marketplace, without full admin access",
       "integrations": {
         "title": "Integrations",
         "help": "Which installed integrations members may use. An app that binds an integration offers it only to members of a group that grants it. Groups that inherit this one get the same.",
