@@ -20,7 +20,7 @@
  */
 
 /**
- * The reason a document could not be added, grouped into seven texts
+ * The reason a document could not be added, grouped into eight texts
  * (frontend.md FD-12): the `skipped[].code` of the batch answer → the i18n key
  * of the reason. A code not listed here reads as `other`.
  */
@@ -31,6 +31,7 @@ export const REASON_KEYS = Object.freeze({
   PROFILE: 'ifinderBrowser.outcome.reason.PROFILE',
   UPSTREAM: 'ifinderBrowser.outcome.reason.UPSTREAM',
   BUSY: 'ifinderBrowser.outcome.reason.BUSY',
+  MODEL: 'ifinderBrowser.outcome.reason.MODEL',
   other: 'ifinderBrowser.outcome.reason.other'
 });
 
@@ -48,7 +49,9 @@ const REASON_BY_CODE = Object.freeze({
   SERVICE_UNAVAILABLE: 'UPSTREAM',
   TIMEOUT: 'UPSTREAM',
   IFINDER_WRITE_FAILED: 'UPSTREAM',
-  COLLECTION_BUSY: 'BUSY'
+  COLLECTION_BUSY: 'BUSY',
+  // The chat's model cannot take this kind of file (chat destination).
+  MODEL_CANNOT_TAKE: 'MODEL'
 });
 
 /**

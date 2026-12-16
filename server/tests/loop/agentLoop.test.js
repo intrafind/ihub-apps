@@ -25,6 +25,8 @@ import {
 import { LLM_ERROR_CODES } from '../../services/loop/contracts/errors.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 import { reportToolCallSources } from '../../services/sources/toolCallScope.js';
+import { childRunIdOf } from '../../services/delegation/childRunIds.js';
+import { _resetChildOutcomes, recordOutcome } from '../../services/delegation/childOutcomes.js';
 import { planToolBatches } from '../../services/loop/segmentPlanner.js';
 import { steerRun, takeSteers, STEER_MARKER } from '../../services/loop/steering.js';
 import { estimateTokens, tokenizerStats } from '../../../shared/tokenEstimator.js';
@@ -1791,6 +1793,59 @@ test('ledger: segment, request/header, assistant, tool call/result, budget check
   const assistant = events.find(e => e.type === RUN_LOG_EVENTS.MESSAGE_ASSISTANT);
   assert.equal(assistant.data.toolCalls[0].name, 'webSearch');
   assert.equal(assistant.data.usage.totalTokens, 7);
+  await runLog.stop();
+});
+
+test('ledger: a delegate call keeps its sub-agent on tool call and result; other calls have none', async t => {
+  _resetChildOutcomes();
+  t.after(_resetChildOutcomes);
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'u1' } });
+  const delegateTool = {
+    id: 'delegate',
+    name: 'delegate',
+    _shipped: true,
+    description: 'delegate',
+    parameters: { type: 'object', properties: { task: { type: 'string' } } }
+  };
+  const task = 'Find the open claims';
+  const { loop } = makeLoop(
+    [
+      toolTurn([
+        { id: 'd1', name: 'delegate', args: { task } },
+        { id: 's1', name: 'webSearch', args: { query: 'a' } }
+      ]),
+      textTurn('done')
+    ],
+    { runLog }
+  );
+  const childRunId = childRunIdOf(runId, 'd1');
+  await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [delegateTool, searchTool],
+    executeTool: async call => {
+      if (call.function?.name === 'delegate' || call.name === 'delegate') {
+        recordOutcome(childRunId, { state: 'completed', openQuestions: 1 });
+        return 'report';
+      }
+      return 'hits';
+    }
+  });
+  const byCall = type =>
+    Object.fromEntries(events.filter(e => e.type === type).map(e => [e.data.callId, e.data]));
+  const calls = byCall(RUN_LOG_EVENTS.TOOL_CALL);
+  const results = byCall(RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.deepEqual(calls.d1.child, { runId: childRunId, title: task, state: 'running' });
+  assert.deepEqual(results.d1.child, {
+    runId: childRunId,
+    title: task,
+    state: 'completed',
+    openQuestions: 1
+  });
+  assert.equal(calls.s1.child, undefined);
+  assert.equal(results.s1.child, undefined);
   await runLog.stop();
 });
 
