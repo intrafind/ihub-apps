@@ -171,6 +171,12 @@ export const chatPostSchema = {
      */
     integrationScopes: z.record(z.string().max(64), z.string().max(256)).optional(),
     /**
+     * The search attached per integration, which its tools search inside:
+     * `{ ifinder: { name, query, searchProfile, filters } }`. `{}` removes the
+     * chat's. Its shape is the integration's to check (`resolveChatSearches`).
+     */
+    integrationSearches: z.record(z.string().max(64), z.record(z.string(), z.unknown())).optional(),
+    /**
      * The client draws tool approval cards (#2945) and answers them with the
      * next message's `approvalResponse`. A client that does not say so (an
      * integration, an embed without the card) is treated as headless: a call
