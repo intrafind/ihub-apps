@@ -372,7 +372,7 @@ export default function AttachedFilesList({
                   </div>
                   {answerOriginOf(file) && (
                     <div
-                      className="flex items-center gap-1 text-xs text-gray-600 dark:text-gray-300"
+                      className="flex items-center gap-1 text-xs text-fg-muted"
                       data-testid="attached-file-origin"
                     >
                       <Icon
