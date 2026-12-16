@@ -13,6 +13,8 @@ Default example workflows ship in `server/defaults/workflows/` and are copied in
 
 **Who can run a workflow.** The **Visible to** column of **Admin → Workflows** lists the groups whose workflow permissions grant the workflow (all workflows, or this one by its ID) in **Admin → Groups**. **Admins only** means no group grants it: only administrators can run it. A group that inherits from a listed group can run it too.
 
+**Who can edit a workflow.** Administrators and content admins (groups with **Content Admin**) create, edit, switch on or off and delete workflows. Content admins see and change only the workflows their groups grant; a workflow they create is added to their content-admin groups. **View Executions**, the runs of all users, stays with administrators.
+
 **Saving is all there is.** A saved workflow is the one that runs; there is no separate publish step.
 
 ## Loop containers (iterate over results)
