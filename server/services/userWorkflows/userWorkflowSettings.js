@@ -45,26 +45,28 @@ export const DEFAULT_USER_WORKFLOW_SETTINGS = Object.freeze({
   })
 });
 
-function readBoolean(value, fallback) {
-  return typeof value === 'boolean' ? value : fallback;
-}
+const readBoolean = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
 
-function readNumber(value, fallback) {
+/**
+ * A whole number of at least `min`, or the fallback. A limit of zero means
+ * "no limit"; a negative one reads as zero.
+ */
+function readWhole(value, fallback, min) {
   if (value === null || value === undefined || value === '') return fallback;
-  const parsed = Number(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
+  const parsed = Math.floor(Number(value));
+  if (!Number.isFinite(parsed)) return fallback;
+  if (min === 0) return Math.max(0, parsed);
+  return parsed >= min ? parsed : fallback;
 }
 
-/** A whole number of zero or more; zero means "no limit". */
-function readLimit(value, fallback) {
-  return Math.max(0, Math.floor(readNumber(value, fallback)));
-}
+const readLimit = (value, fallback) => readWhole(value, fallback, 0);
+const readPositive = (value, fallback) => readWhole(value, fallback, 1);
 
-/** A whole number of one or more. */
-function readPositive(value, fallback) {
-  const parsed = Math.floor(readNumber(value, fallback));
-  return parsed > 0 ? parsed : fallback;
-}
+/** The action names of one entry: strings, each once, never `*`. */
+const actionsOf = entry =>
+  Array.isArray(entry?.actions)
+    ? [...new Set(entry.actions.filter(name => typeof name === 'string' && name && name !== '*'))]
+    : [];
 
 /**
  * The installations personal workflows may use, each with its named actions.
@@ -72,24 +74,15 @@ function readPositive(value, fallback) {
  * repeated one is left out: what the stored block says wrongly grants nothing.
  */
 function readInstallations(value) {
-  if (!Array.isArray(value)) return [];
-  const result = [];
-  const seen = new Set();
-  for (const entry of value) {
+  const byId = new Map();
+  for (const entry of Array.isArray(value) ? value : []) {
     const id = typeof entry?.id === 'string' ? entry.id : '';
-    if (!id || id === FORBIDDEN_INSTALLATION_ID || seen.has(id)) continue;
-    const actions = Array.isArray(entry.actions)
-      ? [
-          ...new Set(
-            entry.actions.filter(action => typeof action === 'string' && action && action !== '*')
-          )
-        ]
-      : [];
-    if (actions.length === 0) continue;
-    seen.add(id);
-    result.push({ id, actions });
+    const actions = actionsOf(entry);
+    if (id && id !== FORBIDDEN_INSTALLATION_ID && !byId.has(id) && actions.length) {
+      byId.set(id, { id, actions });
+    }
   }
-  return result;
+  return [...byId.values()];
 }
 
 /**

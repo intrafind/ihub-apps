@@ -54,46 +54,45 @@ export async function precondition(ctx) {
   );
 }
 
+/** Seed the missing `platform.userWorkflows` keys; returns how many were missing. */
+function seedPlatform(ctx, platform) {
+  return Object.entries(USER_WORKFLOW_DEFAULTS).filter(([key, value]) =>
+    ctx.setDefault(platform, `userWorkflows.${key}`, Array.isArray(value) ? [...value] : value)
+  ).length;
+}
+
+/** Give the built-in groups the permissions they lack; returns the changes made. */
+function grantBuiltInGroups(groups) {
+  const changes = [];
+  for (const [groupId, value] of Object.entries(GROUP_DEFAULTS)) {
+    const group = groups[groupId];
+    if (!group || typeof group !== 'object') continue;
+    group.permissions =
+      group.permissions && typeof group.permissions === 'object' ? group.permissions : {};
+    for (const permission of GROUP_PERMISSIONS.filter(
+      key => group.permissions[key] === undefined
+    )) {
+      group.permissions[permission] = value;
+      changes.push(`${permission}=${value} on group "${groupId}"`);
+    }
+  }
+  return changes;
+}
+
 export async function up(ctx) {
   if (await ctx.fileExists('config/platform.json')) {
     const platform = await ctx.readJson('config/platform.json');
-    let seeded = 0;
-    for (const [key, value] of Object.entries(USER_WORKFLOW_DEFAULTS)) {
-      const fresh = Array.isArray(value) ? [...value] : value;
-      if (ctx.setDefault(platform, `userWorkflows.${key}`, fresh)) seeded++;
-    }
-    if (seeded > 0) {
-      await ctx.writeJson('config/platform.json', platform);
-      ctx.log(`Seeded ${seeded} platform.userWorkflows defaults`);
-    } else {
-      ctx.log('platform.userWorkflows is complete — no changes needed');
-    }
+    const seeded = seedPlatform(ctx, platform);
+    if (seeded > 0) await ctx.writeJson('config/platform.json', platform);
+    ctx.log(`Seeded ${seeded} platform.userWorkflows defaults`);
   }
-
-  if (await ctx.fileExists('config/groups.json')) {
-    const config = await ctx.readJson('config/groups.json');
-    if (!config.groups || typeof config.groups !== 'object') {
-      ctx.warn('groups.json has no groups object — skipping the personal workflow permissions');
-      return;
-    }
-    let updated = 0;
-    for (const [groupId, value] of Object.entries(GROUP_DEFAULTS)) {
-      const group = config.groups[groupId];
-      if (!group || typeof group !== 'object') continue;
-      if (!group.permissions || typeof group.permissions !== 'object') group.permissions = {};
-      for (const permission of GROUP_PERMISSIONS) {
-        if (group.permissions[permission] !== undefined) continue;
-        group.permissions[permission] = value;
-        updated++;
-        ctx.log(`Set ${permission}=${value} on group "${groupId}"`);
-      }
-    }
-    if (updated > 0) {
-      await ctx.writeJson('config/groups.json', config);
-    } else {
-      ctx.log(
-        'Built-in groups already carry the personal workflow permissions — no changes needed'
-      );
-    }
+  if (!(await ctx.fileExists('config/groups.json'))) return;
+  const config = await ctx.readJson('config/groups.json');
+  if (!config.groups || typeof config.groups !== 'object') {
+    ctx.warn('groups.json has no groups object; the personal workflow permissions are skipped');
+    return;
   }
+  const changes = grantBuiltInGroups(config.groups);
+  for (const change of changes) ctx.log(`Set ${change}`);
+  if (changes.length > 0) await ctx.writeJson('config/groups.json', config);
 }

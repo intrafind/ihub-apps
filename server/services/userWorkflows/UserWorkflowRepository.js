@@ -160,29 +160,29 @@ export function pickContent(source = {}) {
   };
 }
 
-function contentEquals(a, b) {
-  return JSON.stringify(pickContent(a)) === JSON.stringify(pickContent(b));
-}
+const sameContent = (a, b) => JSON.stringify(pickContent(a)) === JSON.stringify(pickContent(b));
 
-function actorOf(actor) {
-  return { id: String(actor?.id ?? ''), name: String(actor?.name || actor?.id || '') };
-}
+const actorOf = actor => ({
+  id: String(actor?.id ?? ''),
+  name: String(actor?.name || actor?.id || '')
+});
 
+/** Every document of an index read, page by page, up to `max`. */
 async function collect(documents, ns, options, max = MAX_SCANNED) {
-  const items = [];
-  const withData = options?.includeData !== false;
-  let cursor = null;
-  do {
-    const page = await documents.list(ns, {
+  const wantsData = options?.includeData !== false;
+  const found = [];
+  let page = { nextCursor: null };
+  for (let first = true; first || (page.nextCursor && found.length < max); first = false) {
+    const cursor = page.nextCursor;
+    page = await documents.list(ns, {
       limit: PAGE_SIZE,
       includeData: true,
       ...options,
       ...(cursor ? { cursor } : {})
     });
-    for (const doc of page.items) if (doc && (!withData || doc.data)) items.push(doc);
-    cursor = page.nextCursor;
-  } while (cursor && items.length < max);
-  return items;
+    found.push(...page.items.filter(doc => doc && (!wantsData || doc.data)));
+  }
+  return found;
 }
 
 /**
@@ -462,7 +462,7 @@ export class UserWorkflowRepository {
           code: 'REVISION_CONFLICT'
         });
       }
-      if (contentEquals(workflow, content) && restoredFrom === null) return workflow;
+      if (sameContent(workflow, content) && restoredFrom === null) return workflow;
       const next = {
         ...workflow,
         ...pickContent(content),
