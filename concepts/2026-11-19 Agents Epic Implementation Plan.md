@@ -1663,6 +1663,8 @@ Issues: #3788, #3784. Size: M. Stacks on: PR 56.
 
 Issues: #3774, #3784. Size: M. Stacks on: PR 57.
 
+Changed on 2026-12-16: every step also takes an optional `after` list of step ids, which orders it without reading anything. The editors of PR 69 and PR 69a write it; the schema checks the names and refuses a circle.
+
 - **Scope.** `server/validators/workflowStepSchemaV2.js`, imported by `workflowConfigSchema.js`: a Zod discriminated union over Start, Agent step, Find documents, Extract data, For each, Check, Ask a person, Branch, Action, Write result. No credential fields; model and limits per step; a For each body is stored as flat child steps with `parent`; no edges and no `assign` are stored, the order follows from references. A file without `schemaVersion` is legacy and the two kinds cannot be mixed. Step registry `server/services/workflow/v2/steps/index.js`, separate from `executors/index.js`. Reference resolver (`steps.<id>.output...`), a comparison grammar for conditions (no raw expressions), named results. A definition with an unknown step kind is refused at load and at install with `WORKFLOW_FORMAT_UNSUPPORTED` (400). A version 2 workflow has a top-level `delegation: 'off' | 'normal' | 'extensive'` (default `normal`), as apps and agents have. Legacy files stay fully editable, old node types included, until the step editor exists; PR 69 carries the rule that no old node type can be added.
 - **Out of scope.** Step executors; the editor.
 - **Files.** server/validators/workflowStepSchemaV2.js, workflowConfigSchema.js; server/services/workflow/v2/steps/index.js, references.js, conditions.js; shared/apiErrors.js
@@ -1706,6 +1708,8 @@ Issues: #3788. Size: L. Stacks on: PR 58.
 **feat(workflows): derived step order and durable step start**
 
 Issues: #3788, #3777. Size: L. Stacks on: PR 59. Closes: #3777.
+
+Changed on 2026-12-16: a step also waits for each step in its `after` list. A step named there is never read, so a step after a skipped one still runs. Tested with two steps that read nothing of each other.
 
 - **Scope.** #3788 PRs 3 and 4. New scheduler in `v2/`: `readySteps`, `skipped`, dependencies derived from references (`DAGScheduler.js` untouched). Durable step start: checkpoint and flush before a write step, then `assertHolder` (PR 28), then the step, in that order, `readOnly` per step kind, `needs[]`, and the 'run again' choice for a step under the rule of the run executor, keyed by the id of the controlling run and the call id of the step. A new-engine execution is created as a job (recipe with `executionId`) and restarts through the executor. The engine keeps its step state per epoch of that job (key `<executionId>__<epoch>`, section 2.8): a holder writes only the document of its epoch and a new holder starts from a copy of the one before, so a stale holder cannot turn a finished step back into an unfinished one. Kill points for steps are added to the inventory.
 - **Out of scope.** For each; Check rounds.
@@ -1979,7 +1983,7 @@ Issues: #3774, #3780. Size: L. Stacks on: PR 69a.
 
 **feat(workflows): personal workflow steps without references or templates**
 
-Issues: #3774, #3780. Size: M. Stacks on: PR 69b.
+Issues: #3774, #3780. Size: M. Stacks on: PR 69f (built after it).
 
 Added on 2026-12-16 (decision 56): the product owner found the step list of PR 69b still too technical for users, because a step needs a template with `{{name}}` and a variable that points at another step's result. Users click steps together in plain words, and the editor does the wiring.
 
@@ -2064,7 +2068,7 @@ Added on 2026-12-16 (decision 57). Found while answering the product owner: the 
 
 **feat(workflows): start a personal workflow from a chat**
 
-Issues: #3774, #3780. Size: M. Stacks on: PR 69f.
+Issues: #3774, #3780. Size: M. Stacks on: PR 69e, so it has the simple steps of PR 69c.
 
 Added on 2026-12-16 (decision 57).
 
